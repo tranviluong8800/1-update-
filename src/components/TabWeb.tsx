@@ -682,7 +682,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
       startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
-      startVolume: savedVolume, startBrightness: 50, brightnessReady: false, mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
+      startVolume: savedVolume, startBrightness: 50, brightnessReady: false,
+      controlsWereVisible: videoFullscreenControlsVisible,
+      mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
     };
     videoGestureRef.current = gesture;
     if (videoFullscreen && !videoNativeQualityMode && event.pointerType !== 'mouse') {
@@ -770,7 +772,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
     if (videoFullscreen) {
       endVideoControlsInteraction();
-      revealVideoFullscreenControls();
+      if (gesture && !gesture.mode) {
+        if (gesture.controlsWereVisible) {
+          if (videoFullscreenHideTimerRef.current !== null) {
+            window.clearTimeout(videoFullscreenHideTimerRef.current);
+            videoFullscreenHideTimerRef.current = null;
+          }
+          setVideoFullscreenControlsVisible(false);
+        } else {
+          revealVideoFullscreenControls();
+        }
+      } else {
+        revealVideoFullscreenControls();
+      }
     }
   };
 
@@ -1461,24 +1475,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   // otherwise native play/pause, settings and iframe gestures are swallowed.
                   pointerEvents: videoFullscreen && !videoNativeQualityMode ? 'auto' : 'none',
                 }}
-                onClick={() => { if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls(); }}
                 onPointerDown={(event) => {
-                  if (videoFullscreen && !videoNativeQualityMode) {
-                    beginVideoControlsInteraction();
-                  }
+                  if (videoFullscreen && !videoNativeQualityMode) beginVideoControlsInteraction();
                   handleVideoGestureStart(event);
-                }}
-                onTouchStart={() => {
-                  if (videoFullscreen && !videoNativeQualityMode) {
-                    revealVideoFullscreenControls();
-                    beginVideoControlsInteraction();
-                  }
-                }}
-                onTouchEnd={() => {
-                  if (videoFullscreen && !videoNativeQualityMode) {
-                    endVideoControlsInteraction();
-                    revealVideoFullscreenControls();
-                  }
                 }}
                 onPointerMove={(event) => {
                   if ((videoFullscreen || videoPopupOpen) && !videoNativeQualityMode) revealVideoFullscreenControls();
