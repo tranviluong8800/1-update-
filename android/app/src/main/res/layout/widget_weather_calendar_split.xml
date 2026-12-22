@@ -121,7 +121,7 @@
             android:layout_width="34dp"
             android:layout_height="34dp"
             android:padding="8dp"
-            android:background="@drawable/widget_mic_pill"
+            android:background="@drawable/widget_mic_ruby"
             android:src="@drawable/widget_ic_mic"
             android:scaleType="fitCenter"
             android:contentDescription="Mở trợ lý giọng nói" />
