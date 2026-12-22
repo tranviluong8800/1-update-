@@ -133,7 +133,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoLastAudibleVolumeRef = useRef(20);
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
-    width: number; height: number; startTime: number; duration: number;
+    left: number; top: number; width: number; height: number; startTime: number; duration: number;
     startVolume: number; startBrightness: number; mode: 'seek' | 'brightness' | 'volume' | null;
   } | null>(null);
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
