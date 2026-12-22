@@ -12,4 +12,4 @@
     android:previewLayout="@layout/widget_weather_calendar_split"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:description="@string/WidgetSplitDescription" />
+    android:description="@string/widget_split_description" />
