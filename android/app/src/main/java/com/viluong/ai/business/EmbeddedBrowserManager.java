@@ -389,7 +389,6 @@ public final class EmbeddedBrowserManager {
                 if (hit == null) return false;
                 int type = hit.getType();
                 if (type == WebView.HitTestResult.IMAGE_TYPE
-                    || type == WebView.HitTestResult.SRC_IMAGE_TYPE
                     || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
                     String imageUrl = hit.getExtra();
                     if (imageUrl != null && (imageUrl.startsWith("https://") || imageUrl.startsWith("http://"))) {
