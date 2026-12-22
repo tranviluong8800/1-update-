@@ -4676,7 +4676,7 @@ export default function App() {
         />
       </main>
 
-      {/* Mobile / Tablet 9-Tab Liquid Glass Bottom Bar — 4 + floating assistant + 4 */
+      {/* Mobile / Tablet 9-Tab Liquid Glass Bottom Bar — 4 + floating assistant + 4 */}
       <nav
         ref={bottomNavRef}
         className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'vl-bottom-nav-hidden' : ''}`}
