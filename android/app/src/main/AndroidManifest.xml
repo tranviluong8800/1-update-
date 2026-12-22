@@ -269,7 +269,7 @@
             </intent-filter>
         </service>
 
-        <!-- Legacy Vietnamese lunar + weather home-screen widget (six selectable glass styles) -->
+        <!-- Vĩ Lương Vietnamese lunar + weather widget (five Liquid Glass designs) -->
         <receiver
             android:name=".WeatherCalendarWidgetProvider"
             android:enabled="true"
@@ -278,17 +278,6 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_calendar_widget_info" />
-        </receiver>
-        <!-- Separate Launcher entry for the new flip-clock weather widget; legacy widget remains intact. -->
-        <receiver
-            android:name=".FlipClockWeatherWidgetProvider"
-            android:enabled="true"
-            android:exported="true"
-            android:label="@string/widget_flip_clock_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/flip_clock_weather_widget_info" />
         </receiver>
         <receiver
             android:name=".WidgetActionReceiver"
