@@ -383,7 +383,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   </div>
                 </div>
 
-                {isExpanded && <div className="app-card-muted p-3.5 text-xs flex gap-3 items-start">
+                <div hidden={!isExpanded} className="app-card-muted p-3.5 text-xs flex gap-3 items-start">
                   <div className="w-24 min-h-[112px] shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center border border-white/70">
                     {(latestOrder?.productImage) ? (
                       <img src={latestOrder.productImage} alt={latestOrder.productName} className="w-full h-full min-h-[112px] object-cover" />
@@ -451,7 +451,8 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                     </button>
                   )}
 
-                  {isExpanded && <button
+                  {isExpanded && (
+                  <button
                     type="button"
                     onClick={() => openCalendarModalForCustomer(customer)}
                     className="btn-glass-secondary min-h-[42px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
@@ -481,7 +482,8 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   >
                     <Icon3D name="orders" size={28} />
                     <span>Bán thêm</span>
-                  </button>}
+                  </button>
+                  )}
                 </div>
                 <button type="button" onClick={() => setExpandedCustomerId(isExpanded ? null : customer.id)} className="w-full text-[11px] font-bold app-text-muted py-1">{isExpanded ? 'Thu gọn ▲' : 'Xem đầy đủ thông tin ▼'}</button>
               </div>
