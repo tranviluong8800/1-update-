@@ -4634,8 +4634,11 @@ export default function App() {
           transform: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden)
             ? 'translate3d(0, calc(100% + 32px), 0)'
             : 'translate3d(0, 0, 0)',
-          transition: 'transform 180ms ease-out',
-          willChange: 'transform',
+          opacity: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 0 : 1,
+          visibility: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'hidden' : 'visible',
+          transition: 'transform 180ms ease-out, opacity 120ms ease-out, visibility 0s linear 180ms',
+          willChange: 'transform, opacity',
+          pointerEvents: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'none' : 'auto',
         }}
         aria-hidden={keyboardOffset > 100}
         className={`lg:hidden z-40 min-h-[88px] bg-white/80 text-slate-900 backdrop-blur-2xl border-t border-white/85 rounded-t-[24px] shadow-[0_-8px_32px_rgba(79,70,229,0.16),inset_0_1.5px_1px_rgba(255,255,255,0.9)] px-[2px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] transition-transform duration-150 overflow-visible ${
