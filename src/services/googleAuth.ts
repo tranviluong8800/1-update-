@@ -210,8 +210,11 @@ function formatGoogleSignInError(err: unknown): Error {
   if (lower.includes('cancel') || lower.includes('12501') || lower.includes('popup-closed-by-user')) {
     return new Error('Anh đã đóng hoặc hủy màn hình chọn tài khoản Google. Bấm lại nút Google để đăng nhập.');
   }
-  if (/(^|\b)(16|api_not_connected|api not connected)(\b|:)/i.test(lower)) {
-    return new Error('Google Sign-In trả mã 16 (API_NOT_CONNECTED). Đây là lỗi kết nối Google API trên thiết bị, chưa đủ căn cứ quy lỗi cho Firebase API Key. Cần kiểm tra trạng thái Google Play services, tài khoản Google và kết nối mạng; nếu vẫn lỗi, gửi chẩn đoán Google Sign-In để đối chiếu trạng thái Play services với cấu hình OAuth của APK.');
+  if (lower.includes('api_not_connected') || lower.includes('api not connected')) {
+    return new Error('Google Sign-In không kết nối được Google API (API_NOT_CONNECTED). Hãy kiểm tra Google Play services, mạng và tài khoản Google trên thiết bị.');
+  }
+  if (/(^|\\b)16(\\b|:)/i.test(lower) || lower.includes('account reauth failed')) {
+    return new Error('Google Sign-In trả mã 16 / Account reauth failed. Đây không phải mã API_NOT_CONNECTED. Cần đối chiếu SHA-1/SHA-256 của chứng thư ký APK với Firebase Android OAuth, đồng thời kiểm tra tài khoản Google và Google Play services.');
   }
   if (lower.includes('10:') || lower.includes('code: 10') || lower.includes('developer_error')) {
     return new Error(
