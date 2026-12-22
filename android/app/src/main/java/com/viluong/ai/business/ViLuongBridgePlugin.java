@@ -485,6 +485,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private static JSObject buildMediaSessionAction(String action, long positionMs) {
         JSObject data = new JSObject();
         data.put("action", action.trim());
+        data.put("channel", AiForegroundService.getMediaSessionChannel());
         if (positionMs >= 0L) data.put("positionMs", positionMs);
         data.put("timestamp", System.currentTimeMillis());
         return data;
@@ -1049,6 +1050,7 @@ public class ViLuongBridgePlugin extends Plugin {
         String title = call.getString("title", "");
         String artist = call.getString("artist", "");
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        boolean buffering = Boolean.TRUE.equals(call.getBoolean("loading", false));
         boolean video = "video".equalsIgnoreCase(call.getString("channel", "music"));
         boolean active = call.getData().has("active")
             ? Boolean.TRUE.equals(call.getBoolean("active", false))
@@ -1057,7 +1059,7 @@ public class ViLuongBridgePlugin extends Plugin {
         long durationMs = call.getLong("durationMs", 0L);
         boolean hasNext = Boolean.TRUE.equals(call.getBoolean("hasNext", false));
         boolean hasPrevious = Boolean.TRUE.equals(call.getBoolean("hasPrevious", false));
-        AiForegroundService.updateMediaSessionState(getContext(), active, playing, video, title, artist, positionMs, durationMs, hasNext, hasPrevious);
+        AiForegroundService.updateMediaSessionState(getContext(), active, playing, buffering, video, title, artist, positionMs, durationMs, hasNext, hasPrevious);
         JSObject ret = new JSObject();
         ret.put("ok", true);
         call.resolve(ret);
