@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { SplashScreen } from '@capacitor/splash-screen';
 import App from './App.tsx';
+import { installUserScopedStorage } from './services/userDataScope';
 import './index.css';
 
 interface ErrorBoundaryState {
@@ -76,6 +77,8 @@ if (typeof window !== 'undefined') {
     console.warn('[App unhandledrejection]', event.reason);
   });
 }
+
+installUserScopedStorage();
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
