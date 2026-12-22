@@ -127,6 +127,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoQuality, setVideoQuality] = useState<string>('default');
   const [availableVideoQualities, setAvailableVideoQualities] = useState<string[]>([]);
+  const videoLastAudibleVolumeRef = useRef(20);
   const videoQualityLabels: Record<string, string> = { small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '2160p', highres: 'Cao nhất' };
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
@@ -1171,8 +1172,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <label className="flex items-center gap-1.5 text-[10px]">
-                  <Volume2 className="h-3.5 w-3.5" />
-                  <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onChange={(event) => setVideoPlayerVolume(Number(event.target.value))} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
+                  <button type="button" onClick={() => setVideoPlayerVolume((current) => { if (current > 0) { videoLastAudibleVolumeRef.current = current; return 0; } return Math.max(1, videoLastAudibleVolumeRef.current || 80); })} onPointerDown={(event) => event.stopPropagation()} aria-label={videoPlayerVolume > 0 ? "Tắt tiếng video" : "Bật tiếng video"} title={videoPlayerVolume > 0 ? "Tắt tiếng" : "Bật tiếng"} className="rounded-full p-1 text-white"><Volume2 className="h-4 w-4" /></button>
+                  <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onChange={(event) => { const next = Number(event.target.value); if (next > 0) videoLastAudibleVolumeRef.current = next; setVideoPlayerVolume(next); }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {videoPlayerVolume}%
                 </label>
               </div>
