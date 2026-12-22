@@ -81,6 +81,7 @@ public class FloatingBubbleService extends Service {
     private static final String PREFS_NAME = "vl_floating_bubble_prefs";
     private static final String KEY_POS_X = "bubble_pos_x";
     private static final String KEY_POS_Y = "bubble_pos_y";
+    private static final String KEY_HONOR_CAPSULE_POSITION_MIGRATED = "honor_capsule_position_migrated";
     private static final String WAKE_ALERT_CHANNEL_ID = "viluong_ai_wake_alert";
     private static final int WAKE_ALERT_NOTIFICATION_ID = 1009;
 
@@ -2065,11 +2066,32 @@ public class FloatingBubbleService extends Service {
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
 
-        int defaultX = dp(14);
-        int defaultY = Math.max(
-            dp(90),
-            dm.heightPixels / 5
-        );
+        // HONOR WIN RT 2 (BRT-AN00): place the assistant orb directly below
+        // the centered Magic Capsule. MagicOS does not expose a public API for
+        // the capsule's live bounds, so this is a device-specific initial anchor
+        // based on the measured 1440x3104 screen and 510 dpi configuration.
+        // The position is migrated only once; after that, user drag preferences
+        // continue to take priority exactly as before.
+        boolean isHonorWinRt2 =
+            "BRT-AN00".equalsIgnoreCase(Build.MODEL);
+
+        int defaultX = isHonorWinRt2
+            ? Math.max(0, (dm.widthPixels - orbContainerSize) / 2)
+            : dp(14);
+        int defaultY = isHonorWinRt2
+            ? dp(56) // approx. 8dp below the measured capsule bottom (~48dp)
+            : Math.max(dp(90), dm.heightPixels / 5);
+
+        if (
+            isHonorWinRt2
+                && !prefs.getBoolean(KEY_HONOR_CAPSULE_POSITION_MIGRATED, false)
+        ) {
+            prefs.edit()
+                .putInt(KEY_POS_X, defaultX)
+                .putInt(KEY_POS_Y, defaultY)
+                .putBoolean(KEY_HONOR_CAPSULE_POSITION_MIGRATED, true)
+                .apply();
+        }
 
         params.x = clampX(
             prefs.getInt(KEY_POS_X, defaultX),
