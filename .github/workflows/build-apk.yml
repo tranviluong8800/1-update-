@@ -368,7 +368,11 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/viluong-apksigner-verify.txt"
 
-          APK_CERT_SHA256="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: *//p' "$RUNNER_TEMP/viluong-apksigner-verify.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/viluong-apksigner-verify.txt" >/dev/null || {
+            echo "::error::APK Signature Scheme v2 verification did not pass."
+            exit 1
+          }
+          APK_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: *//p' "$RUNNER_TEMP/viluong-apksigner-verify.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           if [ -z "$APK_CERT_SHA256" ] || [ "$APK_CERT_SHA256" != "$KEY_CERT_SHA256" ]; then
             echo "::error::APK signer certificate does not match the configured keystore alias."
             exit 1
