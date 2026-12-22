@@ -144,6 +144,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoMutedRef = useRef(false);
   const videoSystemVolumeSyncTimerRef = useRef<number | null>(null);
   const videoVolumeSliderDraggingRef = useRef(false);
+  const musicVolumeSliderDraggingRef = useRef(false);
   const videoVolumeWriteGuardUntilRef = useRef(0);
   const videoPendingSliderVolumeRef = useRef<number | null>(null);
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
@@ -459,6 +460,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         setVideoMuted(next <= 0);
         videoMutedRef.current = next <= 0;
       } else if (playerState.activeChannel === 'music' && playerState.music.currentTrack) {
+        if (musicVolumeSliderDraggingRef.current || Date.now() < videoVolumeWriteGuardUntilRef.current) return;
         audioTaskManager.setUserMediaVolume(next);
       }
       console.info('[TabWeb][Volume] STREAM_MUSIC đồng bộ theo kênh:', playerState.activeChannel, next);
@@ -476,7 +478,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       active = false;
       if (handle) void handle.remove();
     };
-  }, [playerState.activeChannel, playerState.video.currentTrack?.id]);
+  }, [playerState.activeChannel, playerState.video.currentTrack?.id, playerState.music.currentTrack?.id]);
 
   useEffect(() => {
     try {
@@ -1299,11 +1301,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 max={100}
                 step={1}
                 value={savedVolume}
+                onPointerDown={() => { musicVolumeSliderDraggingRef.current = true; }}
+                onPointerUp={(e) => {
+                  musicVolumeSliderDraggingRef.current = false;
+                  videoVolumeWriteGuardUntilRef.current = Date.now() + 450;
+                  void nativeSetSystemVolume('media', audioTaskManager.getSavedMediaVolume());
+                }}
+                onPointerCancel={() => { musicVolumeSliderDraggingRef.current = false; }}
                 onChange={(e) => {
                   const next = Math.max(0, Math.min(100, Math.round(Number(e.target.value))));
                   audioTaskManager.setUserMediaVolume(next);
-                  videoVolumeWriteGuardUntilRef.current = Date.now() + 350;
-                  void nativeSetSystemVolume('media', next);
+                  if (!musicVolumeSliderDraggingRef.current) {
+                    videoVolumeWriteGuardUntilRef.current = Date.now() + 350;
+                    void nativeSetSystemVolume('media', next);
+                  }
                 }}
                 aria-label="Âm lượng trình phát nhạc"
                 className="h-1.5 flex-1 cursor-pointer accent-sky-500"

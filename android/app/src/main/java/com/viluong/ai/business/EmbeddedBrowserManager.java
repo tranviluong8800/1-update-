@@ -112,7 +112,6 @@ public final class EmbeddedBrowserManager {
     private ViewGroup previousContentRoot;
     private int previousStatusBarColor;
     private int previousNavigationBarColor;
-    private int previousSystemUiVisibility;
     private boolean unifiedFullscreenStateSaved = false;
 
     private EmbeddedBrowserManager() {
@@ -910,13 +909,13 @@ public final class EmbeddedBrowserManager {
                 previousContentBackground = root != null ? root.getBackground() : null;
                 previousStatusBarColor = window.getStatusBarColor();
                 previousNavigationBarColor = window.getNavigationBarColor();
-                previousSystemUiVisibility = decor.getSystemUiVisibility();
                 unifiedFullscreenStateSaved = true;
                 decor.setBackgroundColor(Color.BLACK);
                 if (root != null) root.setBackgroundColor(Color.BLACK);
                 window.setStatusBarColor(Color.BLACK);
                 window.setNavigationBarColor(Color.BLACK);
                 if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
+                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("landscape");
             } else {
                 if (!unifiedFullscreenStateSaved) return;
                 Window window = unifiedFullscreenWindow;
@@ -924,7 +923,6 @@ public final class EmbeddedBrowserManager {
                     window.setStatusBarColor(previousStatusBarColor);
                     window.setNavigationBarColor(previousNavigationBarColor);
                     View decor = window.getDecorView();
-                    decor.setSystemUiVisibility(previousSystemUiVisibility);
                     if (previousDecorBackground != null) decor.setBackground(previousDecorBackground);
                     else decor.setBackgroundColor(Color.TRANSPARENT);
                 }
@@ -932,6 +930,7 @@ public final class EmbeddedBrowserManager {
                     if (previousContentBackground != null) previousContentRoot.setBackground(previousContentBackground);
                     else previousContentRoot.setBackgroundColor(Color.TRANSPARENT);
                 }
+                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("auto");
                 unifiedFullscreenWindow = null;
                 previousDecorBackground = null;
                 previousContentBackground = null;
