@@ -3188,6 +3188,21 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openWebDownloads(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            ret.put("opened", true);
+        } catch (Exception error) {
+            ret.put("opened", false);
+            ret.put("error", error.getMessage() != null ? error.getMessage() : "Không mở được trình quản lý tải xuống Android.");
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void saveBinaryFileToDevice(PluginCall call) {
         final String fileName = call.getString("fileName", "viluong_export_" + System.currentTimeMillis() + ".png");
         final String base64 = call.getString("base64", "");
