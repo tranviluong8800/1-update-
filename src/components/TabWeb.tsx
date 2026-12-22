@@ -125,7 +125,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
       return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
     } catch { return 20; }
   });
-  const [videoQuality, setVideoQuality] = useState<'default' | 'medium' | 'large' | 'hd720' | 'hd1080'>('default');
+  const [videoQuality, setVideoQuality] = useState<string>('default');
+  const [availableVideoQualities, setAvailableVideoQualities] = useState<string[]>([]);
+  const videoQualityLabels: Record<string, string> = { small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '2160p', highres: 'Cao nhất' };
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     width: number; height: number; startTime: number; duration: number;
@@ -372,6 +374,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (videoYtPlayerRef.current && videoYtReadyRef.current) {
       try {
         videoYtPlayerRef.current.setVolume(playerVolume);
+        if (playerVolume <= 0) videoYtPlayerRef.current.mute?.();
+        else videoYtPlayerRef.current.unMute?.();
       } catch {
         // Ignore
       }
@@ -482,17 +486,24 @@ export const TabWeb: React.FC<TabWebProps> = ({
     });
   };
 
-  const handleVideoQualityChange = (quality: 'default' | 'medium' | 'large' | 'hd720' | 'hd1080') => {
+  const handleVideoQualityChange = (quality: string) => {
+    if (quality !== 'default' && !availableVideoQualities.includes(quality)) {
+      showFloatingToast({ severity: 'warning', title: 'Chất lượng không khả dụng', message: 'Nguồn video hiện không cung cấp mức chất lượng này.' });
+      return;
+    }
     setVideoQuality(quality);
     try {
-      videoYtPlayerRef.current?.setPlaybackQuality?.(quality);
+      if (quality === 'default') videoYtPlayerRef.current?.setPlaybackQuality?.('default');
+      else videoYtPlayerRef.current?.setPlaybackQuality?.(quality);
     } catch { /* YouTube may ignore quality requests for adaptive streams. */ }
-    const label = quality === 'default' ? 'Tự động' : quality === 'medium' ? '360p' : quality === 'large' ? '480p' : quality === 'hd720' ? '720p' : '1080p';
-    showFloatingToast({ severity: 'info', title: 'Chất lượng video', message: `Đã gửi yêu cầu ${label}. YouTube có thể tự điều chỉnh theo đường truyền.` });
+    const label = quality === 'default' ? 'Tự động' : (videoQualityLabels[quality] || quality);
+    showFloatingToast({ severity: 'info', title: 'Chất lượng video', message: `Đã yêu cầu ${label}. YouTube có thể tự điều chỉnh theo đường truyền.` });
   };
 
   const handleVideoGestureStart = (event: React.PointerEvent<HTMLDivElement>) => {
     const target = event.currentTarget;
+    if ((event.target as HTMLElement).closest('button, input, select, label, a')) return;
+    event.preventDefault();
     const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const gesture = {
@@ -511,15 +522,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const handleVideoGestureMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = videoGestureRef.current;
     if (!gesture) return;
+    event.preventDefault();
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
     if (!gesture.mode && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (gesture.startX < gesture.width / 2 ? 'brightness' : 'volume');
     }
-    if (gesture.mode === 'seek') {
-      const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
-      seekVideoTo(next);
-    } else if (gesture.mode === 'brightness') {
+    if (gesture.mode === 'brightness') {
       const next = Math.max(1, Math.min(100, gesture.startBrightness - (dy / gesture.height) * 100));
       void nativeSetVideoScreenBrightness(next);
     } else if (gesture.mode === 'volume') {
@@ -533,7 +542,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const handleVideoGestureEnd = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = videoGestureRef.current;
     videoGestureRef.current = null;
-    if (gesture && !gesture.mode) toggleVideoPlayPause(true);
+    if (gesture?.mode === 'seek') {
+      const dx = event.clientX - gesture.startX;
+      const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+      seekVideoTo(next);
+    } else if (gesture && !gesture.mode) toggleVideoPlayPause(true);
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
   };
 
@@ -621,6 +634,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               if (cancelled) return;
               videoYtReadyRef.current = true;
               applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
+              try { setAvailableVideoQualities(e.target.getAvailableQualityLevels?.() || []); } catch { setAvailableVideoQualities([]); }
               if (videoQuality !== 'default') {
                 try { e.target.setPlaybackQuality?.(videoQuality); } catch { /* adaptive source may ignore */ }
               }
@@ -714,6 +728,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
       stopVideoYtEngine();
     };
   }, [playerState.video.currentTrack?.id, isTabActive]);
+
+  // Refresh the actual quality levels reported by YouTube; never invent unavailable resolutions.
+  useEffect(() => {
+    if (!playerState.video.currentTrack?.youtubeVideoId || !videoYtReadyRef.current) {
+      setAvailableVideoQualities([]);
+      return;
+    }
+    const refresh = () => {
+      try {
+        const levels = videoYtPlayerRef.current?.getAvailableQualityLevels?.() || [];
+        setAvailableVideoQualities((current) => current.join('|') === levels.join('|') ? current : levels);
+      } catch { /* Player may be transitioning. */ }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 1800);
+    return () => window.clearInterval(timer);
+  }, [playerState.video.currentTrack?.id, playerState.video.isPlaying]);
 
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
@@ -1088,12 +1119,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
               : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}>
               <div ref={videoYtHostRef} className="h-full w-full" />
               <div
-                className="absolute inset-0 z-10 touch-none"
+                className="absolute inset-0 z-10 touch-none select-none"
+                style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
                 onClick={() => { if (videoFullscreen) revealVideoFullscreenControls(); }}
-                onPointerDown={(event) => { if (videoFullscreen) revealVideoFullscreenControls(); void handleVideoGestureStart(event); }}
+                onPointerDown={(event) => { if (videoFullscreen) revealVideoFullscreenControls(); handleVideoGestureStart(event); }}
                 onPointerMove={handleVideoGestureMove}
                 onPointerUp={handleVideoGestureEnd}
                 onPointerCancel={() => { videoGestureRef.current = null; }}
+                onLostPointerCapture={() => { videoGestureRef.current = null; }}
                 aria-label="Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"
               />
               {!video.isPlaying && !video.isLoading && (
@@ -1104,10 +1137,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <span className="sr-only">Chọn chất lượng phát</span>
                   <select value={videoQuality} onChange={(event) => handleVideoQualityChange(event.target.value as typeof videoQuality)} className="max-w-[88px] bg-transparent outline-none">
                     <option value="default">Tự động</option>
-                    <option value="medium">360p</option>
-                    <option value="large">480p</option>
-                    <option value="hd720">720p</option>
-                    <option value="hd1080">1080p</option>
+                    {availableVideoQualities.map((level) => <option key={level} value={level}>{videoQualityLabels[level] || level}</option>)}
                   </select>
                 </label>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">MP4</span>
