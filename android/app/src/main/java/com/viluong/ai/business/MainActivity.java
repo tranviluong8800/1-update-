@@ -46,6 +46,7 @@ public class MainActivity extends BridgeActivity {
 
     private Float originalVideoWindowBrightness = null;
     private boolean videoPictureInPictureRequested = false;
+    private boolean videoFullscreenWindowActive = false;
     private int savedContentPaddingLeft = -1;
     private int savedContentPaddingTop = -1;
     private int savedContentPaddingRight = -1;
@@ -59,6 +60,7 @@ public class MainActivity extends BridgeActivity {
     public void setImmersiveVideoMode(boolean enabled) {
         runOnUiThread(() -> {
             try {
+                videoFullscreenWindowActive = enabled;
                 Window window = getWindow();
                 if (window == null) return;
                 View decor = window.getDecorView();
@@ -93,7 +95,7 @@ public class MainActivity extends BridgeActivity {
                     if (content != null) ViewCompat.requestApplyInsets(content);
                     try {
                         View webView = getBridge() != null ? getBridge().getWebView() : null;
-                        if (webView != null) webView.setBackgroundColor(Color.BLACK);
+                        if (webView != null) webView.setBackgroundColor(enabled ? Color.BLACK : Color.TRANSPARENT);
                     } catch (Throwable ignored) {}
                 }
                 WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
@@ -309,6 +311,16 @@ public class MainActivity extends BridgeActivity {
             String statusHex = prefs.getString(KEY_STATUS_BAR_COLOR, DEFAULT_STATUS_BAR_HEX);
             String navHex = prefs.getString(KEY_NAV_BAR_COLOR, DEFAULT_NAV_BAR_HEX);
             boolean darkIcons = prefs.getBoolean(KEY_DARK_ICONS, true);
+            if (videoFullscreenWindowActive) {
+                Window window = getWindow();
+                if (window != null) window.getDecorView().setBackgroundColor(Color.BLACK);
+                View content = findViewById(android.R.id.content);
+                if (content != null) {
+                    content.setBackgroundColor(Color.BLACK);
+                    content.setPadding(0, 0, 0, 0);
+                }
+                return;
+            }
             applySystemBarAppearance(statusHex, navHex, darkIcons, false);
         } catch (Exception ignored) {
         }
@@ -324,6 +336,11 @@ public class MainActivity extends BridgeActivity {
             if (contentView != null) {
                 contentView.setBackgroundColor(Color.TRANSPARENT);
                 ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
+                    if (videoFullscreenWindowActive) {
+                        view.setPadding(0, 0, 0, 0);
+                        view.setBackgroundColor(Color.BLACK);
+                        return WindowInsetsCompat.CONSUMED;
+                    }
                     Insets sysInsets = windowInsets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                     );
