@@ -234,7 +234,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   );
   const [orderFormExpanded, setOrderFormExpanded] = useState(false);
   const [savedOrderColumns, setSavedOrderColumns] = useState<1 | 2 | 3>(1);
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [prefillNotice, setPrefillNotice] = useState<string>(
     initialDraft?.prefillNotice ?? ''
   );
@@ -1845,12 +1845,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               {orders.map((order) => {
                 const isPressing = pressingOrderId === order.id;
                 const isBubbleOpen = bubbleAnchor?.order.id === order.id;
-                const isExpanded = expandedOrderId === order.id;
                 return (
                   <div
                     key={order.id}
                     data-order-card="true"
                     {...getCardHandlers(order)}
+                    onClick={(event) => { if ((event.target as HTMLElement).closest("button, a, input, textarea, select")) return; setSelectedOrderId(order.id); }}
                     className={`app-card-muted ${savedOrderColumns === 1 ? 'p-3.5' : 'p-2.5'} touch-callout-none transition-all duration-200 cursor-pointer border min-w-0 ${
                       order.remainingAmount > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-transparent'
                     } ${
@@ -1879,37 +1879,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                       <button type="button" title="In" aria-label="In phiếu" onClick={(e) => { e.stopPropagation(); onPreviewOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-indigo-300/50 bg-indigo-500/15 text-indigo-700 shadow-sm"><Icon3D name="print" size={28}/><span className="text-[9px] font-bold">In</span></button>
                       <button type="button" title="Sửa" aria-label="Sửa đơn" onClick={(e) => { e.stopPropagation(); startEditingOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-sky-300/50 bg-sky-500/15 text-sky-700 shadow-sm"><Icon3D name="edit" size={28}/><span className="text-[9px] font-bold">Sửa</span></button>
                       <button type="button" title="Xóa" aria-label="Xóa đơn" onClick={(e) => { e.stopPropagation(); const card = e.currentTarget.closest("[data-order-card]") as HTMLElement | null; if (card) openBubbleForOrder(order, card); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="trash" size={28}/><span className="text-[9px] font-bold">Xóa</span></button>
-                      <button type="button" title={isExpanded ? 'Thu gọn' : 'Khác / Chi tiết'} aria-label="Khác / Chi tiết" onClick={(e) => { e.stopPropagation(); setExpandedOrderId(isExpanded ? null : order.id); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-blue-300/50 bg-blue-500/15 text-blue-700 shadow-sm"><span className="text-xl leading-none">•••</span><span className="text-[9px] font-bold">Khác</span></button>
                     </div>
-                    <div hidden={!isExpanded} className="mt-3 border-t border-white/50 pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] app-text-muted">
-                        <span className="font-mono font-bold">Mã đơn: #{order.orderCode}</span>
-                        <span>{order.deliveryDate || new Date(order.createdAt).toLocaleDateString('vi-VN')}</span>
-                      </div>
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        <div className="rounded-xl border border-white/50 bg-white/35 p-2">
-                          <p className="text-[10px] app-text-muted">Tiền đặt cọc</p>
-                          <p className="text-xs font-bold tabular-nums">{formatVND(order.depositAmount)}</p>
-                        </div>
-                        <div className="rounded-xl border border-white/50 bg-white/35 p-2">
-                          <p className="text-[10px] app-text-muted">Còn phải thu</p>
-                          <p className="text-xs font-bold tabular-nums">{formatVND(order.remainingAmount)}</p>
-                        </div>
-                      </div>
-                      {order.remainingAmount > 0 && (
-                        <p className="mt-2 rounded-xl border border-rose-300/60 bg-rose-500/10 px-3 py-2 text-[11px] font-extrabold text-rose-600 dark:text-rose-300">
-                          Chưa thanh toán · Nợ {formatVND(order.remainingAmount)}
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); onPreviewOrder(order); }}
-                        className="btn-glass-3d mt-3 min-h-[40px] w-full justify-center px-3 text-xs font-bold flex items-center gap-2 cursor-pointer"
-                      >
-                        <Icon3D name="print" size={24} />
-                        <span>In phiếu đơn hàng</span>
-                      </button>
-                    </div>
+/div>
                   </div>
                 );
               })}
