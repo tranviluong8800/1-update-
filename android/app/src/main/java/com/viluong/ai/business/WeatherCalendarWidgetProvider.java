@@ -26,12 +26,12 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** One configurable home-screen widget provider; the in-app selector chooses among six glass skins. */
+/** One configurable home-screen widget provider; the in-app selector chooses among five Liquid Glass designs. */
 public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
     public static final String ACTION_MIC = "com.viluong.ai.business.WIDGET_MIC";
     public static final String ACTION_NEXT_STYLE = "com.viluong.ai.business.WIDGET_NEXT_STYLE";
     public static final String ACTION_PERIODIC_WEATHER = "com.viluong.ai.business.WIDGET_PERIODIC_WEATHER";
-    private static final long WEATHER_REFRESH_INTERVAL_MS = 6L * 60L * 60L * 1000L;
+    private static final long WEATHER_REFRESH_INTERVAL_MS = 60L * 60L * 1000L;
     private static final AtomicBoolean WEATHER_REFRESHING = new AtomicBoolean(false);
     private static final String PREFS = "vl_weather_calendar_widget";
     private static final String KEY_STYLE = "style";
@@ -158,8 +158,14 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             }
             v.setTextViewText(R.id.widget_weather, weatherSummary);
             int hour=java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
-            int weatherIcon=weatherIconResource(weatherCode, condition, hour);
-            v.setImageViewResource(R.id.widget_weather_icon,weatherIcon);
+            if (weatherCode < 0 && condition.trim().isEmpty()) {
+                v.setViewVisibility(R.id.widget_weather_icon, android.view.View.INVISIBLE);
+            } else {
+                int weatherIcon=weatherIconResource(weatherCode, condition, hour);
+                v.setImageViewResource(R.id.widget_weather_icon,weatherIcon);
+                v.setViewVisibility(R.id.widget_weather_icon, android.view.View.VISIBLE);
+                v.setContentDescription(R.id.widget_weather_icon, "Thời tiết: " + condition);
+            }
             v.setTextViewText(R.id.widget_reminder,reminder);
             v.setTextViewText(R.id.widget_style,STYLE_LABELS[Math.floorMod(style,STYLE_LABELS.length)]);
             int[] bgs={R.drawable.widget_glass_classic,R.drawable.widget_glass_split,R.drawable.widget_glass_hero,R.drawable.widget_glass_clear,R.drawable.widget_glass_horizon};
