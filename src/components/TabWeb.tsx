@@ -125,6 +125,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoFullscreenHideTimerRef = useRef<number | null>(null);
   // Keep fullscreen controls visible for the entire duration of an active drag.
   const videoControlsInteractingRef = useRef(false);
+  const [videoSeekDraft, setVideoSeekDraft] = useState<number | null>(null);
   const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
     try {
       const value = Number(localStorage.getItem('vl_web_video_volume_v1'));
@@ -1294,7 +1295,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
               </div>
               {video.errorMessage && <p className="mt-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>}
-              <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onChange={(e) => seekVideoTo(Number(e.target.value))} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
+              <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); }} onPointerCancel={() => setVideoSeekDraft(null)} onBlur={() => setVideoSeekDraft(null)} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
               <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <label className="flex items-center gap-1.5 text-[10px]">
