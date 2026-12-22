@@ -52,7 +52,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
   const [search, setSearch] = useState('');
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [inventoryFormExpanded, setInventoryFormExpanded] = useState(false);
-  const [inventoryColumns, setInventoryColumns] = useState<1 | 2 | 3>(2);
+  const [inventoryColumns, setInventoryColumns] = useState<1 | 2 | 3>(1);
   const [expandedInventoryId, setExpandedInventoryId] = useState<string | null>(null);
 
   const learnedTemplates = useMemo<LearnedMachineTemplate[]>(() => {
@@ -460,20 +460,20 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
           </div>
         ) : (
           <div
-            className="grid gap-4"
+            className="grid w-full min-w-0 gap-4"
             style={{ gridTemplateColumns: `repeat(${inventoryColumns}, minmax(0, 1fr))` }}
           >
             {filtered.map((item) => {
               const isExpanded = expandedInventoryId === item.id;
               return (
-              <div key={item.id} className="app-card app-card-interactive overflow-hidden flex flex-col">
-                <button type="button" onClick={() => setExpandedInventoryId(isExpanded ? null : item.id)} className="p-3 flex items-center gap-3 text-left min-w-0">
-                  <div className="w-20 h-16 shrink-0 rounded-xl overflow-hidden bg-white/30">
+              <div key={item.id} className="app-card app-card-interactive min-w-0 w-full overflow-hidden flex flex-col">
+                <button type="button" onClick={() => setExpandedInventoryId(isExpanded ? null : item.id)} className={inventoryColumns === 3 ? "p-3 flex min-w-0 flex-col items-stretch gap-3 text-left" : "p-3 flex min-w-0 flex-row items-center gap-3 text-left"}>
+                  <div className={inventoryColumns === 3 ? "aspect-[4/3] w-full shrink-0 rounded-xl overflow-hidden bg-white/30" : inventoryColumns === 2 ? "h-20 w-20 shrink-0 rounded-xl overflow-hidden bg-white/30" : "h-32 w-36 shrink-0 rounded-xl overflow-hidden bg-white/30"}>
                     {(item.imageUrls?.[0] || item.imageUrl) ? <img src={item.imageUrls?.[0] || item.imageUrl} alt={item.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : <div className="w-full h-full flex items-center justify-center"><Icon3D name="inventory" size={32} /></div>}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[10px] app-text-muted font-semibold">Còn {item.stock} máy{item.condition ? ` · ${item.condition}` : ''}</p>
-                    <p className="font-extrabold text-sm leading-snug line-clamp-2">{item.name}</p>
+                    <p className="font-extrabold text-sm leading-snug break-words line-clamp-3">{item.name}</p>
                     <p className="font-extrabold font-mono text-purple-700 dark:text-purple-300">{formatVND(item.price)}</p>
                   </div>
                   <span className="text-xs app-text-muted">{isExpanded ? '▲' : '▼'}</span>
