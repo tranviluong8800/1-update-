@@ -1872,14 +1872,13 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                         <p className="font-extrabold font-mono tabular-nums text-base text-blue-700 dark:text-blue-300">{formatVND(order.totalPrice)}</p>
                       </div>
                     </div>
-                    <div className={`mt-3 grid gap-2 ${savedOrderColumns === 3 ? 'grid-cols-4' : 'grid-cols-7'}`} aria-label="Thao tác đơn hàng">
+                    <div className={`mt-3 grid-cols-6 gap-1.5`} aria-label="Thao tác đơn hàng">
                       <button type="button" title="Gọi" aria-label="Gọi" onClick={(e) => { e.stopPropagation(); void nativeCallPhone(order.phone, order.customerName); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-emerald-300/50 bg-emerald-500/15 text-emerald-700 shadow-sm"><Icon3D name="phone" size={28}/><span className="text-[9px] font-bold">Gọi</span></button>
                       <button type="button" title="Zalo" aria-label="Zalo" onClick={(e) => { e.stopPropagation(); void nativeOpenZalo(order.phone); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-blue-300/50 bg-blue-500/15 text-blue-700 shadow-sm"><Icon3D name="zalo" size={28}/><span className="text-[9px] font-bold">Zalo</span></button>
                       <button type="button" title="Maps" aria-label="Maps" onClick={(e) => { e.stopPropagation(); const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address || order.customerName)}`; window.open(url, '_blank', 'noopener,noreferrer'); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="address" size={28}/><span className="text-[9px] font-bold">Maps</span></button>
                       <button type="button" title="In" aria-label="In phiếu" onClick={(e) => { e.stopPropagation(); onPreviewOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-indigo-300/50 bg-indigo-500/15 text-indigo-700 shadow-sm"><Icon3D name="print" size={28}/><span className="text-[9px] font-bold">In</span></button>
                       <button type="button" title="Sửa" aria-label="Sửa đơn" onClick={(e) => { e.stopPropagation(); startEditingOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-sky-300/50 bg-sky-500/15 text-sky-700 shadow-sm"><Icon3D name="edit" size={28}/><span className="text-[9px] font-bold">Sửa</span></button>
                       <button type="button" title="Xóa" aria-label="Xóa đơn" onClick={(e) => { e.stopPropagation(); const card = e.currentTarget.closest("[data-order-card]") as HTMLElement | null; if (card) openBubbleForOrder(order, card); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="trash" size={28}/><span className="text-[9px] font-bold">Xóa</span></button>
-                    </div>
                     </div>
                   </div>
                 );
@@ -1889,6 +1888,30 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         </div>
       </div>
 
+      {selectedOrderId && (
+        <div className="fixed inset-0 z-[120] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
+          {orders.filter((order) => order.id === selectedOrderId).map((order) => (
+            <div key={order.id} className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">CHI TIẾT ĐƠN HÀNG</p><h2 className="text-xl font-extrabold">#{order.orderCode}</h2></div><button type="button" onClick={() => setSelectedOrderId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
+              {order.productImage ? <img src={order.productImage} alt={order.productName} className="max-h-[42vh] w-full rounded-[26px] border-2 border-white object-contain bg-white/50"/> : <div className="flex h-48 items-center justify-center rounded-[26px] bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={64}/></div>}
+              <section className="mt-4 rounded-[26px] border border-white bg-white/80 p-4 shadow-lg">
+                <h3 className="text-xl font-extrabold">{order.customerName}</h3><p className="text-sm">{order.phone}</p><p className="mt-2 font-bold">{order.productName}</p><p className="mt-2 text-2xl font-extrabold text-blue-700">{formatVND(order.totalPrice)}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl bg-blue-50 p-3"><small>Tiền cọc</small><p className="font-bold">{formatVND(order.depositAmount)}</p></div><div className="rounded-2xl bg-blue-50 p-3"><small>Còn phải thu</small><p className="font-bold">{formatVND(order.remainingAmount)}</p></div></div>
+                {order.remainingAmount > 0 && <p className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 font-extrabold text-red-700">CHƯA THANH TOÁN · NỢ {formatVND(order.remainingAmount)}</p>}
+                {order.address && <p className="mt-2 text-sm"><b>Địa chỉ:</b> {order.address}</p>}{order.deliveryDate && <p className="mt-1 text-sm"><b>Ngày giao:</b> {order.deliveryDate}</p>}{order.warranty && <p className="mt-1 text-sm"><b>Bảo hành:</b> {order.warranty}</p>}{order.notes && <p className="mt-1 text-sm"><b>Ghi chú:</b> {order.notes}</p>}
+              </section>
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                <button type="button" onClick={() => void nativeCallPhone(order.phone, order.customerName)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Gọi</button>
+                <button type="button" onClick={() => void nativeOpenZalo(order.phone)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Zalo</button>
+                <button type="button" onClick={() => window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName), '_blank', 'noopener,noreferrer')} className="btn-glass-secondary min-h-[46px] rounded-2xl">Maps</button>
+                <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[46px] rounded-2xl">In</button>
+                <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Sửa</button>
+                <button type="button" onClick={() => { setSelectedOrderId(null); const el=document.querySelector('[data-order-card="true"]') as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[46px] rounded-2xl">Xóa</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {/* Floating Long-Press Action Bubble (Sửa / Xóa đơn) */}
       <OrderActionBubble
         anchor={bubbleAnchor}
