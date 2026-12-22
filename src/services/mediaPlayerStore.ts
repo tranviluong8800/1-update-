@@ -15,7 +15,6 @@ import {
   nativeClearMediaSession,
   nativePauseEmbeddedBrowserMedia,
   nativeUpdateMediaSession,
-  isNativeAndroid,
 } from '../utils/capacitorBridge';
 
 export type MediaPlayerViewMode = 'closed' | 'mini' | 'hidden' | 'full';
