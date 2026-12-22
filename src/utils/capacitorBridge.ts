@@ -331,6 +331,7 @@ export interface ViLuongBridgePlugin {
   getSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call' }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
   setSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call'; value: number }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
   enterVideoPictureInPicture?: () => Promise<{ entered: boolean; error?: string }>;
+  setVideoPictureInPictureEligible?: (options: { eligible: boolean }) => Promise<{ ok: boolean }>;
   setImmersiveVideoMode: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
   setVideoOrientation: (options: { mode: 'landscape' | 'auto' }) => Promise<{ ok: boolean; mode?: string; error?: string }> ;
   setMediaFullscreenActive: (options: { active: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
@@ -2334,6 +2335,11 @@ export async function nativeSaveBinaryFileToDevice(options: {
       error: err instanceof Error ? err.message : 'Không thể lưu file vào máy.',
     };
   }
+}
+
+export function nativeSetVideoPictureInPictureEligible(eligible: boolean): void {
+  if (!isNativeAndroid() || !ViLuongBridge?.setVideoPictureInPictureEligible) return;
+  void ViLuongBridge.setVideoPictureInPictureEligible({ eligible }).catch(() => {});
 }
 
 export async function nativeEnterVideoPictureInPicture(): Promise<{ entered: boolean; error?: string }> {
