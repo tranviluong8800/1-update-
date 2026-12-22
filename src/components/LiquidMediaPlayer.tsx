@@ -146,6 +146,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const ytReadyRef = useRef(false);
   const activeMusicTrackRef = useRef(playerState.music.currentTrack);
   const isMusicPlayingRef = useRef(false);
+  // Mark pauses initiated by the assistant/notification separately from
+  // pauses made directly in the YouTube iframe.
+  const musicPauseRequestedByInterruptRef = useRef(false);
   activeMusicTrackRef.current = playerState.music.currentTrack;
   isMusicPlayingRef.current = playerState.music.isPlaying;
 
@@ -232,9 +235,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           audioRef.current.pause();
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           try {
+            musicPauseRequestedByInterruptRef.current = true;
             ytPlayerRef.current.pauseVideo();
           } catch {
-            // Ignore
+            musicPauseRequestedByInterruptRef.current = false;
           }
         }
       },
@@ -243,6 +247,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           void audioRef.current.play().catch(() => {});
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           try {
+            musicPauseRequestedByInterruptRef.current = false;
             ytPlayerRef.current.playVideo();
           } catch {
             // Ignore
@@ -346,6 +351,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             onStateChange: (e) => {
               if (cancelled) return;
               if (e.data === 1) {
+                musicPauseRequestedByInterruptRef.current = false;
                 startedPlayback = true;
                 if (ytStartupTimer !== null) {
                   window.clearTimeout(ytStartupTimer);
@@ -360,8 +366,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 });
                 audioTaskManager.notifyMediaPlaybackState(true, false);
               } else if (e.data === 2) {
+                const wasPausedByInterrupt = musicPauseRequestedByInterruptRef.current;
+                musicPauseRequestedByInterruptRef.current = false;
                 _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
-                audioTaskManager.notifyMediaPlaybackState(false, false);
+                audioTaskManager.notifyMediaPlaybackState(false, !wasPausedByInterrupt);
               } else if (e.data === 3) {
                 _updateChannelTelemetry('music', { isLoading: true });
               } else if (e.data === 0) {
