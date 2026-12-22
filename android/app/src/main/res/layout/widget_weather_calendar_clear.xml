@@ -9,7 +9,7 @@
     android:paddingEnd="10dp"
     android:paddingTop="6dp"
     android:paddingBottom="6dp"
-    android:background="@drawable/widget_glass_classic"
+    android:background="@drawable/widget_glass_clear"
     android:clipChildren="false"
     android:clipToPadding="false">
 
@@ -134,7 +134,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="3dp"
-        android:text="Ngang cổ điển · Classic 3D"
+        android:text="Kính siêu trong · Ultra Clear"
         android:textColor="#FFFFFF"
         android:textSize="10sp"
         android:textStyle="bold"
