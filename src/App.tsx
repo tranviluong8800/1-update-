@@ -4733,7 +4733,7 @@ export default function App() {
                 <span className="vl-bottom-nav-icon">
                   <Icon3D
                     name={tab.icon}
-                    size={30}
+                    size={28}
                     activeTint={active ? 'purple' : undefined}
                   />
                 </span>
