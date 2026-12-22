@@ -1427,8 +1427,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 )}
                 <button type="button" onClick={() => {
                   if (!videoPopupOpen) {
-                    setMusicPopupOpen(false);
-                    setMusicPopupCollapsed(false);
                     setVideoPopupOpen(true);
                     setVideoPopupCollapsed(false);
                   }
@@ -1445,7 +1443,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </>
                 )}
                 {!videoPopupOpen && (
-                  <button type="button" onClick={() => { setMusicPopupOpen(false); setMusicPopupCollapsed(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} aria-label="Hiện popup video" title="Hiện popup video" className="btn-glass-secondary flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-bold text-blue-700">
+                  <button type="button" onClick={() => { setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} aria-label="Hiện popup video" title="Hiện popup video" className="btn-glass-secondary flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-bold text-blue-700">
                     <Maximize2 className="h-4 w-4" /> Popup
                   </button>
                 )}
