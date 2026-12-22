@@ -421,10 +421,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
     // The in-player volume remains independent from app-wide ducking.
     const player = videoYtPlayerRef.current;
     if (!player || !videoYtReadyRef.current) return;
-    const playerVolume = Math.max(0, Math.min(100, Math.round(videoPlayerVolume)));
+    // Android STREAM_MUSIC is the single attenuation stage. Keep the
+    // YouTube iframe at unity gain so hardware volume is not applied twice.
+    const playerVolume = 100;
     try {
       player.setVolume(playerVolume);
-      if (videoMutedRef.current || playerVolume <= 0) {
+      if (videoMutedRef.current || videoPlayerVolume <= 0) {
         player.mute?.();
       } else {
         player.unMute?.();
