@@ -133,10 +133,17 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             }
         }
         String dow=date.format(DateTimeFormatter.ofPattern("EEE",new Locale("vi","VN")));
-        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · Âm lịch Việt Nam · offline";
+        String cityLabel=p.getString(KEY_WEATHER_CITY, "").trim();
+        if (cityLabel.isEmpty()) cityLabel = "Vị trí chưa đồng bộ";
+        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+cityLabel;
         String lunarText="✿ Âm lịch & ngày lễ Việt Nam · ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+holiday);
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         String weather=p.getString(KEY_WEATHER,"Chạm để cập nhật thời tiết");
+        String condition=p.getString(KEY_WEATHER_CONDITION,"");
+        int weatherCode=p.getInt(KEY_WEATHER_CODE,-1);
+        int currentTemp=p.getInt(KEY_WEATHER_TEMP,Integer.MIN_VALUE);
+        int highTemp=p.getInt(KEY_WEATHER_TEMP_MAX,Integer.MIN_VALUE);
+        int lowTemp=p.getInt(KEY_WEATHER_TEMP_MIN,Integer.MIN_VALUE);
         String reminder=p.getString("reminder","Nhắc nợ · Lịch giao hàng");
         int style=p.getInt(KEY_STYLE,0);
         for(int id:ids){
@@ -145,19 +152,13 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.widget_time,java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm")));
             v.setTextViewText(R.id.widget_solar,solar);
             v.setTextViewText(R.id.widget_lunar,lunarText);
-            v.setTextViewText(R.id.widget_weather,compactWeatherLabel(weather));
-            String lowerWeather=weather.toLowerCase(new Locale("vi","VN"));
-            int hour=java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
-            int weatherIcon;
-            if(lowerWeather.contains("dông")||lowerWeather.contains("giông")||lowerWeather.contains("sấm")||lowerWeather.contains("thunder")||lowerWeather.contains("storm")) {
-                weatherIcon=R.drawable.widget_weather_thunder;
-            } else if(lowerWeather.contains("mưa")||lowerWeather.contains("rain")||lowerWeather.contains("drizzle")) {
-                weatherIcon=R.drawable.widget_weather_rain;
-            } else if(hour>=18||hour<6) {
-                weatherIcon=R.drawable.widget_weather_night;
-            } else {
-                weatherIcon=R.drawable.widget_weather_sun_cloud;
+            String weatherSummary = currentTemp == Integer.MIN_VALUE ? compactWeatherLabel(weather) : currentTemp + "° · " + condition;
+            if (highTemp != Integer.MIN_VALUE || lowTemp != Integer.MIN_VALUE) {
+                weatherSummary += "  ↑" + (highTemp == Integer.MIN_VALUE ? "—" : highTemp) + "° ↓" + (lowTemp == Integer.MIN_VALUE ? "—" : lowTemp) + "°";
             }
+            v.setTextViewText(R.id.widget_weather, weatherSummary);
+            int hour=java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
+            int weatherIcon=weatherIconResource(weatherCode, condition, hour);
             v.setImageViewResource(R.id.widget_weather_icon,weatherIcon);
             v.setTextViewText(R.id.widget_reminder,reminder);
             v.setTextViewText(R.id.widget_style,STYLE_LABELS[Math.floorMod(style,STYLE_LABELS.length)]);
