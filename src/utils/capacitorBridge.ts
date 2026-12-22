@@ -285,6 +285,7 @@ export interface ViLuongBridgePlugin {
   updateMediaSession: (options: {
     title: string;
     artist?: string;
+    channel?: 'music' | 'video';
     playing: boolean;
     positionMs?: number;
     durationMs?: number;
@@ -2221,6 +2222,7 @@ export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlayback
 export function nativeUpdateMediaSession(options: {
   title: string;
   artist?: string;
+  channel?: 'music' | 'video';
   playing: boolean;
   positionMs?: number;
   durationMs?: number;
