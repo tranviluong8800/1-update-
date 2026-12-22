@@ -193,6 +193,8 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
     playing: ch.isPlaying,
     positionMs: Math.max(0, Math.round((ch.currentTimeSec || 0) * 1000)),
     durationMs: Math.max(0, Math.round((ch.durationSec || 0) * 1000)),
+    hasNext: ch.queue.length > 1,
+    hasPrevious: ch.queue.length > 1,
   });
 }
 
