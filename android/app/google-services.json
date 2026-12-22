@@ -30,6 +30,14 @@
           }
         },
         {
+          "client_id": "540206566071-bgmfic53h10lr1jvdsc9mtb36i6uqqiu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.viluong.ai.business",
+            "certificate_hash": "481e670586fbebce0018d9f8052c6394b2d54205"
+          }
+        },
+        {
           "client_id": "540206566071-4b8afuee0ncj7mf30rrg5uge6aqcd94a.apps.googleusercontent.com",
           "client_type": 3
         }
