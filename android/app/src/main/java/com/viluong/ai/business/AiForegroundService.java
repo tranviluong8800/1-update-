@@ -440,6 +440,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         audioRecordDisabled = true;
         monitoringAudio = false;
         lastAudioRecordError = reason != null ? reason : "AudioRecord gặp lỗi phần cứng không xác định.";
+        audioRecordActiveSource = "Đã tắt do lỗi phần cứng";
         try {
             getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                 .putBoolean(KEY_AUDIO_RECORD_DISABLED, true)
@@ -645,7 +646,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean notifPerm = NotificationReaderService.isNotificationAccessGranted(appCtx);
         boolean notifConnected = NotificationReaderService.isListenerConnected();
         boolean waitingActually = isWaitingForWakeWordNow(appCtx);
-        OfflineKwsEngine kws = OfflineKwsEngine.getInstance();
+        // Status polling is read-only: never instantiate Vosk/KWS from settings or diagnostics.
+        OfflineKwsEngine kws = OfflineKwsEngine.getExistingInstance();
+        JSONObject kwsSnapshot = kws != null ? kws.getDiagnosticsJson() : new JSONObject();
 
         try {
             obj.put("enabled", isBackgroundAssistantToggleActive());
@@ -665,13 +668,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
             obj.put("audioRecordOpenCount", audioRecordOpenCount);
             obj.put("audioRecordActiveSource", audioRecordActiveSource);
             obj.put("wakeLoopMonitoring", isMonitoringAudioActive());
-            obj.put("offlineKwsDiagnostics", kws.getDiagnosticsJson());
+            obj.put("offlineKwsDiagnostics", kwsSnapshot);
             obj.put("waitingForWakeWord", waitingActually);
             obj.put("activeEngineMode", micGranted ? AdaptiveVoiceDiagnosticProbe.getCurrentMode() : AdaptiveVoiceDiagnosticProbe.MODE_PERMISSION_MISSING);
             obj.put("activeEngineReason", micGranted ? AdaptiveVoiceDiagnosticProbe.getCurrentModeReason() : "Ứng dụng chưa được cấp quyền sử dụng Micro (RECORD_AUDIO).");
-            obj.put("offlineKwsAvailable", kws.isAvailable());
-            obj.put("offlineKwsEngineDetail", kws.getEngineDetail());
-            obj.put("offlineKwsStatusReason", kws.getStatusReason());
+            obj.put("offlineKwsAvailable", kws != null && kws.isAvailable());
+            obj.put("offlineKwsEngineDetail", kws != null ? kws.getEngineDetail() : "KWS chưa được khởi tạo.");
+            obj.put("offlineKwsStatusReason", kws != null ? kws.getStatusReason() : "Chẩn đoán chỉ đọc trạng thái; không tự khởi tạo KWS.");
             obj.put("notificationListenerGranted", notifPerm);
             obj.put("notificationListenerConnected", notifConnected);
             obj.put("customWakeWord", customWakeWord);
