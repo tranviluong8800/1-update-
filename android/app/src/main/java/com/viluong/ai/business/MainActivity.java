@@ -699,6 +699,20 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        boolean handled = super.onKeyDown(keyCode, event);
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            uiHandler.postDelayed(() -> {
+                try { ViLuongBridgePlugin.emitSystemMediaVolumeChanged(this); }
+                catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Không đọc được STREAM_MUSIC khi nhấn phím âm lượng.", error);
+                }
+            }, 120L);
+        }
+        return handled;
+    }
+
+    @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
         boolean handled = super.onKeyUp(keyCode, event);
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
