@@ -118,6 +118,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   );
   const [videoFullscreen, setVideoFullscreen] = useState(false);
   const [videoFullscreenControlsVisible, setVideoFullscreenControlsVisible] = useState(true);
+  // YouTube does not expose manual quality selection through its IFrame API.
+  // This mode passes touch input through to YouTube's own quality/settings UI.
+  const [videoNativeQualityMode, setVideoNativeQualityMode] = useState(false);
   const videoFullscreenHideTimerRef = useRef<number | null>(null);
   const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
     try {
@@ -125,10 +128,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
     } catch { return 20; }
   });
-  const [videoQuality, setVideoQuality] = useState<string>('default');
-  const [availableVideoQualities, setAvailableVideoQualities] = useState<string[]>([]);
   const videoLastAudibleVolumeRef = useRef(20);
-  const videoQualityLabels: Record<string, string> = { small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '2160p', highres: 'Cao nhất' };
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     width: number; height: number; startTime: number; duration: number;
@@ -393,7 +393,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (videoFullscreenHideTimerRef.current !== null) {
       window.clearTimeout(videoFullscreenHideTimerRef.current);
     }
-    if (videoFullscreen && isVideoPlayingRef.current) {
+    if (videoFullscreen && isVideoPlayingRef.current && !videoNativeQualityMode) {
       videoFullscreenHideTimerRef.current = window.setTimeout(() => {
         setVideoFullscreenControlsVisible(false);
       }, 3000);
@@ -403,6 +403,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     if (!videoFullscreen) {
       setVideoFullscreenControlsVisible(true);
+      setVideoNativeQualityMode(false);
       if (videoFullscreenHideTimerRef.current !== null) {
         window.clearTimeout(videoFullscreenHideTimerRef.current);
         videoFullscreenHideTimerRef.current = null;
@@ -416,7 +417,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         videoFullscreenHideTimerRef.current = null;
       }
     };
-  }, [videoFullscreen, playerState.video.isPlaying]);
+  }, [videoFullscreen, playerState.video.isPlaying, videoNativeQualityMode]);
 
 
   useEffect(() => {
@@ -487,18 +488,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
     });
   };
 
-  const handleVideoQualityChange = (quality: string) => {
-    if (quality !== 'default' && !availableVideoQualities.includes(quality)) {
-      showFloatingToast({ severity: 'warning', title: 'Chất lượng không khả dụng', message: 'Nguồn video hiện không cung cấp mức chất lượng này.' });
-      return;
+  const openNativeVideoQualityControls = () => {
+    if (!videoFullscreen) {
+      setVideoFullscreen(true);
+      setVideoPopupOpen(true);
+      setVideoPopupCollapsed(false);
     }
-    setVideoQuality(quality);
-    try {
-      if (quality === 'default') videoYtPlayerRef.current?.setPlaybackQuality?.('default');
-      else videoYtPlayerRef.current?.setPlaybackQuality?.(quality);
-    } catch { /* YouTube may ignore quality requests for adaptive streams. */ }
-    const label = quality === 'default' ? 'Tự động' : (videoQualityLabels[quality] || quality);
-    showFloatingToast({ severity: 'info', title: 'Chất lượng video', message: `Đã yêu cầu ${label}. YouTube có thể tự điều chỉnh theo đường truyền.` });
+    setVideoNativeQualityMode(true);
+    setVideoFullscreenControlsVisible(true);
+    if (videoFullscreenHideTimerRef.current !== null) {
+      window.clearTimeout(videoFullscreenHideTimerRef.current);
+      videoFullscreenHideTimerRef.current = null;
+    }
+    showFloatingToast({
+      severity: 'info',
+      title: 'Chất lượng video',
+      message: 'Chạm biểu tượng ⚙ của YouTube trong video rồi chọn Chất lượng. YouTube chỉ hiển thị các mức nguồn này hỗ trợ.',
+    });
   };
 
   const handleVideoGestureStart = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -627,7 +633,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
             enablejsapi: 1,
             rel: 0,
             modestbranding: 1,
-            controls: 0,
+            // Use YouTube's native controls for quality selection. The IFrame API
+            // no longer supports getAvailableQualityLevels/setPlaybackQuality.
+            controls: 1,
             origin: window.location.origin,
           },
           events: {
@@ -644,11 +652,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   iframe.style.inset = '0';
                   iframe.style.border = '0';
                 }
-                setAvailableVideoQualities(e.target.getAvailableQualityLevels?.() || []);
-              } catch { setAvailableVideoQualities([]); }
-              if (videoQuality !== 'default') {
-                try { e.target.setPlaybackQuality?.(videoQuality); } catch { /* adaptive source may ignore */ }
-              }
+              } catch { /* Native controls remain available even if iframe sizing fails. */ }
               try {
                 const dur = e.target.getDuration();
                 if (Number.isFinite(dur) && dur > 0) {
@@ -739,24 +743,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
       stopVideoYtEngine();
     };
   }, [playerState.video.currentTrack?.id, isTabActive]);
-
-  // Refresh the actual quality levels reported by YouTube; never invent unavailable resolutions.
-  useEffect(() => {
-    if (!playerState.video.currentTrack?.youtubeVideoId) {
-      setAvailableVideoQualities([]);
-      return;
-    }
-    const refresh = () => {
-      if (!videoYtReadyRef.current) return;
-      try {
-        const levels = videoYtPlayerRef.current?.getAvailableQualityLevels?.() || [];
-        setAvailableVideoQualities((current) => current.join('|') === levels.join('|') ? current : levels);
-      } catch { /* Player may be transitioning. */ }
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 1800);
-    return () => window.clearInterval(timer);
-  }, [playerState.video.currentTrack?.id, playerState.video.isPlaying]);
 
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
@@ -1099,6 +1085,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cung cấp tệp trực tiếp" title="Tải video (chỉ nguồn có tệp trực tiếp)" className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-amber-700">
                   <Download className="h-4 w-4" /><span>Tải video</span>
                 </button>
+                {videoFullscreen && (
+                  <button
+                    type="button"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={openNativeVideoQualityControls}
+                    aria-label="Mở cài đặt chất lượng video của YouTube"
+                    title="Chọn chất lượng từ trình phát YouTube"
+                    className="flex min-h-[36px] items-center gap-1 rounded-full border border-white/25 bg-slate-900/90 px-3 text-[11px] font-extrabold text-white shadow-lg"
+                  >
+                    <span>⚙</span><span>Chất lượng</span>
+                  </button>
+                )}
                 <button type="button" onClick={() => {
                   if (!videoPopupOpen) {
                     setMusicPopupOpen(false);
@@ -1132,26 +1130,28 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div ref={videoYtHostRef} className="absolute inset-0 h-full w-full overflow-hidden bg-black" />
               <div
                 className="absolute inset-0 z-10 touch-none select-none"
-                style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
-                onClick={() => { if (videoFullscreen) revealVideoFullscreenControls(); }}
-                onPointerDown={(event) => { if (videoFullscreen) revealVideoFullscreenControls(); handleVideoGestureStart(event); }}
+                style={{
+                  touchAction: videoNativeQualityMode ? 'auto' : 'none',
+                  WebkitUserSelect: 'none',
+                  pointerEvents: videoNativeQualityMode ? 'none' : 'auto',
+                }}
+                onClick={() => { if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls(); }}
+                onPointerDown={(event) => { if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls(); handleVideoGestureStart(event); }}
                 onPointerMove={handleVideoGestureMove}
                 onPointerUp={handleVideoGestureEnd}
                 onPointerCancel={() => { videoGestureRef.current = null; }}
                 onLostPointerCapture={() => { videoGestureRef.current = null; }}
-                aria-label="Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"
+                aria-label={videoNativeQualityMode ? undefined : "Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"}
               />
+              {videoFullscreen && videoNativeQualityMode && (
+                <div className="pointer-events-none absolute left-1/2 top-20 z-40 -translate-x-1/2 rounded-full border border-white/20 bg-black/75 px-4 py-2 text-center text-xs font-bold text-white shadow-xl backdrop-blur-xl">
+                  Chọn ⚙ trong trình phát YouTube → Chất lượng
+                </div>
+              )}
               {!video.isPlaying && !video.isLoading && (
                 <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
               <div className={`absolute bottom-2 right-2 z-20 flex gap-1.5 transition-opacity duration-300 ${videoFullscreen ? (videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0') : ''}`}>
-                <label className="rounded-full border border-white/50 bg-slate-900/75 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-xl">
-                  <span className="sr-only">Chọn chất lượng phát</span>
-                  <select value={videoQuality} onChange={(event) => handleVideoQualityChange(event.target.value as typeof videoQuality)} className="max-w-[88px] bg-transparent outline-none">
-                    <option value="default">Tự động</option>
-                    {availableVideoQualities.map((level) => <option key={level} value={level}>{videoQualityLabels[level] || level}</option>)}
-                  </select>
-                </label>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">MP4</span>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
               </div>
