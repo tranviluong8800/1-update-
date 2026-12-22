@@ -5199,6 +5199,15 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setVideoPictureInPictureEligible(PluginCall call) {
+        boolean eligible = Boolean.TRUE.equals(call.getBoolean("eligible", false));
+        AiForegroundService.setVideoPictureInPictureEligible(eligible);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void enterVideoPictureInPicture(PluginCall call) {
         Activity activity = getActivity();
         boolean entered = activity instanceof MainActivity
