@@ -150,8 +150,8 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         }
         String dow=date.format(DateTimeFormatter.ofPattern("EEE",new Locale("vi","VN")));
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
-        String cityLabel=p.getString(KEY_WEATHER_CITY, "").trim();
-        if (cityLabel.isEmpty()) cityLabel = "Vị trí chưa đồng bộ";
+        String cityLabel=normalizeLocationLabel(p.getString(KEY_WEATHER_CITY, ""));
+        if (cityLabel.isEmpty()) cityLabel = "Vị trí hiện tại";
         String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+compactLocationLabel(cityLabel, 24);
         String lunarText="ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+compactText(holiday, 20));
         String weather=p.getString(KEY_WEATHER,"Chạm để cập nhật thời tiết");
@@ -320,7 +320,8 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
     private static String normalizeLocationLabel(String value) {
         if (value == null) return "";
         String normalized = value.trim().replaceAll("\\s+", " ");
-        normalized = normalized.replaceAll("(?i)^quận\\s+", "");
+        normalized = normalized.replaceAll("(?i)^quận\\s*\\d*\\s*,?\\s*", "");
+        normalized = normalized.replaceAll("(?i)\\bquận\\s+", "");
         normalized = normalized.replaceAll("(?i)^huyện\\s+", "");
         normalized = normalized.replaceAll("(?i)^thành phố\\s+", "TP. ");
         normalized = normalized.replaceAll("(?i)^tỉnh\\s+", "");
