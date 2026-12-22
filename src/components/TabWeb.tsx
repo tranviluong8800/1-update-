@@ -731,11 +731,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   // Refresh the actual quality levels reported by YouTube; never invent unavailable resolutions.
   useEffect(() => {
-    if (!playerState.video.currentTrack?.youtubeVideoId || !videoYtReadyRef.current) {
+    if (!playerState.video.currentTrack?.youtubeVideoId) {
       setAvailableVideoQualities([]);
       return;
     }
     const refresh = () => {
+      if (!videoYtReadyRef.current) return;
       try {
         const levels = videoYtPlayerRef.current?.getAvailableQualityLevels?.() || [];
         setAvailableVideoQualities((current) => current.join('|') === levels.join('|') ? current : levels);
