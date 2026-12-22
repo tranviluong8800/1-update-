@@ -7,7 +7,7 @@ import {
   ApiRoutingMode,
   Customer,
 } from '../types/app';
-import { getBridge, isNativeAndroid } from '../utils/capacitorBridge';
+import { getBridge, isNativeAndroid, nativeGetInternetConnectivity } from '../utils/capacitorBridge';
 import {
   AI_MAX_TRANSIENT_RETRIES,
   AiErrorCategory,
@@ -77,28 +77,31 @@ async function probeExternalInternet(): Promise<boolean> {
 }
 
 export async function isNetworkConnected(): Promise<boolean> {
+  // On Android, use ConnectivityManager's NET_CAPABILITY_VALIDATED as the
+  // authoritative signal. Wi-Fi/5G transport alone can exist without Internet,
+  // while some HONOR WebViews incorrectly report navigator.onLine=false.
+  if (isNativeAndroid()) {
+    const nativeStatus = await nativeGetInternetConnectivity();
+    if (nativeStatus?.supported && nativeStatus.validated) {
+      reachabilityCache = { value: true, checkedAt: Date.now() };
+      return true;
+    }
+    // A missing/false validation flag can occur during network handover or
+    // captive-portal checks. Verify real HTTPS reachability before going Offline.
+    return await probeExternalInternet();
+  }
+
   try {
     const status = await Network.getStatus();
-    if (status.connected) {
-      reachabilityCache = { value: true, checkedAt: Date.now() };
-      return true;
+    if (!status.connected && status.connectionType !== 'wifi' && status.connectionType !== 'cellular') {
+      return await probeExternalInternet();
     }
-    // Some Android ROMs briefly report connected=false during Wi-Fi/5G handover
-    // while still exposing an active Wi-Fi/cellular route to the WebView.
-    const hasActiveRadioRoute =
-      status.connectionType === 'wifi' || status.connectionType === 'cellular';
-    if (hasActiveRadioRoute && typeof navigator !== 'undefined' && navigator.onLine) {
-      reachabilityCache = { value: true, checkedAt: Date.now() };
-      return true;
-    }
-    // Do not trust a single transport status during Wi-Fi/5G handover.
+    // Network transport and navigator.onLine are hints, not proof of Internet.
     return await probeExternalInternet();
   } catch {
-    // navigator.onLine is only a hint; never use it as the sole verdict.
     return await probeExternalInternet();
   }
 }
-
 export interface ProviderPreset {
   id: AiProviderType;
   name: string;
