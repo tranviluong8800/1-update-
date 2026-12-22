@@ -5351,7 +5351,7 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void setWeatherWidgetStyle(PluginCall call) {
-        int style = Math.max(0, Math.min(5, call.getInt("style", 0)));
+        int style = Math.max(0, Math.min(4, call.getInt("style", 0)));
         int widgetCount = WeatherCalendarWidgetProvider.setStyle(getContext(), style);
         JSObject ret = new JSObject(); ret.put("ok", true); ret.put("style", style); ret.put("widgetCount", widgetCount); call.resolve(ret);
     }
