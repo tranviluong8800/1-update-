@@ -306,6 +306,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
           set -euo pipefail
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
@@ -314,28 +315,73 @@ jobs:
               exit 1
             fi
           done
-          KEYSTORE_PATH="$GITHUB_WORKSPACE/android/app/release-key.jks"
+
+          SIGNING_DIR="$RUNNER_TEMP/viluong-release-signing"
+          KEYSTORE_PATH="$SIGNING_DIR/release-key.jks"
+          mkdir -p "$SIGNING_DIR"
+          chmod 700 "$SIGNING_DIR"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
-          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "Fixed signing keystore decoded successfully."
+
+          # Fail before Gradle if the configured alias is absent or the keystore is invalid.
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Release signing keystore and requested alias validated. Keystore is outside the repository."
 
       - name: Clean & Build signed Release APK
         working-directory: android
         env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/viluong-release-signing/release-key.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew clean assembleRelease --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          test -s "$ANDROID_KEYSTORE_PATH"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          ./gradlew clean assembleRelease --no-daemon --stacktrace
 
-      - name: Verify signed APK and version
+      - name: Verify Release APK signature, certificate, package and version
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/viluong-release-signing/release-key.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        shell: bash
         run: |
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "package: name='com.viluong.ai.business'.*versionCode='5'.*versionName='1.0.3'"
+          test -s "$ANDROID_KEYSTORE_PATH"
+
+          # Confirm the configured alias exists in the exact keystore used for signing.
+          KEYTOOL_OUTPUT="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS")"
+          KEY_CERT_SHA256="$(printf '%s\n' "$KEYTOOL_OUTPUT" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$KEY_CERT_SHA256" ]; then
+            echo "::error::Could not read SHA-256 certificate fingerprint for configured alias."
+            exit 1
+          fi
+
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/viluong-apksigner-verify.txt"
+
+          APK_CERT_SHA256="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: *//p' "$RUNNER_TEMP/viluong-apksigner-verify.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$APK_CERT_SHA256" ] || [ "$APK_CERT_SHA256" != "$KEY_CERT_SHA256" ]; then
+            echo "::error::APK signer certificate does not match the configured keystore alias."
+            exit 1
+          fi
+
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.viluong.ai.business' versionCode='5' versionName='1.0.3'" >/dev/null || {
+            echo "::error::Release APK package or version does not match the required app identity."
+            exit 1
+          }
+
+          echo "Verified APK signature matches configured alias: $ANDROID_KEY_ALIAS"
+          echo "Verified package: com.viluong.ai.business"
           sha256sum "$APK"
           ls -lh "$APK"
 
@@ -346,4 +392,18 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
-          
+
+      - name: Clean temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/viluong-release-signing"
+          rm -f "$RUNNER_TEMP/viluong-apksigner-verify.txt"
+          if [ -e android/app/release-key.jks ]; then
+            echo "::error::Unexpected keystore file found inside repository workspace."
+            rm -f android/app/release-key.jks
+            exit 1
+          fi
+          echo "Temporary signing material removed."
+
