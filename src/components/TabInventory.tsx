@@ -464,7 +464,6 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
             style={{ gridTemplateColumns: `repeat(${inventoryColumns}, minmax(0, 1fr))` }}
           >
             {filtered.map((item) => {
-              const isExpanded = false;
               return (
               <div key={item.id} className="app-card app-card-interactive min-w-0 w-full overflow-hidden flex flex-col">
                 <button type="button" onClick={() => setSelectedInventoryId(item.id)} className={inventoryColumns === 3 ? "p-3 flex min-w-0 flex-col items-stretch gap-3 text-left" : "p-3 flex min-w-0 flex-row items-center gap-3 text-left"}>
@@ -478,7 +477,6 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                   </div>
                   <span className="text-xs app-text-muted">{isExpanded ? '▲' : '▼'}</span>
                 </button>
-div>
               </div>
             );})}
           </div>
