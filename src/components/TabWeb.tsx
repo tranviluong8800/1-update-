@@ -122,6 +122,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   // This mode passes touch input through to YouTube's own quality/settings UI.
   const [videoNativeQualityMode, setVideoNativeQualityMode] = useState(false);
   const videoFullscreenHideTimerRef = useRef<number | null>(null);
+  // Keep fullscreen controls visible for the entire duration of an active drag.
+  const videoControlsInteractingRef = useRef(false);
   const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
     try {
       const value = Number(localStorage.getItem('vl_web_video_volume_v1'));
@@ -392,12 +394,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoFullscreenControlsVisible(true);
     if (videoFullscreenHideTimerRef.current !== null) {
       window.clearTimeout(videoFullscreenHideTimerRef.current);
+      videoFullscreenHideTimerRef.current = null;
     }
-    if (videoFullscreen && isVideoPlayingRef.current && !videoNativeQualityMode) {
+    if (videoFullscreen && isVideoPlayingRef.current && !videoNativeQualityMode && !videoControlsInteractingRef.current) {
       videoFullscreenHideTimerRef.current = window.setTimeout(() => {
-        setVideoFullscreenControlsVisible(false);
+        // A slider drag or button interaction must never lose its controls midway.
+        if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
       }, 3000);
     }
+  };
+
+  const beginVideoControlsInteraction = () => {
+    videoControlsInteractingRef.current = true;
+    setVideoFullscreenControlsVisible(true);
+    if (videoFullscreenHideTimerRef.current !== null) {
+      window.clearTimeout(videoFullscreenHideTimerRef.current);
+      videoFullscreenHideTimerRef.current = null;
+    }
+  };
+
+  const endVideoControlsInteraction = () => {
+    if (!videoControlsInteractingRef.current) return;
+    videoControlsInteractingRef.current = false;
+    revealVideoFullscreenControls();
   };
 
   useEffect(() => {
@@ -515,7 +534,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (!rect.width || !rect.height) return;
     const gesture = {
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
-      width: rect.width, height: rect.height,
+      left: rect.left, top: rect.top, width: rect.width, height: rect.height,
       startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
       startVolume: videoPlayerVolume, startBrightness: 50, mode: null as 'seek' | 'brightness' | 'volume' | null,
     };
@@ -533,7 +552,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
     if (!gesture.mode && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
-      gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (gesture.startX < gesture.width / 2 ? 'brightness' : 'volume');
+      const localStartX = gesture.startX - gesture.left;
+      gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
     }
     if (gesture.mode === 'brightness') {
       const next = Math.max(1, Math.min(100, gesture.startBrightness - (dy / gesture.height) * 100));
@@ -555,6 +575,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       seekVideoTo(next);
     } else if (gesture && !gesture.mode) toggleVideoPlayPause(true);
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+    if (videoFullscreen) revealVideoFullscreenControls();
   };
 
   // Mount dedicated Video Player YouTube IFrame engine (completely separate from Music Player)
@@ -1159,13 +1180,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
               <div className={`absolute bottom-2 right-2 z-20 flex gap-1.5 transition-opacity duration-300 ${videoFullscreen ? (videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none opacity-0') : ''}`}>
-                <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">MP4</span>
+                <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{videoTrack.sourceLabel || 'Video'}</span>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
               </div>
             </div>
 
             <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
-              <div onPointerDown={() => { if (videoFullscreen) revealVideoFullscreenControls(); }}>
+              <div
+                onPointerDown={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
+                onPointerUp={endVideoControlsInteraction}
+                onPointerCancel={endVideoControlsInteraction}
+                onLostPointerCapture={endVideoControlsInteraction}
+                onTouchStart={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
+                onTouchEnd={endVideoControlsInteraction}
+              >
             <div className="px-2 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -1179,7 +1207,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <label className="flex items-center gap-1.5 text-[10px]">
-                  <button type="button" onClick={() => setVideoPlayerVolume((current) => { if (current > 0) { videoLastAudibleVolumeRef.current = current; return 0; } return Math.max(1, videoLastAudibleVolumeRef.current || 80); })} onPointerDown={(event) => event.stopPropagation()} aria-label={videoPlayerVolume > 0 ? "Tắt tiếng video" : "Bật tiếng video"} title={videoPlayerVolume > 0 ? "Tắt tiếng" : "Bật tiếng"} className="rounded-full p-1 text-white"><Volume2 className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => setVideoPlayerVolume((current) => { if (current > 0) { videoLastAudibleVolumeRef.current = current; return 0; } return Math.max(1, videoLastAudibleVolumeRef.current || 80); })} onPointerDown={(event) => event.stopPropagation()} aria-label={videoPlayerVolume > 0 ? "Tắt tiếng video" : "Bật tiếng video"} title={videoPlayerVolume > 0 ? "Tắt tiếng" : "Bật tiếng"} className="rounded-full p-1 text-white">{videoPlayerVolume > 0 ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
                   <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onChange={(event) => { const next = Number(event.target.value); if (next > 0) videoLastAudibleVolumeRef.current = next; setVideoPlayerVolume(next); }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {videoPlayerVolume}%
                 </label>
