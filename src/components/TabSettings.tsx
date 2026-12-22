@@ -18,6 +18,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Share2,
   Smartphone,
   Trash2,
   Wifi,
@@ -626,6 +627,52 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       setVoiceDiagCopyStatus('Đã sao chép nhật ký KWS.');
     } catch {
       setVoiceDiagCopyStatus('Không sao chép được. Hãy chụp màn hình phần chẩn đoán.');
+    }
+  };
+
+  const handleShareErrorReport = async () => {
+    const report = [
+      '=== VĨ LƯƠNG BUSINESS - BÁO CÁO CHẨN ĐOÁN ===',
+      `Thời gian gửi: ${new Date().toLocaleString('vi-VN')}`,
+      `Phiên bản giao diện: ${(import.meta as any).env?.VITE_APP_VERSION || 'Không xác định'}`,
+      '',
+      '=== LỊCH SỬ LỖI / CẢNH BÁO ===',
+      formatErrorHistoryForCopy(errorHistory),
+      '',
+      '=== CHẨN ĐOÁN GIỌNG NÓI / KWS ===',
+      effectiveVoiceDiag ? [
+        `Thiết bị: ${effectiveVoiceDiag.manufacturer} ${effectiveVoiceDiag.model} / SDK ${effectiveVoiceDiag.sdkInt}`,
+        `Engine: ${effectiveVoiceDiag.activeEngineMode} — ${effectiveVoiceDiag.activeEngineDetail}`,
+        `AudioRecord khỏe: ${effectiveVoiceDiag.audioRecordHealthy ? 'Có' : 'Không'}`,
+        `AudioRecord lỗi: ${effectiveVoiceDiag.audioRecordError || effectiveVoiceDiag.audioRecordProbeError || 'Không có'}`,
+        `KWS sẵn sàng: ${effectiveVoiceDiag.kwsAvailable ? 'Có' : 'Không'}`,
+        `KWS lý do: ${effectiveVoiceDiag.kwsStatusReason || ''}`,
+        `Frames: ${effectiveVoiceDiag.offlineKwsDiagnostics?.audioFramesFed ?? 0}; Kết quả: ${effectiveVoiceDiag.offlineKwsDiagnostics?.recognitionResults ?? 0}; Khớp: ${effectiveVoiceDiag.offlineKwsDiagnostics?.wakeMatches ?? 0}; Lỗi: ${effectiveVoiceDiag.offlineKwsDiagnostics?.feedErrors ?? 0}`,
+        `Lỗi Vosk cuối: ${effectiveVoiceDiag.offlineKwsDiagnostics?.lastFeedError || 'Không có'}`,
+        `Summary: ${effectiveVoiceDiag.summaryNote || ''}`,
+        ...(effectiveVoiceDiag.transitionHistory || []).map((x) => `${new Date(x.ts).toLocaleString('vi-VN')} [${x.mode}] ${x.reason}`),
+      ].join('\\n') : 'Chưa tải dữ liệu chẩn đoán giọng nói.',
+      '',
+      'Người nhận: vui lòng phân tích báo cáo và chỉ ra nguyên nhân / cách khắc phục.'
+    ].join('\\n');
+    try {
+      const result = await getBridge()?.shareDiagnosticText?.({
+        title: 'Chia sẻ báo cáo lỗi Vĩ Lương',
+        text: report,
+      });
+      if (result?.shared) {
+        setCopiedErrorHistory(false);
+      } else {
+        await navigator.clipboard.writeText(report);
+        setCopiedErrorHistory(true);
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(report);
+        setCopiedErrorHistory(true);
+      } catch {
+        // Android share sheet or clipboard unavailable.
+      }
     }
   };
 
@@ -3591,6 +3638,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                 className="btn-glass-secondary min-h-[36px] px-3 text-[11px] font-extrabold cursor-pointer"
               >
                 Nhật ký AI chi tiết
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareErrorReport()}
+                className="btn-glass-3d min-h-[36px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Chia sẻ báo cáo</span>
               </button>
               {errorHistory.length > 0 && (
                 <>
