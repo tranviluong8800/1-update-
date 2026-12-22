@@ -216,11 +216,13 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const applyVolumeToMusicEngine = (effectiveVol0To100: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(effectiveVol0To100)));
     if (audioRef.current) {
-      audioRef.current.volume = clamped / 100;
+      // Native Android uses STREAM_MUSIC as the sole attenuation stage;
+      // browser-only playback retains HTMLMediaElement gain.
+      audioRef.current.volume = isNativeAndroid() ? 1 : clamped / 100;
     }
     if (ytPlayerRef.current && ytReadyRef.current) {
       try {
-        ytPlayerRef.current.setVolume(clamped);
+        ytPlayerRef.current.setVolume(isNativeAndroid() ? 100 : clamped);
       } catch {
         // Ignore
       }

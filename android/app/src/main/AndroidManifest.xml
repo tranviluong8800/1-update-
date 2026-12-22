@@ -222,14 +222,6 @@
             </intent-filter>
         </service>
 
-        <!-- Independent foreground service dedicated to native background music playback. -->
-        <service
-            android:name=".NativeMusicPlaybackService"
-            android:enabled="true"
-            android:exported="false"
-            android:stopWithTask="false"
-            android:foregroundServiceType="mediaPlayback" />
-
         <!-- 24/7 Foreground Keep-Alive Service for Chinese ROMs & Notification Listener -->
         <service
             android:name=".AiForegroundService"

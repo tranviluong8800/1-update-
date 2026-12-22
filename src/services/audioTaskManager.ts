@@ -1,6 +1,6 @@
 import { Preferences } from '@capacitor/preferences';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
-import { isNativeAndroid, nativeSetJsTtsSpeaking } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeSetJsTtsSpeaking, nativeSetSystemVolume } from '../utils/capacitorBridge';
 
 export type AudioTaskState =
   | 'IDLE'
@@ -457,6 +457,10 @@ class AudioTaskManager {
     }
     this.savedMediaVolume = clamped;
     void this.persistMediaVolume(clamped);
+    // One owner for media volume: keep Android STREAM_MUSIC in lockstep with
+    // the persisted slider value. Hardware-volume callbacks update this same
+    // setter, so the native write is a no-op when Android already matches.
+    if (isNativeAndroid()) void nativeSetSystemVolume('media', clamped);
     this.syncEffectiveVolumeToController();
     this.notifyVolumeListeners();
     this.emit();
