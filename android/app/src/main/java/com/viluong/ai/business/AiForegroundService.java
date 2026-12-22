@@ -1528,7 +1528,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
             if (minBuf <= 0) {
                 monitoringAudio = false;
                 audioRecordHealthy = false;
-                lastAudioRecordError = "AudioRecord.getMinBufferSize trả về " + minBuf;
+                audioRecordDisabled = true;
+                lastAudioRecordError = "AudioRecord.getMinBufferSize trả về " + minBuf + " — đã tắt engine, không tự thử lại.";
                 AdaptiveVoiceDiagnosticProbe.recordTransition(
                     AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
                     lastAudioRecordError
@@ -1738,7 +1739,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     lastAudioRecordError + " — đã cô lập engine, không tự khởi động lại."
                 );
                 Log.e(TAG, "Voice/KWS initialization failed; audio engine disabled safely.", fatal);
-                try { AudioCoordinator.getInstance(this).setWakeAudioRecordActive(false); } catch (Throwable ignored) {}
+                // Do not instantiate AudioCoordinator/KWS from the failure handler.
                 try { QuickAssistantTileService.requestTileSync(this); } catch (Throwable ignored) {}
                 try { ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "voice_engine_disabled"); } catch (Throwable ignored) {}
             } finally {

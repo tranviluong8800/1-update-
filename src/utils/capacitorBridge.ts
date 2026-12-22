@@ -146,6 +146,7 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   notificationListenerConnected: boolean;
   transitionHistory: AdaptiveVoiceTransitionEntry[];
   audioRecordHealthy?: boolean;
+  audioRecordDisabled?: boolean;
   audioRecordError?: string;
   audioRecordReadSuccessCount?: number;
   audioRecordZeroReadCount?: number;

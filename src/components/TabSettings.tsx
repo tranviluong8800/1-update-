@@ -563,6 +563,9 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       if (nativeBgStatus.micPaused) {
         return 'Micro đang tạm dừng';
       }
+      if (effectiveVoiceDiag?.audioRecordDisabled) {
+        return 'AudioRecord đã tự tắt an toàn sau lỗi; không tự thử lại. Tắt rồi bật lại trợ lý nếu muốn thử lại.';
+      }
       if (nativeBgStatus.waitingForWakeWord) {
         const modeLabel =
           nativeBgStatus.activeEngineMode === 'DSP_HARDWARE'
@@ -604,6 +607,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       `Engine: ${effectiveVoiceDiag.activeEngineMode} — ${effectiveVoiceDiag.activeEngineDetail}`,
       `AudioRecord đang thu: ${effectiveVoiceDiag.wakeAudioRecordActive ? 'Có' : 'Không'}`,
       `AudioRecord khỏe: ${effectiveVoiceDiag.audioRecordHealthy ? 'Có' : 'Không'}`,
+      `AudioRecord đã vô hiệu: ${effectiveVoiceDiag.audioRecordDisabled ? 'Có' : 'Không'}`,
       `Lỗi AudioRecord: ${effectiveVoiceDiag.audioRecordError || effectiveVoiceDiag.audioRecordProbeError || 'Không có'}`,
       `Mở recorder: ${effectiveVoiceDiag.audioRecordOpenCount ?? 0}`,
       `Nguồn mic: ${effectiveVoiceDiag.audioRecordActiveSource || 'Chưa xác định'}`,
@@ -647,6 +651,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         `Thiết bị: ${effectiveVoiceDiag.manufacturer} ${effectiveVoiceDiag.model} / SDK ${effectiveVoiceDiag.sdkInt}`,
         `Engine: ${effectiveVoiceDiag.activeEngineMode} — ${effectiveVoiceDiag.activeEngineDetail}`,
         `AudioRecord khỏe: ${effectiveVoiceDiag.audioRecordHealthy ? 'Có' : 'Không'}`,
+        `AudioRecord đã vô hiệu: ${effectiveVoiceDiag.audioRecordDisabled ? 'Có' : 'Không'}`,
         `AudioRecord lỗi: ${effectiveVoiceDiag.audioRecordError || effectiveVoiceDiag.audioRecordProbeError || 'Không có'}`,
         `KWS sẵn sàng: ${effectiveVoiceDiag.kwsAvailable ? 'Có' : 'Không'}`,
         `KWS lý do: ${effectiveVoiceDiag.kwsStatusReason || ''}`,
