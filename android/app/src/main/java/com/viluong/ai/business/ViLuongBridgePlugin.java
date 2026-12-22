@@ -476,7 +476,10 @@ public class ViLuongBridgePlugin extends Plugin {
                     data.put("positionMs", positionMs);
                 }
                 data.put("timestamp", System.currentTimeMillis());
-                inst.notifyListeners("mediaSessionAction", data);
+                // Retain transport commands until the WebView JS listener is ready.
+                // Android may deliver lock-screen / notification actions while the
+                // app is backgrounded or while Capacitor is restoring its bridge.
+                inst.notifyListeners("mediaSessionAction", data, true);
             } catch (Throwable ignored) {
             }
         }
