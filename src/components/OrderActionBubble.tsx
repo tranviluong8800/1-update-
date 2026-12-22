@@ -107,6 +107,7 @@ export function useLongPressOrder() {
     bubbleAnchor,
     closeBubble,
     getCardHandlers,
+    openBubbleForOrder: openBubbleForElement,
   };
 }
 
