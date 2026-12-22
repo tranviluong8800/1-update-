@@ -4,6 +4,7 @@ import {
   type User as NativeFirebaseUser,
 } from '@capacitor-firebase/authentication';
 import { GoogleUserProfile } from '../types/app';
+import { activateUserDataScope, clearUserDataScope } from './userDataScope';
 import { nativeGetFirebaseAuthDiagnostics } from '../utils/capacitorBridge';
 import {
   getFirebaseAppSafe,
@@ -24,6 +25,13 @@ const SCOPES = [
 ];
 
 let cachedCurrentProfile: GoogleUserProfile | null = null;
+
+function activateAccountScope(uid: string): void {
+  const changed = activateUserDataScope(uid);
+  if (changed && typeof window !== 'undefined') {
+    window.setTimeout(() => window.location.reload(), 0);
+  }
+}
 
 export function isFirebaseAuthConfigured(): boolean {
   return isFirebaseWebConfigured();
@@ -106,6 +114,7 @@ export function initGoogleAuth(
       if (cancelled) return;
       if (current?.user) {
         const profile = toProfile(current.user);
+        activateAccountScope(profile.uid);
         saveGoogleProfile(profile);
         onUser(profile, getGoogleAccessToken());
       }
@@ -119,6 +128,10 @@ export function initGoogleAuth(
           onUser(profile, getGoogleAccessToken());
         } else {
           // Clear both the in-memory and persisted profile when Firebase reports sign-out.
+          const scopeChanged = clearUserDataScope();
+          if (scopeChanged && typeof window !== 'undefined') {
+            window.setTimeout(() => window.location.reload(), 0);
+          }
           saveGoogleProfile(null);
           saveGoogleAccessToken(null);
         }
@@ -311,6 +324,7 @@ async function signInNativeAndroid(): Promise<{
   }
 
   const profile = toProfile(nativeUser);
+  activateAccountScope(profile.uid);
   saveGoogleProfile(profile);
   if (!accessToken) {
     // Keep the Firebase identity, but do not pretend that Drive is connected.
@@ -359,6 +373,7 @@ export async function googleSignIn(): Promise<{
       throw new Error('Không nhận được thông tin người dùng sau khi đăng nhập Google.');
     }
     const profile = toProfile(result.user);
+    activateAccountScope(profile.uid);
     saveGoogleProfile(profile);
     return { user: profile, profile, accessToken };
   } catch (err: unknown) {
@@ -376,4 +391,8 @@ export async function googleSignOut(): Promise<void> {
   }
   saveGoogleAccessToken(null);
   saveGoogleProfile(null);
+  const scopeChanged = clearUserDataScope();
+  if (scopeChanged && typeof window !== 'undefined') {
+    window.setTimeout(() => window.location.reload(), 0);
+  }
 }
