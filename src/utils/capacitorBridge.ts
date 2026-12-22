@@ -396,6 +396,19 @@ export interface ViLuongBridgePlugin {
     defaultWebClientIdPresent: boolean;
     firebaseAppInitialized: boolean;
     androidProjectId?: string;
+    googlePlayServicesStatus?: number;
+    googlePlayServicesStatusText?: string;
+    googlePlayServicesResolvable?: boolean;
+  }>;
+  getInternetConnectivity?: () => Promise<{
+    supported: boolean;
+    hasActiveNetwork: boolean;
+    hasInternetCapability: boolean;
+    validated: boolean;
+    wifi: boolean;
+    cellular: boolean;
+    connected: boolean;
+    error?: string;
   }>;
   scanBluetoothPrinters: () => Promise<{ devices: Array<{ name: string; address: string }> }>;
   printEscPos: (options: { address: string; text: string }) => Promise<{ printed: boolean }>;
@@ -1598,6 +1611,15 @@ export async function nativeGetFirebaseAuthDiagnostics() {
   if (!ViLuongBridge?.getFirebaseAuthDiagnostics) return null;
   try {
     return await ViLuongBridge.getFirebaseAuthDiagnostics();
+  } catch {
+    return null;
+  }
+}
+
+export async function nativeGetInternetConnectivity() {
+  if (!isNativeAndroid() || !ViLuongBridge?.getInternetConnectivity) return null;
+  try {
+    return await ViLuongBridge.getInternetConnectivity();
   } catch {
     return null;
   }
