@@ -2,6 +2,14 @@ name: Deploy OAuth information website
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'oauth-site/**'
+      - 'firebase.json'
+      - '.firebaserc'
+      - '.github/workflows/deploy-oauth-site.yml'
 
 permissions:
   contents: read
