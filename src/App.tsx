@@ -4676,9 +4676,10 @@ export default function App() {
         />
       </main>
 
-      {/* Mobile / Tablet 9-Tab Liquid Glass Bottom Bar — aligned horizontal baseline, 32px icons, 55px center circle +12px */}
+      {/* Mobile / Tablet 9-Tab Liquid Glass Bottom Bar — 4 + floating assistant + 4 */
       <nav
         ref={bottomNavRef}
+        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           position: 'fixed',
           left: 0,
@@ -4693,23 +4694,12 @@ export default function App() {
           willChange: 'transform, opacity',
           pointerEvents: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'none' : 'auto',
         }}
-        aria-hidden={keyboardOffset > 100}
-        className={`lg:hidden z-40 min-h-[88px] bg-white/80 text-slate-900 backdrop-blur-2xl border-t border-white/85 rounded-t-[24px] shadow-[0_-8px_32px_rgba(79,70,229,0.16),inset_0_1.5px_1px_rgba(255,255,255,0.9)] px-[2px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] transition-transform duration-150 overflow-visible ${
-          keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'pointer-events-none' : ''
-        }`}
+        aria-hidden={keyboardOffset > 100 || undefined}
       >
-        <div className="flex items-stretch justify-between w-full gap-[2px] sm:gap-[4px]">
+        <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             const isCenterAssistant = tab.id === 'assistant';
-            const flexWeightClass =
-              tab.id === 'notifications'
-                ? 'flex-[1.42_1_0%]'
-                : tab.id === 'customers'
-                  ? 'flex-[1.08_1_0%]'
-                  : isCenterAssistant
-                    ? 'flex-[1.48_1_0%]'
-                    : 'flex-[1_1_0%]';
 
             if (isCenterAssistant) {
               return (
@@ -4717,36 +4707,16 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => handleSelectTab(tab.id)}
-                  className={`${flexWeightClass} min-w-0 h-[78px] relative flex flex-col items-center justify-start pt-[6px] gap-[3px] px-[2px] rounded-2xl cursor-pointer transition-all duration-300 ${
-                    active
-                      ? 'bg-gradient-to-b from-purple-500/18 via-violet-500/12 to-fuchsia-400/18 border border-purple-400/75 shadow-[0_0_14px_rgba(126,34,206,0.34)]'
-                      : 'border border-transparent hover:bg-white/40'
-                  }`}
+                  aria-label={tab.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={`vl-bottom-nav-item vl-bottom-nav-center ${active ? 'is-active' : ''}`}
                 >
-                  <span className="relative h-[55px] w-[55px] flex items-end justify-center shrink-0">
-                    <span
-                      className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-[55px] h-[55px] rounded-full flex items-center justify-center transition-all duration-300 bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 border-2 border-purple-200/95 shadow-[0_0_20px_rgba(147,51,234,0.82),0_8px_18px_rgba(88,28,135,0.48)] ${
-                        active
-                          ? 'ring-2 ring-purple-300 shadow-[0_0_26px_rgba(126,34,206,0.95),0_10px_22px_rgba(88,28,135,0.55)]'
-                          : ''
-                      }`}
-                    >
-                      <Icon3D
-                        name="assistant"
-                        size={32}
-                        activeTint={active ? 'purple' : undefined}
-                      />
+                  <span className="vl-bottom-nav-orb-wrap">
+                    <span className="vl-bottom-nav-orb">
+                      <Icon3D name="assistant" size={34} activeTint="purple" />
                     </span>
                   </span>
-                  <span
-                    className={`text-[11px] leading-[1.06] tracking-[-0.03em] text-center whitespace-nowrap ${
-                      active
-                        ? 'font-bold text-[#581c87]'
-                        : 'font-semibold text-slate-800'
-                    }`}
-                  >
-                    {tab.label}
-                  </span>
+                  <span className="vl-bottom-nav-label">{tab.label}</span>
                 </button>
               );
             }
@@ -4756,34 +4726,18 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
-                className={`${flexWeightClass} min-w-0 h-[70px] flex flex-col items-center justify-start pt-[6px] gap-[3px] px-[2px] rounded-2xl cursor-pointer transition-all duration-300 ${
-                  active
-                    ? 'bg-gradient-to-b from-purple-500/20 via-violet-500/15 to-fuchsia-400/20 backdrop-blur-md border border-purple-400/80 shadow-[0_0_16px_rgba(126,34,206,0.42),inset_0_1px_1px_rgba(255,255,255,0.85)]'
-                    : 'border border-transparent hover:bg-white/40'
-                }`}
+                aria-label={tab.label}
+                aria-current={active ? 'page' : undefined}
+                className={`vl-bottom-nav-item ${active ? 'is-active' : ''}`}
               >
-                <span
-                  className={`h-[32px] w-[32px] rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${
-                    active
-                      ? 'ring-2 ring-purple-700/85 shadow-[0_0_12px_rgba(126,34,206,0.58)]'
-                      : ''
-                  }`}
-                >
+                <span className="vl-bottom-nav-icon">
                   <Icon3D
                     name={tab.icon}
-                    size={32}
+                    size={30}
                     activeTint={active ? 'purple' : undefined}
                   />
                 </span>
-                <span
-                  className={`text-[11px] tracking-[-0.035em] leading-[1.06] text-center whitespace-normal break-words max-w-full ${
-                    active
-                      ? 'font-bold text-[#581c87]'
-                      : 'font-semibold text-slate-800'
-                  }`}
-                >
-                  {tab.label}
-                </span>
+                <span className="vl-bottom-nav-label">{tab.label}</span>
               </button>
             );
           })}
