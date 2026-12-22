@@ -837,6 +837,7 @@ export default function App() {
   }, [tabs]);
 
   const handleSelectTab = (tabId: TabId) => {
+    setSessionTabRestored(true);
     const prevTab = activeTabRef.current;
     if (tabId !== prevTab) {
       tabHistoryRef.current = [...tabHistoryRef.current.slice(-11), prevTab];
