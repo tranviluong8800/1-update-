@@ -36,14 +36,13 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
     private static final String PREFS = "vl_weather_calendar_widget";
     private static final String KEY_STYLE = "style";
     private static final String KEY_WEATHER = "weather_cache";
-    private static final int STYLE_COUNT = 6;
+    private static final int STYLE_COUNT = 5;
     private static final String[] STYLE_LABELS = {
         "Ngang cổ điển · Classic 3D",
         "Tầng tách rời · Split Glass",
         "Tâm điểm 3D · Hero Center",
         "Kính siêu trong · Ultra Clear",
         "Chân trời đổi sắc · Horizon 3D",
-        "Đồng hồ lật · Flip Clock Weather"
     };
     private static final String KEY_WEATHER_CITY = "weather_city";
     private static final String KEY_WEATHER_CONDITION = "weather_condition";
@@ -80,8 +79,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
     public static void cancelWeatherRefreshIfNoWidgets(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int legacyCount = manager.getAppWidgetIds(new ComponentName(context, WeatherCalendarWidgetProvider.class)).length;
-        int flipCount = manager.getAppWidgetIds(new ComponentName(context, FlipClockWeatherWidgetProvider.class)).length;
-        if (legacyCount + flipCount > 0) return;
+        if (legacyCount > 0) return;
         android.app.AlarmManager alarms = (android.app.AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
         Intent intent = new Intent(context, WidgetActionReceiver.class).setAction(ACTION_PERIODIC_WEATHER);
@@ -142,10 +140,6 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         String reminder=p.getString("reminder","Nhắc nợ · Lịch giao hàng");
         int style=p.getInt(KEY_STYLE,0);
         for(int id:ids){
-            if (Math.floorMod(style, STYLE_COUNT) == 5) {
-                updateFlipClockWidget(c, manager, id, p, date, lunar);
-                continue;
-            }
             int[] layouts={R.layout.widget_lunar_weather,R.layout.widget_weather_calendar_split,R.layout.widget_weather_calendar_hero,R.layout.widget_weather_calendar_clear,R.layout.widget_weather_calendar_horizon};
             RemoteViews v=new RemoteViews(c.getPackageName(),layouts[Math.floorMod(style,5)]);
             v.setTextViewText(R.id.widget_time,java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm")));
@@ -171,6 +165,18 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             int background=bgs[Math.floorMod(style,5)];
             if(style==4){background=hour<11?R.drawable.widget_glass_horizon_morning:(hour<18?R.drawable.widget_glass_horizon_evening:R.drawable.widget_glass_horizon_night); if(!holiday.isEmpty()) background=R.drawable.widget_glass_horizon_evening;}
             v.setInt(R.id.widget_root,"setBackgroundResource",background);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    android.app.WallpaperManager wallpaper = (android.app.WallpaperManager) c.getSystemService(Context.WALLPAPER_SERVICE);
+                    android.app.WallpaperColors colors = wallpaper == null ? null : wallpaper.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
+                    android.graphics.Color wallpaperColor = colors == null ? null : colors.getPrimaryColor();
+                    if (wallpaperColor != null) {
+                        int base = wallpaperColor.toArgb();
+                        int tint = android.graphics.Color.argb(54, android.graphics.Color.red(base), android.graphics.Color.green(base), android.graphics.Color.blue(base));
+                        v.setColorStateList(R.id.widget_root, "setBackgroundTintList", android.content.res.ColorStateList.valueOf(tint));
+                    }
+                } catch (Exception ignored) { /* Keep glass palette if wallpaper colors are unavailable. */ }
+            }
             Intent mic=new Intent(c,WidgetActionReceiver.class).setAction(ACTION_MIC);
             v.setOnClickPendingIntent(R.id.widget_mic,PendingIntent.getBroadcast(c,4100+id,mic,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
             Intent next=new Intent(c,WidgetActionReceiver.class).setAction(ACTION_NEXT_STYLE);
@@ -283,7 +289,6 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         editor.putLong("weather_app_synced_at", System.currentTimeMillis());
         editor.apply();
         refreshAll(context);
-        refreshFlipClockWidgets(context);
     }
 
     private static String compactWeatherLabel(String weather) {
