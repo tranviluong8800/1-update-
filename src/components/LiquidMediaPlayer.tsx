@@ -277,7 +277,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     if (track.audioPreviewUrl && audioRef.current) {
       const audio = audioRef.current;
       audio.src = track.audioPreviewUrl;
-      audio.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
+      audio.volume = isNativeAndroid() ? 1 : audioTaskManager.getEffectiveMediaVolume() / 100;
       audio.play().catch(() => {
         if (!cancelled) {
           _updateChannelTelemetry('music', {
@@ -351,7 +351,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               ytReadyRef.current = true;
               const eff = audioTaskManager.getEffectiveMediaVolume();
               try {
-                e.target.setVolume(eff);
+                e.target.setVolume(isNativeAndroid() ? 100 : eff);
                 const realDur = e.target.getDuration();
                 if (Number.isFinite(realDur) && realDur > 0) {
                   _updateChannelTelemetry('music', { durationSec: realDur });
@@ -464,7 +464,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       if (!track) return;
       if (cmd.type === 'play') {
         if (track.audioPreviewUrl && audioRef.current) {
-          audioRef.current.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
+          audioRef.current.volume = isNativeAndroid() ? 1 : audioTaskManager.getEffectiveMediaVolume() / 100;
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
           void audioRef.current.play().catch(() => {
             _updateChannelTelemetry('music', {
@@ -475,7 +475,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
           try {
-            ytPlayerRef.current.setVolume(audioTaskManager.getEffectiveMediaVolume());
+            ytPlayerRef.current.setVolume(isNativeAndroid() ? 100 : audioTaskManager.getEffectiveMediaVolume());
             ytPlayerRef.current.playVideo();
           } catch {
             // Ignore
