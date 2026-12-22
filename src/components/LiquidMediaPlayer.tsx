@@ -29,12 +29,13 @@ import {
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
   toggleVideoPlayPause,
+  setMediaFullscreenOwner,
 } from '../services/mediaPlayerStore';
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { TabId } from '../types/app';
-import { isNativeAndroid, nativeSetMediaFullscreenActive } from '../utils/capacitorBridge';
+import { isNativeAndroid } from '../utils/capacitorBridge';
 
 export interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -172,14 +173,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
   useEffect(() => {
     if (playerState.musicViewMode !== 'full') return;
-    void nativeSetMediaFullscreenActive(true);
+    setMediaFullscreenOwner('music-ui', true);
     const unregisterBack = registerBackModalHandler('liquid-media-player-full', () => {
       setMediaViewMode('mini');
       return true;
     });
     return () => {
       unregisterBack();
-      void nativeSetMediaFullscreenActive(false);
+      setMediaFullscreenOwner('music-ui', false);
     };
   }, [playerState.musicViewMode]);
 
