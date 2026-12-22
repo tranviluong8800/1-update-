@@ -53,7 +53,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [inventoryFormExpanded, setInventoryFormExpanded] = useState(false);
   const [inventoryColumns, setInventoryColumns] = useState<1 | 2 | 3>(1);
-  const [expandedInventoryId, setExpandedInventoryId] = useState<string | null>(null);
+  const [selectedInventoryId, setSelectedInventoryId] = useState<string | null>(null);
 
   const learnedTemplates = useMemo<LearnedMachineTemplate[]>(() => {
     const map = new Map<string, LearnedMachineTemplate>();
@@ -464,10 +464,10 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
             style={{ gridTemplateColumns: `repeat(${inventoryColumns}, minmax(0, 1fr))` }}
           >
             {filtered.map((item) => {
-              const isExpanded = expandedInventoryId === item.id;
+              const isExpanded = false;
               return (
               <div key={item.id} className="app-card app-card-interactive min-w-0 w-full overflow-hidden flex flex-col">
-                <button type="button" onClick={() => setExpandedInventoryId(isExpanded ? null : item.id)} className={inventoryColumns === 3 ? "p-3 flex min-w-0 flex-col items-stretch gap-3 text-left" : "p-3 flex min-w-0 flex-row items-center gap-3 text-left"}>
+                <button type="button" onClick={() => setSelectedInventoryId(item.id)} className={inventoryColumns === 3 ? "p-3 flex min-w-0 flex-col items-stretch gap-3 text-left" : "p-3 flex min-w-0 flex-row items-center gap-3 text-left"}>
                   <div className={inventoryColumns === 3 ? "aspect-[4/3] w-full shrink-0 rounded-xl overflow-hidden bg-white/30" : inventoryColumns === 2 ? "h-20 w-20 shrink-0 rounded-xl overflow-hidden bg-white/30" : "h-32 w-36 shrink-0 rounded-xl overflow-hidden bg-white/30"}>
                     {(item.imageUrls?.[0] || item.imageUrl) ? <img src={item.imageUrls?.[0] || item.imageUrl} alt={item.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : <div className="w-full h-full flex items-center justify-center"><Icon3D name="inventory" size={32} /></div>}
                   </div>
@@ -478,86 +478,27 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                   </div>
                   <span className="text-xs app-text-muted">{isExpanded ? '▲' : '▼'}</span>
                 </button>
-                <div hidden={!isExpanded}>
-                <div className="aspect-[4/3] w-full bg-white/30 relative overflow-hidden">
-                  {(item.imageUrls?.[0] || item.imageUrl) ? (
-                    <img
-                      src={item.imageUrls?.[0] || item.imageUrl}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center app-text-muted gap-2">
-                      <Icon3D name="inventory" size={48} />
-                      <span className="text-xs font-semibold">Chưa có ảnh</span>
-                    </div>
-                  )}
-                </div>
-                {(item.imageUrls?.length || 0) > 1 && (
-                  <div className="px-3 pt-2 flex gap-2 overflow-x-auto">
-                    {item.imageUrls!.slice(1, 5).map((url, index) => (
-                      <img key={`${item.id}-thumb-${index}`} src={url} alt={`Ảnh phụ ${index + 2} của ${item.name}`} className="w-14 h-12 rounded-lg object-cover border border-white/70 shrink-0" />
-                    ))}
-                  </div>
-                )}
-
-                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                  <div>
-                    <div className="text-xs app-text-muted font-semibold">
-                      Còn {item.stock} máy{item.condition ? ` · ${item.condition}` : ''}
-                    </div>
-                    <h3 className="font-extrabold text-base mt-1 leading-snug">{item.name}</h3>
-                    <p className="text-lg font-extrabold font-mono tabular-nums mt-1.5 text-purple-700 dark:text-purple-300">
-                      {formatVND(item.price)}
-                    </p>
-                    {(item.productionYear || item.warranty) && (
-                      <p className="mt-1 text-[11px] app-text-muted">
-                        {[item.productionYear ? `Năm SX ${item.productionYear}` : '', item.warranty ? `Bảo hành ${item.warranty}` : ''].filter(Boolean).join(' · ')}
-                      </p>
-                    )}
-                    {item.videoUrl && <video src={item.videoUrl} controls playsInline preload="metadata" className="mt-2 w-full max-h-36 rounded-xl bg-black" />}
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-2 border-t border-white/40">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSpeakAction(`Chọn ${item.name} để tạo đơn`);
-                        onQuickCreateOrder(item);
-                      }}
-                      className="btn-glass-3d flex-1 min-h-[42px] px-3 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <Icon3D name="orders" size={28} />
-                      <span>Tạo đơn ngay</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEditItem(item)}
-                      aria-label={`Sửa ${item.name}`}
-                      title={`Sửa ${item.name}`}
-                      className="btn-glass-secondary min-h-[42px] min-w-[42px] flex items-center justify-center cursor-pointer"
-                    >
-                      <Icon3D name="edit" size={28} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDeleteItem(item.id);
-                      }}
-                      aria-label={`Xóa ${item.name}`}
-                      className="btn-glass-secondary min-h-[42px] min-w-[42px] flex items-center justify-center cursor-pointer"
-                    >
-                      <Icon3D name="trash" size={28} />
-                    </button>
-                  </div>
-                </div>
-                </div>
+div>
               </div>
             );})}
           </div>
         )}
       </div>
+      {selectedInventoryId && (() => {
+        const item = inventory.find((entry) => entry.id === selectedInventoryId);
+        if (!item) return null;
+        const images = item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : [];
+        return (
+          <div className="fixed inset-0 z-[110] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Chi tiết máy trong kho">
+            <div className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">CHI TIẾT KHO HÀNG</p><h2 className="text-xl font-extrabold">{item.name}</h2></div><button type="button" onClick={() => setSelectedInventoryId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
+              {images.length ? <div className="grid grid-cols-2 gap-2">{images.map((url,index) => <img key={url + index} src={url} alt={item.name + " " + (index + 1)} className="max-h-64 w-full rounded-[22px] border border-white object-contain bg-white/60"/> )}</div> : <div className="flex h-48 items-center justify-center rounded-[24px] bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={64}/></div>}
+              <div className="mt-4 rounded-[26px] border border-white bg-white/80 p-4 shadow-lg"><p className="text-sm text-slate-600">Số lượng còn: <b>{item.stock}</b></p><p className="mt-2 text-2xl font-extrabold text-blue-700">{formatVND(item.price)}</p>{item.condition && <p className="mt-2 text-sm">{item.condition}</p>}{item.productionYear && <p className="mt-1 text-sm">Năm sản xuất: {item.productionYear}</p>}{item.warranty && <p className="mt-1 text-sm">Bảo hành: {item.warranty}</p>}{item.videoUrl && <video src={item.videoUrl} controls playsInline preload="metadata" className="mt-3 max-h-64 w-full rounded-2xl bg-black"/>}</div>
+              <div className="mt-4 grid grid-cols-3 gap-2"><button type="button" onClick={() => { setSelectedInventoryId(null); onSpeakAction("Chọn " + item.name + " để tạo đơn"); onQuickCreateOrder(item); }} className="btn-glass-3d min-h-[46px] rounded-2xl">Tạo đơn</button><button type="button" onClick={() => { setSelectedInventoryId(null); handleEditItem(item); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Sửa</button><button type="button" onClick={() => { setSelectedInventoryId(null); onDeleteItem(item.id); }} className="btn-glass-danger min-h-[46px] rounded-2xl">Xóa</button></div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
