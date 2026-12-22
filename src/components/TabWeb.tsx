@@ -634,7 +634,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
               if (cancelled) return;
               videoYtReadyRef.current = true;
               applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-              try { setAvailableVideoQualities(e.target.getAvailableQualityLevels?.() || []); } catch { setAvailableVideoQualities([]); }
+              try {
+                const iframe = e.target.getIframe?.();
+                if (iframe) {
+                  iframe.style.width = '100%';
+                  iframe.style.height = '100%';
+                  iframe.style.position = 'absolute';
+                  iframe.style.inset = '0';
+                  iframe.style.border = '0';
+                }
+                setAvailableVideoQualities(e.target.getAvailableQualityLevels?.() || []);
+              } catch { setAvailableVideoQualities([]); }
               if (videoQuality !== 'default') {
                 try { e.target.setPlaybackQuality?.(videoQuality); } catch { /* adaptive source may ignore */ }
               }
@@ -1118,7 +1128,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             <div className={videoFullscreen
               ? 'relative h-[100dvh] min-h-0 w-full overflow-hidden rounded-none border-0 bg-black shadow-inner'
               : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}>
-              <div ref={videoYtHostRef} className="h-full w-full" />
+              <div ref={videoYtHostRef} className="absolute inset-0 h-full w-full overflow-hidden bg-black" />
               <div
                 className="absolute inset-0 z-10 touch-none select-none"
                 style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
