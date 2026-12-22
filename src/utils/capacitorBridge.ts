@@ -636,6 +636,7 @@ export interface ViLuongBridgePlugin {
   setEmbeddedBrowserDesktopMode?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   setEmbeddedBrowserAdBlockEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
+  evaluateEmbeddedBrowserJavaScript?: (options: { script: string }) => Promise<{ value?: string; ok?: boolean }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -1886,6 +1887,14 @@ export async function nativeGoBackEmbeddedBrowser(): Promise<boolean> {
 export function nativeGoForwardEmbeddedBrowser(): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.goForwardEmbeddedBrowser) return;
   void ViLuongBridge.goForwardEmbeddedBrowser().catch(() => {});
+}
+
+export async function nativeEvaluateEmbeddedBrowserJavaScript(script: string): Promise<string> {
+  if (!isNativeAndroid() || !ViLuongBridge?.evaluateEmbeddedBrowserJavaScript || !script) return '';
+  try {
+    const result = await ViLuongBridge.evaluateEmbeddedBrowserJavaScript({ script });
+    return typeof result?.value === 'string' ? result.value : '';
+  } catch { return ''; }
 }
 
 export async function nativeGetCurrentEmbeddedVideoUrl(): Promise<string> {

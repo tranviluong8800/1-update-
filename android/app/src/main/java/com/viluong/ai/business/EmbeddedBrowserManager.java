@@ -302,6 +302,31 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /** Execute trusted app-provided JavaScript against the active embedded WebView. */
+    public void evaluatePageJavaScript(String script, Consumer<String> callback) {
+        mainHandler.post(() -> {
+            WebView view = webView;
+            if (view == null || script == null || script.trim().isEmpty()) {
+                if (callback != null) callback.accept("");
+                return;
+            }
+            try {
+                view.evaluateJavascript(script, raw -> {
+                    String decoded = "";
+                    try {
+                        Object parsed = new JSONTokener(raw == null ? "null" : raw).nextValue();
+                        if (parsed instanceof String) decoded = (String) parsed;
+                        else if (parsed != null && parsed != JSONObject.NULL) decoded = String.valueOf(parsed);
+                    } catch (Throwable ignored) { }
+                    if (callback != null) callback.accept(decoded);
+                });
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Page JavaScript execution failed", error);
+                if (callback != null) callback.accept("");
+            }
+        });
+    }
+
     public void getCurrentVideoUrl(Consumer<String> callback) {
         mainHandler.post(() -> {
             if (webView == null) {

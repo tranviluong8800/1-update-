@@ -5365,6 +5365,17 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void evaluateEmbeddedBrowserJavaScript(PluginCall call) {
+        String script = call.getString("script", "");
+        if (script == null || script.trim().isEmpty() || script.length() > 120000) {
+            JSObject ret = new JSObject(); ret.put("ok", false); ret.put("value", ""); call.resolve(ret); return;
+        }
+        EmbeddedBrowserManager.getInstance().evaluatePageJavaScript(script, value -> {
+            JSObject ret = new JSObject(); ret.put("ok", true); ret.put("value", value == null ? "" : value); call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
     public void getCurrentEmbeddedVideoUrl(PluginCall call) {
         EmbeddedBrowserManager.getInstance().getCurrentVideoUrl(url -> {
             JSObject ret = new JSObject();
