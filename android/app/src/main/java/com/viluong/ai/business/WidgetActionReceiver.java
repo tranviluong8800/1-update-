@@ -9,7 +9,7 @@ public class WidgetActionReceiver extends BroadcastReceiver {
     private static long lastUserPresent;
     @Override public void onReceive(Context context, Intent intent) {
         String action=intent==null?"":intent.getAction();
-        if(Intent.ACTION_DATE_CHANGED.equals(action) || Intent.ACTION_TIME_CHANGED.equals(action) || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+        if(Intent.ACTION_DATE_CHANGED.equals(action) || Intent.ACTION_TIME_CHANGED.equals(action) || Intent.ACTION_TIMEZONE_CHANGED.equals(action) || Intent.ACTION_WALLPAPER_CHANGED.equals(action)) {
             WeatherCalendarWidgetProvider.refreshAll(context);
             return;
         }
