@@ -810,7 +810,7 @@ export default function App() {
     webNavIdleTimerRef.current = window.setTimeout(() => {
       setWebNavHidden(false);
       webNavIdleTimerRef.current = null;
-    }, 420);
+    }, 800);
   };
 
   useEffect(() => {
@@ -4057,7 +4057,6 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        onScroll={activeTab === 'web' ? handleWebContentScroll : undefined}
         className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
@@ -4627,10 +4626,20 @@ export default function App() {
       {/* Mobile / Tablet 9-Tab Liquid Glass Bottom Bar — aligned horizontal baseline, 32px icons, 55px center circle +12px */}
       <nav
         ref={bottomNavRef}
-        style={{ position: 'fixed', left: 0, right: 0, bottom: 0 }}
+        style={{
+          position: 'fixed',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          transform: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden)
+            ? 'translate3d(0, calc(100% + 32px), 0)'
+            : 'translate3d(0, 0, 0)',
+          transition: 'transform 180ms ease-out',
+          willChange: 'transform',
+        }}
         aria-hidden={keyboardOffset > 100}
-        className={`lg:hidden z-40 min-h-[78px] bg-white/80 text-slate-900 backdrop-blur-2xl border-t border-white/85 rounded-t-[24px] shadow-[0_-8px_32px_rgba(79,70,229,0.16),inset_0_1.5px_1px_rgba(255,255,255,0.9)] px-[2px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] transition-transform duration-150 overflow-visible ${
-          keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'translate-y-full pointer-events-none' : 'translate-y-0'
+        className={`lg:hidden z-40 min-h-[88px] bg-white/80 text-slate-900 backdrop-blur-2xl border-t border-white/85 rounded-t-[24px] shadow-[0_-8px_32px_rgba(79,70,229,0.16),inset_0_1.5px_1px_rgba(255,255,255,0.9)] px-[2px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] transition-transform duration-150 overflow-visible ${
+          keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'pointer-events-none' : ''
         }`}
       >
         <div className="flex items-stretch justify-between w-full gap-[2px] sm:gap-[4px]">
@@ -4652,13 +4661,13 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => handleSelectTab(tab.id)}
-                  className={`${flexWeightClass} min-w-0 h-[70px] relative flex flex-col items-center justify-start pt-[6px] gap-[3px] px-[2px] rounded-2xl cursor-pointer transition-all duration-300 ${
+                  className={`${flexWeightClass} min-w-0 h-[78px] relative flex flex-col items-center justify-start pt-[6px] gap-[3px] px-[2px] rounded-2xl cursor-pointer transition-all duration-300 ${
                     active
                       ? 'bg-gradient-to-b from-purple-500/18 via-violet-500/12 to-fuchsia-400/18 border border-purple-400/75 shadow-[0_0_14px_rgba(126,34,206,0.34)]'
                       : 'border border-transparent hover:bg-white/40'
                   }`}
                 >
-                  <span className="relative h-[32px] w-[55px] flex items-end justify-center shrink-0">
+                  <span className="relative h-[55px] w-[55px] flex items-end justify-center shrink-0">
                     <span
                       className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-[55px] h-[55px] rounded-full flex items-center justify-center transition-all duration-300 bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 border-2 border-purple-200/95 shadow-[0_0_20px_rgba(147,51,234,0.82),0_8px_18px_rgba(88,28,135,0.48)] ${
                         active
