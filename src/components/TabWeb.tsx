@@ -95,6 +95,7 @@ interface TabWebProps {
 }
 
 const AUTO_HIDE_AFTER_END_MS = 10_000;
+const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
 
 export const TabWeb: React.FC<TabWebProps> = ({
   isTabActive,
@@ -122,6 +123,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   // YouTube does not expose manual quality selection through its IFrame API.
   // This mode passes touch input through to YouTube's own quality/settings UI.
   const [videoNativeQualityMode, setVideoNativeQualityMode] = useState(false);
+  const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
+  const [availableVideoPlaybackRates, setAvailableVideoPlaybackRates] = useState<number[]>([1]);
+  const videoLongPressRef = useRef<{ timer: number; activated: boolean; previousRate: number } | null>(null);
   const videoFullscreenHideTimerRef = useRef<number | null>(null);
   // Keep fullscreen controls visible for the entire duration of an active drag.
   const videoControlsInteractingRef = useRef(false);
@@ -450,6 +454,22 @@ export const TabWeb: React.FC<TabWebProps> = ({
     revealVideoFullscreenControls();
   };
 
+  const applyVideoPlaybackRate = (rate: number) => {
+    const safeRate = availableVideoPlaybackRates.includes(rate) ? rate : 1;
+    setVideoPlaybackRate(safeRate);
+    if (videoYtPlayerRef.current && videoYtReadyRef.current) {
+      try { videoYtPlayerRef.current.setPlaybackRate?.(safeRate); } catch { /* Source may reject a playback rate. */ }
+    }
+  };
+
+  const clearVideoLongPress = (restoreRate: boolean) => {
+    const hold = videoLongPressRef.current;
+    if (!hold) return;
+    window.clearTimeout(hold.timer);
+    videoLongPressRef.current = null;
+    if (restoreRate && hold.activated) applyVideoPlaybackRate(hold.previousRate);
+  };
+
   useEffect(() => {
     if (!videoFullscreen) {
       videoControlsInteractingRef.current = false;
@@ -472,6 +492,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
 
   useEffect(() => {
+    document.documentElement.classList.toggle('vl-video-fullscreen-active', videoFullscreen);
+    document.body.classList.toggle('vl-video-fullscreen-active', videoFullscreen);
     if (videoFullscreen) {
       void nativeSetImmersiveVideoMode(true);
       void nativeSetVideoOrientation('landscape');
@@ -482,6 +504,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
       void nativeSetMediaFullscreenActive(false);
       void nativeSetVideoScreenBrightness(-1);
     }
+    return () => {
+      document.documentElement.classList.remove('vl-video-fullscreen-active');
+      document.body.classList.remove('vl-video-fullscreen-active');
+    };
   }, [videoFullscreen]);
 
   // Move the fullscreen player out of transformed/overflow-clipped tab containers.
@@ -568,9 +594,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
       startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
-      startVolume: videoPlayerVolume, startBrightness: 50, brightnessReady: false, mode: null as 'seek' | 'brightness' | 'volume' | null,
+      startVolume: videoPlayerVolume, startBrightness: 50, brightnessReady: false, mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
     };
     videoGestureRef.current = gesture;
+    if (videoFullscreen && !videoNativeQualityMode && event.pointerType !== 'mouse') {
+      const hold = { timer: 0, activated: false, previousRate: videoPlaybackRate };
+      hold.timer = window.setTimeout(() => {
+        if (videoGestureRef.current !== gesture || gesture.mode) return;
+        if (!availableVideoPlaybackRates.includes(2)) {
+          showFloatingToast({ severity: 'warning', title: 'Tốc độ 2.0x không hỗ trợ', message: 'Nguồn video hiện tại không cung cấp tốc độ 2.0x.' });
+          return;
+        }
+        hold.activated = true;
+        gesture.mode = 'hold';
+        applyVideoPlaybackRate(2);
+      }, 450);
+      videoLongPressRef.current = hold;
+    }
     try { target.setPointerCapture(event.pointerId); } catch { /* ignore */ }
     void nativeGetVideoScreenBrightness().then((brightness) => {
       if (videoGestureRef.current !== gesture || brightness === null) return;
@@ -586,6 +626,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
     if (!gesture.mode && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
+      clearVideoLongPress(false);
       const localStartX = gesture.startX - gesture.left;
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
     }
@@ -604,6 +645,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const handleVideoGestureEnd = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = videoGestureRef.current;
     videoGestureRef.current = null;
+    clearVideoLongPress(true);
     if (gesture?.mode === 'seek') {
       const dx = event.clientX - gesture.startX;
       const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
@@ -715,6 +757,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
             onReady: (e) => {
               if (cancelled) return;
               videoYtReadyRef.current = true;
+              const sourceRates = e.target.getAvailablePlaybackRates?.() || [1];
+              const supportedRates = VIDEO_PLAYBACK_RATES.filter((rate) => sourceRates.includes(rate));
+              const safeRates = supportedRates.includes(1) ? supportedRates : [1];
+              setAvailableVideoPlaybackRates(safeRates);
+              const initialRate = safeRates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
+              setVideoPlaybackRate(initialRate);
+              try { e.target.setPlaybackRate?.(initialRate); } catch { /* Keep source default. */ }
               applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
               try {
                 const iframe = e.target.getIframe?.();
@@ -1253,10 +1302,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 onPointerUp={handleVideoGestureEnd}
                 onPointerCancel={() => {
                   videoGestureRef.current = null;
+                  clearVideoLongPress(true);
                   endVideoControlsInteraction();
                 }}
                 onLostPointerCapture={() => {
                   videoGestureRef.current = null;
+                  clearVideoLongPress(true);
                   endVideoControlsInteraction();
                 }}
                 aria-label={videoNativeQualityMode ? undefined : "Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"}
@@ -1297,12 +1348,20 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <div className="flex items-center gap-1.5 text-[10px]">
+                  {videoFullscreen && (
+                    <label className="flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 text-[10px] font-bold text-white">
+                      <span>Tốc độ</span>
+                      <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[76px] bg-transparent text-white outline-none">
+                        {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                      </select>
+                    </label>
+                  )}
                   <button type="button" onClick={() => setVideoPlayerVolume((current) => { if (current > 0) { videoLastAudibleVolumeRef.current = current; return 0; } return Math.max(1, videoLastAudibleVolumeRef.current || 80); })} onPointerDown={(event) => event.stopPropagation()} aria-label={videoPlayerVolume > 0 ? "Tắt tiếng video" : "Bật tiếng video"} title={videoPlayerVolume > 0 ? "Tắt tiếng" : "Bật tiếng"} className="rounded-full p-1 text-white">{videoPlayerVolume > 0 ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
                   <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); endVideoControlsInteraction(); }} onPointerCancel={endVideoControlsInteraction} onTouchStart={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onTouchEnd={endVideoControlsInteraction} onChange={(event) => { const next = Number(event.target.value); if (next > 0) videoLastAudibleVolumeRef.current = next; setVideoPlayerVolume(next); }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {videoPlayerVolume}%
                 </div>
               </div>
-              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng</div>}
+              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng · Nhấn giữ: 2.0x</div>}
             </div>
 
 
