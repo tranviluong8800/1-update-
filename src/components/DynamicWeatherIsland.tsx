@@ -1,18 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { WeatherState } from '../types/app';
-import { subscribeFloatingToast } from '../services/toastBus';
+import { FloatingToastPayload, subscribeFloatingToast, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
+import {
+  getMediaPlayerState,
+  MediaPlayerState,
+  setMediaViewMode,
+  subscribeMediaPlayerState,
+  toggleMusicPlayPause,
+  toggleVideoPlayPause,
+  stopMusic,
+  stopVideo,
+} from '../services/mediaPlayerStore';
 
 interface DynamicWeatherIslandProps {
   enabled: boolean;
-  stormBadge: {
-    badgeText: string;
-    pendingDeliveries: number;
-  } | null;
+  stormBadge: { badgeText: string; pendingDeliveries: number } | null;
   weather: WeatherState | null;
   rainAlertMessage: string | null;
   hidden?: boolean;
   onRefreshWeather?: () => void;
   onDismiss?: () => void;
+  onOpenWeb?: () => void;
 }
 
 export const DynamicWeatherIsland: React.FC<DynamicWeatherIslandProps> = ({
@@ -23,277 +31,105 @@ export const DynamicWeatherIsland: React.FC<DynamicWeatherIslandProps> = ({
   hidden = false,
   onRefreshWeather,
   onDismiss,
+  onOpenWeb,
 }) => {
   const [expanded, setExpanded] = useState(false);
-  const [bouncing, setBouncing] = useState(false);
-  const [compactVisible, setCompactVisible] = useState(true);
-  const [hasAppToast, setHasAppToast] = useState(false);
-  const lastAlertKeyRef = useRef<string>('');
-  const bounceTimerRef = useRef<number | null>(null);
+  const [toast, setToast] = useState<FloatingToastPayload | null>(null);
+  const [media, setMedia] = useState<MediaPlayerState>(() => getMediaPlayerState());
+  const [weatherVisible, setWeatherVisible] = useState(true);
+
+  useEffect(() => subscribeFloatingToast(setToast), []);
+  useEffect(() => subscribeMediaPlayerState(setMedia), []);
 
   const hasStormAlert = Boolean(stormBadge || rainAlertMessage);
-  const alertKey = stormBadge
-    ? `${stormBadge.badgeText}|${stormBadge.pendingDeliveries}`
-    : rainAlertMessage || '';
+  const hasWeather = Boolean(weather || hasStormAlert);
+  const mediaChannel = media.video.currentTrack && (media.video.isPlaying || media.video.isLoading)
+    ? 'video'
+    : media.music.currentTrack && (media.music.isPlaying || media.music.isLoading || media.musicViewMode === 'mini' || media.musicViewMode === 'hidden')
+      ? 'music'
+      : null;
+  const currentMedia = mediaChannel === 'video' ? media.video : mediaChannel === 'music' ? media.music : null;
+  const mediaTrack = currentMedia?.currentTrack || null;
 
-  useEffect(() => subscribeFloatingToast((toast) => setHasAppToast(Boolean(toast))), []);
+  // One camera capsule is the only compact notification surface. Priority: urgent app toast, media, then weather.
+  const mode = toast ? 'toast' : mediaTrack ? 'media' : hasWeather && weatherVisible ? 'weather' : null;
 
-  // Weather/status capsule is transient: show for five seconds, then leave the camera area clear.
   useEffect(() => {
-    if (!enabled || hidden || (!weather && !hasStormAlert)) {
-      setCompactVisible(false);
-      return;
-    }
-    setCompactVisible(true);
-    setExpanded(false);
-    const timer = window.setTimeout(() => setCompactVisible(false), 5000);
+    if (!hasWeather || toast || mediaTrack) return;
+    setWeatherVisible(true);
+    const timer = window.setTimeout(() => setWeatherVisible(false), 5000);
     return () => window.clearTimeout(timer);
-  }, [enabled, hidden, weather?.city, weather?.tempC, weather?.summary, hasStormAlert, alertKey]);
+  }, [hasWeather, weather?.city, weather?.tempC, weather?.summary, hasStormAlert, stormBadge?.badgeText, toast?.id, mediaTrack?.id]);
 
   useEffect(() => {
-    if (!enabled || !hasStormAlert || !alertKey) {
-      return;
-    }
-    if (lastAlertKeyRef.current === alertKey) {
-      return;
-    }
-    lastAlertKeyRef.current = alertKey;
-    setBouncing(true);
+    if (!mode) setExpanded(false);
+  }, [mode]);
 
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate([35, 35, 35]);
-      }
-    } catch {
-      // Ignore vibration errors on unsupported browsers
-    }
+  if (!enabled || hidden || !mode) return null;
 
-    if (bounceTimerRef.current !== null) {
-      window.clearTimeout(bounceTimerRef.current);
-    }
-    bounceTimerRef.current = window.setTimeout(() => {
-      setBouncing(false);
-      bounceTimerRef.current = null;
-    }, 5000);
-
-    return () => {
-      if (bounceTimerRef.current !== null) {
-        window.clearTimeout(bounceTimerRef.current);
-        bounceTimerRef.current = null;
-      }
-    };
-  }, [enabled, hasStormAlert, alertKey]);
-
-  useEffect(() => {
-    if (!enabled) {
-      setExpanded(false);
-      setBouncing(false);
-    }
-  }, [enabled]);
-
-  if (!enabled || hidden || hasAppToast) return null;
-  if (!hasStormAlert && !weather) return null;
-  if (!expanded && !compactVisible) return null;
-
-  const badgeTextNormalized = (stormBadge?.badgeText || '').toLowerCase();
-  const shortAlertLabel = badgeTextNormalized.includes('mưa to')
-    ? 'Mưa to'
-    : badgeTextNormalized.includes('mưa') && !badgeTextNormalized.includes('dông')
-      ? 'Có mưa'
-      : 'Dông gió';
-
-  const shortPlace = (() => {
-    if (stormBadge?.badgeText?.includes('·')) {
-      return stormBadge.badgeText.split('·').slice(1).join('·').trim();
-    }
-    if (stormBadge?.badgeText?.includes(' - ')) {
-      return stormBadge.badgeText.split(' - ').slice(1).join(' - ').trim();
-    }
-    return weather?.city || 'Bình Tân';
-  })();
-
-  const formattedTitle = (() => {
-    if (stormBadge?.badgeText) {
-      return stormBadge.badgeText.replace(/\s*·\s*/g, ' - ');
-    }
-    if (weather) {
-      return `Thời tiết ${weather.city} · ${weather.tempC}°C`;
-    }
-    return 'Cảnh báo thời tiết';
-  })();
-
-  const compactLabel = hasStormAlert
-    ? shortAlertLabel
-    : weather
-      ? `${weather.tempC}°C`
-      : 'Thời tiết';
+  const severityColor = toast?.severity === 'error' ? '#fb7185' : toast?.severity === 'warning' ? '#fbbf24' : toast?.severity === 'success' ? '#34d399' : '#60a5fa';
+  const mediaTitle = mediaTrack?.title || (mediaChannel === 'video' ? 'Video đang phát' : 'Nhạc đang phát');
+  const shortWeather = hasStormAlert
+    ? (stormBadge?.badgeText?.toLowerCase().includes('mưa') ? 'Cảnh báo mưa' : 'Cảnh báo thời tiết')
+    : weather ? `${weather.tempC}°C · ${weather.city}` : 'Thời tiết';
+  const capsuleLabel = mode === 'toast'
+    ? (toast?.title || toast?.message || 'Thông báo')
+    : mode === 'media'
+      ? mediaTitle
+      : shortWeather;
+  const capsuleIcon = mode === 'toast' ? '●' : mode === 'media' ? (mediaChannel === 'video' ? '▶' : '♫') : '☁';
 
   return (
     <>
-      {/* Backdrop to close expanded Dynamic Island panel when tapping outside */}
-      {expanded && (
-        <div
-          className="fixed inset-0 z-[54] bg-transparent"
-          onClick={() => setExpanded(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Centered Top Dynamic Island Pill (aligned at front camera / top center on all phones) */}
-      <div
-        className="fixed top-[max(5px,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[55] flex flex-col items-center pointer-events-auto"
-      >
-        {!expanded ? (
-          <div
-            className={`group flex items-center justify-center gap-1 rounded-full bg-[#09090b]/95 text-white border border-white/18 shadow-[0_4px_18px_rgba(0,0,0,0.48)] backdrop-blur-xl transition-all duration-300 ease-out select-none ${
-              bouncing
-                ? 'island-nudge h-[32px] pl-3.5 pr-1.5 ring-2 ring-amber-400/75 shadow-[0_6px_24px_rgba(245,158,11,0.35)]'
-                : 'h-[26px] pl-2.5 pr-1'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setBouncing(false);
-                setCompactVisible(true);
-                setExpanded(true);
-              }}
-              aria-label={formattedTitle}
-              className="flex items-center gap-1.5 cursor-pointer hover:opacity-90 active:scale-95"
-            >
-              {/* Compact Rain/Storm Cloud SVG */}
-              <svg
-                width={bouncing ? 15 : 13}
-                height={bouncing ? 15 : 13}
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="shrink-0"
-                aria-hidden="true"
-              >
-                <path
-                  d="M6.5 16h11a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.4 6.7 4.2 4.2 0 0 0 6.5 16Z"
-                  fill={hasStormAlert ? '#fbbf24' : '#7dd3fc'}
-                />
-                {hasStormAlert && (
-                  <path
-                    d="M9 19l-1 2.2M13 19l-1 2.2M17 19l-1 2.2"
-                    stroke="#38bdf8"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                )}
-              </svg>
-
-              <span className="text-[11px] font-bold tracking-tight whitespace-nowrap leading-none">
-                {bouncing && hasStormAlert
-                  ? `${shortAlertLabel} · ${shortPlace}`
-                  : compactLabel}
-              </span>
+      {expanded && <div className="fixed inset-0 z-[54] bg-transparent" onClick={() => setExpanded(false)} aria-hidden="true" />}
+      <div className="fixed top-[max(5px,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[76] flex flex-col items-center pointer-events-auto" data-no-tab-swipe="true">
+        <div className={`flex max-w-[94vw] items-center gap-2 rounded-full border border-white/20 bg-[#080b16]/95 px-3 py-1.5 text-white shadow-[0_5px_24px_rgba(0,0,0,.55)] backdrop-blur-2xl transition-all duration-200 ${mode === 'toast' && toast?.severity === 'error' ? 'ring-1 ring-rose-400/60' : ''}`}>
+          <button type="button" onClick={() => {
+            if (mode === 'toast' && toast) triggerOpenDiagnosticsDrawer();
+            else setExpanded((v) => !v);
+          }} className="flex min-w-0 items-center gap-2 text-left" aria-label={capsuleLabel}>
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-black" style={{ color: mode === 'toast' ? severityColor : mode === 'media' ? '#67e8f9' : '#7dd3fc' }}>{capsuleIcon}</span>
+            <span className="max-w-[min(58vw,280px)] truncate text-[11px] font-bold">{capsuleLabel}</span>
+          </button>
+          {mode === 'media' && (
+            <button type="button" onClick={() => mediaChannel === 'video' ? toggleVideoPlayPause(true) : toggleMusicPlayPause(true)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-500 text-white" aria-label={currentMedia?.isPlaying ? 'Tạm dừng' : 'Phát'}>
+              {currentMedia?.isPlaying ? 'Ⅱ' : '▶'}
             </button>
-            {onDismiss && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setBouncing(false);
-                  setExpanded(false);
-                  onDismiss();
-                }}
-                aria-label="Đóng bong bóng thời tiết"
-                title="Đóng bong bóng thời tiết"
-                className="w-4 h-4 rounded-full bg-white/15 hover:bg-rose-500/80 text-white/90 hover:text-white flex items-center justify-center text-[9px] font-extrabold leading-none shrink-0 cursor-pointer transition-colors"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        ) : (
-          <div
-            role="dialog"
-            aria-label="Chi tiết cảnh báo thời tiết"
-            className="w-[min(92vw,365px)] rounded-[24px] bg-[#09090b]/96 text-white border border-white/20 shadow-[0_14px_42px_rgba(0,0,0,0.68)] backdrop-blur-2xl p-3.5 space-y-2.5 transition-all duration-200"
-          >
-            <div className="flex items-start justify-between gap-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                    hasStormAlert ? 'bg-amber-400/20 text-amber-300' : 'bg-sky-400/20 text-sky-300'
-                  }`}
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M6.5 16h11a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.4 6.7 4.2 4.2 0 0 0 6.5 16Z"
-                      fill="currentColor"
-                    />
-                    <path
-                      d="M9 19l-1 2.2M13 19l-1 2.2M17 19l-1 2.2"
-                      stroke="#38bdf8"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </span>
-                <p className="text-xs sm:text-[13px] font-extrabold leading-snug text-white">
-                  {formattedTitle}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setExpanded(false)}
-                aria-label="Thu gọn cảnh báo thời tiết"
-                className="w-7 h-7 rounded-full bg-white/12 hover:bg-white/22 text-white flex items-center justify-center text-xs font-extrabold shrink-0 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+          )}
+          {mode === 'weather' && onDismiss && (
+            <button type="button" onClick={onDismiss} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15 text-[10px]" aria-label="Ẩn thời tiết">×</button>
+          )}
+          {mode !== 'toast' && <button type="button" onClick={() => setExpanded((v) => !v)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/12 text-[10px]" aria-label="Mở chi tiết">{expanded ? '⌃' : '⌄'}</button>}
+        </div>
 
-            <p className="text-[11.5px] text-white/85 leading-relaxed font-medium">
-              {rainAlertMessage || weather?.summary || 'Đang theo dõi thời tiết khu vực của anh.'}
-            </p>
-            {weather?.sourceName && (
-              <p className="text-[10px] text-white/55">
-                Nguồn: {weather.sourceName}{weather.fromCache ? ' · dữ liệu đã lưu, chưa xác minh mới nhất' : ''}
-              </p>
+        {expanded && (
+          <div role="dialog" className="mt-2 w-[min(92vw,380px)] space-y-2 rounded-[22px] border border-white/20 bg-[#080b16]/97 p-3.5 text-white shadow-2xl backdrop-blur-2xl">
+            {mode === 'media' && currentMedia && (
+              <>
+                <p className="text-sm font-extrabold">{mediaChannel === 'video' ? 'Video đang phát' : 'Nhạc đang phát'}</p>
+                <p className="text-xs text-white/85">{mediaTitle}</p>
+                <p className="text-[11px] text-white/55">{currentMedia.currentTrack?.artist || currentMedia.currentTrack?.sourceLabel || ''}</p>
+                <div className="flex flex-wrap justify-end gap-2 border-t border-white/10 pt-2">
+                  <button type="button" onClick={() => mediaChannel === 'video' ? toggleVideoPlayPause(true) : toggleMusicPlayPause(true)} className="rounded-full bg-sky-500 px-3 py-1.5 text-xs font-bold">{currentMedia.isPlaying ? 'Tạm dừng' : 'Phát tiếp'}</button>
+                  <button type="button" onClick={() => mediaChannel === 'video' ? (onOpenWeb?.(), setExpanded(false)) : (setMediaViewMode('full'), setExpanded(false))} className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold">{mediaChannel === 'video' ? 'Mở Tab Web' : 'Mở trình phát'}</button>
+                  <button type="button" onClick={() => mediaChannel === 'video' ? stopVideo(true) : stopMusic(true)} className="rounded-full bg-rose-500/20 px-3 py-1.5 text-xs font-bold text-rose-200">Dừng</button>
+                </div>
+              </>
             )}
-
-            {stormBadge && stormBadge.pendingDeliveries > 0 && (
-              <p className="text-[11px] font-bold text-amber-300">
-                Có {stormBadge.pendingDeliveries} đơn cần giao hôm nay — anh nhớ bọc chống nước kỹ cho máy.
-              </p>
-            )}
-
-            {(onRefreshWeather || onDismiss) && (
-              <div className="flex items-center justify-end gap-2 pt-1 border-t border-white/12">
-                {onRefreshWeather && (
-                  <button
-                    type="button"
-                    onClick={() => onRefreshWeather()}
-                    className="px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
-                  >
-                    Cập nhật lại
-                  </button>
-                )}
-                {onDismiss && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExpanded(false);
-                      onDismiss();
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-rose-500/25 hover:bg-rose-500/45 text-[11px] font-bold text-rose-100 cursor-pointer"
-                  >
-                    ✕ Đóng bong bóng
-                  </button>
-                )}
-              </div>
+            {mode === 'weather' && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-extrabold">{stormBadge?.badgeText || (weather ? `Thời tiết ${weather.city} · ${weather.tempC}°C` : 'Cảnh báo thời tiết')}</p>
+                  <button type="button" onClick={() => setExpanded(false)} className="rounded-full bg-white/12 px-2 py-1 text-xs">Đóng</button>
+                </div>
+                <p className="text-xs leading-relaxed text-white/85">{rainAlertMessage || weather?.summary || 'Đang theo dõi thời tiết khu vực.'}</p>
+                {weather?.sourceName && <p className="text-[10px] text-white/55">Nguồn: {weather.sourceName}{weather.fromCache ? ' · dữ liệu đã lưu' : ''}</p>}
+                {stormBadge && stormBadge.pendingDeliveries > 0 && <p className="text-xs font-bold text-amber-300">Có {stormBadge.pendingDeliveries} đơn cần giao hôm nay.</p>}
+                <div className="flex justify-end gap-2 border-t border-white/10 pt-2">
+                  {onRefreshWeather && <button type="button" onClick={onRefreshWeather} className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold">Cập nhật</button>}
+                  {onDismiss && <button type="button" onClick={onDismiss} className="rounded-full bg-rose-500/20 px-3 py-1.5 text-xs font-bold">Ẩn</button>}
+                </div>
+              </>
             )}
           </div>
         )}
