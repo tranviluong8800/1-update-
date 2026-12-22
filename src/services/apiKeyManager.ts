@@ -83,6 +83,14 @@ export async function isNetworkConnected(): Promise<boolean> {
       reachabilityCache = { value: true, checkedAt: Date.now() };
       return true;
     }
+    // Some Android ROMs briefly report connected=false during Wi-Fi/5G handover
+    // while still exposing an active Wi-Fi/cellular route to the WebView.
+    const hasActiveRadioRoute =
+      status.connectionType === 'wifi' || status.connectionType === 'cellular';
+    if (hasActiveRadioRoute && typeof navigator !== 'undefined' && navigator.onLine) {
+      reachabilityCache = { value: true, checkedAt: Date.now() };
+      return true;
+    }
     // Do not trust a single transport status during Wi-Fi/5G handover.
     return await probeExternalInternet();
   } catch {
@@ -1560,7 +1568,7 @@ export async function probeOnlineAiConnectivity(options?: {
         totalKeys: stats.enabledCount,
         activeKeyIndex: 0,
         estimatedRemaining: 0,
-        message: classified.userMessage,
+        message: `Thiết bị vẫn có Internet; AI Online chưa sẵn sàng: ${classified.userMessage}`,
         checkedAt: new Date().toISOString(),
       });
     }
@@ -1698,7 +1706,7 @@ export async function probeOnlineAiConnectivity(options?: {
     totalKeys: 0,
     activeKeyIndex: 0,
     estimatedRemaining: 0,
-    message: missingInfo.userMessage,
+    message: `Thiết bị vẫn có Internet; AI Online chưa sẵn sàng: ${missingInfo.userMessage}`,
     checkedAt: new Date().toISOString(),
   });
 }
