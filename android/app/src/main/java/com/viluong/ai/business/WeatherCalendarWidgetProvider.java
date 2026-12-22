@@ -152,7 +152,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         String cityLabel=normalizeLocationLabel(p.getString(KEY_WEATHER_CITY, ""));
         if (cityLabel.isEmpty()) cityLabel = "Vị trí hiện tại";
-        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+compactLocationLabel(cityLabel, 24);
+        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+compactText(cityLabel, 24);
         String lunarText="ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+compactText(holiday, 20));
         String weather=p.getString(KEY_WEATHER,"Chạm để cập nhật thời tiết");
         String condition=p.getString(KEY_WEATHER_CONDITION,"");
