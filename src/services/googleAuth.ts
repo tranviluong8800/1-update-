@@ -255,6 +255,13 @@ async function buildNativeFirebaseDiagHint(): Promise<string> {
         `lệch Project ID (Android=${d.androidProjectId}, Web=${webDiag.config.projectId})`
       );
     }
+    if (typeof d.googlePlayServicesStatus === 'number' && d.googlePlayServicesStatus !== 0) {
+      const statusText = d.googlePlayServicesStatusText || 'không xác định';
+      issues.push(`Google Play services status=${d.googlePlayServicesStatus} (${statusText})`);
+    }
+    if (d.googlePlayServicesStatus === 0) {
+      issues.push('Google Play services đang khả dụng tại thời điểm kiểm tra');
+    }
     if (issues.length === 0) {
       return d.androidProjectId
         ? ` (Gói ${d.applicationId} · Project ${d.androidProjectId})`
@@ -303,7 +310,10 @@ async function signInNativeAndroid(): Promise<{
       lower.includes('code: 10') ||
       lower.includes('developer_error') ||
       lower.includes('default_web_client_id') ||
-      lower.includes('not implemented')
+      lower.includes('not implemented') ||
+      lower.includes('api_not_connected') ||
+      lower.includes('api not connected') ||
+      /(^|\\b)16(\\b|:)/.test(lower)
     ) {
       const diagHint = await buildNativeFirebaseDiagHint();
       throw new Error(`${rawMsg}${diagHint}`);
