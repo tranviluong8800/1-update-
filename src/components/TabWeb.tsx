@@ -44,7 +44,15 @@ import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { openDeepLink } from '../utils/assistantEngine';
 import { registerBackModalHandler } from '../utils/backNavigation';
-import { getBridge, nativeEnterVideoPictureInPicture } from '../utils/capacitorBridge';
+import {
+  getBridge,
+  nativeEnterVideoPictureInPicture,
+  nativeGetVideoScreenBrightness,
+  nativeSetVideoScreenBrightness,
+  nativeSetImmersiveVideoMode,
+  nativeSetVideoOrientation,
+  nativeSetMediaFullscreenActive,
+} from '../utils/capacitorBridge';
 import {
   AssistantMiniBrowser,
   AssistantMiniBrowserHandle,
@@ -106,6 +114,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
     audioTaskManager.isDucked()
   );
   const [videoFullscreen, setVideoFullscreen] = useState(false);
+  const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
+    try {
+      const value = Number(localStorage.getItem('vl_web_video_volume_v1'));
+      return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
+    } catch { return 20; }
+  });
+  const [videoQuality, setVideoQuality] = useState<'default' | 'medium' | 'large' | 'hd720' | 'hd1080'>('default');
+  const videoGestureRef = useRef<{
+    startX: number; startY: number; lastX: number; lastY: number;
+    width: number; height: number; startTime: number; duration: number;
+    startVolume: number; startBrightness: number; mode: 'seek' | 'brightness' | 'volume' | null;
+  } | null>(null);
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [musicPopupOpen, setMusicPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
@@ -341,7 +361,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   const applyVolumeToVideoEngine = (vol0To100: number) => {
-    const clamped = Math.max(0, Math.min(100, Math.round(vol0To100)));
+    const effective = Math.max(0, Math.min(100, Math.round(vol0To100)));
+    const clamped = Math.min(videoPlayerVolume, effective);
     if (videoYtPlayerRef.current && videoYtReadyRef.current) {
       try {
         videoYtPlayerRef.current.setVolume(clamped);
@@ -349,6 +370,75 @@ export const TabWeb: React.FC<TabWebProps> = ({
         // Ignore
       }
     }
+  };
+
+  useEffect(() => {
+    try { localStorage.setItem('vl_web_video_volume_v1', String(videoPlayerVolume)); } catch { /* ignore */ }
+    applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
+  }, [videoPlayerVolume]);
+
+  useEffect(() => {
+    if (videoFullscreen) {
+      void nativeSetImmersiveVideoMode(true);
+      void nativeSetVideoOrientation('landscape');
+      void nativeSetMediaFullscreenActive(true);
+    } else {
+      void nativeSetImmersiveVideoMode(false);
+      void nativeSetVideoOrientation('auto');
+      void nativeSetMediaFullscreenActive(false);
+      void nativeSetVideoScreenBrightness(-1);
+    }
+  }, [videoFullscreen]);
+
+  const handleVideoQualityChange = (quality: 'default' | 'medium' | 'large' | 'hd720' | 'hd1080') => {
+    setVideoQuality(quality);
+    try {
+      videoYtPlayerRef.current?.setPlaybackQuality?.(quality);
+    } catch { /* YouTube may ignore quality requests for adaptive streams. */ }
+    const label = quality === 'default' ? 'Tự động' : quality === 'medium' ? '360p' : quality === 'large' ? '480p' : quality === 'hd720' ? '720p' : '1080p';
+    showFloatingToast({ severity: 'info', title: 'Chất lượng video', message: `Đã gửi yêu cầu ${label}. YouTube có thể tự điều chỉnh theo đường truyền.` });
+  };
+
+  const handleVideoGestureStart = async (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const brightness = await nativeGetVideoScreenBrightness();
+    videoGestureRef.current = {
+      startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
+      width: rect.width, height: rect.height,
+      startTime: video.currentTimeSec, duration: Math.max(1, video.durationSec || 1),
+      startVolume: videoPlayerVolume, startBrightness: brightness ?? 50, mode: null,
+    };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+  };
+
+  const handleVideoGestureMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = videoGestureRef.current;
+    if (!gesture) return;
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    if (!gesture.mode && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
+      gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (gesture.startX < gesture.width / 2 ? 'brightness' : 'volume');
+    }
+    if (gesture.mode === 'seek') {
+      const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+      seekVideoTo(next);
+    } else if (gesture.mode === 'brightness') {
+      const next = Math.max(1, Math.min(100, gesture.startBrightness - (dy / gesture.height) * 100));
+      void nativeSetVideoScreenBrightness(next);
+    } else if (gesture.mode === 'volume') {
+      const next = Math.max(0, Math.min(100, Math.round(gesture.startVolume - (dy / gesture.height) * 100)));
+      setVideoPlayerVolume(next);
+    }
+    gesture.lastX = event.clientX;
+    gesture.lastY = event.clientY;
+  };
+
+  const handleVideoGestureEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = videoGestureRef.current;
+    videoGestureRef.current = null;
+    if (gesture && !gesture.mode) toggleVideoPlayPause(true);
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
   };
 
   // Mount dedicated Video Player YouTube IFrame engine (completely separate from Music Player)
@@ -435,6 +525,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
               if (cancelled) return;
               videoYtReadyRef.current = true;
               applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
+              if (videoQuality !== 'default') {
+                try { e.target.setPlaybackQuality?.(videoQuality); } catch { /* adaptive source may ignore */ }
+              }
               try {
                 const dur = e.target.getDuration();
                 if (Number.isFinite(dur) && dur > 0) {
@@ -878,11 +971,28 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
             <div className="relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]">
               <div ref={videoYtHostRef} className="h-full w-full" />
+              <div
+                className="absolute inset-0 z-10 touch-none"
+                onPointerDown={(event) => void handleVideoGestureStart(event)}
+                onPointerMove={handleVideoGestureMove}
+                onPointerUp={handleVideoGestureEnd}
+                onPointerCancel={() => { videoGestureRef.current = null; }}
+                aria-label="Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"
+              />
               {!video.isPlaying && !video.isLoading && (
                 <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
               <div className="absolute bottom-2 right-2 flex gap-1.5">
-                <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">HD · 1080p</span>
+                <label className="rounded-full border border-white/50 bg-slate-900/75 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-xl">
+                  <span className="sr-only">Chọn chất lượng phát</span>
+                  <select value={videoQuality} onChange={(event) => handleVideoQualityChange(event.target.value as typeof videoQuality)} className="max-w-[88px] bg-transparent outline-none">
+                    <option value="default">Tự động</option>
+                    <option value="medium">360p</option>
+                    <option value="large">480p</option>
+                    <option value="hd720">720p</option>
+                    <option value="hd1080">1080p</option>
+                  </select>
+                </label>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">MP4</span>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
               </div>
@@ -898,7 +1008,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
               {video.errorMessage && <p className="mt-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>}
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onChange={(e) => seekVideoTo(Number(e.target.value))} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
-              <div className="flex justify-end text-[11px] font-bold tabular-nums text-slate-800">{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</div>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums text-slate-800">
+                <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
+                <label className="flex items-center gap-1.5 text-[10px]">
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <input type="range" min={0} max={100} value={videoPlayerVolume} onChange={(event) => setVideoPlayerVolume(Number(event.target.value))} aria-label="Âm lượng riêng của video" className="w-20 accent-sky-600" />
+                  {videoPlayerVolume}%
+                </label>
+              </div>
+              {videoFullscreen && <div className="mt-1 text-center text-[9px] font-semibold text-slate-600">Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng</div>}
             </div>
 
             <div className="mt-1 flex items-center justify-center gap-3 border-t border-white/60 pt-2">
