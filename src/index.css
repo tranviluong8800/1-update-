@@ -436,3 +436,46 @@
     page-break-inside: avoid !important;
   }
 }
+
+
+/* Android system PiP: keep only the active video surface visible in the PiP window. */
+body.vl-video-pip-mode {
+  background: #000 !important;
+  overflow: hidden !important;
+}
+body.vl-video-pip-mode #root {
+  visibility: hidden !important;
+}
+body.vl-video-pip-mode .vl-video-pip-player {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  transform: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  box-shadow: none !important;
+}
+body.vl-video-pip-mode .vl-video-pip-player > div:first-child,
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(3),
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(4),
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(5) {
+  display: none !important;
+}
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}

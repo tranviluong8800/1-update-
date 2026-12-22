@@ -2,6 +2,7 @@ package com.viluong.ai.business;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -12,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.Environment;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.MotionEvent;
@@ -25,6 +27,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.URLUtil;
 import android.widget.FrameLayout;
 import com.getcapacitor.JSObject;
 import java.lang.ref.WeakReference;
@@ -32,6 +35,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
+import org.json.JSONTokener;
 
 /**
  * Manages a single hardened native Android WebView docked inside MainActivity's
@@ -86,6 +91,8 @@ public final class EmbeddedBrowserManager {
     private FrameLayout fullscreenContainer;
     private String currentUrl = "";
     private String currentTitle = "";
+    private String defaultUserAgent = "";
+    private boolean desktopMode = false;
     private boolean isVisible = false;
     private int boundX = 0;
     private int boundY = 0;
@@ -260,8 +267,8 @@ public final class EmbeddedBrowserManager {
                 || normalizedHost.equals("google.com.vn")
                 || normalizedHost.endsWith(".google.com.vn")
                 || normalizedHost.equals("news.google.com");
-            settings.setUseWideViewPort(!googleMobilePage);
-            settings.setLoadWithOverviewMode(!googleMobilePage);
+            settings.setUseWideViewPort(desktopMode || !googleMobilePage);
+            settings.setLoadWithOverviewMode(desktopMode || !googleMobilePage);
             settings.setMixedContentMode(
                 isShopeeHost(rawUrl)
                     ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -270,6 +277,67 @@ public final class EmbeddedBrowserManager {
         } catch (Throwable error) {
             android.util.Log.w("ViLuongWebView", "Could not apply site WebView settings", error);
         }
+    }
+
+    private void applyDesktopUserAgent(WebView view) {
+        if (view == null) return;
+        try {
+            WebSettings settings = view.getSettings();
+            if (defaultUserAgent == null || defaultUserAgent.isEmpty()) {
+                defaultUserAgent = settings.getUserAgentString();
+            }
+            if (desktopMode) {
+                String desktopUa = defaultUserAgent
+                    .replaceAll("Android [^;]+;[^)]*\\)", "X11; Linux x86_64)")
+                    .replace(" Mobile", "");
+                settings.setUserAgentString(desktopUa);
+                settings.setUseWideViewPort(true);
+                settings.setLoadWithOverviewMode(true);
+            } else {
+                settings.setUserAgentString(defaultUserAgent);
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not switch desktop user agent", error);
+        }
+    }
+
+    public void getCurrentVideoUrl(Consumer<String> callback) {
+        mainHandler.post(() -> {
+            if (webView == null) {
+                if (callback != null) callback.accept("");
+                return;
+            }
+            try {
+                webView.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video');return v?(v.currentSrc||v.src||''):'';})()",
+                    value -> {
+                        String decoded = "";
+                        try {
+                            Object parsed = new JSONTokener(value == null ? "null" : value).nextValue();
+                            if (parsed instanceof String) decoded = (String) parsed;
+                        } catch (Throwable ignored) {
+                        }
+                        if (callback != null) callback.accept(
+                            decoded.startsWith("https://") || decoded.startsWith("http://") ? decoded : ""
+                        );
+                    }
+                );
+            } catch (Throwable error) {
+                if (callback != null) callback.accept("");
+            }
+        });
+    }
+
+    public void setDesktopMode(boolean enabled) {
+        mainHandler.post(() -> {
+            desktopMode = enabled;
+            if (webView != null) {
+                applyDesktopUserAgent(webView);
+                if (currentUrl != null && !currentUrl.isEmpty()) {
+                    try { webView.reload(); } catch (Throwable ignored) { }
+                }
+            }
+        });
     }
 
     private WebView ensureWebView(Activity activity) {
@@ -344,6 +412,25 @@ public final class EmbeddedBrowserManager {
         wv.setHorizontalScrollBarEnabled(false);
         wv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        wv.setOnLongClickListener(view -> {
+            try {
+                WebView.HitTestResult hit = wv.getHitTestResult();
+                if (hit == null) return false;
+                int type = hit.getType();
+                if (type == WebView.HitTestResult.IMAGE_TYPE
+                    || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+                    String imageUrl = hit.getExtra();
+                    if (imageUrl != null && (imageUrl.startsWith("https://") || imageUrl.startsWith("http://"))) {
+                        emitEvent("image_long_press", imageUrl, currentTitle, 100, 0,
+                            "Đã chọn ảnh trên trang web.", null);
+                        return true;
+                    }
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Image context detection failed", error);
+            }
+            return false;
+        });
 
         WebSettings settings = wv.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -375,8 +462,11 @@ public final class EmbeddedBrowserManager {
         // Standard mobile Chrome-compatible UA token without spoofing desktop/bot headers
         String defaultUa = settings.getUserAgentString();
         if (defaultUa != null && defaultUa.contains("; wv)")) {
-            settings.setUserAgentString(defaultUa.replace("; wv)", ")"));
+            defaultUa = defaultUa.replace("; wv)", ")");
         }
+        defaultUserAgent = defaultUa != null ? defaultUa : settings.getUserAgentString();
+        settings.setUserAgentString(defaultUserAgent);
+        applyDesktopUserAgent(wv);
 
         try {
             CookieManager cm = CookieManager.getInstance();
@@ -386,6 +476,52 @@ public final class EmbeddedBrowserManager {
             }
         } catch (Throwable ignored) {
         }
+
+        wv.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            try {
+                Uri downloadUri = Uri.parse(url == null ? "" : url);
+                String scheme = downloadUri.getScheme() == null ? "" : downloadUri.getScheme().toLowerCase(Locale.ROOT);
+                String host = downloadUri.getHost() == null ? "" : downloadUri.getHost().toLowerCase(Locale.ROOT);
+                String path = downloadUri.getPath() == null ? "" : downloadUri.getPath().toLowerCase(Locale.ROOT);
+                if (!("http".equals(scheme) || "https".equals(scheme)) || url.length() > 4096) {
+                    emitEvent("download_error", url, currentTitle, 100, -1, "Liên kết tải không hợp lệ.", null);
+                    return;
+                }
+                String lowerUrl = url.toLowerCase(Locale.ROOT);
+                if (host.contains("youtube.com") || host.contains("youtu.be") || host.contains("googlevideo.com")
+                    || path.endsWith(".m3u8") || path.endsWith(".mpd") || path.endsWith(".m4s")
+                    || lowerUrl.contains("widevine") || lowerUrl.contains("playready") || lowerUrl.contains("fairplay")) {
+                    emitEvent("download_error", url, currentTitle, 100, -1,
+                        "Nguồn này dùng luồng streaming hoặc cơ chế bảo vệ; trình duyệt không thể tải trực tiếp.", null);
+                    return;
+                }
+                Activity act = activityRef.get();
+                if (act == null || act.isFinishing() || act.isDestroyed()) return;
+                DownloadManager manager = (DownloadManager) act.getSystemService(Activity.DOWNLOAD_SERVICE);
+                if (manager == null) throw new IllegalStateException("Android DownloadManager không khả dụng.");
+                String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                if (fileName == null || fileName.trim().isEmpty()) fileName = "web-download-" + System.currentTimeMillis();
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                DownloadManager.Request request = new DownloadManager.Request(downloadUri);
+                request.setTitle(fileName);
+                request.setDescription("Đang tải về Download/ViLuongAI");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setAllowedOverMetered(true);
+                request.setAllowedOverRoaming(false);
+                String cookie = CookieManager.getInstance().getCookie(url);
+                if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
+                String ua = userAgent != null && !userAgent.isEmpty() ? userAgent : wv.getSettings().getUserAgentString();
+                if (ua != null && !ua.isEmpty()) request.addRequestHeader("User-Agent", ua);
+                if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
+                long downloadId = manager.enqueue(request);
+                emitEvent("download_started", url, fileName, 100, 0,
+                    "Đã đưa tệp vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
+            } catch (Throwable error) {
+                emitEvent("download_error", url, currentTitle, 100, -1,
+                    error.getMessage() != null ? error.getMessage() : "Không thể bắt đầu tải tệp.", null);
+            }
+        });
 
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -847,12 +983,19 @@ public final class EmbeddedBrowserManager {
     }
 
     public void onActivityPause() {
+        onActivityPause(false);
+    }
+
+    /** Preserve active HTML5 media and fullscreen surface while Android PiP is visible. */
+    public void onActivityPause(boolean preserveMediaForPictureInPicture) {
         mainHandler.post(() -> {
             try {
-                exitCustomViewInternal();
-                pauseMediaInWebViewInternal();
-                if (webView != null) {
-                    webView.onPause();
+                if (!preserveMediaForPictureInPicture) {
+                    exitCustomViewInternal();
+                    pauseMediaInWebViewInternal();
+                    if (webView != null) {
+                        webView.onPause();
+                    }
                 }
                 // Persist Shopee/Lazada session cookies before the activity is backgrounded.
                 // This flushes the existing cookie jar; it does not clear cookies or web storage.

@@ -2,6 +2,8 @@ package com.viluong.ai.business;
 
 import android.Manifest;
 import android.app.KeyguardManager;
+import android.app.PictureInPictureParams;
+import android.content.res.Configuration;
 import android.app.SearchManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -16,6 +18,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.util.Rational;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -41,6 +44,7 @@ public class MainActivity extends BridgeActivity {
     private static final String DEFAULT_NAV_BAR_HEX = "#F0F9FF";
 
     private Float originalVideoWindowBrightness = null;
+    private boolean videoPictureInPictureRequested = false;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
@@ -119,6 +123,34 @@ public class MainActivity extends BridgeActivity {
             } catch (Throwable ignored) {
             }
         });
+    }
+
+    /** Enter Android's system Picture-in-Picture window for the currently visible Web video. */
+    public boolean enterVideoPictureInPicture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isFinishing() || isDestroyed()) return false;
+        try {
+            PictureInPictureParams params = new PictureInPictureParams.Builder()
+                .setAspectRatio(new Rational(16, 9))
+                .build();
+            videoPictureInPictureRequested = true;
+            boolean entered = enterPictureInPictureMode(params);
+            if (!entered) videoPictureInPictureRequested = false;
+            return entered;
+        } catch (Throwable error) {
+            videoPictureInPictureRequested = false;
+            android.util.Log.w("ViLuongMainActivity", "Could not enter video PiP", error);
+            return false;
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        videoPictureInPictureRequested = isInPictureInPictureMode;
+        try {
+            ViLuongBridgePlugin.emitVideoPipModeChanged(isInPictureInPictureMode);
+        } catch (Throwable ignored) {
+        }
     }
 
     public void setLockScreenOverlayActive(boolean active) {
@@ -543,7 +575,7 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         uiHandler.removeCallbacks(pendingStartServiceRunnable);
         try {
-            EmbeddedBrowserManager.getInstance().onActivityPause();
+            EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
         } catch (Exception ignored) {
         }
         ViLuongBridgePlugin.setAppInForeground(false);

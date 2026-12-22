@@ -5077,6 +5077,18 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    public static void emitVideoPipModeChanged(boolean active) {
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst != null) {
+            try {
+                JSObject data = new JSObject();
+                data.put("active", active);
+                inst.notifyListeners("videoPipModeChanged", data);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     public static void emitEmbeddedBrowserEvent(JSObject payload) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null && payload != null) {
@@ -5085,6 +5097,17 @@ public class ViLuongBridgePlugin extends Plugin {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    @PluginMethod
+    public void enterVideoPictureInPicture(PluginCall call) {
+        Activity activity = getActivity();
+        boolean entered = activity instanceof MainActivity
+            && ((MainActivity) activity).enterVideoPictureInPicture();
+        JSObject ret = new JSObject();
+        ret.put("entered", entered);
+        if (!entered) ret.put("error", "Thiết bị hoặc phiên Android hiện tại không hỗ trợ PiP video.");
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -5185,6 +5208,25 @@ public class ViLuongBridgePlugin extends Plugin {
         EmbeddedBrowserManager.getInstance().goForward();
         JSObject ret = new JSObject();
         ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getCurrentEmbeddedVideoUrl(PluginCall call) {
+        EmbeddedBrowserManager.getInstance().getCurrentVideoUrl(url -> {
+            JSObject ret = new JSObject();
+            ret.put("url", url == null ? "" : url);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void setEmbeddedBrowserDesktopMode(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        EmbeddedBrowserManager.getInstance().setDesktopMode(enabled);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("enabled", enabled);
         call.resolve(ret);
     }
 

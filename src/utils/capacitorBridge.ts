@@ -328,6 +328,7 @@ export interface ViLuongBridgePlugin {
   openSystemSettings: (options: { screen: string }) => Promise<{ opened: boolean; error?: string }>;
   getSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call' }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
   setSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call'; value: number }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
+  enterVideoPictureInPicture?: () => Promise<{ entered: boolean; error?: string }>;
   setImmersiveVideoMode: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
   setVideoOrientation: (options: { mode: 'landscape' | 'auto' }) => Promise<{ ok: boolean; mode?: string; error?: string }> ;
   setMediaFullscreenActive: (options: { active: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
@@ -624,6 +625,8 @@ export interface ViLuongBridgePlugin {
   goBackEmbeddedBrowser?: () => Promise<{ navigated: boolean }>;
   goForwardEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
   reloadEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
+  setEmbeddedBrowserDesktopMode?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
+  getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -643,6 +646,7 @@ export interface ViLuongBridgePlugin {
       | 'nativeTtsState'
       | 'permissionsMayHaveChanged'
       | 'embeddedBrowserEvent'
+      | 'videoPipModeChanged'
       | 'lockScreenWake'
       | 'deviceLockState'
       | 'ambientNoiseDb'
@@ -1812,7 +1816,10 @@ export interface EmbeddedBrowserEventPayload {
     | 'fullscreen_enter'
     | 'fullscreen_exit'
     | 'scroll'
-    | 'tab_swipe';
+    | 'tab_swipe'
+    | 'image_long_press'
+    | 'download_started'
+    | 'download_error';
   url?: string;
   title?: string;
   progress?: number;
@@ -1869,6 +1876,26 @@ export async function nativeGoBackEmbeddedBrowser(): Promise<boolean> {
 export function nativeGoForwardEmbeddedBrowser(): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.goForwardEmbeddedBrowser) return;
   void ViLuongBridge.goForwardEmbeddedBrowser().catch(() => {});
+}
+
+export async function nativeGetCurrentEmbeddedVideoUrl(): Promise<string> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getCurrentEmbeddedVideoUrl) return '';
+  try {
+    const result = await ViLuongBridge.getCurrentEmbeddedVideoUrl();
+    return typeof result.url === 'string' && /^https?:\/\//i.test(result.url) ? result.url : '';
+  } catch {
+    return '';
+  }
+}
+
+export async function nativeSetEmbeddedBrowserDesktopMode(enabled: boolean): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setEmbeddedBrowserDesktopMode) return false;
+  try {
+    const result = await ViLuongBridge.setEmbeddedBrowserDesktopMode({ enabled });
+    return Boolean(result.ok);
+  } catch {
+    return false;
+  }
 }
 
 export function nativeReloadEmbeddedBrowser(): void {
@@ -2290,6 +2317,17 @@ export async function nativeSaveBinaryFileToDevice(options: {
       saved: false,
       error: err instanceof Error ? err.message : 'Không thể lưu file vào máy.',
     };
+  }
+}
+
+export async function nativeEnterVideoPictureInPicture(): Promise<{ entered: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.enterVideoPictureInPicture) {
+    return { entered: false, error: 'PiP video chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    return await ViLuongBridge.enterVideoPictureInPicture();
+  } catch (error) {
+    return { entered: false, error: error instanceof Error ? error.message : 'Không mở được cửa sổ video nổi.' };
   }
 }
 
