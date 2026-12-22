@@ -8,7 +8,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_weather_calendar_horizon"
-    android:previewImage="@drawable/widget_glass_classic"
+    android:previewImage="@drawable/widget_preview_horizon"
     android:previewLayout="@layout/widget_weather_calendar_horizon"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
