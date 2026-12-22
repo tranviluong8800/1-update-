@@ -837,6 +837,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
       if (!track || !videoYtPlayerRef.current || !videoYtReadyRef.current) return;
       if (cmd.type === 'play') {
+        // A transport/UI play command is an explicit user choice; clear any
+        // previous manual-pause latch before the YouTube state callback arrives.
+        audioTaskManager.notifyMediaPlaybackState(true, Boolean(cmd.byUser));
         try {
           applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
           videoYtPlayerRef.current.playVideo();
@@ -844,6 +847,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
           // Ignore
         }
       } else if (cmd.type === 'pause') {
+        // Preserve a user's deliberate pause so assistant/notification
+        // interruptions never unexpectedly resume the video afterward.
+        audioTaskManager.notifyMediaPlaybackState(false, Boolean(cmd.byUser));
         try {
           videoYtPlayerRef.current.pauseVideo();
           _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
