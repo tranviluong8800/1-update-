@@ -479,3 +479,79 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   border: 0 !important;
   border-radius: 0 !important;
 }
+
+
+/* Video fullscreen viewport: keep the player edge-to-edge and prevent parent
+   transforms, popup sizing and the previous fixed 16:9 host from exposing gaps. */
+.vl-video-fullscreen-shell {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483000 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-width: 100vw !important;
+  min-height: 100vh !important;
+  min-height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  transform: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+.vl-video-fullscreen-shell > .vl-video-fullscreen-stage {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #000 !important;
+}
+
+.vl-video-fullscreen-host,
+.vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage > iframe {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: #000 !important;
+}
+
+.vl-video-fullscreen-shell > div:first-child {
+  position: absolute !important;
+  top: max(8px, env(safe-area-inset-top)) !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  z-index: 30 !important;
+  width: auto !important;
+}
+
+@media (orientation: portrait) {
+  .vl-video-fullscreen-shell .vl-video-fullscreen-host > iframe {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
