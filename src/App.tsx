@@ -308,29 +308,11 @@ function isSafeLockScreenMusicCommand(rawText: string): boolean {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>(() => {
-    try {
-      const saved = sessionStorage.getItem('vl_active_tab') as TabId | null;
-      const valid: TabId[] = [
-        'overview',
-        'orders',
-        'customers',
-        'inventory',
-        'assistant',
-        'web',
-        'notifications',
-        'history',
-        'settings',
-      ];
-      return saved && valid.includes(saved) ? saved : 'overview';
-    } catch {
-      return 'overview';
-    }
-  });
-
-  const [visitedTabs, setVisitedTabs] = useState<TabId[]>(() =>
-    activeTab === 'web' ? ['web'] : [activeTab, 'web']
-  );
+  // Render the lightweight Overview first. Restore the previous tab only after
+  // Capacitor/WebView has painted and the app has attached its lifecycle listeners.
+  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [sessionTabRestored, setSessionTabRestored] = useState(false);
+  const [visitedTabs, setVisitedTabs] = useState<TabId[]>(['overview']);
 
   const [showMiniBrowser, setShowMiniBrowser] = useState(true);
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
@@ -338,13 +320,14 @@ export default function App() {
   const [activeEmbed, setActiveEmbed] = useState<ActiveEmbedState | null>(null);
 
   useEffect(() => {
+    if (!sessionTabRestored) return;
     setVisitedTabs((prev) => (prev.includes(activeTab) ? prev : [...prev, activeTab]));
     try {
       sessionStorage.setItem('vl_active_tab', activeTab);
     } catch {
       // Ignore storage failure
     }
-  }, [activeTab]);
+  }, [activeTab, sessionTabRestored]);
 
   const [orders, setOrders] = useState<Order[]>(() => loadOrdersWithMigration().map((order) => ({ ...order, customerName: normalizeVietnamesePersonName(order.customerName || ''), address: normalizeVietnameseAddress(order.address || '') })));
   const [customers, setCustomers] = useState<Customer[]>(() => loadCustomersWithMigration().map((customer) => ({ ...customer, name: normalizeVietnamesePersonName(customer.name || ''), address: normalizeVietnameseAddress(customer.address || '') })));
@@ -446,9 +429,13 @@ export default function App() {
     statusLine: string;
   } | null>(null);
   const [pendingAssistantCommand, setPendingAssistantCommand] = useState<string | null>(null);
-  const [learnedHabits, setLearnedHabits] = useState<LearnedHabits>(() =>
-    computeAndSaveHabits(orders, customers)
-  );
+  const [learnedHabits, setLearnedHabits] = useState<LearnedHabits>(() => ({
+    topProduct: null,
+    topDeliveryHour: null,
+    commonDeposit: null,
+    topCustomer: null,
+    updatedAt: '',
+  }));
   // Keep startup neutral until the native network state is verified. WebView
   // navigator.onLine can be false on a working Wi-Fi/5G connection.
   const [networkStatus, setNetworkStatus] = useState<'online' | 'offline'>('online');
@@ -877,6 +864,26 @@ export default function App() {
 
   const [appReady, setAppReady] = useState(false);
 
+  useEffect(() => {
+    if (!appReady || sessionTabRestored) return;
+    const validTabs: TabId[] = [
+      'overview', 'orders', 'customers', 'inventory', 'assistant',
+      'web', 'notifications', 'history', 'settings',
+    ];
+    let restoredTab: TabId = 'overview';
+    try {
+      const saved = sessionStorage.getItem('vl_active_tab') as TabId | null;
+      if (saved && validTabs.includes(saved)) restoredTab = saved;
+    } catch {
+      // A corrupt or unavailable session store must not block the first screen.
+    }
+    if (restoredTab !== 'overview') {
+      setActiveTab(restoredTab);
+      setVisitedTabs([restoredTab]);
+    }
+    setSessionTabRestored(true);
+  }, [appReady, sessionTabRestored]);
+
   useEffect(() => saveStorageSafe('vl_orders', orders), [orders]);
   useEffect(() => saveStorageSafe('vl_customers', customers), [customers]);
   useEffect(() => saveStorageSafe('vl_inventory', inventory), [inventory]);
@@ -921,12 +928,21 @@ export default function App() {
   }, [viewingProactiveOriginal]);
 
   useEffect(() => {
-    try {
-      setLearnedHabits(computeAndSaveHabits(orders, customers));
-    } catch {
-      // Ignore habit compute errors
-    }
-  }, [orders, customers]);
+    if (!appReady) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      try {
+        setLearnedHabits(computeAndSaveHabits(orders, customers));
+      } catch {
+        // Habit learning is non-critical; never block or crash session restoration.
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [appReady, orders, customers]);
 
   const replayTimersRef = useRef<number[]>([]);
   const handleIncomingNotificationRef = useRef<
