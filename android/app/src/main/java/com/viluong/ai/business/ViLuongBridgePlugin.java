@@ -220,6 +220,18 @@ public class ViLuongBridgePlugin extends Plugin {
     @Override
     public void load() {
         super.load();
+        // Allow HTML5/YouTube iframe media playback to start from the app's
+        // explicit playback command instead of being blocked by WebView's
+        // default extra gesture gate. User controls and app audio arbitration
+        // still govern when playback is requested.
+        try {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null && webView.getSettings() != null) {
+                webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not configure WebView media playback gesture policy", error);
+        }
         activeInstance = this;
         AiForegroundService.loadConfig(getContext());
         flushPendingMediaSessionActions();
