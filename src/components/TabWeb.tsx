@@ -729,6 +729,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
               // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
               if (e.data === 1) {
                 const dur = e.target.getDuration();
+                // Keep the shared audio arbiter in sync with the real YouTube
+                // player. Assistant/notification interruptions rely on this flag
+                // to pause and later resume the currently active media controller.
+                audioTaskManager.notifyMediaPlaybackState(true, false);
                 _updateChannelTelemetry('video', {
                   isPlaying: true,
                   isLoading: false,
@@ -739,8 +743,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
               } else if (e.data === 3) {
                 _updateChannelTelemetry('video', { isLoading: true });
               } else if (e.data === 2) {
+                audioTaskManager.notifyMediaPlaybackState(false, false);
                 _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
               } else if (e.data === 0) {
+                audioTaskManager.notifyMediaPlaybackState(false, false);
                 const curV = getMediaPlayerState().video;
                 if (curV.queue.length > 1 && curV.currentIndex < curV.queue.length - 1) {
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
@@ -752,6 +758,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             },
             onError: () => {
               if (cancelled) return;
+              audioTaskManager.notifyMediaPlaybackState(false, false);
               _updateChannelTelemetry('video', {
                 isPlaying: false,
                 isLoading: false,
