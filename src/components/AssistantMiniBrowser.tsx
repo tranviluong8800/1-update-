@@ -1842,9 +1842,10 @@ export const AssistantMiniBrowser = forwardRef<
             onClick={() => { setShowHistory(false); setShowWebSettings((v) => !v); }}
             aria-label="Cài đặt riêng trình duyệt Web"
             title="Cài đặt Web"
-            className={`p-1.5 rounded-xl border cursor-pointer ${showWebSettings ? 'bg-sky-500 text-white border-sky-400' : 'bg-white/45 dark:bg-slate-800/55 border-white/40 hover:bg-white/75'}`}
+            className={`min-h-[34px] rounded-xl border px-2.5 py-1.5 cursor-pointer flex items-center gap-1.5 ${showWebSettings ? 'bg-sky-600 text-white border-sky-500 shadow-md' : 'bg-white/75 dark:bg-slate-800/70 border-sky-300/60 hover:bg-white'}`}
           >
-            <Settings2 className="w-3.5 h-3.5" />
+            <Settings2 className="w-4 h-4 shrink-0" />
+            <span className="text-[10px] font-black whitespace-nowrap">Cài đặt Web</span>
           </button>
           {currentPackageHint && (
             <button
