@@ -164,15 +164,9 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
       ? snap.music
       : snap.video;
   const track = ch.currentTrack;
-  // Direct AAC preview streams on Android are owned by NativeMusicPlaybackService +
-  // MediaSessionCompat. Do not mirror the same session through the assistant keep-alive service.
-  if (snap.activeChannel === 'music' && isNativeAndroid() && track?.audioPreviewUrl) {
-    if (lastMediaSessionKey !== 'native_music') {
-      lastMediaSessionKey = 'native_music';
-      void nativeClearMediaSession();
-    }
-    return;
-  }
+  // AAC previews are played by the existing WebView <audio> engine in LiquidMediaPlayer.
+  // They still need the app's single native media-session projection so Android's
+  // media capsule/notification reflects the real player and routes controls back to JS.
   // UI visibility is not playback lifetime: closing/collapsing the player must
   // not clear the native session or its media-playback foreground notification.
   // Only an explicit stop/empty queue clears the native session.
