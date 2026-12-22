@@ -195,6 +195,12 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         return instance;
     }
 
+    /** Returns the already-created coordinator without initializing TTS or touching audio hardware. */
+    public static AudioCoordinator getExistingInstance() {
+        return instance;
+    }
+
+
     public MicMode getMicMode() {
         return micMode;
     }
