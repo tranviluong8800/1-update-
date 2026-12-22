@@ -178,7 +178,8 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
     return;
   }
   const now = Date.now();
-  const key = `${snap.activeChannel || 'none'}|${track.id}|${ch.isPlaying}|${Math.round(ch.durationSec || 0)}|${Math.floor(ch.currentTimeSec || 0)}`;
+  const sessionChannel = ch === snap.video ? 'video' : 'music';
+  const key = `${sessionChannel}|${track.id}|${ch.isPlaying}|${Math.round(ch.durationSec || 0)}|${Math.floor(ch.currentTimeSec || 0)}`;
   const elapsedSinceSent = now - lastMediaSessionSentAtMs;
   if (key === lastMediaSessionKey && elapsedSinceSent < 750) {
     return;
@@ -188,7 +189,7 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
   void nativeUpdateMediaSession({
     title: track.title || 'Đang phát media',
     artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
-    channel: ch === snap.video ? 'video' : 'music',
+    channel: sessionChannel,
     playing: ch.isPlaying,
     positionMs: Math.max(0, Math.round((ch.currentTimeSec || 0) * 1000)),
     durationMs: Math.max(0, Math.round((ch.durationSec || 0) * 1000)),
@@ -949,25 +950,33 @@ export function handleNativeMediaSessionAction(
   action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek',
   positionMs?: number
 ): void {
+  // Android's MediaSession represents exactly one channel. Route capsule
+  // actions to that channel only; pausing both players caused the inactive
+  // player to lose its state and could desynchronise the active session.
+  const channel: 'music' | 'video' =
+    state.activeChannel === 'video' || (!state.activeChannel && state.video.currentTrack)
+      ? 'video'
+      : 'music';
   switch (action) {
     case 'play':
-      resumeMedia(true);
+      channel === 'video' ? resumeVideo(true) : resumeMusic(true);
       break;
     case 'pause':
-      pauseMedia(true);
+      channel === 'video' ? pauseVideo(true) : pauseMusic(true);
       break;
     case 'next':
-      nextTrack();
+      channel === 'video' ? nextVideoTrack() : nextMusicTrack();
       break;
     case 'previous':
-      prevTrack();
+      channel === 'video' ? prevVideoTrack() : prevMusicTrack();
       break;
     case 'stop':
       closeAndStopMedia();
       break;
     case 'seek':
       if (typeof positionMs === 'number' && Number.isFinite(positionMs)) {
-        seekTo(Math.max(0, positionMs / 1000));
+        const seconds = Math.max(0, positionMs / 1000);
+        channel === 'video' ? seekVideoTo(seconds) : seekMusicTo(seconds);
       }
       break;
   }
