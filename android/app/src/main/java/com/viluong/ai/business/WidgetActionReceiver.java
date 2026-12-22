@@ -17,12 +17,10 @@ public class WidgetActionReceiver extends BroadcastReceiver {
             long now=SystemClock.elapsedRealtime();
             synchronized(WidgetActionReceiver.class){ if(now-lastUserPresent<5000) return; lastUserPresent=now; }
             WeatherCalendarWidgetProvider.refreshAll(context);
-            WeatherCalendarWidgetProvider.refreshFlipClockWidgets(context);
             return;
         }
         if(WeatherCalendarWidgetProvider.ACTION_PERIODIC_WEATHER.equals(action)) {
             WeatherCalendarWidgetProvider.refreshWeather(context);
-            WeatherCalendarWidgetProvider.refreshFlipClockWidgets(context);
             WeatherCalendarWidgetProvider.refreshAll(context);
             return;
         }
