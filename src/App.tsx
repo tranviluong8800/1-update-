@@ -1836,16 +1836,24 @@ export default function App() {
     bridge
       .addListener('mediaSessionAction', (payload) => {
         const rawAction = String(payload?.action || '').trim().toLowerCase();
+        // Android MediaSession/notification callbacks historically emit "prev"
+        // and "close", while the JS store uses "previous" and "stop".
+        // Normalize at the bridge boundary so every System UI surface controls
+        // the same active in-app channel.
+        const action =
+          rawAction === 'prev' ? 'previous'
+            : rawAction === 'close' ? 'stop'
+              : rawAction;
         if (
-          rawAction === 'play' ||
-          rawAction === 'pause' ||
-          rawAction === 'next' ||
-          rawAction === 'previous' ||
-          rawAction === 'stop' ||
-          rawAction === 'seek'
+          action === 'play' ||
+          action === 'pause' ||
+          action === 'next' ||
+          action === 'previous' ||
+          action === 'stop' ||
+          action === 'seek'
         ) {
           handleNativeMediaSessionAction(
-            rawAction,
+            action,
             typeof payload?.positionMs === 'number' ? payload.positionMs : undefined
           );
         }
