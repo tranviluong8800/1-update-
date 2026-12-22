@@ -399,17 +399,21 @@ export const TabWeb: React.FC<TabWebProps> = ({
     showFloatingToast({ severity: 'info', title: 'Chất lượng video', message: `Đã gửi yêu cầu ${label}. YouTube có thể tự điều chỉnh theo đường truyền.` });
   };
 
-  const handleVideoGestureStart = async (event: React.PointerEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
+  const handleVideoGestureStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const brightness = await nativeGetVideoScreenBrightness();
-    videoGestureRef.current = {
+    const gesture = {
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       width: rect.width, height: rect.height,
       startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
-      startVolume: videoPlayerVolume, startBrightness: brightness ?? 50, mode: null,
+      startVolume: videoPlayerVolume, startBrightness: 50, mode: null as 'seek' | 'brightness' | 'volume' | null,
     };
-    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+    videoGestureRef.current = gesture;
+    try { target.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+    void nativeGetVideoScreenBrightness().then((brightness) => {
+      if (videoGestureRef.current === gesture && brightness !== null) gesture.startBrightness = brightness;
+    });
   };
 
   const handleVideoGestureMove = (event: React.PointerEvent<HTMLDivElement>) => {
