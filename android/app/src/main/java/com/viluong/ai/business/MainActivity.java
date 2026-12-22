@@ -143,6 +143,20 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Automatically move a playing Web video into the system PiP window when
+     * the user leaves the app (for example, to open ChatGPT). Music playback
+     * does not trigger PiP; only the active video MediaSession is eligible.
+     */
+    @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && AiForegroundService.shouldAutoEnterVideoPictureInPicture()) {
+            enterVideoPictureInPicture();
+        }
+    }
+
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
