@@ -86,6 +86,8 @@ public final class EmbeddedBrowserManager {
     private FrameLayout fullscreenContainer;
     private String currentUrl = "";
     private String currentTitle = "";
+    private String defaultUserAgent = "";
+    private boolean desktopMode = false;
     private boolean isVisible = false;
     private int boundX = 0;
     private int boundY = 0;
@@ -272,6 +274,40 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    private void applyDesktopUserAgent(WebView view) {
+        if (view == null) return;
+        try {
+            WebSettings settings = view.getSettings();
+            if (defaultUserAgent == null || defaultUserAgent.isEmpty()) {
+                defaultUserAgent = settings.getUserAgentString();
+            }
+            if (desktopMode) {
+                String desktopUa = defaultUserAgent
+                    .replaceAll("Android [^;]+;[^)]*\\)", "X11; Linux x86_64)")
+                    .replace(" Mobile", "");
+                settings.setUserAgentString(desktopUa);
+                settings.setUseWideViewPort(true);
+                settings.setLoadWithOverviewMode(true);
+            } else {
+                settings.setUserAgentString(defaultUserAgent);
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not switch desktop user agent", error);
+        }
+    }
+
+    public void setDesktopMode(boolean enabled) {
+        mainHandler.post(() -> {
+            desktopMode = enabled;
+            if (webView != null) {
+                applyDesktopUserAgent(webView);
+                if (currentUrl != null && !currentUrl.isEmpty()) {
+                    try { webView.reload(); } catch (Throwable ignored) { }
+                }
+            }
+        });
+    }
+
     private WebView ensureWebView(Activity activity) {
         Activity prev = activityRef.get();
         if (webView != null && prev == activity && webView.getParent() != null) {
@@ -344,6 +380,26 @@ public final class EmbeddedBrowserManager {
         wv.setHorizontalScrollBarEnabled(false);
         wv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        wv.setOnLongClickListener(view -> {
+            try {
+                WebView.HitTestResult hit = wv.getHitTestResult();
+                if (hit == null) return false;
+                int type = hit.getType();
+                if (type == WebView.HitTestResult.IMAGE_TYPE
+                    || type == WebView.HitTestResult.SRC_IMAGE_TYPE
+                    || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+                    String imageUrl = hit.getExtra();
+                    if (imageUrl != null && (imageUrl.startsWith("https://") || imageUrl.startsWith("http://"))) {
+                        emitEvent("image_long_press", imageUrl, currentTitle, 100, 0,
+                            "Đã chọn ảnh trên trang web.", null);
+                        return true;
+                    }
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Image context detection failed", error);
+            }
+            return false;
+        });
 
         WebSettings settings = wv.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -375,8 +431,11 @@ public final class EmbeddedBrowserManager {
         // Standard mobile Chrome-compatible UA token without spoofing desktop/bot headers
         String defaultUa = settings.getUserAgentString();
         if (defaultUa != null && defaultUa.contains("; wv)")) {
-            settings.setUserAgentString(defaultUa.replace("; wv)", ")"));
+            defaultUa = defaultUa.replace("; wv)", ")");
         }
+        defaultUserAgent = defaultUa != null ? defaultUa : settings.getUserAgentString();
+        settings.setUserAgentString(defaultUserAgent);
+        applyDesktopUserAgent(wv);
 
         try {
             CookieManager cm = CookieManager.getInstance();
