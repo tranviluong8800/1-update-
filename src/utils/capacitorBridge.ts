@@ -1815,7 +1815,10 @@ export interface EmbeddedBrowserEventPayload {
     | 'fullscreen_enter'
     | 'fullscreen_exit'
     | 'scroll'
-    | 'tab_swipe';
+    | 'tab_swipe'
+    | 'image_long_press'
+    | 'download_started'
+    | 'download_error';
   url?: string;
   title?: string;
   progress?: number;
