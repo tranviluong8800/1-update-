@@ -14,6 +14,7 @@ import {
   Play,
   SkipBack,
   SkipForward,
+  Sun,
   Volume2,
   VolumeX,
   X,
@@ -130,12 +131,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
   // Keep fullscreen controls visible for the entire duration of an active drag.
   const videoControlsInteractingRef = useRef(false);
   const [videoSeekDraft, setVideoSeekDraft] = useState<number | null>(null);
+  const [videoBrightnessDraft, setVideoBrightnessDraft] = useState<number | null>(null);
   const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
     try {
       const value = Number(localStorage.getItem('vl_web_video_volume_v1'));
       return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
     } catch { return 20; }
   });
+  const [videoMuted, setVideoMuted] = useState(false);
+  const videoMutedRef = useRef(false);
+  const videoGestureFeedbackTimerRef = useRef<number | null>(null);
   const videoLastAudibleVolumeRef = useRef<number>((() => {
     try {
       const saved = Number(localStorage.getItem('vl_web_video_last_audible_volume_v1'));
@@ -400,17 +405,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   const applyVolumeToVideoEngine = (_effectiveMediaVolume: number) => {
-    // The video player's own slider is independent from the app-wide media volume.
-    // Do not clamp it to the global volume: that made the in-player slider unable to raise sound.
+    // The in-player volume remains independent from app-wide ducking.
+    const player = videoYtPlayerRef.current;
+    if (!player || !videoYtReadyRef.current) return;
     const playerVolume = Math.max(0, Math.min(100, Math.round(videoPlayerVolume)));
-    if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-      try {
-        videoYtPlayerRef.current.setVolume(playerVolume);
-        if (playerVolume <= 0) videoYtPlayerRef.current.mute?.();
-        else videoYtPlayerRef.current.unMute?.();
-      } catch {
-        // Ignore
+    try {
+      player.setVolume(playerVolume);
+      if (videoMutedRef.current || playerVolume <= 0) {
+        player.mute?.();
+      } else {
+        player.unMute?.();
+        if (player.isMuted?.()) {
+          player.unMute?.();
+          player.setVolume(playerVolume);
+        }
       }
+    } catch {
+      // Retry on the volume synchronization poll after transient iframe states.
     }
   };
 
@@ -422,8 +433,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
         localStorage.setItem('vl_web_video_last_audible_volume_v1', String(videoPlayerVolume));
       }
     } catch { /* ignore */ }
+    videoMutedRef.current = videoMuted || videoPlayerVolume <= 0;
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-  }, [videoPlayerVolume]);
+  }, [videoPlayerVolume, videoMuted]);
 
   const revealVideoFullscreenControls = () => {
     setVideoFullscreenControlsVisible(true);
@@ -431,11 +443,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
       window.clearTimeout(videoFullscreenHideTimerRef.current);
       videoFullscreenHideTimerRef.current = null;
     }
-    if (videoFullscreen && isVideoPlayingRef.current && !videoNativeQualityMode && !videoControlsInteractingRef.current) {
+    if (videoFullscreen && !videoNativeQualityMode && !videoControlsInteractingRef.current) {
       videoFullscreenHideTimerRef.current = window.setTimeout(() => {
         // A slider drag or button interaction must never lose its controls midway.
         if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
-      }, 3000);
+      }, 5000);
     }
   };
 
@@ -590,6 +602,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     event.preventDefault();
     const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    setVideoSeekDraft(null);
+    setVideoBrightnessDraft(null);
     const gesture = {
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
@@ -630,8 +644,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const localStartX = gesture.startX - gesture.left;
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
     }
-    if (gesture.mode === 'brightness' && gesture.brightnessReady) {
+    if (gesture.mode === 'seek') {
+      const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+      setVideoSeekDraft(next);
+    } else if (gesture.mode === 'brightness' && gesture.brightnessReady) {
       const next = Math.max(1, Math.min(100, gesture.startBrightness - (dy / gesture.height) * 100));
+      setVideoBrightnessDraft(Math.round(next));
       void nativeSetVideoScreenBrightness(next);
     } else if (gesture.mode === 'volume') {
       const next = Math.max(0, Math.min(100, Math.round(gesture.startVolume - (dy / gesture.height) * 100)));
@@ -649,13 +667,24 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (gesture?.mode === 'seek') {
       const dx = event.clientX - gesture.startX;
       const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+      setVideoSeekDraft(null);
       seekVideoTo(next);
+    } else if (gesture?.mode === 'brightness') {
+      setVideoBrightnessDraft((current) => current);
     } else if (gesture && !gesture.mode && videoFullscreen) {
       // A simple tap reveals the fullscreen controls; it must not unexpectedly
       // toggle playback. Play/pause remains an explicit button action.
       revealVideoFullscreenControls();
     }
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+    if (videoGestureFeedbackTimerRef.current !== null) window.clearTimeout(videoGestureFeedbackTimerRef.current);
+    if (gesture?.mode === 'seek' || gesture?.mode === 'brightness' || gesture?.mode === 'volume') {
+      videoGestureFeedbackTimerRef.current = window.setTimeout(() => {
+        setVideoSeekDraft(null);
+        setVideoBrightnessDraft(null);
+        videoGestureFeedbackTimerRef.current = null;
+      }, 900);
+    }
     if (videoFullscreen) {
       endVideoControlsInteraction();
       revealVideoFullscreenControls();
@@ -745,6 +774,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
           playerVars: {
             autoplay: 1,
             playsinline: 1,
+            mute: 0,
             enablejsapi: 1,
             rel: 0,
             modestbranding: 1,
@@ -764,6 +794,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               const initialRate = safeRates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
               setVideoPlaybackRate(initialRate);
               try { e.target.setPlaybackRate?.(initialRate); } catch { /* Keep source default. */ }
+              videoMutedRef.current = videoMuted || videoPlayerVolume <= 0;
               applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
               try {
                 const iframe = e.target.getIframe?.();
@@ -877,6 +908,36 @@ export const TabWeb: React.FC<TabWebProps> = ({
       stopVideoYtEngine();
     };
   }, [playerState.video.currentTrack?.id, playerState.activeChannel]);
+
+  // Keep the mute/volume controls synchronized with YouTube's own iframe controls.
+  // The IFrame API exposes isMuted/getVolume but does not expose a reliable audio-track inventory.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const player = videoYtPlayerRef.current;
+      if (!player || !videoYtReadyRef.current) return;
+      try {
+        const mutedNow = Boolean(player.isMuted?.());
+        const apiVolume = player.getVolume?.();
+        if (mutedNow !== videoMutedRef.current) {
+          videoMutedRef.current = mutedNow;
+          setVideoMuted(mutedNow);
+          if (mutedNow && videoPlayerVolume > 0) {
+            videoLastAudibleVolumeRef.current = videoPlayerVolume;
+            setVideoPlayerVolume(0);
+          } else if (!mutedNow && videoPlayerVolume === 0) {
+            setVideoPlayerVolume(Math.max(1, Math.min(100, videoLastAudibleVolumeRef.current || 80)));
+          }
+        } else if (!mutedNow && Number.isFinite(apiVolume)) {
+          const normalized = Math.max(1, Math.min(100, Math.round(apiVolume as number)));
+          if (Math.abs(normalized - videoPlayerVolume) >= 2) {
+            videoLastAudibleVolumeRef.current = normalized;
+            setVideoPlayerVolume(normalized);
+          }
+        }
+      } catch { /* iframe may be transitioning between player states */ }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [videoPlayerVolume]);
 
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
@@ -1284,6 +1345,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   ? 'vl-video-fullscreen-host absolute inset-0 h-full w-full overflow-hidden bg-black'
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-black'}
               />
+              {videoFullscreen && (videoSeekDraft !== null || videoBrightnessDraft !== null) && (
+                <div className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/25 bg-slate-950/85 px-5 py-3 text-center text-white shadow-2xl backdrop-blur-xl">
+                  {videoSeekDraft !== null ? (
+                    <>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-white/65">Đang tua</div>
+                      <div className="mt-1 text-2xl font-black tabular-nums">{formatMediaClock(videoSeekDraft)}</div>
+                      <div className="mt-0.5 text-[10px] text-white/70">Thả tay để chuyển tới vị trí này</div>
+                    </>
+                  ) : (
+                    <>
+                      <Sun className="mx-auto h-6 w-6" />
+                      <div className="mt-1 text-2xl font-black tabular-nums">{videoBrightnessDraft}%</div>
+                      <div className="text-[10px] text-white/70">Độ sáng màn hình</div>
+                    </>
+                  )}
+                </div>
+              )}
               <div
                 className="absolute inset-0 z-10 touch-none select-none"
                 style={{
@@ -1356,12 +1434,36 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       </select>
                     </label>
                   )}
-                  <button type="button" onClick={() => setVideoPlayerVolume((current) => { if (current > 0) { videoLastAudibleVolumeRef.current = current; return 0; } return Math.max(1, videoLastAudibleVolumeRef.current || 80); })} onPointerDown={(event) => event.stopPropagation()} aria-label={videoPlayerVolume > 0 ? "Tắt tiếng video" : "Bật tiếng video"} title={videoPlayerVolume > 0 ? "Tắt tiếng" : "Bật tiếng"} className="rounded-full p-1 text-white">{videoPlayerVolume > 0 ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
-                  <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); endVideoControlsInteraction(); }} onPointerCancel={endVideoControlsInteraction} onTouchStart={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onTouchEnd={endVideoControlsInteraction} onChange={(event) => { const next = Number(event.target.value); if (next > 0) videoLastAudibleVolumeRef.current = next; setVideoPlayerVolume(next); }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
+                  <button type="button" onClick={() => {
+                    const nextMuted = !(videoMuted || videoPlayerVolume <= 0);
+                    if (nextMuted) {
+                      if (videoPlayerVolume > 0) videoLastAudibleVolumeRef.current = videoPlayerVolume;
+                      videoMutedRef.current = true;
+                      setVideoMuted(true);
+                      setVideoPlayerVolume(0);
+                    } else {
+                      const restored = Math.max(1, videoLastAudibleVolumeRef.current || 80);
+                      videoMutedRef.current = false;
+                      setVideoMuted(false);
+                      setVideoPlayerVolume(restored);
+                    }
+                  }} onPointerDown={(event) => event.stopPropagation()} aria-label={videoMuted || videoPlayerVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || videoPlayerVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="rounded-full p-1 text-white">{videoMuted || videoPlayerVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+                  <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); endVideoControlsInteraction(); }} onPointerCancel={endVideoControlsInteraction} onTouchStart={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onTouchEnd={endVideoControlsInteraction} onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (next > 0) {
+                      videoLastAudibleVolumeRef.current = next;
+                      videoMutedRef.current = false;
+                      setVideoMuted(false);
+                    } else {
+                      videoMutedRef.current = true;
+                      setVideoMuted(true);
+                    }
+                    setVideoPlayerVolume(next);
+                  }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {videoPlayerVolume}%
                 </div>
               </div>
-              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng · Nhấn giữ: 2.0x</div>}
+              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Chạm: hiện điều khiển · Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng · Nhấn giữ: 2.0x</div>}
             </div>
 
 
