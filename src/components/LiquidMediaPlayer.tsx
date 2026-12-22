@@ -34,7 +34,7 @@ import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { TabId } from '../types/app';
-import { nativeSetMediaFullscreenActive } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeSetMediaFullscreenActive } from '../utils/capacitorBridge';
 
 export interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
