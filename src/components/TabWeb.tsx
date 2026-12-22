@@ -48,6 +48,7 @@ import { registerBackModalHandler } from '../utils/backNavigation';
 import {
   getBridge,
   nativeEnterVideoPictureInPicture,
+  nativeSetVideoPictureInPictureEligible,
   nativeDownloadDirectMediaUrl,
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
@@ -295,6 +296,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }, 500);
     return () => window.clearInterval(interval);
   }, [playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
+
+  // Allow automatic system PiP only while the Web tab itself is visible and
+  // its video is actually playing. This avoids showing the wrong app tab in PiP
+  // when the user has switched to Orders/Assistant but the video engine persists.
+  useEffect(() => {
+    nativeSetVideoPictureInPictureEligible(
+      Boolean(isTabActive && playerState.activeChannel === 'video' && playerState.video.isPlaying)
+    );
+    return () => nativeSetVideoPictureInPictureEligible(false);
+  }, [isTabActive, playerState.activeChannel, playerState.video.isPlaying]);
 
   // Back hardware support for video fullscreen in Tab Web (clean exit without black screen)
   useEffect(() => {
