@@ -2702,6 +2702,36 @@ public class ViLuongBridgePlugin extends Plugin {
         ret.put("defaultWebClientIdPresent", webClientIdRes != 0);
         ret.put("firebaseAppInitialized", firebaseInitialized);
         ret.put("androidProjectId", androidProjectId != null ? androidProjectId : "");
+
+        // Report Google Play services availability without making it a build-time dependency.
+        // This helps distinguish device/GMS readiness failures (for example API_NOT_CONNECTED)
+        // from Firebase JSON, OAuth client, or Capacitor plugin configuration problems.
+        try {
+            Class<?> gmsUtil = Class.forName("com.google.android.gms.common.GoogleApiAvailability");
+            Object availability = gmsUtil.getMethod("getInstance").invoke(null);
+            int gmsStatus = (Integer) gmsUtil
+                .getMethod("isGooglePlayServicesAvailable", Context.class)
+                .invoke(availability, ctx);
+            ret.put("googlePlayServicesStatus", gmsStatus);
+            try {
+                String statusText = (String) gmsUtil.getMethod("getErrorString", int.class).invoke(null, gmsStatus);
+                ret.put("googlePlayServicesStatusText", statusText != null ? statusText : "");
+            } catch (Throwable ignored) {
+                ret.put("googlePlayServicesStatusText", "");
+            }
+            try {
+                boolean resolvable = (Boolean) gmsUtil
+                    .getMethod("isUserResolvableError", int.class)
+                    .invoke(availability, gmsStatus);
+                ret.put("googlePlayServicesResolvable", resolvable);
+            } catch (Throwable ignored) {
+                ret.put("googlePlayServicesResolvable", false);
+            }
+        } catch (Throwable gmsUnavailable) {
+            ret.put("googlePlayServicesStatus", -1);
+            ret.put("googlePlayServicesStatusText", "Google Play services availability API is unavailable");
+            ret.put("googlePlayServicesResolvable", false);
+        }
         call.resolve(ret);
     }
 
