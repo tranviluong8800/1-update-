@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { WeatherState } from '../types/app';
-import { FloatingToastPayload, subscribeFloatingToast, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
+import { FloatingToastPayload, dismissFloatingToast, subscribeFloatingToast, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
 import {
   getMediaPlayerState,
   MediaPlayerState,
@@ -99,11 +99,24 @@ export const DynamicWeatherIsland: React.FC<DynamicWeatherIslandProps> = ({
           {mode === 'weather' && onDismiss && (
             <button type="button" onClick={onDismiss} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15 text-[10px]" aria-label="Ẩn thời tiết">×</button>
           )}
-          {mode !== 'toast' && <button type="button" onClick={() => setExpanded((v) => !v)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/12 text-[10px]" aria-label="Mở chi tiết">{expanded ? '⌃' : '⌄'}</button>}
+          <button type="button" onClick={() => setExpanded((v) => !v)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/12 text-[10px]" aria-label="Mở chi tiết">{expanded ? '⌃' : '⌄'}</button>
         </div>
 
         {expanded && (
           <div role="dialog" className="mt-2 w-[min(92vw,380px)] space-y-2 rounded-[22px] border border-white/20 bg-[#080b16]/97 p-3.5 text-white shadow-2xl backdrop-blur-2xl">
+            {mode === 'toast' && toast && (
+              <>
+                <p className="text-sm font-extrabold">{toast.title || 'Thông báo'}</p>
+                <p className="text-xs leading-relaxed text-white/85">{toast.message}</p>
+                <div className="flex flex-wrap justify-end gap-2 border-t border-white/10 pt-2">
+                  {toast.actions?.map((action, index) => (
+                    <button key={`${action.label}-${index}`} type="button" onClick={() => { action.onClick(); dismissFloatingToast(toast.id); }} className={`rounded-full px-3 py-1.5 text-xs font-bold ${action.primary ? 'bg-sky-500 text-white' : 'bg-white/15 text-white'}`}>{action.label}</button>
+                  ))}
+                  {(toast.details || toast.showDiagnosticsButton) && <button type="button" onClick={() => { triggerOpenDiagnosticsDrawer(); dismissFloatingToast(toast.id); }} className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold">Chẩn đoán</button>}
+                  <button type="button" onClick={() => dismissFloatingToast(toast.id)} className="rounded-full bg-white/10 px-3 py-1.5 text-xs">Đóng</button>
+                </div>
+              </>
+            )}
             {mode === 'media' && currentMedia && (
               <>
                 <p className="text-sm font-extrabold">{mediaChannel === 'video' ? 'Video đang phát' : 'Nhạc đang phát'}</p>
