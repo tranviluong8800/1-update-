@@ -48,6 +48,7 @@ export interface YTPlayerInstance {
   setPlaybackQuality?: (quality: string) => void;
   getPlaybackQuality?: () => string;
   getAvailableQualityLevels?: () => string[];
+  getIframe?: () => HTMLIFrameElement;
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
