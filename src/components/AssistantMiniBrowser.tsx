@@ -91,6 +91,7 @@ import {
   nativeEnterVideoPictureInPicture,
   nativeDownloadDirectMediaUrl,
   nativeOpenWebDownloads,
+  nativeSetEmbeddedBrowserAdBlockEnabled,
   nativeGetCurrentEmbeddedVideoUrl,
   nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
@@ -228,6 +229,12 @@ export const AssistantMiniBrowser = forwardRef<
   const [desktopMode, setDesktopMode] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_desktop_mode_v1') === 'true'; } catch { return false; }
   });
+  const [adBlockEnabled, setAdBlockEnabled] = useState<boolean>(() => {
+    try { return localStorage.getItem('vl_web_ad_block_enabled_v1') !== 'false'; } catch { return true; }
+  });
+  useEffect(() => {
+    void nativeSetEmbeddedBrowserAdBlockEnabled(adBlockEnabled);
+  }, [adBlockEnabled]);
   const [savedPages, setSavedPages] = useState<Array<{ id: string; title: string; url: string }>>(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem('vl_web_saved_pages_v1') || '[]');
@@ -1880,6 +1887,15 @@ export const AssistantMiniBrowser = forwardRef<
           <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 px-3 py-2.5 text-xs font-bold">
             <span className="flex items-center gap-2"><Monitor className="w-4 h-4 text-sky-600" /> Hiển thị trang web máy tính</span>
             <input type="checkbox" checked={desktopMode} onChange={(e) => handleToggleDesktopMode(e.target.checked)} className="h-4 w-4 accent-sky-600" />
+          </label>
+          <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 px-3 py-2.5 text-xs font-bold">
+            <span className="flex items-center gap-2"><ShieldAlert className="w-4 h-4 text-emerald-600" /> Chặn quảng cáo và trình theo dõi phổ biến</span>
+            <input type="checkbox" checked={adBlockEnabled} onChange={(e) => {
+              const enabled = e.target.checked;
+              setAdBlockEnabled(enabled);
+              try { localStorage.setItem('vl_web_ad_block_enabled_v1', String(enabled)); } catch { /* ignore */ }
+              onStatusToast?.(enabled ? 'Đã bật chặn một số máy chủ quảng cáo/tracker phổ biến. Một số trang có thể cần tắt nếu hiển thị lỗi.' : 'Đã tắt chặn quảng cáo.');
+            }} className="h-4 w-4 accent-emerald-600" />
           </label>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={handleSaveCurrentPage} disabled={!activeTab.pageUrl && !activeTab.videoId} className="rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40"><Bookmark className="mr-1 inline h-3.5 w-3.5" /> Lưu trang hiện tại</button>
