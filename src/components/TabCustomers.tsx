@@ -96,6 +96,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [customerColumns, setCustomerColumns] = useState<1 | 2 | 3>(2);
+  const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
   const [mapTarget, setMapTarget] = useState<Customer | null>(null);
   const [calendarTarget, setCalendarTarget] = useState<Customer | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -295,10 +296,15 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
             const currentDebt = matchingOrders.length
               ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0)
               : Math.max(0, customer.totalDebt || 0);
+            const isExpanded = expandedCustomerId === customer.id;
 
             return (
               <div
                 key={customer.id}
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('button, a, input, textarea, select')) return;
+                  setExpandedCustomerId((current) => current === customer.id ? null : customer.id);
+                }}
                 onPointerDown={(event) => startCustomerHold(event, customer.id)}
                 onPointerMove={moveCustomerHold}
                 onPointerUp={clearCustomerHold}
@@ -350,7 +356,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                     )}
                   </div>
                 )}
-                {currentDebt > 0 && (
+                {isExpanded && currentDebt > 0 && (
                   <div className="flex items-center gap-2 rounded-xl bg-red-500/10 border border-red-500/35 px-3 py-2 text-red-700 dark:text-red-300">
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white font-black">!</span>
                     <span className="text-xs font-extrabold">CÒN CÔNG NỢ: {formatVND(currentDebt)}</span>
@@ -377,7 +383,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   </div>
                 </div>
 
-                <div className="app-card-muted p-3.5 text-xs flex gap-3 items-start">
+                {isExpanded && <div className="app-card-muted p-3.5 text-xs flex gap-3 items-start">
                   <div className="w-24 min-h-[112px] shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center border border-white/70">
                     {(latestOrder?.productImage) ? (
                       <img src={latestOrder.productImage} alt={latestOrder.productName} className="w-full h-full min-h-[112px] object-cover" />
@@ -445,7 +451,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                     </button>
                   )}
 
-                  <button
+                  {isExpanded && <button
                     type="button"
                     onClick={() => openCalendarModalForCustomer(customer)}
                     className="btn-glass-secondary min-h-[42px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
@@ -475,8 +481,9 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   >
                     <Icon3D name="orders" size={28} />
                     <span>Bán thêm</span>
-                  </button>
+                  </button>}
                 </div>
+                <button type="button" onClick={() => setExpandedCustomerId(isExpanded ? null : customer.id)} className="w-full text-[11px] font-bold app-text-muted py-1">{isExpanded ? 'Thu gọn ▲' : 'Xem đầy đủ thông tin ▼'}</button>
               </div>
             );
           })}
