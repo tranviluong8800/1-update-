@@ -609,6 +609,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
       videoResumeSnapshotRef.current = null;
       return;
     }
+    // Only the active channel may own the single shared media controller.
+    // Re-run this effect on channel changes so interrupt/volume controls never
+    // remain attached to a paused player from the previous channel.
+    if (playerState.activeChannel !== 'video') {
+      stopVideoYtEngine();
+      return;
+    }
     // Android WebView can lose the YouTube iframe's hardware video surface when
     // its parent tab becomes display:none. Recreate the iframe only while Web is
     // visible, restoring the exact playback position and previous play/pause state.
@@ -786,7 +793,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       audioTaskManager.unregisterMediaController(controller);
       stopVideoYtEngine();
     };
-  }, [playerState.video.currentTrack?.id, isTabActive]);
+  }, [playerState.video.currentTrack?.id, playerState.activeChannel, isTabActive]);
 
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
