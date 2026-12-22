@@ -443,6 +443,7 @@ export interface ViLuongBridgePlugin {
     mimeType?: string;
   }) => Promise<{ saved: boolean; path?: string; error?: string }>;
   downloadDirectMediaUrl: (options: { url: string; fileName: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
+  openWebDownloads?: () => Promise<{ opened: boolean; error?: string }>;
   openAppNotificationDetails: () => Promise<{ opened: boolean }>;
   isGpsEnabled: () => Promise<{ enabled: boolean }>;
   openLocationSettings: () => Promise<{ opened: boolean }>;
@@ -2354,6 +2355,17 @@ export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<voi
 export async function nativeSetVideoOrientation(mode: 'landscape' | 'auto'): Promise<void> {
   if (!isNativeAndroid() || !ViLuongBridge?.setVideoOrientation) return;
   try { await ViLuongBridge.setVideoOrientation({ mode }); } catch { /* screen.orientation remains the web fallback */ }
+}
+
+export async function nativeOpenWebDownloads(): Promise<{ opened: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.openWebDownloads) {
+    return { opened: false, error: 'Trình quản lý tải xuống chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    return await ViLuongBridge.openWebDownloads();
+  } catch (error) {
+    return { opened: false, error: error instanceof Error ? error.message : 'Không mở được trình quản lý tải xuống.' };
+  }
 }
 
 export async function nativeDownloadDirectMediaUrl(options: { url: string; fileName: string }) {
