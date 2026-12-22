@@ -475,8 +475,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                     <p className="font-extrabold text-sm leading-snug break-words line-clamp-3">{item.name}</p>
                     <p className="font-extrabold font-mono text-purple-700 dark:text-purple-300">{formatVND(item.price)}</p>
                   </div>
-                  <span className="text-xs app-text-muted">{isExpanded ? '▲' : '▼'}</span>
-                </button>
+                                  </button>
               </div>
             );})}
           </div>
