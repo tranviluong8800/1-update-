@@ -287,6 +287,7 @@ export interface ViLuongBridgePlugin {
     artist?: string;
     channel?: 'music' | 'video';
     playing: boolean;
+    loading?: boolean;
     positionMs?: number;
     durationMs?: number;
     hasNext?: boolean;
@@ -2227,6 +2228,7 @@ export function nativeUpdateMediaSession(options: {
   artist?: string;
   channel?: 'music' | 'video';
   playing: boolean;
+  loading?: boolean;
   positionMs?: number;
   durationMs?: number;
   hasNext?: boolean;
