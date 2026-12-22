@@ -626,6 +626,7 @@ export interface ViLuongBridgePlugin {
   goForwardEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
   reloadEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
   setEmbeddedBrowserDesktopMode?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
+  getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -1875,6 +1876,16 @@ export async function nativeGoBackEmbeddedBrowser(): Promise<boolean> {
 export function nativeGoForwardEmbeddedBrowser(): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.goForwardEmbeddedBrowser) return;
   void ViLuongBridge.goForwardEmbeddedBrowser().catch(() => {});
+}
+
+export async function nativeGetCurrentEmbeddedVideoUrl(): Promise<string> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getCurrentEmbeddedVideoUrl) return '';
+  try {
+    const result = await ViLuongBridge.getCurrentEmbeddedVideoUrl();
+    return typeof result.url === 'string' && /^https?:\/\//i.test(result.url) ? result.url : '';
+  } catch {
+    return '';
+  }
 }
 
 export async function nativeSetEmbeddedBrowserDesktopMode(enabled: boolean): Promise<boolean> {
