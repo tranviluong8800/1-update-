@@ -403,7 +403,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       });
       return;
     }
-    const baseName = (videoTrack?.title || 'video')
+    const baseName = (playerState.video.currentTrack?.title || 'video')
       .replace(/[\\/:*?"<>|]+/g, '_')
       .trim()
       .slice(0, 80) || 'video';
@@ -981,13 +981,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
               onPointerMove={videoPopupOpen ? handleVideoPopupPointerMove : undefined}
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
-              className={`flex items-center justify-between gap-2 px-2 pb-2 ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`flex flex-wrap items-center justify-between gap-2 px-2 pb-2 ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0">
                 <div className="truncate text-sm font-black text-slate-900">🎬 Trình phát video</div>
                 <div className="truncate text-[11px] font-semibold text-slate-700">{videoTrack.title}</div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex flex-wrap shrink-0 items-center justify-end gap-1.5">
                 <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cung cấp tệp trực tiếp" title="Tải video (chỉ nguồn có tệp trực tiếp)" className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-amber-700">
                   <Download className="h-4 w-4" /><span>Tải video</span>
                 </button>
