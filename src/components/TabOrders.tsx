@@ -233,7 +233,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     initialDraft?.editingOrderCode ?? null
   );
   const [orderFormExpanded, setOrderFormExpanded] = useState(false);
-  const [savedOrderColumns, setSavedOrderColumns] = useState<1 | 2 | 3>(2);
+  const [savedOrderColumns, setSavedOrderColumns] = useState<1 | 2 | 3>(1);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [prefillNotice, setPrefillNotice] = useState<string>(
     initialDraft?.prefillNotice ?? ''
@@ -1860,22 +1860,25 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           : ''
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 border border-white/70 flex items-center justify-center">
-                        {order.productImage ? <img src={order.productImage} alt={order.productName} className="w-full h-full object-cover" /> : <Icon3D name="inventory" size={32} />}
+                    <div className={\`flex min-w-0 gap-3 \${savedOrderColumns === 3 ? 'flex-col' : 'flex-row items-center'}\`}>
+                      <div className={\`shrink-0 overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center \${savedOrderColumns === 3 ? 'aspect-[4/3] w-full' : savedOrderColumns === 2 ? 'h-24 w-24' : 'h-36 w-36'}\`}>
+                        {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <Icon3D name="inventory" size={savedOrderColumns === 3 ? 36 : 48} />}
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
-                        <p className="font-extrabold text-xs truncate">{order.customerName}</p>
-                        <p className="text-[10px] app-text-muted font-mono">{order.phone}</p>
-                        <p className="text-[11px] font-semibold line-clamp-2">{order.productName}</p>
-                        <p className="font-extrabold font-mono text-purple-700 dark:text-purple-300">{formatVND(order.totalPrice)}</p>
+                        <p className="font-extrabold text-sm leading-snug break-words">{order.customerName}</p>
+                        <p className="text-xs app-text-muted font-mono tabular-nums">{order.phone}</p>
+                        <p className="text-xs font-semibold leading-snug break-words">{order.productName}</p>
+                        <p className="font-extrabold font-mono tabular-nums text-base text-blue-700 dark:text-blue-300">{formatVND(order.totalPrice)}</p>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                      <button type="button" onClick={(e) => { e.stopPropagation(); void nativeCallPhone(order.phone, order.customerName); }} className="min-h-[28px] px-2 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">Gọi</button>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); void nativeOpenZalo(order.phone); }} className="min-h-[28px] px-2 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[10px] font-extrabold">Zalo</button>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address || order.customerName)}`; window.open(url, '_blank', 'noopener,noreferrer'); }} className="min-h-[28px] px-2 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold">Maps</button>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); setExpandedOrderId(isExpanded ? null : order.id); }} className="ml-auto text-[10px] font-bold app-text-muted">{isExpanded ? 'Thu gọn ▲' : 'Chi tiết ▼'}</button>
+                    <div className={\`mt-3 grid gap-2 \${savedOrderColumns === 3 ? 'grid-cols-4' : 'grid-cols-7'}\`} aria-label="Thao tác đơn hàng">
+                      <button type="button" title="Gọi" aria-label="Gọi" onClick={(e) => { e.stopPropagation(); void nativeCallPhone(order.phone, order.customerName); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-emerald-300/50 bg-emerald-500/15 text-emerald-700 shadow-sm"><Icon3D name="phone" size={28}/><span className="text-[9px] font-bold">Gọi</span></button>
+                      <button type="button" title="Zalo" aria-label="Zalo" onClick={(e) => { e.stopPropagation(); void nativeOpenZalo(order.phone); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-blue-300/50 bg-blue-500/15 text-blue-700 shadow-sm"><Icon3D name="zalo" size={28}/><span className="text-[9px] font-bold">Zalo</span></button>
+                      <button type="button" title="Maps" aria-label="Maps" onClick={(e) => { e.stopPropagation(); const url = \`https://www.google.com/maps/search/?api=1&query=\${encodeURIComponent(order.address || order.customerName)}\`; window.open(url, '_blank', 'noopener,noreferrer'); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="address" size={28}/><span className="text-[9px] font-bold">Maps</span></button>
+                      <button type="button" title="In" aria-label="In phiếu" onClick={(e) => { e.stopPropagation(); onPreviewOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-indigo-300/50 bg-indigo-500/15 text-indigo-700 shadow-sm"><Icon3D name="print" size={28}/><span className="text-[9px] font-bold">In</span></button>
+                      <button type="button" title="Sửa" aria-label="Sửa đơn" onClick={(e) => { e.stopPropagation(); startEditingOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-sky-300/50 bg-sky-500/15 text-sky-700 shadow-sm"><Icon3D name="edit" size={28}/><span className="text-[9px] font-bold">Sửa</span></button>
+                      <button type="button" title="Xóa" aria-label="Xóa đơn" onClick={(e) => { e.stopPropagation(); onDeleteOrder?.(order.id); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="trash" size={28}/><span className="text-[9px] font-bold">Xóa</span></button>
+                      <button type="button" title={isExpanded ? 'Thu gọn' : 'Khác / Chi tiết'} aria-label="Khác / Chi tiết" onClick={(e) => { e.stopPropagation(); setExpandedOrderId(isExpanded ? null : order.id); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-blue-300/50 bg-blue-500/15 text-blue-700 shadow-sm"><span className="text-xl leading-none">•••</span><span className="text-[9px] font-bold">Khác</span></button>
                     </div>
                     <div hidden={!isExpanded}>
                     <div className={savedOrderColumns === 1 ? 'grid grid-cols-[104px_minmax(0,1fr)] gap-3 items-stretch' : 'flex min-w-0 flex-col gap-2'}>
