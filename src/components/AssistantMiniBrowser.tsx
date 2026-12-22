@@ -1149,7 +1149,7 @@ export const AssistantMiniBrowser = forwardRef<
     const raw = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_READER_CONTENT_SCRIPT);
     try {
       const data = JSON.parse(raw) as { title?: string; text?: string };
-      const text = (data.text || '').replace(/\\s+/g, ' ').trim();
+      const text = (data.text || '').replace(/\s+/g, ' ').trim();
       if (!text) { onStatusToast?.('Không có nội dung văn bản để đọc.'); return; }
       const sentences = text.match(/[^.!?。！？]+[.!?。！？]?/g) || [text];
       let part = ''; readerChunksRef.current = [];
@@ -1181,7 +1181,7 @@ export const AssistantMiniBrowser = forwardRef<
   const handleSaveHighestResolutionImage = useCallback(async () => {
     if (!useNativeWv) { onStatusToast?.('Lưu ảnh độ phân giải cao cần WebView Android.'); return; }
     const url = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_HIGHEST_RES_IMAGE_SCRIPT);
-    if (!/^https?:\\/\\//i.test(url)) { onStatusToast?.('Không tìm thấy ảnh có URL tải trực tiếp.'); return; }
+    if (!/^https?:\/\//i.test(url)) { onStatusToast?.('Không tìm thấy ảnh có URL tải trực tiếp.'); return; }
     const fileName = `web-image-${Date.now()}.jpg`;
     const result = await nativeDownloadDirectMediaUrl({ url, fileName });
     onStatusToast?.(result.started ? 'Đang lưu ảnh độ phân giải cao.' : (result.error || 'Không tải được ảnh.'));
