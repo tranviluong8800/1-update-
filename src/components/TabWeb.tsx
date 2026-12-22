@@ -616,10 +616,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
       stopVideoYtEngine();
       return;
     }
-    // Android WebView can lose the YouTube iframe's hardware video surface when
-    // its parent tab becomes display:none. Recreate the iframe only while Web is
-    // visible, restoring the exact playback position and previous play/pause state.
-    if (!isTabActive) return;
+    // Keep the single YouTube iframe and its media controller mounted while
+    // another app tab is selected. The parent Web tab is hidden by App.tsx, but
+    // tearing this iframe down here stopped background audio and left Android's
+    // MediaSession pointing at a player that no longer existed. Reuse the same
+    // player when Web becomes visible again; only a track/channel change releases it.
     if (videoResumeSnapshotRef.current?.trackId !== track.id) {
       videoResumeSnapshotRef.current = null;
     }
@@ -793,7 +794,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       audioTaskManager.unregisterMediaController(controller);
       stopVideoYtEngine();
     };
-  }, [playerState.video.currentTrack?.id, playerState.activeChannel, isTabActive]);
+  }, [playerState.video.currentTrack?.id, playerState.activeChannel]);
 
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
