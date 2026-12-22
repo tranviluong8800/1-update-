@@ -85,6 +85,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
     private static volatile boolean mediaActive = false;
     private static volatile boolean mediaPlaying = false;
+    private static volatile boolean mediaBuffering = false;
     private static volatile boolean mediaVideo = false;
     private static volatile boolean videoPipEligible = false;
     private static volatile String mediaTitle = "";
@@ -747,8 +748,25 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean hasNext,
         boolean hasPrevious
     ) {
+        updateMediaSessionState(context, active, playing, false, video, title, artist, positionMs, durationMs, hasNext, hasPrevious);
+    }
+
+    public static void updateMediaSessionState(
+        Context context,
+        boolean active,
+        boolean playing,
+        boolean buffering,
+        boolean video,
+        String title,
+        String artist,
+        long positionMs,
+        long durationMs,
+        boolean hasNext,
+        boolean hasPrevious
+    ) {
         mediaActive = active;
         mediaPlaying = playing;
+        mediaBuffering = active && buffering;
         mediaVideo = active && video;
         mediaTitle = title != null ? title : "";
         mediaArtist = artist != null ? artist : "";
@@ -783,6 +801,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
         return mediaActive && mediaPlaying && mediaVideo && videoPipEligible;
     }
 
+    /** Channel snapshot attached to transport actions so JS never guesses ownership. */
+    public static String getMediaSessionChannel() {
+        return mediaVideo ? "video" : "music";
+    }
+
     public static void clearMediaSessionState() {
         clearMediaSessionState(activeService);
     }
@@ -790,6 +813,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     public static void clearMediaSessionState(Context context) {
         mediaActive = false;
         mediaPlaying = false;
+        mediaBuffering = false;
         mediaVideo = false;
         videoPipEligible = false;
         mediaTitle = "";
@@ -1152,7 +1176,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
             PlaybackState pbState = new PlaybackState.Builder()
                 .setActions(actions)
                 .setState(
-                    mediaPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                    mediaBuffering ? PlaybackState.STATE_BUFFERING
+                        : mediaPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                     mediaPositionMs,
                     mediaPlaying ? 1.0f : 0.0f
                 )
@@ -1199,7 +1224,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 : new Notification.Builder(this);
 
             nb.setContentTitle(mediaTitle)
-                .setContentText(mediaArtist.isEmpty() ? (mediaPlaying ? "Đang phát nhạc" : "Đã tạm dừng") : mediaArtist)
+                .setContentText(mediaBuffering ? "Đang tải video/âm thanh"
+                    : mediaArtist.isEmpty() ? (mediaPlaying ? "Đang phát media" : "Đã tạm dừng") : mediaArtist)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentIntent(openPi)
                 .setCategory(Notification.CATEGORY_TRANSPORT)
@@ -1356,6 +1382,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 ViLuongBridgePlugin.emitMediaSessionAction("close");
                 mediaActive = false;
                 mediaPlaying = false;
+                mediaBuffering = false;
                 mediaTitle = "";
                 mediaArtist = "";
                 mediaPositionMs = 0L;
