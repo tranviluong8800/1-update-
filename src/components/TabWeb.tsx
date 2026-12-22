@@ -653,7 +653,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
       void nativeSetVideoScreenBrightness(next);
     } else if (gesture.mode === 'volume') {
       const next = Math.max(0, Math.min(100, Math.round(gesture.startVolume - (dy / gesture.height) * 100)));
-      if (next > 0) videoLastAudibleVolumeRef.current = next;
+      if (next > 0) {
+        videoLastAudibleVolumeRef.current = next;
+        videoMutedRef.current = false;
+        setVideoMuted(false);
+      } else {
+        videoMutedRef.current = true;
+        setVideoMuted(true);
+      }
       setVideoPlayerVolume(next);
     }
     gesture.lastX = event.clientX;
@@ -1381,11 +1388,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 onPointerCancel={() => {
                   videoGestureRef.current = null;
                   clearVideoLongPress(true);
+                  setVideoSeekDraft(null);
+                  setVideoBrightnessDraft(null);
                   endVideoControlsInteraction();
                 }}
                 onLostPointerCapture={() => {
                   videoGestureRef.current = null;
                   clearVideoLongPress(true);
+                  setVideoSeekDraft(null);
+                  setVideoBrightnessDraft(null);
                   endVideoControlsInteraction();
                 }}
                 aria-label={videoNativeQualityMode ? undefined : "Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"}
