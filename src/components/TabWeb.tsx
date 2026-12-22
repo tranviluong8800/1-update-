@@ -117,6 +117,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoYtHostRef = useRef<HTMLDivElement | null>(null);
   const videoYtPlayerRef = useRef<YTPlayerInstance | null>(null);
   const videoYtReadyRef = useRef(false);
+  const videoResumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
   const activeVideoTrackRef = useRef(playerState.video.currentTrack);
   const isVideoPlayingRef = useRef(false);
 
@@ -299,8 +300,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const track = playerState.video.currentTrack;
     if (!track || !track.playableInApp || track.isSearchOnly || !track.youtubeVideoId) {
       stopVideoYtEngine();
+      videoResumeSnapshotRef.current = null;
       return;
     }
+    // Android WebView can lose the YouTube iframe's hardware video surface when
+    // its parent tab becomes display:none. Recreate the iframe only while Web is
+    // visible, restoring the exact playback position and previous play/pause state.
+    if (!isTabActive) return;
+    if (videoResumeSnapshotRef.current?.trackId !== track.id) {
+      videoResumeSnapshotRef.current = null;
+    }
+    const resumeSnapshot = videoResumeSnapshotRef.current;
 
     let cancelled = false;
     stopVideoYtEngine();
@@ -374,7 +384,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 if (Number.isFinite(dur) && dur > 0) {
                   _updateChannelTelemetry('video', { durationSec: dur });
                 }
-                e.target.playVideo();
+                if (resumeSnapshot && resumeSnapshot.trackId === track.id) {
+                  if (resumeSnapshot.currentTimeSec > 0) {
+                    e.target.seekTo(resumeSnapshot.currentTimeSec, true);
+                  }
+                  videoResumeSnapshotRef.current = null;
+                  if (resumeSnapshot.wasPlaying) e.target.playVideo();
+                  else e.target.pauseVideo();
+                } else {
+                  e.target.playVideo();
+                }
               } catch {
                 // Autoplay blocked
               }
@@ -428,10 +447,28 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
     return () => {
       cancelled = true;
+      // Save position before releasing the iframe. The video surface is rebuilt
+      // when the user returns to Web, without restarting from 00:00.
+      if (videoYtPlayerRef.current && videoYtReadyRef.current) {
+        try {
+          const currentTimeSec = videoYtPlayerRef.current.getCurrentTime();
+          videoResumeSnapshotRef.current = {
+            trackId: track.id,
+            currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0,
+            wasPlaying: isVideoPlayingRef.current,
+          };
+        } catch {
+          videoResumeSnapshotRef.current = {
+            trackId: track.id,
+            currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0,
+            wasPlaying: isVideoPlayingRef.current,
+          };
+        }
+      }
       audioTaskManager.unregisterMediaController(controller);
       stopVideoYtEngine();
     };
-  }, [playerState.video.currentTrack?.id]);
+  }, [playerState.video.currentTrack?.id, isTabActive]);
 
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
