@@ -11,7 +11,6 @@ public class WidgetActionReceiver extends BroadcastReceiver {
         String action=intent==null?"":intent.getAction();
         if(Intent.ACTION_DATE_CHANGED.equals(action) || Intent.ACTION_TIME_CHANGED.equals(action) || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
             WeatherCalendarWidgetProvider.refreshAll(context);
-            WeatherCalendarWidgetProvider.refreshFlipClockWidgets(context);
             return;
         }
         if(Intent.ACTION_USER_PRESENT.equals(action)) {
@@ -29,7 +28,7 @@ public class WidgetActionReceiver extends BroadcastReceiver {
         }
         if(WeatherCalendarWidgetProvider.ACTION_NEXT_STYLE.equals(action)) {
             android.content.SharedPreferences p=context.getSharedPreferences("vl_weather_calendar_widget",Context.MODE_PRIVATE);
-            WeatherCalendarWidgetProvider.setStyle(context,(p.getInt("style",0)+1)%6);
+            WeatherCalendarWidgetProvider.setStyle(context,(p.getInt("style",0)+1)%5);
             return;
         }
         if(WeatherCalendarWidgetProvider.ACTION_MIC.equals(action)) {
