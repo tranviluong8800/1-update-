@@ -35,6 +35,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
+import org.json.JSONTokener;
 
 /**
  * Manages a single hardened native Android WebView docked inside MainActivity's
@@ -297,6 +299,33 @@ public final class EmbeddedBrowserManager {
         } catch (Throwable error) {
             android.util.Log.w("ViLuongWebView", "Could not switch desktop user agent", error);
         }
+    }
+
+    public void getCurrentVideoUrl(Consumer<String> callback) {
+        mainHandler.post(() -> {
+            if (webView == null) {
+                if (callback != null) callback.accept("");
+                return;
+            }
+            try {
+                webView.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video');return v?(v.currentSrc||v.src||''):'';})()",
+                    value -> {
+                        String decoded = "";
+                        try {
+                            Object parsed = new JSONTokener(value == null ? "null" : value).nextValue();
+                            if (parsed instanceof String) decoded = (String) parsed;
+                        } catch (Throwable ignored) {
+                        }
+                        if (callback != null) callback.accept(
+                            decoded.startsWith("https://") || decoded.startsWith("http://") ? decoded : ""
+                        );
+                    }
+                );
+            } catch (Throwable error) {
+                if (callback != null) callback.accept("");
+            }
+        });
     }
 
     public void setDesktopMode(boolean enabled) {
