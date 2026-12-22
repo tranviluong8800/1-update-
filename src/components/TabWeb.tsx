@@ -130,7 +130,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
       return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
     } catch { return 20; }
   });
-  const videoLastAudibleVolumeRef = useRef(20);
+  const videoLastAudibleVolumeRef = useRef<number>((() => {
+    try {
+      const saved = Number(localStorage.getItem('vl_web_video_last_audible_volume_v1'));
+      if (Number.isFinite(saved) && saved > 0) return Math.max(1, Math.min(100, Math.round(saved)));
+    } catch { /* ignore */ }
+    return videoPlayerVolume > 0 ? videoPlayerVolume : 20;
+  })());
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     left: number; top: number; width: number; height: number; startTime: number; duration: number;
@@ -343,6 +349,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoPopupDragRef.current.active = false;
     try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
   };
+  const handleVideoPopupPointerCancel = () => {
+    // A cancelled gesture must not leave the popup in a permanent dragging state.
+    videoPopupDragRef.current.active = false;
+  };
 
   useEffect(() => {
     if (!isTabActive || !playerState.video.currentTrack) {
@@ -386,7 +396,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   useEffect(() => {
-    try { localStorage.setItem('vl_web_video_volume_v1', String(videoPlayerVolume)); } catch { /* ignore */ }
+    try {
+      localStorage.setItem('vl_web_video_volume_v1', String(videoPlayerVolume));
+      if (videoPlayerVolume > 0) {
+        videoLastAudibleVolumeRef.current = videoPlayerVolume;
+        localStorage.setItem('vl_web_video_last_audible_volume_v1', String(videoPlayerVolume));
+      }
+    } catch { /* ignore */ }
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [videoPlayerVolume]);
 
@@ -560,6 +576,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       void nativeSetVideoScreenBrightness(next);
     } else if (gesture.mode === 'volume') {
       const next = Math.max(0, Math.min(100, Math.round(gesture.startVolume - (dy / gesture.height) * 100)));
+      if (next > 0) videoLastAudibleVolumeRef.current = next;
       setVideoPlayerVolume(next);
     }
     gesture.lastX = event.clientX;
@@ -1099,6 +1116,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
               onPointerMove={videoPopupOpen ? handleVideoPopupPointerMove : undefined}
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
+              onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
+              onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               className={`flex flex-wrap items-center justify-between gap-2 px-2 pb-2 transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-xl bg-slate-950/65 backdrop-blur-xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0">
@@ -1109,7 +1128,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cung cấp tệp trực tiếp" title="Tải video (chỉ nguồn có tệp trực tiếp)" className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-amber-700">
                   <Download className="h-4 w-4" /><span>Tải video</span>
                 </button>
-                {videoFullscreen && (
+                {videoFullscreen && videoTrack.youtubeVideoId && (
                   <button
                     type="button"
                     onPointerDown={(event) => event.stopPropagation()}
@@ -1143,7 +1162,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 {videoPopupOpen && (
                   <>
                     <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} aria-label="Phát video nổi trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Maximize2 className="h-4 w-4" /></button>
-                    <button type="button" onClick={() => setVideoPopupCollapsed(true)} aria-label="Thu nhỏ popup video vào viên nang" title="Thu nhỏ vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button>
+                    <button type="button" onClick={() => { setVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ popup video vào viên nang" title="Thu nhỏ vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button>
                     <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setVideoFullscreen(false); }} aria-label="Đóng popup video, tiếp tục phát trong tab" title="Đóng popup (không dừng video)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
                 )}
@@ -1253,7 +1272,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
           </div>
         ) : (
           <section ref={videoPopupRef} data-no-tab-swipe="true" style={{ transform: `translate(calc(-50% + ${videoPopupDragRef.current.x}px), calc(-50% + ${videoPopupDragRef.current.y}px))` }} className="fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[92dvh] overflow-y-auto rounded-[30px] border-[3px] border-white/70 bg-gradient-to-br from-[#f3f8ff]/95 via-[#c9dcff]/90 to-[#8eaef0]/95 p-2.5 text-slate-900 shadow-[0_24px_80px_rgba(0,0,0,.5),inset_0_2px_14px_rgba(255,255,255,.95)] backdrop-blur-3xl">
-            <div onPointerDown={handleVideoPopupPointerDown} onPointerMove={handleVideoPopupPointerMove} onPointerUp={handleVideoPopupPointerUp} className="flex cursor-grab touch-none items-center justify-between gap-2 px-2 pb-2 active:cursor-grabbing">
+            <div onPointerDown={handleVideoPopupPointerDown} onPointerMove={handleVideoPopupPointerMove} onPointerUp={handleVideoPopupPointerUp} onPointerCancel={handleVideoPopupPointerCancel} onLostPointerCapture={handleVideoPopupPointerCancel} className="flex cursor-grab touch-none items-center justify-between gap-2 px-2 pb-2 active:cursor-grabbing">
               <div className="min-w-0"><div className="text-sm font-black text-slate-900">🎵 Nhạc xưởng giày da</div><div className="truncate text-[11px] font-semibold text-slate-700">{musicTrack.title}</div></div>
               <div className="flex shrink-0 gap-1.5"><button type="button" onClick={() => setMusicPopupCollapsed(true)} aria-label="Thu nhỏ popup nhạc vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button><button type="button" onClick={() => { setMusicPopupOpen(false); setMusicPopupCollapsed(false); }} aria-label="Đóng popup, tiếp tục phát nhạc trong tab" title="Đóng popup (không dừng nhạc)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button></div>
             </div>
