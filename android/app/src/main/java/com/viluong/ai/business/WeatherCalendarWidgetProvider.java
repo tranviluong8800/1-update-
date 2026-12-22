@@ -152,8 +152,8 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         String cityLabel=p.getString(KEY_WEATHER_CITY, "").trim();
         if (cityLabel.isEmpty()) cityLabel = "Vị trí chưa đồng bộ";
-        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+cityLabel;
-        String lunarText="✿ Âm lịch & ngày lễ Việt Nam · ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+holiday);
+        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+compactLocationLabel(cityLabel, 24);
+        String lunarText="ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+compactText(holiday, 20));
         String weather=p.getString(KEY_WEATHER,"Chạm để cập nhật thời tiết");
         String condition=p.getString(KEY_WEATHER_CONDITION,"");
         int weatherCode=p.getInt(KEY_WEATHER_CODE,-1);
@@ -167,9 +167,12 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.widget_time,java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm")));
             v.setTextViewText(R.id.widget_solar,solar);
             v.setTextViewText(R.id.widget_lunar,lunarText);
-            String weatherSummary = currentTemp == Integer.MIN_VALUE ? compactWeatherLabel(weather) : currentTemp + "° · " + condition;
+            String weatherSummary = currentTemp == Integer.MIN_VALUE
+                    ? compactText(compactWeatherLabel(weather), 28)
+                    : currentTemp + "° · " + compactText(condition, 20);
             if (highTemp != Integer.MIN_VALUE || lowTemp != Integer.MIN_VALUE) {
-                weatherSummary += "  ↑" + (highTemp == Integer.MIN_VALUE ? "—" : highTemp) + "° ↓" + (lowTemp == Integer.MIN_VALUE ? "—" : lowTemp) + "°";
+                weatherSummary += " ↑" + (highTemp == Integer.MIN_VALUE ? "—" : highTemp) + "° ↓" + (lowTemp == Integer.MIN_VALUE ? "—" : lowTemp) + "°";
+                weatherSummary = compactText(weatherSummary, 30);
             }
             v.setTextViewText(R.id.widget_weather, weatherSummary);
             int hour=java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
@@ -297,10 +300,10 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
                                           int temperature, Integer high, Integer low, int weatherCode) {
         SharedPreferences.Editor editor = context.getApplicationContext()
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
-        if (city != null && !city.trim().isEmpty()) editor.putString(KEY_WEATHER_CITY, city.trim());
+        if (city != null && !city.trim().isEmpty()) editor.putString(KEY_WEATHER_CITY, normalizeLocationLabel(city));
         if (condition != null && !condition.trim().isEmpty()) editor.putString(KEY_WEATHER_CONDITION, condition.trim());
         editor.putInt(KEY_WEATHER_TEMP, temperature);
-        String displayCity = city == null ? "" : city.trim();
+        String displayCity = city == null ? "" : normalizeLocationLabel(city);
         String displayCondition = condition == null ? "" : condition.trim();
         if (!displayCity.isEmpty() && !displayCondition.isEmpty()) {
             editor.putString(KEY_WEATHER, displayCity + " · " + temperature + "°C · " + displayCondition);
@@ -311,6 +314,26 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         editor.putLong("weather_app_synced_at", System.currentTimeMillis());
         editor.apply();
         refreshAll(context);
+    }
+
+    /** Normalize reverse-geocoded Vietnamese locality names before persisting/displaying them. */
+    private static String normalizeLocationLabel(String value) {
+        if (value == null) return "";
+        String normalized = value.trim().replaceAll("\\s+", " ");
+        normalized = normalized.replaceAll("(?i)^quận\\s+", "");
+        normalized = normalized.replaceAll("(?i)^huyện\\s+", "");
+        normalized = normalized.replaceAll("(?i)^thành phố\\s+", "TP. ");
+        normalized = normalized.replaceAll("(?i)^tỉnh\\s+", "");
+        return compactText(normalized, 32);
+    }
+
+    /** Keep RemoteViews payloads short and free of line breaks/duplicate whitespace. */
+    private static String compactText(String value, int maxChars) {
+        if (value == null) return "";
+        String clean = value.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() <= maxChars) return clean;
+        if (maxChars <= 1) return clean.substring(0, Math.max(0, maxChars));
+        return clean.substring(0, maxChars - 1).trim() + "…";
     }
 
     private static String compactWeatherLabel(String weather) {
@@ -325,7 +348,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             return (temperature + " · " + description).trim();
         }
         if (weather.toLowerCase(new Locale("vi", "VN")).contains("chạm để cập nhật")) return "Chạm để cập nhật";
-        return weather;
+        return compactText(weather, 28);
     }
 
     public static void refreshWeather(Context c) { refreshWeatherAsync(c); }
