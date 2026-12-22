@@ -383,10 +383,10 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   </div>
                 </div>
 
-                <div className={`app-card-muted p-3 text-xs flex gap-3 items-start min-w-0 ${isExpanded ? 'mt-2' : 'mt-1'}`}>
-                  <div className="w-24 min-h-[112px] shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center border border-white/70">
+                <div className={`app-card-muted p-3 text-xs flex min-w-0 gap-3 items-start ${customerColumns === 3 ? 'flex-col' : 'flex-row'} ${isExpanded ? 'mt-2' : 'mt-1'}`}>
+                  <div className={customerColumns === 3 ? "aspect-[4/3] w-full shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center border border-white/70" : "w-24 min-h-[112px] shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center border border-white/70"}>
                     {(latestOrder?.productImage) ? (
-                      <img src={latestOrder.productImage} alt={latestOrder.productName} className="w-full h-full min-h-[112px] object-cover" />
+                      <img src={latestOrder.productImage} alt={latestOrder.productName} className={customerColumns === 3 ? "w-full h-full object-cover" : "w-full h-full min-h-[112px] object-cover"} />
                     ) : (
                       <Icon3D name="inventory" size={36} />
                     )}
