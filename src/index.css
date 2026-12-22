@@ -491,6 +491,7 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   flex-direction: column !important;
   width: 100vw !important;
   height: 100vh !important;
+  height: 100svh !important;
   height: 100dvh !important;
   min-width: 100vw !important;
   min-height: 100vh !important;
@@ -554,4 +555,21 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
     width: 100% !important;
     height: 100% !important;
   }
+}
+
+
+/* Fullscreen video owns a black edge-to-edge viewport; controls stay inside device safe areas. */
+html.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active #root {
+  background: #000 !important;
+  overscroll-behavior: none !important;
+}
+body.vl-video-fullscreen-active {
+  overflow: hidden !important;
+}
+.vl-video-fullscreen-shell > div:nth-child(3) {
+  left: max(0px, env(safe-area-inset-left)) !important;
+  right: max(0px, env(safe-area-inset-right)) !important;
+  padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
 }
