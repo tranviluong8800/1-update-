@@ -393,6 +393,37 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
   }, [videoFullscreen]);
 
+  // Move the fullscreen player out of transformed/overflow-clipped tab containers.
+  // Restore it to its exact React-owned position when fullscreen ends.
+  const videoFullscreenPlaceholderRef = useRef<Comment | null>(null);
+  useEffect(() => {
+    const playerNode = videoPopupRef.current;
+    if (!playerNode || typeof document === 'undefined') return;
+    if (videoFullscreen) {
+      if (playerNode.parentNode !== document.body) {
+        const placeholder = document.createComment('vl-video-player-home');
+        playerNode.parentNode?.insertBefore(placeholder, playerNode);
+        videoFullscreenPlaceholderRef.current = placeholder;
+        document.body.appendChild(playerNode);
+      }
+    } else {
+      const placeholder = videoFullscreenPlaceholderRef.current;
+      if (placeholder?.parentNode) {
+        placeholder.parentNode.insertBefore(playerNode, placeholder);
+        placeholder.parentNode.removeChild(placeholder);
+      }
+      videoFullscreenPlaceholderRef.current = null;
+    }
+    return () => {
+      const placeholder = videoFullscreenPlaceholderRef.current;
+      if (placeholder?.parentNode && playerNode.parentNode === document.body) {
+        placeholder.parentNode.insertBefore(playerNode, placeholder);
+        placeholder.parentNode.removeChild(placeholder);
+      }
+      videoFullscreenPlaceholderRef.current = null;
+    };
+  }, [videoFullscreen]);
+
   const handleDownloadCurrentVideo = async () => {
     const url = await nativeGetCurrentEmbeddedVideoUrl();
     if (!url) {
@@ -966,7 +997,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
             data-vl-video-player="true"
             className={videoFullscreen
-              ? 'fixed inset-0 z-[250] h-[100dvh] w-[100vw] overflow-y-auto rounded-none border-0 bg-slate-950 p-2 pb-4 text-white'
+              ? 'fixed inset-0 z-[2147483000] m-0 h-[100dvh] w-[100vw] max-h-[100dvh] overflow-hidden rounded-none border-0 bg-black p-0 text-white'
               : videoPopupOpen
                 ? 'fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[96dvh] overflow-y-auto rounded-[30px] border border-cyan-100/35 bg-gradient-to-br from-[#07152f]/96 via-[#142d5d]/94 to-[#31245e]/94 p-2.5 text-white shadow-[0_24px_80px_rgba(3,8,25,.68),inset_0_1px_18px_rgba(255,255,255,.16)] backdrop-blur-3xl'
                 : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
@@ -981,7 +1012,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
               onPointerMove={videoPopupOpen ? handleVideoPopupPointerMove : undefined}
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
-              className={`flex flex-wrap items-center justify-between gap-2 px-2 pb-2 ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`flex flex-wrap items-center justify-between gap-2 px-2 pb-2 ${videoFullscreen ? 'absolute left-2 right-2 top-2 z-30 rounded-xl bg-slate-950/65 backdrop-blur-xl' : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0">
                 <div className={`truncate text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video</div>
@@ -1019,7 +1050,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
 
             <div className={videoFullscreen
-              ? 'relative h-[calc(100dvh-176px)] min-h-[55dvh] w-full overflow-hidden rounded-xl border border-white/20 bg-black shadow-inner'
+              ? 'relative h-[100dvh] min-h-0 w-full overflow-hidden rounded-none border-0 bg-black shadow-inner'
               : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}>
               <div ref={videoYtHostRef} className="h-full w-full" />
               <div
@@ -1049,6 +1080,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
             </div>
 
+            {!videoFullscreen && (
             <div className="px-2 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -1070,12 +1102,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
               {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng</div>}
             </div>
 
+            )}
+
+            {!videoFullscreen && (
             <div className="mt-1 flex items-center justify-center gap-3 border-t border-white/60 pt-2">
               <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipBack className="h-5 w-5" /></button>
               <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-400 to-blue-700 text-white shadow-[0_5px_22px_rgba(30,100,240,.5)]">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
               <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipForward className="h-5 w-5" /></button>
             </div>
-            <div className="flex justify-center pt-2"><button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button></div>
+            )}
+            {!videoFullscreen && <div className="flex justify-center pt-2"><button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button></div>}
           </section>
         </>
       )}
