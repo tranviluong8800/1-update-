@@ -1854,7 +1854,8 @@ export default function App() {
         ) {
           handleNativeMediaSessionAction(
             action,
-            typeof payload?.positionMs === 'number' ? payload.positionMs : undefined
+            typeof payload?.positionMs === 'number' ? payload.positionMs : undefined,
+            payload?.channel === 'video' || payload?.channel === 'music' ? payload.channel : undefined
           );
         }
       })
