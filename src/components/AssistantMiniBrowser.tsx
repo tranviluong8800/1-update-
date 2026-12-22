@@ -24,6 +24,7 @@ import {
   Minimize2,
   Play,
   Plus,
+  PictureInPicture2,
   RotateCw,
   Scale,
   Search,
@@ -83,6 +84,7 @@ import {
   nativeOpenExternalUrl,
   nativeOpenOfficialAppOrWeb,
   nativePauseEmbeddedBrowserMedia,
+  nativeEnterVideoPictureInPicture,
   nativeReloadEmbeddedBrowser,
   nativeSetEmbeddedBrowserBounds,
   supportsNativeEmbeddedBrowser,
@@ -1708,6 +1710,18 @@ export const AssistantMiniBrowser = forwardRef<
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              const result = await nativeEnterVideoPictureInPicture();
+              if (!result.entered) onStatusToast?.(result.error || 'Không thể mở video nổi trên thiết bị này.');
+            }}
+            aria-label="Phát video nổi trên ứng dụng khác"
+            title="Video nổi trên ứng dụng khác"
+            className="p-1.5 rounded-xl border border-white/40 bg-white/45 dark:bg-slate-800/55 hover:bg-white/75 cursor-pointer"
+          >
+            <PictureInPicture2 className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => setShowHistory((v) => !v)}
