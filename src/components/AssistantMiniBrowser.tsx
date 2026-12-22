@@ -108,6 +108,7 @@ import {
 import { pauseMusicForExternalWebMedia } from '../services/mediaPlayerStore';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { showFloatingToast } from '../services/toastBus';
+import type { VoicePersonaId } from '../types/app';
 
 export interface MiniBrowserContextSnapshot {
   isOpen: boolean;
@@ -254,6 +255,10 @@ export const AssistantMiniBrowser = forwardRef<
   const [readerTitle, setReaderTitle] = useState('');
   const [readerPlaying, setReaderPlaying] = useState(false);
   const [readerSpeed, setReaderSpeed] = useState(1);
+  const [readerPersona, setReaderPersona] = useState<VoicePersonaId>('gentle_girl');
+  const [readerOptionsOpen, setReaderOptionsOpen] = useState(false);
+  const readerPersonaRef = useRef<VoicePersonaId>('gentle_girl');
+  readerPersonaRef.current = readerPersona;
   const pausedAutoTranslateTabsRef = useRef<Set<string>>(new Set());
   const lastFinishedUrlRef = useRef('');
   const readerChunksRef = useRef<string[]>([]);
@@ -267,7 +272,7 @@ export const AssistantMiniBrowser = forwardRef<
     if (index >= chunks.length) { setReaderPlaying(false); return; }
     const session = readerSessionRef.current;
     readerIndexRef.current = index;
-    speakVietnamese(chunks[index], { enabled: true, interrupt: true, rate: readerRateRef.current, onEnd: () => {
+    speakVietnamese(chunks[index], { enabled: true, interrupt: true, rate: readerRateRef.current, persona: readerPersonaRef.current, onEnd: () => {
       if (session !== readerSessionRef.current) return;
       readerIndexRef.current = index + 1;
       if (readerIndexRef.current < chunks.length) startReaderAtRef.current?.(readerIndexRef.current);
@@ -3103,14 +3108,23 @@ export const AssistantMiniBrowser = forwardRef<
           </div>
         )}
       </div>
+      {readerOptionsOpen && (
+        <div className="shrink-0 mx-2 mb-1 rounded-xl border border-sky-300/50 bg-white/95 dark:bg-slate-900/95 p-2 shadow-lg flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-black">GIỌNG ĐỌC</span>
+          <button type="button" onClick={() => { setReaderPersona('gentle_girl'); setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerPersona === 'gentle_girl' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>Nữ nhẹ</button>
+          <button type="button" onClick={() => { setReaderPersona('northern_standard'); setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerPersona === 'northern_standard' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>Miền Bắc</button>
+          <span className="text-[10px] font-black ml-1">TỐC ĐỘ</span>
+          {[0.8, 1, 1.2, 1.4, 1.6].map((rate) => <button key={rate} type="button" onClick={() => { setReaderSpeed(rate); readerRateRef.current = rate; setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerSpeed === rate ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>{rate.toFixed(1)}x</button>)}
+        </div>
+      )}
       <div className="shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]">
         <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
         {readerMode ? <>
-          <button type="button" onClick={() => void handleReadPage()} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Pause className="w-4 h-4" /><span>{readerPlaying ? 'Tạm dừng' : 'Tiếp tục'}</span></button>
+          <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Pause className="w-4 h-4" /><span>{readerPlaying ? 'Tạm dừng' : 'Tiếp tục'}</span></button>
           <button type="button" onClick={handleReaderSpeed} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Gauge className="w-4 h-4" /><span>{readerSpeed.toFixed(1)}x</span></button>
           <button type="button" onClick={handleStopReader} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-rose-600"><X className="w-4 h-4" /><span>Tắt</span></button>
         </> : <>
-          <button type="button" onClick={() => void handleReadPage()} disabled={!activeTab.pageUrl} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><BookOpen className="w-4 h-4" /><span>Đọc/Nghe</span></button>
+          <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} disabled={!activeTab.pageUrl} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><BookOpen className="w-4 h-4" /><span>Đọc/Nghe</span></button>
           <button type="button" onClick={() => void handleSaveHighestResolutionImage()} disabled={!activeTab.pageUrl} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ImageIcon className="w-4 h-4" /><span>Lưu hình</span></button>
           <button type="button" onClick={handleCycleTab} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Plus className="w-4 h-4" /><span>Tab</span></button>
         </>}
