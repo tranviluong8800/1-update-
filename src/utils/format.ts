@@ -1,4 +1,26 @@
 /**
+ * Compact VND labels for dense saved-order cards.
+ * Million values are rounded to the nearest 100,000 VND; smaller values
+ * are rounded to the nearest 1,000 VND. Sub-1,000 values remain exact VND.
+ */
+export function formatShortVND(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+
+  if (safe >= 1_000_000) {
+    const roundedTenths = Math.round(safe / 100_000);
+    const millions = Math.floor(roundedTenths / 10);
+    const remainder = roundedTenths % 10;
+    return remainder === 0 ? `${millions}tr` : `${millions}tr${remainder}`;
+  }
+
+  if (safe >= 1_000) {
+    return `${Math.round(safe / 1_000).toLocaleString('vi-VN')}k`;
+  }
+
+  return `${safe}đ`;
+}
+
+/**
  * Formats an integer amount into Vietnamese currency, e.g.:
  * 500000 -> "500.000 ₫"
  * 5000000 -> "5.000.000 ₫"
