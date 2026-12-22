@@ -742,6 +742,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         setVideoMuted(true);
       }
       setVideoPlayerVolume(next);
+      syncVideoVolumeToSystem(next);
     }
     gesture.lastX = event.clientX;
     gesture.lastY = event.clientY;
