@@ -14,6 +14,7 @@ import { setGlobalSelfAudioState } from '../utils/assistantEngine';
 import {
   nativeClearMediaSession,
   nativePauseEmbeddedBrowserMedia,
+  nativeSetMediaFullscreenActive,
   nativeSetVideoPictureInPictureEligible,
   nativeUpdateMediaSession,
 } from '../utils/capacitorBridge';
@@ -60,6 +61,27 @@ export type MediaPlayerCommand =
   | { target: 'music' | 'video'; type: 'pause'; byUser: boolean }
   | { target: 'music' | 'video'; type: 'seek'; seconds: number }
   | { target: 'music' | 'video'; type: 'stop' };
+
+/**
+ * Shared native fullscreen lease. Video popup/fullscreen and the music player
+ * may independently request the OS fullscreen flag; only this coordinator
+ * decides when Android should enter or leave that state.
+ */
+export type MediaFullscreenOwner = 'video-ui' | 'music-ui';
+
+const nativeFullscreenOwners = new Set<MediaFullscreenOwner>();
+let nativeFullscreenActive = false;
+
+export function setMediaFullscreenOwner(owner: MediaFullscreenOwner, active: boolean): void {
+  if (active) nativeFullscreenOwners.add(owner);
+  else nativeFullscreenOwners.delete(owner);
+
+  const shouldBeActive = nativeFullscreenOwners.size > 0;
+  if (shouldBeActive === nativeFullscreenActive) return;
+
+  nativeFullscreenActive = shouldBeActive;
+  void nativeSetMediaFullscreenActive(shouldBeActive);
+}
 
 const emptyChannel = (): MediaChannelState => ({
   queue: [],
