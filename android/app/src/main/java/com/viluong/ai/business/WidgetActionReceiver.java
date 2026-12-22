@@ -32,9 +32,12 @@ public class WidgetActionReceiver extends BroadcastReceiver {
             return;
         }
         if(WeatherCalendarWidgetProvider.ACTION_MIC.equals(action)) {
-            try { AiForegroundService.loadConfig(context); FloatingBubbleService.startWakeSession(context,"",false,"home_widget_mic"); }
-            catch(Exception ignored) {
-                try { Intent open=new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP); open.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED,true); open.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER,"home_widget_mic_fallback"); context.startActivity(open); } catch(Exception ignoredAgain) {}
+            try {
+                AiForegroundService.loadConfig(context);
+                FloatingBubbleService.startWakeSession(context, "", false, "home_widget_mic");
+            } catch(Exception ignored) {
+                // Keep the widget action independent: never launch MainActivity as a microphone fallback.
+                android.util.Log.e("VLWidget", "Unable to start the independent assistant session from widget", ignored);
             }
         }
     }
