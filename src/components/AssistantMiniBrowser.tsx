@@ -10,6 +10,7 @@ import React, {
 import {
   AlertTriangle,
   ArrowLeft,
+  Bookmark,
   ArrowRight,
   ChevronDown,
   ChevronUp,
@@ -22,12 +23,14 @@ import {
   Mic,
   MicOff,
   Minimize2,
+  Monitor,
   Play,
   Plus,
   PictureInPicture2,
   RotateCw,
   Scale,
   Search,
+  Settings2,
   ShieldAlert,
   Smartphone,
   Sparkles,
@@ -85,6 +88,8 @@ import {
   nativeOpenOfficialAppOrWeb,
   nativePauseEmbeddedBrowserMedia,
   nativeEnterVideoPictureInPicture,
+  nativeDownloadDirectMediaUrl,
+  nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
   nativeSetEmbeddedBrowserBounds,
   supportsNativeEmbeddedBrowser,
@@ -216,7 +221,22 @@ export const AssistantMiniBrowser = forwardRef<
   const [expanded, setExpanded] = useState(true);
   const [compactChrome, setCompactChrome] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showWebSettings, setShowWebSettings] = useState(false);
+  const [desktopMode, setDesktopMode] = useState<boolean>(() => {
+    try { return localStorage.getItem('vl_web_desktop_mode_v1') === 'true'; } catch { return false; }
+  });
+  const [savedPages, setSavedPages] = useState<Array<{ id: string; title: string; url: string }>>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('vl_web_saved_pages_v1') || '[]');
+      return Array.isArray(parsed) ? parsed.filter((p) => p && typeof p.url === 'string' && /^https?:\/\//i.test(p.url)).slice(0, 100) : [];
+    } catch { return []; }
+  });
+  const [pendingDownloadUrl, setPendingDownloadUrl] = useState<string | null>(null);
+  const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
   const [history, setHistory] = useState<BrowserHistoryEntry[]>(() => loadBrowserHistory());
+  useEffect(() => {
+    void nativeSetEmbeddedBrowserDesktopMode(desktopMode);
+  }, [desktopMode]);
   const [customSources, setCustomSources] = useState<CustomBrowserSource[]>(() =>
     loadCustomBrowserSources()
   );
@@ -304,6 +324,11 @@ export const AssistantMiniBrowser = forwardRef<
     bridge
       .addListener('embeddedBrowserEvent', (payload: EmbeddedBrowserEventPayload) => {
         if (!payload?.event) return;
+        if (payload.event === 'image_long_press') {
+          const imageUrl = typeof payload.url === 'string' ? payload.url : '';
+          if (imageUrl) setPendingImageUrl(imageUrl);
+          return;
+        }
         if (payload.event === 'tab_swipe' && (payload.direction === 'next' || payload.direction === 'previous')) {
           window.dispatchEvent(new CustomEvent('vl-native-web-tab-swipe', { detail: { direction: payload.direction } }));
           return;
@@ -654,9 +679,11 @@ export const AssistantMiniBrowser = forwardRef<
       setShowHistory(false);
       setNativeAlert(null);
 
-      // Direct URL navigation
+      // Direct URL navigation. Offer a download action for pasted links, but the
+      // native downloader will only accept an actual direct media file URL.
       const directUrl = looksLikeDirectUrl(trimmed);
       if (directUrl) {
+        setPendingDownloadUrl(directUrl);
         const ytId = extractYouTubeVideoId(directUrl);
         const domain = extractDomainFromUrl(directUrl);
         const snap: NavSnapshot = {
@@ -968,6 +995,62 @@ export const AssistantMiniBrowser = forwardRef<
     }));
     if (snap.pageUrl) setCompactChrome(true);
   }, [nativeCanGoForward, updateTab, useNativeWv]);
+
+  const handleSaveCurrentPage = useCallback(() => {
+    const tab = activeTabRef.current;
+    const url = tab?.pageUrl || (tab?.videoId ? `https://www.youtube.com/watch?v=${tab.videoId}` : '');
+    if (!url) {
+      onStatusToast?.('Chưa có trang web để lưu.');
+      return;
+    }
+    const title = (tab.pageTitle || tab.label || extractDomainFromUrl(url)).trim();
+    setSavedPages((previous) => {
+      const next = [{ id: `saved-${Date.now()}`, title, url }, ...previous.filter((item) => item.url !== url)].slice(0, 100);
+      try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore quota */ }
+      return next;
+    });
+    onStatusToast?.('Đã lưu trang web vào danh sách yêu thích.');
+  }, [onStatusToast]);
+
+  const handleToggleDesktopMode = useCallback((enabled: boolean) => {
+    setDesktopMode(enabled);
+    try { localStorage.setItem('vl_web_desktop_mode_v1', String(enabled)); } catch { /* ignore */ }
+    void nativeSetEmbeddedBrowserDesktopMode(enabled);
+    onStatusToast?.(enabled ? 'Đã bật chế độ trang web máy tính. Trang sẽ tải lại.' : 'Đã trở về giao diện điện thoại.');
+  }, [onStatusToast]);
+
+  const handleDownloadPastedUrl = useCallback(async () => {
+    if (!pendingDownloadUrl) return;
+    let fileName = `web-media-${Date.now()}.mp4`;
+    try {
+      const pathname = new URL(pendingDownloadUrl).pathname;
+      const last = decodeURIComponent(pathname.split('/').filter(Boolean).pop() || '');
+      if (last && /\.(mp4|webm|mov|mp3|m4a|aac|wav|ogg|jpg|jpeg|png|webp|gif|avif)$/i.test(last)) fileName = last;
+    } catch { /* use fallback name */ }
+    const result = await nativeDownloadDirectMediaUrl({ url: pendingDownloadUrl, fileName });
+    onStatusToast?.(result.started ? `Đã bắt đầu tải ${result.fileName || fileName}.` : (result.error || 'Nguồn này không cung cấp tệp media trực tiếp để tải.'));
+  }, [pendingDownloadUrl, onStatusToast]);
+
+  const handleSaveSelectedImage = useCallback(async () => {
+    if (!pendingImageUrl) return;
+    let fileName = `web-image-${Date.now()}.jpg`;
+    try {
+      const pathname = decodeURIComponent(new URL(pendingImageUrl).pathname);
+      const last = pathname.split('/').filter(Boolean).pop() || '';
+      if (/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(last)) fileName = last;
+    } catch { /* keep fallback */ }
+    const result = await nativeDownloadDirectMediaUrl({ url: pendingImageUrl, fileName });
+    onStatusToast?.(result.started ? `Đã bắt đầu lưu ảnh ${result.fileName || fileName}.` : (result.error || 'Ảnh này không có URL tệp trực tiếp để lưu.'));
+  }, [pendingImageUrl, onStatusToast]);
+
+  const handleSendImageToOrder = useCallback(() => {
+    if (!pendingImageUrl) return;
+    window.dispatchEvent(new CustomEvent('vl-web-image-to-order', {
+      detail: { url: pendingImageUrl, title: activeTabRef.current?.pageTitle || 'Sản phẩm từ Web' },
+    }));
+    setPendingImageUrl(null);
+    onStatusToast?.('Đã chuyển ảnh sang tab Tạo đơn. Anh kiểm tra thông tin rồi lưu đơn.');
+  }, [pendingImageUrl, onStatusToast]);
 
   const handleReload = useCallback(async () => {
     const tab = activeTabRef.current;
@@ -1724,7 +1807,7 @@ export const AssistantMiniBrowser = forwardRef<
           </button>
           <button
             type="button"
-            onClick={() => setShowHistory((v) => !v)}
+            onClick={() => { setShowWebSettings(false); setShowHistory((v) => !v); }}
             aria-label="Lịch sử tìm kiếm"
             className={`p-1.5 rounded-xl border cursor-pointer ${
               showHistory
@@ -1733,6 +1816,15 @@ export const AssistantMiniBrowser = forwardRef<
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => { setShowHistory(false); setShowWebSettings((v) => !v); }}
+            aria-label="Cài đặt riêng trình duyệt Web"
+            title="Cài đặt Web"
+            className={`p-1.5 rounded-xl border cursor-pointer ${showWebSettings ? 'bg-sky-500 text-white border-sky-400' : 'bg-white/45 dark:bg-slate-800/55 border-white/40 hover:bg-white/75'}`}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
           </button>
           {currentPackageHint && (
             <button
@@ -1756,6 +1848,59 @@ export const AssistantMiniBrowser = forwardRef<
           </button>
         </div>
       </div>
+
+      {showWebSettings && (
+        <div className="mx-2.5 my-2 rounded-2xl border border-sky-300/50 bg-white/85 dark:bg-slate-900/90 p-3 shadow-lg space-y-3 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-black">CÀI ĐẶT RIÊNG TAB WEB</div>
+            <button type="button" onClick={() => setShowWebSettings(false)} aria-label="Đóng cài đặt Web" className="rounded-full p-1 hover:bg-slate-200/70 dark:hover:bg-slate-700"><X className="w-4 h-4" /></button>
+          </div>
+          <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 px-3 py-2.5 text-xs font-bold">
+            <span className="flex items-center gap-2"><Monitor className="w-4 h-4 text-sky-600" /> Hiển thị trang web máy tính</span>
+            <input type="checkbox" checked={desktopMode} onChange={(e) => handleToggleDesktopMode(e.target.checked)} className="h-4 w-4 accent-sky-600" />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={handleSaveCurrentPage} disabled={!activeTab.pageUrl && !activeTab.videoId} className="rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40"><Bookmark className="mr-1 inline h-3.5 w-3.5" /> Lưu trang hiện tại</button>
+            <button type="button" onClick={() => { setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><Clock className="mr-1 inline h-3.5 w-3.5" /> Lịch sử ({history.length})</button>
+            <button type="button" onClick={handleReload} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><RotateCw className="mr-1 inline h-3.5 w-3.5" /> Tải lại trang</button>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-black text-slate-500">TRANG ĐÃ LƯU ({savedPages.length})</div>
+            {savedPages.length === 0 ? <p className="text-[11px] app-text-muted">Chưa có trang web yêu thích.</p> : savedPages.slice(0, 8).map((item) => (
+              <div key={item.id} className="flex items-center gap-2 rounded-xl bg-slate-100/70 dark:bg-slate-800/70 px-2.5 py-2">
+                <button type="button" onClick={() => { runSearch(item.url); setShowWebSettings(false); }} className="min-w-0 flex-1 text-left text-[11px] font-bold truncate">{item.title || item.url}</button>
+                <button type="button" onClick={() => setSavedPages((previous) => { const next = previous.filter((p) => p.id !== item.id); try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore */ } return next; })} aria-label="Xóa trang đã lưu" className="rounded-lg p-1 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+              </div>
+            ))}
+          </div>
+          <p className="text-[10px] app-text-muted">Lịch sử, tải lại và trang yêu thích được quản lý riêng tại đây. Chế độ máy tính áp dụng cho WebView Android trong APK.</p>
+        </div>
+      )}
+
+      {pendingDownloadUrl && (
+        <div className="mx-2.5 my-1 rounded-xl border border-amber-300/60 bg-amber-50/90 dark:bg-amber-950/40 px-3 py-2.5 flex items-center gap-2 shrink-0">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-black">Bạn vừa dán một liên kết</div>
+            <div className="text-[10px] app-text-muted truncate">{pendingDownloadUrl}</div>
+            <div className="text-[10px] app-text-muted">Tải được khi liên kết trỏ thẳng tới tệp media công khai; trang YouTube/Facebook/TikTok hoặc luồng bảo vệ có thể bị từ chối.</div>
+          </div>
+          <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-amber-500 px-3 py-2 text-[10px] font-black text-white">Thử tải</button>
+          <button type="button" onClick={() => setPendingDownloadUrl(null)} aria-label="Đóng thông báo tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      {pendingImageUrl && (
+        <div className="mx-2.5 my-1 rounded-xl border border-violet-300/60 bg-violet-50/90 dark:bg-violet-950/40 px-3 py-2.5 flex items-center gap-2 shrink-0">
+          <img src={pendingImageUrl} alt="Ảnh đã chọn trên trang web" className="h-12 w-12 rounded-lg object-cover bg-white" />
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-black">Ảnh trên trang web</div>
+            <div className="text-[10px] app-text-muted truncate">Lưu vào máy hoặc chuyển sang tạo đơn.</div>
+          </div>
+          <button type="button" onClick={() => void handleSaveSelectedImage()} className="rounded-xl bg-violet-600 px-2.5 py-2 text-[10px] font-black text-white">Lưu ảnh</button>
+          <button type="button" onClick={handleSendImageToOrder} className="rounded-xl bg-sky-600 px-2.5 py-2 text-[10px] font-black text-white">Tạo đơn</button>
+          <button type="button" onClick={() => setPendingImageUrl(null)} aria-label="Đóng ảnh đã chọn" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
+        </div>
+      )}
 
       {/* 4. Platform source category tabs */}
       {!compactChrome && (
