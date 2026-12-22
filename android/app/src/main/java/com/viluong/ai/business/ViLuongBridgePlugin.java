@@ -30,12 +30,8 @@ import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
-import android.os.SystemClock;
 import android.media.AudioManager;
 import android.hardware.camera2.CameraManager;
-import android.media.MediaRecorder;
-import android.media.AudioRecord;
-import android.media.AudioFormat;
 import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
@@ -2607,57 +2603,30 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void testOfflineKws(PluginCall call) {
-        offlineKwsTestStopRequested.set(false);
-        final Context appContext = getContext().getApplicationContext();
-        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            JSObject denied = new JSObject(); denied.put("ok", false); denied.put("code", "MIC_PERMISSION"); denied.put("message", "Chưa cấp quyền micro cho bài nghe thử."); call.resolve(denied); return;
+        // This compatibility endpoint is intentionally passive. Diagnostics/history must
+        // never open AudioRecord, initialize Vosk, or compete with the one background mic owner.
+        JSObject result = new JSObject();
+        try {
+            JSONObject snapshot = AdaptiveVoiceDiagnosticProbe.collectSnapshotJson(getContext());
+            result.put("ok", true);
+            result.put("detected", false);
+            result.put("audioReceived", false);
+            result.put("peakDb", 0);
+            result.put("transcript", "");
+            result.put("code", "PASSIVE_DIAGNOSTICS_ONLY");
+            result.put("message", "Chẩn đoán chỉ đọc trạng thái hiện có; không mở micro hoặc khởi tạo KWS để tránh tranh chấp AudioRecord.");
+            result.put("detail", snapshot.optString("activeEngineReason", "Không có snapshot trạng thái."));
+            result.put("audioRecordHealthy", snapshot.optBoolean("audioRecordHealthy", false));
+            result.put("audioRecordDisabled", snapshot.optBoolean("audioRecordDisabled", false));
+            result.put("audioRecordError", snapshot.optString("audioRecordError", ""));
+        } catch (Throwable error) {
+            result.put("ok", false);
+            result.put("detected", false);
+            result.put("code", "PASSIVE_SNAPSHOT_ERROR");
+            result.put("message", "Không đọc được trạng thái chẩn đoán an toàn: "
+                + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
         }
-        if (AiForegroundService.isMonitoringAudioActive() || AudioCoordinator.getInstance(appContext).isCommandMicBusy()) {
-            JSObject busy = new JSObject(); busy.put("ok", false); busy.put("code", "MIC_BUSY"); busy.put("message", "Micro đang được trợ lý sử dụng. Hãy tạm dừng phiên nghe nền hoặc kết thúc phiên lệnh rồi thử lại để tránh tranh chấp micro."); call.resolve(busy); return;
-        }
-        BG_IO_EXECUTOR.execute(() -> {
-            JSObject result = new JSObject(); AudioRecord recorder = null; OfflineKwsEngine engine = OfflineKwsEngine.getInstance();
-            try {
-                if (!engine.ensureInitialized(appContext, "OK trợ lý")) {
-                    result.put("ok", false); result.put("code", "MODEL_NOT_READY"); result.put("message", engine.getStatusReason()); result.put("detail", engine.getEngineDetail());
-                } else {
-                    engine.reset(); int rate = 16000;
-                    int minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                    if (minBuffer <= 0) throw new IllegalStateException("AudioRecord.getMinBufferSize trả mã " + minBuffer);
-                    int[] sources = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N ? new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.UNPROCESSED} : new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC};
-                    StringBuilder failures = new StringBuilder();
-                    for (int source : sources) {
-                        AudioRecord candidate = null;
-                        try {
-                            candidate = new AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuffer * 2, 8192));
-                            if (candidate.getState() == AudioRecord.STATE_INITIALIZED) { candidate.startRecording(); if (candidate.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) { recorder = candidate; break; } }
-                            failures.append("source ").append(source).append(" không khởi động; ");
-                        } catch (Throwable sourceError) { failures.append("source ").append(source).append(": ").append(sourceError.getMessage()).append("; "); }
-                        if (candidate != null) { try { candidate.release(); } catch (Exception ignored) {} }
-                    }
-                    if (recorder == null) throw new IllegalStateException("Không mở được AudioRecord. " + failures);
-                    short[] buffer = new short[1600]; long endAt = SystemClock.elapsedRealtime() + 6000L; double peakDb = 0.0; boolean audioReceived = false; boolean detected = false; String transcript = "";
-                    while (SystemClock.elapsedRealtime() < endAt && !detected && !offlineKwsTestStopRequested.get()) {
-                        int read = recorder.read(buffer, 0, buffer.length);
-                        if (read > 0) {
-                            double sum = 0.0; for (int i = 0; i < read; i++) sum += buffer[i] * (double) buffer[i];
-                            double rms = Math.sqrt(sum / read); double db = rms > 1 ? 20.0 * Math.log10(rms) : 0.0;
-                            if (db > peakDb) peakDb = db; if (rms > 8) audioReceived = true;
-                            OfflineKwsEngine.KwsMatchResult match = engine.feedAudio(buffer, read, "OK trợ lý");
-                            if (match.matched) { detected = true; transcript = match.transcript; }
-                        } else if (read < 0) throw new IllegalStateException("AudioRecord.read trả mã lỗi " + read + ".");
-                    }
-                    engine.reset(); result.put("ok", true); result.put("detected", detected); result.put("audioReceived", audioReceived); result.put("peakDb", Math.round(peakDb * 10.0) / 10.0); result.put("transcript", transcript);
-                    result.put("code", offlineKwsTestStopRequested.get() ? "STOPPED" : detected ? "WAKE_WORD_RECOGNIZED" : audioReceived ? "NO_MATCH" : "NO_AUDIO");
-                    result.put("message", offlineKwsTestStopRequested.get() ? "Đã dừng bài nghe thử." : detected ? "Vosk offline đã nhận diện: " + transcript : audioReceived ? "Micro đã thu được âm thanh nhưng chưa nhận diện ra câu gọi. Hãy nói 'OK trợ lý' với âm lượng bình thường và thử lại." : "Micro chưa thu được âm thanh đủ rõ trong 6 giây."); result.put("detail", engine.getEngineDetail());
-                }
-            } catch (Throwable t) {
-                result.put("ok", false); result.put("detected", false); result.put("code", "AUDIO_RECORD_ERROR"); result.put("message", "Lỗi micro/AudioRecord khi nghe thử: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
-            } finally {
-                engine.reset(); if (recorder != null) { try { recorder.stop(); } catch (Exception ignored) {} try { recorder.release(); } catch (Exception ignored) {} }
-            }
-            getActivity().runOnUiThread(() -> call.resolve(result));
-        });
+        call.resolve(result);
     }
 
     @PluginMethod
