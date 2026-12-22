@@ -1146,7 +1146,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-400 to-blue-700 text-white shadow-[0_5px_22px_rgba(30,100,240,.5)]">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
               <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipForward className="h-5 w-5" /></button>
             </div>
-            )}
             {!videoFullscreen && <div className="flex justify-center pt-2"><button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button></div>}
               </div>
             </div>
