@@ -310,7 +310,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
             const imageClass = customerColumns === 1 ? 'h-[116px] w-[116px] shrink-0' : customerColumns === 2 ? 'aspect-[4/3] w-full' : 'aspect-[4/3] w-full max-h-[92px]';
             const image = (
               <div className={imageClass + ' overflow-hidden rounded-xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center'}>
-                {latestOrder && latestOrder.productImage ? <img src={latestOrder.productImage} alt={productName} className="h-full w-full object-cover" /> : <Icon3D name="inventory" size={customerColumns === 3 ? 26 : 36} />}
+                {latestOrder && latestOrder.productImage ? <img src={latestOrder.productImage} alt={productName} className="h-full w-full object-cover" /> : <Icon3D name="inventory" size={customerColumns === 3 ? 28 : 36} />}
               </div>
             );
             return (
