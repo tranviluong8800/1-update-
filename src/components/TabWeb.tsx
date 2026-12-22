@@ -406,7 +406,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoGestureRef.current = {
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       width: rect.width, height: rect.height,
-      startTime: video.currentTimeSec, duration: Math.max(1, video.durationSec || 1),
+      startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
       startVolume: videoPlayerVolume, startBrightness: brightness ?? 50, mode: null,
     };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
