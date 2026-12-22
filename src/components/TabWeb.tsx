@@ -44,6 +44,7 @@ import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { openDeepLink } from '../utils/assistantEngine';
 import { registerBackModalHandler } from '../utils/backNavigation';
+import { getBridge, nativeEnterVideoPictureInPicture } from '../utils/capacitorBridge';
 import {
   AssistantMiniBrowser,
   AssistantMiniBrowserHandle,
@@ -111,6 +112,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [musicPopupCollapsed, setMusicPopupCollapsed] = useState(false);
   const videoPopupDragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, x: 0, y: 0 });
   const videoPopupRef = useRef<HTMLElement | null>(null);
+  const videoPipPlaceholderRef = useRef<Comment | null>(null);
+  const [systemPipActive, setSystemPipActive] = useState(false);
   const [musicHideCountdownSec, setMusicHideCountdownSec] = useState<number | null>(null);
   const [videoHideCountdownSec, setVideoHideCountdownSec] = useState<number | null>(null);
 
@@ -123,6 +126,59 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   activeVideoTrackRef.current = playerState.video.currentTrack;
   isVideoPlayingRef.current = playerState.video.isPlaying;
+
+  useEffect(() => {
+    const bridge = getBridge();
+    if (!bridge) return;
+    let listener: { remove: () => Promise<void> } | null = null;
+    let cancelled = false;
+    void bridge.addListener('videoPipModeChanged', (data) => {
+      setSystemPipActive(Boolean(data?.active));
+    }).then((handle) => {
+      if (cancelled) void handle.remove();
+      else listener = handle;
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      if (listener) void listener.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (systemPipActive) {
+      document.body.classList.add('vl-video-pip-mode');
+      const section = videoPopupRef.current;
+      if (section && section.parentNode && !videoPipPlaceholderRef.current) {
+        const placeholder = document.createComment('vl-video-pip-player-origin');
+        section.parentNode.insertBefore(placeholder, section);
+        videoPipPlaceholderRef.current = placeholder;
+        section.classList.add('vl-video-pip-player');
+        document.body.appendChild(section);
+      }
+    } else {
+      document.body.classList.remove('vl-video-pip-mode');
+      const section = videoPopupRef.current;
+      const placeholder = videoPipPlaceholderRef.current;
+      if (section) section.classList.remove('vl-video-pip-player');
+      if (section && placeholder?.parentNode) {
+        placeholder.parentNode.insertBefore(section, placeholder);
+        placeholder.remove();
+      }
+      videoPipPlaceholderRef.current = null;
+    }
+  }, [systemPipActive, playerState.video.currentTrack?.id]);
+
+  useEffect(() => () => {
+    document.body.classList.remove('vl-video-pip-mode');
+    const section = videoPopupRef.current;
+    const placeholder = videoPipPlaceholderRef.current;
+    if (section) section.classList.remove('vl-video-pip-player');
+    if (section && placeholder?.parentNode) {
+      placeholder.parentNode.insertBefore(section, placeholder);
+      placeholder.remove();
+    }
+    videoPipPlaceholderRef.current = null;
+  }, []);
 
   useEffect(() => {
     const unsubState = subscribeMediaPlayerState(setPlayerState);
@@ -784,6 +840,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             ref={videoPopupRef}
             data-no-tab-swipe="true"
             aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
+            data-vl-video-player="true"
             className={videoPopupOpen
               ? `fixed left-1/2 top-1/2 z-[120] ${videoFullscreen ? 'h-[96dvh] w-[98vw] rounded-none' : 'w-[min(94vw,760px)] rounded-[30px]'} overflow-hidden border-[3px] border-white/70 bg-gradient-to-br from-[#f3f8ff]/95 via-[#c9dcff]/90 to-[#8eaef0]/95 p-2.5 text-slate-900 shadow-[0_24px_80px_rgba(0,0,0,.5),inset_0_2px_14px_rgba(255,255,255,.95)] backdrop-blur-3xl`
               : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
@@ -811,6 +868,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </button>
                 ) : (
                   <>
+                    <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở PiP trên thiết bị này.' }); }} aria-label="Phát video nổi trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Maximize2 className="h-4 w-4" /></button>
                     <button type="button" onClick={() => setVideoPopupCollapsed(true)} aria-label="Thu nhỏ popup video vào viên nang" title="Thu nhỏ vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button>
                     <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setVideoFullscreen(false); }} aria-label="Đóng popup video, tiếp tục phát trong tab" title="Đóng popup (không dừng video)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
