@@ -55,6 +55,8 @@ public class MainActivity extends BridgeActivity {
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
+    private volatile boolean startupConfigReady = false;
+    private volatile Intent deferredWakeIntent = null;
 
 
     /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
@@ -413,8 +415,11 @@ public class MainActivity extends BridgeActivity {
 
                 String pendingVoiceCmd = intent.getStringExtra(EXTRA_PENDING_VOICE_COMMAND);
                 long wakeSessionId = intent.getLongExtra(EXTRA_WAKE_SESSION_ID, 0L);
+                AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+                boolean backgroundBubbleOwnsMic = existingCoordinator != null
+                    && existingCoordinator.isBackgroundBubbleMicOwned();
                 boolean skipAutoListen = intent.getBooleanExtra(EXTRA_SKIP_AUTO_LISTEN, false)
-                    || AudioCoordinator.getInstance(this).isBackgroundBubbleMicOwned();
+                    || backgroundBubbleOwnsMic;
 
                 setLockScreenOverlayActive(isLocked);
 
@@ -498,18 +503,20 @@ public class MainActivity extends BridgeActivity {
 
     private boolean ensureFirebaseInitializedSafely() {
         try {
+            Context appContext = getApplicationContext();
+            if (appContext == null) return false;
             Class<?> firebaseAppCls = Class.forName("com.google.firebase.FirebaseApp");
-            Object apps = firebaseAppCls.getMethod("getApps", android.content.Context.class).invoke(null, this);
+            Object apps = firebaseAppCls.getMethod("getApps", android.content.Context.class).invoke(null, appContext);
             if (apps instanceof java.util.List && !((java.util.List<?>) apps).isEmpty()) {
                 return true;
             }
             Object initialized = firebaseAppCls
                 .getMethod("initializeApp", android.content.Context.class)
-                .invoke(null, this);
+                .invoke(null, appContext);
             if (initialized != null) {
                 return true;
             }
-            SharedPreferences capPrefs = getSharedPreferences("CapacitorStorage", MODE_PRIVATE);
+            SharedPreferences capPrefs = appContext.getSharedPreferences("CapacitorStorage", MODE_PRIVATE);
             String rawWebCfg = capPrefs.getString("vl_firebase_web_config_v1", null);
             String apiKey = "";
             String appId = "";
@@ -523,9 +530,9 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception ignored) {
                 }
             }
-            if (apiKey.isEmpty()) apiKey = getString(R.string.vl_fallback_firebase_api_key);
-            if (appId.isEmpty()) appId = getString(R.string.vl_fallback_firebase_app_id);
-            if (projectId.isEmpty()) projectId = getString(R.string.vl_fallback_firebase_project_id);
+            if (apiKey.isEmpty()) apiKey = appContext.getString(R.string.vl_fallback_firebase_api_key);
+            if (appId.isEmpty()) appId = appContext.getString(R.string.vl_fallback_firebase_app_id);
+            if (projectId.isEmpty()) projectId = appContext.getString(R.string.vl_fallback_firebase_project_id);
             if (!apiKey.isEmpty() && !appId.isEmpty() && !projectId.isEmpty()) {
                 Class<?> builderCls = Class.forName("com.google.firebase.FirebaseOptions$Builder");
                 Object builder = builderCls.getDeclaredConstructor().newInstance();
@@ -536,7 +543,7 @@ public class MainActivity extends BridgeActivity {
                 Class<?> optsCls = Class.forName("com.google.firebase.FirebaseOptions");
                 Object optInit = firebaseAppCls
                     .getMethod("initializeApp", android.content.Context.class, optsCls)
-                    .invoke(null, this, opts);
+                    .invoke(null, appContext, opts);
                 return optInit != null;
             }
             return false;
@@ -547,42 +554,56 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Capacitor requires native plugins to be registered before BridgeActivity creates the bridge.
+        // Keep this registration lightweight; Firebase and persisted service configuration are deferred.
         try {
-            AiForegroundService.loadConfig(this);
-        } catch (Exception ignored) {
-        }
-        try {
-            boolean firebaseReady = ensureFirebaseInitializedSafely();
             registerPlugin(ViLuongBridgePlugin.class);
             registerOptionalPluginByName("com.capacitorjs.plugins.filesystem.FilesystemPlugin");
             registerOptionalPluginByName("io.capawesome.capacitorjs.plugins.firebase.authentication.FirebaseAuthenticationPlugin");
-            android.util.Log.i(
-                "ViLuongMainActivity",
-                "FirebaseApp initialized: " + firebaseReady + " (package=" + getPackageName() + ")"
-            );
-        } catch (Exception e) {
-            android.util.Log.w("ViLuongMainActivity", "Plugin init warning: " + e.getMessage());
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Plugin registration warning", error);
         }
+
         super.onCreate(savedInstanceState);
+
         try {
             setVolumeControlStream(AudioManager.STREAM_MUSIC);
-            android.util.Log.i("ViLuongMainActivity", "Hardware volume keys routed to STREAM_MUSIC");
         } catch (Throwable error) {
             android.util.Log.w("ViLuongMainActivity", "Could not route hardware volume keys to STREAM_MUSIC", error);
         }
         try {
             configurePreferredRefreshRate();
-        } catch (Exception e) {
-            android.util.Log.d("ViLuongMainActivity", "Refresh-rate preference unavailable: " + e.getMessage());
-        }
-        try {
             configureRealSystemBars();
-        } catch (Exception ignored) {
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Window setup warning", error);
         }
-        try {
-            handleWakeIntent(getIntent());
-        } catch (Exception ignored) {
-        }
+
+        // Let Capacitor/WebView restore and draw its first frame before Firebase reflection,
+        // SharedPreferences migration, or background-service reconciliation begins.
+        uiHandler.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            Thread startupThread = new Thread(() -> {
+                Context appContext = getApplicationContext();
+                try {
+                    AiForegroundService.loadConfig(appContext);
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Deferred service config load failed", error);
+                }
+                boolean firebaseReady = ensureFirebaseInitializedSafely();
+                uiHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    startupConfigReady = true;
+                    android.util.Log.i("ViLuongMainActivity",
+                        "Deferred FirebaseApp initialized: " + firebaseReady
+                            + " (package=" + getPackageName() + ")");
+                    Intent pending = deferredWakeIntent != null ? deferredWakeIntent : getIntent();
+                    deferredWakeIntent = null;
+                    handleWakeIntent(pending);
+                });
+            }, "VL-DeferredStartupInit");
+            startupThread.setDaemon(true);
+            startupThread.start();
+        }, 650L);
     }
 
     /**
@@ -650,17 +671,21 @@ public class MainActivity extends BridgeActivity {
             // foreground Activity, avoiding a background startActivity that OEMs may drop.
             uiHandler.postDelayed(() -> ViLuongBridgePlugin.launchPendingYouTubeMediaIfUnlocked(this), 300L);
         }
-        try {
-            AudioCoordinator.getInstance(this).setAppInForeground(true);
-        } catch (Exception ignored) {
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        if (existingCoordinator != null) {
+            existingCoordinator.setAppInForeground(true);
         }
         try {
-            NotificationReaderService.ensureRebindIfPermitted(this);
-        } catch (Exception ignored) {
-        }
-        try {
+            uiHandler.postDelayed(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    NotificationReaderService.ensureRebindIfPermitted(getApplicationContext());
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Deferred notification listener rebind skipped", error);
+                }
+            }, 900L);
             uiHandler.removeCallbacks(pendingStartServiceRunnable);
-            uiHandler.postDelayed(pendingStartServiceRunnable, 350L);
+            uiHandler.postDelayed(pendingStartServiceRunnable, 1200L);
         } catch (Exception ignored) {
         }
         try {
@@ -677,9 +702,9 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
         }
         ViLuongBridgePlugin.setAppInForeground(false);
-        try {
-            AudioCoordinator.getInstance(this).setAppInForeground(false);
-        } catch (Exception ignored) {
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        if (existingCoordinator != null) {
+            existingCoordinator.setAppInForeground(false);
         }
         super.onPause();
     }
@@ -687,9 +712,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         uiHandler.removeCallbacksAndMessages(null);
-        try {
-            AudioCoordinator.getInstance(this).onMainActivityDestroy();
-        } catch (Exception ignored) {
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        if (existingCoordinator != null) {
+            existingCoordinator.onMainActivityDestroy();
         }
         try {
             EmbeddedBrowserManager.getInstance().destroy();
@@ -743,7 +768,11 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleWakeIntent(intent);
+        if (startupConfigReady) {
+            handleWakeIntent(intent);
+        } else {
+            deferredWakeIntent = intent;
+        }
     }
 
     @Override
