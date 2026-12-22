@@ -42,6 +42,7 @@ import {
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
   toggleVideoPlayPause,
+  setMediaFullscreenOwner,
 } from '../services/mediaPlayerStore';
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
@@ -58,7 +59,6 @@ import {
   nativeGetSystemVolume,
   nativeSetImmersiveVideoMode,
   nativeSetVideoOrientation,
-  nativeSetMediaFullscreenActive,
 } from '../utils/capacitorBridge';
 import {
   AssistantMiniBrowser,
@@ -370,13 +370,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoPopupDragRef.current.active = false;
   };
 
+  // One lease covers both the floating video popup and fullscreen view.
   useEffect(() => {
-    const modalOpen = videoPopupOpen && !videoFullscreen;
-    if (!modalOpen) return;
-    void nativeSetMediaFullscreenActive(true);
-    return () => {
-      if (!videoFullscreen) void nativeSetMediaFullscreenActive(false);
-    };
+    setMediaFullscreenOwner('video-ui', videoPopupOpen || videoFullscreen);
+    return () => setMediaFullscreenOwner('video-ui', false);
   }, [videoPopupOpen, videoFullscreen]);
 
   useEffect(() => {
@@ -483,7 +480,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
         videoFullscreenHideTimerRef.current = null;
       }
     }
-    void nativeSetMediaFullscreenActive(active);
   }
 
   const revealVideoFullscreenControls = () => {
@@ -592,11 +588,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (videoFullscreen) {
       void nativeSetImmersiveVideoMode(true);
       void nativeSetVideoOrientation('landscape');
-      void nativeSetMediaFullscreenActive(true);
     } else {
       void nativeSetImmersiveVideoMode(false);
       void nativeSetVideoOrientation('auto');
-      void nativeSetMediaFullscreenActive(false);
       void nativeSetVideoScreenBrightness(-1);
     }
     return () => {
