@@ -428,7 +428,7 @@ export const AssistantMiniBrowser = forwardRef<
             loadingSearch: false,
             searchError: null,
             webStatus: 'live',
-            webSummary: null,
+            webSummary: undefined,
             webNotice: `Đang mở kết quả tìm kiếm trực tiếp từ ${apiSource === 'youtube' ? 'YouTube' : isNewsQuery ? 'Google Tin tức' : 'Google'}. ${reason}`,
             webResults: [],
             navStack: nextStack,
