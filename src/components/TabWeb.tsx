@@ -117,6 +117,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     audioTaskManager.isDucked()
   );
   const [videoFullscreen, setVideoFullscreen] = useState(false);
+  const [videoFullscreenControlsVisible, setVideoFullscreenControlsVisible] = useState(true);
+  const videoFullscreenHideTimerRef = useRef<number | null>(null);
   const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
     try {
       const value = Number(localStorage.getItem('vl_web_video_volume_v1'));
@@ -363,12 +365,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
   };
 
-  const applyVolumeToVideoEngine = (vol0To100: number) => {
-    const effective = Math.max(0, Math.min(100, Math.round(vol0To100)));
-    const clamped = Math.min(videoPlayerVolume, effective);
+  const applyVolumeToVideoEngine = (_effectiveMediaVolume: number) => {
+    // The video player's own slider is independent from the app-wide media volume.
+    // Do not clamp it to the global volume: that made the in-player slider unable to raise sound.
+    const playerVolume = Math.max(0, Math.min(100, Math.round(videoPlayerVolume)));
     if (videoYtPlayerRef.current && videoYtReadyRef.current) {
       try {
-        videoYtPlayerRef.current.setVolume(clamped);
+        videoYtPlayerRef.current.setVolume(playerVolume);
+        if (playerVolume === 0) videoYtPlayerRef.current.mute?.();
+        else videoYtPlayerRef.current.unMute?.();
       } catch {
         // Ignore
       }
@@ -379,6 +384,37 @@ export const TabWeb: React.FC<TabWebProps> = ({
     try { localStorage.setItem('vl_web_video_volume_v1', String(videoPlayerVolume)); } catch { /* ignore */ }
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [videoPlayerVolume]);
+
+  const revealVideoFullscreenControls = () => {
+    setVideoFullscreenControlsVisible(true);
+    if (videoFullscreenHideTimerRef.current !== null) {
+      window.clearTimeout(videoFullscreenHideTimerRef.current);
+    }
+    if (videoFullscreen && isVideoPlayingRef.current) {
+      videoFullscreenHideTimerRef.current = window.setTimeout(() => {
+        setVideoFullscreenControlsVisible(false);
+      }, 3000);
+    }
+  };
+
+  useEffect(() => {
+    if (!videoFullscreen) {
+      setVideoFullscreenControlsVisible(true);
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+      return;
+    }
+    revealVideoFullscreenControls();
+    return () => {
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+    };
+  }, [videoFullscreen, video.isPlaying]);
+
 
   useEffect(() => {
     if (videoFullscreen) {
@@ -1012,7 +1048,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
               onPointerMove={videoPopupOpen ? handleVideoPopupPointerMove : undefined}
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
-              className={`flex flex-wrap items-center justify-between gap-2 px-2 pb-2 ${videoFullscreen ? 'absolute left-2 right-2 top-2 z-30 rounded-xl bg-slate-950/65 backdrop-blur-xl' : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`flex flex-wrap items-center justify-between gap-2 px-2 pb-2 transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-xl bg-slate-950/65 backdrop-blur-xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0">
                 <div className={`truncate text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video</div>
@@ -1055,7 +1091,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div ref={videoYtHostRef} className="h-full w-full" />
               <div
                 className="absolute inset-0 z-10 touch-none"
-                onPointerDown={(event) => void handleVideoGestureStart(event)}
+                onClick={() => { if (videoFullscreen) revealVideoFullscreenControls(); }}
+                onPointerDown={(event) => { if (videoFullscreen) revealVideoFullscreenControls(); void handleVideoGestureStart(event); }}
                 onPointerMove={handleVideoGestureMove}
                 onPointerUp={handleVideoGestureEnd}
                 onPointerCancel={() => { videoGestureRef.current = null; }}
@@ -1080,6 +1117,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
             </div>
 
+            <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
             {!videoFullscreen && (
             <div className="px-2 pt-2">
               <div className="flex items-center justify-between gap-2">
@@ -1095,7 +1133,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <label className="flex items-center gap-1.5 text-[10px]">
                   <Volume2 className="h-3.5 w-3.5" />
-                  <input type="range" min={0} max={100} value={videoPlayerVolume} onChange={(event) => setVideoPlayerVolume(Number(event.target.value))} aria-label="Âm lượng riêng của video" className="w-20 accent-sky-600" />
+                  <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => event.stopPropagation()} onTouchStart={(event) => event.stopPropagation()} onChange={(event) => setVideoPlayerVolume(Number(event.target.value))} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {videoPlayerVolume}%
                 </label>
               </div>
@@ -1112,6 +1150,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
             )}
             {!videoFullscreen && <div className="flex justify-center pt-2"><button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button></div>}
+            </div>
           </section>
         </>
       )}
