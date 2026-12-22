@@ -717,6 +717,14 @@ class AudioTaskManager {
     this.activeMediaKind = next.kind;
     this.inExternalApp = false;
     this.userManuallyPaused = false;
+    // A newly registered player may be paused while the previous player was
+    // playing. Never carry the previous controller's playback flag across.
+    try {
+      this.mediaPlaying = Boolean(next.isPlaying());
+    } catch {
+      this.mediaPlaying = false;
+    }
+    setGlobalSelfAudioState({ isMusicPlaying: this.mediaPlaying });
     this.syncEffectiveVolumeToController();
     this.emit();
   }
