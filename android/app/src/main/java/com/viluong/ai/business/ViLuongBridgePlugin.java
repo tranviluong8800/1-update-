@@ -3203,6 +3203,42 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void shareDiagnosticText(PluginCall call) {
+        JSObject ret = new JSObject();
+        String reportText = call.getString("text", "");
+        String title = call.getString("title", "Chia sẻ báo cáo Vĩ Lương");
+        if (reportText == null || reportText.trim().isEmpty()) {
+            ret.put("shared", false);
+            ret.put("error", "Nội dung báo cáo trống.");
+            call.resolve(ret);
+            return;
+        }
+        try {
+            String appVersion = "unknown";
+            try {
+                appVersion = getContext().getPackageManager()
+                    .getPackageInfo(getContext().getPackageName(), 0).versionName;
+            } catch (Exception ignored) {}
+            String deviceInfo = "\\n\\n=== THÔNG TIN THIẾT BỊ ==="
+                + "\\nThiết bị: " + Build.MANUFACTURER + " " + Build.MODEL
+                + "\\nAndroid: " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")"
+                + "\\nPhiên bản app: " + appVersion;
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.setType("text/plain");
+            sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+            sendIntent.putExtra(Intent.EXTRA_TEXT, reportText + deviceInfo);
+            Intent chooser = Intent.createChooser(sendIntent, "Chia sẻ báo cáo qua ứng dụng");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            ret.put("shared", true);
+        } catch (Exception error) {
+            ret.put("shared", false);
+            ret.put("error", error.getMessage() != null ? error.getMessage() : "Không mở được bảng chia sẻ Android.");
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void openWebDownloads(PluginCall call) {
         JSObject ret = new JSObject();
         try {
