@@ -1037,12 +1037,13 @@ public class ViLuongBridgePlugin extends Plugin {
         String title = call.getString("title", "");
         String artist = call.getString("artist", "");
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        boolean video = "video".equalsIgnoreCase(call.getString("channel", "music"));
         boolean active = call.getData().has("active")
             ? Boolean.TRUE.equals(call.getBoolean("active", false))
             : (!title.trim().isEmpty() || playing);
         long positionMs = call.getLong("positionMs", 0L);
         long durationMs = call.getLong("durationMs", 0L);
-        AiForegroundService.updateMediaSessionState(getContext(), active, playing, title, artist, positionMs, durationMs);
+        AiForegroundService.updateMediaSessionState(getContext(), active, playing, video, title, artist, positionMs, durationMs);
         JSObject ret = new JSObject();
         ret.put("ok", true);
         call.resolve(ret);
