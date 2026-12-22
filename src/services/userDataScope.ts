@@ -16,6 +16,10 @@ const GLOBAL_KEYS = new Set([
 ]);
 
 let installed = false;
+let rawGetItem: Storage['getItem'] | null = null;
+let rawSetItem: Storage['setItem'] | null = null;
+let rawRemoveItem: Storage['removeItem'] | null = null;
+let rawKeyAt: Storage['key'] | null = null;
 let activeUid: string | null = null;
 
 function isGlobalKey(key: string): boolean {
@@ -38,6 +42,10 @@ export function installUserScopedStorage(): void {
   const originalRemove = proto.removeItem;
   const originalClear = proto.clear;
   const originalKey = proto.key;
+  rawGetItem = originalGet;
+  rawSetItem = originalSet;
+  rawRemoveItem = originalRemove;
+  rawKeyAt = originalKey;
 
   const isLocal = (target: Storage) => target === storage;
 
@@ -90,10 +98,10 @@ export function activateUserDataScope(uid: string): boolean {
   if (activeUid === normalizedUid) return false;
 
   const storage = window.localStorage;
-  const rawGet = Storage.prototype.getItem;
-  const rawSet = Storage.prototype.setItem;
-  const rawRemove = Storage.prototype.removeItem;
-  const rawKey = Storage.prototype.key;
+  const rawGet = rawGetItem!;
+  const rawSet = rawSetItem!;
+  const rawRemove = rawRemoveItem!;
+  const rawKey = rawKeyAt!;
   const prefix = `${USER_KEY_PREFIX}${encodeURIComponent(normalizedUid)}__`;
   const hasExistingAccountData = (() => {
     for (let i = 0; i < storage.length; i += 1) {
@@ -128,7 +136,7 @@ export function clearUserDataScope(): boolean {
   installUserScopedStorage();
   if (!activeUid) return false;
   activeUid = null;
-  Storage.prototype.setItem.call(window.localStorage, ACTIVE_SCOPE_KEY, '');
-  Storage.prototype.removeItem.call(window.localStorage, ACTIVE_SCOPE_KEY);
+  rawSetItem!.call(window.localStorage, ACTIVE_SCOPE_KEY, '');
+  rawRemoveItem!.call(window.localStorage, ACTIVE_SCOPE_KEY);
   return true;
 }
