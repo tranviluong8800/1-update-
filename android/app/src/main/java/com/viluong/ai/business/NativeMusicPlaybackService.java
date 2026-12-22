@@ -120,7 +120,9 @@ public final class NativeMusicPlaybackService extends Service {
             @Override public void onSkipToPrevious() { skipPrevious(true); }
             @Override public void onSeekTo(long pos) { seekTo(pos); }
         });
-        mediaSession.setActive(true);
+        // Activate the native music session only after a real track is loaded.
+        // Keeping it active from service creation can expose an empty duplicate
+        // media session beside the Web video session in Android's media carousel.
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null) {
             playbackWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VILUONG::NativeMusicPlayback");
