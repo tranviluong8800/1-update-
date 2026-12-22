@@ -575,7 +575,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
       seekVideoTo(next);
     } else if (gesture && !gesture.mode) toggleVideoPlayPause(true);
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
-    if (videoFullscreen) revealVideoFullscreenControls();
+    if (videoFullscreen) {
+      endVideoControlsInteraction();
+      revealVideoFullscreenControls();
+    }
   };
 
   // Mount dedicated Video Player YouTube IFrame engine (completely separate from Music Player)
@@ -1164,11 +1167,22 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   pointerEvents: videoNativeQualityMode ? 'none' : 'auto',
                 }}
                 onClick={() => { if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls(); }}
-                onPointerDown={(event) => { if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls(); handleVideoGestureStart(event); }}
+                onPointerDown={(event) => {
+                  if (videoFullscreen && !videoNativeQualityMode) {
+                    beginVideoControlsInteraction();
+                  }
+                  handleVideoGestureStart(event);
+                }}
                 onPointerMove={handleVideoGestureMove}
                 onPointerUp={handleVideoGestureEnd}
-                onPointerCancel={() => { videoGestureRef.current = null; }}
-                onLostPointerCapture={() => { videoGestureRef.current = null; }}
+                onPointerCancel={() => {
+                  videoGestureRef.current = null;
+                  endVideoControlsInteraction();
+                }}
+                onLostPointerCapture={() => {
+                  videoGestureRef.current = null;
+                  endVideoControlsInteraction();
+                }}
                 aria-label={videoNativeQualityMode ? undefined : "Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"}
               />
               {videoFullscreen && videoNativeQualityMode && (
