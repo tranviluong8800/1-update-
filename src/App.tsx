@@ -394,6 +394,22 @@ export default function App() {
   );
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
+
+  useEffect(() => {
+    const handleWebImageToOrder = (event: Event) => {
+      const detail = (event as CustomEvent<{ url?: string; title?: string }>).detail;
+      if (!detail?.url || !/^https?:\/\//i.test(detail.url)) return;
+      setOrderPrefill({
+        productName: detail.title || 'Sản phẩm từ Web',
+        productImage: detail.url,
+        autoFillNotice: 'Đã nhận ảnh từ tab Web. Kiểm tra và điền thông tin đơn hàng trước khi lưu.',
+      });
+      setVisitedTabs((previous) => previous.includes('orders') ? previous : [...previous, 'orders']);
+      setActiveTab('orders');
+    };
+    window.addEventListener('vl-web-image-to-order', handleWebImageToOrder);
+    return () => window.removeEventListener('vl-web-image-to-order', handleWebImageToOrder);
+  }, []);
   const [previewOrder, setPreviewOrder] = useState<Order | null>(null);
   const [previewOpts, setPreviewOpts] = useState<{
     openBluetooth?: boolean;
