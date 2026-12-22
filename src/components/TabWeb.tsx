@@ -1089,12 +1089,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <button
                     type="button"
                     onPointerDown={(event) => event.stopPropagation()}
-                    onClick={openNativeVideoQualityControls}
-                    aria-label="Mở cài đặt chất lượng video của YouTube"
-                    title="Chọn chất lượng từ trình phát YouTube"
+                    onClick={() => {
+                      if (videoNativeQualityMode) {
+                        setVideoNativeQualityMode(false);
+                        revealVideoFullscreenControls();
+                      } else {
+                        openNativeVideoQualityControls();
+                      }
+                    }}
+                    aria-label={videoNativeQualityMode ? "Đóng điều khiển chất lượng YouTube" : "Mở cài đặt chất lượng video của YouTube"}
+                    title={videoNativeQualityMode ? "Quay lại điều khiển Vĩ Lương" : "Chọn chất lượng từ trình phát YouTube"}
                     className="flex min-h-[36px] items-center gap-1 rounded-full border border-white/25 bg-slate-900/90 px-3 text-[11px] font-extrabold text-white shadow-lg"
                   >
-                    <span>⚙</span><span>Chất lượng</span>
+                    <span>⚙</span><span>{videoNativeQualityMode ? 'Xong' : 'Chất lượng'}</span>
                   </button>
                 )}
                 <button type="button" onClick={() => {
@@ -1151,13 +1158,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
               {!video.isPlaying && !video.isLoading && (
                 <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
-              <div className={`absolute bottom-2 right-2 z-20 flex gap-1.5 transition-opacity duration-300 ${videoFullscreen ? (videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0') : ''}`}>
+              <div className={`absolute bottom-2 right-2 z-20 flex gap-1.5 transition-opacity duration-300 ${videoFullscreen ? (videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none opacity-0') : ''}`}>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">MP4</span>
                 <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
               </div>
             </div>
 
-            <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
+            <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
               <div onPointerDown={() => { if (videoFullscreen) revealVideoFullscreenControls(); }}>
             <div className="px-2 pt-2">
               <div className="flex items-center justify-between gap-2">
