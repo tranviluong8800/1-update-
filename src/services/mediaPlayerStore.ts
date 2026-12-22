@@ -415,6 +415,9 @@ export function stopMusic(clearTrack = false): void {
     !clearTrack && state.music.currentTrack ? 'hidden' : 'closed',
     state.videoExpanded
   );
+  if (clearTrack && !state.video.currentTrack) {
+    audioTaskManager.unregisterMediaController();
+  }
   emitState();
 }
 
@@ -433,9 +436,6 @@ export function stopVideo(clearTrack = false): void {
         currentTimeSec: 0,
         endedAtMs: null,
       };
-  if (clearTrack) {
-    audioTaskManager.unregisterMediaController();
-  }
   state = withProjection(
     state.music,
     nextVideo,
@@ -443,6 +443,9 @@ export function stopVideo(clearTrack = false): void {
     state.musicViewMode,
     false
   );
+  if (clearTrack && !state.music.currentTrack) {
+    audioTaskManager.unregisterMediaController();
+  }
   emitState();
 }
 
