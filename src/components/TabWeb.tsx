@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ExternalLink,
+  Download,
   Film,
   Headphones,
   Loader2,
@@ -47,6 +48,8 @@ import { registerBackModalHandler } from '../utils/backNavigation';
 import {
   getBridge,
   nativeEnterVideoPictureInPicture,
+  nativeDownloadDirectMediaUrl,
+  nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
   nativeSetImmersiveVideoMode,
@@ -389,6 +392,30 @@ export const TabWeb: React.FC<TabWebProps> = ({
       void nativeSetVideoScreenBrightness(-1);
     }
   }, [videoFullscreen]);
+
+  const handleDownloadCurrentVideo = async () => {
+    const url = await nativeGetCurrentEmbeddedVideoUrl();
+    if (!url) {
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Không tìm thấy tệp video trực tiếp',
+        message: 'Nguồn đang phát có thể là YouTube/iframe hoặc luồng được bảo vệ. Ứng dụng không tải hay vượt bảo vệ các luồng này.',
+      });
+      return;
+    }
+    const baseName = (videoTrack?.title || 'video')
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .trim()
+      .slice(0, 80) || 'video';
+    const result = await nativeDownloadDirectMediaUrl({ url, fileName: `${baseName}.mp4` });
+    showFloatingToast({
+      severity: result.started ? 'success' : 'warning',
+      title: result.started ? 'Đang tải video' : 'Không thể tải video',
+      message: result.started
+        ? `Đã gửi ${result.fileName || baseName} tới trình tải xuống Android.`
+        : (result.error || 'Chỉ tải được liên kết tệp video trực tiếp được phép.'),
+    });
+  };
 
   const handleVideoQualityChange = (quality: 'default' | 'medium' | 'large' | 'hd720' | 'hd1080') => {
     setVideoQuality(quality);
@@ -938,15 +965,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
             data-no-tab-swipe="true"
             aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
             data-vl-video-player="true"
-            className={videoPopupOpen
-              ? `fixed left-1/2 top-1/2 z-[120] ${videoFullscreen ? 'h-[96dvh] w-[98vw] rounded-none' : 'w-[min(94vw,760px)] rounded-[30px]'} overflow-hidden border-[3px] border-white/70 bg-gradient-to-br from-[#f3f8ff]/95 via-[#c9dcff]/90 to-[#8eaef0]/95 p-2.5 text-slate-900 shadow-[0_24px_80px_rgba(0,0,0,.5),inset_0_2px_14px_rgba(255,255,255,.95)] backdrop-blur-3xl`
-              : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
-            style={videoPopupOpen
+            className={videoFullscreen
+              ? 'fixed inset-0 z-[250] h-[100dvh] w-[100vw] overflow-y-auto rounded-none border-0 bg-slate-950 p-2 pb-4 text-white'
+              : videoPopupOpen
+                ? 'fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[96dvh] overflow-y-auto rounded-[30px] border-[3px] border-white/70 bg-gradient-to-br from-[#f3f8ff]/95 via-[#c9dcff]/90 to-[#8eaef0]/95 p-2.5 text-slate-900 shadow-[0_24px_80px_rgba(0,0,0,.5),inset_0_2px_14px_rgba(255,255,255,.95)] backdrop-blur-3xl'
+                : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
+            style={videoPopupOpen && !videoFullscreen
               ? {
                   transform: `translate(calc(-50% + ${videoPopupDragRef.current.x}px), calc(-50% + ${videoPopupDragRef.current.y}px))`,
                   ...(videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : {}),
                 }
-              : undefined}
+              : videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : undefined}
           >
             <div
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
@@ -959,21 +988,39 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <div className="truncate text-[11px] font-semibold text-slate-700">{videoTrack.title}</div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                {!videoPopupOpen ? (
-                  <button type="button" onClick={() => { setMusicPopupOpen(false); setMusicPopupCollapsed(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} aria-label="Hiện popup video" title="Hiện popup video" className="btn-glass-secondary flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-bold text-blue-700">
-                    <Maximize2 className="h-4 w-4" /> Popup
-                  </button>
-                ) : (
+                <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cung cấp tệp trực tiếp" title="Tải video (chỉ nguồn có tệp trực tiếp)" className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-amber-700">
+                  <Download className="h-4 w-4" /><span>Tải video</span>
+                </button>
+                <button type="button" onClick={() => {
+                  if (!videoPopupOpen) {
+                    setMusicPopupOpen(false);
+                    setMusicPopupCollapsed(false);
+                    setVideoPopupOpen(true);
+                    setVideoPopupCollapsed(false);
+                  }
+                  setVideoFullscreen((value) => !value);
+                }} aria-label={videoFullscreen ? 'Thoát toàn màn hình video' : 'Toàn màn hình video'} title={videoFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'} className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700">
+                  {videoFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  <span>{videoFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
+                </button>
+                {videoPopupOpen && (
                   <>
-                    <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở PiP trên thiết bị này.' }); }} aria-label="Phát video nổi trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Maximize2 className="h-4 w-4" /></button>
+                    <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} aria-label="Phát video nổi trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Maximize2 className="h-4 w-4" /></button>
                     <button type="button" onClick={() => setVideoPopupCollapsed(true)} aria-label="Thu nhỏ popup video vào viên nang" title="Thu nhỏ vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button>
                     <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setVideoFullscreen(false); }} aria-label="Đóng popup video, tiếp tục phát trong tab" title="Đóng popup (không dừng video)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
                 )}
+                {!videoPopupOpen && (
+                  <button type="button" onClick={() => { setMusicPopupOpen(false); setMusicPopupCollapsed(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} aria-label="Hiện popup video" title="Hiện popup video" className="btn-glass-secondary flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-bold text-blue-700">
+                    <Maximize2 className="h-4 w-4" /> Popup
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]">
+            <div className={videoFullscreen
+              ? 'relative h-[calc(100dvh-176px)] min-h-[55dvh] w-full overflow-hidden rounded-xl border border-white/20 bg-black shadow-inner'
+              : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}>
               <div ref={videoYtHostRef} className="h-full w-full" />
               <div
                 className="absolute inset-0 z-10 touch-none"
@@ -1008,7 +1055,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <div className="truncate text-[13px] font-black text-slate-900">{videoTrack.title}</div>
                   <div className="truncate text-[11px] text-slate-700">{videoTrack.artist || videoTrack.sourceLabel || 'Video'}</div>
                 </div>
-                {videoPopupOpen && <button type="button" onClick={() => setVideoFullscreen((v) => !v)} aria-label={videoFullscreen ? 'Thu nhỏ popup' : 'Toàn màn hình popup'} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/80 bg-white/70 text-blue-900 shadow">{videoFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>}
+
               </div>
               {video.errorMessage && <p className="mt-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>}
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onChange={(e) => seekVideoTo(Number(e.target.value))} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
