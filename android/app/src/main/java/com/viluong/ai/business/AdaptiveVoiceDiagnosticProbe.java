@@ -279,7 +279,19 @@ public final class AdaptiveVoiceDiagnosticProbe {
         } catch (Exception ignored) {
         }
 
-        JSONObject safeKwsSnapshot = new JSONObject();
+        // Read an existing KWS instance only. This must never create Vosk or open the microphone.
+        OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+        JSONObject safeKwsSnapshot = existingKws != null
+            ? existingKws.getDiagnosticsJson()
+            : new JSONObject();
+        boolean kwsAvailable = existingKws != null && existingKws.isAvailable();
+        String kwsEngineDetail = existingKws != null ? existingKws.getEngineDetail() : "KWS chưa được khởi tạo.";
+        String kwsStatusReason = existingKws != null
+            ? existingKws.getStatusReason()
+            : "Chẩn đoán chỉ đọc trạng thái; không tự khởi tạo KWS.";
+
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        boolean commandMicBusy = existingCoordinator != null && existingCoordinator.isCommandMicBusy();
 
         try {
             root.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER : "");
@@ -321,14 +333,14 @@ public final class AdaptiveVoiceDiagnosticProbe {
             root.put("audioRecordOpenCount", AiForegroundService.getAudioRecordOpenCount());
             root.put("audioRecordActiveSource", AiForegroundService.getAudioRecordActiveSource());
             root.put("offlineKwsDiagnostics", safeKwsSnapshot);
-            root.put("wakeAudioRecordActive", false);
+            root.put("wakeAudioRecordActive", AiForegroundService.isWakeAudioRecordActive());
             root.put("wakeLoopMonitoring", AiForegroundService.isMonitoringAudioActive());
-            root.put("wakeListeningActuallyReady", false);
-            root.put("speechRecognizerMode", "ISOLATED_FROM_DIAGNOSTICS");
-            root.put("commandMicBusy", false);
-            root.put("offlineKwsAvailable", false);
-            root.put("offlineKwsEngineDetail", "KWS không được khởi tạo trong màn hình chẩn đoán an toàn.");
-            root.put("offlineKwsStatusReason", "AudioRecord/KWS đã được cô lập khỏi luồng đọc và ghi lỗi.");
+            root.put("wakeListeningActuallyReady", AiForegroundService.isWaitingForWakeWordNow(appCtx));
+            root.put("speechRecognizerMode", "PASSIVE_STATE_ONLY");
+            root.put("commandMicBusy", commandMicBusy);
+            root.put("offlineKwsAvailable", kwsAvailable);
+            root.put("offlineKwsEngineDetail", kwsEngineDetail);
+            root.put("offlineKwsStatusReason", kwsStatusReason);
             root.put("offlineKwsModelName", "vosk-model-small-vn-0.4");
             root.put("lastWakeTriggerAtMs", AiForegroundService.getLastWakeTriggerAtMs());
             root.put("lastWakeTranscript", AiForegroundService.getLastWakeTranscript());
