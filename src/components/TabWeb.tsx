@@ -337,7 +337,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     setVideoPopupOpen(false);
     setVideoPopupCollapsed(false);
-    setVideoFullscreen(false);
+    setUnifiedVideoFullscreen(false);
     videoPopupDragRef.current.x = 0;
     videoPopupDragRef.current.y = 0;
   }, [playerState.video.currentTrack?.id]);
@@ -351,7 +351,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (playerState.activeChannel !== 'video') {
       setVideoPopupOpen(false);
       setVideoPopupCollapsed(false);
-      setVideoFullscreen(false);
+      setUnifiedVideoFullscreen(false);
     }
     if (playerState.activeChannel !== 'music') {
       setMusicPopupOpen(false);
@@ -387,7 +387,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   useEffect(() => {
     if (!isTabActive || !playerState.video.currentTrack) {
-      setVideoFullscreen(false);
+      setUnifiedVideoFullscreen(false);
     }
   }, [isTabActive, playerState.video.currentTrack]);
 
@@ -492,7 +492,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [videoPlayerVolume, videoMuted]);
 
-  const setUnifiedVideoFullscreen = (active: boolean) => {
+  function setUnifiedVideoFullscreen(active: boolean): void {
     setVideoFullscreen(active);
     if (active) {
       setVideoFullscreenControlsVisible(true);
@@ -506,7 +506,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       }
     }
     void nativeSetMediaFullscreenActive(active);
-  };
+  }
 
   const revealVideoFullscreenControls = () => {
     setVideoFullscreenControlsVisible(true);
@@ -684,7 +684,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   const openNativeVideoQualityControls = () => {
     if (!videoFullscreen) {
-      setVideoFullscreen(true);
+      setUnifiedVideoFullscreen(true);
       setVideoPopupOpen(true);
       setVideoPopupCollapsed(false);
     }
