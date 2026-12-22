@@ -10,47 +10,62 @@ public class BootCompletedReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (context == null || intent == null) return;
         String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)
-            || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
-            || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
-            || "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
-            // AlarmManager alarms are cleared by reboot. Re-arm the widget forecast
-            // refresh independently of the assistant boot preference so widgets keep
-            // updating even when background voice assistant is disabled.
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+                && !Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
+                && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                && !"android.intent.action.QUICKBOOT_POWERON".equals(action)) {
+            return;
+        }
+
+        Context appContext = context.getApplicationContext();
+        if (appContext == null) appContext = context;
+        final Context safeContext = appContext;
+        final PendingResult pending = goAsync();
+        Thread worker = new Thread(() -> {
             try {
-                android.appwidget.AppWidgetManager widgets = android.appwidget.AppWidgetManager.getInstance(context);
+                // Re-arm widget updates independently from the background voice preference.
+                android.appwidget.AppWidgetManager widgets =
+                    android.appwidget.AppWidgetManager.getInstance(safeContext);
                 int legacyWidgetCount = widgets.getAppWidgetIds(new android.content.ComponentName(
-                    context, WeatherCalendarWidgetProvider.class)).length;
+                    safeContext, WeatherCalendarWidgetProvider.class)).length;
                 int flipWidgetCount = widgets.getAppWidgetIds(new android.content.ComponentName(
-                    context, FlipClockWeatherWidgetProvider.class)).length;
-                if (legacyWidgetCount + flipWidgetCount > 0) {
-                    WeatherCalendarWidgetProvider.scheduleWeatherRefresh(context);
-                    WeatherCalendarWidgetProvider.refreshAll(context);
-                    WeatherCalendarWidgetProvider.refreshFlipClockWidgets(context);
-                    WeatherCalendarWidgetProvider.refreshWeather(context);
+                    safeContext, FlipClockWeatherWidgetProvider.class)).length;
+                int otherWidgetCount =
+                    widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, SplitGlassWeatherWidgetProvider.class)).length
+                    + widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, HeroCenterWeatherWidgetProvider.class)).length
+                    + widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, UltraClearWeatherWidgetProvider.class)).length
+                    + widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, HorizonWeatherWidgetProvider.class)).length;
+                if (legacyWidgetCount + flipWidgetCount + otherWidgetCount > 0) {
+                    WeatherCalendarWidgetProvider.scheduleWeatherRefresh(safeContext);
+                    WeatherCalendarWidgetProvider.refreshAll(safeContext);
+                    WeatherCalendarWidgetProvider.refreshFlipClockWidgets(safeContext);
+                    WeatherCalendarWidgetProvider.refreshWeather(safeContext);
                 }
-            } catch (Exception ignored) {
-                // Widget refresh is best-effort during device startup; never block boot.
-            }
-            try {
-                NotificationReaderService.ensureRebindIfPermitted(context);
-            } catch (Exception ignored) {
-            }
-            try {
-                AiForegroundService.loadConfig(context);
-                if (!AiForegroundService.shouldRunForegroundServiceOnBoot(context)) {
-                    return;
+
+                try {
+                    NotificationReaderService.ensureRebindIfPermitted(safeContext);
+                } catch (Throwable error) {
+                    android.util.Log.w("VLBoot", "Notification listener rebind deferred after boot", error);
                 }
-                Intent serviceIntent = new Intent(context, AiForegroundService.class);
+
+                AiForegroundService.loadConfig(safeContext);
+                if (!AiForegroundService.shouldRunForegroundServiceOnBoot(safeContext)) return;
+
+                Intent serviceIntent = new Intent(safeContext, AiForegroundService.class);
                 serviceIntent.putExtra(AiForegroundService.EXTRA_FROM_BOOT, true);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(serviceIntent);
+                    safeContext.startForegroundService(serviceIntent);
                 } else {
-                    context.startService(serviceIntent);
+                    safeContext.startService(serviceIntent);
                 }
-            } catch (Exception ignored) {
-                // Safe no-op if OEM blocks background start on boot
+            } catch (Throwable error) {
+                // OEMs may defer service starts during boot; do not crash the app process.
+                android.util.Log.w("VLBoot", "Boot recovery work skipped safely", error);
+            } finally {
+                try { pending.finish(); } catch (Throwable ignored) { }
             }
-        }
+        }, "VL-BootRecovery");
+        worker.setDaemon(true);
+        worker.start();
     }
 }
