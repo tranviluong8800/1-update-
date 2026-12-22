@@ -187,6 +187,7 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
   void nativeUpdateMediaSession({
     title: track.title || 'Đang phát media',
     artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
+    channel: ch === snap.video ? 'video' : 'music',
     playing: ch.isPlaying,
     positionMs: Math.max(0, Math.round((ch.currentTimeSec || 0) * 1000)),
     durationMs: Math.max(0, Math.round((ch.durationSec || 0) * 1000)),
