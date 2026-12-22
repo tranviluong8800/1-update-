@@ -1101,7 +1101,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               {!video.isPlaying && !video.isLoading && (
                 <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
-              <div className="absolute bottom-2 right-2 flex gap-1.5">
+              <div className={`absolute bottom-2 right-2 z-20 flex gap-1.5 transition-opacity duration-300 ${videoFullscreen ? (videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0') : ''}`}>
                 <label className="rounded-full border border-white/50 bg-slate-900/75 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-xl">
                   <span className="sr-only">Chọn chất lượng phát</span>
                   <select value={videoQuality} onChange={(event) => handleVideoQualityChange(event.target.value as typeof videoQuality)} className="max-w-[88px] bg-transparent outline-none">
@@ -1118,7 +1118,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
 
             <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
-            {!videoFullscreen && (
+              <div onPointerDown={() => { if (videoFullscreen) revealVideoFullscreenControls(); }}>
             <div className="px-2 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -1140,9 +1140,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng</div>}
             </div>
 
-            )}
 
-            {!videoFullscreen && (
             <div className="mt-1 flex items-center justify-center gap-3 border-t border-white/60 pt-2">
               <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipBack className="h-5 w-5" /></button>
               <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-400 to-blue-700 text-white shadow-[0_5px_22px_rgba(30,100,240,.5)]">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
@@ -1150,6 +1148,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
             )}
             {!videoFullscreen && <div className="flex justify-center pt-2"><button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button></div>}
+              </div>
             </div>
           </section>
         </>
