@@ -2069,7 +2069,10 @@ export default function App() {
         // Ignore transient disconnected events while Android is switching
         // between Wi-Fi and cellular. Verify Internet before declaring Offline.
         if (!reportedConnected) await new Promise((resolve) => window.setTimeout(resolve, 900));
-        const connected = reportedConnected || await isNetworkConnected();
+        // Always verify actual Internet reachability. The Capacitor transport
+        // flag can be true on a captive/no-Internet Wi-Fi network and false on
+        // some HONOR WebView handovers; it is only a trigger, not the verdict.
+        const connected = await isNetworkConnected();
         if (!mounted || sequence !== verificationSequence) return;
         const nextState: 'online' | 'offline' = connected ? 'online' : 'offline';
         const prev = prevNetworkRef.current;
