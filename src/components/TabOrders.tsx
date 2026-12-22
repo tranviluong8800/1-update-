@@ -412,7 +412,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const formRef = useRef<HTMLFormElement | null>(null);
   const skipInitialLiveSpeechRef = useRef(true);
 
-  const { pressingOrderId, bubbleAnchor, closeBubble, getCardHandlers } = useLongPressOrder();
+  const { pressingOrderId, bubbleAnchor, closeBubble, getCardHandlers, openBubbleForOrder } = useLongPressOrder();
 
   useEffect(() => {
     if (!bubbleAnchor) return;
@@ -1849,6 +1849,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 return (
                   <div
                     key={order.id}
+                    data-order-card="true"
                     {...getCardHandlers(order)}
                     className={`app-card-muted ${savedOrderColumns === 1 ? 'p-3.5' : 'p-2.5'} touch-callout-none transition-all duration-200 cursor-pointer border min-w-0 ${
                       order.remainingAmount > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-transparent'
@@ -1877,7 +1878,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                       <button type="button" title="Maps" aria-label="Maps" onClick={(e) => { e.stopPropagation(); const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address || order.customerName)}`; window.open(url, '_blank', 'noopener,noreferrer'); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="address" size={28}/><span className="text-[9px] font-bold">Maps</span></button>
                       <button type="button" title="In" aria-label="In phiếu" onClick={(e) => { e.stopPropagation(); onPreviewOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-indigo-300/50 bg-indigo-500/15 text-indigo-700 shadow-sm"><Icon3D name="print" size={28}/><span className="text-[9px] font-bold">In</span></button>
                       <button type="button" title="Sửa" aria-label="Sửa đơn" onClick={(e) => { e.stopPropagation(); startEditingOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-sky-300/50 bg-sky-500/15 text-sky-700 shadow-sm"><Icon3D name="edit" size={28}/><span className="text-[9px] font-bold">Sửa</span></button>
-                      <button type="button" title="Xóa" aria-label="Xóa đơn" onClick={(e) => { e.stopPropagation(); onDeleteOrder?.(order.id); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="trash" size={28}/><span className="text-[9px] font-bold">Xóa</span></button>
+                      <button type="button" title="Xóa" aria-label="Xóa đơn" onClick={(e) => { e.stopPropagation(); const card = e.currentTarget.closest("[data-order-card]") as HTMLElement | null; if (card) openBubbleForOrder(order, card); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="trash" size={28}/><span className="text-[9px] font-bold">Xóa</span></button>
                       <button type="button" title={isExpanded ? 'Thu gọn' : 'Khác / Chi tiết'} aria-label="Khác / Chi tiết" onClick={(e) => { e.stopPropagation(); setExpandedOrderId(isExpanded ? null : order.id); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-blue-300/50 bg-blue-500/15 text-blue-700 shadow-sm"><span className="text-xl leading-none">•••</span><span className="text-[9px] font-bold">Khác</span></button>
                     </div>
                     <div hidden={!isExpanded}>
