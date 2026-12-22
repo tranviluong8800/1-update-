@@ -53,7 +53,8 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         scheduleWeatherRefresh(context);
-        refreshAll(context, manager, ids);
+        int style = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_STYLE, 0);
+        refreshStyle(context, manager, ids, style);
         refreshWeatherAsync(context);
     }
 
@@ -91,8 +92,23 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     public static void refreshAll(Context context) {
         AppWidgetManager manager=AppWidgetManager.getInstance(context);
-        int[] ids=manager.getAppWidgetIds(new ComponentName(context,WeatherCalendarWidgetProvider.class));
-        refreshAll(context,manager,ids);
+        refreshProvider(context, manager, WeatherCalendarWidgetProvider.class,
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_STYLE, 0));
+        refreshProvider(context, manager, SplitGlassWeatherWidgetProvider.class, 1);
+        refreshProvider(context, manager, HeroCenterWeatherWidgetProvider.class, 2);
+        refreshProvider(context, manager, UltraClearWeatherWidgetProvider.class, 3);
+        refreshProvider(context, manager, HorizonWeatherWidgetProvider.class, 4);
+    }
+
+    private static void refreshProvider(Context context, AppWidgetManager manager,
+                                        Class<? extends AppWidgetProvider> provider, int style) {
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
+        refreshStyle(context, manager, ids, style);
+    }
+
+    public static void refreshStyle(Context context, AppWidgetManager manager, int[] ids, int style) {
+        if (ids == null || ids.length == 0) return;
+        refreshAll(context, manager, ids, Math.floorMod(style, STYLE_COUNT));
     }
 
     /** Refresh the dedicated flip-clock widget instances without changing the five legacy styles. */
@@ -122,7 +138,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         return ids.length;
     }
 
-    private static void refreshAll(Context c, AppWidgetManager manager, int[] ids) {
+    private static void refreshAll(Context c, AppWidgetManager manager, int[] ids, int style) {
         LocalDate date=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         int[] lunar=VietnameseLunarCalendar.fromSolar(date);
         String holiday=VietnameseLunarCalendar.holidayLabel(date,lunar[0],lunar[1]);
@@ -145,7 +161,6 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         int highTemp=p.getInt(KEY_WEATHER_TEMP_MAX,Integer.MIN_VALUE);
         int lowTemp=p.getInt(KEY_WEATHER_TEMP_MIN,Integer.MIN_VALUE);
         String reminder=p.getString("reminder","Nhắc nợ · Lịch giao hàng");
-        int style=p.getInt(KEY_STYLE,0);
         for(int id:ids){
             int[] layouts={R.layout.widget_lunar_weather,R.layout.widget_weather_calendar_split,R.layout.widget_weather_calendar_hero,R.layout.widget_weather_calendar_clear,R.layout.widget_weather_calendar_horizon};
             RemoteViews v=new RemoteViews(c.getPackageName(),layouts[Math.floorMod(style,5)]);

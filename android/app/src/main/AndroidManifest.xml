@@ -269,7 +269,7 @@
             </intent-filter>
         </service>
 
-        <!-- Vĩ Lương Vietnamese lunar + weather widget (five Liquid Glass designs) -->
+        <!-- Five independent Liquid Glass home-screen widgets for HONOR/MagicOS launchers. -->
         <receiver
             android:name=".WeatherCalendarWidgetProvider"
             android:enabled="true"
@@ -277,7 +277,53 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_calendar_widget_info" />
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_classic_info" />
+        </receiver>
+        <receiver
+            android:name=".SplitGlassWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_split_info" />
+        </receiver>
+        <receiver
+            android:name=".HeroCenterWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_hero_info" />
+        </receiver>
+        <receiver
+            android:name=".UltraClearWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_clear_info" />
+        </receiver>
+        <receiver
+            android:name=".HorizonWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_horizon_info" />
         </receiver>
         <receiver
             android:name=".WidgetActionReceiver"

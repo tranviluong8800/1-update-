@@ -237,60 +237,57 @@ jobs:
           cmp -s dist/index.html android/app/src/main/assets/public/index.html
           ls -lh android/app/src/main/assets/public/
 
-      - name: Verify Android home-screen widget registration
+      - name: Verify all five HONOR home-screen widgets
         run: |
           set -euo pipefail
           python3 - <<'PY_WIDGET_CHECK'
           import os
           import xml.etree.ElementTree as ET
-
           root = "android/app/src/main"
-          manifest_path = os.path.join(root, "AndroidManifest.xml")
-          info_path = os.path.join(root, "res/xml/weather_calendar_widget_info.xml")
-          provider_path = os.path.join(root, "java/com/viluong/ai/business/WeatherCalendarWidgetProvider.java")
-          receiver_path = os.path.join(root, "java/com/viluong/ai/business/WidgetActionReceiver.java")
-          mic_path = os.path.join(root, "res/drawable/widget_mic_ruby.xml")
-          layouts = [
-              "widget_lunar_weather.xml",
-              "widget_weather_calendar_split.xml",
-              "widget_weather_calendar_hero.xml",
-              "widget_weather_calendar_clear.xml",
-              "widget_weather_calendar_horizon.xml",
-          ]
-          required = [manifest_path, info_path, provider_path, receiver_path, mic_path]
-          required += [os.path.join(root, "res/layout", name) for name in layouts]
-          for path in required:
-              if not os.path.isfile(path) or os.path.getsize(path) == 0:
-                  raise SystemExit(f"Missing or empty five-design widget file: {path}")
-
           android = "{http://schemas.android.com/apk/res/android}"
-          manifest = ET.parse(manifest_path).getroot()
-          provider = next((node for node in manifest.findall(".//receiver")
-                           if node.attrib.get(android + "name") == ".WeatherCalendarWidgetProvider"), None)
-          if provider is None:
-              raise SystemExit("WeatherCalendarWidgetProvider is not registered")
-          actions = {node.attrib.get(android + "name") for node in provider.findall(".//action")}
-          if "android.appwidget.action.APPWIDGET_UPDATE" not in actions:
-              raise SystemExit("Weather widget is missing APPWIDGET_UPDATE")
-          metadata = provider.find("meta-data")
-          if metadata is None or metadata.attrib.get(android + "resource") != "@xml/weather_calendar_widget_info":
-              raise SystemExit("Weather widget metadata is not linked to its appwidget XML")
-          info = ET.parse(info_path).getroot()
-          if info.attrib.get(android + "widgetCategory") != "home_screen":
-              raise SystemExit("Widget is not declared for the Android home screen")
-          if info.attrib.get(android + "targetCellWidth") != "4" or info.attrib.get(android + "targetCellHeight") != "2":
-              raise SystemExit("Widget target size must be 4x2")
-          if info.attrib.get(android + "initialLayout") != "@layout/widget_lunar_weather":
-              raise SystemExit("Widget initial layout reference is incorrect")
-          if any("FlipClockWeatherWidgetProvider" == node.attrib.get(android + "name", "").lstrip(".")
-                 for node in manifest.findall(".//receiver")):
-              raise SystemExit("Obsolete flip-clock widget must not be registered")
-          for name in layouts:
-              tree = ET.parse(os.path.join(root, "res/layout", name)).getroot()
-              mic = next((node for node in tree.iter() if node.attrib.get(android + "id") == "@+id/widget_mic"), None)
-              if mic is None or mic.attrib.get(android + "background") != "@drawable/widget_mic_ruby":
-                  raise SystemExit(f"{name} is missing the Ruby microphone")
-          print("Five 4x2 Liquid Glass widget layouts, Ruby microphone and single provider verified.")
+          manifest = ET.parse(os.path.join(root, "AndroidManifest.xml")).getroot()
+          app = manifest.find("application")
+          widgets = [
+              (".WeatherCalendarWidgetProvider", "widget_weather_classic_info", "widget_lunar_weather"),
+              (".SplitGlassWeatherWidgetProvider", "widget_weather_split_info", "widget_weather_calendar_split"),
+              (".HeroCenterWeatherWidgetProvider", "widget_weather_hero_info", "widget_weather_calendar_hero"),
+              (".UltraClearWeatherWidgetProvider", "widget_weather_clear_info", "widget_weather_calendar_clear"),
+              (".HorizonWeatherWidgetProvider", "widget_weather_horizon_info", "widget_weather_calendar_horizon"),
+          ]
+          for provider, info_name, layout_name in widgets:
+              files = [
+                  os.path.join(root, "java/com/viluong/ai/business", provider[1:] + ".java"),
+                  os.path.join(root, "res/xml", info_name + ".xml"),
+                  os.path.join(root, "res/layout", layout_name + ".xml")]
+              for path in files:
+                  if not os.path.isfile(path) or not os.path.getsize(path):
+                      raise SystemExit("Missing widget source/resource: " + path)
+              receiver = next((n for n in app.findall("receiver") if n.attrib.get(android+"name")==provider), None)
+              if receiver is None or receiver.attrib.get(android+"exported")!="true":
+                  raise SystemExit(provider + " is missing or not exported")
+              actions = {n.attrib.get(android+"name") for n in receiver.findall("./intent-filter/action")}
+              if "android.appwidget.action.APPWIDGET_UPDATE" not in actions:
+                  raise SystemExit(provider + " missing APPWIDGET_UPDATE")
+              meta = next((n for n in receiver.findall("meta-data") if n.attrib.get(android+"name")=="android.appwidget.provider"),None)
+              if meta is None or meta.attrib.get(android+"resource")!="@xml/"+info_name:
+                  raise SystemExit(provider + " metadata mismatch")
+              info=ET.parse(files[1]).getroot()
+              if info.tag!="appwidget-provider" or info.attrib.get(android+"widgetCategory")!="home_screen":
+                  raise SystemExit(info_name + " invalid home-screen config")
+              if info.attrib.get(android+"initialLayout")!="@layout/"+layout_name:
+                  raise SystemExit(info_name + " initialLayout mismatch")
+              if not info.attrib.get(android+"minWidth") or not info.attrib.get(android+"minHeight"):
+                  raise SystemExit(info_name + " missing min dimensions")
+              if info.attrib.get(android+"resizeMode")!="horizontal|vertical":
+                  raise SystemExit(info_name + " resizeMode mismatch")
+              if info.attrib.get(android+"targetCellWidth")!="4" or info.attrib.get(android+"targetCellHeight")!="2":
+                  raise SystemExit(info_name + " must be 4x2")
+              layout=ET.parse(files[2]).getroot()
+              ids={n.attrib.get(android+"id") for n in layout.iter()}
+              required={"@+id/widget_root","@+id/widget_time","@+id/widget_solar","@+id/widget_lunar",
+                        "@+id/widget_weather","@+id/widget_weather_icon","@+id/widget_reminder","@+id/widget_mic","@+id/widget_style"}
+              if required-ids: raise SystemExit(layout_name + " missing IDs " + str(sorted(required-ids)))
+          print("All five independent HONOR home-screen widgets verified.")
           PY_WIDGET_CHECK
 
       - name: Verify Gradle wrapper & make executable
