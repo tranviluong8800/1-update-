@@ -324,6 +324,22 @@ export const AssistantMiniBrowser = forwardRef<
     bridge
       .addListener('embeddedBrowserEvent', (payload: EmbeddedBrowserEventPayload) => {
         if (!payload?.event) return;
+        if (payload.event === 'download_started') {
+          showFloatingToast({
+            severity: 'success',
+            title: 'Đang tải xuống',
+            message: payload.title || payload.description || 'Đã đưa tệp vào hàng đợi tải.',
+          });
+          return;
+        }
+        if (payload.event === 'download_error') {
+          showFloatingToast({
+            severity: 'warning',
+            title: 'Không tải được',
+            message: payload.description || 'Trang không cung cấp tệp tải trực tiếp.',
+          });
+          return;
+        }
         if (payload.event === 'image_long_press') {
           const imageUrl = typeof payload.url === 'string' ? payload.url : '';
           if (imageUrl) setPendingImageUrl(imageUrl);
