@@ -847,12 +847,19 @@ public final class EmbeddedBrowserManager {
     }
 
     public void onActivityPause() {
+        onActivityPause(false);
+    }
+
+    /** Preserve active HTML5 media and fullscreen surface while Android PiP is visible. */
+    public void onActivityPause(boolean preserveMediaForPictureInPicture) {
         mainHandler.post(() -> {
             try {
-                exitCustomViewInternal();
-                pauseMediaInWebViewInternal();
-                if (webView != null) {
-                    webView.onPause();
+                if (!preserveMediaForPictureInPicture) {
+                    exitCustomViewInternal();
+                    pauseMediaInWebViewInternal();
+                    if (webView != null) {
+                        webView.onPause();
+                    }
                 }
                 // Persist Shopee/Lazada session cookies before the activity is backgrounded.
                 // This flushes the existing cookie jar; it does not clear cookies or web storage.
