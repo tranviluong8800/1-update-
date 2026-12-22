@@ -142,6 +142,23 @@ public class NotificationReaderService extends NotificationListenerService {
             new ConcurrentHashMap<>();
 
     private Handler mainHandler;
+    private boolean speechCoordinatorInitScheduled = false;
+
+    private void scheduleSpeechCoordinatorInit() {
+        if (mainHandler == null || speechCoordinatorInitScheduled) return;
+        speechCoordinatorInitScheduled = true;
+        mainHandler.postDelayed(() -> {
+            speechCoordinatorInitScheduled = false;
+            if (activeInstance != this || mainHandler == null) return;
+            try {
+                AudioCoordinator coordinator = AudioCoordinator.getInstance(getApplicationContext());
+                coordinator.refreshTtsConfigFromPrefs();
+                coordinator.scheduleDrainSpeechQueue();
+            } catch (Throwable error) {
+                Log.w(TAG, "Deferred notification speech coordinator init skipped", error);
+            }
+        }, 650L);
+    }
 
     // ---------------------------------------------------------------------
     // QUICK SETTINGS: NOTIFICATION READER TILE
@@ -325,12 +342,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         mainHandler = new Handler(Looper.getMainLooper());
 
-        AudioCoordinator coordinator =
-                AudioCoordinator.getInstance(this);
-
-        coordinator.refreshTtsConfigFromPrefs();
-
-        coordinator.scheduleDrainSpeechQueue();
+        scheduleSpeechCoordinatorInit();
 
         ensureForegroundServiceAlive(this);
     }
@@ -344,12 +356,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         activeInstance = this;
 
-        AudioCoordinator coordinator =
-                AudioCoordinator.getInstance(this);
-
-        coordinator.refreshTtsConfigFromPrefs();
-
-        coordinator.scheduleDrainSpeechQueue();
+        scheduleSpeechCoordinatorInit();
 
         ensureForegroundServiceAlive(this);
 
@@ -369,12 +376,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         ensureForegroundServiceAlive(this);
 
-        AudioCoordinator coordinator =
-                AudioCoordinator.getInstance(this);
-
-        coordinator.refreshTtsConfigFromPrefs();
-
-        coordinator.scheduleDrainSpeechQueue();
+        scheduleSpeechCoordinatorInit();
     }
 
     @Override
@@ -403,13 +405,11 @@ public class NotificationReaderService extends NotificationListenerService {
         }
 
         if (mainHandler != null) {
-
-            mainHandler.postDelayed(
-                    () -> ensureRebindIfPermitted(
-                            getApplicationContext()
-                    ),
-                    2000L
-            );
+            mainHandler.postDelayed(() -> {
+                if (activeInstance == this && mainHandler != null) {
+                    ensureRebindIfPermitted(getApplicationContext());
+                }
+            }, 2000L);
         }
 
         super.onListenerDisconnected();
@@ -2259,8 +2259,8 @@ public class NotificationReaderService extends NotificationListenerService {
 
         activeInstance = null;
 
+        speechCoordinatorInitScheduled = false;
         if (mainHandler != null) {
-
             mainHandler.removeCallbacksAndMessages(null);
         }
 
