@@ -137,6 +137,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoBrightnessDraft, setVideoBrightnessDraft] = useState<number | null>(null);
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
+  const videoIframeMutedRef = useRef(false);
   const videoVolumeSliderDraggingRef = useRef(false);
   const musicVolumeSliderDraggingRef = useRef(false);
   const videoVolumeWriteGuardUntilRef = useRef(0);
@@ -1009,11 +1010,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
       let actual = Math.max(0, Math.min(100, Math.round(snapshot.value)));
       const player = videoYtPlayerRef.current;
       const iframeMuted = Boolean(player && videoYtReadyRef.current && player.isMuted?.());
-      if (iframeMuted && actual > 0) {
+      const iframeMuteChanged = iframeMuted !== videoIframeMutedRef.current;
+      if (iframeMuteChanged) videoIframeMutedRef.current = iframeMuted;
+      if (iframeMuteChanged && iframeMuted && actual > 0) {
         videoLastAudibleVolumeRef.current = actual;
         actual = 0;
         audioTaskManager.setUserMediaVolume(0);
-      } else if (!iframeMuted && actual <= 0 && videoMutedRef.current && player && videoYtReadyRef.current) {
+      } else if (iframeMuteChanged && !iframeMuted && actual <= 0) {
         actual = Math.max(1, Math.min(100, videoLastAudibleVolumeRef.current || 20));
         audioTaskManager.setUserMediaVolume(actual);
       } else if (Math.abs(actual - audioTaskManager.getSavedMediaVolume()) >= 1) {
