@@ -1151,7 +1151,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
             data-vl-video-player="true"
             className={videoFullscreen
-              ? 'fixed inset-0 z-[2147483000] m-0 h-[100dvh] w-[100vw] max-h-[100dvh] overflow-hidden rounded-none border-0 bg-black p-0 text-white'
+              ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupOpen
                 ? 'fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[96dvh] overflow-y-auto rounded-[30px] border border-cyan-100/35 bg-gradient-to-br from-[#07152f]/96 via-[#142d5d]/94 to-[#31245e]/94 p-2.5 text-white shadow-[0_24px_80px_rgba(3,8,25,.68),inset_0_1px_18px_rgba(255,255,255,.16)] backdrop-blur-3xl'
                 : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
@@ -1226,20 +1226,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
             <div
               className={videoFullscreen
-                ? 'relative flex h-[100dvh] min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-inner'
+                ? 'vl-video-fullscreen-stage absolute inset-0 flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-none'
                 : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}
             >
               <div
                 ref={videoYtHostRef}
                 className={videoFullscreen
-                  ? 'relative max-h-full max-w-full shrink-0 overflow-hidden bg-black'
+                  ? 'vl-video-fullscreen-host absolute inset-0 h-full w-full overflow-hidden bg-black'
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-black'}
-                style={videoFullscreen
-                  ? {
-                      width: 'min(100vw, calc(100dvh * 16 / 9))',
-                      height: 'min(100dvh, calc(100vw * 9 / 16))',
-                    }
-                  : undefined}
               />
               <div
                 className="absolute inset-0 z-10 touch-none select-none"
