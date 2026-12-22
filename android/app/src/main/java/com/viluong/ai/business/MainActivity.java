@@ -466,7 +466,9 @@ public class MainActivity extends BridgeActivity {
                 uiHandler.postDelayed(pendingStartServiceRunnable, 500L);
                 return;
             }
-            boolean needService = AiForegroundService.shouldRunForegroundServiceOnBoot(this);
+            boolean needService = (AiForegroundService.isBackgroundAssistantToggleActive()
+                && AiForegroundService.lockScreenAssistantEnabled)
+                || NotificationReaderService.isNotificationAccessGranted(getApplicationContext());
             if (!needService) {
                 QuickAssistantTileService.requestTileSync(this);
                 ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "activity_resume");
