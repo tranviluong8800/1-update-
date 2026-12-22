@@ -3933,16 +3933,17 @@ export default function App() {
 
       {/* Top-Center Dynamic Island Weather Pill (never pushes layout down or covers controls) */}
       <DynamicWeatherIsland
-        enabled={Boolean(settings.weatherAlertEnabled)}
-        stormBadge={stormBadge}
-        weather={weather}
-        rainAlertMessage={rainAlertMessage}
-        hidden={isScreenLocked || weatherIslandDismissed}
+        enabled={true}
+        stormBadge={settings.weatherAlertEnabled && !weatherIslandDismissed ? stormBadge : null}
+        weather={settings.weatherAlertEnabled && !weatherIslandDismissed ? weather : null}
+        rainAlertMessage={settings.weatherAlertEnabled && !weatherIslandDismissed ? rainAlertMessage : null}
+        hidden={isScreenLocked}
         onRefreshWeather={() => {
           setWeatherIslandDismissed(false);
           void runAutoStormCheck(false, false).catch(() => {});
         }}
         onDismiss={() => setWeatherIslandDismissed(true)}
+        onOpenWeb={() => handleSelectTab('web')}
       />
 
       {/* Liquid Glass Top Header (Desktop 9-Tab Nav; hidden on mobile/tablet where bottom tab bar handles navigation) */}
