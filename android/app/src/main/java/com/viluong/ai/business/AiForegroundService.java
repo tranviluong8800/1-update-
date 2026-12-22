@@ -507,6 +507,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     .putString(KEY_AUDIO_RECORD_ERROR, "")
                     .commit();
             } catch (Exception ignored) { }
+            OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+            if (existingKws != null) existingKws.resetFailedInitialization();
             wakeListenerPaused = true;
             AiForegroundService activeSvc = activeService;
             if (activeSvc != null) {
