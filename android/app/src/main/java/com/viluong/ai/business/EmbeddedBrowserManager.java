@@ -16,6 +16,8 @@ import android.os.SystemClock;
 import android.os.Environment;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
@@ -104,6 +106,14 @@ public final class EmbeddedBrowserManager {
     private float tabSwipeStartY = 0f;
     private boolean tabSwipeTracking = false;
     private boolean tabSwipeDispatched = false;
+    private Window unifiedFullscreenWindow;
+    private Drawable previousDecorBackground;
+    private Drawable previousContentBackground;
+    private ViewGroup previousContentRoot;
+    private int previousStatusBarColor;
+    private int previousNavigationBarColor;
+    private int previousSystemUiVisibility;
+    private boolean unifiedFullscreenStateSaved = false;
 
     private EmbeddedBrowserManager() {
     }
@@ -620,6 +630,7 @@ public final class EmbeddedBrowserManager {
                 }
                 customView = view;
                 customViewCallback = callback;
+                setUnifiedMediaFullscreenWindowState(act, true);
                 FrameLayout container = new FrameLayout(act);
                 container.setBackgroundColor(Color.BLACK);
                 container.setClickable(true);
@@ -883,6 +894,53 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /** Shared black fullscreen window treatment for popup and WebView custom-view paths. */
+    public void setUnifiedMediaFullscreenWindowState(Activity activity, boolean active) {
+        mainHandler.post(() -> {
+            Activity act = activity != null ? activity : activityRef.get();
+            if (active) {
+                if (unifiedFullscreenStateSaved || act == null || act.isFinishing() || act.isDestroyed()) return;
+                Window window = act.getWindow();
+                if (window == null) return;
+                View decor = window.getDecorView();
+                View root = act.findViewById(android.R.id.content);
+                unifiedFullscreenWindow = window;
+                previousDecorBackground = decor.getBackground();
+                previousContentRoot = root instanceof ViewGroup ? (ViewGroup) root : null;
+                previousContentBackground = root != null ? root.getBackground() : null;
+                previousStatusBarColor = window.getStatusBarColor();
+                previousNavigationBarColor = window.getNavigationBarColor();
+                previousSystemUiVisibility = decor.getSystemUiVisibility();
+                unifiedFullscreenStateSaved = true;
+                decor.setBackgroundColor(Color.BLACK);
+                if (root != null) root.setBackgroundColor(Color.BLACK);
+                window.setStatusBarColor(Color.BLACK);
+                window.setNavigationBarColor(Color.BLACK);
+                if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
+            } else {
+                if (!unifiedFullscreenStateSaved) return;
+                Window window = unifiedFullscreenWindow;
+                if (window != null) {
+                    window.setStatusBarColor(previousStatusBarColor);
+                    window.setNavigationBarColor(previousNavigationBarColor);
+                    View decor = window.getDecorView();
+                    decor.setSystemUiVisibility(previousSystemUiVisibility);
+                    if (previousDecorBackground != null) decor.setBackground(previousDecorBackground);
+                    else decor.setBackgroundColor(Color.TRANSPARENT);
+                }
+                if (previousContentRoot != null) {
+                    if (previousContentBackground != null) previousContentRoot.setBackground(previousContentBackground);
+                    else previousContentRoot.setBackgroundColor(Color.TRANSPARENT);
+                }
+                unifiedFullscreenWindow = null;
+                previousDecorBackground = null;
+                previousContentBackground = null;
+                previousContentRoot = null;
+                unifiedFullscreenStateSaved = false;
+            }
+        });
+    }
+
     private void exitCustomViewInternal() {
         try {
             if (fullscreenContainer != null) {
@@ -912,6 +970,7 @@ public final class EmbeddedBrowserManager {
                 webView.setVisibility(View.GONE);
             }
         }
+        setUnifiedMediaFullscreenWindowState(null, false);
         emitEvent("fullscreen_exit", currentUrl, currentTitle, 100, 0, null, null);
     }
 

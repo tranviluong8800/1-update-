@@ -143,6 +143,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
   const videoSystemVolumeSyncTimerRef = useRef<number | null>(null);
+  const videoVolumeSliderDraggingRef = useRef(false);
+  const videoVolumeWriteGuardUntilRef = useRef(0);
+  const videoPendingSliderVolumeRef = useRef<number | null>(null);
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
   const videoLastAudibleVolumeRef = useRef<number>((() => {
     try {
@@ -324,7 +327,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     if (!videoFullscreen || !isTabActive) return;
     return registerBackModalHandler('tab-web-video-fullscreen', () => {
-      setVideoFullscreen(false);
+      setUnifiedVideoFullscreen(false);
       return true;
     });
   }, [videoFullscreen, isTabActive]);
@@ -445,22 +448,26 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (!bridge?.addListener) return;
     let active = true;
     let handle: { remove: () => Promise<void> } | null = null;
-    void nativeGetSystemVolume('media').then((snapshot) => {
-      if (!active || !snapshot?.ok || typeof snapshot.value !== 'number') return;
-      const next = Math.max(0, Math.min(100, Math.round(snapshot.value)));
-      setVideoPlayerVolume(next);
-      setVideoMuted(next <= 0);
-      videoMutedRef.current = next <= 0;
-    });
-    void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: number }) => {
-      if (!active || playerState.activeChannel !== 'video' || !playerState.video.currentTrack) return;
-      const raw = Number(payload?.value);
+    const applyHardwareVolume = (rawValue: unknown) => {
+      if (!active) return;
+      const raw = Number(rawValue);
       if (!Number.isFinite(raw)) return;
       const next = Math.max(0, Math.min(100, Math.round(raw)));
-      setVideoPlayerVolume(next);
-      setVideoMuted(next <= 0);
-      videoMutedRef.current = next <= 0;
-      console.info('[TabWeb][Volume] STREAM_MUSIC đổi từ phím cứng:', next);
+      if (playerState.activeChannel === 'video' && playerState.video.currentTrack) {
+        if (videoVolumeSliderDraggingRef.current || Date.now() < videoVolumeWriteGuardUntilRef.current) return;
+        setVideoPlayerVolume(next);
+        setVideoMuted(next <= 0);
+        videoMutedRef.current = next <= 0;
+      } else if (playerState.activeChannel === 'music' && playerState.music.currentTrack) {
+        audioTaskManager.setUserMediaVolume(next);
+      }
+      console.info('[TabWeb][Volume] STREAM_MUSIC đồng bộ theo kênh:', playerState.activeChannel, next);
+    };
+    void nativeGetSystemVolume('media').then((snapshot) => {
+      if (snapshot?.ok && typeof snapshot.value === 'number') applyHardwareVolume(snapshot.value);
+    });
+    void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: number }) => {
+      applyHardwareVolume(payload?.value);
     }).then((listener) => {
       if (!active) void listener.remove();
       else handle = listener;
@@ -482,6 +489,22 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoMutedRef.current = videoMuted || videoPlayerVolume <= 0;
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [videoPlayerVolume, videoMuted]);
+
+  const setUnifiedVideoFullscreen = (active: boolean) => {
+    setVideoFullscreen(active);
+    if (active) {
+      setVideoFullscreenControlsVisible(true);
+      window.requestAnimationFrame(() => revealVideoFullscreenControls());
+    } else {
+      videoControlsInteractingRef.current = false;
+      setVideoFullscreenControlsVisible(true);
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+    }
+    void nativeSetMediaFullscreenActive(active);
+  };
 
   const revealVideoFullscreenControls = () => {
     setVideoFullscreenControlsVisible(true);
@@ -1276,9 +1299,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 max={100}
                 step={1}
                 value={savedVolume}
-                onChange={(e) =>
-                  audioTaskManager.setUserMediaVolume(Number(e.target.value))
-                }
+                onChange={(e) => {
+                  const next = Math.max(0, Math.min(100, Math.round(Number(e.target.value))));
+                  audioTaskManager.setUserMediaVolume(next);
+                  videoVolumeWriteGuardUntilRef.current = Date.now() + 350;
+                  void nativeSetSystemVolume('media', next);
+                }}
                 aria-label="Âm lượng trình phát nhạc"
                 className="h-1.5 flex-1 cursor-pointer accent-sky-500"
               />
@@ -1410,7 +1436,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     setVideoPopupOpen(true);
                     setVideoPopupCollapsed(false);
                   }
-                  setVideoFullscreen((value) => !value);
+                  setUnifiedVideoFullscreen(!videoFullscreen);
                 }} aria-label={videoFullscreen ? 'Thoát toàn màn hình video' : 'Toàn màn hình video'} title={videoFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'} className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700">
                   {videoFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                   <span>{videoFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
@@ -1418,8 +1444,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 {videoPopupOpen && (
                   <>
                     <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} aria-label="Phát video nổi trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Maximize2 className="h-4 w-4" /></button>
-                    <button type="button" onClick={() => { setVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ popup video vào viên nang" title="Thu nhỏ vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button>
-                    <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setVideoFullscreen(false); }} aria-label="Đóng popup video, tiếp tục phát trong tab" title="Đóng popup (không dừng video)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ popup video vào viên nang" title="Thu nhỏ vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button>
+                    <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng popup video, tiếp tục phát trong tab" title="Đóng popup (không dừng video)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
                 )}
                 {!videoPopupOpen && (
@@ -1486,7 +1512,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     revealVideoFullscreenControls();
                   }
                 }}
-                onPointerMove={handleVideoGestureMove}
+                onPointerMove={(event) => {
+                  if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls();
+                  handleVideoGestureMove(event);
+                }}
                 onPointerUp={handleVideoGestureEnd}
                 onPointerCancel={() => {
                   videoGestureRef.current = null;
@@ -1562,18 +1591,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       setVideoPlayerVolume(restored);
                     }
                   }} onPointerDown={(event) => event.stopPropagation()} aria-label={videoMuted || videoPlayerVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || videoPlayerVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="rounded-full p-1 text-white">{videoMuted || videoPlayerVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
-                  <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); endVideoControlsInteraction(); }} onPointerCancel={endVideoControlsInteraction} onTouchStart={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onTouchEnd={endVideoControlsInteraction} onChange={(event) => {
-                    const next = Number(event.target.value);
-                    if (next > 0) {
-                      videoLastAudibleVolumeRef.current = next;
-                      videoMutedRef.current = false;
-                      setVideoMuted(false);
-                    } else {
-                      videoMutedRef.current = true;
-                      setVideoMuted(true);
-                    }
+                  <input type="range" min={0} max={100} step={1} value={Math.max(0, Math.min(100, videoPlayerVolume))} onPointerDown={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = videoPlayerVolume; beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; syncVideoVolumeToSystem(finalValue); } endVideoControlsInteraction(); }} onPointerCancel={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; videoPendingSliderVolumeRef.current = null; endVideoControlsInteraction(); }} onTouchStart={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = videoPlayerVolume; beginVideoControlsInteraction(); }} onTouchEnd={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; syncVideoVolumeToSystem(finalValue); } endVideoControlsInteraction(); }} onChange={(event) => {
+                    const next = Math.max(0, Math.min(100, Math.round(Number(event.target.value))));
+                    videoPendingSliderVolumeRef.current = next;
+                    if (next > 0) { videoLastAudibleVolumeRef.current = next; videoMutedRef.current = false; setVideoMuted(false); }
+                    else { videoMutedRef.current = true; setVideoMuted(true); }
                     setVideoPlayerVolume(next);
-                    syncVideoVolumeToSystem(next);
+                    if (!videoVolumeSliderDraggingRef.current) { videoVolumeWriteGuardUntilRef.current = Date.now() + 350; syncVideoVolumeToSystem(next); }
                   }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {videoPlayerVolume}%
                 </div>

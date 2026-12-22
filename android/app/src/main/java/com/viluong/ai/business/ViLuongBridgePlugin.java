@@ -5267,6 +5267,7 @@ public class ViLuongBridgePlugin extends Plugin {
     public void setMediaFullscreenActive(PluginCall call) {
         boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
         FloatingBubbleService.setHiddenForMediaFullscreen(active);
+        EmbeddedBrowserManager.getInstance().setUnifiedMediaFullscreenWindowState(getActivity(), active);
         JSObject ret = new JSObject(); ret.put("ok", true); ret.put("active", active); call.resolve(ret);
     }
 

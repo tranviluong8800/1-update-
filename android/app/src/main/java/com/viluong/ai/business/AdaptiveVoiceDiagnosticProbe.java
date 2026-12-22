@@ -239,6 +239,24 @@ public final class AdaptiveVoiceDiagnosticProbe {
     }
 
     public static JSONObject collectSnapshotJson(Context context) {
+        try {
+            return collectSnapshotJsonSafe(context);
+        } catch (Throwable fatal) {
+            JSONObject fallback = new JSONObject();
+            try {
+                fallback.put("activeEngineMode", MODE_PAUSED);
+                fallback.put("activeEngineReason", "Chẩn đoán đã cô lập lỗi; không khởi tạo hoặc gọi lại AudioRecord/KWS.");
+                fallback.put("audioRecordHealthy", false);
+                fallback.put("audioRecordDisabled", true);
+                fallback.put("offlineKwsAvailable", false);
+                fallback.put("offlineKwsEngineDetail", "Snapshot an toàn không khả dụng.");
+                fallback.put("error", fatal.getMessage() != null ? fatal.getMessage() : fatal.getClass().getSimpleName());
+            } catch (Throwable ignored) { }
+            return fallback;
+        }
+    }
+
+    private static JSONObject collectSnapshotJsonSafe(Context context) {
         JSONObject root = new JSONObject();
         if (context == null) return root;
         Context appCtx = context.getApplicationContext();
