@@ -43,9 +43,9 @@ export const DynamicWeatherIsland: React.FC<DynamicWeatherIslandProps> = ({
 
   const hasStormAlert = Boolean(stormBadge || rainAlertMessage);
   const hasWeather = Boolean(weather || hasStormAlert);
-  const mediaChannel = media.video.currentTrack && (media.video.isPlaying || media.video.isLoading)
+  const mediaChannel = media.activeChannel === 'video' && media.video.currentTrack
     ? 'video'
-    : media.music.currentTrack && (media.music.isPlaying || media.music.isLoading || media.musicViewMode === 'mini' || media.musicViewMode === 'hidden')
+    : media.activeChannel === 'music' && media.music.currentTrack
       ? 'music'
       : null;
   const currentMedia = mediaChannel === 'video' ? media.video : mediaChannel === 'music' ? media.music : null;
