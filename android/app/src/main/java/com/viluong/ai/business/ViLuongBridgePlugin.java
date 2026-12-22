@@ -3188,6 +3188,16 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setEmbeddedBrowserAdBlockEnabled(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        EmbeddedBrowserManager.getInstance().setAdBlockEnabled(enabled);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("enabled", enabled);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void openWebDownloads(PluginCall call) {
         JSObject ret = new JSObject();
         try {
