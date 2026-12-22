@@ -173,9 +173,11 @@ export const FloatingAssistantBubble: React.FC<FloatingAssistantBubbleProps> = (
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
     const w = typeof window !== 'undefined' ? window.innerWidth : 390;
     const h = typeof window !== 'undefined' ? window.innerHeight : 844;
+    // Default to the camera-pill zone instead of the old bottom-right corner.
+    // User drag remains available and is saved under the new position key.
     const fallback = {
-      x: Math.max(12, w - 76),
-      y: Math.max(84, h - (w >= 1024 ? 92 : 164)),
+      x: Math.max(8, Math.round((w - 64) / 2)),
+      y: Math.max(28, Math.round(h * 0.035)),
     };
     if (typeof window === 'undefined') return fallback;
     try {
