@@ -558,8 +558,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoGestureRef.current = gesture;
     try { target.setPointerCapture(event.pointerId); } catch { /* ignore */ }
     void nativeGetVideoScreenBrightness().then((brightness) => {
-      if (videoGestureRef.current !== gesture) return;
-      if (brightness !== null) gesture.startBrightness = brightness;
+      if (videoGestureRef.current !== gesture || brightness === null) return;
+      gesture.startBrightness = brightness;
       gesture.brightnessReady = true;
     });
   };
