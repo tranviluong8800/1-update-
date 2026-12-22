@@ -246,36 +246,51 @@ jobs:
 
           root = "android/app/src/main"
           manifest_path = os.path.join(root, "AndroidManifest.xml")
-          info_path = os.path.join(root, "res/xml/flip_clock_weather_widget_info.xml")
-          layout_path = os.path.join(root, "res/layout/widget_weather_calendar_flip.xml")
-          preview_path = os.path.join(root, "res/drawable-nodpi/widget_flip_clock_preview.webp")
-          provider_path = os.path.join(root, "java/com/viluong/ai/business/FlipClockWeatherWidgetProvider.java")
-
-          for path in (manifest_path, info_path, layout_path, preview_path, provider_path):
+          info_path = os.path.join(root, "res/xml/weather_calendar_widget_info.xml")
+          provider_path = os.path.join(root, "java/com/viluong/ai/business/WeatherCalendarWidgetProvider.java")
+          receiver_path = os.path.join(root, "java/com/viluong/ai/business/WidgetActionReceiver.java")
+          mic_path = os.path.join(root, "res/drawable/widget_mic_ruby.xml")
+          layouts = [
+              "widget_lunar_weather.xml",
+              "widget_weather_calendar_split.xml",
+              "widget_weather_calendar_hero.xml",
+              "widget_weather_calendar_clear.xml",
+              "widget_weather_calendar_horizon.xml",
+          ]
+          required = [manifest_path, info_path, provider_path, receiver_path, mic_path]
+          required += [os.path.join(root, "res/layout", name) for name in layouts]
+          for path in required:
               if not os.path.isfile(path) or os.path.getsize(path) == 0:
-                  raise SystemExit(f"Missing or empty flip-clock widget file: {path}")
+                  raise SystemExit(f"Missing or empty five-design widget file: {path}")
 
           android = "{http://schemas.android.com/apk/res/android}"
           manifest = ET.parse(manifest_path).getroot()
-          provider = None
-          for receiver in manifest.findall(".//receiver"):
-              if receiver.attrib.get(android + "name") == ".FlipClockWeatherWidgetProvider":
-                  provider = receiver
-                  break
+          provider = next((node for node in manifest.findall(".//receiver")
+                           if node.attrib.get(android + "name") == ".WeatherCalendarWidgetProvider"), None)
           if provider is None:
-              raise SystemExit("FlipClockWeatherWidgetProvider is not registered in AndroidManifest.xml")
+              raise SystemExit("WeatherCalendarWidgetProvider is not registered")
           actions = {node.attrib.get(android + "name") for node in provider.findall(".//action")}
           if "android.appwidget.action.APPWIDGET_UPDATE" not in actions:
-              raise SystemExit("Flip-clock widget is missing APPWIDGET_UPDATE intent filter")
+              raise SystemExit("Weather widget is missing APPWIDGET_UPDATE")
           metadata = provider.find("meta-data")
-          if metadata is None or metadata.attrib.get(android + "resource") != "@xml/flip_clock_weather_widget_info":
-              raise SystemExit("Flip-clock widget provider metadata is not linked to its appwidget XML")
+          if metadata is None or metadata.attrib.get(android + "resource") != "@xml/weather_calendar_widget_info":
+              raise SystemExit("Weather widget metadata is not linked to its appwidget XML")
           info = ET.parse(info_path).getroot()
           if info.attrib.get(android + "widgetCategory") != "home_screen":
-              raise SystemExit("Flip-clock widget is not declared for the Android home screen")
-          if info.attrib.get(android + "initialLayout") != "@layout/widget_weather_calendar_flip":
-              raise SystemExit("Flip-clock widget initial layout reference is incorrect")
-          print("Flip-clock home-screen widget provider, manifest, metadata, preview and layout verified.")
+              raise SystemExit("Widget is not declared for the Android home screen")
+          if info.attrib.get(android + "targetCellWidth") != "4" or info.attrib.get(android + "targetCellHeight") != "2":
+              raise SystemExit("Widget target size must be 4x2")
+          if info.attrib.get(android + "initialLayout") != "@layout/widget_lunar_weather":
+              raise SystemExit("Widget initial layout reference is incorrect")
+          if any("FlipClockWeatherWidgetProvider" == node.attrib.get(android + "name", "").lstrip(".")
+                 for node in manifest.findall(".//receiver")):
+              raise SystemExit("Obsolete flip-clock widget must not be registered")
+          for name in layouts:
+              tree = ET.parse(os.path.join(root, "res/layout", name)).getroot()
+              mic = tree.find(".//*[@id='@+id/widget_mic']")
+              if mic is None or mic.attrib.get(android + "background") != "@drawable/widget_mic_ruby":
+                  raise SystemExit(f"{name} is missing the Ruby microphone")
+          print("Five 4x2 Liquid Glass widget layouts, Ruby microphone and single provider verified.")
           PY_WIDGET_CHECK
 
       - name: Verify Gradle wrapper & make executable
