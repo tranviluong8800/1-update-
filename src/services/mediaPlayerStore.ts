@@ -14,6 +14,7 @@ import { setGlobalSelfAudioState } from '../utils/assistantEngine';
 import {
   nativeClearMediaSession,
   nativePauseEmbeddedBrowserMedia,
+  nativeSetVideoPictureInPictureEligible,
   nativeUpdateMediaSession,
 } from '../utils/capacitorBridge';
 
@@ -932,6 +933,7 @@ export async function openChannelInExternal(
   const opt = track.externalOptions.find((o) => o.id === optionId) || track.externalOptions[0];
   if (!opt) return false;
   audioTaskManager.markExternalAppOpened();
+  if (channel === 'video') nativeSetVideoPictureInPictureEligible(false);
   emitCommand({ target: channel, type: 'pause', byUser: true });
   return openMediaExternalOption(opt);
 }
