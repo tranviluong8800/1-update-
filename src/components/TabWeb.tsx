@@ -23,6 +23,7 @@ import { AssistantPlaceCard } from '../types/app';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
 import {
   _updateChannelTelemetry,
+  setMediaViewMode,
   getMediaPlayerState,
   markChannelPlaybackEnded,
   MediaPlayerState,
@@ -134,12 +135,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoControlsInteractingRef = useRef(false);
   const [videoSeekDraft, setVideoSeekDraft] = useState<number | null>(null);
   const [videoBrightnessDraft, setVideoBrightnessDraft] = useState<number | null>(null);
-  const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
-    try {
-      const value = Number(localStorage.getItem('vl_web_video_volume_v1'));
-      return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
-    } catch { return 20; }
-  });
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
   const videoSystemVolumeSyncTimerRef = useRef<number | null>(null);
@@ -153,7 +148,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const saved = Number(localStorage.getItem('vl_web_video_last_audible_volume_v1'));
       if (Number.isFinite(saved) && saved > 0) return Math.max(1, Math.min(100, Math.round(saved)));
     } catch { /* ignore */ }
-    return videoPlayerVolume > 0 ? videoPlayerVolume : 20;
+    return savedVolume > 0 ? savedVolume : 20;
   })());
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
@@ -161,9 +156,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     startVolume: number; startBrightness: number; brightnessReady: boolean; mode: 'seek' | 'brightness' | 'volume' | 'hold' | null;
   } | null>(null);
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
-  const [musicPopupOpen, setMusicPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
-  const [musicPopupCollapsed, setMusicPopupCollapsed] = useState(false);
   const videoPopupDragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, x: 0, y: 0 });
   const videoPopupRef = useRef<HTMLElement | null>(null);
   const videoPipPlaceholderRef = useRef<Comment | null>(null);
@@ -342,8 +335,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoPopupDragRef.current.y = 0;
   }, [playerState.video.currentTrack?.id]);
   useEffect(() => {
-    setMusicPopupOpen(false);
-    setMusicPopupCollapsed(false);
     videoPopupDragRef.current.x = 0;
     videoPopupDragRef.current.y = 0;
   }, [playerState.music.currentTrack?.id]);
@@ -352,10 +343,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setVideoPopupOpen(false);
       setVideoPopupCollapsed(false);
       setUnifiedVideoFullscreen(false);
-    }
-    if (playerState.activeChannel !== 'music') {
-      setMusicPopupOpen(false);
-      setMusicPopupCollapsed(false);
     }
   }, [playerState.activeChannel]);
 
@@ -412,12 +399,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   const syncVideoVolumeToSystem = (value: number) => {
+    // One volume source: AudioTaskManager persists the user level and the
+    // native STREAM_MUSIC bridge mirrors it. Never maintain a second slider value.
     if (videoSystemVolumeSyncTimerRef.current !== null) window.clearTimeout(videoSystemVolumeSyncTimerRef.current);
     videoSystemVolumeSyncTimerRef.current = window.setTimeout(() => {
       videoSystemVolumeSyncTimerRef.current = null;
-      void nativeSetSystemVolume('media', value).then((result) => {
-        if (!result.ok) console.warn('[TabWeb][Volume] Không đồng bộ được âm lượng về STREAM_MUSIC.', result.error);
-      });
+      void nativeSetSystemVolume('media', Math.max(0, Math.min(100, Math.round(value))));
     }, 120);
   };
 
@@ -430,7 +417,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const playerVolume = 100;
     try {
       player.setVolume(playerVolume);
-      if (videoMutedRef.current || videoPlayerVolume <= 0) {
+      if (videoMutedRef.current || savedVolume <= 0) {
         player.mute?.();
       } else {
         player.unMute?.();
@@ -456,7 +443,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const next = Math.max(0, Math.min(100, Math.round(raw)));
       if (playerState.activeChannel === 'video' && playerState.video.currentTrack) {
         if (videoVolumeSliderDraggingRef.current || Date.now() < videoVolumeWriteGuardUntilRef.current) return;
-        setVideoPlayerVolume(next);
+        audioTaskManager.setUserMediaVolume(next);
         setVideoMuted(next <= 0);
         videoMutedRef.current = next <= 0;
       } else if (playerState.activeChannel === 'music' && playerState.music.currentTrack) {
@@ -481,16 +468,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, [playerState.activeChannel, playerState.video.currentTrack?.id, playerState.music.currentTrack?.id]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('vl_web_video_volume_v1', String(videoPlayerVolume));
-      if (videoPlayerVolume > 0) {
-        videoLastAudibleVolumeRef.current = videoPlayerVolume;
-        localStorage.setItem('vl_web_video_last_audible_volume_v1', String(videoPlayerVolume));
-      }
-    } catch { /* ignore */ }
-    videoMutedRef.current = videoMuted || videoPlayerVolume <= 0;
+    if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
+    videoMutedRef.current = videoMuted || savedVolume <= 0;
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-  }, [videoPlayerVolume, videoMuted]);
+  }, [savedVolume, videoMuted]);
 
   function setUnifiedVideoFullscreen(active: boolean): void {
     setVideoFullscreen(active);
@@ -713,7 +694,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
       startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
-      startVolume: videoPlayerVolume, startBrightness: 50, brightnessReady: false, mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
+      startVolume: savedVolume, startBrightness: 50, brightnessReady: false, mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
     };
     videoGestureRef.current = gesture;
     if (videoFullscreen && !videoNativeQualityMode && event.pointerType !== 'mouse') {
@@ -768,7 +749,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         videoMutedRef.current = true;
         setVideoMuted(true);
       }
-      setVideoPlayerVolume(next);
+      audioTaskManager.setUserMediaVolume(next);
       syncVideoVolumeToSystem(next);
     }
     gesture.lastX = event.clientX;
@@ -910,7 +891,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               const initialRate = safeRates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
               setVideoPlaybackRate(initialRate);
               try { e.target.setPlaybackRate?.(initialRate); } catch { /* Keep source default. */ }
-              videoMutedRef.current = videoMuted || videoPlayerVolume <= 0;
+              videoMutedRef.current = videoMuted || savedVolume <= 0;
               applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
               try {
                 const iframe = e.target.getIframe?.();
@@ -1042,23 +1023,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
         if (mutedNow !== videoMutedRef.current) {
           videoMutedRef.current = mutedNow;
           setVideoMuted(mutedNow);
-          if (mutedNow && videoPlayerVolume > 0) {
-            videoLastAudibleVolumeRef.current = videoPlayerVolume;
-            setVideoPlayerVolume(0);
-          } else if (!mutedNow && videoPlayerVolume === 0) {
-            setVideoPlayerVolume(Math.max(1, Math.min(100, videoLastAudibleVolumeRef.current || 80)));
+          if (mutedNow && savedVolume > 0) {
+            videoLastAudibleVolumeRef.current = savedVolume;
+            audioTaskManager.setUserMediaVolume(0);
+          } else if (!mutedNow && savedVolume === 0) {
+            audioTaskManager.setUserMediaVolume(Math.max(1, Math.min(100, videoLastAudibleVolumeRef.current || 80)));
           }
         } else if (!mutedNow && Number.isFinite(apiVolume)) {
           const normalized = Math.max(1, Math.min(100, Math.round(apiVolume as number)));
-          if (Math.abs(normalized - videoPlayerVolume) >= 2) {
+          if (Math.abs(normalized - savedVolume) >= 2) {
             videoLastAudibleVolumeRef.current = normalized;
-            setVideoPlayerVolume(normalized);
+            audioTaskManager.setUserMediaVolume(normalized);
           }
         }
       } catch { /* iframe may be transitioning between player states */ }
     }, 500);
     return () => window.clearInterval(timer);
-  }, [videoPlayerVolume]);
+  }, [savedVolume]);
 
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
@@ -1158,7 +1139,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setMusicPopupOpen(true); setMusicPopupCollapsed(false); }}
+                onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setMediaViewMode('full'); }}
                 aria-label="Hiện popup nhạc"
                 title="Hiện popup nhạc"
                 className="btn-glass-secondary min-h-[36px] px-3 text-xs font-bold text-blue-700 dark:text-blue-200 cursor-pointer flex items-center gap-1"
@@ -1589,28 +1570,28 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     </label>
                   )}
                   <button type="button" onClick={() => {
-                    const nextMuted = !(videoMuted || videoPlayerVolume <= 0);
+                    const nextMuted = !(videoMuted || savedVolume <= 0);
                     if (nextMuted) {
-                      if (videoPlayerVolume > 0) videoLastAudibleVolumeRef.current = videoPlayerVolume;
+                      if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
                       videoMutedRef.current = true;
                       setVideoMuted(true);
-                      setVideoPlayerVolume(0);
+                      audioTaskManager.setUserMediaVolume(0);
                     } else {
                       const restored = Math.max(1, videoLastAudibleVolumeRef.current || 80);
                       videoMutedRef.current = false;
                       setVideoMuted(false);
-                      setVideoPlayerVolume(restored);
+                      audioTaskManager.setUserMediaVolume(restored);
                     }
-                  }} onPointerDown={(event) => event.stopPropagation()} aria-label={videoMuted || videoPlayerVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || videoPlayerVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="rounded-full p-1 text-white">{videoMuted || videoPlayerVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
-                  <input type="range" min={0} max={100} step={1} value={Math.max(0, Math.min(100, videoPlayerVolume))} onPointerDown={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = videoPlayerVolume; beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; syncVideoVolumeToSystem(finalValue); } endVideoControlsInteraction(); }} onPointerCancel={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; videoPendingSliderVolumeRef.current = null; endVideoControlsInteraction(); }} onTouchStart={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = videoPlayerVolume; beginVideoControlsInteraction(); }} onTouchEnd={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; syncVideoVolumeToSystem(finalValue); } endVideoControlsInteraction(); }} onChange={(event) => {
+                  }} onPointerDown={(event) => event.stopPropagation()} aria-label={videoMuted || savedVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || savedVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="rounded-full p-1 text-white">{videoMuted || savedVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+                  <input type="range" min={0} max={100} step={1} value={Math.max(0, Math.min(100, savedVolume))} onPointerDown={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = savedVolume; beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; syncVideoVolumeToSystem(finalValue); } endVideoControlsInteraction(); }} onPointerCancel={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; videoPendingSliderVolumeRef.current = null; endVideoControlsInteraction(); }} onTouchStart={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = savedVolume; beginVideoControlsInteraction(); }} onTouchEnd={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; syncVideoVolumeToSystem(finalValue); } endVideoControlsInteraction(); }} onChange={(event) => {
                     const next = Math.max(0, Math.min(100, Math.round(Number(event.target.value))));
                     videoPendingSliderVolumeRef.current = next;
                     if (next > 0) { videoLastAudibleVolumeRef.current = next; videoMutedRef.current = false; setVideoMuted(false); }
                     else { videoMutedRef.current = true; setVideoMuted(true); }
-                    setVideoPlayerVolume(next);
+                    audioTaskManager.setUserMediaVolume(next);
                     if (!videoVolumeSliderDraggingRef.current) { videoVolumeWriteGuardUntilRef.current = Date.now() + 350; syncVideoVolumeToSystem(next); }
                   }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
-                  {videoPlayerVolume}%
+                  {savedVolume}%
                 </div>
               </div>
               {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Chạm: hiện điều khiển · Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng · Nhấn giữ 450 ms: 2.0x (nếu nguồn hỗ trợ)</div>}
@@ -1627,34 +1608,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
           </section>
         </>
-      )}
-
-      {/* Music popup is opt-in; closing/collapsing it never stops the music engine. */}
-      {showMediaPlayer && musicTrack && playerState.activeChannel === 'music' && musicPopupOpen && (
-        musicPopupCollapsed ? (
-          <div data-no-tab-swipe="true" className="fixed left-1/2 top-2 z-[120] -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/50 bg-slate-950/85 px-3 py-2 text-white shadow-[0_8px_32px_rgba(0,0,0,.45)] backdrop-blur-2xl">
-            <span className="h-2 w-2 rounded-full bg-fuchsia-300 shadow-[0_0_10px_#e879f9]" />
-            <span className="max-w-[42vw] truncate text-[11px] font-bold">{musicTrack.title}</span>
-            <button type="button" onClick={() => setMusicPopupCollapsed(false)} aria-label="Mở lại popup nhạc" className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-cyan-100"><Headphones className="h-4 w-4" /></button>
-            <button type="button" onClick={() => toggleMusicPlayPause(true)} aria-label={music.isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{music.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
-          </div>
-        ) : (
-          <section ref={videoPopupRef} data-no-tab-swipe="true" style={{ transform: `translate(calc(-50% + ${videoPopupDragRef.current.x}px), calc(-50% + ${videoPopupDragRef.current.y}px))` }} className="fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[92dvh] overflow-y-auto rounded-[30px] border-[3px] border-white/70 bg-gradient-to-br from-[#f3f8ff]/95 via-[#c9dcff]/90 to-[#8eaef0]/95 p-2.5 text-slate-900 shadow-[0_24px_80px_rgba(0,0,0,.5),inset_0_2px_14px_rgba(255,255,255,.95)] backdrop-blur-3xl">
-            <div onPointerDown={handleVideoPopupPointerDown} onPointerMove={handleVideoPopupPointerMove} onPointerUp={handleVideoPopupPointerUp} onPointerCancel={handleVideoPopupPointerCancel} onLostPointerCapture={handleVideoPopupPointerCancel} className="flex cursor-grab touch-none items-center justify-between gap-2 px-2 pb-2 active:cursor-grabbing">
-              <div className="min-w-0"><div className="text-sm font-black text-slate-900">🎵 Nhạc xưởng giày da</div><div className="truncate text-[11px] font-semibold text-slate-700">{musicTrack.title}</div></div>
-              <div className="flex shrink-0 gap-1.5"><button type="button" onClick={() => setMusicPopupCollapsed(true)} aria-label="Thu nhỏ popup nhạc vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button><button type="button" onClick={() => { setMusicPopupOpen(false); setMusicPopupCollapsed(false); }} aria-label="Đóng popup, tiếp tục phát nhạc trong tab" title="Đóng popup (không dừng nhạc)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button></div>
-            </div>
-            <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-[22px] border-2 border-white/90 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 shadow-inner">
-              {musicTrack.thumbnailUrl ? <img src={musicTrack.thumbnailUrl} alt={musicTrack.title} className="absolute inset-0 h-full w-full object-cover opacity-80" /> : <Music2 className="h-24 w-24 text-cyan-200" />}
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-slate-950/20" />
-              <div className="absolute left-3 top-3 rounded-full border border-white/50 bg-slate-900/55 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xl">♫ {formatMediaClock(music.currentTimeSec)} · {musicTrack.title}</div>
-              <div className="absolute bottom-3 left-3 right-3 h-8 overflow-hidden rounded-full opacity-90" style={{background:'linear-gradient(90deg,#06b6d4,#3b82f6,#d946ef,#f59e0b)', maskImage:'linear-gradient(transparent,black,transparent)'}} />
-              <button type="button" onClick={() => toggleMusicPlayPause(true)} aria-label={music.isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'} className="relative z-10 flex h-20 w-20 items-center justify-center rounded-full border-4 border-white/85 bg-white/55 text-blue-700 shadow-[0_0_32px_rgba(255,255,255,.7)] backdrop-blur-xl">{music.isPlaying ? <Pause className="h-10 w-10" /> : <Play className="ml-1 h-10 w-10 fill-current" />}</button>
-            </div>
-            <div className="px-2 pt-2"><div className="truncate text-[13px] font-black text-slate-900">{musicTrack.title}</div><div className="truncate text-[11px] text-slate-700">{musicTrack.artist || musicTrack.sourceLabel || 'VĨ LƯƠNG BUSINESS'}</div><input type="range" min={0} max={music.durationSec ?? 0} step={0.5} value={music.durationSec ? Math.min(music.currentTimeSec, music.durationSec) : 0} disabled={!music.durationSec} onChange={(e) => seekMusicTo(Number(e.target.value))} aria-label="Tua nhạc" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" /><div className="flex justify-end text-[11px] font-bold tabular-nums text-slate-800">{formatMediaClock(music.currentTimeSec)} / {formatMediaClock(music.durationSec)}</div></div>
-            <div className="mt-1 flex items-center justify-center gap-3 border-t border-white/60 pt-2"><button type="button" disabled={music.queue.length < 2} onClick={() => prevMusicTrack()} aria-label="Bài trước" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipBack className="h-5 w-5" /></button><button type="button" onClick={() => toggleMusicPlayPause(true)} aria-label={music.isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'} className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-400 to-blue-700 text-white shadow-xl">{music.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button><button type="button" disabled={music.queue.length < 2} onClick={() => nextMusicTrack()} aria-label="Bài tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipForward className="h-5 w-5" /></button></div>
-          </section>
-        )
       )}
 
       {/* ======================== 3. BẢN ĐỒ TÌM ĐƯỜNG GOOGLE MAPS VỚI GPS THỰC ======================== */}

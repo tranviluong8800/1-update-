@@ -34,6 +34,7 @@ import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { TabId } from '../types/app';
+import { nativeSetMediaFullscreenActive } from '../utils/capacitorBridge';
 
 export interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -171,10 +172,15 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
   useEffect(() => {
     if (playerState.musicViewMode !== 'full') return;
-    return registerBackModalHandler('liquid-media-player-full', () => {
+    void nativeSetMediaFullscreenActive(true);
+    const unregisterBack = registerBackModalHandler('liquid-media-player-full', () => {
       setMediaViewMode('mini');
       return true;
     });
+    return () => {
+      unregisterBack();
+      void nativeSetMediaFullscreenActive(false);
+    };
   }, [playerState.musicViewMode]);
 
   const stopMusicEngines = () => {
@@ -561,12 +567,12 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       {musicTrack && playerState.musicViewMode === 'full' && (
         <div
           data-no-tab-swipe="true"
-          className="fixed inset-0 z-[80] flex flex-col justify-end bg-slate-950/75 p-3 backdrop-blur-xl sm:items-center sm:justify-center"
+          className="fixed inset-0 z-[2147483000] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-black p-0 text-white"
           onClick={() => setMediaViewMode('mini')}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-3xl border border-white/25 bg-gradient-to-b from-slate-900/95 via-slate-900/92 to-slate-950/98 p-4 text-white shadow-2xl"
+            className="flex h-full max-h-[100dvh] w-full max-w-none flex-col overflow-y-auto rounded-none border-0 bg-black p-3 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white shadow-none"
           >
             <div className="flex items-center justify-between gap-2 pb-3">
               <button
