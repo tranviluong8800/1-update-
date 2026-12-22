@@ -694,6 +694,7 @@ export const AssistantMiniBrowser = forwardRef<
         tabsRef.current[0];
       if (!tab) return;
       const trimmed = rawInput.trim();
+      if (!opts?.autoSpeak) pendingAutoSpeakQueryRef.current = null;
       setShowHistory(false);
       setNativeAlert(null);
 
@@ -1730,7 +1731,8 @@ export const AssistantMiniBrowser = forwardRef<
           </button>
         </div>
         <button
-          type="submit"
+          type="button"
+          onClick={() => runSearch(activeTab.inputValue)}
           className="btn-glass-3d min-h-[36px] px-3 text-xs font-extrabold cursor-pointer shrink-0"
         >
           Tìm
