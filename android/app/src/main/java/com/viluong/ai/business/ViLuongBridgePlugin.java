@@ -5212,6 +5212,15 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void getCurrentEmbeddedVideoUrl(PluginCall call) {
+        EmbeddedBrowserManager.getInstance().getCurrentVideoUrl(url -> {
+            JSObject ret = new JSObject();
+            ret.put("url", url == null ? "" : url);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
     public void setEmbeddedBrowserDesktopMode(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
         EmbeddedBrowserManager.getInstance().setDesktopMode(enabled);
