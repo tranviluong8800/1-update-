@@ -373,6 +373,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   useEffect(() => {
+    const modalOpen = videoPopupOpen && !videoFullscreen;
+    if (!modalOpen) return;
+    void nativeSetMediaFullscreenActive(true);
+    return () => {
+      if (!videoFullscreen) void nativeSetMediaFullscreenActive(false);
+    };
+  }, [videoPopupOpen, videoFullscreen]);
+
+  useEffect(() => {
     if (!isTabActive || !playerState.video.currentTrack) {
       setUnifiedVideoFullscreen(false);
     }
@@ -495,7 +504,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       window.clearTimeout(videoFullscreenHideTimerRef.current);
       videoFullscreenHideTimerRef.current = null;
     }
-    if (videoFullscreen && !videoNativeQualityMode && !videoControlsInteractingRef.current) {
+    if ((videoFullscreen || videoPopupOpen) && !videoNativeQualityMode && !videoControlsInteractingRef.current) {
       videoFullscreenHideTimerRef.current = window.setTimeout(() => {
         // A slider drag or button interaction must never lose its controls midway.
         if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
@@ -1377,14 +1386,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
             className={videoFullscreen
               ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupOpen
-                ? 'fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[96dvh] overflow-y-auto rounded-[30px] border border-cyan-100/35 bg-gradient-to-br from-[#07152f]/96 via-[#142d5d]/94 to-[#31245e]/94 p-2.5 text-white shadow-[0_24px_80px_rgba(3,8,25,.68),inset_0_1px_18px_rgba(255,255,255,.16)] backdrop-blur-3xl'
+                ? 'fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-screen max-h-[100dvh] max-w-none flex-col overflow-y-auto rounded-none border-0 bg-black p-2 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white shadow-none'
                 : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
-            style={videoPopupOpen && !videoFullscreen
-              ? {
-                  transform: `translate(calc(-50% + ${videoPopupDragRef.current.x}px), calc(-50% + ${videoPopupDragRef.current.y}px))`,
-                  ...(videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : {}),
-                }
-              : videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : undefined}
+            style={videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : undefined}
           >
             <div
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
@@ -1505,7 +1509,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   }
                 }}
                 onPointerMove={(event) => {
-                  if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls();
+                  if ((videoFullscreen || videoPopupOpen) && !videoNativeQualityMode) revealVideoFullscreenControls();
                   handleVideoGestureMove(event);
                 }}
                 onPointerUp={handleVideoGestureEnd}
