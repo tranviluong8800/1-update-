@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ExternalLink,
-  EyeOff,
-  Film,
   Loader2,
   Music2,
   Pause,
@@ -143,27 +141,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const ytReadyRef = useRef(false);
   const activeMusicTrackRef = useRef(playerState.music.currentTrack);
   const isMusicPlayingRef = useRef(false);
-  const miniBubbleRef = useRef<HTMLDivElement | null>(null);
-  const dragStateRef = useRef<{
-    dragging: boolean;
-    moved: boolean;
-    startX: number;
-    startY: number;
-    originX: number;
-    originY: number;
-    x: number;
-    y: number;
-  }>({
-    dragging: false,
-    moved: false,
-    startX: 0,
-    startY: 0,
-    originX: 0,
-    originY: 0,
-    x: 0,
-    y: 0,
-  });
-
   activeMusicTrackRef.current = playerState.music.currentTrack;
   isMusicPlayingRef.current = playerState.music.isPlaying;
 
@@ -500,47 +477,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       }
     });
   }, []);
-
-  useEffect(() => {
-    if (playerState.musicViewMode === 'mini' && miniBubbleRef.current) {
-      const { x, y } = dragStateRef.current;
-      miniBubbleRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-    }
-  }, [playerState.musicViewMode]);
-
-  const handleDragPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragStateRef.current.dragging = true;
-    dragStateRef.current.moved = false;
-    dragStateRef.current.startX = e.clientX;
-    dragStateRef.current.startY = e.clientY;
-    dragStateRef.current.originX = dragStateRef.current.x;
-    dragStateRef.current.originY = dragStateRef.current.y;
-  };
-
-  const handleDragPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag.dragging || !miniBubbleRef.current) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
-    const maxOffsetX = Math.max(0, window.innerWidth - miniBubbleRef.current.offsetWidth - 16);
-    const maxOffsetY = Math.max(0, window.innerHeight - miniBubbleRef.current.offsetHeight - 110);
-    drag.x = Math.max(-maxOffsetX / 2, Math.min(maxOffsetX / 2, drag.originX + dx));
-    drag.y = Math.max(-maxOffsetY, Math.min(16, drag.originY + dy));
-    miniBubbleRef.current.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0)`;
-  };
-
-  const handleDragPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStateRef.current.dragging) return;
-    dragStateRef.current.dragging = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // Ignore
-    }
-  };
 
   const music = playerState.music;
   const video = playerState.video;
