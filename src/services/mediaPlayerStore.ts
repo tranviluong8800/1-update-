@@ -738,6 +738,17 @@ export function resumeMusic(byUser = true): boolean {
   }
   if (state.video.isPlaying) {
     emitCommand({ target: 'video', type: 'stop' });
+    state = withProjection(
+      state.music,
+      { ...state.video, isPlaying: false, isLoading: false },
+      'music',
+      state.musicViewMode,
+      state.videoExpanded
+    );
+    emitState();
+  } else if (state.activeChannel !== 'music') {
+    state = withProjection(state.music, state.video, 'music', state.musicViewMode, state.videoExpanded);
+    emitState();
   }
   nativePauseEmbeddedBrowserMedia();
   emitCommand({ target: 'music', type: 'play', byUser });
@@ -816,6 +827,17 @@ export function resumeVideo(byUser = true): boolean {
   }
   if (state.music.isPlaying) {
     emitCommand({ target: 'music', type: 'stop' });
+    state = withProjection(
+      { ...state.music, isPlaying: false, isLoading: false },
+      state.video,
+      'video',
+      state.musicViewMode,
+      state.videoExpanded
+    );
+    emitState();
+  } else if (state.activeChannel !== 'video') {
+    state = withProjection(state.music, state.video, 'video', state.musicViewMode, state.videoExpanded);
+    emitState();
   }
   nativePauseEmbeddedBrowserMedia();
   emitCommand({ target: 'video', type: 'play', byUser });
