@@ -81,14 +81,17 @@ function withProjection(
   musicViewMode: MediaPlayerViewMode,
   videoExpanded: boolean
 ): MediaPlayerState {
+  // The explicitly selected channel owns the Android MediaSession while it has
+  // a track, including its buffering/paused states. Only recover by observed
+  // playback when the selected channel no longer has a current track.
   const effectiveChannel: ActiveMediaChannel =
-    video.isPlaying
+    activeChannel === 'video' && video.currentTrack
       ? 'video'
-      : music.isPlaying
+      : activeChannel === 'music' && music.currentTrack
         ? 'music'
-        : activeChannel === 'video' && video.currentTrack
+        : video.isPlaying || video.isLoading
           ? 'video'
-          : activeChannel === 'music' && music.currentTrack
+          : music.isPlaying || music.isLoading
             ? 'music'
             : video.currentTrack
               ? 'video'
@@ -179,7 +182,7 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
   }
   const now = Date.now();
   const sessionChannel = ch === snap.video ? 'video' : 'music';
-  const key = `${sessionChannel}|${track.id}|${ch.isPlaying}|${Math.round(ch.durationSec || 0)}|${Math.floor(ch.currentTimeSec || 0)}`;
+  const key = `${sessionChannel}|${track.id}|${ch.isPlaying}|${ch.isLoading}|${Math.round(ch.durationSec || 0)}|${Math.floor(ch.currentTimeSec || 0)}`;
   const elapsedSinceSent = now - lastMediaSessionSentAtMs;
   if (key === lastMediaSessionKey && elapsedSinceSent < 750) {
     return;
@@ -191,6 +194,7 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
     artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
     channel: sessionChannel,
     playing: ch.isPlaying,
+    loading: ch.isLoading,
     positionMs: Math.max(0, Math.round((ch.currentTimeSec || 0) * 1000)),
     durationMs: Math.max(0, Math.round((ch.durationSec || 0) * 1000)),
     hasNext: ch.queue.length > 1,
@@ -281,7 +285,7 @@ export function _updateChannelTelemetry(
   state = withProjection(
     resolvedMusic,
     resolvedVideo,
-    patch.isPlaying ? channel : state.activeChannel,
+    patch.isPlaying === true || patch.isLoading === true ? channel : state.activeChannel,
     state.musicViewMode,
     state.videoExpanded
   );
@@ -950,15 +954,20 @@ export async function openCurrentInExternal(
 
 export function handleNativeMediaSessionAction(
   action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek',
-  positionMs?: number
+  positionMs?: number,
+  requestedChannel?: 'music' | 'video'
 ): void {
   // Android's MediaSession represents exactly one channel. Route capsule
   // actions to that channel only; pausing both players caused the inactive
   // player to lose its state and could desynchronise the active session.
   const channel: 'music' | 'video' =
-    state.activeChannel === 'video' || (!state.activeChannel && state.video.currentTrack)
+    requestedChannel === 'video' && state.video.currentTrack
       ? 'video'
-      : 'music';
+      : requestedChannel === 'music' && state.music.currentTrack
+        ? 'music'
+        : state.activeChannel === 'video' || (!state.activeChannel && state.video.currentTrack)
+          ? 'video'
+          : 'music';
   switch (action) {
     case 'play':
       channel === 'video' ? resumeVideo(true) : resumeMusic(true);
