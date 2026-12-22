@@ -3733,6 +3733,28 @@ export default function App() {
       }
       if (!inQuiet) {
         setActiveProactiveBanner(savedSuggestion);
+        showFloatingToast({
+          severity: 'info',
+          title: `${savedSuggestion.appName} · ${PROACTIVE_GROUP_LABELS[savedSuggestion.group]}`,
+          message: savedSuggestion.shortSummary,
+          details: savedSuggestion.speechPrompt,
+          durationMs: 10000,
+          actions: [
+            {
+              label: 'Tạo đơn',
+              primary: true,
+              onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
+            },
+            {
+              label: 'Lưu khách & Nhắc',
+              onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
+            },
+            {
+              label: 'Xem gốc',
+              onClick: () => setViewingProactiveOriginal(savedSuggestion),
+            },
+          ],
+        });
       }
     }
 
@@ -4898,137 +4920,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Proactive Notification Assistant Foreground Prompt Card */}
-      {activeProactiveBanner && (
-        <div className="fixed top-20 left-3 right-3 sm:left-auto sm:right-4 sm:w-[410px] z-40">
-          <div className="app-card p-4 space-y-3 shadow-2xl border border-white/60 backdrop-blur-xl">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-white/50 flex items-center justify-center shrink-0">
-                  <BellRing className="w-4 h-4 text-indigo-600 dark:text-indigo-300" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300 truncate">
-                    {activeProactiveBanner.appName} · {PROACTIVE_GROUP_LABELS[activeProactiveBanner.group]}
-                  </p>
-                  <p className="text-xs sm:text-sm font-extrabold break-words">
-                    {activeProactiveBanner.shortSummary}
-                  </p>
-                  {activeProactiveBanner.possibleDuplicate && <p className="mt-1 text-[10px] font-extrabold text-amber-700 dark:text-amber-300">Có thể trùng với giao dịch đã nhận · cần xác nhận</p>}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveProactiveBanner(null)}
-                aria-label="Đóng thông báo gợi ý"
-                className="btn-glass-secondary w-8 h-8 flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <p className="text-xs leading-relaxed bg-white/35 dark:bg-slate-900/35 rounded-xl p-2.5 border border-white/40">
-              “{activeProactiveBanner.speechPrompt}”
-            </p>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleCreateOrderFromProactiveSuggestion(activeProactiveBanner)}
-                className="btn-glass-3d min-h-[38px] px-3 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>{activeProactiveBanner.possibleDuplicate ? 'Giao dịch mới · Tạo đơn' : 'Tạo đơn hàng ngay'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSaveCustomerReminderFromSuggestion(activeProactiveBanner)}
-                className="btn-glass-secondary min-h-[38px] px-2.5 text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <CalendarPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
-                <span>Lưu khách &amp; Nhắc</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewingProactiveOriginal(activeProactiveBanner)}
-                className="btn-glass-secondary min-h-[38px] px-2.5 text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300" />
-                <span>Xem gốc</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleReplayProactiveSuggestion(activeProactiveBanner)}
-                aria-label="Nghe lại câu hỏi"
-                className="btn-glass-secondary min-h-[38px] px-2.5 text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Volume2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDeferProactiveSuggestion(activeProactiveBanner.id)}
-                className="btn-glass-secondary min-h-[38px] px-2.5 text-xs font-bold cursor-pointer"
-              >
-                {activeProactiveBanner.possibleDuplicate ? 'Xác nhận trùng · Lưu lịch sử' : 'Lưu lịch sử'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Original Proactive Notification Modal (from Foreground Banner) */}
-      {viewingProactiveOriginal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="app-card max-w-md w-full p-5 space-y-3.5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
-                  {viewingProactiveOriginal.appName} ·{' '}
-                  {PROACTIVE_GROUP_LABELS[viewingProactiveOriginal.group]}
-                </p>
-                <h3 className="text-base font-extrabold break-words">
-                  {viewingProactiveOriginal.sender}
-                </h3>
-                <p className="text-[11px] font-mono app-text-muted">
-                  {new Date(viewingProactiveOriginal.timestampMs).toLocaleString('vi-VN')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingProactiveOriginal(null)}
-                aria-label="Đóng thông báo gốc"
-                className="btn-glass-secondary w-9 h-9 flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="app-card-muted p-3.5 space-y-1.5 text-xs leading-relaxed">
-              <p className="font-bold app-text-muted">Nội dung gốc nhận được:</p>
-              <p className="text-sm font-semibold break-words whitespace-pre-wrap">
-                {viewingProactiveOriginal.rawMessage}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => handleSaveCustomerReminderFromSuggestion(viewingProactiveOriginal)}
-                className="btn-glass-secondary min-h-[40px] px-3 text-xs font-extrabold cursor-pointer"
-              >
-                Lưu khách &amp; Nhắc nhở
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCreateOrderFromProactiveSuggestion(viewingProactiveOriginal)}
-                className="btn-glass-3d min-h-[40px] px-3.5 text-xs font-extrabold cursor-pointer"
-              >
-                Tạo đơn hàng ngay
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Proactive notification prompts are routed through the shared camera capsule. */}
 
       {/* Post-Save Order Read-Back Liquid Glass Card */}
       {postSaveReview && (
