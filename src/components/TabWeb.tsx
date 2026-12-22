@@ -57,6 +57,7 @@ import {
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
   nativeGetSystemVolume,
+  isNativeAndroid,
   nativeSetImmersiveVideoMode,
   nativeSetVideoOrientation,
 } from '../utils/capacitorBridge';
@@ -345,7 +346,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, [playerState.activeChannel]);
 
   const handleVideoPopupPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button,input,a')) return;
+    if ((e.target as HTMLElement).closest('button,input,select,label,a,summary,details')) return;
     const d = videoPopupDragRef.current;
     d.active = true; d.startX = e.clientX; d.startY = e.clientY; d.originX = d.x; d.originY = d.y;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -411,7 +412,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const player = videoYtPlayerRef.current;
     if (!player || !videoYtReadyRef.current) return;
     try {
-      player.setVolume(100);
+      player.setVolume(isNativeAndroid() ? 100 : Math.max(0, Math.min(100, savedVolume)));
       if (videoMutedRef.current || savedVolume <= 0) player.mute?.();
       else player.unMute?.();
     } catch {
@@ -1005,8 +1006,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (!isNativeAndroid()) return;
       const snapshot = await nativeGetSystemVolume('media');
       if (!active || !snapshot?.ok || typeof snapshot.value !== 'number') return;
-      const actual = Math.max(0, Math.min(100, Math.round(snapshot.value)));
-      if (Math.abs(actual - audioTaskManager.getSavedMediaVolume()) >= 1) {
+      let actual = Math.max(0, Math.min(100, Math.round(snapshot.value)));
+      const player = videoYtPlayerRef.current;
+      const iframeMuted = Boolean(player && videoYtReadyRef.current && player.isMuted?.());
+      if (iframeMuted && actual > 0) {
+        videoLastAudibleVolumeRef.current = actual;
+        actual = 0;
+        audioTaskManager.setUserMediaVolume(0);
+      } else if (!iframeMuted && actual <= 0 && videoMutedRef.current && player && videoYtReadyRef.current) {
+        actual = Math.max(1, Math.min(100, videoLastAudibleVolumeRef.current || 20));
+        audioTaskManager.setUserMediaVolume(actual);
+      } else if (Math.abs(actual - audioTaskManager.getSavedMediaVolume()) >= 1) {
         audioTaskManager.setUserMediaVolume(actual);
       }
       const muted = actual <= 0;
