@@ -5,6 +5,7 @@ import android.app.KeyguardManager;
 import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
 import android.app.SearchManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
