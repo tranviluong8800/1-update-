@@ -466,11 +466,45 @@ export const TabWeb: React.FC<TabWebProps> = ({
     revealVideoFullscreenControls();
   };
 
-  const applyVideoPlaybackRate = (rate: number) => {
-    const safeRate = availableVideoPlaybackRates.includes(rate) ? rate : 1;
-    setVideoPlaybackRate(safeRate);
-    if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-      try { videoYtPlayerRef.current.setPlaybackRate?.(safeRate); } catch { /* Source may reject a playback rate. */ }
+  const applyVideoPlaybackRate = (rate: number, reportFailure = false): boolean => {
+    const player = videoYtPlayerRef.current;
+    const safeRate = Number.isFinite(rate) ? rate : 1;
+    const supportedRates = player?.getAvailablePlaybackRates?.() || availableVideoPlaybackRates;
+    if (!player || !videoYtReadyRef.current || typeof player.setPlaybackRate !== 'function') {
+      if (reportFailure) {
+        console.warn('[TabWeb][YouTube] Không thể đổi tốc độ: IFrame API chưa sẵn sàng hoặc không có setPlaybackRate.');
+        showFloatingToast({ severity: 'warning', title: 'YouTube chưa đổi được tốc độ', message: 'Trình phát chưa sẵn sàng điều khiển tốc độ. Thử lại sau khi video phát ổn định.' });
+      }
+      return false;
+    }
+    if (!supportedRates.includes(safeRate)) {
+      if (reportFailure) {
+        console.warn('[TabWeb][YouTube] Nguồn không hỗ trợ tốc độ yêu cầu.', { requestedRate: safeRate, supportedRates });
+        showFloatingToast({ severity: 'warning', title: 'Nguồn YouTube không hỗ trợ tốc độ này', message: `Các mức nguồn hỗ trợ: ${supportedRates.map((value) => `${value}x`).join(', ') || 'chỉ tốc độ mặc định'}. Có thể mở ⚙ của YouTube để kiểm tra.` });
+      }
+      return false;
+    }
+    try {
+      player.setPlaybackRate(safeRate);
+      setVideoPlaybackRate(safeRate);
+      window.setTimeout(() => {
+        if (videoYtPlayerRef.current !== player || !videoYtReadyRef.current) return;
+        let actualRate: number | undefined;
+        try { actualRate = player.getPlaybackRate?.(); } catch { actualRate = undefined; }
+        if (typeof actualRate === 'number' && Math.abs(actualRate - safeRate) > 0.01) {
+          console.warn('[TabWeb][YouTube] YouTube không áp dụng tốc độ được yêu cầu.', { requestedRate: safeRate, actualRate, supportedRates });
+          if (reportFailure) {
+            showFloatingToast({ severity: 'warning', title: 'YouTube từ chối đổi tốc độ', message: `Đã yêu cầu ${safeRate}x nhưng nguồn vẫn phát ở ${actualRate}x. Dùng ⚙ → Tốc độ phát của YouTube nếu có.` });
+          }
+        }
+      }, 650);
+      return true;
+    } catch (error) {
+      console.warn('[TabWeb][YouTube] setPlaybackRate thất bại.', error);
+      if (reportFailure) {
+        showFloatingToast({ severity: 'warning', title: 'Không đổi được tốc độ YouTube', message: 'Nguồn phát hoặc iframe đã từ chối lệnh đổi tốc độ. Hãy thử menu ⚙ của YouTube.' });
+      }
+      return false;
     }
   };
 
@@ -616,12 +650,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
       hold.timer = window.setTimeout(() => {
         if (videoGestureRef.current !== gesture || gesture.mode) return;
         if (!availableVideoPlaybackRates.includes(2)) {
-          showFloatingToast({ severity: 'warning', title: 'Tốc độ 2.0x không hỗ trợ', message: 'Nguồn video hiện tại không cung cấp tốc độ 2.0x.' });
+          console.warn('[TabWeb][YouTube] Nhấn giữ không thể bật 2.0x; nguồn không công bố tốc độ 2.0x.', { availableVideoPlaybackRates });
+          showFloatingToast({ severity: 'warning', title: 'Nguồn YouTube không hỗ trợ 2.0x', message: `Tốc độ có sẵn: ${availableVideoPlaybackRates.map((rate) => `${rate}x`).join(', ')}. Bạn vẫn có thể dùng menu ⚙ của YouTube nếu nguồn cung cấp thêm lựa chọn.` });
           return;
         }
+        const applied = applyVideoPlaybackRate(2, true);
+        if (!applied) return;
         hold.activated = true;
         gesture.mode = 'hold';
-        applyVideoPlaybackRate(2);
       }, 450);
       videoLongPressRef.current = hold;
     }
@@ -798,6 +834,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               const supportedRates = VIDEO_PLAYBACK_RATES.filter((rate) => sourceRates.includes(rate));
               const safeRates = supportedRates.includes(1) ? supportedRates : [1];
               setAvailableVideoPlaybackRates(safeRates);
+              console.info('[TabWeb][YouTube] IFrame sẵn sàng; tốc độ nguồn hỗ trợ:', safeRates);
               const initialRate = safeRates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
               setVideoPlaybackRate(initialRate);
               try { e.target.setPlaybackRate?.(initialRate); } catch { /* Keep source default. */ }
@@ -868,6 +905,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   markChannelPlaybackEnded('video');
                 }
               }
+            },
+            onPlaybackRateChange: (e) => {
+              if (cancelled || !Number.isFinite(e.data)) return;
+              setVideoPlaybackRate(e.data);
+              console.info('[TabWeb][YouTube] Tốc độ phát thực tế đã đổi:', e.data);
             },
             onError: () => {
               if (cancelled) return;
@@ -1372,9 +1414,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <div
                 className="absolute inset-0 z-10 touch-none select-none"
                 style={{
-                  touchAction: videoNativeQualityMode ? 'auto' : 'none',
+                  touchAction: videoFullscreen && !videoNativeQualityMode ? 'none' : 'auto',
                   WebkitUserSelect: 'none',
-                  pointerEvents: videoNativeQualityMode ? 'none' : 'auto',
+                  // Outside fullscreen, never sit above the cross-origin YouTube iframe:
+                  // otherwise native play/pause, settings and iframe gestures are swallowed.
+                  pointerEvents: videoFullscreen && !videoNativeQualityMode ? 'auto' : 'none',
                 }}
                 onClick={() => { if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls(); }}
                 onPointerDown={(event) => {
@@ -1474,7 +1518,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   {videoPlayerVolume}%
                 </div>
               </div>
-              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Chạm: hiện điều khiển · Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng · Nhấn giữ: 2.0x</div>}
+              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Chạm: hiện điều khiển · Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng · Nhấn giữ 450 ms: 2.0x (nếu nguồn hỗ trợ)</div>}
             </div>
 
 
