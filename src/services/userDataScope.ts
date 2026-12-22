@@ -59,15 +59,16 @@ export function installUserScopedStorage(): void {
     originalRemove.call(this, isLocal(this) ? scopedKey(String(key)) : String(key));
   };
   proto.clear = function (): void {
-    if (!isLocal(this) || !activeUid) {
+    if (!isLocal(this)) {
       originalClear.call(this);
       return;
     }
-    const prefix = `${USER_KEY_PREFIX}${encodeURIComponent(activeUid)}__`;
+    const prefix = activeUid ? `${USER_KEY_PREFIX}${encodeURIComponent(activeUid)}__` : null;
     const remove: string[] = [];
     for (let i = 0; i < this.length; i += 1) {
       const key = originalKey.call(this, i);
-      if (key?.startsWith(prefix)) remove.push(key);
+      if (!key || isGlobalKey(key) || key.startsWith(USER_KEY_PREFIX)) continue;
+      if (!prefix || key.startsWith(prefix)) remove.push(key);
     }
     remove.forEach((key) => originalRemove.call(this, key));
   };
@@ -116,7 +117,6 @@ export function activateUserDataScope(uid: string): boolean {
     for (let i = 0; i < storage.length; i += 1) {
       const key = rawKey.call(storage, i);
       if (!key || isGlobalKey(key) || key.startsWith(USER_KEY_PREFIX)) continue;
-      if (!key.startsWith('vl_')) continue;
       const value = rawGet.call(storage, key);
       if (value !== null) legacy.push([key, value]);
     }
