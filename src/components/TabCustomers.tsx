@@ -452,6 +452,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   )}
 
                   {isExpanded && (
+                  <>
                   <button
                     type="button"
                     onClick={() => openCalendarModalForCustomer(customer)}
@@ -483,6 +484,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                     <Icon3D name="orders" size={28} />
                     <span>Bán thêm</span>
                   </button>
+                  </>
                   )}
                 </div>
                 <button type="button" onClick={() => setExpandedCustomerId(isExpanded ? null : customer.id)} className="w-full text-[11px] font-bold app-text-muted py-1">{isExpanded ? 'Thu gọn ▲' : 'Xem đầy đủ thông tin ▼'}</button>
