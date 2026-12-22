@@ -608,7 +608,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const dx = event.clientX - gesture.startX;
       const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
       seekVideoTo(next);
-    } else if (gesture && !gesture.mode) toggleVideoPlayPause(true);
+    } else if (gesture && !gesture.mode && videoFullscreen) {
+      // A simple tap reveals the fullscreen controls; it must not unexpectedly
+      // toggle playback. Play/pause remains an explicit button action.
+      revealVideoFullscreenControls();
+    }
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
     if (videoFullscreen) {
       endVideoControlsInteraction();
