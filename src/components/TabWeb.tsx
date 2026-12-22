@@ -1059,7 +1059,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
               {video.errorMessage && <p className="mt-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>}
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onChange={(e) => seekVideoTo(Number(e.target.value))} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
-              <div className="flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums text-slate-800">
+              <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <label className="flex items-center gap-1.5 text-[10px]">
                   <Volume2 className="h-3.5 w-3.5" />
@@ -1067,7 +1067,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   {videoPlayerVolume}%
                 </label>
               </div>
-              {videoFullscreen && <div className="mt-1 text-center text-[9px] font-semibold text-slate-600">Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng</div>}
+              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng</div>}
             </div>
 
             <div className="mt-1 flex items-center justify-center gap-3 border-t border-white/60 pt-2">
