@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.view.KeyEvent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -61,6 +62,13 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             try {
                 videoFullscreenWindowActive = enabled;
+                android.util.Log.i("ViLuongMainActivity", "Video fullscreen=" + enabled
+                    + ", contentInsetsPadding=" + (findViewById(android.R.id.content) != null
+                        ? findViewById(android.R.id.content).getPaddingLeft() + ","
+                            + findViewById(android.R.id.content).getPaddingTop() + ","
+                            + findViewById(android.R.id.content).getPaddingRight() + ","
+                            + findViewById(android.R.id.content).getPaddingBottom()
+                        : "none"));
                 android.util.Log.i("ViLuongMainActivity", "Video fullscreen=" + enabled
                     + ", contentInsetsPadding=" + (findViewById(android.R.id.content) != null
                         ? findViewById(android.R.id.content).getPaddingLeft() + ","
@@ -344,6 +352,12 @@ public class MainActivity extends BridgeActivity {
                 contentView.setBackgroundColor(Color.TRANSPARENT);
                 ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
                     if (videoFullscreenWindowActive) {
+                        Insets cutoutInsets = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                        );
+                        android.util.Log.i("ViLuongMainActivity", "Fullscreen cutout/system insets="
+                            + cutoutInsets.left + "," + cutoutInsets.top + ","
+                            + cutoutInsets.right + "," + cutoutInsets.bottom + " (bypassed)");
                         view.setPadding(0, 0, 0, 0);
                         view.setBackgroundColor(Color.BLACK);
                         return WindowInsetsCompat.CONSUMED;
@@ -550,6 +564,12 @@ public class MainActivity extends BridgeActivity {
             android.util.Log.w("ViLuongMainActivity", "Plugin init warning: " + e.getMessage());
         }
         super.onCreate(savedInstanceState);
+        try {
+            setVolumeControlStream(AudioManager.STREAM_MUSIC);
+            android.util.Log.i("ViLuongMainActivity", "Hardware volume keys routed to STREAM_MUSIC");
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not route hardware volume keys to STREAM_MUSIC", error);
+        }
         try {
             configurePreferredRefreshRate();
         } catch (Exception e) {
