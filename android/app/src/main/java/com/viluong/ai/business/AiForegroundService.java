@@ -716,7 +716,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         long durationMs
     ) {
         boolean active = title != null && !title.trim().isEmpty();
-        updateMediaSessionState(context, active, playing, title, artist, positionMs, durationMs);
+        updateMediaSessionState(context, active, playing, false, title, artist, positionMs, durationMs);
     }
 
     public static void updateMediaSessionState(
