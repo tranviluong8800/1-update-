@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { CalendarReminderRecord, Customer, GoogleUserProfile, Order } from '../types/app';
 import { stripAccentsLower } from '../utils/assistantEngine';
 import { registerBackModalHandler } from '../utils/backNavigation';
-import { formatVND, normalizeVNPhone } from '../utils/format';
+import { formatShortVND, formatVND, normalizeVNPhone } from '../utils/format';
 import { buildGoogleCalendarPrefillUrl } from '../services/googleCalendar';
 import { nativeCallPhone, nativeOpenZalo } from '../utils/capacitorBridge';
 import { showFloatingToast } from '../services/toastBus';
@@ -32,6 +32,7 @@ interface TabCustomersProps {
   onOrderForCustomer: (customer: Customer) => void;
   onEditOrder?: (order: Order) => void;
   onDeleteOrder?: (orderId: string) => void;
+  onDeleteCustomer?: (customer: Customer) => void;
   onSpeakAction: (text: string) => void;
   onSyncCustomerCalendar: (
     customer: Customer,
@@ -89,6 +90,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   onOrderForCustomer,
   onEditOrder,
   onDeleteOrder,
+  onDeleteCustomer,
   onSpeakAction,
   onSyncCustomerCalendar,
   onSignInAndSyncCustomer,
@@ -104,6 +106,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   const [confirmPatchPending, setConfirmPatchPending] = useState(false);
   const [heldCustomerId, setHeldCustomerId] = useState<string | null>(null);
   const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
+  const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -235,6 +238,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
 
   return (
     <div className="space-y-5">
+      <style>{'@media print { body * { visibility: hidden !important; } .customer-detail-print-surface, .customer-detail-print-surface * { visibility: visible !important; } .customer-detail-print-surface { position: absolute !important; inset: 0 !important; overflow: visible !important; background: white !important; padding: 0 !important; } .customer-detail-print-surface > div { min-height: 0 !important; max-width: none !important; box-shadow: none !important; border: 0 !important; } .customer-detail-print-surface button { display: none !important; } }'} </style>
       <div className="app-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <Icon3D name="customers" size={48} />
@@ -280,30 +284,46 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         </div>
       ) : (
         <div
-          className="grid w-full min-w-0 gap-4"
+          className="customers-card-grid grid w-full min-w-0"
           style={{ gridTemplateColumns: `repeat(${customerColumns}, minmax(0, 1fr))` }}
         >
           {filtered.map((customer) => {
-            const matchingForCard = calendarReminders.filter((r) =>
-              doesRecordBelongToCustomer(r, customer)
-            );
-            const allSynced =
-              matchingForCard.length > 0 &&
-              matchingForCard.every((r) => r.syncStatus === 'synced');
-            const hasWarrantyEvent = matchingForCard.some((r) => r.type === 'warranty');
+            const matchingForCard = calendarReminders.filter((r) => doesRecordBelongToCustomer(r, customer));
+            const allSynced = matchingForCard.length > 0 && matchingForCard.every((r) => r.syncStatus === 'synced');
             const matchingOrders = orders.filter((o) => doesRecordBelongToCustomer(o, customer));
-            const latestOrder = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-            const currentDebt = matchingOrders.length
-              ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0)
-              : Math.max(0, customer.totalDebt || 0);
-            const isExpanded = false;
-
+            const sortedOrders = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+            const latestOrder = sortedOrders[0];
+            const currentDebt = matchingOrders.length ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0) : Math.max(0, customer.totalDebt || 0);
+            const callCustomer = () => {
+              const digits = (customer.phone || '').replace(/[^\d]/g, '');
+              if (digits.length < 8) {
+                const msg = 'Khách ' + customer.name + ' chưa có số điện thoại hợp lệ.';
+                onSpeakAction(msg);
+                showFloatingToast({ severity: 'warning', title: 'Thiếu số điện thoại', message: msg });
+                return;
+              }
+              onSpeakAction('Đang gọi ' + customer.name);
+              void nativeCallPhone(customer.phone, customer.name);
+            };
+            const zaloCustomer = () => { onSpeakAction('Đang mở Zalo của ' + customer.name); nativeOpenZalo(customer.phone); };
+            const productName = (latestOrder && latestOrder.productName) || customer.lastProduct || 'Chưa có thông tin máy';
+            const imageClass = customerColumns === 1 ? 'h-[116px] w-[116px] shrink-0' : customerColumns === 2 ? 'aspect-[4/3] w-full' : 'aspect-[4/3] w-full max-h-[92px]';
+            const image = (
+              <div className={imageClass + ' overflow-hidden rounded-xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center'}>
+                {latestOrder && latestOrder.productImage ? <img src={latestOrder.productImage} alt={productName} className="h-full w-full object-cover" /> : <Icon3D name="inventory" size={customerColumns === 3 ? 26 : 36} />}
+              </div>
+            );
             return (
               <div
                 key={customer.id}
+                role="button"
+                tabIndex={0}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('button, a, input, textarea, select')) return;
                   setSelectedCustomerId(customer.id);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedCustomerId(customer.id); }
                 }}
                 onPointerDown={(event) => startCustomerHold(event, customer.id)}
                 onPointerMove={moveCustomerHold}
@@ -311,183 +331,91 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 onPointerCancel={clearCustomerHold}
                 onPointerLeave={clearCustomerHold}
                 onContextMenu={(event) => event.preventDefault()}
-                className={`app-card app-card-interactive min-w-0 w-full p-4 sm:p-5 space-y-3 border select-none touch-pan-y ${currentDebt > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-emerald-500/80 ring-1 ring-emerald-400/25'}`}
+                className={'app-card app-card-interactive min-w-0 w-full overflow-hidden border select-none touch-pan-y ' + (customerColumns === 1 ? 'p-3 sm:p-4 space-y-3' : customerColumns === 2 ? 'p-2 space-y-2' : 'p-1.5 space-y-1.5') + ' ' + (currentDebt > 0 ? 'border-red-500/70 ring-1 ring-red-400/25' : 'border-blue-300/70 ring-1 ring-violet-300/25')}
+                style={{ minWidth: 0, overflow: 'hidden' }}
               >
                 {heldCustomerId === customer.id && latestOrder && (
-                  <div className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-3 space-y-2">
-                    <p className="text-xs font-extrabold">THAO TÁC ĐƠN GẦN NHẤT · #{latestOrder.orderCode}</p>
+                  <div className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-2 space-y-2" onClick={(e) => e.stopPropagation()}>
+                    <p className="text-[11px] font-extrabold truncate">THAO TÁC ĐƠN · #{latestOrder.orderCode}</p>
                     {confirmDeleteOrderId === latestOrder.id ? (
-                      <>
-                        <p className="text-xs font-semibold text-red-700 dark:text-red-300">
-                          Xóa đơn này? Thao tác sẽ xóa đơn và các lịch giao máy/bảo hành liên quan.
-                        </p>
+                      <div className="space-y-2">
+                        <p className="text-[11px] font-semibold text-red-700 dark:text-red-300">Xóa đơn này và lịch giao máy/bảo hành liên quan?</p>
                         <div className="flex gap-2">
-                          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => {
-                            onDeleteOrder?.(latestOrder.id);
-                            setConfirmDeleteOrderId(null);
-                            setHeldCustomerId(null);
-                          }} className="min-h-[40px] rounded-xl bg-red-600 px-4 text-xs font-extrabold text-white">
-                            Xác nhận xóa
-                          </button>
-                          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setConfirmDeleteOrderId(null)} className="btn-glass-secondary min-h-[40px] px-4 text-xs font-bold">
-                            Hủy
-                          </button>
+                          <button type="button" onClick={() => { onDeleteOrder?.(latestOrder.id); setConfirmDeleteOrderId(null); setHeldCustomerId(null); }} className="min-h-[34px] rounded-lg bg-red-600 px-3 text-[11px] font-extrabold text-white">Xác nhận xóa</button>
+                          <button type="button" onClick={() => setConfirmDeleteOrderId(null)} className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-bold">Hủy</button>
                         </div>
-                      </>
+                      </div>
                     ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {onEditOrder && (
-                          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => {
-                            setHeldCustomerId(null);
-                            onEditOrder(latestOrder);
-                          }} className="btn-glass-3d min-h-[40px] px-4 text-xs font-extrabold">
-                            Sửa đơn
-                          </button>
-                        )}
-                        {onDeleteOrder && (
-                          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setConfirmDeleteOrderId(latestOrder.id)} className="min-h-[40px] rounded-xl border border-red-500/50 bg-red-500/10 px-4 text-xs font-extrabold text-red-700 dark:text-red-300">
-                            Xóa đơn
-                          </button>
-                        )}
-                        <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setHeldCustomerId(null)} className="btn-glass-secondary min-h-[40px] px-4 text-xs font-bold">
-                          Đóng
-                        </button>
+                      <div className="flex flex-wrap gap-1.5">
+                        {onEditOrder && <button type="button" onClick={() => { setHeldCustomerId(null); onEditOrder(latestOrder); }} className="btn-glass-3d min-h-[34px] px-3 text-[11px] font-extrabold">Sửa đơn</button>}
+                        {onDeleteOrder && <button type="button" onClick={() => setConfirmDeleteOrderId(latestOrder.id)} className="min-h-[34px] rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-[11px] font-extrabold text-red-700 dark:text-red-300">Xóa đơn</button>}
+                        <button type="button" onClick={() => setHeldCustomerId(null)} className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-bold">Đóng</button>
                       </div>
                     )}
                   </div>
                 )}
-                {currentDebt > 0 && (
-                  <div className="flex items-center gap-2 rounded-xl bg-red-500/10 border border-red-500/35 px-3 py-2 text-red-700 dark:text-red-300">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white font-black">!</span>
-                    <span className="text-xs font-extrabold">CÒN CÔNG NỢ: {formatVND(currentDebt)}</span>
-                  </div>
-                )}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs app-text-muted font-semibold">
-                      {customer.orderCount} đơn · Gần nhất: #{customer.lastOrderCode}
-                    </div>
-                    <h3 className="text-base font-extrabold mt-1 truncate">{customer.name}</h3>
-                    <p className="text-sm font-mono tabular-nums app-text-muted">{customer.phone}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xs app-text-muted">Tổng mua</p>
-                    <p className="text-sm font-extrabold font-mono tabular-nums">
-                      {formatVND(customer.totalSpent)}
-                    </p>
-                    {currentDebt > 0 && (
-                      <p className="text-xs font-mono tabular-nums text-red-600 dark:text-red-300 font-extrabold">
-                        ! Nợ: {formatVND(currentDebt)}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className={`app-card-muted p-3 text-xs flex min-w-0 gap-3 items-start ${customerColumns === 3 ? 'flex-col' : 'flex-row'} ${isExpanded ? 'mt-2' : 'mt-1'}`}>
-                  <div className={customerColumns === 3 ? "aspect-[4/3] w-full shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center border border-white/70" : "w-24 min-h-[112px] shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center border border-white/70"}>
-                    {(latestOrder?.productImage) ? (
-                      <img src={latestOrder.productImage} alt={latestOrder.productName} className={customerColumns === 3 ? "w-full h-full object-cover" : "w-full h-full min-h-[112px] object-cover"} />
-                    ) : (
-                      <Icon3D name="inventory" size={36} />
-                    )}
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-bold">Máy đã mua: {latestOrder?.productName || customer.lastProduct}</p>
-                    <p className="app-text-muted">
-                      Ngày mua: {new Date(latestOrder?.createdAt || customer.lastOrderDate).toLocaleDateString('vi-VN')}
-                      {customer.address ? ` · ${customer.address}` : ''}
-                    </p>
-                    {currentDebt > 0 && <p className="font-extrabold text-red-600 dark:text-red-300">! Chưa thanh toán đủ</p>}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSpeakAction(`Đang mở Zalo của ${customer.name}`);
-                      nativeOpenZalo(customer.phone);
-                    }}
-                    className="btn-glass-3d min-h-[42px] px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <Icon3D name="zalo" size={28} />
-                    <span>Zalo</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const digits = (customer.phone || '').replace(/[^\d]/g, '');
-                      if (digits.length < 8) {
-                        const msg = `Khách ${customer.name} chưa có số điện thoại hợp lệ.`;
-                        onSpeakAction(msg);
-                        showFloatingToast({
-                          severity: 'warning',
-                          title: 'Thiếu số điện thoại',
-                          message: msg,
-                        });
-                        return;
-                      }
-                      onSpeakAction(`Đang gọi ${customer.name}`);
-                      void nativeCallPhone(customer.phone, customer.name);
-                    }}
-                    className="btn-glass-secondary min-h-[42px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <Icon3D name="phone" size={28} />
-                    <span>Gọi</span>
-                  </button>
-
-                  {customer.address && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSpeakAction(`Đang mở bản đồ chỉ đường tới ${customer.name}`);
-                        setMapTarget(customer);
-                      }}
-                      className="btn-glass-secondary min-h-[42px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <Icon3D name="address" size={28} />
-                      <span>GMap</span>
-                    </button>
-                  )}
-
-                  {isExpanded && (
+                {customerColumns === 1 ? (
                   <>
-                  <button
-                    type="button"
-                    onClick={() => openCalendarModalForCustomer(customer)}
-                    className="btn-glass-secondary min-h-[42px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    title={
-                      hasWarrantyEvent
-                        ? 'Xem lịch giao máy & bảo hành'
-                        : 'Xem lịch giao máy & đồng bộ Google Lịch'
-                    }
-                  >
-                    <Icon3D name="calendar" size={28} />
-                    <span>
-                      Lịch{matchingForCard.length > 0 ? ` (${matchingForCard.length})` : ''}
-                    </span>
-                    {matchingForCard.length > 0 && (
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          allSynced ? 'bg-emerald-500' : 'bg-amber-500'
-                        }`}
-                      />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onOrderForCustomer(customer)}
-                    className="btn-glass-secondary min-h-[42px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ml-auto"
-                  >
-                    <Icon3D name="orders" size={28} />
-                    <span>Bán thêm</span>
-                  </button>
+                    <div className="flex min-w-0 items-start gap-3">
+                      {image}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex min-w-0 items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="truncate text-base font-extrabold">{customer.name}</h3>
+                            <p className="truncate text-xs font-mono tabular-nums app-text-muted">{customer.phone || 'Chưa có SĐT'}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-[10px] app-text-muted">Tổng mua</p>
+                            <p className="whitespace-nowrap text-sm font-extrabold font-mono tabular-nums">{formatVND(customer.totalSpent)}</p>
+                          </div>
+                        </div>
+                        {currentDebt > 0 && <div className="inline-flex max-w-full items-center gap-1 rounded-full border border-red-400/40 bg-red-500/10 px-2 py-1 text-[11px] font-extrabold text-red-700 dark:text-red-300">Còn nợ {formatVND(currentDebt)}</div>}
+                        <p className="line-clamp-2 text-xs font-bold">{productName}</p>
+                        <p className="truncate text-[11px] app-text-muted">Đơn gần nhất: #{(latestOrder && latestOrder.orderCode) || customer.lastOrderCode || '—'}</p>
+                        {customer.address && <p className="line-clamp-2 text-[11px] app-text-muted">{customer.address}</p>}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" onClick={callCustomer} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Gọi</button>
+                      <button type="button" onClick={zaloCustomer} className="btn-glass-3d min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Zalo</button>
+                      {customer.address && <button type="button" onClick={() => setMapTarget(customer)} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Bản đồ</button>}
+                      <button type="button" onClick={() => openCalendarModalForCustomer(customer)} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Lịch{matchingForCard.length ? ' · ' + matchingForCard.length : ''}{matchingForCard.length && !allSynced ? ' •' : ''}</button>
+                      <button type="button" onClick={() => onOrderForCustomer(customer)} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Bán thêm</button>
+                    </div>
                   </>
-                  )}
-                </div>
-                <button type="button" onClick={() => setSelectedCustomerId(customer.id)} className="w-full text-[11px] font-bold app-text-muted py-1">{isExpanded ? 'Thu gọn ▲' : 'Chạm để xem chi tiết'}</button>
+                ) : customerColumns === 2 ? (
+                  <>
+                    <div className="flex min-w-0 items-center justify-between gap-1.5">
+                      <h3 className="min-w-0 truncate text-sm font-extrabold">{customer.name}</h3>
+                      {currentDebt > 0 && <span className="max-w-[44%] shrink-0 truncate rounded-full border border-red-400/40 bg-red-500/10 px-2 py-0.5 text-[10px] font-extrabold text-red-700 dark:text-red-300">Nợ {formatShortVND(currentDebt)}</span>}
+                    </div>
+                    {image}
+                    <p className="truncate text-[11px] font-mono tabular-nums app-text-muted">{customer.phone || 'Chưa có SĐT'}</p>
+                    <p className="line-clamp-2 min-h-[30px] text-xs font-bold">{productName}</p>
+                    <div className="flex min-w-0 items-end justify-between gap-1">
+                      <span className="text-[10px] app-text-muted">Tổng mua</span>
+                      <strong className="whitespace-nowrap text-xs font-extrabold font-mono tabular-nums text-blue-700 dark:text-blue-300">{formatShortVND(customer.totalSpent)}</strong>
+                    </div>
+                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" onClick={callCustomer} className="btn-glass-secondary min-h-[34px] flex-1 rounded-lg px-1 text-[10px] font-bold">Gọi</button>
+                      <button type="button" onClick={zaloCustomer} className="btn-glass-3d min-h-[34px] flex-1 rounded-lg px-1 text-[10px] font-bold">Zalo</button>
+                      <button type="button" aria-label="Thao tác khác" onClick={() => setHeldCustomerId(heldCustomerId === customer.id ? null : customer.id)} className="btn-glass-secondary min-h-[34px] w-9 shrink-0 rounded-lg text-sm font-extrabold">···</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex min-w-0 items-center gap-1">
+                      <h3 className="min-w-0 flex-1 truncate text-[11px] font-extrabold leading-tight">{customer.name}</h3>
+                      {currentDebt > 0 && <span className="shrink-0 rounded-full border border-red-400/40 bg-red-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-red-700 dark:text-red-300">Nợ</span>}
+                    </div>
+                    {image}
+                    <div className="flex min-w-0 items-center justify-between gap-1">
+                      <span className="text-[9px] app-text-muted">Tổng mua</span>
+                      <strong className="whitespace-nowrap text-[10px] font-extrabold font-mono tabular-nums text-blue-700 dark:text-blue-300">{formatShortVND(customer.totalSpent)}</strong>
+                    </div>
+                    <button type="button" aria-label="Mở chi tiết khách hàng" onClick={() => setSelectedCustomerId(customer.id)} className="btn-glass-secondary min-h-[30px] w-full rounded-lg px-1 text-[10px] font-bold">···</button>
+                  </>
+                )}
               </div>
             );
           })}
@@ -499,9 +427,11 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         if (!customer) return null;
         const matchingOrders = orders.filter((order) => doesRecordBelongToCustomer(order, customer));
         const debt = matchingOrders.length ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0) : Math.max(0, customer.totalDebt || 0);
-        const latestOrder = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+        const sortedCustomerOrders = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const latestOrder = sortedCustomerOrders[0];
+        const debtOrder = sortedCustomerOrders.find((order) => (order.remainingAmount || 0) > 0);
         return (
-          <div className="fixed inset-0 z-[110] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
+          <div className="customer-detail-print-surface fixed inset-0 z-[110] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
             <div className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">HỒ SƠ KHÁCH HÀNG</p><h2 className="text-xl font-extrabold">{customer.name}</h2></div><button type="button" onClick={() => setSelectedCustomerId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
               <div className={debt > 0 ? "rounded-[26px] border-2 border-red-500 bg-red-50 p-4" : "rounded-[26px] border-2 border-emerald-500 bg-emerald-50 p-4"}>
@@ -512,7 +442,31 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
               </div>
               {latestOrder?.productImage && <img src={latestOrder.productImage} alt={latestOrder.productName} className="mt-3 max-h-64 w-full rounded-[24px] object-contain bg-white/60"/>}
               <div className="mt-3 space-y-2"><h3 className="font-extrabold">Lịch sử đơn hàng</h3>{matchingOrders.map((order) => <div key={order.id} className="rounded-2xl border border-white bg-white/70 p-3"><p className="font-bold">#{order.orderCode} · {order.productName}</p><p className="text-sm">{formatVND(order.totalPrice)} · Còn nợ {formatVND(order.remainingAmount)}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => { setSelectedCustomerId(null); onEditOrder?.(order); }} className="btn-glass-secondary rounded-xl px-3 py-2 text-xs">Sửa đơn</button><button type="button" onClick={() => { setSelectedCustomerId(null); onOrderForCustomer(customer); }} className="btn-glass-3d rounded-xl px-3 py-2 text-xs">Bán thêm</button></div></div>)}</div>
-              <div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => void nativeCallPhone(customer.phone, customer.name)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Gọi</button><button type="button" onClick={() => void nativeOpenZalo(customer.phone)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Zalo</button><button type="button" onClick={() => { setSelectedCustomerId(null); setMapTarget(customer); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Maps</button><button type="button" onClick={() => { setSelectedCustomerId(null); openCalendarModalForCustomer(customer); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Lịch Google</button></div>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => void nativeCallPhone(customer.phone, customer.name)} className="btn-glass-secondary min-h-[44px] rounded-2xl">Gọi</button>
+                <button type="button" onClick={() => void nativeOpenZalo(customer.phone)} className="btn-glass-3d min-h-[44px] rounded-2xl">Zalo</button>
+                <button type="button" onClick={() => window.print()} className="btn-glass-secondary min-h-[44px] rounded-2xl">In hồ sơ</button>
+                <button type="button" disabled={!debtOrder || !onEditOrder} onClick={() => { if (debtOrder) { setSelectedCustomerId(null); onEditOrder?.(debtOrder); } }} className="btn-glass-secondary min-h-[44px] rounded-2xl disabled:opacity-40">Thu nợ</button>
+                <button type="button" disabled={!latestOrder || !onEditOrder} onClick={() => { if (latestOrder) { setSelectedCustomerId(null); onEditOrder?.(latestOrder); } }} className="btn-glass-secondary min-h-[44px] rounded-2xl disabled:opacity-40">Sửa đơn</button>
+                <button type="button" onClick={() => { setSelectedCustomerId(null); setMapTarget(customer); }} className="btn-glass-secondary min-h-[44px] rounded-2xl">Maps</button>
+                <button type="button" onClick={() => { setSelectedCustomerId(null); openCalendarModalForCustomer(customer); }} className="btn-glass-secondary min-h-[44px] rounded-2xl">Lịch Google</button>
+                <button type="button" onClick={() => onOrderForCustomer(customer)} className="btn-glass-3d min-h-[44px] rounded-2xl">Bán thêm</button>
+              </div>
+              {onDeleteCustomer && (
+                <div className="mt-3 border-t border-red-300/60 pt-3">
+                  {confirmDeleteCustomer ? (
+                    <div className="space-y-2 rounded-xl border border-red-400/50 bg-red-50 p-3 text-sm">
+                      <p className="font-bold text-red-800">Xóa hồ sơ khách hàng này? Lịch sử đơn hàng vẫn được giữ nguyên.</p>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => { onDeleteCustomer(customer); setConfirmDeleteCustomer(false); setSelectedCustomerId(null); }} className="min-h-[40px] rounded-xl bg-red-600 px-4 text-xs font-extrabold text-white">Xác nhận xóa</button>
+                        <button type="button" onClick={() => setConfirmDeleteCustomer(false)} className="btn-glass-secondary min-h-[40px] rounded-xl px-4 text-xs font-bold">Hủy</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmDeleteCustomer(true)} className="min-h-[40px] w-full rounded-xl border border-red-500/50 bg-red-500/10 text-xs font-extrabold text-red-700 dark:text-red-300">Xóa hồ sơ khách hàng</button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         );
