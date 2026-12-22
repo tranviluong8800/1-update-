@@ -5212,6 +5212,16 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setEmbeddedBrowserDesktopMode(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        EmbeddedBrowserManager.getInstance().setDesktopMode(enabled);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("enabled", enabled);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void reloadEmbeddedBrowser(PluginCall call) {
         EmbeddedBrowserManager.getInstance().reload();
         JSObject ret = new JSObject();
