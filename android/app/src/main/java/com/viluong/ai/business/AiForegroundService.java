@@ -86,6 +86,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static volatile boolean mediaActive = false;
     private static volatile boolean mediaPlaying = false;
     private static volatile boolean mediaVideo = false;
+    private static volatile boolean videoPipEligible = false;
     private static volatile String mediaTitle = "";
     private static volatile String mediaArtist = "";
     private static volatile long mediaPositionMs = 0L;
@@ -755,8 +756,12 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     /** True only while an in-app video is actively playing and may enter system PiP. */
+    public static void setVideoPictureInPictureEligible(boolean eligible) {
+        videoPipEligible = eligible;
+    }
+
     public static boolean shouldAutoEnterVideoPictureInPicture() {
-        return mediaActive && mediaPlaying && mediaVideo;
+        return mediaActive && mediaPlaying && mediaVideo && videoPipEligible;
     }
 
     public static void clearMediaSessionState() {
@@ -767,6 +772,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         mediaActive = false;
         mediaPlaying = false;
         mediaVideo = false;
+        videoPipEligible = false;
         mediaTitle = "";
         mediaArtist = "";
         mediaPositionMs = 0L;
