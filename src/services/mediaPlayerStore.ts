@@ -184,9 +184,9 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
     return;
   }
   const now = Date.now();
-  const key = `${track.id}|${ch.isPlaying}|${Math.round(ch.durationSec || 0)}`;
+  const key = `${snap.activeChannel || 'none'}|${track.id}|${ch.isPlaying}|${Math.round(ch.durationSec || 0)}|${Math.floor(ch.currentTimeSec || 0)}`;
   const elapsedSinceSent = now - lastMediaSessionSentAtMs;
-  if (key === lastMediaSessionKey && elapsedSinceSent < 3000) {
+  if (key === lastMediaSessionKey && elapsedSinceSent < 750) {
     return;
   }
   lastMediaSessionKey = key;
