@@ -2,6 +2,7 @@ package com.viluong.ai.business;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -12,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.Environment;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.MotionEvent;
@@ -25,6 +27,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.URLUtil;
 import android.widget.FrameLayout;
 import com.getcapacitor.JSObject;
 import java.lang.ref.WeakReference;
@@ -262,8 +265,8 @@ public final class EmbeddedBrowserManager {
                 || normalizedHost.equals("google.com.vn")
                 || normalizedHost.endsWith(".google.com.vn")
                 || normalizedHost.equals("news.google.com");
-            settings.setUseWideViewPort(!googleMobilePage);
-            settings.setLoadWithOverviewMode(!googleMobilePage);
+            settings.setUseWideViewPort(desktopMode || !googleMobilePage);
+            settings.setLoadWithOverviewMode(desktopMode || !googleMobilePage);
             settings.setMixedContentMode(
                 isShopeeHost(rawUrl)
                     ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -445,6 +448,52 @@ public final class EmbeddedBrowserManager {
             }
         } catch (Throwable ignored) {
         }
+
+        wv.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            try {
+                Uri downloadUri = Uri.parse(url == null ? "" : url);
+                String scheme = downloadUri.getScheme() == null ? "" : downloadUri.getScheme().toLowerCase(Locale.ROOT);
+                String host = downloadUri.getHost() == null ? "" : downloadUri.getHost().toLowerCase(Locale.ROOT);
+                String path = downloadUri.getPath() == null ? "" : downloadUri.getPath().toLowerCase(Locale.ROOT);
+                if (!("http".equals(scheme) || "https".equals(scheme)) || url.length() > 4096) {
+                    emitEvent("download_error", url, currentTitle, 100, -1, "Liên kết tải không hợp lệ.", null);
+                    return;
+                }
+                String lowerUrl = url.toLowerCase(Locale.ROOT);
+                if (host.contains("youtube.com") || host.contains("youtu.be") || host.contains("googlevideo.com")
+                    || path.endsWith(".m3u8") || path.endsWith(".mpd") || path.endsWith(".m4s")
+                    || lowerUrl.contains("widevine") || lowerUrl.contains("playready") || lowerUrl.contains("fairplay")) {
+                    emitEvent("download_error", url, currentTitle, 100, -1,
+                        "Nguồn này dùng luồng streaming hoặc cơ chế bảo vệ; trình duyệt không thể tải trực tiếp.", null);
+                    return;
+                }
+                Activity act = activityRef.get();
+                if (act == null || act.isFinishing() || act.isDestroyed()) return;
+                DownloadManager manager = (DownloadManager) act.getSystemService(Activity.DOWNLOAD_SERVICE);
+                if (manager == null) throw new IllegalStateException("Android DownloadManager không khả dụng.");
+                String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                if (fileName == null || fileName.trim().isEmpty()) fileName = "web-download-" + System.currentTimeMillis();
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                DownloadManager.Request request = new DownloadManager.Request(downloadUri);
+                request.setTitle(fileName);
+                request.setDescription("Đang tải về Download/ViLuongAI");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setAllowedOverMetered(true);
+                request.setAllowedOverRoaming(false);
+                String cookie = CookieManager.getInstance().getCookie(url);
+                if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
+                String ua = userAgent != null && !userAgent.isEmpty() ? userAgent : wv.getSettings().getUserAgentString();
+                if (ua != null && !ua.isEmpty()) request.addRequestHeader("User-Agent", ua);
+                if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
+                long downloadId = manager.enqueue(request);
+                emitEvent("download_started", url, fileName, 100, 0,
+                    "Đã đưa tệp vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
+            } catch (Throwable error) {
+                emitEvent("download_error", url, currentTitle, 100, -1,
+                    error.getMessage() != null ? error.getMessage() : "Không thể bắt đầu tải tệp.", null);
+            }
+        });
 
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
