@@ -289,6 +289,8 @@ export interface ViLuongBridgePlugin {
     playing: boolean;
     positionMs?: number;
     durationMs?: number;
+    hasNext?: boolean;
+    hasPrevious?: boolean;
   }) => Promise<{ ok: boolean }>;
   clearMediaSession: () => Promise<{ cleared: boolean }>;
   showLockScreenOverlay: (options: { visible: boolean }) => Promise<{ shown: boolean }>;
@@ -2227,6 +2229,8 @@ export function nativeUpdateMediaSession(options: {
   playing: boolean;
   positionMs?: number;
   durationMs?: number;
+  hasNext?: boolean;
+  hasPrevious?: boolean;
 }) {
   if (!isNativeAndroid() || !ViLuongBridge?.updateMediaSession) return;
   void ViLuongBridge.updateMediaSession(options).catch(() => {});
