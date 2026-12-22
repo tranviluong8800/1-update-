@@ -371,10 +371,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
   };
 
   // One lease covers both the floating video popup and fullscreen view.
+  // Depend on the combined state so popup <-> fullscreen transitions do not
+  // briefly release and reacquire Android's fullscreen ownership.
+  const videoUiOwnsFullscreen = videoPopupOpen || videoFullscreen;
   useEffect(() => {
-    setMediaFullscreenOwner('video-ui', videoPopupOpen || videoFullscreen);
+    setMediaFullscreenOwner('video-ui', videoUiOwnsFullscreen);
     return () => setMediaFullscreenOwner('video-ui', false);
-  }, [videoPopupOpen, videoFullscreen]);
+  }, [videoUiOwnsFullscreen]);
 
   useEffect(() => {
     if (!isTabActive || !playerState.video.currentTrack) {
