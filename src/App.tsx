@@ -4301,6 +4301,10 @@ export default function App() {
             }}
             onEditOrder={(ord) => handleEditOrderFromList(ord)}
             onDeleteOrder={handleDeleteOrder}
+            onDeleteCustomer={(customer) => {
+              setCustomers((prev) => prev.filter((item) => item.id !== customer.id));
+              speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '. Lịch sử đơn hàng vẫn được giữ nguyên.');
+            }}
             onSpeakAction={speakAction}
             onSyncCustomerCalendar={async (customer, options) => {
               const cPhone = normalizeVNPhone(customer.phone || '');
