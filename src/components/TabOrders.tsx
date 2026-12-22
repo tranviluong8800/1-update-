@@ -234,6 +234,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   );
   const [orderFormExpanded, setOrderFormExpanded] = useState(false);
   const [savedOrderColumns, setSavedOrderColumns] = useState<1 | 2 | 3>(2);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [prefillNotice, setPrefillNotice] = useState<string>(
     initialDraft?.prefillNotice ?? ''
   );
@@ -1844,6 +1845,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               {orders.map((order) => {
                 const isPressing = pressingOrderId === order.id;
                 const isBubbleOpen = bubbleAnchor?.order.id === order.id;
+                const isExpanded = expandedOrderId === order.id;
                 return (
                   <div
                     key={order.id}
@@ -1858,6 +1860,24 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           : ''
                     }`}
                   >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 border border-white/70 flex items-center justify-center">
+                        {order.productImage ? <img src={order.productImage} alt={order.productName} className="w-full h-full object-cover" /> : <Icon3D name="inventory" size={32} />}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="font-extrabold text-xs truncate">{order.customerName}</p>
+                        <p className="text-[10px] app-text-muted font-mono">{order.phone}</p>
+                        <p className="text-[11px] font-semibold line-clamp-2">{order.productName}</p>
+                        <p className="font-extrabold font-mono text-purple-700 dark:text-purple-300">{formatVND(order.totalPrice)}</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); void nativeCallPhone(order.phone, order.customerName); }} className="min-h-[28px] px-2 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">Gọi</button>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); void nativeOpenZalo(order.phone); }} className="min-h-[28px] px-2 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[10px] font-extrabold">Zalo</button>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address || order.customerName)}`; window.open(url, '_blank', 'noopener,noreferrer'); }} className="min-h-[28px] px-2 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold">Maps</button>
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setExpandedOrderId(isExpanded ? null : order.id); }} className="ml-auto text-[10px] font-bold app-text-muted">{isExpanded ? 'Thu gọn ▲' : 'Chi tiết ▼'}</button>
+                    </div>
+                    <div hidden={!isExpanded}>
                     <div className={savedOrderColumns === 1 ? 'grid grid-cols-[104px_minmax(0,1fr)] gap-3 items-stretch' : 'flex min-w-0 flex-col gap-2'}>
                       <div className={savedOrderColumns === 1 ? 'min-h-[150px] rounded-2xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 border border-white/70 flex items-center justify-center' : 'aspect-[4/3] w-full min-h-0 rounded-xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 border border-white/70 flex items-center justify-center'}>
                         {order.productImage ? (
@@ -1893,6 +1913,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           <span>In phiếu</span>
                         </button>
                       </div>
+                    </div>
                     </div>
                   </div>
                 );
