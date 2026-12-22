@@ -61,6 +61,13 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             try {
                 videoFullscreenWindowActive = enabled;
+                android.util.Log.i("ViLuongMainActivity", "Video fullscreen=" + enabled
+                    + ", contentInsetsPadding=" + (findViewById(android.R.id.content) != null
+                        ? findViewById(android.R.id.content).getPaddingLeft() + ","
+                            + findViewById(android.R.id.content).getPaddingTop() + ","
+                            + findViewById(android.R.id.content).getPaddingRight() + ","
+                            + findViewById(android.R.id.content).getPaddingBottom()
+                        : "none"));
                 Window window = getWindow();
                 if (window == null) return;
                 View decor = window.getDecorView();
