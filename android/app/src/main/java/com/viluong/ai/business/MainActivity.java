@@ -462,7 +462,10 @@ public class MainActivity extends BridgeActivity {
     private void startForegroundServiceOnlyIfMicGranted() {
         try {
             if (isFinishing() || isDestroyed()) return;
-            AiForegroundService.loadConfig(this);
+            if (!startupConfigReady) {
+                uiHandler.postDelayed(pendingStartServiceRunnable, 500L);
+                return;
+            }
             boolean needService = AiForegroundService.shouldRunForegroundServiceOnBoot(this);
             if (!needService) {
                 QuickAssistantTileService.requestTileSync(this);
