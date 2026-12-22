@@ -402,6 +402,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       if (ytStartupTimer !== null) {
         window.clearTimeout(ytStartupTimer);
       }
+      // Release only this effect's controller and media engine on track change or unmount.
+      // unregisterMediaController(target) will not clear a newer video controller.
+      audioTaskManager.unregisterMediaController(controller);
+      stopMusicEngines();
     };
   }, [playerState.music.currentTrack?.id]);
 
