@@ -42,8 +42,12 @@ export interface YTPlayerInstance {
   stopVideo: () => void;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   setVolume: (volume: number) => void;
+  mute?: () => void;
+  unMute?: () => void;
+  isMuted?: () => boolean;
   setPlaybackQuality?: (quality: string) => void;
   getPlaybackQuality?: () => string;
+  getAvailableQualityLevels?: () => string[];
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
