@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_flip_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_glass_flipclock"
+    android:padding="7dp"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="7dp"
+                android:background="@drawable/widget_flip_panel"
+                android:elevation="7dp">
+                <TextClock
+                    android:id="@+id/widget_flip_hour"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:format12Hour="hh"
+                    android:format24Hour="HH"
+                    android:text="13"
+                    android:textColor="#202327"
+                    android:textSize="63sp"
+                    android:fontFamily="sans"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.045"
+                    android:shadowColor="#66818D9A"
+                    android:shadowDx="0"
+                    android:shadowDy="2"
+                    android:shadowRadius="2" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="#667D8B9A"
+                    android:text="" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="7dp"
+                android:background="@drawable/widget_flip_panel"
+                android:elevation="7dp">
+                <TextClock
+                    android:id="@+id/widget_flip_minute"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:format12Hour="mm"
+                    android:format24Hour="mm"
+                    android:text="43"
+                    android:textColor="#202327"
+                    android:textSize="63sp"
+                    android:fontFamily="sans"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.045"
+                    android:shadowColor="#66818D9A"
+                    android:shadowDx="0"
+                    android:shadowDy="2"
+                    android:shadowRadius="2" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="#667D8B9A"
+                    android:text="" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginTop="3dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1.0"
+                    android:orientation="vertical"
+                    android:gravity="center_vertical"
+                    android:paddingStart="3dp">
+                    <TextView
+                        android:id="@+id/widget_flip_solar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Thứ Ba, 22 tháng 12"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+                    <TextView
+                        android:id="@+id/widget_flip_lunar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Âm lịch 14 tháng 11"
+                        android:textColor="#F4FAFF"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+                    <TextView
+                        android:id="@+id/widget_flip_city"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Vị trí chưa đồng bộ"
+                        android:drawableStart="@drawable/widget_location_pin"
+                        android:drawablePadding="3dp"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1.35"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical|end">
+                    <TextView
+                        android:id="@+id/widget_flip_temperature"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="—°"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="43sp"
+                        android:fontFamily="sans"
+                        android:includeFontPadding="false"
+                        android:shadowColor="#55334A5F"
+                        android:shadowDx="0"
+                        android:shadowDy="2"
+                        android:shadowRadius="3" />
+                    <TextView
+                        android:id="@+id/widget_flip_high_low"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:text="↑ —°
+↓ —°"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="15sp"
+                        android:lineSpacingExtra="1dp"
+                        android:gravity="center_vertical"
+                        android:includeFontPadding="false" />
+                    <ImageView
+                        android:id="@+id/widget_flip_mic"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="5dp"
+                        android:padding="8dp"
+                        android:background="@drawable/widget_mic_ruby"
+                        android:src="@drawable/widget_ic_mic"
+                        android:scaleType="fitCenter"
+                        android:contentDescription="Gọi trợ lý giọng nói" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/widget_flip_weather_icon"
+                android:layout_width="106dp"
+                android:layout_height="92dp"
+                android:layout_gravity="center_horizontal|top"
+                android:translationY="-45dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_weather_sun_cloud"
+                android:contentDescription="Biểu tượng thời tiết" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>
