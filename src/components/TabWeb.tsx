@@ -1219,10 +1219,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
             </div>
 
-            <div className={videoFullscreen
-              ? 'relative h-[100dvh] min-h-0 w-full overflow-hidden rounded-none border-0 bg-black shadow-inner'
-              : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}>
-              <div ref={videoYtHostRef} className="absolute inset-0 h-full w-full overflow-hidden bg-black" />
+            <div
+              className={videoFullscreen
+                ? 'relative flex h-[100dvh] min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-inner'
+                : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}
+            >
+              <div
+                ref={videoYtHostRef}
+                className={videoFullscreen
+                  ? 'relative max-h-full max-w-full shrink-0 overflow-hidden bg-black'
+                  : 'absolute inset-0 h-full w-full overflow-hidden bg-black'}
+                style={videoFullscreen
+                  ? {
+                      width: 'min(100vw, calc(100dvh * 16 / 9))',
+                      height: 'min(100dvh, calc(100vw * 9 / 16))',
+                    }
+                  : undefined}
+              />
               <div
                 className="absolute inset-0 z-10 touch-none select-none"
                 style={{
