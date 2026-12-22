@@ -133,11 +133,11 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             }
         }
         String dow=date.format(DateTimeFormatter.ofPattern("EEE",new Locale("vi","VN")));
+        SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         String cityLabel=p.getString(KEY_WEATHER_CITY, "").trim();
         if (cityLabel.isEmpty()) cityLabel = "Vị trí chưa đồng bộ";
         String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+cityLabel;
         String lunarText="✿ Âm lịch & ngày lễ Việt Nam · ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+holiday);
-        SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         String weather=p.getString(KEY_WEATHER,"Chạm để cập nhật thời tiết");
         String condition=p.getString(KEY_WEATHER_CONDITION,"");
         int weatherCode=p.getInt(KEY_WEATHER_CODE,-1);
