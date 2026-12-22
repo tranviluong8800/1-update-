@@ -316,7 +316,7 @@ public final class EmbeddedBrowserManager {
                     try {
                         Object parsed = new JSONTokener(raw == null ? "null" : raw).nextValue();
                         if (parsed instanceof String) decoded = (String) parsed;
-                        else if (parsed != null && parsed != JSONObject.NULL) decoded = String.valueOf(parsed);
+                        else if (parsed != null && parsed != null) decoded = String.valueOf(parsed);
                     } catch (Throwable ignored) { }
                     if (callback != null) callback.accept(decoded);
                 });
