@@ -287,7 +287,7 @@ jobs:
               raise SystemExit("Obsolete flip-clock widget must not be registered")
           for name in layouts:
               tree = ET.parse(os.path.join(root, "res/layout", name)).getroot()
-              mic = tree.find(".//*[@id='@+id/widget_mic']")
+              mic = next((node for node in tree.iter() if node.attrib.get(android + "id") == "@+id/widget_mic"), None)
               if mic is None or mic.attrib.get(android + "background") != "@drawable/widget_mic_ruby":
                   raise SystemExit(f"{name} is missing the Ruby microphone")
           print("Five 4x2 Liquid Glass widget layouts, Ruby microphone and single provider verified.")
