@@ -91,6 +91,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static volatile String mediaArtist = "";
     private static volatile long mediaPositionMs = 0L;
     private static volatile long mediaDurationMs = 0L;
+    private static volatile boolean mediaHasNext = false;
+    private static volatile boolean mediaHasPrevious = false;
 
     private volatile boolean foregroundStarted = false;
     private volatile boolean micFgsActive = false;
@@ -717,7 +719,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         long durationMs
     ) {
         boolean active = title != null && !title.trim().isEmpty();
-        updateMediaSessionState(context, active, playing, false, title, artist, positionMs, durationMs);
+        updateMediaSessionState(context, active, playing, false, title, artist, positionMs, durationMs, true, true);
     }
 
     public static void updateMediaSessionState(
@@ -730,6 +732,21 @@ public class AiForegroundService extends Service implements SensorEventListener 
         long positionMs,
         long durationMs
     ) {
+        updateMediaSessionState(context, active, playing, video, title, artist, positionMs, durationMs, true, true);
+    }
+
+    public static void updateMediaSessionState(
+        Context context,
+        boolean active,
+        boolean playing,
+        boolean video,
+        String title,
+        String artist,
+        long positionMs,
+        long durationMs,
+        boolean hasNext,
+        boolean hasPrevious
+    ) {
         mediaActive = active;
         mediaPlaying = playing;
         mediaVideo = active && video;
@@ -737,6 +754,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
         mediaArtist = artist != null ? artist : "";
         mediaPositionMs = Math.max(0L, positionMs);
         mediaDurationMs = Math.max(0L, durationMs);
+        mediaHasNext = active && hasNext;
+        mediaHasPrevious = active && hasPrevious;
         AiForegroundService svc = activeService;
         if (svc != null && svc.mainHandler != null) {
             svc.mainHandler.post(svc::syncMediaSessionOnMain);
@@ -777,6 +796,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
         mediaArtist = "";
         mediaPositionMs = 0L;
         mediaDurationMs = 0L;
+        mediaHasNext = false;
+        mediaHasPrevious = false;
         AiForegroundService svc = activeService;
         if (svc != null && svc.mainHandler != null) {
             svc.mainHandler.post(svc::clearMediaSessionOnMain);
@@ -1124,10 +1145,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
             long actions = PlaybackState.ACTION_PLAY
                 | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE
-                | PlaybackState.ACTION_SKIP_TO_NEXT
-                | PlaybackState.ACTION_SKIP_TO_PREVIOUS
                 | PlaybackState.ACTION_SEEK_TO
                 | PlaybackState.ACTION_STOP;
+            if (mediaHasNext) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+            if (mediaHasPrevious) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
             PlaybackState pbState = new PlaybackState.Builder()
                 .setActions(actions)
                 .setState(
@@ -1188,19 +1209,24 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 // controls can resume playback until the user explicitly closes it.
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Trước", prevPi).build())
-                .addAction(new Notification.Action.Builder(
+                ;
+            if (mediaHasPrevious) {
+                nb.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Trước", prevPi).build());
+            }
+            nb.addAction(new Notification.Action.Builder(
                     mediaPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
                     mediaPlaying ? "Tạm dừng" : "Phát",
                     playPausePi
-                ).build())
-                .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Tiếp", nextPi).build())
-                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Đóng", closePi).build());
+                ).build());
+            if (mediaHasNext) {
+                nb.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Tiếp", nextPi).build());
+            }
+            nb.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Đóng", closePi).build());
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 nb.setStyle(new Notification.MediaStyle()
                     .setMediaSession(mediaSession.getSessionToken())
-                    .setShowActionsInCompactView(0, 1, 2));
+                    .setShowActionsInCompactView(mediaHasPrevious && mediaHasNext ? new int[] {0, 1, 2} : new int[] {0, 1}));
             }
             nm.notify(MEDIA_NOTIF_ID, nb.build());
         } catch (Exception e) {
