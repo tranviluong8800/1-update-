@@ -1279,12 +1279,14 @@ export default function App() {
     };
 
     const syncKeyboardOffset = () => {
-      if (!vv) {
-        setKeyboardOffset(0);
-        return;
-      }
-      const gap = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
-      const nextOffset = gap > 40 ? gap : 0;
+      // Android WebView may use adjustResize: in that mode visualViewport and
+      // innerHeight shrink together, making their difference look like zero.
+      // Compare against the physical screen height as a second signal.
+      const viewportGap = vv
+        ? Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)))
+        : 0;
+      const screenGap = Math.max(0, Math.round(window.screen.height - window.innerHeight));
+      const nextOffset = Math.max(viewportGap, screenGap > 120 ? screenGap : 0);
       setKeyboardOffset(nextOffset);
       if (nextOffset > 100) {
         scrollFocusedFieldIntoView();
