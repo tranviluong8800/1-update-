@@ -140,7 +140,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     left: number; top: number; width: number; height: number; startTime: number; duration: number;
-    startVolume: number; startBrightness: number; mode: 'seek' | 'brightness' | 'volume' | null;
+    startVolume: number; startBrightness: number; brightnessReady: boolean; mode: 'seek' | 'brightness' | 'volume' | null;
   } | null>(null);
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [musicPopupOpen, setMusicPopupOpen] = useState(false);
@@ -437,6 +437,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   useEffect(() => {
     if (!videoFullscreen) {
+      videoControlsInteractingRef.current = false;
       setVideoFullscreenControlsVisible(true);
       setVideoNativeQualityMode(false);
       if (videoFullscreenHideTimerRef.current !== null) {
@@ -552,12 +553,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
       startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
-      startVolume: videoPlayerVolume, startBrightness: 50, mode: null as 'seek' | 'brightness' | 'volume' | null,
+      startVolume: videoPlayerVolume, startBrightness: 50, brightnessReady: false, mode: null as 'seek' | 'brightness' | 'volume' | null,
     };
     videoGestureRef.current = gesture;
     try { target.setPointerCapture(event.pointerId); } catch { /* ignore */ }
     void nativeGetVideoScreenBrightness().then((brightness) => {
-      if (videoGestureRef.current === gesture && brightness !== null) gesture.startBrightness = brightness;
+      if (videoGestureRef.current !== gesture) return;
+      if (brightness !== null) gesture.startBrightness = brightness;
+      gesture.brightnessReady = true;
     });
   };
 
@@ -571,7 +574,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const localStartX = gesture.startX - gesture.left;
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
     }
-    if (gesture.mode === 'brightness') {
+    if (gesture.mode === 'brightness' && gesture.brightnessReady) {
       const next = Math.max(1, Math.min(100, gesture.startBrightness - (dy / gesture.height) * 100));
       void nativeSetVideoScreenBrightness(next);
     } else if (gesture.mode === 'volume') {
