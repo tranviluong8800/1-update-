@@ -372,8 +372,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (videoYtPlayerRef.current && videoYtReadyRef.current) {
       try {
         videoYtPlayerRef.current.setVolume(playerVolume);
-        if (playerVolume === 0) videoYtPlayerRef.current.mute?.();
-        else videoYtPlayerRef.current.unMute?.();
       } catch {
         // Ignore
       }
@@ -413,7 +411,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         videoFullscreenHideTimerRef.current = null;
       }
     };
-  }, [videoFullscreen, video.isPlaying]);
+  }, [videoFullscreen, playerState.video.isPlaying]);
 
 
   useEffect(() => {
