@@ -1,0 +1,501 @@
+import React, { useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { InventoryItem, Order } from '../types/app';
+import { stripAccentsLower } from '../utils/assistantEngine';
+import { compressImageFileToDataUrl, formatMoneyInput, formatVND, parseMoneyInput } from '../utils/format';
+import { Icon3D } from './Icon3D';
+
+interface TabInventoryProps {
+  inventory: InventoryItem[];
+  orders: Order[];
+  onAddItem: (item: Omit<InventoryItem, 'id' | 'createdAt'>) => void;
+  onUpdateItem: (id: string, item: Omit<InventoryItem, 'id' | 'createdAt'>) => void;
+  onDeleteItem: (id: string) => void;
+  onQuickCreateOrder: (item: InventoryItem) => void;
+  onSpeakAction: (text: string) => void;
+}
+
+interface LearnedMachineTemplate {
+  id: string;
+  source: 'Kho' | 'Đơn hàng';
+  name: string;
+  price: number;
+  condition?: string;
+  imageUrl?: string;
+  warranty?: string;
+  productionYear?: string;
+  imageUrls?: string[];
+  videoUrl?: string;
+}
+
+const DEFAULT_MACHINE_CONDITION = 'Máy mới 100%, mô tơ liền trục';
+
+export const TabInventory: React.FC<TabInventoryProps> = ({
+  inventory,
+  orders,
+  onAddItem,
+  onUpdateItem,
+  onDeleteItem,
+  onQuickCreateOrder,
+  onSpeakAction,
+}) => {
+  const [name, setName] = useState('');
+  const [priceDisplay, setPriceDisplay] = useState('0');
+  const [stock, setStock] = useState('1');
+  const [condition, setCondition] = useState(DEFAULT_MACHINE_CONDITION);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [productionYear, setProductionYear] = useState('');
+  const [warranty, setWarranty] = useState('');
+  const [mediaError, setMediaError] = useState('');
+  const [search, setSearch] = useState('');
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [inventoryFormExpanded, setInventoryFormExpanded] = useState(false);
+  const [inventoryColumns, setInventoryColumns] = useState<1 | 2 | 3>(1);
+  const [selectedInventoryId, setSelectedInventoryId] = useState<string | null>(null);
+
+  const learnedTemplates = useMemo<LearnedMachineTemplate[]>(() => {
+    const map = new Map<string, LearnedMachineTemplate>();
+
+    for (const item of inventory) {
+      const cleanName = item.name.trim();
+      if (!cleanName) continue;
+      const key = stripAccentsLower(cleanName);
+      if (!map.has(key)) {
+        map.set(key, {
+          id: `inv:${item.id}`,
+          source: 'Kho',
+          name: cleanName,
+          price: item.price,
+          condition: item.condition,
+          imageUrl: item.imageUrl || item.imageUrls?.[0],
+          imageUrls: item.imageUrls,
+          videoUrl: item.videoUrl,
+          warranty: item.warranty,
+          productionYear: item.productionYear,
+        });
+      }
+    }
+
+    for (const ord of orders) {
+      const cleanName = ord.productName.trim();
+      if (!cleanName) continue;
+      const key = stripAccentsLower(cleanName);
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          id: `ord:${ord.id}`,
+          source: 'Đơn hàng',
+          name: cleanName,
+          price: ord.totalPrice,
+          condition: ord.warranty?.trim()
+            ? `Bảo hành ${ord.warranty.trim()}`
+            : DEFAULT_MACHINE_CONDITION,
+          imageUrl: ord.productImage,
+          warranty: ord.warranty,
+        });
+      } else {
+        if (!existing.imageUrl && ord.productImage) {
+          existing.imageUrl = ord.productImage;
+        }
+        if (existing.price <= 0 && ord.totalPrice > 0) {
+          existing.price = ord.totalPrice;
+        }
+      }
+    }
+
+    return Array.from(map.values());
+  }, [inventory, orders]);
+
+  const handleSelectLearnedTemplate = (templateId: string) => {
+    const found = learnedTemplates.find((m) => m.id === templateId);
+    if (!found) return;
+    setName(found.name);
+    if (found.price > 0) {
+      setPriceDisplay(formatMoneyInput(found.price));
+    }
+    if (found.condition) {
+      setCondition(found.condition);
+    }
+    setImageUrls(found.imageUrls?.length ? found.imageUrls : found.imageUrl ? [found.imageUrl] : []);
+    setVideoUrl(found.videoUrl || '');
+    setWarranty(found.warranty || '');
+    setProductionYear(found.productionYear || '');
+  };
+
+  const readFileAsDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được tệp.'));
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Tệp rỗng.'));
+    reader.readAsDataURL(file);
+  });
+
+  const persistVideoFile = async (file: File): Promise<string> => {
+    if (!file.type.startsWith('video/')) throw new Error('Vui lòng chọn tệp video hợp lệ.');
+    if (file.size > 25 * 1024 * 1024) throw new Error('Video vượt quá 25 MB. Vui lòng chọn video ngắn hơn.');
+    const dataUrl = await readFileAsDataUrl(file);
+    if (Capacitor.isNativePlatform()) {
+      const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80) || 'machine-video.mp4';
+      const path = `inventory-media/${Date.now()}-${safeName}`;
+      await Filesystem.writeFile({ path, data: base64, directory: Directory.Data, recursive: true });
+      const saved = await Filesystem.getUri({ path, directory: Directory.Data });
+      return Capacitor.convertFileSrc(saved.uri);
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      throw new Error('Trên trình duyệt, video tối đa 3 MB; trong APK Android hỗ trợ đến 25 MB.');
+    }
+    return dataUrl;
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).filter((file) => file.type.startsWith('image/'));
+    if (!files.length) return;
+    setMediaError('');
+    try {
+      const compressed = await Promise.all(files.map((file) => compressImageFileToDataUrl(file)));
+      setImageUrls((prev) => [...prev, ...compressed].slice(0, 8));
+    } catch (error) {
+      setMediaError(error instanceof Error ? error.message : 'Không thể tải ảnh.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMediaError('');
+    try {
+      const savedUrl = await persistVideoFile(file);
+      setVideoUrl(savedUrl);
+    } catch (error) {
+      setMediaError(error instanceof Error ? error.message : 'Không thể lưu video.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleEditItem = (item: InventoryItem) => {
+    setEditingItemId(item.id);
+    setInventoryFormExpanded(true);
+    setName(item.name || '');
+    setPriceDisplay(formatMoneyInput(item.price || 0));
+    setStock(String(Math.max(1, item.stock || 1)));
+    setCondition(item.condition || '');
+    setImageUrls(item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : []);
+    setVideoUrl(item.videoUrl || '');
+    setProductionYear(item.productionYear || '');
+    setWarranty(item.warranty || '');
+    setMediaError('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resetInventoryForm = () => {
+    setEditingItemId(null);
+    setInventoryFormExpanded(false);
+    setName('');
+    setPriceDisplay('0');
+    setStock('1');
+    setCondition(DEFAULT_MACHINE_CONDITION);
+    setImageUrls([]);
+    setVideoUrl('');
+    setProductionYear('');
+    setWarranty('');
+    setMediaError('');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericPrice = parseMoneyInput(priceDisplay);
+    if (!name.trim() || numericPrice <= 0) return;
+    const payload = {
+      name: name.trim(),
+      price: numericPrice,
+      stock: Math.max(1, parseInt(stock, 10) || 1),
+      imageUrl: imageUrls[0] || undefined,
+      imageUrls: imageUrls.length ? imageUrls : undefined,
+      videoUrl: videoUrl || undefined,
+      productionYear: productionYear.trim() || undefined,
+      warranty: warranty.trim() || undefined,
+      condition: condition.trim() || undefined,
+    };
+    if (editingItemId) {
+      onUpdateItem(editingItemId, payload);
+      onSpeakAction(`Đã cập nhật máy ${payload.name}`);
+    } else {
+      onAddItem(payload);
+    }
+    resetInventoryForm();
+  };
+
+  const filtered = inventory.filter(
+    (item) =>
+      item.name.toLowerCase().includes(search.toLowerCase()) ||
+      (item.condition || '').toLowerCase().includes(search.toLowerCase()) ||
+      (item.productionYear || '').includes(search) ||
+      (item.warranty || '').toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      {/* Add Machine Liquid Glass Form */}
+      <form onSubmit={handleSubmit} className="app-card p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <Icon3D name="inventory" size={48} />
+            <div className="min-w-0">
+              <h2 className="text-lg font-extrabold">{editingItemId ? 'Sửa thông tin máy trong kho' : 'Thêm máy vào kho'}</h2>
+              <p className="text-xs app-text-muted">Lưu máy ngành giày da, ba lô, túi xách để tạo đơn nhanh.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-expanded={inventoryFormExpanded}
+            onClick={() => setInventoryFormExpanded((expanded) => !expanded)}
+            className="btn-glass-secondary min-h-[40px] shrink-0 px-3 text-xs font-extrabold"
+          >
+            {inventoryFormExpanded ? 'Thu gọn' : 'Nhập thông tin'}
+            <span className="ml-1" aria-hidden="true">{inventoryFormExpanded ? '⌃' : '⌄'}</span>
+          </button>
+        </div>
+
+        <div hidden={!inventoryFormExpanded} className="space-y-4">
+        <div className="space-y-1.5">
+          <label className="text-xs font-bold">
+            Gợi ý từ máy đã tạo ({learnedTemplates.length})
+          </label>
+          <select
+            aria-label="Chọn nhanh từ máy đã tạo trong Kho và Đơn hàng"
+            value=""
+            onChange={(e) => handleSelectLearnedTemplate(e.target.value)}
+            className="w-full min-h-[42px] px-3 text-xs app-input cursor-pointer"
+          >
+            <option value="">
+              {learnedTemplates.length > 0
+                ? `-- Chọn từ Kho & Đơn đã tạo (${learnedTemplates.length}) --`
+                : '-- Chưa có gợi ý (tự học từ Kho & Đơn đã tạo) --'}
+            </option>
+            {learnedTemplates.map((m) => (
+              <option key={m.id} value={m.id}>
+                [{m.source}] {m.name}
+                {m.price > 0 ? ` (${formatVND(m.price)})` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-bold">Tên máy / Model</label>
+          <input
+            type="text"
+            required
+            list="inventory-machine-suggestions"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nhập tên máy anh bán..."
+            className="w-full min-h-[44px] px-3.5 text-sm app-input"
+          />
+          <datalist id="inventory-machine-suggestions">
+            {learnedTemplates.map((m) => (
+              <option key={m.id} value={m.name} />
+            ))}
+          </datalist>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold">Giá bán (VNĐ)</label>
+            <div className="relative">
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                value={priceDisplay}
+                onChange={(e) => setPriceDisplay(formatMoneyInput(e.target.value))}
+                placeholder="5.000.000"
+                className="w-full min-h-[44px] pl-3.5 pr-8 text-sm font-mono font-bold tabular-nums app-input"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold app-text-muted">
+                ₫
+              </span>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold">Số lượng</label>
+            <input
+              type="number"
+              min={1}
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 text-sm font-mono font-bold tabular-nums app-input"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-bold">Tình trạng / Ghi chú</label>
+          <input
+            type="text"
+            value={condition}
+            onChange={(e) => setCondition(e.target.value)}
+            placeholder="VD: Mới 100%, mô tơ liền trục, bảo hành 12 tháng"
+            className="w-full min-h-[44px] px-3.5 text-sm app-input"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold">Năm sản xuất</label>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1950}
+              max={new Date().getFullYear() + 1}
+              value={productionYear}
+              onChange={(e) => setProductionYear(e.target.value)}
+              placeholder="Ví dụ: 2024"
+              className="w-full min-h-[44px] px-3.5 text-sm app-input"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold">Thời gian bảo hành</label>
+            <input
+              type="text"
+              value={warranty}
+              onChange={(e) => setWarranty(e.target.value)}
+              placeholder="Để trống nếu không có"
+              className="w-full min-h-[44px] px-3.5 text-sm app-input"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-xs font-bold block">Hình ảnh máy</label>
+          <label className="btn-glass-secondary min-h-[48px] px-4 py-2.5 flex items-center justify-center gap-2.5 text-sm font-bold cursor-pointer">
+            <Icon3D name="camera" size={28} />
+            <span>{imageUrls.length ? `Thêm ảnh máy (${imageUrls.length}/8)` : 'Thêm hình ảnh máy'}</span>
+            <input type="file" accept="image/*" multiple onChange={handleImageUpload} className="hidden" />
+          </label>
+          {imageUrls.length > 0 && (
+            <div className="grid grid-cols-3 gap-2">
+              {imageUrls.map((url, index) => (
+                <div key={`${index}-${url.slice(0, 20)}`} className="relative">
+                  <img src={url} alt={`Ảnh máy ${index + 1}`} className="w-full h-24 object-cover rounded-xl border border-white/60" />
+                  <button type="button" onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== index))} aria-label={`Xóa ảnh ${index + 1}`} className="absolute top-1 right-1 rounded-full bg-slate-900/80 text-white w-6 h-6 text-xs">×</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-xs font-bold block">Video máy (không bắt buộc)</label>
+          <label className="btn-glass-secondary min-h-[48px] px-4 py-2.5 flex items-center justify-center gap-2.5 text-sm font-bold cursor-pointer">
+            <Icon3D name="web" size={28} />
+            <span>{videoUrl ? 'Đã thêm video máy' : 'Thêm video máy'}</span>
+            <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
+          </label>
+          {videoUrl && <video src={videoUrl} controls playsInline preload="metadata" className="w-full max-h-48 rounded-xl bg-black" />}
+          {mediaError && <p role="alert" className="text-xs font-semibold text-red-600">{mediaError}</p>}
+        </div>
+
+        <button
+          type="submit"
+          className="btn-glass-3d w-full min-h-[48px] px-4 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <Icon3D name="save" size={28} />
+          <span>{editingItemId ? 'Lưu thay đổi' : 'Lưu máy vào kho'}</span>
+        </button>
+        {editingItemId && (
+          <button type="button" onClick={resetInventoryForm} className="btn-glass-secondary w-full min-h-[44px] px-4 text-sm font-bold">
+            Hủy sửa
+          </button>
+        )}
+        </div>
+      </form>
+
+      {/* Inventory Grid */}
+      <div className="lg:col-span-2 space-y-4">
+        <div className="app-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-extrabold">Danh sách máy trong kho ({inventory.length})</h2>
+            <p className="text-xs app-text-muted">
+              Tổng số lượng: {inventory.reduce((s, i) => s + i.stock, 0)} máy
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[260px]">
+            <div className="relative flex items-center gap-2">
+              <Icon3D name="search" size={36} />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm tên máy..."
+                className="w-full min-h-[42px] px-3.5 text-sm app-input"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-1.5" role="group" aria-label="Số cột danh sách kho hàng">
+              <span className="mr-1 text-[11px] font-semibold app-text-muted">Bố cục:</span>
+              {([1, 2, 3] as const).map((columns) => (
+                <button
+                  key={columns}
+                  type="button"
+                  aria-pressed={inventoryColumns === columns}
+                  onClick={() => setInventoryColumns(columns)}
+                  className={`min-h-[32px] min-w-[54px] rounded-lg border px-2 text-[11px] font-extrabold transition-colors ${inventoryColumns === columns ? 'border-violet-500 bg-violet-500 text-white shadow-md' : 'border-white/50 bg-white/35 app-text-muted'}`}
+                >
+                  {columns} cột
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="app-card p-10 text-center space-y-3">
+            <Icon3D name="inventory" size={48} />
+            <p className="text-sm app-text-muted">Không tìm thấy máy nào phù hợp trong kho.</p>
+          </div>
+        ) : (
+          <div
+            className="grid w-full min-w-0 gap-4"
+            style={{ gridTemplateColumns: `repeat(${inventoryColumns}, minmax(0, 1fr))` }}
+          >
+            {filtered.map((item) => {
+              return (
+              <div key={item.id} className="app-card app-card-interactive min-w-0 w-full overflow-hidden flex flex-col">
+                <button type="button" onClick={() => setSelectedInventoryId(item.id)} className={inventoryColumns === 3 ? "p-3 flex min-w-0 flex-col items-stretch gap-3 text-left" : "p-3 flex min-w-0 flex-row items-center gap-3 text-left"}>
+                  <div className={inventoryColumns === 3 ? "aspect-[4/3] w-full shrink-0 rounded-xl overflow-hidden bg-white/30" : inventoryColumns === 2 ? "h-20 w-20 shrink-0 rounded-xl overflow-hidden bg-white/30" : "h-32 w-36 shrink-0 rounded-xl overflow-hidden bg-white/30"}>
+                    {(item.imageUrls?.[0] || item.imageUrl) ? <img src={item.imageUrls?.[0] || item.imageUrl} alt={item.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" /> : <div className="w-full h-full flex items-center justify-center"><Icon3D name="inventory" size={32} /></div>}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] app-text-muted font-semibold">Còn {item.stock} máy{item.condition ? ` · ${item.condition}` : ''}</p>
+                    <p className="font-extrabold text-sm leading-snug break-words line-clamp-3">{item.name}</p>
+                    <p className="font-extrabold font-mono text-purple-700 dark:text-purple-300">{formatVND(item.price)}</p>
+                  </div>
+                                  </button>
+              </div>
+            );})}
+          </div>
+        )}
+      </div>
+      {selectedInventoryId && (() => {
+        const item = inventory.find((entry) => entry.id === selectedInventoryId);
+        if (!item) return null;
+        const images = item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : [];
+        return (
+          <div className="fixed inset-0 z-[110] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Chi tiết máy trong kho">
+            <div className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">CHI TIẾT KHO HÀNG</p><h2 className="text-xl font-extrabold">{item.name}</h2></div><button type="button" onClick={() => setSelectedInventoryId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
+              {images.length ? <div className="grid grid-cols-2 gap-2">{images.map((url,index) => <img key={url + index} src={url} alt={item.name + " " + (index + 1)} className="max-h-64 w-full rounded-[22px] border border-white object-contain bg-white/60"/> )}</div> : <div className="flex h-48 items-center justify-center rounded-[24px] bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={48}/></div>}
+              <div className="mt-4 rounded-[26px] border border-white bg-white/80 p-4 shadow-lg"><p className="text-sm text-slate-600">Số lượng còn: <b>{item.stock}</b></p><p className="mt-2 text-2xl font-extrabold text-blue-700">{formatVND(item.price)}</p>{item.condition && <p className="mt-2 text-sm">{item.condition}</p>}{item.productionYear && <p className="mt-1 text-sm">Năm sản xuất: {item.productionYear}</p>}{item.warranty && <p className="mt-1 text-sm">Bảo hành: {item.warranty}</p>}{item.videoUrl && <video src={item.videoUrl} controls playsInline preload="metadata" className="mt-3 max-h-64 w-full rounded-2xl bg-black"/>}</div>
+              <div className="mt-4 grid grid-cols-3 gap-2"><button type="button" onClick={() => { setSelectedInventoryId(null); onSpeakAction("Chọn " + item.name + " để tạo đơn"); onQuickCreateOrder(item); }} className="btn-glass-3d min-h-[46px] rounded-2xl">Tạo đơn</button><button type="button" onClick={() => { setSelectedInventoryId(null); handleEditItem(item); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Sửa</button><button type="button" onClick={() => { setSelectedInventoryId(null); onDeleteItem(item.id); }} className="btn-glass-danger min-h-[46px] rounded-2xl">Xóa</button></div>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+};

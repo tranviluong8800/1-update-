@@ -1,0 +1,707 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ExternalLink,
+  Loader2,
+  Music2,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
+import {
+  _updateChannelTelemetry,
+  getMediaPlayerState,
+  markChannelPlaybackEnded,
+  MediaPlayerState,
+  nextMusicTrack,
+  openChannelInExternal,
+  pauseVideo,
+  prevMusicTrack,
+  seekMusicTo,
+  setMediaViewMode,
+  stopMusic,
+  stopVideo,
+  subscribeMediaPlayerCommands,
+  subscribeMediaPlayerState,
+  toggleMusicPlayPause,
+  toggleVideoPlayPause,
+} from '../services/mediaPlayerStore';
+import { openMediaExternalOption } from '../services/mediaSearchService';
+import { showFloatingToast } from '../services/toastBus';
+import { registerBackModalHandler } from '../utils/backNavigation';
+import { TabId } from '../types/app';
+
+export interface YTPlayerInstance {
+  loadVideoById: (videoId: string) => void;
+  playVideo: () => void;
+  pauseVideo: () => void;
+  stopVideo: () => void;
+  seekTo: (seconds: number, allowSeekAhead: boolean) => void;
+  setVolume: (volume: number) => void;
+  getVolume?: () => number;
+  mute?: () => void;
+  unMute?: () => void;
+  isMuted?: () => boolean;
+  setPlaybackQuality?: (quality: string) => void;
+  getPlaybackQuality?: () => string;
+  getAvailableQualityLevels?: () => string[];
+  getIframe?: () => HTMLIFrameElement;
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  getPlayerState: () => number;
+  getAvailablePlaybackRates?: () => number[];
+  getPlaybackRate?: () => number;
+  setPlaybackRate?: (rate: number) => void;
+  destroy: () => void;
+}
+
+export interface YTGlobal {
+  Player: new (
+    element: HTMLElement,
+    config: {
+      videoId: string;
+      width?: string | number;
+      height?: string | number;
+      playerVars?: Record<string, number | string>;
+      events?: {
+        onReady?: (e: { target: YTPlayerInstance }) => void;
+        onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
+        onError?: (e: { data: number }) => void;
+        onPlaybackRateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
+      };
+    }
+  ) => YTPlayerInstance;
+}
+
+declare global {
+  interface Window {
+    YT?: YTGlobal;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let ytApiPromise: Promise<YTGlobal | null> | null = null;
+
+export function loadYouTubeIframeApi(): Promise<YTGlobal | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (ytApiPromise) return ytApiPromise;
+
+  ytApiPromise = new Promise((resolve) => {
+    const timeout = window.setTimeout(() => resolve(window.YT?.Player ? window.YT : null), 9000);
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      window.clearTimeout(timeout);
+      try {
+        prevReady?.();
+      } catch {
+        // Ignore
+      }
+      resolve(window.YT?.Player ? window.YT : null);
+    };
+    const existing = document.querySelector('script[src*="youtube.com/iframe_api"]');
+    if (!existing) {
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        resolve(null);
+      };
+      document.head.appendChild(script);
+    }
+  });
+  return ytApiPromise;
+}
+
+export function formatMediaClock(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
+    return '--:--';
+  }
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+interface LiquidMediaPlayerProps {
+  activeTab?: TabId;
+  onNavigateToTab?: (tab: TabId) => void;
+}
+
+export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
+  activeTab,
+  onNavigateToTab,
+}) => {
+  const [playerState, setPlayerState] = useState<MediaPlayerState>(() => getMediaPlayerState());
+  const [savedVolume, setSavedVolume] = useState<number>(() => audioTaskManager.getSavedMediaVolume());
+  const [isDucked, setIsDucked] = useState<boolean>(() => audioTaskManager.isDucked());
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ytHostRef = useRef<HTMLDivElement | null>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+  const ytReadyRef = useRef(false);
+  const activeMusicTrackRef = useRef(playerState.music.currentTrack);
+  const isMusicPlayingRef = useRef(false);
+  // Mark pauses initiated by the assistant/notification separately from
+  // pauses made directly in the YouTube iframe.
+  const musicPauseRequestedByInterruptRef = useRef(false);
+  activeMusicTrackRef.current = playerState.music.currentTrack;
+  isMusicPlayingRef.current = playerState.music.isPlaying;
+
+  useEffect(() => {
+    const unsubState = subscribeMediaPlayerState(setPlayerState);
+    const unsubAudio = audioTaskManager.subscribe((snap) => {
+      setSavedVolume(snap.savedMediaVolume);
+      setIsDucked(snap.isDucked);
+    });
+    return () => {
+      unsubState();
+      unsubAudio();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (playerState.musicViewMode !== 'full') return;
+    return registerBackModalHandler('liquid-media-player-full', () => {
+      setMediaViewMode('mini');
+      return true;
+    });
+  }, [playerState.musicViewMode]);
+
+  const stopMusicEngines = () => {
+    const audio = audioRef.current;
+    if (audio) {
+      try {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      } catch {
+        // Ignore
+      }
+    }
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.stopVideo();
+      } catch {
+        // Ignore
+      }
+      try {
+        ytPlayerRef.current.destroy();
+      } catch {
+        // Ignore
+      }
+      ytPlayerRef.current = null;
+      ytReadyRef.current = false;
+    }
+    if (ytHostRef.current) {
+      ytHostRef.current.innerHTML = '';
+    }
+  };
+
+  const applyVolumeToMusicEngine = (effectiveVol0To100: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(effectiveVol0To100)));
+    if (audioRef.current) {
+      audioRef.current.volume = clamped / 100;
+    }
+    if (ytPlayerRef.current && ytReadyRef.current) {
+      try {
+        ytPlayerRef.current.setVolume(clamped);
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  // Mount / load Music Player engine whenever music.currentTrack.id changes
+  useEffect(() => {
+    const track = playerState.music.currentTrack;
+    if (!track || !track.playableInApp || track.isSearchOnly || playerState.activeChannel !== 'music') {
+      stopMusicEngines();
+      return;
+    }
+
+    let cancelled = false;
+    stopMusicEngines();
+
+    const controller: MediaPlaybackController = {
+      kind: 'music',
+      isPlaying: () => isMusicPlayingRef.current,
+      pauseForInterrupt: () => {
+        if (track.audioPreviewUrl && audioRef.current) {
+          audioRef.current.pause();
+        } else if (ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            musicPauseRequestedByInterruptRef.current = true;
+            ytPlayerRef.current.pauseVideo();
+          } catch {
+            musicPauseRequestedByInterruptRef.current = false;
+          }
+        }
+      },
+      resumeFromInterrupt: () => {
+        if (track.audioPreviewUrl && audioRef.current) {
+          void audioRef.current.play().catch(() => {});
+        } else if (ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            musicPauseRequestedByInterruptRef.current = false;
+            ytPlayerRef.current.playVideo();
+          } catch {
+            // Ignore
+          }
+        }
+      },
+      applyEffectiveVolume: applyVolumeToMusicEngine,
+      stopAndRelease: stopMusicEngines,
+    };
+
+    audioTaskManager.registerMediaController(controller);
+
+    let ytStartupTimer: number | null = null;
+    if (track.audioPreviewUrl && audioRef.current) {
+      const audio = audioRef.current;
+      audio.src = track.audioPreviewUrl;
+      audio.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
+      audio.play().catch(() => {
+        if (!cancelled) {
+          _updateChannelTelemetry('music', {
+            isPlaying: false,
+            isLoading: false,
+            errorMessage: 'Trình duyệt chặn tự phát. Vui lòng chạm nút Phát.',
+          });
+        }
+      });
+    } else if (track.youtubeVideoId) {
+      const videoId = track.youtubeVideoId;
+      let startedPlayback = false;
+      ytStartupTimer = window.setTimeout(() => {
+        if (cancelled || startedPlayback || isMusicPlayingRef.current) return;
+        _updateChannelTelemetry('music', {
+          isPlaying: false,
+          isLoading: false,
+          errorMessage: 'Không tự phát được nhạc nhúng trong app. Chạm "Mở YouTube" để nghe ngay.',
+        });
+        audioTaskManager.notifyMediaPlaybackState(false, false);
+        showFloatingToast({
+          severity: 'warning',
+          title: 'Nhạc chưa thể tự phát nhúng',
+          message: `Bấm "Mở YouTube" để phát "${track.title}" ngay trong ứng dụng YouTube.`,
+          actions: [
+            {
+              label: 'Mở YouTube',
+              primary: true,
+              onClick: () => {
+                void openChannelInExternal('music', 'youtube');
+              },
+            },
+          ],
+        });
+      }, 7500);
+
+      void loadYouTubeIframeApi().then((YT) => {
+        if (cancelled || !YT?.Player || !ytHostRef.current) {
+          if (ytStartupTimer !== null) {
+            window.clearTimeout(ytStartupTimer);
+            ytStartupTimer = null;
+          }
+          if (!cancelled && !YT?.Player) {
+            _updateChannelTelemetry('music', {
+              isPlaying: false,
+              isLoading: false,
+              errorMessage: 'Không tải được trình phát YouTube nhúng. Hãy bấm "Mở YouTube".',
+            });
+          }
+          return;
+        }
+        ytHostRef.current.innerHTML = '';
+        const mountNode = document.createElement('div');
+        mountNode.className = 'h-full w-full';
+        ytHostRef.current.appendChild(mountNode);
+
+        ytPlayerRef.current = new YT.Player(mountNode, {
+          videoId,
+          width: '100%',
+          height: '100%',
+          playerVars: {
+            autoplay: 1,
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+            origin: window.location.origin,
+          },
+          events: {
+            onReady: (e) => {
+              if (cancelled) return;
+              ytReadyRef.current = true;
+              const eff = audioTaskManager.getEffectiveMediaVolume();
+              try {
+                e.target.setVolume(eff);
+                const realDur = e.target.getDuration();
+                if (Number.isFinite(realDur) && realDur > 0) {
+                  _updateChannelTelemetry('music', { durationSec: realDur });
+                }
+                e.target.playVideo();
+              } catch {
+                // Ignore
+              }
+            },
+            onStateChange: (e) => {
+              if (cancelled) return;
+              if (e.data === 1) {
+                musicPauseRequestedByInterruptRef.current = false;
+                startedPlayback = true;
+                if (ytStartupTimer !== null) {
+                  window.clearTimeout(ytStartupTimer);
+                  ytStartupTimer = null;
+                }
+                const realDur = e.target.getDuration();
+                _updateChannelTelemetry('music', {
+                  isPlaying: true,
+                  isLoading: false,
+                  errorMessage: null,
+                  durationSec: Number.isFinite(realDur) && realDur > 0 ? realDur : null,
+                });
+                audioTaskManager.notifyMediaPlaybackState(true, false);
+              } else if (e.data === 2) {
+                const wasPausedByInterrupt = musicPauseRequestedByInterruptRef.current;
+                musicPauseRequestedByInterruptRef.current = false;
+                _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
+                audioTaskManager.notifyMediaPlaybackState(false, !wasPausedByInterrupt);
+              } else if (e.data === 3) {
+                _updateChannelTelemetry('music', { isLoading: true });
+              } else if (e.data === 0) {
+                audioTaskManager.notifyMediaPlaybackState(false, false);
+                const curM = getMediaPlayerState().music;
+                if (curM.queue.length > 1 && curM.currentIndex < curM.queue.length - 1) {
+                  nextMusicTrack();
+                } else {
+                  markChannelPlaybackEnded('music');
+                }
+              }
+            },
+            onError: (e) => {
+              if (cancelled) return;
+              if (ytStartupTimer !== null) {
+                window.clearTimeout(ytStartupTimer);
+                ytStartupTimer = null;
+              }
+              const code = e.data;
+              const reason =
+                code === 101 || code === 150 || code === 152
+                  ? 'Chủ sở hữu video không cho phát nhúng trong app. Vui lòng mở trực tiếp trên YouTube.'
+                  : `YouTube không phát được bài này (mã ${code}). Hãy mở bằng YouTube.`;
+              _updateChannelTelemetry('music', {
+                isPlaying: false,
+                isLoading: false,
+                errorMessage: reason,
+              });
+              audioTaskManager.notifyMediaPlaybackState(false, false);
+            },
+          },
+        });
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      if (ytStartupTimer !== null) {
+        window.clearTimeout(ytStartupTimer);
+      }
+      // Release only this effect's controller and media engine on track change or unmount.
+      // unregisterMediaController(target) will not clear a newer video controller.
+      audioTaskManager.unregisterMediaController(controller);
+      stopMusicEngines();
+    };
+  }, [playerState.music.currentTrack?.id, playerState.activeChannel]);
+
+  // Poll real currentTime & duration for Music YT engine
+  useEffect(() => {
+    const track = playerState.music.currentTrack;
+    if (!track?.youtubeVideoId || !playerState.music.isPlaying) return;
+    const timer = window.setInterval(() => {
+      const yt = ytPlayerRef.current;
+      if (!yt || !ytReadyRef.current) return;
+      try {
+        if (yt.getPlayerState() !== 1) return;
+        const t = yt.getCurrentTime();
+        const d = yt.getDuration();
+        _updateChannelTelemetry('music', {
+          currentTimeSec: Number.isFinite(t) && t >= 0 ? t : 0,
+          durationSec: Number.isFinite(d) && d > 0 ? d : null,
+        });
+      } catch {
+        // Ignore polling errors
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [playerState.music.currentTrack?.id, playerState.music.currentTrack?.youtubeVideoId, playerState.music.isPlaying]);
+
+  // Handle imperative Music commands from store/TabWeb/voice controls
+  useEffect(() => {
+    return subscribeMediaPlayerCommands((cmd) => {
+      if (cmd.target !== 'music') return;
+      const track = activeMusicTrackRef.current;
+      if (cmd.type === 'stop') {
+        stopMusicEngines();
+        return;
+      }
+      if (!track) return;
+      if (cmd.type === 'play') {
+        if (track.audioPreviewUrl && audioRef.current) {
+          audioRef.current.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
+          audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
+          void audioRef.current.play().catch(() => {
+            _updateChannelTelemetry('music', {
+              isPlaying: false,
+              errorMessage: 'Không thể tự phát. Vui lòng chạm nút Phát.',
+            });
+          });
+        } else if (ytPlayerRef.current && ytReadyRef.current) {
+          audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
+          try {
+            ytPlayerRef.current.setVolume(audioTaskManager.getEffectiveMediaVolume());
+            ytPlayerRef.current.playVideo();
+          } catch {
+            // Ignore
+          }
+        }
+      } else if (cmd.type === 'pause') {
+        audioTaskManager.notifyMediaPlaybackState(false, cmd.byUser);
+        if (track.audioPreviewUrl && audioRef.current) {
+          audioRef.current.pause();
+        } else if (ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            ytPlayerRef.current.pauseVideo();
+          } catch {
+            // Ignore
+          }
+        }
+      } else if (cmd.type === 'seek') {
+        if (track.audioPreviewUrl && audioRef.current) {
+          audioRef.current.currentTime = cmd.seconds;
+          _updateChannelTelemetry('music', { currentTimeSec: cmd.seconds });
+        } else if (ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            ytPlayerRef.current.seekTo(cmd.seconds, true);
+            _updateChannelTelemetry('music', { currentTimeSec: cmd.seconds });
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    });
+  }, []);
+
+  const music = playerState.music;
+  const video = playerState.video;
+  const musicTrack = music.currentTrack;
+  const hasMultipleMusic = music.queue.length > 1;
+  const hideFloatingInWebTab = activeTab === 'web';
+
+  return (
+    <>
+      {/* Headless real <audio> element for Music AAC previews */}
+      <audio
+        ref={audioRef}
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          _updateChannelTelemetry('music', {
+            durationSec: Number.isFinite(d) && d > 0 ? d : null,
+          });
+        }}
+        onTimeUpdate={(e) => {
+          _updateChannelTelemetry('music', { currentTimeSec: e.currentTarget.currentTime || 0 });
+        }}
+        onPlay={() => {
+          pauseVideo(false);
+          _updateChannelTelemetry('music', { isPlaying: true, isLoading: false, errorMessage: null });
+          audioTaskManager.notifyMediaPlaybackState(true, false);
+        }}
+        onPause={() => {
+          _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
+          audioTaskManager.notifyMediaPlaybackState(false, false);
+        }}
+        onWaiting={() => _updateChannelTelemetry('music', { isLoading: true })}
+        onEnded={() => {
+          audioTaskManager.notifyMediaPlaybackState(false, false);
+          const curM = getMediaPlayerState().music;
+          if (curM.queue.length > 1 && curM.currentIndex < curM.queue.length - 1) {
+            nextMusicTrack();
+          } else {
+            markChannelPlaybackEnded('music');
+          }
+        }}
+        onError={() => {
+          _updateChannelTelemetry('music', {
+            isPlaying: false,
+            isLoading: false,
+            errorMessage: 'Không thể tải luồng âm thanh. Vui lòng thử mở trên YouTube.',
+          });
+          audioTaskManager.notifyMediaPlaybackState(false, false);
+        }}
+      />
+
+      {/* Off-screen Music YouTube engine host so music continues across all 9 tabs */}
+      <div className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[2px] w-[2px] overflow-hidden opacity-0">
+        <div ref={ytHostRef} className="h-full w-full" />
+      </div>
+
+      {/* Mini media status and controls are rendered by the single camera capsule. */}
+
+      {/* Optional Full Music Modal if triggered when navigating isn't wired */}
+      {musicTrack && playerState.musicViewMode === 'full' && (
+        <div
+          data-no-tab-swipe="true"
+          className="fixed inset-0 z-[80] flex flex-col justify-end bg-slate-950/75 p-3 backdrop-blur-xl sm:items-center sm:justify-center"
+          onClick={() => setMediaViewMode('mini')}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-3xl border border-white/25 bg-gradient-to-b from-slate-900/95 via-slate-900/92 to-slate-950/98 p-4 text-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3">
+              <button
+                type="button"
+                onClick={() => setMediaViewMode('mini')}
+                className="rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/20"
+              >
+                Thu nhỏ
+              </button>
+              <span className="truncate text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                Trình phát Nhạc · {musicTrack.sourceLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => stopMusic()}
+                aria-label="Dừng nhạc"
+                className="rounded-xl bg-white/10 p-1.5 text-slate-200 hover:bg-rose-500/35"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mx-auto my-2 aspect-square w-44 overflow-hidden rounded-3xl border border-white/25 bg-gradient-to-br from-sky-500/35 to-indigo-700/45 shadow-2xl">
+              {musicTrack.thumbnailUrl ? (
+                <img src={musicTrack.thumbnailUrl} alt={musicTrack.title} className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center">
+                  <Music2 className="h-14 w-14 text-sky-200/80" />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-3 text-center">
+              <h3 className="line-clamp-2 text-base font-bold text-white">{musicTrack.title}</h3>
+              <p className="mt-0.5 truncate text-xs text-slate-300">{musicTrack.artist}</p>
+            </div>
+
+            <div className="mt-4">
+              <input
+                type="range"
+                min={0}
+                max={music.durationSec ?? 0}
+                step={0.5}
+                value={music.durationSec ? Math.min(music.currentTimeSec, music.durationSec) : 0}
+                disabled={!music.durationSec}
+                onChange={(e) => seekMusicTo(Number(e.target.value))}
+                aria-label="Tiến độ nhạc"
+                className="h-1.5 w-full cursor-pointer accent-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+              />
+              <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-slate-400">
+                <span>{formatMediaClock(music.currentTimeSec)}</span>
+                <span>{formatMediaClock(music.durationSec)}</span>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-center gap-5">
+              <button
+                type="button"
+                disabled={!hasMultipleMusic}
+                onClick={() => prevMusicTrack()}
+                aria-label="Lùi bài"
+                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
+              >
+                <SkipBack className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleMusicPlayPause(true)}
+                aria-label={music.isPlaying ? 'Tạm dừng' : 'Phát'}
+                className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-xl"
+              >
+                {music.isLoading ? (
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                ) : music.isPlaying ? (
+                  <Pause className="h-6 w-6" />
+                ) : (
+                  <Play className="h-6 w-6 ml-0.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={!hasMultipleMusic}
+                onClick={() => nextMusicTrack()}
+                aria-label="Qua bài"
+                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
+              >
+                <SkipForward className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+              <button
+                type="button"
+                onClick={() => audioTaskManager.setUserMediaVolume(savedVolume > 0 ? 0 : 75)}
+                aria-label="Bật hoặc tắt tiếng nhạc"
+                className="text-sky-300 hover:text-white"
+              >
+                {savedVolume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={savedVolume}
+                onChange={(e) => audioTaskManager.setUserMediaVolume(Number(e.target.value))}
+                aria-label="Âm lượng nhạc"
+                className="h-1.5 flex-1 cursor-pointer accent-sky-400"
+              />
+              <span className="w-10 text-right text-xs font-bold tabular-nums text-white">
+                {savedVolume}%
+              </span>
+            </div>
+
+            {musicTrack.externalOptions.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {musicTrack.externalOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      audioTaskManager.markExternalAppOpened();
+                      void openMediaExternalOption(opt);
+                    }}
+                    className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                  >
+                    <ExternalLink className="h-3 w-3 text-sky-300" />
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
