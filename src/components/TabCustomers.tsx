@@ -96,7 +96,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [customerColumns, setCustomerColumns] = useState<1 | 2 | 3>(1);
-  const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [mapTarget, setMapTarget] = useState<Customer | null>(null);
   const [calendarTarget, setCalendarTarget] = useState<Customer | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -296,14 +296,14 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
             const currentDebt = matchingOrders.length
               ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0)
               : Math.max(0, customer.totalDebt || 0);
-            const isExpanded = expandedCustomerId === customer.id;
+            const isExpanded = false;
 
             return (
               <div
                 key={customer.id}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('button, a, input, textarea, select')) return;
-                  setExpandedCustomerId((current) => current === customer.id ? null : customer.id);
+                  setSelectedCustomerId(customer.id);
                 }}
                 onPointerDown={(event) => startCustomerHold(event, customer.id)}
                 onPointerMove={moveCustomerHold}
@@ -311,7 +311,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 onPointerCancel={clearCustomerHold}
                 onPointerLeave={clearCustomerHold}
                 onContextMenu={(event) => event.preventDefault()}
-                className={`app-card app-card-interactive min-w-0 w-full p-4 sm:p-5 space-y-3 border select-none touch-pan-y ${currentDebt > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-transparent'}`}
+                className={`app-card app-card-interactive min-w-0 w-full p-4 sm:p-5 space-y-3 border select-none touch-pan-y ${currentDebt > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-emerald-500/80 ring-1 ring-emerald-400/25'}`}
               >
                 {heldCustomerId === customer.id && latestOrder && (
                   <div className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-3 space-y-2">
@@ -356,7 +356,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                     )}
                   </div>
                 )}
-                {isExpanded && currentDebt > 0 && (
+                {currentDebt > 0 && (
                   <div className="flex items-center gap-2 rounded-xl bg-red-500/10 border border-red-500/35 px-3 py-2 text-red-700 dark:text-red-300">
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white font-black">!</span>
                     <span className="text-xs font-extrabold">CÒN CÔNG NỢ: {formatVND(currentDebt)}</span>
@@ -487,13 +487,36 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   </>
                   )}
                 </div>
-                <button type="button" onClick={() => setExpandedCustomerId(isExpanded ? null : customer.id)} className="w-full text-[11px] font-bold app-text-muted py-1">{isExpanded ? 'Thu gọn ▲' : 'Xem đầy đủ thông tin ▼'}</button>
+                <button type="button" onClick={() => setSelectedCustomerId(customer.id)} className="w-full text-[11px] font-bold app-text-muted py-1">{isExpanded ? 'Thu gọn ▲' : 'Chạm để xem chi tiết'}</button>
               </div>
             );
           })}
         </div>
       )}
 
+      {selectedCustomerId && (() => {
+        const customer = customers.find((item) => item.id === selectedCustomerId);
+        if (!customer) return null;
+        const matchingOrders = orders.filter((order) => doesRecordBelongToCustomer(order, customer));
+        const debt = matchingOrders.length ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0) : Math.max(0, customer.totalDebt || 0);
+        const latestOrder = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+        return (
+          <div className="fixed inset-0 z-[110] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
+            <div className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">HỒ SƠ KHÁCH HÀNG</p><h2 className="text-xl font-extrabold">{customer.name}</h2></div><button type="button" onClick={() => setSelectedCustomerId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
+              <div className={debt > 0 ? "rounded-[26px] border-2 border-red-500 bg-red-50 p-4" : "rounded-[26px] border-2 border-emerald-500 bg-emerald-50 p-4"}>
+                <p className="font-mono text-sm">{customer.phone}</p>{customer.address && <p className="mt-2 text-sm">{customer.address}</p>}
+                <p className="mt-3 text-xs text-slate-500">Tổng mua</p><p className="text-xl font-extrabold">{formatVND(customer.totalSpent)}</p>
+                {debt > 0 && <p className="mt-2 text-lg font-extrabold text-red-700">CÔNG NỢ: {formatVND(debt)}</p>}
+                <p className="mt-2 text-sm">{customer.orderCount} đơn hàng · Máy gần nhất: {latestOrder?.productName || customer.lastProduct || "Chưa có"}</p>
+              </div>
+              {latestOrder?.productImage && <img src={latestOrder.productImage} alt={latestOrder.productName} className="mt-3 max-h-64 w-full rounded-[24px] object-contain bg-white/60"/>}
+              <div className="mt-3 space-y-2"><h3 className="font-extrabold">Lịch sử đơn hàng</h3>{matchingOrders.map((order) => <div key={order.id} className="rounded-2xl border border-white bg-white/70 p-3"><p className="font-bold">#{order.orderCode} · {order.productName}</p><p className="text-sm">{formatVND(order.totalPrice)} · Còn nợ {formatVND(order.remainingAmount)}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => { setSelectedCustomerId(null); onEditOrder?.(order); }} className="btn-glass-secondary rounded-xl px-3 py-2 text-xs">Sửa đơn</button><button type="button" onClick={() => { setSelectedCustomerId(null); onOrderForCustomer(customer); }} className="btn-glass-3d rounded-xl px-3 py-2 text-xs">Bán thêm</button></div></div>)}</div>
+              <div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => void nativeCallPhone(customer.phone, customer.name)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Gọi</button><button type="button" onClick={() => void nativeOpenZalo(customer.phone)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Zalo</button><button type="button" onClick={() => { setSelectedCustomerId(null); setMapTarget(customer); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Maps</button><button type="button" onClick={() => { setSelectedCustomerId(null); openCalendarModalForCustomer(customer); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Lịch Google</button></div>
+            </div>
+          </div>
+        );
+      })()}
       <OsmMapModal
         isOpen={Boolean(mapTarget)}
         destinationAddress={mapTarget?.address || ''}
