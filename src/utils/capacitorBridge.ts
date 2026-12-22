@@ -328,6 +328,7 @@ export interface ViLuongBridgePlugin {
   openSystemSettings: (options: { screen: string }) => Promise<{ opened: boolean; error?: string }>;
   getSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call' }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
   setSystemVolume: (options: { stream: 'media' | 'ring' | 'notification' | 'alarm' | 'call'; value: number }) => Promise<{ ok: boolean; value?: number; index?: number; max?: number; error?: string }>;
+  enterVideoPictureInPicture?: () => Promise<{ entered: boolean; error?: string }>;
   setImmersiveVideoMode: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
   setVideoOrientation: (options: { mode: 'landscape' | 'auto' }) => Promise<{ ok: boolean; mode?: string; error?: string }> ;
   setMediaFullscreenActive: (options: { active: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
@@ -643,6 +644,7 @@ export interface ViLuongBridgePlugin {
       | 'nativeTtsState'
       | 'permissionsMayHaveChanged'
       | 'embeddedBrowserEvent'
+      | 'videoPipModeChanged'
       | 'lockScreenWake'
       | 'deviceLockState'
       | 'ambientNoiseDb'
@@ -2290,6 +2292,17 @@ export async function nativeSaveBinaryFileToDevice(options: {
       saved: false,
       error: err instanceof Error ? err.message : 'Không thể lưu file vào máy.',
     };
+  }
+}
+
+export async function nativeEnterVideoPictureInPicture(): Promise<{ entered: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.enterVideoPictureInPicture) {
+    return { entered: false, error: 'PiP video chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    return await ViLuongBridge.enterVideoPictureInPicture();
+  } catch (error) {
+    return { entered: false, error: error instanceof Error ? error.message : 'Không mở được cửa sổ video nổi.' };
   }
 }
 
