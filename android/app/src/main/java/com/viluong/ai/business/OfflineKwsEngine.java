@@ -83,6 +83,12 @@ public final class OfflineKwsEngine {
         return instance;
     }
 
+    /** Read-only lookup; diagnostics must not create or initialize the KWS engine. */
+    public static OfflineKwsEngine getExistingInstance() {
+        return instance;
+    }
+
+
     public boolean isAvailable() {
         return available && model != null && recognizer != null;
     }
