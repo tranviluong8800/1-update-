@@ -93,6 +93,7 @@ public final class EmbeddedBrowserManager {
     private String currentTitle = "";
     private String defaultUserAgent = "";
     private boolean desktopMode = false;
+    private volatile boolean adBlockEnabled = true;
     private boolean isVisible = false;
     private int boundX = 0;
     private int boundY = 0;
@@ -328,6 +329,35 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    public void setAdBlockEnabled(boolean enabled) {
+        mainHandler.post(() -> {
+            adBlockEnabled = enabled;
+            Activity activity = activityRef.get();
+            if (activity != null) {
+                activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
+                    .edit().putBoolean("ad_block_enabled", enabled).apply();
+                if (webView != null && currentUrl != null && !currentUrl.isEmpty()) {
+                    try { webView.reload(); } catch (Throwable ignored) { }
+                }
+            }
+        });
+    }
+
+    private static boolean isKnownAdOrTrackerHost(String rawHost) {
+        if (rawHost == null || rawHost.isEmpty()) return false;
+        String host = rawHost.toLowerCase(Locale.ROOT);
+        String[] blockedDomains = new String[] {
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "adservice.google.com", "adnxs.com", "adform.net", "taboola.com",
+            "outbrain.com", "criteo.com", "advertising.com", "pubmatic.com",
+            "openx.net", "rubiconproject.com", "quantserve.com", "scorecardresearch.com"
+        };
+        for (String domain : blockedDomains) {
+            if (host.equals(domain) || host.endsWith("." + domain)) return true;
+        }
+        return false;
+    }
+
     public void setDesktopMode(boolean enabled) {
         mainHandler.post(() -> {
             desktopMode = enabled;
@@ -347,6 +377,13 @@ public final class EmbeddedBrowserManager {
         }
         destroyInternal();
         activityRef = new WeakReference<>(activity);
+
+        try {
+            adBlockEnabled = activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
+                .getBoolean("ad_block_enabled", true);
+        } catch (Throwable ignored) {
+            adBlockEnabled = true;
+        }
 
         WebView wv = new WebView(activity) {
             @Override
@@ -637,6 +674,23 @@ public final class EmbeddedBrowserManager {
                     pkgHint
                 );
                 return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                try {
+                    if (adBlockEnabled && request != null && !request.isForMainFrame()
+                        && request.getUrl() != null
+                        && isKnownAdOrTrackerHost(request.getUrl().getHost())) {
+                        return new WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            new java.io.ByteArrayInputStream(new byte[0])
+                        );
+                    }
+                } catch (Throwable ignored) {
+                }
+                return super.shouldInterceptRequest(view, request);
             }
 
             @Override
