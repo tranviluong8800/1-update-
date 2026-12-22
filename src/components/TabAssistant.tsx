@@ -4653,18 +4653,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           }}
           className="flex items-center gap-2 pt-2 border-t border-white/40"
         >
-          <button
-            type="button"
-            onClick={() =>
-              listening ? stopListeningNow() : void startListeningWithAnimation()
-            }
-            disabled={!settings.assistantEnabled}
-            className="btn-glass-secondary min-h-[44px] min-w-[44px] px-3 flex items-center justify-center shrink-0 cursor-pointer"
-            aria-label="Nói với trợ lý"
-          >
-            <Icon3D name="mic" size={28} />
-          </button>
-
           <input
             type="text"
             value={input}
