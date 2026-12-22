@@ -95,7 +95,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   onSyncSingleReminder,
 }) => {
   const [search, setSearch] = useState('');
-  const [customerColumns, setCustomerColumns] = useState<1 | 2 | 3>(2);
+  const [customerColumns, setCustomerColumns] = useState<1 | 2 | 3>(1);
   const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
   const [mapTarget, setMapTarget] = useState<Customer | null>(null);
   const [calendarTarget, setCalendarTarget] = useState<Customer | null>(null);
@@ -280,7 +280,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         </div>
       ) : (
         <div
-          className="grid gap-4"
+          className="grid w-full min-w-0 gap-4"
           style={{ gridTemplateColumns: `repeat(${customerColumns}, minmax(0, 1fr))` }}
         >
           {filtered.map((customer) => {
@@ -311,7 +311,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 onPointerCancel={clearCustomerHold}
                 onPointerLeave={clearCustomerHold}
                 onContextMenu={(event) => event.preventDefault()}
-                className={`app-card app-card-interactive p-5 space-y-4 border select-none touch-pan-y ${currentDebt > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-transparent'}`}
+                className={`app-card app-card-interactive min-w-0 w-full p-4 sm:p-5 space-y-3 border select-none touch-pan-y ${currentDebt > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-transparent'}`}
               >
                 {heldCustomerId === customer.id && latestOrder && (
                   <div className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-3 space-y-2">
@@ -383,7 +383,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   </div>
                 </div>
 
-                <div hidden={!isExpanded} className="app-card-muted p-3.5 text-xs flex gap-3 items-start">
+                <div className={`app-card-muted p-3 text-xs flex gap-3 items-start min-w-0 ${isExpanded ? 'mt-2' : 'mt-1'}`}>
                   <div className="w-24 min-h-[112px] shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-indigo-500 to-fuchsia-500 flex items-center justify-center border border-white/70">
                     {(latestOrder?.productImage) ? (
                       <img src={latestOrder.productImage} alt={latestOrder.productName} className="w-full h-full min-h-[112px] object-cover" />
