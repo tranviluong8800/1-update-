@@ -89,6 +89,22 @@ public final class OfflineKwsEngine {
     }
 
 
+    public synchronized void resetFailedInitialization() {
+        if (available) return;
+        if (recognizer != null) {
+            try { recognizer.close(); } catch (Throwable ignored) { }
+            recognizer = null;
+        }
+        if (model != null) {
+            try { model.close(); } catch (Throwable ignored) { }
+            model = null;
+        }
+        initializedAttempted = false;
+        engineDetail = "not_initialized";
+        statusReason = "KWS sẽ chỉ thử lại sau thao tác tắt rồi bật lại trợ lý.";
+        lastFeedError = "";
+    }
+
     public boolean isAvailable() {
         return available && model != null && recognizer != null;
     }
@@ -115,8 +131,10 @@ public final class OfflineKwsEngine {
             }
             return isAvailable();
         }
-        if (initializedAttempted && !available && model == null) {
-            // Allow retry only if model wasn't loaded yet
+        if (initializedAttempted && !available) {
+            // One failed initialization is enough for this process lifetime.
+            // Explicit user OFF -> ON resets this guard; no repeated Vosk model loads.
+            return false;
         }
         initializedAttempted = true;
 
