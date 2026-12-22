@@ -250,6 +250,18 @@ public final class EmbeddedBrowserManager {
             settings.setLoadsImagesAutomatically(true);
             settings.setBlockNetworkImage(false);
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+            // Google mobile search/news and reCAPTCHA must use the device-width
+            // viewport. Wide desktop layout mode can make the challenge iframe
+            // wider than a phone screen and clip its right edge.
+            String host = Uri.parse(rawUrl == null ? "" : rawUrl).getHost();
+            String normalizedHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            boolean googleMobilePage = normalizedHost.equals("google.com")
+                || normalizedHost.endsWith(".google.com")
+                || normalizedHost.equals("google.com.vn")
+                || normalizedHost.endsWith(".google.com.vn")
+                || normalizedHost.equals("news.google.com");
+            settings.setUseWideViewPort(!googleMobilePage);
+            settings.setLoadWithOverviewMode(!googleMobilePage);
             settings.setMixedContentMode(
                 isShopeeHost(rawUrl)
                     ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
