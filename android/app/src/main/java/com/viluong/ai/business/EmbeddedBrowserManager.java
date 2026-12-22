@@ -941,6 +941,7 @@ public final class EmbeddedBrowserManager {
     }
 
     private void exitCustomViewInternal() {
+        final boolean wasCustomViewActive = customView != null || fullscreenContainer != null;
         try {
             if (fullscreenContainer != null) {
                 ViewGroup parent = (ViewGroup) fullscreenContainer.getParent();
@@ -969,8 +970,10 @@ public final class EmbeddedBrowserManager {
                 webView.setVisibility(View.GONE);
             }
         }
-        setUnifiedMediaFullscreenWindowState(null, false);
-        emitEvent("fullscreen_exit", currentUrl, currentTitle, 100, 0, null, null);
+        if (wasCustomViewActive) {
+            setUnifiedMediaFullscreenWindowState(null, false);
+            emitEvent("fullscreen_exit", currentUrl, currentTitle, 100, 0, null, null);
+        }
     }
 
     private void pauseMediaInWebViewInternal() {
