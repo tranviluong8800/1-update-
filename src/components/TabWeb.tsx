@@ -648,6 +648,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       resumeFromInterrupt: () => {
         if (videoYtPlayerRef.current && videoYtReadyRef.current) {
           try {
+            videoPauseRequestedByInterruptRef.current = false;
             videoYtPlayerRef.current.playVideo();
           } catch {
             // Ignore
