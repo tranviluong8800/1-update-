@@ -162,6 +162,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
         return svc != null && svc.monitoringAudio;
     }
 
+    public static boolean isWakeAudioRecordActive() {
+        AiForegroundService svc = activeService;
+        return svc != null && svc.activeWakeRecorder.get() != null;
+    }
+
     public static long getLastWakeTriggerAtMs() {
         return lastWakeTriggerAtMs;
     }
