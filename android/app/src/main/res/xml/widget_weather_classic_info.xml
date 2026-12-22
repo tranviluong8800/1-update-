@@ -8,7 +8,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_lunar_weather"
-    android:previewImage="@drawable/widget_glass_classic"
+    android:previewImage="@drawable/widget_preview_classic"
     android:previewLayout="@layout/widget_lunar_weather"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
