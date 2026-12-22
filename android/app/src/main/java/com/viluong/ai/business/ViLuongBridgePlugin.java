@@ -37,6 +37,8 @@ import android.media.MediaRecorder;
 import android.media.AudioRecord;
 import android.media.AudioFormat;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.wifi.WifiManager;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
@@ -1988,6 +1990,53 @@ public class ViLuongBridgePlugin extends Plugin {
             ret.put("supported", false);
             ret.put("enabled", false);
             ret.put("error", e.getMessage() != null ? e.getMessage() : "Không đọc được trạng thái Wi-Fi.");
+        }
+        call.resolve(ret);
+    }
+
+    /**
+     * Returns Android's validated active Internet state.
+     * Network transport alone (Wi-Fi/5G connected) is not proof of Internet access.
+     */
+    @PluginMethod
+    public void getInternetConnectivity(PluginCall call) {
+        JSObject ret = new JSObject();
+        boolean hasActiveNetwork = false;
+        boolean hasInternetCapability = false;
+        boolean validated = false;
+        boolean wifi = false;
+        boolean cellular = false;
+        try {
+            ConnectivityManager manager = (ConnectivityManager) getContext()
+                .getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.Network active = manager != null ? manager.getActiveNetwork() : null;
+            if (manager != null && active != null) {
+                hasActiveNetwork = true;
+                NetworkCapabilities caps = manager.getNetworkCapabilities(active);
+                if (caps != null) {
+                    hasInternetCapability = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                    validated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                        && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+                    cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
+                }
+            }
+            ret.put("supported", true);
+            ret.put("hasActiveNetwork", hasActiveNetwork);
+            ret.put("hasInternetCapability", hasInternetCapability);
+            ret.put("validated", validated);
+            ret.put("wifi", wifi);
+            ret.put("cellular", cellular);
+            ret.put("connected", validated);
+        } catch (Throwable e) {
+            ret.put("supported", false);
+            ret.put("hasActiveNetwork", hasActiveNetwork);
+            ret.put("hasInternetCapability", hasInternetCapability);
+            ret.put("validated", false);
+            ret.put("wifi", wifi);
+            ret.put("cellular", cellular);
+            ret.put("connected", false);
+            ret.put("error", e.getMessage() != null ? e.getMessage() : "Không đọc được trạng thái Internet Android.");
         }
         call.resolve(ret);
     }
