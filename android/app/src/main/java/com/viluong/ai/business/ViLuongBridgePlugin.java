@@ -108,6 +108,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
@@ -172,6 +173,9 @@ public class ViLuongBridgePlugin extends Plugin {
     private static final AtomicBoolean offlineKwsTestStopRequested = new AtomicBoolean(false);
     private static final ExecutorService BG_IO_EXECUTOR = Executors.newFixedThreadPool(2);
     private static volatile ViLuongBridgePlugin activeInstance;
+    // Preserve Android media-button commands received while Capacitor's WebView bridge is absent.
+    private static final ConcurrentLinkedQueue<JSObject> pendingMediaSessionActions = new ConcurrentLinkedQueue<>();
+    private static final int MAX_PENDING_MEDIA_ACTIONS = 32;
     private static volatile boolean appInForeground = false;
     private static volatile Boolean pendingLockScreenWake = null;
     private static volatile boolean pendingLockScreenWakeDetected = false;
@@ -218,6 +222,7 @@ public class ViLuongBridgePlugin extends Plugin {
         super.load();
         activeInstance = this;
         AiForegroundService.loadConfig(getContext());
+        flushPendingMediaSessionActions();
         if (pendingVoiceCommand != null && !pendingVoiceCommand.trim().isEmpty()) {
             long sid = pendingVoiceSessionId;
             String cmd = pendingVoiceCommand;
@@ -465,23 +470,47 @@ public class ViLuongBridgePlugin extends Plugin {
         emitMediaSessionAction(action, -1L);
     }
 
+    private static JSObject buildMediaSessionAction(String action, long positionMs) {
+        JSObject data = new JSObject();
+        data.put("action", action.trim());
+        if (positionMs >= 0L) data.put("positionMs", positionMs);
+        data.put("timestamp", System.currentTimeMillis());
+        return data;
+    }
+
+    private static void flushPendingMediaSessionActions() {
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst == null) return;
+        JSObject pending;
+        while ((pending = pendingMediaSessionActions.poll()) != null) {
+            try {
+                // Retain until the JS listener consumes it after bridge restoration.
+                inst.notifyListeners("mediaSessionAction", pending, true);
+            } catch (Throwable error) {
+                pendingMediaSessionActions.offer(pending);
+                break;
+            }
+        }
+    }
+
     public static void emitMediaSessionAction(String action, long positionMs) {
         if (action == null || action.trim().isEmpty()) return;
+        JSObject data = buildMediaSessionAction(action, positionMs);
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
-        if (inst != null) {
-            try {
-                JSObject data = new JSObject();
-                data.put("action", action.trim());
-                if (positionMs >= 0L) {
-                    data.put("positionMs", positionMs);
-                }
-                data.put("timestamp", System.currentTimeMillis());
-                // Retain transport commands until the WebView JS listener is ready.
-                // Android may deliver lock-screen / notification actions while the
-                // app is backgrounded or while Capacitor is restoring its bridge.
-                inst.notifyListeners("mediaSessionAction", data, true);
-            } catch (Throwable ignored) {
+        if (inst == null) {
+            // Keep a bounded FIFO so lock-screen presses are not silently lost
+            // while the Activity/WebView is being recreated in the background.
+            while (pendingMediaSessionActions.size() >= MAX_PENDING_MEDIA_ACTIONS) {
+                pendingMediaSessionActions.poll();
             }
+            pendingMediaSessionActions.offer(data);
+            return;
+        }
+        try {
+            // Retain transport commands until the WebView JS listener is ready.
+            inst.notifyListeners("mediaSessionAction", data, true);
+        } catch (Throwable error) {
+            pendingMediaSessionActions.offer(data);
         }
     }
 
