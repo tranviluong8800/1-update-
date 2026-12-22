@@ -1,0 +1,31 @@
+name: Deploy OAuth information website
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify public OAuth pages
+        run: |
+          set -euo pipefail
+          test -s oauth-site/index.html
+          test -s oauth-site/privacy.html
+          test -s oauth-site/terms.html
+          grep -q "VĨ LƯƠNG BUSINESS" oauth-site/index.html
+          echo "All three public pages are present."
+
+      - name: Deploy Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_VILUONGBUSINESS_40C7F }}
+          projectId: viluongbusiness-40c7f
+          channelId: live
