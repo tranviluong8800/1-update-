@@ -627,6 +627,7 @@ export interface ViLuongBridgePlugin {
   goForwardEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
   reloadEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
   setEmbeddedBrowserDesktopMode?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
+  setEmbeddedBrowserAdBlockEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
@@ -1886,6 +1887,17 @@ export async function nativeGetCurrentEmbeddedVideoUrl(): Promise<string> {
     return typeof result.url === 'string' && /^https?:\/\//i.test(result.url) ? result.url : '';
   } catch {
     return '';
+  }
+}
+
+export async function nativeSetEmbeddedBrowserAdBlockEnabled(enabled: boolean): Promise<{ ok: boolean; enabled?: boolean }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setEmbeddedBrowserAdBlockEnabled) {
+    return { ok: false };
+  }
+  try {
+    return await ViLuongBridge.setEmbeddedBrowserAdBlockEnabled({ enabled });
+  } catch {
+    return { ok: false };
   }
 }
 
