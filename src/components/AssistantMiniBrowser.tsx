@@ -31,6 +31,7 @@ import {
   Minimize2,
   Monitor,
   Play,
+  Pause,
   Plus,
   PictureInPicture2,
   RotateCw,
@@ -1184,10 +1185,16 @@ export const AssistantMiniBrowser = forwardRef<
   const handleCycleTab = useCallback(() => {
     setShowHistory(false); setShowWebSettings(false); setCompactChrome(false);
     const list = tabsRef.current;
-    if (list.length < 2) { handleAddTab(); return; }
+    if (list.length < 2) {
+      if (list.length >= MAX_OPEN_TABS) return;
+      const created = createEmptyTab('all');
+      setTabs((previous) => [...previous, created]);
+      setActiveTabId(created.id);
+      return;
+    }
     const index = list.findIndex((tab) => tab.id === activeTabRef.current?.id);
     setActiveTabId(list[(index + 1) % list.length].id);
-  }, [handleAddTab]);
+  }, []);
 
   const handleToggleDesktopMode = useCallback((enabled: boolean) => {
     setDesktopMode(enabled);
