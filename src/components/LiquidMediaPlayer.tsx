@@ -52,6 +52,9 @@ export interface YTPlayerInstance {
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
+  getAvailablePlaybackRates?: () => number[];
+  getPlaybackRate?: () => number;
+  setPlaybackRate?: (rate: number) => void;
   destroy: () => void;
 }
 
