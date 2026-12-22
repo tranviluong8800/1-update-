@@ -2662,13 +2662,21 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void getAdaptiveVoiceDiagnostics(PluginCall call) {
+        JSObject ret = new JSObject();
         try {
             JSONObject snapshot = AdaptiveVoiceDiagnosticProbe.collectSnapshotJson(getContext());
             call.resolve(JSObject.fromJSONObject(snapshot));
-        } catch (Exception e) {
-            JSObject ret = new JSObject();
-            ret.put("error", e.getMessage());
-            call.resolve(ret);
+        } catch (Throwable fatal) {
+            // This read path must never propagate a ROM/audio-engine failure into the WebView.
+            try {
+                ret.put("error", fatal.getMessage() != null ? fatal.getMessage() : fatal.getClass().getSimpleName());
+                ret.put("activeEngineMode", AdaptiveVoiceDiagnosticProbe.MODE_PAUSED);
+                ret.put("activeEngineReason", "Snapshot không khả dụng; AudioRecord/KWS không được gọi lại.");
+                ret.put("audioRecordHealthy", false);
+                ret.put("audioRecordDisabled", true);
+                ret.put("offlineKwsAvailable", false);
+            } catch (Throwable ignored) {}
+            try { call.resolve(ret); } catch (Throwable ignored) {}
         }
     }
 

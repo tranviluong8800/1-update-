@@ -52,20 +52,33 @@ function loadStoredErrorHistory(): AppErrorHistoryEntry[] {
 
 let errorHistory: AppErrorHistoryEntry[] = loadStoredErrorHistory();
 
+let errorHistoryPersistScheduled = false;
+
 function persistErrorHistory(): void {
-  try {
-    localStorage.setItem(ERROR_HISTORY_STORAGE_KEY, JSON.stringify(errorHistory));
-  } catch {
-    // Ignore quota errors
-  }
   const snapshot = [...errorHistory];
-  errorHistoryListeners.forEach((cb) => {
-    try {
-      cb(snapshot);
-    } catch {
-      // Ignore
-    }
-  });
+  try {
+    window.setTimeout(() => {
+      try { localStorage.setItem(ERROR_HISTORY_STORAGE_KEY, JSON.stringify([...errorHistory])); }
+      catch { /* Keep the in-memory ring buffer if storage is unavailable. */ }
+    }, 0);
+  } catch { /* Scheduling failure must not interrupt error handling. */ }
+
+  if (errorHistoryPersistScheduled) return;
+  errorHistoryPersistScheduled = true;
+  try {
+    window.setTimeout(() => {
+      errorHistoryPersistScheduled = false;
+      const latest = [...errorHistory];
+      errorHistoryListeners.forEach((cb) => {
+        try { cb(latest); } catch { /* Isolate diagnostics subscribers. */ }
+      });
+    }, 0);
+  } catch {
+    errorHistoryPersistScheduled = false;
+    errorHistoryListeners.forEach((cb) => {
+      try { cb(snapshot); } catch { /* Isolated subscriber failure. */ }
+    });
+  }
 }
 
 export function recordErrorHistory(input: {
@@ -75,19 +88,23 @@ export function recordErrorHistory(input: {
   details?: string;
   source?: string;
 }): void {
-  const cleanMsg = (input.message || '').trim();
-  if (!cleanMsg) return;
-  const entry: AppErrorHistoryEntry = {
-    id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    timestamp: new Date().toISOString(),
-    severity: input.severity || 'error',
-    title: (input.title || (input.severity === 'warning' ? 'Cảnh báo' : 'Lỗi hệ thống')).trim(),
-    message: cleanMsg,
-    details: input.details?.trim() || undefined,
-    source: input.source?.trim() || undefined,
-  };
-  errorHistory = [entry, ...errorHistory].slice(0, MAX_ERROR_HISTORY);
-  persistErrorHistory();
+  try {
+    const cleanMsg = String(input?.message || '').trim();
+    if (!cleanMsg) return;
+    const entry: AppErrorHistoryEntry = {
+      id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      severity: input.severity || 'error',
+      title: String(input.title || (input.severity === 'warning' ? 'Cảnh báo' : 'Lỗi hệ thống')).trim(),
+      message: cleanMsg,
+      details: input.details ? String(input.details).trim() : undefined,
+      source: input.source ? String(input.source).trim() : undefined,
+    };
+    errorHistory = [entry, ...errorHistory].slice(0, MAX_ERROR_HISTORY);
+    persistErrorHistory();
+  } catch {
+    // Best-effort logger: never throw into the caller or UI.
+  }
 }
 
 export function getErrorHistory(): AppErrorHistoryEntry[] {
@@ -100,10 +117,14 @@ export function clearErrorHistory(): void {
 }
 
 export function subscribeErrorHistory(cb: ErrorHistoryListener): () => void {
-  errorHistoryListeners.add(cb);
-  cb([...errorHistory]);
+  try {
+    errorHistoryListeners.add(cb);
+    try { cb([...errorHistory]); } catch { /* A subscriber must not break the logger. */ }
+  } catch {
+    // Subscription failure must not affect the application.
+  }
   return () => {
-    errorHistoryListeners.delete(cb);
+    try { errorHistoryListeners.delete(cb); } catch { /* Best-effort cleanup. */ }
   };
 }
 

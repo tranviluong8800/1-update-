@@ -588,6 +588,9 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         ? await onRefreshAdaptiveVoiceDiagnostics()
         : await nativeGetAdaptiveVoiceDiagnostics();
       if (next) setLocalVoiceDiag(next);
+    } catch (error) {
+      console.warn('[Diagnostics] Không tải được snapshot an toàn:', error);
+      setVoiceDiagCopyStatus('Không tải được chẩn đoán; lịch sử lỗi vẫn hoạt động độc lập.');
     } finally {
       setRefreshingVoiceDiag(false);
     }

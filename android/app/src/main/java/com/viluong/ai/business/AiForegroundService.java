@@ -101,6 +101,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private boolean notifKeepAliveScheduled = false;
 
     private static volatile boolean audioRecordHealthy = false;
+    private static volatile boolean audioRecordDisabled = false;
     private static volatile String lastAudioRecordError = "";
     private static volatile long lastWakeTriggerAtMs = 0L;
     private static volatile String lastWakeTranscript = "";
@@ -137,6 +138,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
     public static boolean isAudioRecordHealthy() {
         return audioRecordHealthy;
+    }
+
+    public static boolean isAudioRecordDisabled() {
+        return audioRecordDisabled;
     }
 
     public static String getLastAudioRecordError() {
@@ -451,6 +456,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
         String safeReason = (reason != null && !reason.trim().isEmpty()) ? reason.trim() : (enabled ? "toggle_on" : "toggle_off");
 
         if (!enabled) {
+            // Explicit user OFF -> ON is the only retry path after a hardware init failure.
+            audioRecordDisabled = false;
             wakeListenerPaused = true;
             AiForegroundService activeSvc = activeService;
             if (activeSvc != null) {
@@ -1488,7 +1495,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private void startLowPowerNoiseGateLoop() {
-        if (monitoringAudio || !isWakeWordListeningActive()) return;
+        if (monitoringAudio || audioRecordDisabled || !isWakeWordListeningActive()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 && !micFgsActive
                 && !ViLuongBridgePlugin.isAppInForeground()) {
@@ -1511,6 +1518,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
         monitoringAudio = true;
         audioMonitorThread = new Thread(() -> {
+            try {
             int sampleRate = 16000;
             int minBuf = AudioRecord.getMinBufferSize(
                 sampleRate,
@@ -1669,19 +1677,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
                             break;
                         }
                     }
-                } catch (Exception ex) {
+                } catch (Throwable ex) {
                     audioRecordHealthy = false;
-                    lastAudioRecordError = "Lỗi AudioRecord: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+                    audioRecordDisabled = true;
+                    monitoringAudio = false;
+                    lastAudioRecordError = "AudioRecord đã bị vô hiệu sau lỗi khởi tạo/đọc: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
                     AdaptiveVoiceDiagnosticProbe.recordTransition(
-                        AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
-                        lastAudioRecordError
+                        AdaptiveVoiceDiagnosticProbe.MODE_PAUSED,
+                        lastAudioRecordError + " — không tự thử lại để tránh văng trên ROM thiết bị."
                     );
-                    ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_exception");
-                    try {
-                        Thread.sleep(700);
-                    } catch (InterruptedException ignored2) {
-                        break;
-                    }
+                    Log.e(TAG, "AudioRecord disabled after first failure; automatic retries stopped.", ex);
+                    ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_disabled");
                 } finally {
                     if (recorder != null) {
                         try {
@@ -1721,7 +1727,24 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 );
             }
             QuickAssistantTileService.requestTileSync(this);
-            ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "wake_loop_stopped");
+            ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, audioRecordDisabled ? "audiorecord_disabled" : "wake_loop_stopped");
+            } catch (Throwable fatal) {
+                audioRecordHealthy = false;
+                audioRecordDisabled = true;
+                monitoringAudio = false;
+                lastAudioRecordError = "Không thể khởi tạo voice engine: " + (fatal.getMessage() != null ? fatal.getMessage() : fatal.getClass().getSimpleName());
+                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                    AdaptiveVoiceDiagnosticProbe.MODE_PAUSED,
+                    lastAudioRecordError + " — đã cô lập engine, không tự khởi động lại."
+                );
+                Log.e(TAG, "Voice/KWS initialization failed; audio engine disabled safely.", fatal);
+                try { AudioCoordinator.getInstance(this).setWakeAudioRecordActive(false); } catch (Throwable ignored) {}
+                try { QuickAssistantTileService.requestTileSync(this); } catch (Throwable ignored) {}
+                try { ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "voice_engine_disabled"); } catch (Throwable ignored) {}
+            } finally {
+                monitoringAudio = false;
+                if (audioRecordDisabled) audioRecordHealthy = false;
+            }
         }, "ViLuongAdaptiveWakeKws");
         audioMonitorThread.setDaemon(true);
         audioMonitorThread.start();
