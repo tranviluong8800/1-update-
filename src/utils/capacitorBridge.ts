@@ -660,6 +660,7 @@ export interface ViLuongBridgePlugin {
       | 'ambientNoiseDb'
       | 'pocketStateChanged'
       | 'mediaSessionAction'
+      | 'systemMediaVolumeChanged'
       | 'nativeMusicState'
       | 'nativeSpeechResult'
       | 'nativeSpeechError'

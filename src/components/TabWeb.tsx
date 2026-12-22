@@ -54,6 +54,8 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
+  nativeGetSystemVolume,
+  nativeSetSystemVolume,
   nativeSetImmersiveVideoMode,
   nativeSetVideoOrientation,
   nativeSetMediaFullscreenActive,
@@ -140,6 +142,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
+  const videoSystemVolumeSyncTimerRef = useRef<number | null>(null);
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
   const videoLastAudibleVolumeRef = useRef<number>((() => {
     try {
@@ -404,6 +407,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
   };
 
+  const syncVideoVolumeToSystem = (value: number) => {
+    if (videoSystemVolumeSyncTimerRef.current !== null) window.clearTimeout(videoSystemVolumeSyncTimerRef.current);
+    videoSystemVolumeSyncTimerRef.current = window.setTimeout(() => {
+      videoSystemVolumeSyncTimerRef.current = null;
+      void nativeSetSystemVolume('media', value).then((result) => {
+        if (!result.ok) console.warn('[TabWeb][Volume] Không đồng bộ được âm lượng về STREAM_MUSIC.', result.error);
+      });
+    }, 120);
+  };
+
   const applyVolumeToVideoEngine = (_effectiveMediaVolume: number) => {
     // The in-player volume remains independent from app-wide ducking.
     const player = videoYtPlayerRef.current;
@@ -424,6 +437,37 @@ export const TabWeb: React.FC<TabWebProps> = ({
       // Retry on the volume synchronization poll after transient iframe states.
     }
   };
+
+  useEffect(() => {
+    const bridge = getBridge();
+    if (!bridge?.addListener) return;
+    let active = true;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void nativeGetSystemVolume('media').then((snapshot) => {
+      if (!active || !snapshot?.ok || typeof snapshot.value !== 'number') return;
+      const next = Math.max(0, Math.min(100, Math.round(snapshot.value)));
+      setVideoPlayerVolume(next);
+      setVideoMuted(next <= 0);
+      videoMutedRef.current = next <= 0;
+    });
+    void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: number }) => {
+      if (!active || playerState.activeChannel !== 'video' || !playerState.video.currentTrack) return;
+      const raw = Number(payload?.value);
+      if (!Number.isFinite(raw)) return;
+      const next = Math.max(0, Math.min(100, Math.round(raw)));
+      setVideoPlayerVolume(next);
+      setVideoMuted(next <= 0);
+      videoMutedRef.current = next <= 0;
+      console.info('[TabWeb][Volume] STREAM_MUSIC đổi từ phím cứng:', next);
+    }).then((listener) => {
+      if (!active) void listener.remove();
+      else handle = listener;
+    }).catch((error) => console.warn('[TabWeb][Volume] Không đăng ký được listener.', error));
+    return () => {
+      active = false;
+      if (handle) void handle.remove();
+    };
+  }, [playerState.activeChannel, playerState.video.currentTrack?.id]);
 
   useEffect(() => {
     try {
@@ -1427,6 +1471,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   }
                   handleVideoGestureStart(event);
                 }}
+                onTouchStart={() => {
+                  if (videoFullscreen && !videoNativeQualityMode) {
+                    revealVideoFullscreenControls();
+                    beginVideoControlsInteraction();
+                  }
+                }}
+                onTouchEnd={() => {
+                  if (videoFullscreen && !videoNativeQualityMode) {
+                    endVideoControlsInteraction();
+                    revealVideoFullscreenControls();
+                  }
+                }}
                 onPointerMove={handleVideoGestureMove}
                 onPointerUp={handleVideoGestureEnd}
                 onPointerCancel={() => {
@@ -1514,6 +1570,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       setVideoMuted(true);
                     }
                     setVideoPlayerVolume(next);
+                    syncVideoVolumeToSystem(next);
                   }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {videoPlayerVolume}%
                 </div>

@@ -390,6 +390,27 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    public static void emitSystemMediaVolumeChanged(Context context) {
+        if (context == null) return;
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst == null) return;
+        try {
+            AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) return;
+            int max = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+            int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            JSObject data = new JSObject();
+            data.put("value", Math.round(current * 100f / max));
+            data.put("index", current);
+            data.put("max", max);
+            data.put("stream", "STREAM_MUSIC");
+            data.put("timestamp", System.currentTimeMillis());
+            inst.notifyListeners("systemMediaVolumeChanged", data, true);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not emit STREAM_MUSIC volume change", error);
+        }
+    }
+
     public static void emitPermissionsMayHaveChanged() {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null) {

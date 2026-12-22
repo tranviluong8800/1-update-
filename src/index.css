@@ -573,3 +573,18 @@ body.vl-video-fullscreen-active {
   right: max(0px, env(safe-area-inset-right)) !important;
   padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
 }
+
+
+/* Fullscreen video paints the complete WebView/root surface black. */
+html.vl-video-fullscreen-active,
+html.vl-video-fullscreen-active body,
+html.vl-video-fullscreen-active #root,
+html.vl-video-fullscreen-active .app-canvas,
+body.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active #root,
+body.vl-video-fullscreen-active .app-canvas,
+.vl-video-fullscreen-stage,
+.vl-video-fullscreen-host {
+  background: #000000 !important;
+  background-color: #000000 !important;
+}

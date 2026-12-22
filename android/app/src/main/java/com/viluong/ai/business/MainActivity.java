@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.view.KeyEvent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -45,18 +46,57 @@ public class MainActivity extends BridgeActivity {
 
     private Float originalVideoWindowBrightness = null;
     private boolean videoPictureInPictureRequested = false;
+    private int savedContentPaddingLeft = -1;
+    private int savedContentPaddingTop = -1;
+    private int savedContentPaddingRight = -1;
+    private int savedContentPaddingBottom = -1;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
 
 
-    /** Hide Android system bars while the in-app video player is fullscreen. */
+    /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
     public void setImmersiveVideoMode(boolean enabled) {
         runOnUiThread(() -> {
             try {
                 Window window = getWindow();
                 if (window == null) return;
-                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+                View decor = window.getDecorView();
+                View content = findViewById(android.R.id.content);
+                if (enabled) {
+                    if (content != null && savedContentPaddingLeft < 0) {
+                        savedContentPaddingLeft = content.getPaddingLeft();
+                        savedContentPaddingTop = content.getPaddingTop();
+                        savedContentPaddingRight = content.getPaddingRight();
+                        savedContentPaddingBottom = content.getPaddingBottom();
+                    }
+                    window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.BLACK));
+                    decor.setBackgroundColor(Color.BLACK);
+                    if (content != null) {
+                        content.setBackgroundColor(Color.BLACK);
+                        content.setPadding(0, 0, 0, 0);
+                    }
+                    try {
+                        View webView = getBridge() != null ? getBridge().getWebView() : null;
+                        if (webView != null) webView.setBackgroundColor(Color.BLACK);
+                    } catch (Throwable ignored) {}
+                } else {
+                    reapplySavedSystemBarAppearance();
+                    if (content != null && savedContentPaddingLeft >= 0) {
+                        content.setPadding(savedContentPaddingLeft, savedContentPaddingTop,
+                            savedContentPaddingRight, savedContentPaddingBottom);
+                    }
+                    savedContentPaddingLeft = -1;
+                    savedContentPaddingTop = -1;
+                    savedContentPaddingRight = -1;
+                    savedContentPaddingBottom = -1;
+                    if (content != null) ViewCompat.requestApplyInsets(content);
+                    try {
+                        View webView = getBridge() != null ? getBridge().getWebView() : null;
+                        if (webView != null) webView.setBackgroundColor(Color.BLACK);
+                    } catch (Throwable ignored) {}
+                }
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
                 if (controller == null) return;
                 if (enabled) {
                     controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
@@ -612,6 +652,20 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {
         }
         super.onDestroy();
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        boolean handled = super.onKeyUp(keyCode, event);
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            uiHandler.postDelayed(() -> {
+                try { ViLuongBridgePlugin.emitSystemMediaVolumeChanged(this); }
+                catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Không đọc được STREAM_MUSIC sau phím âm lượng.", error);
+                }
+            }, 120L);
+        }
+        return handled;
     }
 
     @Override
