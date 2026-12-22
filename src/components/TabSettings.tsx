@@ -102,9 +102,6 @@ import {
   getBridge,
   isNativeAndroid,
   nativeGetAdaptiveVoiceDiagnostics,
-  nativeTestOfflineKws,
-  nativeStopOfflineKwsTest,
-  OfflineKwsTestResult,
   nativeGetCurrentGps,
   nativeGetDefaultAssistantStatus,
   nativeGetFirebaseAuthDiagnostics,
@@ -535,8 +532,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     useState<AdaptiveVoiceDiagnosticsSnapshot | null>(null);
   const [refreshingVoiceDiag, setRefreshingVoiceDiag] = useState(false);
   const [voiceDiagCopyStatus, setVoiceDiagCopyStatus] = useState('');
-  const [testingOfflineKws, setTestingOfflineKws] = useState(false);
-  const [offlineKwsTestResult, setOfflineKwsTestResult] = useState<OfflineKwsTestResult | null>(null);
   const [togglingBgAssistant, setTogglingBgAssistant] = useState(false);
 
   const effectiveVoiceDiag = adaptiveVoiceDiagnostics || localVoiceDiag;
@@ -681,22 +676,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       } catch {
         // Android share sheet or clipboard unavailable.
       }
-    }
-  };
-
-  const handleStopOfflineKws = async () => {
-    await nativeStopOfflineKwsTest();
-  };
-
-  const handleTestOfflineKws = async () => {
-    if (testingOfflineKws) return;
-    setTestingOfflineKws(true);
-    setOfflineKwsTestResult(null);
-    try {
-      const result = await nativeTestOfflineKws();
-      setOfflineKwsTestResult(result);
-    } finally {
-      setTestingOfflineKws(false);
     }
   };
 
@@ -2855,7 +2834,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   Chẩn đoán Adaptive Hybrid Voice Engine (DSP vs Local KWS)
                 </p>
                 <p className="text-[11px] app-text-muted">
-                  Kiểm tra thực tế phần cứng SoundTrigger/DSP, quyền đặc quyền Android và bộ nhận diện câu gọi ngoại tuyến Vosk tiếng Việt.
+                  Đọc snapshot thụ động về SoundTrigger/DSP và quyền Android. Màn hình này không mở micro, AudioRecord hoặc khởi tạo KWS.
                 </p>
               </div>
               {isNativeAndroid() && (
@@ -2913,8 +2892,8 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                       </strong>
                     </p>
                     <p>
-                      Quyền Mic: <strong>{effectiveVoiceDiag.recordAudioGranted ? 'Đã cấp ✓' : 'CHƯA CẤP ✕'}</strong> ·{' '}
-                      AudioRecord: <strong>{effectiveVoiceDiag.audioRecordProbeOk ? 'OK ✓' : effectiveVoiceDiag.audioRecordProbeError || 'Lỗi'}</strong> ·{' '}
+                      Quyền Mic: <strong>{effectiveVoiceDiag.recordAudioGranted ? 'Đã cấp' : 'Chưa cấp'}</strong> ·{' '}
+                      AudioRecord: <strong>{effectiveVoiceDiag.audioRecordDisabled ? 'Đã cô lập sau lỗi' : 'Không kiểm tra trực tiếp tại màn này'}</strong> ·{' '}
                       VoiceInteractionService: <strong>{effectiveVoiceDiag.voiceInteractionServiceConnected ? 'Đang kết nối' : 'Chưa'}</strong>
                     </p>
                   </div>
@@ -2928,7 +2907,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
                 <div className="rounded-xl border border-sky-300/60 bg-sky-500/5 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold">KWS Diagnostic · Theo dõi thu âm thực tế</p>
+                    <p className="text-xs font-extrabold">Chẩn đoán thụ động · Không mở micro</p>
                     <button type="button" onClick={() => void handleCopyVoiceDiagnostics()} className="btn-glass-secondary min-h-[32px] px-2.5 text-[10px] font-bold">
                       Sao chép nhật ký
                     </button>
@@ -2957,7 +2936,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                     </div>
                   </div>
                   <p className="text-[10px] app-text-muted">
-                    Micro nền: {effectiveVoiceDiag.wakeAudioRecordActive ? 'đang giữ AudioRecord' : 'không giữ AudioRecord'} ·
+                    Micro nền: {effectiveVoiceDiag.audioRecordDisabled ? 'đã vô hiệu an toàn' : 'không được thăm dò từ màn chẩn đoán'} ·
                     Vòng nghe: {effectiveVoiceDiag.wakeLoopMonitoring ? 'đang chạy' : 'đã dừng'} ·
                     Sẵn sàng gọi: {effectiveVoiceDiag.wakeListeningActuallyReady ? 'có' : 'chưa'}
                   </p>
@@ -2975,26 +2954,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   {voiceDiagCopyStatus && <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">{voiceDiagCopyStatus}</p>}
                 </div>
 
-                <div className="rounded-xl border border-violet-300/60 bg-violet-500/5 p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold">Thử nghe tiếng Việt ngoại tuyến (Vosk)</p>
-                      <p className="text-[11px] app-text-muted">Không cần API Key hoặc Internet · Nói “OK trợ lý” trong 6 giây.</p>
-                    </div>
-                    <button type="button" onClick={() => void (testingOfflineKws ? handleStopOfflineKws() : handleTestOfflineKws())} className={`min-h-[38px] px-3 text-xs font-extrabold ${testingOfflineKws ? 'btn-glass-secondary' : 'btn-glass-3d'}`}>
-                      {testingOfflineKws ? '■ Dừng nghe thử' : '🎙 Nghe thử'}
-                    </button>
-                  </div>
-                  {offlineKwsTestResult && (
-                    <div className={`rounded-lg p-2.5 text-xs font-semibold ${offlineKwsTestResult.ok && offlineKwsTestResult.detected ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200' : 'bg-amber-500/15 text-amber-800 dark:text-amber-200'}`}>
-                      <p>{offlineKwsTestResult.message}</p>
-                      {typeof offlineKwsTestResult.peakDb === 'number' && <p className="mt-1">Mức âm thanh đỉnh: {offlineKwsTestResult.peakDb} dB</p>}
-                      {offlineKwsTestResult.detail && <p className="mt-1 opacity-80">Engine: {offlineKwsTestResult.detail}</p>}
-                    </div>
-                  )}
-                </div>
-
-                {effectiveVoiceDiag.transitionHistory && effectiveVoiceDiag.transitionHistory.length > 0 && (
+                                {effectiveVoiceDiag.transitionHistory && effectiveVoiceDiag.transitionHistory.length > 0 && (
                   <div className="p-2.5 rounded-xl bg-white/45 dark:bg-slate-900/30 border border-white/55 space-y-1">
                     <p className="text-[10px] font-extrabold uppercase tracking-wide app-text-muted">
                       Nhật ký chuyển chế độ gần đây ({effectiveVoiceDiag.transitionHistory.length})
