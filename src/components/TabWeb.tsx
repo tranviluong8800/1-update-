@@ -159,6 +159,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const videoResumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
   const activeVideoTrackRef = useRef(playerState.video.currentTrack);
   const isVideoPlayingRef = useRef(false);
+  // Distinguish an assistant/notification pause from a pause initiated by the
+  // user through YouTube's own iframe controls.
+  const videoPauseRequestedByInterruptRef = useRef(false);
 
   activeVideoTrackRef.current = playerState.video.currentTrack;
   isVideoPlayingRef.current = playerState.video.isPlaying;
@@ -635,9 +638,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
       pauseForInterrupt: () => {
         if (videoYtPlayerRef.current && videoYtReadyRef.current) {
           try {
+            videoPauseRequestedByInterruptRef.current = true;
             videoYtPlayerRef.current.pauseVideo();
           } catch {
-            // Ignore
+            videoPauseRequestedByInterruptRef.current = false;
           }
         }
       },
@@ -728,6 +732,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               if (cancelled) return;
               // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
               if (e.data === 1) {
+                videoPauseRequestedByInterruptRef.current = false;
                 const dur = e.target.getDuration();
                 // Keep the shared audio arbiter in sync with the real YouTube
                 // player. Assistant/notification interruptions rely on this flag
@@ -743,7 +748,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
               } else if (e.data === 3) {
                 _updateChannelTelemetry('video', { isLoading: true });
               } else if (e.data === 2) {
-                audioTaskManager.notifyMediaPlaybackState(false, false);
+                const wasPausedByInterrupt = videoPauseRequestedByInterruptRef.current;
+                videoPauseRequestedByInterruptRef.current = false;
+                // Pauses from the iframe's own controls are user intent. Do not
+                // let the next assistant interruption resume a manually paused video.
+                audioTaskManager.notifyMediaPlaybackState(false, !wasPausedByInterrupt);
                 _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
               } else if (e.data === 0) {
                 audioTaskManager.notifyMediaPlaybackState(false, false);
