@@ -1882,7 +1882,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                       <>
                         <div className="flex min-w-0 items-center gap-3">
                           <div className="saved-order-image saved-order-image-one shrink-0 overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500">
-                            {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={44} /></div>}
+                            {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={48} /></div>}
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
                             <p className="saved-order-customer saved-order-customer-one font-extrabold text-sm leading-snug">{order.customerName}</p>
@@ -1893,12 +1893,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           </div>
                         </div>
                         <div className="saved-order-actions saved-order-actions-full mt-3 flex flex-wrap gap-2" aria-label="Thao tác đơn hàng">
-                          <button type="button" title="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }} className={`${actionButtonClass} border-emerald-300/50 bg-emerald-500/15 text-emerald-700`}><Icon3D name="phone" size={23}/><span>Gọi</span></button>
-                          <button type="button" title="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }} className={`${actionButtonClass} border-blue-300/50 bg-blue-500/15 text-blue-700`}><Icon3D name="zalo" size={23}/><span>Zalo</span></button>
-                          <button type="button" title="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }} className={`${actionButtonClass} border-rose-300/50 bg-rose-500/15 text-rose-700`}><Icon3D name="address" size={23}/><span>Maps</span></button>
-                          <button type="button" title="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }} className={`${actionButtonClass} border-indigo-300/50 bg-indigo-500/15 text-indigo-700`}><Icon3D name="print" size={23}/><span>In</span></button>
-                          <button type="button" title="Sửa đơn" onClick={(event) => { event.stopPropagation(); editOrder(); }} className={`${actionButtonClass} border-sky-300/50 bg-sky-500/15 text-sky-700`}><Icon3D name="edit" size={23}/><span>Sửa</span></button>
-                          <button type="button" title="Xóa đơn" onClick={(event) => { event.stopPropagation(); requestDelete(event); }} className={`${actionButtonClass} border-rose-300/50 bg-rose-500/15 text-rose-700`}><Icon3D name="trash" size={23}/><span>Xóa</span></button>
+                          <button type="button" title="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }} className={`${actionButtonClass} border-emerald-300/50 bg-emerald-500/15 text-emerald-700`}><Icon3D name="phone" size={28}/><span>Gọi</span></button>
+                          <button type="button" title="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }} className={`${actionButtonClass} border-blue-300/50 bg-blue-500/15 text-blue-700`}><Icon3D name="zalo" size={28}/><span>Zalo</span></button>
+                          <button type="button" title="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }} className={`${actionButtonClass} border-rose-300/50 bg-rose-500/15 text-rose-700`}><Icon3D name="address" size={28}/><span>Maps</span></button>
+                          <button type="button" title="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }} className={`${actionButtonClass} border-indigo-300/50 bg-indigo-500/15 text-indigo-700`}><Icon3D name="print" size={28}/><span>In</span></button>
+                          <button type="button" title="Sửa đơn" onClick={(event) => { event.stopPropagation(); editOrder(); }} className={`${actionButtonClass} border-sky-300/50 bg-sky-500/15 text-sky-700`}><Icon3D name="edit" size={28}/><span>Sửa</span></button>
+                          <button type="button" title="Xóa đơn" onClick={(event) => { event.stopPropagation(); requestDelete(event); }} className={`${actionButtonClass} border-rose-300/50 bg-rose-500/15 text-rose-700`}><Icon3D name="trash" size={28}/><span>Xóa</span></button>
                         </div>
                       </>
                     ) : savedOrderColumns === 2 ? (
@@ -1913,8 +1913,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           <p className="saved-order-price saved-order-price-compact mt-auto font-extrabold font-mono tabular-nums text-sm text-blue-700 dark:text-blue-300">{formatShortVND(order.totalPrice)}</p>
                         </div>
                         <div className="saved-order-actions saved-order-actions-compact mt-2 flex items-center gap-2">
-                          <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-emerald-300/50 bg-emerald-500/15 px-2 text-emerald-700"><Icon3D name="phone" size={20}/><span className="text-[10px] font-bold">Gọi</span></button>
-                          <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-blue-300/50 bg-blue-500/15 px-2 text-blue-700"><Icon3D name="zalo" size={20}/><span className="text-[10px] font-bold">Zalo</span></button>
+                          <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-emerald-300/50 bg-emerald-500/15 px-2 text-emerald-700"><Icon3D name="phone" size={28}/><span className="text-[10px] font-bold">Gọi</span></button>
+                          <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-blue-300/50 bg-blue-500/15 px-2 text-blue-700"><Icon3D name="zalo" size={28}/><span className="text-[10px] font-bold">Zalo</span></button>
                           <details className="saved-order-more relative min-w-0 flex-1">
                             <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-center gap-1 rounded-xl border border-violet-300/60 bg-violet-500/15 px-2 text-violet-700"><span className="text-lg font-extrabold leading-none">···</span><span className="text-[10px] font-bold">Thêm</span></summary>
                             <div className="saved-order-menu absolute bottom-full right-0 z-30 mb-2 grid min-w-[132px] gap-1 rounded-2xl border border-white/80 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-xl">
@@ -1929,7 +1929,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                     ) : (
                       <>
                         <div className="saved-order-image saved-order-image-three overflow-hidden rounded-xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500">
-                          {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={30} /></div>}
+                          {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={32} /></div>}
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col gap-1 pt-2">
                           <p className="saved-order-customer saved-order-customer-three font-extrabold text-[11px] leading-snug">{order.customerName}</p>
