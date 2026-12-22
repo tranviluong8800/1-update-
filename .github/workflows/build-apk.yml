@@ -24,11 +24,10 @@ jobs:
           set -euo pipefail
           python3 - <<'PY_SOURCE_BOUNDARY'
           from pathlib import Path
-          import re
           import subprocess
 
-          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8", "replace").split("\\0")
-          extracted = [p for p in tracked if any(part.lower() == "extracted" for part in Path(p).parts)]
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8", "replace").split(chr(0))
+          extracted = [p for p in tracked if p and any(part.lower() == "extracted" for part in Path(p).parts)]
           if extracted:
               raise SystemExit("Tracked Extracted/ copies are forbidden in the Release source tree: " + ", ".join(extracted[:20]))
 
@@ -37,26 +36,39 @@ jobs:
               raise SystemExit("Canonical Android Java source root is missing: " + str(source_root))
 
           gradle_file = Path("android/app/build.gradle").read_text(encoding="utf-8")
-          if re.search(r"(?i)sourceSets[\\s\\S]{0,1200}Extracted", gradle_file):
-              raise SystemExit("Android Gradle sourceSets must not include Extracted/.")
+          if "Extracted" in gradle_file or "extracted" in gradle_file:
+              raise SystemExit("Android Gradle sourceSets/build paths must not include Extracted/.")
 
           classes = {}
+          declarations = {"class", "interface", "enum", "record"}
+          modifiers = {"final", "abstract", "sealed", "static"}
           for file in source_root.rglob("*.java"):
               if any(part.lower() == "extracted" for part in file.parts):
                   raise SystemExit("Extracted Java source is inside canonical source root: " + str(file))
-              text = file.read_text(encoding="utf-8", errors="replace")
-              package = re.search(r"(?m)^\\s*package\\s+([\\w.]+)\\s*;", text)
-              pkg = package.group(1) if package else ""
-              for match in re.finditer(r"(?m)^\\s*(?:public\\s+)?(?:(?:final|abstract|sealed)\\s+)?(?:class|interface|enum|record)\\s+(\\w+)", text):
-                  fqcn = (pkg + "." if pkg else "") + match.group(1)
-                  classes.setdefault(fqcn, []).append(str(file))
+              source = file.read_text(encoding="utf-8", errors="replace")
+              package = ""
+              for line in source.splitlines():
+                  stripped = line.strip()
+                  if stripped.startswith("package ") and stripped.endswith(";"):
+                      package = stripped[len("package "):-1].strip()
+                      break
+              for line in source.splitlines():
+                  tokens = line.strip().replace("{", " ").split()
+                  if not tokens or tokens[0] != "public":
+                      continue
+                  tokens = tokens[1:]
+                  while tokens and tokens[0] in modifiers:
+                      tokens = tokens[1:]
+                  if len(tokens) >= 2 and tokens[0] in declarations:
+                      fqcn = (package + "." if package else "") + tokens[1].split("<", 1)[0]
+                      classes.setdefault(fqcn, []).append(str(file))
 
           duplicates = {name: files for name, files in classes.items() if len(files) > 1}
           if duplicates:
               details = "; ".join(name + " => " + ", ".join(files) for name, files in duplicates.items())
               raise SystemExit("Duplicate Android class references detected: " + details)
 
-          print("Canonical Android source boundary verified; Extracted copies excluded; no duplicate Java classes.")
+          print("Canonical Android source boundary verified; Extracted copies excluded; no duplicate public Java classes.")
           PY_SOURCE_BOUNDARY
 
       - name: Set up Node.js 24
