@@ -18,6 +18,47 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Verify canonical Android source boundary (exclude Extracted copies)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY_SOURCE_BOUNDARY'
+          from pathlib import Path
+          import re
+          import subprocess
+
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8", "replace").split("\\0")
+          extracted = [p for p in tracked if any(part.lower() == "extracted" for part in Path(p).parts)]
+          if extracted:
+              raise SystemExit("Tracked Extracted/ copies are forbidden in the Release source tree: " + ", ".join(extracted[:20]))
+
+          source_root = Path("android/app/src/main/java")
+          if not source_root.is_dir():
+              raise SystemExit("Canonical Android Java source root is missing: " + str(source_root))
+
+          gradle_file = Path("android/app/build.gradle").read_text(encoding="utf-8")
+          if re.search(r"(?i)sourceSets[\\s\\S]{0,1200}Extracted", gradle_file):
+              raise SystemExit("Android Gradle sourceSets must not include Extracted/.")
+
+          classes = {}
+          for file in source_root.rglob("*.java"):
+              if any(part.lower() == "extracted" for part in file.parts):
+                  raise SystemExit("Extracted Java source is inside canonical source root: " + str(file))
+              text = file.read_text(encoding="utf-8", errors="replace")
+              package = re.search(r"(?m)^\\s*package\\s+([\\w.]+)\\s*;", text)
+              pkg = package.group(1) if package else ""
+              for match in re.finditer(r"(?m)^\\s*(?:public\\s+)?(?:(?:final|abstract|sealed)\\s+)?(?:class|interface|enum|record)\\s+(\\w+)", text):
+                  fqcn = (pkg + "." if pkg else "") + match.group(1)
+                  classes.setdefault(fqcn, []).append(str(file))
+
+          duplicates = {name: files for name, files in classes.items() if len(files) > 1}
+          if duplicates:
+              details = "; ".join(name + " => " + ", ".join(files) for name, files in duplicates.items())
+              raise SystemExit("Duplicate Android class references detected: " + details)
+
+          print("Canonical Android source boundary verified; Extracted copies excluded; no duplicate Java classes.")
+          PY_SOURCE_BOUNDARY
+
       - name: Set up Node.js 24
         uses: actions/setup-node@v7
         with:
