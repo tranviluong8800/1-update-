@@ -90,6 +90,7 @@ import {
   nativePauseEmbeddedBrowserMedia,
   nativeEnterVideoPictureInPicture,
   nativeDownloadDirectMediaUrl,
+  nativeOpenWebDownloads,
   nativeGetCurrentEmbeddedVideoUrl,
   nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
@@ -1884,6 +1885,7 @@ export const AssistantMiniBrowser = forwardRef<
             <button type="button" onClick={handleSaveCurrentPage} disabled={!activeTab.pageUrl && !activeTab.videoId} className="rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40"><Bookmark className="mr-1 inline h-3.5 w-3.5" /> Lưu trang hiện tại</button>
             <button type="button" onClick={() => { setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><Clock className="mr-1 inline h-3.5 w-3.5" /> Lịch sử ({history.length})</button>
             <button type="button" onClick={handleReload} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><RotateCw className="mr-1 inline h-3.5 w-3.5" /> Tải lại trang</button>
+            <button type="button" onClick={async () => { const result = await nativeOpenWebDownloads(); if (!result.opened) onStatusToast?.(result.error || 'Không mở được trình quản lý tải xuống.'); }} className="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quản lý tải xuống</button>
             <button type="button" onClick={async () => { const url = await nativeGetCurrentEmbeddedVideoUrl(); if (url) setPendingDownloadUrl(url); else onStatusToast?.('Không tìm thấy URL video trực tiếp. Nguồn có thể dùng iframe, blob hoặc luồng streaming.'); }} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Tìm video đang phát</button>
           </div>
           <div className="space-y-1.5">
