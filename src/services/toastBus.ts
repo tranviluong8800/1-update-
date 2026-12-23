@@ -35,6 +35,8 @@ const ERROR_HISTORY_STORAGE_KEY = 'vl_app_error_history_v1';
 const MAX_ERROR_HISTORY = 50;
 
 let activeToast: FloatingToastPayload | null = null;
+const toastQueue: FloatingToastPayload[] = [];
+const MAX_QUEUED_NOTICES = 12;
 const listeners = new Set<ToastListener>();
 const errorHistoryListeners = new Set<ErrorHistoryListener>();
 let openDiagnosticsCallback: (() => void) | null = null;
@@ -162,10 +164,11 @@ export function triggerOpenDiagnosticsDrawer(): void {
 }
 
 /**
- * Displays a single floating toast bubble (immediately replacing any previous toast, never stacking).
- * Automatically dismisses cleanly (never sticky forever).
+ * One application-wide notice bus. All legacy showFloatingToast callers are
+ * routed through this FIFO capsule queue so notifications never create their
+ * own oversized cards or replace an unread notice.
  */
-export function showFloatingToast(input: {
+export function showCapsuleNotice(input: {
   severity?: ToastSeverity;
   title?: string;
   message: string;
@@ -175,38 +178,59 @@ export function showFloatingToast(input: {
   actions?: ToastAction[];
 }): FloatingToastPayload {
   const severity: ToastSeverity = input.severity || 'info';
+  const message = String(input.message || '').trim();
+  const title = String(input.title || '').trim();
+  const now = Date.now();
+  const duplicate = [activeToast, ...toastQueue].some((item) =>
+    Boolean(item) &&
+    item!.severity === severity &&
+    item!.title === title &&
+    item!.message === message &&
+    now - item!.createdAt < 1600
+  );
+  if (duplicate) return (activeToast && activeToast.title === title && activeToast.message === message
+    ? activeToast
+    : toastQueue.find((item) => item.title === title && item.message === message)!) as FloatingToastPayload;
+
   const next: FloatingToastPayload = {
-    id: `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `notice-${now}-${Math.random().toString(36).slice(2, 7)}`,
     severity,
-    title: input.title,
-    message: input.message,
-    // All in-app capsule notifications share the requested five-second display window.
-    durationMs: 5000,
+    title: title || undefined,
+    message: message || title || 'Có thông báo mới.',
+    durationMs: Math.max(2600, Math.min(5200, input.durationMs ?? 3800)),
     details: input.details,
     showDiagnosticsButton: input.showDiagnosticsButton,
     actions: input.actions,
-    createdAt: Date.now(),
+    createdAt: now,
   };
 
   if (severity === 'error' || severity === 'warning') {
     recordErrorHistory({
       severity,
-      title: input.title,
-      message: input.message,
+      title: next.title,
+      message: next.message,
       details: input.details,
-      source: 'toast',
+      source: 'capsule',
     });
   }
 
-  activeToast = next;
-  emit();
+  if (!activeToast) {
+    activeToast = next;
+    emit();
+  } else {
+    if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
+    toastQueue.push(next);
+  }
   return next;
 }
+
+/** Backwards-compatible entry point: all legacy notices use the single capsule bus. */
+export const showFloatingToast = showCapsuleNotice;
 
 export function dismissFloatingToast(toastId?: string): void {
   if (!activeToast) return;
   if (toastId && activeToast.id !== toastId) return;
-  activeToast = null;
+  activeToast = toastQueue.shift() || null;
   emit();
 }
 
