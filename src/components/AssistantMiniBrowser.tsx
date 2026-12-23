@@ -186,6 +186,7 @@ const WEB_TRANSLATE_APPLY_SCRIPT = "(function(start,values){try{var s=window.__v
 const WEB_RESTORE_ORIGINAL_SCRIPT = "(function(){try{var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})()";
 const WEB_READER_CONTENT_SCRIPT = `(function(){try{var m=document.querySelector('article,[role="main"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)})}catch(e){return ''}})()`;
 const WEB_HIGHEST_RES_IMAGE_SCRIPT = `(function(){try{var a=[].slice.call(document.images||[]).filter(function(i){return i.currentSrc||i.src}).map(function(i){return {url:i.currentSrc||i.src,area:(i.naturalWidth||0)*(i.naturalHeight||0)}}).sort(function(x,y){return y.area-x.area});return a.length?a[0].url:''}catch(e){return ''}})()`;
+const WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT = `(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src','data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),0)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?parseFloat(d):d.endsWith('x')?parseFloat(d)*1000:0;add(b[0],score)})});var a=img.closest('a[href]');if(a)add(a.href,0);c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})`;
 
 
 function createEmptyTab(initialSource: BrowserSourceId = 'all'): BrowserTabState {
@@ -509,7 +510,7 @@ export const AssistantMiniBrowser = forwardRef<
     if (!bridge?.addListener) return;
     let handle: { remove: () => Promise<void> } | null = null;
     bridge
-      .addListener('embeddedBrowserEvent', (payload: EmbeddedBrowserEventPayload) => {
+      .addListener('embeddedBrowserEvent', async (payload: EmbeddedBrowserEventPayload) => {
         if (!payload?.event) return;
         if (payload.event === 'download_started') {
           showFloatingToast({
@@ -529,7 +530,11 @@ export const AssistantMiniBrowser = forwardRef<
         }
         if (payload.event === 'image_long_press') {
           const imageUrl = typeof payload.url === 'string' ? payload.url : '';
-          if (imageUrl) setPendingImageUrl(imageUrl);
+          if (imageUrl) {
+            setPendingImageUrl(imageUrl);
+            const bestUrl = await nativeEvaluateEmbeddedBrowserJavaScript(`(${WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT})(${JSON.stringify(imageUrl)})`);
+            if (bestUrl && /^https?:\\/\\//i.test(bestUrl)) setPendingImageUrl(bestUrl);
+          }
           return;
         }
         if (payload.event === 'tab_swipe' && (payload.direction === 'next' || payload.direction === 'previous')) {
@@ -1394,8 +1399,8 @@ export const AssistantMiniBrowser = forwardRef<
       const last = pathname.split('/').filter(Boolean).pop() || '';
       if (/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(last)) fileName = last;
     } catch { /* keep fallback */ }
-    const result = await nativeDownloadDirectMediaUrl({ url: pendingImageUrl, fileName });
-    onStatusToast?.(result.started ? `Đã bắt đầu lưu ảnh ${result.fileName || fileName}.` : (result.error || 'Ảnh này không có URL tệp trực tiếp để lưu.'));
+    const result = await nativeDownloadDirectMediaUrl({ url: pendingImageUrl, fileName, mediaType: 'image', referer: activeTabRef.current?.pageUrl || '' });
+    onStatusToast?.(result.started ? `Đã bắt đầu tải ảnh chất lượng cao nhất ${result.fileName || fileName}.` : (result.error || 'Không tải được ảnh gốc từ trang này.'));
   }, [pendingImageUrl, onStatusToast]);
 
   const handleSendImageToOrder = useCallback(() => {
@@ -2277,7 +2282,7 @@ export const AssistantMiniBrowser = forwardRef<
             <div className="text-[11px] font-black">Ảnh trên trang web</div>
             <div className="text-[10px] app-text-muted truncate">Lưu vào máy hoặc chuyển sang tạo đơn.</div>
           </div>
-          <button type="button" onClick={() => void handleSaveSelectedImage()} className="rounded-xl bg-violet-600 px-2.5 py-2 text-[10px] font-black text-white">Lưu ảnh</button>
+          <button type="button" onClick={() => void handleSaveSelectedImage()} className="rounded-xl bg-violet-600 px-2.5 py-2 text-[10px] font-black text-white">Tải ảnh xuống</button>
           <button type="button" onClick={handleSendImageToOrder} className="rounded-xl bg-sky-600 px-2.5 py-2 text-[10px] font-black text-white">Tạo đơn</button>
           <button type="button" onClick={() => setPendingImageUrl(null)} aria-label="Đóng ảnh đã chọn" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
         </div>
