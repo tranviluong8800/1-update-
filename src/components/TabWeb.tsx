@@ -118,6 +118,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   );
   const [videoFullscreen, setVideoFullscreen] = useState(false);
   const [videoFullscreenControlsVisible, setVideoFullscreenControlsVisible] = useState(true);
+  const [videoControlsInteracting, setVideoControlsInteracting] = useState(false);
+  const [videoControlsActivityVersion, setVideoControlsActivityVersion] = useState(0);
   // YouTube does not expose manual quality selection through its IFrame API.
   // This mode passes touch input through to YouTube's own quality/settings UI.
   const [videoNativeQualityMode, setVideoNativeQualityMode] = useState(false);
@@ -393,6 +395,21 @@ export const TabWeb: React.FC<TabWebProps> = ({
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [savedVolume, videoMuted]);
 
+  const enterVideoFullscreen = () => {
+    const surface = videoPopupRef.current;
+    // Invoke the browser Fullscreen API synchronously from the user's tap;
+    // CSS + native immersive mode remain the fallback on WebViews that reject it.
+    if (surface && typeof surface.requestFullscreen === 'function' && document.fullscreenElement !== surface) {
+      try {
+        const requestResult = surface.requestFullscreen();
+        if (requestResult && typeof requestResult.catch === 'function') void requestResult.catch(() => {});
+      } catch { /* Continue with the native/CSS fullscreen path. */ }
+    }
+    setVideoPopupOpen(true);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(true);
+  };
+
   function setUnifiedVideoFullscreen(active: boolean): void {
     setVideoFullscreen(active);
     if (active) {
@@ -400,7 +417,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
       window.requestAnimationFrame(() => revealVideoFullscreenControls());
     } else {
       videoControlsInteractingRef.current = false;
+      setVideoControlsInteracting(false);
       setVideoFullscreenControlsVisible(true);
+      if (typeof document !== 'undefined' && document.fullscreenElement === videoPopupRef.current) {
+        try {
+          const exitResult = document.exitFullscreen?.();
+          if (exitResult && typeof exitResult.catch === 'function') void exitResult.catch(() => {});
+        } catch { /* CSS/native fullscreen fallback remains available. */ }
+      }
       if (videoFullscreenHideTimerRef.current !== null) {
         window.clearTimeout(videoFullscreenHideTimerRef.current);
         videoFullscreenHideTimerRef.current = null;
@@ -410,20 +434,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   const revealVideoFullscreenControls = () => {
     setVideoFullscreenControlsVisible(true);
-    if (videoFullscreenHideTimerRef.current !== null) {
-      window.clearTimeout(videoFullscreenHideTimerRef.current);
-      videoFullscreenHideTimerRef.current = null;
-    }
-    if ((videoFullscreen || videoPopupOpen) && !videoNativeQualityMode && !videoControlsInteractingRef.current) {
-      videoFullscreenHideTimerRef.current = window.setTimeout(() => {
-        // A slider drag or button interaction must never lose its controls midway.
-        if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
-      }, 5000);
-    }
+    setVideoControlsActivityVersion((value) => value + 1);
   };
 
   const beginVideoControlsInteraction = () => {
     videoControlsInteractingRef.current = true;
+    setVideoControlsInteracting(true);
     setVideoFullscreenControlsVisible(true);
     if (videoFullscreenHideTimerRef.current !== null) {
       window.clearTimeout(videoFullscreenHideTimerRef.current);
@@ -434,6 +450,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const endVideoControlsInteraction = () => {
     if (!videoControlsInteractingRef.current) return;
     videoControlsInteractingRef.current = false;
+    setVideoControlsInteracting(false);
     revealVideoFullscreenControls();
   };
 
@@ -490,22 +507,33 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     if (!videoFullscreen) {
       videoControlsInteractingRef.current = false;
+      setVideoControlsInteracting(false);
       setVideoFullscreenControlsVisible(true);
       setVideoNativeQualityMode(false);
-      if (videoFullscreenHideTimerRef.current !== null) {
-        window.clearTimeout(videoFullscreenHideTimerRef.current);
-        videoFullscreenHideTimerRef.current = null;
-      }
       return;
     }
     revealVideoFullscreenControls();
+  }, [videoFullscreen]);
+
+  // Single owner for fullscreen auto-hide: pauses while the user is touching
+  // controls and restarts the full delay after the interaction ends.
+  useEffect(() => {
+    if (videoFullscreenHideTimerRef.current !== null) {
+      window.clearTimeout(videoFullscreenHideTimerRef.current);
+      videoFullscreenHideTimerRef.current = null;
+    }
+    if (!videoFullscreen || !videoFullscreenControlsVisible || videoNativeQualityMode || videoControlsInteracting) return;
+    videoFullscreenHideTimerRef.current = window.setTimeout(() => {
+      videoFullscreenHideTimerRef.current = null;
+      if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
+    }, 5000);
     return () => {
       if (videoFullscreenHideTimerRef.current !== null) {
         window.clearTimeout(videoFullscreenHideTimerRef.current);
         videoFullscreenHideTimerRef.current = null;
       }
     };
-  }, [videoFullscreen, playerState.video.isPlaying, videoNativeQualityMode]);
+  }, [videoFullscreen, videoFullscreenControlsVisible, videoNativeQualityMode, videoControlsInteracting, videoControlsActivityVersion]);
 
 
 
@@ -555,16 +583,26 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const handleVideoGestureStart = (event: React.PointerEvent<HTMLDivElement>) => {
     const target = event.currentTarget;
     if ((event.target as HTMLElement).closest('button, input, select, label, a')) return;
-    // Do not cancel the pointer's click synthesis: a tap must still reveal
-    // controls, while touch-action:none keeps fullscreen gestures deterministic.
+    event.preventDefault();
     const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     setVideoSeekDraft(null);
     setVideoBrightnessDraft(null);
+    let startTime = playerState.video.currentTimeSec;
+    let duration = playerState.video.durationSec || playerState.video.currentTrack?.durationSec || 0;
+    const livePlayer = videoYtPlayerRef.current;
+    if (livePlayer && videoYtReadyRef.current) {
+      try {
+        const liveTime = livePlayer.getCurrentTime?.();
+        const liveDuration = livePlayer.getDuration?.();
+        if (Number.isFinite(liveTime) && liveTime >= 0) startTime = liveTime;
+        if (Number.isFinite(liveDuration) && liveDuration > 0) duration = liveDuration;
+      } catch { /* Use the latest store telemetry when the iframe is transitioning. */ }
+    }
     const gesture = {
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
-      startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
+      startTime: Math.max(0, startTime), duration: Math.max(0, duration),
       startVolume: savedVolume, startBrightness: 50, brightnessReady: false,
       controlsWereVisible: videoFullscreenControlsVisible,
       mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
@@ -606,7 +644,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
       if (gesture.mode === 'volume') audioTaskManager.beginUserMediaVolumeDrag();
     }
-    if (gesture.mode === 'seek') {
+    if (gesture.mode === 'seek' && gesture.duration > 0) {
       const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
       setVideoSeekDraft(next);
     } else if (gesture.mode === 'brightness' && gesture.brightnessReady) {
@@ -634,7 +672,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoGestureRef.current = null;
     if (gesture?.mode === 'volume') audioTaskManager.endUserMediaVolumeDrag();
     clearVideoLongPress(true);
-    if (gesture?.mode === 'seek') {
+    if (gesture?.mode === 'seek' && gesture.duration > 0) {
       const dx = event.clientX - gesture.startX;
       const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
       setVideoSeekDraft(null);
@@ -984,7 +1022,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {videoPopupOpen && <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
                       </div>
                     </details>
-                    <button type="button" onClick={() => { if (!videoPopupOpen) { setVideoPopupOpen(true); setVideoPopupCollapsed(false); } setUnifiedVideoFullscreen(true); }} aria-label="Toàn màn hình video" title="Toàn màn hình" className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700"><Maximize2 className="h-4 w-4" /><span>Toàn màn hình</span></button>
+                    <button type="button" onClick={enterVideoFullscreen} aria-label="Toàn màn hình video" title="Toàn màn hình" className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700"><Maximize2 className="h-4 w-4" /><span>Toàn màn hình</span></button>
                     {!videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700"><Maximize2 className="h-4 w-4" /><span>Popup</span></button>}
                     {videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
                   </>
@@ -1033,10 +1071,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   if (videoFullscreen && !videoNativeQualityMode) beginVideoControlsInteraction();
                   handleVideoGestureStart(event);
                 }}
-                onPointerMove={(event) => {
-                  if ((videoFullscreen || videoPopupOpen) && !videoNativeQualityMode) revealVideoFullscreenControls();
-                  handleVideoGestureMove(event);
-                }}
+                onPointerMove={handleVideoGestureMove}
                 onPointerUp={handleVideoGestureEnd}
                 onPointerCancel={() => {
                   videoGestureRef.current = null;
