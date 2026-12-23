@@ -13,6 +13,7 @@
     --content-safe-top: max(var(--safe-top), 44px);
     --pill-top: 8px;
     --pill-height: 34px;
+    --notice-top: calc(var(--pill-top) + var(--pill-height) + 8px);
   }
 
   html, body, #root {
@@ -1102,13 +1103,22 @@ body.vl-video-fullscreen-active .app-canvas {
 
 .vl-camera-pill {
   position: fixed;
-  top: var(--pill-top, 8px);
+  top: var(--notice-top, calc(var(--pill-top, 8px) + var(--pill-height, 34px) + 8px));
   z-index: 999;
-  overflow: hidden;
+  overflow: visible;
   contain: layout paint;
   isolation: isolate;
   box-sizing: border-box;
+  width: min(94vw, 460px);
   max-width: 94vw;
+}
+.vl-camera-pill .vl-camera-capsule-expanded {
+  max-height: min(42dvh, 420px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
 }
 
 .vl-camera-pill .vl-camera-capsule-collapsed {
