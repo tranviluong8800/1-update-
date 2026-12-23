@@ -2061,7 +2061,12 @@ export async function fetchDetailedRainForecast(
       const mm = data.hourly!.precipitation?.[i];
       const code = data.hourly!.weather_code?.[i];
       const gust = data.hourly!.wind_gusts_10m?.[i];
-      if (![probability, mm, code, gust].every(isFiniteValue)) continue;
+      if (
+        !isFiniteValue(probability) ||
+        !isFiniteValue(mm) ||
+        !isFiniteValue(code) ||
+        !isFiniteValue(gust)
+      ) continue;
       const eventAt = new Date(times[i]).getTime();
       if (!Number.isFinite(eventAt) || eventAt <= now) continue;
       const rainExpected = (probability >= 65 && mm >= 0.5) || mm >= 2 || code >= 61 || gust >= 45;
