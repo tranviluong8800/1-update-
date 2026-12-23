@@ -3737,7 +3737,7 @@ public class ViLuongBridgePlugin extends Plugin {
             }
 
             Location best = null;
-            for (String provider : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER}) {
+            for (String provider : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER}) {
                 try {
                     if (lm.isProviderEnabled(provider)) {
                         Location loc = lm.getLastKnownLocation(provider);
@@ -3789,11 +3789,12 @@ public class ViLuongBridgePlugin extends Plugin {
                 public void onProviderDisabled(String provider) {}
             };
 
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, listener, Looper.getMainLooper());
-            }
+            // Prefer Wi-Fi / cellular network positioning first; GPS is a fallback.
             if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0, 0, listener, Looper.getMainLooper());
+            }
+            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, listener, Looper.getMainLooper());
             }
 
             handler.postDelayed(() -> {
