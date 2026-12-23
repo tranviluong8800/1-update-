@@ -117,7 +117,7 @@ export const FloatingToastBubble: React.FC = () => {
       setCollapsed(!next);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
-      if (next) remainingRef.current = 5000;
+      if (next) { startedAtRef.current = 0; remainingRef.current = 5000; }
     });
     const unsubMedia = subscribeMediaPlayerState(setMediaState);
     return () => { unsub(); unsubMedia(); };
