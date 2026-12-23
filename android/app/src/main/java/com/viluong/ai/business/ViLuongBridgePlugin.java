@@ -1265,11 +1265,12 @@ public class ViLuongBridgePlugin extends Plugin {
     private String drawableToSmallPngBase64(Drawable drawable) {
         if (drawable == null) return "";
         Bitmap bitmap = null;
+        Bitmap sourceBitmap = null;
         try {
             final int size = 36;
             if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
-                Bitmap src = ((BitmapDrawable) drawable).getBitmap();
-                bitmap = Bitmap.createScaledBitmap(src, size, size, true);
+                sourceBitmap = ((BitmapDrawable) drawable).getBitmap();
+                bitmap = Bitmap.createScaledBitmap(sourceBitmap, size, size, true);
             } else {
                 bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(bitmap);
@@ -1284,7 +1285,8 @@ public class ViLuongBridgePlugin extends Plugin {
         } catch (Throwable ignored) {
             return "";
         } finally {
-            if (bitmap != null && !bitmap.isRecycled()) {
+            // Never recycle the PackageManager/LauncherApps bitmap itself.
+            if (bitmap != null && bitmap != sourceBitmap && !bitmap.isRecycled()) {
                 try { bitmap.recycle(); } catch (Throwable ignored) {}
             }
         }
@@ -1708,13 +1710,21 @@ public class ViLuongBridgePlugin extends Plugin {
             Context ctx = getContext();
             PackageManager pm = ctx.getPackageManager();
             int currentProfileId = Math.max(0, android.os.Process.myUid() / 100000);
-            int profileId = requestedProfileId == null || requestedProfileId.isEmpty() || "current".equals(requestedProfileId)
-                ? currentProfileId : currentProfileId;
-            try { profileId = Math.max(0, Integer.parseInt(requestedProfileId)); } catch (Exception ignored) {}
+            int profileId = currentProfileId;
+            try {
+                if (requestedProfileId != null && !requestedProfileId.isEmpty() && !"current".equals(requestedProfileId)) {
+                    profileId = Math.max(0, Integer.parseInt(requestedProfileId));
+                }
+            } catch (Exception ignored) {
+            }
             ApplicationInfo appInfo = null;
             LauncherActivityInfo launcherActivity = null;
-            boolean targetProfileFound = profileId == currentProfileId;
-            if (profileId != currentProfileId) {
+            if (profileId == currentProfileId) {
+                try {
+                    appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA);
+                } catch (Throwable ignored) {
+                }
+            } else {
                 try {
                     LauncherApps launcherApps = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
                     if (launcherApps != null) {
@@ -1722,11 +1732,23 @@ public class ViLuongBridgePlugin extends Plugin {
                         if (profiles != null) {
                             for (UserHandle profile : profiles) {
                                 if (resolveProfileId(profile, currentProfileId) != profileId) continue;
-                                targetProfileFound = true;
-                                List<LauncherActivityInfo> activities = launcherApps.getActivityList(packageName, profile);
-                                if (activities != null && !activities.isEmpty()) {
-                                    launcherActivity = activities.get(0);
-                                    appInfo = launcherActivity.getApplicationInfo();
+                                // LauncherApps can resolve installed apps in a profile even when
+                                // that package has no launcher activity in the profile.
+                                try {
+                                    appInfo = launcherApps.getApplicationInfo(
+                                        packageName,
+                                        PackageManager.GET_META_DATA,
+                                        profile
+                                    );
+                                } catch (Throwable ignored) {
+                                }
+                                try {
+                                    List<LauncherActivityInfo> activities = launcherApps.getActivityList(packageName, profile);
+                                    if (activities != null && !activities.isEmpty()) {
+                                        launcherActivity = activities.get(0);
+                                        if (appInfo == null) appInfo = launcherActivity.getApplicationInfo();
+                                    }
+                                } catch (Throwable ignored) {
                                 }
                                 break;
                             }
@@ -1734,21 +1756,21 @@ public class ViLuongBridgePlugin extends Plugin {
                     }
                 } catch (Throwable ignored) {
                 }
-            } else {
+            }
+
+            // If MagicOS hides the clone profile from LauncherApps, a recent
+            // NotificationListener event still provides its exact profile/package.
+            // Only use the current-profile icon as a best-effort label in that case.
+            if (appInfo == null && profileId == currentProfileId) {
                 try { appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA); } catch (Throwable ignored) {}
             }
-            // A clone can be absent from LauncherApps because MagicOS hides it. A recent notification
-            // still supplies its exact (profileId, packageName); use the visible package icon only as
-            // a best-effort branded icon while preserving the requested profile identity.
-            if (appInfo == null) {
-                try { appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA); } catch (Throwable ignored) {}
-            }
+            boolean foundInRequestedProfile = appInfo != null;
             JSObject ret = new JSObject();
             ret.put("profileId", String.valueOf(profileId));
             ret.put("profileLabel", profileId == currentProfileId ? "Hồ sơ chính" : "Hồ sơ " + profileId);
             ret.put("packageName", packageName);
-            ret.put("installed", targetProfileFound || appInfo != null);
-            ret.put("found", appInfo != null);
+            ret.put("installed", foundInRequestedProfile);
+            ret.put("found", foundInRequestedProfile);
             if (appInfo != null) {
                 boolean isSystem = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                 String name = packageName;
