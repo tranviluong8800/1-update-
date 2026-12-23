@@ -146,6 +146,12 @@ public final class NativeMusicPlaybackService extends Service {
                 prepareCurrent();
             } catch (Throwable e) { error = "Danh sách nhạc không hợp lệ: " + e.getMessage(); publish(); stopSelf(); }
         } else {
+            if (queue.length() == 0) {
+                restoreState();
+                if (queue.length() > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForeground(NOTIFICATION_ID, buildNotification());
+                }
+            }
             String ctl = intent.getStringExtra("control");
             if (A_PLAY.equals(action)) ctl = "play";
             else if (A_PAUSE.equals(action)) ctl = "pause";
