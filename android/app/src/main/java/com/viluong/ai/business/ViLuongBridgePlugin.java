@@ -1120,7 +1120,8 @@ public class ViLuongBridgePlugin extends Plugin {
         Intent intent = new Intent(getContext(), NativeMusicPlaybackService.class);
         intent.putExtra("control", action);
         intent.putExtra("positionMs", call.getLong("positionMs", 0L));
-        intent.putExtra("volume", (float) call.getDouble("volume", 1.0));
+        Double volumeValue = call.getDouble("volume", 1.0);
+        intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 1.0f);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
             else getContext().startService(intent);
