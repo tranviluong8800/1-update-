@@ -196,12 +196,12 @@ export const FloatingToastBubble: React.FC = () => {
   useEffect(() => {
     const measure = () => {
       const node = marqueeRef.current;
-      setMarqueeOverflow(Boolean(node && node.scrollWidth > node.clientWidth + 4));
+      setMarqueeOverflow(Boolean(node && node.parentElement && node.scrollWidth > node.parentElement.clientWidth + 4));
     };
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [mediaTrack?.title, mediaTrack?.artist]);
+  }, [mediaTrack?.title, mediaTrack?.artist, marqueeOverflow]);
 
   const handleCopyAllDiagnostics = async () => {
     const errPart = formatErrorHistoryForCopy(errorHistory);
