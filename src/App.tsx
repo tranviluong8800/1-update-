@@ -540,6 +540,8 @@ export default function App() {
 
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
+  // Assistant-launched movie navigation is a scoped session, not a generic browser-history entry.
+  const assistantMovieSessionRef = useRef<{ sourceTab: TabId; startedAt: number } | null>(null);
   const tabHistoryRef = useRef<TabId[]>([]);
   const lastBackPressTimeRef = useRef<number>(0);
   const backStateRef = useRef({
@@ -846,15 +848,39 @@ export default function App() {
     return () => window.removeEventListener('vl-native-web-tab-swipe', onNativeWebTabSwipe);
   }, [tabs]);
 
-  const handleSelectTab = (tabId: TabId) => {
+  const finishAssistantMovieSession = () => {
+    const session = assistantMovieSessionRef.current;
+    if (!session) return false;
+    assistantMovieSessionRef.current = null;
+    // Tear down every Web-tab surface that can leave an invisible hit target behind.
+    setActiveEmbed(null);
+    setShowMiniBrowser(false);
+    setShowWebMediaPlayer(false);
+    setWebNavHidden(false);
+    setActiveTab(session.sourceTab);
+    return true;
+  };
+
+  const handleSelectTab = (
+    tabId: TabId,
+    options?: { assistantMovieSession?: boolean }
+  ) => {
     setSessionTabRestored(true);
     const prevTab = activeTabRef.current;
+    if (options?.assistantMovieSession && prevTab === 'assistant' && tabId === 'web') {
+      assistantMovieSessionRef.current = { sourceTab: prevTab, startedAt: Date.now() };
+    } else if (tabId !== 'web') {
+      assistantMovieSessionRef.current = null;
+    }
     if (tabId !== prevTab) {
-      tabHistoryRef.current = [...tabHistoryRef.current.slice(-11), prevTab];
-      try {
-        window.history.pushState({ vlTab: tabId }, '');
-      } catch {
-        // Ignore history push error
+      // A movie launched from the Assistant owns a dedicated return path.
+      if (!options?.assistantMovieSession) {
+        tabHistoryRef.current = [...tabHistoryRef.current.slice(-11), prevTab];
+        try {
+          window.history.pushState({ vlTab: tabId }, '');
+        } catch {
+          // Ignore history push error
+        }
       }
       setActiveTab(tabId);
     }
@@ -1177,6 +1203,10 @@ export default function App() {
       if (tryHandleTopModalBack()) {
         return;
       }
+      if (assistantMovieSessionRef.current && activeTabRef.current === 'web') {
+        finishAssistantMovieSession();
+        return;
+      }
       if (tabHistoryRef.current.length > 0) {
         const prevTab = tabHistoryRef.current.pop()!;
         setActiveTab(prevTab);
@@ -1191,6 +1221,10 @@ export default function App() {
 
     void CapacitorApp.addListener('backButton', ({ canGoBack }) => {
       if (tryHandleTopModalBack()) {
+        return;
+      }
+      if (assistantMovieSessionRef.current && activeTabRef.current === 'web') {
+        finishAssistantMovieSession();
         return;
       }
 
@@ -4581,6 +4615,7 @@ export default function App() {
               onSetActiveEmbed={setActiveEmbed}
               showMediaPlayer={showWebMediaPlayer}
               bottomNavHidden={webNavHidden}
+              assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleWebContentScroll}
             />
           </div>

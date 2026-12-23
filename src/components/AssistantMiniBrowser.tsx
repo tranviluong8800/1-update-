@@ -132,6 +132,7 @@ interface AssistantMiniBrowserProps {
   isTabActive?: boolean;
   fullScreenMode?: boolean;
   bottomNavHidden?: boolean;
+  disableBackHandler?: boolean;
   onContentScroll?: () => void;
   onClose: () => void;
   onStatusToast?: (msg: string) => void;
@@ -236,7 +237,7 @@ function isDirectWebViewSource(source: BrowserSourceId): boolean {
 export const AssistantMiniBrowser = forwardRef<
   AssistantMiniBrowserHandle,
   AssistantMiniBrowserProps
->(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, onContentScroll, onClose, onStatusToast }, ref) => {
+>(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onClose, onStatusToast }, ref) => {
   const [tabs, setTabs] = useState<BrowserTabState[]>(() => [createEmptyTab('all')]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [expanded, setExpanded] = useState(true);
@@ -1649,7 +1650,7 @@ export const AssistantMiniBrowser = forwardRef<
 
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
   useEffect(() => {
-    if (!open || !isTabActive) return;
+    if (!open || !isTabActive || disableBackHandler) return;
     const hasInnerNav =
       Boolean(activeTab?.videoId) ||
       nativeCanGoBack ||
@@ -1669,7 +1670,7 @@ export const AssistantMiniBrowser = forwardRef<
       void handleGoBack();
       return true;
     });
-  }, [open, isTabActive, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, handleGoBack]);
+  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, handleGoBack]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(

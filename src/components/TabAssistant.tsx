@@ -157,7 +157,7 @@ interface TabAssistantProps {
   onSaveVoiceOrder: (
     payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>
   ) => Order;
-  onNavigateTab: (tab: TabId) => void;
+  onNavigateTab: (tab: TabId, options?: { assistantMovieSession?: boolean }) => void;
   onOpenOrderInvoice: (
     order: Order,
     opts?: { openBluetooth?: boolean; autoSaveJpg?: boolean }
@@ -2010,10 +2010,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         setActiveEmbed(null);
         onSetWebMediaPlayerVisible(true);
         setShowMiniBrowser(true);
-        onNavigateTab('web');
+        const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
+        onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
         setLoading(true);
         try {
-          const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
           const isSearchOnly =
             localIntent.kind === 'search_media' ? Boolean(localIntent.searchOnly) : false;
 
@@ -3011,7 +3011,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           setActiveEmbed(null);
           onSetWebMediaPlayerVisible(true);
           setShowMiniBrowser(true);
-          onNavigateTab('web');
+          onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
           const artist = action.artist || '';
           const outcome = await triggerPlayMusic(title, artist, mediaKind, Boolean(action.searchOnly));
           musicPlaybackStarted = mediaKind === 'music' && outcome.status === 'playing_in_app';

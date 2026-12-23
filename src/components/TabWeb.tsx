@@ -94,6 +94,7 @@ interface TabWebProps {
   onSetActiveEmbed: React.Dispatch<React.SetStateAction<ActiveEmbedState | null>>;
   showMediaPlayer?: boolean;
   bottomNavHidden?: boolean;
+  assistantMovieSessionActive?: boolean;
   onUserScroll?: () => void;
 }
 
@@ -110,6 +111,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   onSetActiveEmbed,
   showMediaPlayer = true,
   bottomNavHidden = false,
+  assistantMovieSessionActive = false,
   onUserScroll,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() =>
@@ -374,6 +376,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setUnifiedVideoFullscreen(false);
     }
   }, [isTabActive, playerState.video.currentTrack]);
+
+  // When an Assistant-launched movie session ends, remove fixed player layers
+  // before the source tab becomes interactive again. Playback state is untouched.
+  useEffect(() => {
+    if (assistantMovieSessionActive || isTabActive) return;
+    setVideoPopupOpen(false);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(false);
+    setVideoNativeQualityMode(false);
+    setVideoSeekDraft(null);
+    setVideoBrightnessDraft(null);
+    if (videoFullscreenHideTimerRef.current !== null) {
+      window.clearTimeout(videoFullscreenHideTimerRef.current);
+      videoFullscreenHideTimerRef.current = null;
+    }
+    videoControlsInteractingRef.current = false;
+  }, [assistantMovieSessionActive, isTabActive]);
 
   const stopVideoYtEngine = () => {
     if (videoYtPlayerRef.current) {
@@ -1691,6 +1710,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         isTabActive={isTabActive}
         fullScreenMode
         bottomNavHidden={bottomNavHidden}
+        disableBackHandler={assistantMovieSessionActive}
         onContentScroll={onUserScroll}
         onClose={onCloseMiniBrowser}
         onStatusToast={(msg) =>
