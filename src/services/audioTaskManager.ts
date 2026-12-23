@@ -1,6 +1,6 @@
 import { Preferences } from '@capacitor/preferences';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
-import { isNativeAndroid, nativeSetJsTtsSpeaking, nativeSetSystemVolume } from '../utils/capacitorBridge';
+import { getBridge, isNativeAndroid, nativeSetJsTtsSpeaking, nativeSetSystemVolume } from '../utils/capacitorBridge';
 
 export type AudioTaskState =
   | 'IDLE'
@@ -368,6 +368,9 @@ function readInitialMediaVolume(): number {
 class AudioTaskManager {
   private savedMediaVolume: number = readInitialMediaVolume();
   private volumeHydrated = false;
+  private isDraggingVolume = false;
+  private lastNativeVolumeWriteAtMs = 0;
+  private nativeVolumeListenerRegistration: { remove: () => Promise<void> } | null = null;
   private isListening = false;
   private isAssistantSpeaking = false;
   private isNotificationSpeaking = false;
@@ -401,6 +404,7 @@ class AudioTaskManager {
   private volumeListeners = new Set<(volume: number) => void>();
 
   async initPersistedMediaVolume(fallbackFromSettings?: number): Promise<number> {
+    this.ensureNativeMediaVolumeListener();
     if (this.volumeHydrated) return this.savedMediaVolume;
     this.volumeHydrated = true;
     try {
@@ -445,22 +449,59 @@ class AudioTaskManager {
     return this.savedMediaVolume;
   }
 
+  beginUserMediaVolumeDrag(): void {
+    this.isDraggingVolume = true;
+  }
+
+  endUserMediaVolumeDrag(): void {
+    this.isDraggingVolume = false;
+    // Ignore a delayed native echo from the final slider write.
+    this.lastNativeVolumeWriteAtMs = Math.max(this.lastNativeVolumeWriteAtMs, Date.now());
+  }
+
+  private ensureNativeMediaVolumeListener(): void {
+    if (!isNativeAndroid() || this.nativeVolumeListenerRegistration) return;
+    const bridge = getBridge();
+    if (!bridge?.addListener) return;
+    void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: unknown }) => {
+      const raw = Number(payload?.value);
+      if (!Number.isFinite(raw)) return;
+      const now = Date.now();
+      // Ignore slider/native write echoes while dragging and for 300ms after the last write.
+      if (this.isDraggingVolume || now - this.lastNativeVolumeWriteAtMs < 300) return;
+      const next = clampVolume(raw);
+      if (Math.abs(next - this.savedMediaVolume) < 1) return;
+      // Hardware keys are the source of this event: update state, but never write it back.
+      this.savedMediaVolume = next;
+      void this.persistMediaVolume(next);
+      this.syncEffectiveVolumeToController();
+      this.notifyVolumeListeners();
+      this.emit();
+    }).then((registration) => {
+      this.nativeVolumeListenerRegistration = registration;
+    }).catch(() => {
+      // Native volume synchronization is optional; keep in-app controls usable.
+    });
+  }
+
   /**
    * Single source of truth setter for USER media volume (0-100).
    * Never call this for temporary ducking!
    */
   setUserMediaVolume(volume: number): number {
     const clamped = clampVolume(volume);
-    if (clamped === this.savedMediaVolume) {
+    if (Math.abs(clamped - this.savedMediaVolume) < 1) {
       this.syncEffectiveVolumeToController();
-      return clamped;
+      return this.savedMediaVolume;
     }
     this.savedMediaVolume = clamped;
     void this.persistMediaVolume(clamped);
-    // One owner for media volume: keep Android STREAM_MUSIC in lockstep with
-    // the persisted slider value. Hardware-volume callbacks update this same
-    // setter, so the native write is a no-op when Android already matches.
-    if (isNativeAndroid()) void nativeSetSystemVolume('media', clamped);
+    // This is the only app-side writer for Android STREAM_MUSIC. Native hardware
+    // key events flow in through ensureNativeMediaVolumeListener without echo writes.
+    if (isNativeAndroid()) {
+      this.lastNativeVolumeWriteAtMs = Date.now();
+      void nativeSetSystemVolume('media', clamped);
+    }
     this.syncEffectiveVolumeToController();
     this.notifyVolumeListeners();
     this.emit();
@@ -478,7 +519,8 @@ class AudioTaskManager {
   getEffectiveMediaVolume(): number {
     if (!this.isDucked()) return this.savedMediaVolume;
     if (this.savedMediaVolume <= 0) return 0;
-    return Math.max(6, Math.round(this.savedMediaVolume * DUCK_MULTIPLIER));
+    // Keep the duck gain proportional; never impose a non-zero floor.
+    return Math.max(0, Math.min(100, Math.round(this.savedMediaVolume * DUCK_MULTIPLIER)));
   }
 
   private computeState(): AudioTaskState {
