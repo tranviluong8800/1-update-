@@ -6030,8 +6030,6 @@ public class ViLuongBridgePlugin extends Plugin {
         ret.put("ok", true);
         call.resolve(ret);
     }
-            }
-                
 
     /**
      * Reads HONOR Global Reach device eligibility data from the official KitProvider.
@@ -6107,5 +6105,4 @@ public class ViLuongBridgePlugin extends Plugin {
             }
         });
     }
-
-
+}
