@@ -341,12 +341,23 @@ export default function App() {
       !loaded.firebaseProjectId || loaded.firebaseProjectId === 'viluong-ai-business'
         ? DEFAULT_SETTINGS.firebaseProjectId
         : loaded.firebaseProjectId;
+    const savedShopAddress = String(loaded.shopAddress || '').trim();
+    const savedShopAddressKey = stripAccentsLower(savedShopAddress).replace(/\\s+/g, ' ');
+    const migratedShopAddress = ['quan binh tan, tp.hcm', 'quan binh tan, tp ho chi minh'].includes(savedShopAddressKey)
+      ? DEFAULT_SETTINGS.shopAddress
+      : savedShopAddress || DEFAULT_SETTINGS.shopAddress;
+    const savedManualWeatherLocation = String(loaded.manualWeatherLocation || '').trim();
+    const savedWeatherLocationKey = stripAccentsLower(savedManualWeatherLocation);
+    const migratedWeatherLocation = !savedManualWeatherLocation || savedWeatherLocationKey.includes('binh tan')
+      ? DEFAULT_SETTINGS.manualWeatherLocation
+      : savedManualWeatherLocation;
     return {
       ...DEFAULT_SETTINGS,
       ...loaded,
       firebaseProjectId: normalizedProjectId,
       ownerName: normalizeVietnamesePersonName(loaded.ownerName || DEFAULT_SETTINGS.ownerName || ''),
-      shopAddress: normalizeVietnameseAddress(loaded.shopAddress || DEFAULT_SETTINGS.shopAddress || ''),
+      shopAddress: normalizeVietnameseAddress(migratedShopAddress || ''),
+      manualWeatherLocation: migratedWeatherLocation,
       assistantVolume: getGlobalAssistantVolume(),
       onlinePriorityMode: hasExplicitPriority ? loaded.onlinePriorityMode : 'prefer_online',
       apiSaverMode: hasExplicitPriority ? Boolean(loaded.apiSaverMode) : false,
@@ -2028,7 +2039,6 @@ export default function App() {
         severity: 'warning',
         title: apiKeyIssue ? (kind === 'api_key_expired' ? 'API Key cần kiểm tra' : 'Chưa cấu hình API Key') : 'Lỗi kết nối AI',
         message: apiKeyIssue ? 'Mở Cài đặt để kiểm tra API Key.' : 'Kết nối AI chưa sẵn sàng. Anh thử lại sau.',
-        message: apiKeyIssue ? 'Mở Cài đặt để kiểm tra API Key.' : 'Kiểm tra kết nối hoặc thử lại sau.',
         showDiagnosticsButton: true,
         actions: [
           {
@@ -2042,9 +2052,6 @@ export default function App() {
     }
 
     if (kind === 'wifi_offline') {
-      const msg =
-        customMsg ||
-        'Thiết bị đang không có kết nối Internet. Bạn vẫn có thể xem và tạo đơn lưu tạm.';
       showCapsuleNotice({
         severity: 'warning',
         title: 'Ngoại tuyến',
@@ -2663,8 +2670,14 @@ export default function App() {
     }
   };
 
-  // 24h Hourly Clock Announcement
+  // 24h Hourly Clock Announcement. Skip the current hour at cold start so
+  // opening/resuming the app never triggers an immediate automatic voice prompt.
+  const hourlyAnnouncementStartupSkippedRef = useRef(false);
   useEffect(() => {
+    if (!hourlyAnnouncementStartupSkippedRef.current) {
+      lastHourAnnouncedRef.current = new Date().getHours();
+      hourlyAnnouncementStartupSkippedRef.current = true;
+    }
     const id = window.setInterval(() => {
       if (!settings.assistantEnabled || settings.hourlyAnnouncementHours.length === 0) return;
       const now = new Date();
