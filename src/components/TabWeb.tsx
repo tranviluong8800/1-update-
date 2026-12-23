@@ -1073,8 +1073,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {videoPopupOpen && <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
                       </div>
                     </details>
-                    <button type="button" onClick={enterVideoFullscreen} aria-label="Toàn màn hình video" title="Toàn màn hình" className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700"><Maximize2 className="h-4 w-4" /><span>Toàn màn hình</span></button>
-                    {!videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700"><Maximize2 className="h-4 w-4" /><span>Popup</span></button>}
                     {videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
                   </>
                 )}
