@@ -691,7 +691,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
 
   const handleAddManualPackage = async () => {
     const packageName = manualPackage.trim();
-    if (!/^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+$/.test(packageName)) {
+    if (!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$/.test(packageName)) {
       setProfileScanNote('Package chưa đúng định dạng. Ví dụ: com.zing.zalo');
       return;
     }
