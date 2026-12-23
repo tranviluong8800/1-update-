@@ -631,12 +631,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const hold = { timer: 0, activated: false, previousRate: videoPlaybackRate };
       hold.timer = window.setTimeout(() => {
         if (videoGestureRef.current !== gesture || gesture.mode) return;
-        if (!availableVideoPlaybackRates.includes(2)) {
-          console.warn('[TabWeb][YouTube] Nhấn giữ không thể bật 2.0x; nguồn không công bố tốc độ 2.0x.', { availableVideoPlaybackRates });
-          showFloatingToast({ severity: 'warning', title: 'Nguồn YouTube không hỗ trợ 2.0x', message: `Tốc độ có sẵn: ${availableVideoPlaybackRates.map((rate) => `${rate}x`).join(', ')}. Bạn vẫn có thể dùng menu ⚙ của YouTube nếu nguồn cung cấp thêm lựa chọn.` });
+        const fastRate = [...availableVideoPlaybackRates].filter((rate) => rate > 1).sort((a, b) => b - a)[0];
+        if (!fastRate) {
+          console.warn('[TabWeb][YouTube] Nguồn không công bố tốc độ phát nhanh.', { availableVideoPlaybackRates });
+          showFloatingToast({ severity: 'warning', title: 'Nguồn không hỗ trợ phát nhanh', message: 'Video này chỉ công bố tốc độ 1x. Không thể ép tốc độ 2x bằng điều khiển ứng dụng.' });
           return;
         }
-        const applied = applyVideoPlaybackRate(2, true);
+        const applied = applyVideoPlaybackRate(fastRate, true);
         if (!applied) return;
         hold.activated = true;
         gesture.mode = 'hold';
@@ -649,6 +650,45 @@ export const TabWeb: React.FC<TabWebProps> = ({
       gesture.startBrightness = brightness;
       gesture.brightnessReady = true;
     });
+  };
+
+  // Android WebView may dispatch touch events without a reliable pointer-capture
+  // lifecycle over the fullscreen video layer. Route native TouchEvents through
+  // the same gesture state machine; touch PointerEvents are ignored below to
+  // prevent handling one physical gesture twice.
+  const handleVideoTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!videoFullscreen || videoNativeQualityMode || event.changedTouches.length !== 1) return;
+    const touch = event.changedTouches[0];
+    const pointerLike = {
+      currentTarget: event.currentTarget, target: event.target,
+      clientX: touch.clientX, clientY: touch.clientY, pointerType: 'touch',
+      pointerId: -1, preventDefault: () => event.preventDefault(),
+    } as unknown as React.PointerEvent<HTMLDivElement>;
+    beginVideoControlsInteraction();
+    handleVideoGestureStart(pointerLike);
+  };
+
+  const handleVideoTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!videoGestureRef.current || event.changedTouches.length !== 1) return;
+    event.preventDefault();
+    const touch = event.changedTouches[0];
+    handleVideoGestureMove({
+      currentTarget: event.currentTarget, target: event.target,
+      clientX: touch.clientX, clientY: touch.clientY, pointerType: 'touch',
+      pointerId: -1, preventDefault: () => event.preventDefault(),
+    } as unknown as React.PointerEvent<HTMLDivElement>);
+  };
+
+  const handleVideoTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!videoGestureRef.current) return;
+    const touch = event.changedTouches[0];
+    handleVideoGestureEnd({
+      currentTarget: event.currentTarget, target: event.target,
+      clientX: touch?.clientX ?? videoGestureRef.current.lastX,
+      clientY: touch?.clientY ?? videoGestureRef.current.lastY,
+      pointerType: 'touch', pointerId: -1,
+      preventDefault: () => event.preventDefault(),
+    } as unknown as React.PointerEvent<HTMLDivElement>);
   };
 
   const handleVideoGestureMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1087,19 +1127,32 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   pointerEvents: videoFullscreen && !videoNativeQualityMode ? 'auto' : 'none',
                 }}
                 onPointerDown={(event) => {
+                  if (event.pointerType === 'touch') return;
                   if (videoFullscreen && !videoNativeQualityMode) beginVideoControlsInteraction();
                   handleVideoGestureStart(event);
                 }}
-                onPointerMove={handleVideoGestureMove}
-                onPointerUp={handleVideoGestureEnd}
-                onPointerCancel={() => {
+                onPointerMove={(event) => { if (event.pointerType !== 'touch') handleVideoGestureMove(event); }}
+                onPointerUp={(event) => { if (event.pointerType !== 'touch') handleVideoGestureEnd(event); }}
+                onPointerCancel={(event) => {
+                  if (event.pointerType === 'touch') return;
                   videoGestureRef.current = null;
                   clearVideoLongPress(true);
                   setVideoSeekDraft(null);
                   setVideoBrightnessDraft(null);
                   endVideoControlsInteraction();
                 }}
-                onLostPointerCapture={() => {
+                onLostPointerCapture={(event) => {
+                  if (event.pointerType === 'touch') return;
+                  videoGestureRef.current = null;
+                  clearVideoLongPress(true);
+                  setVideoSeekDraft(null);
+                  setVideoBrightnessDraft(null);
+                  endVideoControlsInteraction();
+                }}
+                onTouchStart={handleVideoTouchStart}
+                onTouchMove={handleVideoTouchMove}
+                onTouchEnd={handleVideoTouchEnd}
+                onTouchCancel={() => {
                   videoGestureRef.current = null;
                   clearVideoLongPress(true);
                   setVideoSeekDraft(null);
