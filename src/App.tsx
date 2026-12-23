@@ -2561,11 +2561,10 @@ export default function App() {
       forecast = null;
     }
 
-    if (!forecast || forecast.fromCache) {
-      setWeather(null);
+    if (!forecast) {
       setStormBadge(null);
       setRainAlertMessage(null);
-      if (speakOnSuccess || forceTestAlert) {
+      {
         showCapsuleNotice({
           severity: 'warning',
           title: 'Chưa có dữ liệu thời tiết',
@@ -2613,6 +2612,13 @@ export default function App() {
       })),
       fishing: forecast.fishing,
     });
+    saveStorageSafe('vl_weather_snapshot', {
+      city: forecast.city, tempC: forecast.tempC, condition: forecast.condition,
+      humidity: forecast.humidity, windKmh: forecast.windKmh,
+      willRainSoon: forecast.isHeavyRainOrStorm, summary: forecast.speechMessage || forecast.condition,
+      checkedAt: new Date().toISOString(), fromCache: Boolean(forecast.fromCache),
+      sourceName: forecast.sourceName,
+    } satisfies WeatherState);
 
     if (forecast.isHeavyRainOrStorm) {
       const alertSig = `${forecast.city}|${forecast.badgeText}|${forecast.timeLabel}`;
