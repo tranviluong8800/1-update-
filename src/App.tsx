@@ -4213,6 +4213,10 @@ export default function App() {
               onEditOrder={handleEditOrderFromList}
               onDeleteOrder={handleDeleteOrder}
               onSpeakAction={speakAction}
+              onActivateAssistant={() => {
+                setWakeTestRemainder(undefined);
+                setWakeTestSignal((v) => v + 1);
+              }}
             />
           </div>
         )}
