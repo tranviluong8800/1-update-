@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.media.AudioManager;
 import android.view.KeyEvent;
 import android.graphics.drawable.GradientDrawable;
@@ -26,9 +27,12 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.DisplayCutoutCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
+import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
     public static final String EXTRA_LOCK_SCREEN_WAKE = "vl_lock_screen_wake";
@@ -62,6 +66,7 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean activityResumed = false;
     private volatile long lastServiceStartRequestAtMs = 0L;
     private volatile Intent deferredWakeIntent = null;
+    private volatile WindowInsetsCompat lastWindowInsets = null;
 
 
     /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
@@ -348,6 +353,68 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Publish the physical display cutout geometry to the WebView in CSS pixels.
+     * Android WindowInsets are physical pixels; WebView CSS uses density-independent
+     * viewport coordinates, so every coordinate is divided by display density.
+     */
+    private void publishMagicCutoutMetrics(WindowInsetsCompat insets) {
+        if (insets == null || videoFullscreenWindowActive) return;
+        try {
+            View webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView == null) return;
+            float density = Math.max(0.1f, getResources().getDisplayMetrics().density);
+            View decor = getWindow() != null ? getWindow().getDecorView() : null;
+            int viewportWidthPx = decor != null && decor.getWidth() > 0
+                ? decor.getWidth()
+                : getResources().getDisplayMetrics().widthPixels;
+            float viewportWidth = viewportWidthPx / density;
+
+            Insets safeInsets = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+            );
+            DisplayCutoutCompat cutout = insets.getDisplayCutout();
+            Rect union = null;
+            if (cutout != null) {
+                List<Rect> bounds = cutout.getBoundingRects();
+                if (bounds != null) {
+                    for (Rect rect : bounds) {
+                        if (rect == null || rect.isEmpty()) continue;
+                        if (union == null) union = new Rect(rect);
+                        else union.union(rect);
+                    }
+                }
+            }
+
+            float top = safeInsets.top / density;
+            float height = 0f;
+            float width = 0f;
+            float centerX = viewportWidth / 2f;
+            if (union != null) {
+                top = union.top / density;
+                height = union.height() / density;
+                width = union.width() / density;
+                centerX = ((union.left + union.right) / 2f) / density;
+            }
+
+            String script = String.format(Locale.US,
+                "(function(){var v={left:%.2f,top:%.2f,right:%.2f,bottom:%.2f,width:%.2f,height:%.2f,centerX:%.2f,centerY:%.2f};" +
+                "window.__MAGIC_CUTOUT__=v;" +
+                "var r=document.documentElement;if(r){r.style.setProperty('--cutout-top',v.top+'px');" +
+                "r.style.setProperty('--cutout-height',v.height+'px');r.style.setProperty('--cutout-width',v.width+'px');" +
+                "r.style.setProperty('--cutout-center-x',v.centerX+'px');r.style.setProperty('--safe-top','%.2fpx');}" +
+                "try{window.dispatchEvent(new CustomEvent('magiccutoutchange',{detail:v}));}catch(e){}" +
+                "try{console.log('CUTOUT_DEBUG',JSON.stringify({vw:window.innerWidth,vh:window.innerHeight,dpr:window.devicePixelRatio," +
+                "safeTop:getComputedStyle(document.documentElement).getPropertyValue('--safe-top'),cutout:v}));}catch(e){}" +
+                "})();",
+                0f, top, viewportWidth, top + height, width, height, centerX, top + height / 2f, top
+            );
+            webView.evaluateJavascript(script, null);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not publish MagicOS display cutout metrics", error);
+        }
+    }
+
     private void configureRealSystemBars() {
         try {
             Window window = getWindow();
@@ -358,6 +425,8 @@ public class MainActivity extends BridgeActivity {
             if (contentView != null) {
                 contentView.setBackgroundColor(Color.TRANSPARENT);
                 ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
+                    lastWindowInsets = windowInsets;
+                    publishMagicCutoutMetrics(windowInsets);
                     if (videoFullscreenWindowActive) {
                         Insets cutoutInsets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
@@ -701,6 +770,12 @@ public class MainActivity extends BridgeActivity {
             android.util.Log.d("ViLuongMainActivity", "Refresh-rate preference unavailable: " + e.getMessage());
         }
         reapplySavedSystemBarAppearance();
+        uiHandler.postDelayed(() -> {
+            WindowInsetsCompat latest = lastWindowInsets;
+            View content = findViewById(android.R.id.content);
+            if (latest == null && content != null) latest = ViewCompat.getRootWindowInsets(content);
+            publishMagicCutoutMetrics(latest);
+        }, 420L);
         ViLuongBridgePlugin.setAppInForeground(true);
         boolean lockedNow = isKeyguardCurrentlyLocked();
         if (!lockedNow) {
