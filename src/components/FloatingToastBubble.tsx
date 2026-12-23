@@ -43,6 +43,8 @@ import {
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
   toggleVideoPlayPause,
+  stopMusic,
+  stopVideo,
 } from '../services/mediaPlayerStore';
 import {
   AdaptiveVoiceDiagnosticsSnapshot,
@@ -312,6 +314,15 @@ export const FloatingToastBubble: React.FC = () => {
                     </button>
                     <button type="button" onClick={nextMedia} disabled={!mediaHasNext} aria-label="Qua bài hoặc video" className="rounded-full border border-white/80 bg-white/80 p-2 text-violet-700 disabled:opacity-35">
                       <SkipForward className="h-4 w-4"/>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => mediaState.activeChannel === 'video' ? stopVideo(true) : stopMusic(true)}
+                      aria-label="Đóng trình phát và dừng media"
+                      title="Đóng trình phát"
+                      className="rounded-full border border-rose-200/80 bg-white/80 p-2 text-rose-600"
+                    >
+                      <X className="h-4 w-4"/>
                     </button>
                   </div>
                   <input
