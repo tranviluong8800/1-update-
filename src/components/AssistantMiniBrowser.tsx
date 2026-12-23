@@ -307,6 +307,7 @@ export const AssistantMiniBrowser = forwardRef<
   const [nativeCanGoForward, setNativeCanGoForward] = useState(false);
   const [nativeAlert, setNativeAlert] = useState<WebViewAlertBanner | null>(null);
   const [iframeLoading, setIframeLoading] = useState(false);
+  const [keyboardInputFocused, setKeyboardInputFocused] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const onContentScrollRef = useRef(onContentScroll);
@@ -319,6 +320,36 @@ export const AssistantMiniBrowser = forwardRef<
   const lastSyncedBoundsRef = useRef<string>('');
   const swipeStartYRef = useRef<number | null>(null);
   const useNativeWv = supportsNativeEmbeddedBrowser();
+
+  // Hide browser actions while an editable field owns focus. The parent
+  // bottomNavHidden flag is driven by Android/WebView IME viewport resizing;
+  // it also clears this transient focus state when the keyboard is dismissed.
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+    const handleFocusIn = (event: FocusEvent) => {
+      if (isEditable(event.target)) setKeyboardInputFocused(true);
+    };
+    const handleFocusOut = () => {
+      window.setTimeout(() => {
+        if (!isEditable(document.activeElement)) setKeyboardInputFocused(false);
+      }, 0);
+    };
+    document.addEventListener('focusin', handleFocusIn, true);
+    document.addEventListener('focusout', handleFocusOut, true);
+    return () => {
+      document.removeEventListener('focusin', handleFocusIn, true);
+      document.removeEventListener('focusout', handleFocusOut, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bottomNavHidden) setKeyboardInputFocused(false);
+  }, [bottomNavHidden]);
+  const hideBottomActions = bottomNavHidden || keyboardInputFocused;
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) || tabs[0],
@@ -3117,7 +3148,7 @@ export const AssistantMiniBrowser = forwardRef<
           {[0.8, 1, 1.2, 1.4, 1.6].map((rate) => <button key={rate} type="button" onClick={() => { setReaderSpeed(rate); readerRateRef.current = rate; setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerSpeed === rate ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>{rate.toFixed(1)}x</button>)}
         </div>
       )}
-      <div className="shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]">
+      {!hideBottomActions && <div className="vl-web-bottom-actions shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]">
         <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
         {readerMode ? <>
           <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Pause className="w-4 h-4" /><span>{readerPlaying ? 'Tạm dừng' : 'Tiếp tục'}</span></button>
@@ -3129,7 +3160,7 @@ export const AssistantMiniBrowser = forwardRef<
           <button type="button" onClick={handleCycleTab} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Plus className="w-4 h-4" /><span>Tab</span></button>
         </>}
         <button type="button" onClick={() => { setShowHistory(false); setShowWebSettings((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><MoreVertical className="w-4 h-4" /><span>Menu</span></button>
-      </div>
+      </div>}
     </section>
   );
 });
