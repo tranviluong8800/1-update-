@@ -87,15 +87,15 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 }
 
 interface FloatingToastBubbleProps {
-  /** Hide duplicate video transport UI while Tab Web owns the visible video player. */
-  suppressVideoMediaControls?: boolean;
-  /** Hide duplicate music transport UI while Tab Web owns the visible music player. */
-  suppressMusicMediaControls?: boolean;
+  /**
+   * The visible Web tab owns the media transport UI. This only hides duplicate
+   * media controls inside the capsule; notification toasts remain independent.
+   */
+  webTabOwnsMediaControls?: boolean;
 }
 
 export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
-  suppressVideoMediaControls = false,
-  suppressMusicMediaControls = false,
+  webTabOwnsMediaControls = false,
 }) => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
   const [collapsed, setCollapsed] = useState(true);
@@ -206,12 +206,17 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
   };
 
   const activeChannel = mediaState.activeChannel === 'video' ? mediaState.video : mediaState.music;
-  // Tab Web is the sole visible controller for an in-app video session.
-  // Keep notification toasts active, but never render a second video player in the camera capsule.
+  // Transport controls have exactly one foreground owner:
+  // - Tab Web while its in-app media player is visible.
+  // - The fullscreen music surface while musicViewMode is "full".
+  // Only the transport section is suppressed. Notification toasts continue
+  // through the independent toast render path below.
+  const webTabOwnsActiveMediaControls =
+    webTabOwnsMediaControls && Boolean(activeChannel.currentTrack);
+  const musicFullscreenOwnsControls =
+    mediaState.musicViewMode === 'full' && Boolean(mediaState.music.currentTrack);
   const hideActiveMediaControls =
-    (suppressVideoMediaControls && mediaState.activeChannel === 'video') ||
-    (suppressMusicMediaControls && mediaState.activeChannel === 'music') ||
-    (mediaState.activeChannel === 'music' && mediaState.musicViewMode === 'full');
+    webTabOwnsActiveMediaControls || musicFullscreenOwnsControls;
   const mediaTrack = hideActiveMediaControls ? null : activeChannel.currentTrack;
   const mediaPlaying = Boolean(activeChannel.isPlaying);
   const mediaDuration = Math.max(0, Number(activeChannel.durationSec || 0));
