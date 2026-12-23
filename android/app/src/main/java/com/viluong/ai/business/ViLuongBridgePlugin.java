@@ -292,6 +292,21 @@ public class ViLuongBridgePlugin extends Plugin {
         String logLine,
         boolean spokenByNative
     ) {
+        emitNotificationEvent(uniqueKey, notifId, postTime, pkg, appName, sender, message, logLine, spokenByNative, "0");
+    }
+
+    public static void emitNotificationEvent(
+        String uniqueKey,
+        int notifId,
+        long postTime,
+        String pkg,
+        String appName,
+        String sender,
+        String message,
+        String logLine,
+        boolean spokenByNative,
+        String profileId
+    ) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null) {
             try {
@@ -299,6 +314,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 data.put("uniqueKey", uniqueKey);
                 data.put("notifId", notifId);
                 data.put("postTime", postTime);
+                data.put("profileId", profileId != null ? profileId : "0");
                 data.put("packageName", pkg);
                 data.put("appName", appName);
                 data.put("sender", sender);
