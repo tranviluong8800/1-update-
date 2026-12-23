@@ -178,7 +178,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
 
   const selectedApps = apps.filter((a) => a.installed && a.selected);
   const selectedAppKeys = new Set(selectedApps.map(getMonitoredAppKey));
-  const selectedLegacyPackages = new Set(selectedApps.filter((a) => !a.profileId).map((a) => a.packageName));
+  const selectedLegacyPackages = new Set(selectedApps.map((a) => a.packageName));
   const visibleNotifications = notifications.filter((n) =>
     (selectedAppKeys.has(`${String(n.profileId || '0')}:${n.packageName}`) ||
       selectedLegacyPackages.has(n.packageName)) &&
@@ -1031,6 +1031,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
                 onClick={() => {
                   const sample: NotificationItem = {
                     id: `notif-${Date.now()}`,
+                    profileId: '0',
                     packageName: 'com.zing.zalo',
                     appName: 'Zalo',
                     sender: 'Anh Sơn Bình Tân',
@@ -1050,6 +1051,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
                 onClick={() => {
                   const sample: NotificationItem = {
                     id: `notif-${Date.now()}`,
+                    profileId: '0',
                     packageName: 'com.VCB',
                     appName: 'VCB Digibank (Vietcombank)',
                     sender: 'Biến động số dư',
