@@ -1816,6 +1816,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
                                     triggeredVoiceGate = true;
                                     break;
                                 }
+                                if (!kwsEngine.isAvailable()) {
+                                    // Stop using the failed native recognizer immediately.
+                                    // The same open AudioRecord now continues with the
+                                    // existing Pre-VAD noise gate; no Vosk retry loop.
+                                    kwsReady = false;
+                                    AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                        AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
+                                        kwsEngine.getStatusReason()
+                                    );
+                                    Log.w(TAG, "Offline KWS disabled after runtime failure; continuing with noise gate.");
+                                }
                             }
                         } else if (read == 0) {
                             audioRecordZeroReadCount++;
