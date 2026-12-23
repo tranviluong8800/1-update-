@@ -8,7 +8,7 @@ import {
   ThemeId,
   WeatherState,
 } from '../types/app';
-import { formatVND } from '../utils/format';
+import { formatShortVND, formatVND } from '../utils/format';
 import { nativeOpenZalo } from '../utils/capacitorBridge';
 import { Icon3D } from './Icon3D';
 import { OrderActionBubble, useLongPressOrder } from './OrderActionBubble';
@@ -106,29 +106,21 @@ export const TabOverview: React.FC<TabOverviewProps> = ({
       </div>
 
       {/* 4-column Liquid Glass KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="app-card app-card-interactive p-5">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="app-card app-card-interactive p-3 min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold app-text-muted">Bán được hôm nay</span>
-            <Icon3D name="cash" size={48} />
+            <span className="text-[11px] font-bold app-text-muted">Bán được hôm nay</span>
+            <Icon3D name="cash" size={34} />
           </div>
-          <p className="text-2xl font-extrabold tabular-nums font-mono mt-3">
-            {formatVND(revenueToday)}
-          </p>
-          <p className="text-xs app-text-muted mt-1">{todayOrders.length} đơn phát sinh trong ngày</p>
+          <p className="text-lg sm:text-xl font-extrabold tabular-nums font-mono mt-1">{formatShortVND(revenueToday)}</p>
         </div>
 
-        <div className="app-card app-card-interactive p-5">
+        <div className="app-card app-card-interactive p-3 min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold app-text-muted">Còn nợ / Chờ thu</span>
-            <Icon3D name="bank" size={48} />
+            <span className="text-[11px] font-bold app-text-muted">Còn nợ / Chờ thu</span>
+            <Icon3D name="bank" size={34} />
           </div>
-          <p className="text-2xl font-extrabold tabular-nums font-mono mt-3 text-amber-600 dark:text-amber-300">
-            {formatVND(totalDebt)}
-          </p>
-          <p className="text-xs app-text-muted mt-1">
-            {orders.filter((o) => o.remainingAmount > 0).length} đơn chưa thanh toán hết
-          </p>
+          <p className="text-lg sm:text-xl font-extrabold tabular-nums font-mono mt-1 text-amber-600 dark:text-amber-300">{formatShortVND(totalDebt)}</p>
         </div>
 
         <div
