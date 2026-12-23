@@ -922,14 +922,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       {/* Video player stays in the Web tab by default. Popup is shown only after the user taps "Popup". */}
       {showMediaPlayer && videoTrack && playerState.activeChannel === 'video' && (
         <>
-          {videoPopupOpen && videoPopupCollapsed && (
-            <div data-no-tab-swipe="true" className="fixed left-1/2 top-2 z-[120] -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/50 bg-slate-950/85 px-3 py-2 text-white shadow-[0_8px_32px_rgba(0,0,0,.45)] backdrop-blur-2xl">
-              <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_#67e8f9]" />
-              <span className="max-w-[42vw] truncate text-[11px] font-bold">{videoTrack.title}</span>
-              <button type="button" onClick={() => setVideoPopupCollapsed(false)} aria-label="Mở lại popup video" className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-cyan-100"><Headphones className="h-4 w-4" /></button>
-              <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
-            </div>
-          )}
+          {/* Collapsed video popup stays hidden; Android's single shared MediaSession owns system media controls. */}
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
