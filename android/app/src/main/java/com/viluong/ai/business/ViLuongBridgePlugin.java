@@ -589,6 +589,23 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void notifyWebUiReady(PluginCall call) {
+        boolean ready = false;
+        try {
+            Activity activity = getActivity();
+            if (activity instanceof MainActivity && !activity.isFinishing() && !activity.isDestroyed()) {
+                ((MainActivity) activity).onWebUiReady();
+                ready = true;
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not signal Web UI readiness to MainActivity", error);
+        }
+        JSObject ret = new JSObject();
+        ret.put("ready", ready);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void setMonitoredPackages(PluginCall call) {
         JSArray arr = call.getArray("packages");
         Set<String> pkgs = new HashSet<>();
