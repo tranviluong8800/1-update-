@@ -395,6 +395,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const liveDebounceRef = useRef<number | null>(null);
   const habitAutoPricedRef = useRef<string>('');
   const formRef = useRef<HTMLFormElement | null>(null);
+  const orderHistoryRef = useRef<HTMLDivElement | null>(null);
   const skipInitialLiveSpeechRef = useRef(true);
 
   const { pressingOrderId, bubbleAnchor, closeBubble, getCardHandlers, openBubbleForOrder } = useLongPressOrder();
@@ -1200,6 +1201,15 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
 
     resetOrderForm();
 
+    // The form collapses after a successful save. Move the viewport to the
+    // saved-order section after React commits the layout so Android WebView
+    // does not keep the old scroll anchor and visibly jump/shake.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        orderHistoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+
     if (saved && onAfterSaveOrder) {
       onAfterSaveOrder(saved, wasEdit);
     } else {
@@ -1760,7 +1770,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         </>
       )}
       {/* Order History */}
-      <div className="app-card p-3 md:p-4 space-y-3">
+      <div ref={orderHistoryRef} className="app-card scroll-mt-4 p-3 md:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <Icon3D name="orders" size={36} />
@@ -1891,12 +1901,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         </div>
 
       {selectedOrderId && (
-        <div className="fixed inset-0 z-[120] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[120] overflow-y-auto overscroll-contain bg-slate-950/60 p-1.5 sm:p-3 backdrop-blur-md" role="dialog" aria-modal="true">
           {orders.filter((order) => order.id === selectedOrderId).map((order) => (
-            <div key={order.id} className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
+            <div key={order.id} className="mx-auto my-1.5 w-full max-w-[900px] min-h-0 rounded-[26px] sm:rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-2.5 sm:p-4 text-slate-900 shadow-2xl">
               <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">CHI TIẾT ĐƠN HÀNG</p><h2 className="text-xl font-extrabold">#{order.orderCode}</h2></div><button type="button" onClick={() => setSelectedOrderId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
-              {order.productImage ? <img src={order.productImage} alt={order.productName} className="max-h-[42vh] w-full rounded-[26px] border-2 border-white object-contain bg-white/50"/> : <div className="flex h-48 items-center justify-center rounded-[26px] bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={48}/></div>}
-              <section className="mt-4 rounded-[26px] border border-white bg-white/80 p-4 shadow-lg">
+              {order.productImage ? <img src={order.productImage} alt={order.productName} className="max-h-[28dvh] sm:max-h-[42vh] w-full rounded-[20px] sm:rounded-[26px] border-2 border-white object-contain bg-white/50"/> : <div className="flex h-48 items-center justify-center rounded-[26px] bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={48}/></div>}
+              <section className="mt-2.5 sm:mt-4 rounded-[20px] sm:rounded-[26px] border border-white bg-white/80 p-3 sm:p-4 shadow-lg">
                 <h3 className="text-xl font-extrabold">{order.customerName}</h3><p className="text-sm">{order.phone}</p><p className="mt-2 font-bold">{order.productName}</p><p className="mt-2 text-2xl font-extrabold text-blue-700">{formatVND(order.totalPrice)}</p>
                 <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl bg-blue-50 p-3"><small>Tiền cọc</small><p className="font-bold">{formatVND(order.depositAmount)}</p></div><div className="rounded-2xl bg-blue-50 p-3"><small>Còn phải thu</small><p className="font-bold">{formatVND(order.remainingAmount)}</p></div></div>
                 {order.remainingAmount > 0 && <p className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 font-extrabold text-red-700">CHƯA THANH TOÁN · NỢ {formatVND(order.remainingAmount)}</p>}
