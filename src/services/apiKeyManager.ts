@@ -33,42 +33,47 @@ let reachabilityCache: { value: boolean; checkedAt: number } | null = null;
 let reachabilityInFlight: Promise<boolean> | null = null;
 
 /**
- * WebView's navigator.onLine and the transport-only Network plugin can both
- * report a false negative during Wi-Fi/5G handover. When the native plugin says
- * disconnected, verify actual Internet reachability with independent HTTPS
- * endpoints before the app enters Offline mode.
+ * A single DNS/TLS probe can fail while Android/HONOR is completing Wi-Fi/5G
+ * handover. A negative result is accepted only after repeated checks against
+ * independent HTTPS endpoints; a successful endpoint is sufficient for Online.
  */
 async function probeExternalInternet(): Promise<boolean> {
   const now = Date.now();
-  if (reachabilityCache && now - reachabilityCache.checkedAt < (reachabilityCache.value ? 5000 : 1800)) {
-    return reachabilityCache.value;
-  }
+  if (reachabilityCache?.value && now - reachabilityCache.checkedAt < 5000) return true;
+  if (reachabilityCache && !reachabilityCache.value && now - reachabilityCache.checkedAt < 500) return false;
   if (reachabilityInFlight) return reachabilityInFlight;
 
   reachabilityInFlight = (async () => {
-    const checks = INTERNET_PROBE_URLS.map(async (url) => {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 2800);
-      try {
-        // no-cors intentionally accepts an opaque response: we only need to
-        // know that TLS/DNS/Internet transport succeeded, not read the body.
-        await fetch(url, {
-          method: 'GET',
-          mode: 'no-cors',
-          cache: 'no-store',
-          credentials: 'omit',
-          redirect: 'follow',
-          signal: controller.signal,
-        });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const checks = INTERNET_PROBE_URLS.map(async (url) => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 1800);
+        try {
+          // Opaque response is enough: DNS, TLS and Internet routing must work.
+          await fetch(url, {
+            method: 'GET',
+            mode: 'no-cors',
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'follow',
+            signal: controller.signal,
+          });
+          return true;
+        } finally {
+          window.clearTimeout(timer);
+        }
+      });
+      const results = await Promise.allSettled(checks);
+      if (results.some((result) => result.status === 'fulfilled' && result.value === true)) {
+        reachabilityCache = { value: true, checkedAt: Date.now() };
         return true;
-      } finally {
-        window.clearTimeout(timer);
       }
-    });
-    const results = await Promise.allSettled(checks);
-    const reachable = results.some((result) => result.status === 'fulfilled' && result.value === true);
-    reachabilityCache = { value: reachable, checkedAt: Date.now() };
-    return reachable;
+      if (attempt < 2) {
+        await new Promise((resolve) => window.setTimeout(resolve, 700 * (attempt + 1)));
+      }
+    }
+    reachabilityCache = { value: false, checkedAt: Date.now() };
+    return false;
   })().finally(() => {
     reachabilityInFlight = null;
   });
@@ -77,26 +82,21 @@ async function probeExternalInternet(): Promise<boolean> {
 }
 
 export async function isNetworkConnected(): Promise<boolean> {
-  // On Android, use ConnectivityManager's NET_CAPABILITY_VALIDATED as the
-  // authoritative signal. Wi-Fi/5G transport alone can exist without Internet,
-  // while some HONOR WebViews incorrectly report navigator.onLine=false.
+  // Android's validated bit is authoritative when available. If it is absent
+  // during boot/resume, wait for repeated external DNS/TLS checks before Offline.
   if (isNativeAndroid()) {
-    const nativeStatus = await nativeGetInternetConnectivity();
-    if (nativeStatus?.supported && nativeStatus.validated) {
+    const nativeStatus = await nativeGetInternetConnectivity().catch(() => null);
+    if (nativeStatus?.supported && nativeStatus.validated === true) {
       reachabilityCache = { value: true, checkedAt: Date.now() };
       return true;
     }
-    // A missing/false validation flag can occur during network handover or
-    // captive-portal checks. Verify real HTTPS reachability before going Offline.
     return await probeExternalInternet();
   }
 
   try {
-    const status = await Network.getStatus();
-    if (!status.connected && status.connectionType !== 'wifi' && status.connectionType !== 'cellular') {
-      return await probeExternalInternet();
-    }
-    // Network transport and navigator.onLine are hints, not proof of Internet.
+    // Transport state and navigator.onLine are hints only. They must not turn
+    // a working or transitioning Wi-Fi/5G connection into a false Offline result.
+    await Network.getStatus();
     return await probeExternalInternet();
   } catch {
     return await probeExternalInternet();
