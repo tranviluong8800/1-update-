@@ -56,6 +56,19 @@
                     android:text="" />
             </FrameLayout>
 
+            <ImageView
+                android:id="@+id/widget_flip_mic"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:padding="11dp"
+                android:background="@drawable/widget_mic_ruby"
+                android:src="@drawable/widget_ic_mic"
+                android:scaleType="fitCenter"
+                android:elevation="10dp"
+                android:contentDescription="Gọi Trợ lý công việc" />
+
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
@@ -136,7 +149,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="Vị trí chưa đồng bộ"
+                        android:text="Đang định vị..."
                         android:drawableStart="@drawable/widget_location_pin"
                         android:drawablePadding="3dp"
                         android:textColor="#FFFFFFFF"
@@ -177,16 +190,7 @@
                         android:lineSpacingExtra="1dp"
                         android:gravity="center_vertical"
                         android:includeFontPadding="false" />
-                    <ImageView
-                        android:id="@+id/widget_flip_mic"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
-                        android:layout_marginStart="5dp"
-                        android:padding="8dp"
-                        android:background="@drawable/widget_mic_ruby"
-                        android:src="@drawable/widget_ic_mic"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="Gọi trợ lý giọng nói" />
+
                 </LinearLayout>
             </LinearLayout>
 
