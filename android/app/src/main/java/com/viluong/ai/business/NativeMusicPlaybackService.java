@@ -10,7 +10,10 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.AudioFocusRequest;
 import android.content.SharedPreferences;
+import android.media.MediaMetadata;
 import android.media.MediaPlayer;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Handler;
@@ -36,6 +39,7 @@ public final class NativeMusicPlaybackService extends Service {
     private JSONArray queue = new JSONArray();
     private int index = 0;
     private MediaPlayer player;
+    private MediaSession session;
     private boolean prepared = false;
     private boolean wantsPlay = true;
     private float volume = 1f;
@@ -57,6 +61,15 @@ public final class NativeMusicPlaybackService extends Service {
         @Override public void run() {
             if (prepared && player != null) {
                 try {
+                    if (session != null) {
+                        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE |
+                            PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
+                        if (index + 1 < queue.length()) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+                        if (index > 0) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+                        session.setPlaybackState(new PlaybackState.Builder().setActions(actions)
+                            .setState(player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                                player.getCurrentPosition(), player.isPlaying() ? 1f : 0f).build());
+                    }
                     ViLuongBridgePlugin.emitNativeMusicState(snapshot());
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (now - lastPersistAtMs >= 5000L) { saveState(); lastPersistAtMs = now; }
@@ -98,6 +111,17 @@ public final class NativeMusicPlaybackService extends Service {
         super.onCreate();
         createChannel();
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        session = new MediaSession(this, "ViluongNativeMusic");
+        session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        session.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { handle(A_PLAY, 0); }
+            @Override public void onPause() { handle(A_PAUSE, 0); }
+            @Override public void onSkipToNext() { handle(A_NEXT, 0); }
+            @Override public void onSkipToPrevious() { handle(A_PREV, 0); }
+            @Override public void onStop() { handle(A_STOP, 0); }
+            @Override public void onSeekTo(long pos) { if (prepared && player != null) { player.seekTo((int)pos); publish(); } }
+        });
+        session.setActive(true);
         progressHandler.postDelayed(progressTicker, 1000L);
     }
 
@@ -197,6 +221,7 @@ public final class NativeMusicPlaybackService extends Service {
             wantsPlay = false; resumeOnFocusGain = false; releasePlayer();
             clearSavedState();
             abandonAudioFocus();
+            if (session != null) session.setActive(false);
             stopForeground(true); stopSelf(); return;
         }
         saveState();
@@ -309,13 +334,20 @@ public final class NativeMusicPlaybackService extends Service {
         JSONObject snap = snapshot();
         try {
             JSONObject item = queue.optJSONObject(index);
-            String title = item != null ? item.optString("title", "Nhạc") : "Nhạc";
-            String artist = item != null ? item.optString("artist", "VĨ LƯƠNG BUSINESS") : "VĨ LƯƠNG BUSINESS";
-            long position = prepared && player != null ? player.getCurrentPosition() : 0L;
-            long duration = prepared && player != null ? player.getDuration() : 0L;
-            AiForegroundService.updateMediaSessionState(this, item != null, wantsPlay && prepared,
-                !prepared && item != null, false, title, artist, position, duration,
-                index + 1 < queue.length(), index > 0);
+            if (session != null) {
+                MediaMetadata.Builder meta = new MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, item != null ? item.optString("title", "Nhạc") : "Nhạc")
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, item != null ? item.optString("artist", "VĨ LƯƠNG BUSINESS") : "VĨ LƯƠNG BUSINESS");
+                if (prepared && player != null) meta.putLong(MediaMetadata.METADATA_KEY_DURATION, player.getDuration());
+                session.setMetadata(meta.build());
+                long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
+                if (index + 1 < queue.length()) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+                if (index > 0) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+                session.setPlaybackState(new PlaybackState.Builder().setActions(actions)
+                    .setState(!prepared ? PlaybackState.STATE_BUFFERING : (player != null && player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED),
+                        prepared && player != null ? player.getCurrentPosition() : 0, 1f).build());
+                session.setActive(item != null);
+            }
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null && item != null) nm.notify(NOTIFICATION_ID, buildNotification());
         } catch (Throwable e) { Log.w(TAG, "Media session update failed", e); }
@@ -332,6 +364,7 @@ public final class NativeMusicPlaybackService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(getApplicationInfo().icon).setContentTitle(title).setContentText(artist).setOngoing(wantsPlay).setVisibility(Notification.VISIBILITY_PUBLIC);
         if (content != null) b.setContentIntent(content);
+        if (session != null) b.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0,1,2));
         b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Trước", actionIntent(A_PREV, 1)).build());
         b.addAction(new Notification.Action.Builder(wantsPlay ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, wantsPlay ? "Tạm dừng" : "Phát", actionIntent(wantsPlay ? A_PAUSE : A_PLAY, 2)).build());
         b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Tiếp", actionIntent(A_NEXT, 3)).build());
@@ -361,6 +394,7 @@ public final class NativeMusicPlaybackService extends Service {
         releasePlayer();
         abandonAudioFocus();
         progressHandler.removeCallbacks(progressTicker);
+        if (session != null) { session.setActive(false); session.release(); session = null; }
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }
