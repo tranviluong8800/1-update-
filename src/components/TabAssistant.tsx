@@ -2944,17 +2944,22 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const shoppingItems = offlineShopQuery
             ? buildShoppingItemsForProduct(offlineShopQuery)
             : undefined;
-          const friendlyText = String(offlineAnswer || 'Em chưa có dữ liệu nội bộ phù hợp.').trim().slice(0, 240);
-          onAddMessage({
-            id: `msg-${Date.now()}-err`,
-            role: 'assistant',
-            text: friendlyText,
-            timestamp: new Date().toISOString(),
-            shoppingItems,
-            embedType: shoppingItems ? 'shopping' : undefined,
-          });
+          const hasUsefulOfflineAnswer = Boolean(offlineAnswer) && !offlineAnswer.startsWith('Em đang dùng chế độ ngoại tuyến.');
+          if (hasUsefulOfflineAnswer) {
+            onAddMessage({
+              id: `msg-${Date.now()}-err`,
+              role: 'assistant',
+              text: String(offlineAnswer).trim().slice(0, 240),
+              timestamp: new Date().toISOString(),
+              shoppingItems,
+              embedType: shoppingItems ? 'shopping' : undefined,
+            });
+          }
           if (settings.assistantReadAloud) {
-            speakAndGlow(isOffline ? classified.userMessage : `${classified.shortLabel}. ${offlineAnswer}`, false);
+            speakAndGlow(
+              hasUsefulOfflineAnswer ? offlineAnswer : needsKey ? 'Chưa cấu hình API Key. Anh mở Cài đặt để nhập Key nhé.' : 'Hiện chưa kết nối AI trực tuyến, anh thử lại khi có mạng nhé.',
+              false
+            );
           }
           return;
         }
@@ -3164,17 +3169,20 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const shoppingItems = offlineShopQuery
           ? buildShoppingItemsForProduct(offlineShopQuery)
           : undefined;
-        onAddMessage({
-          id: `msg-${Date.now()}-err`,
-          role: 'assistant',
-          text: String(offlineAnswer || 'Em chưa có dữ liệu nội bộ phù hợp.').trim().slice(0, 240),
-          timestamp: new Date().toISOString(),
-          shoppingItems,
-          embedType: shoppingItems ? 'shopping' : undefined,
-        });
+        const hasUsefulOfflineAnswer = Boolean(offlineAnswer) && !offlineAnswer.startsWith('Em đang dùng chế độ ngoại tuyến.');
+        if (hasUsefulOfflineAnswer) {
+          onAddMessage({
+            id: `msg-${Date.now()}-err`,
+            role: 'assistant',
+            text: String(offlineAnswer).trim().slice(0, 240),
+            timestamp: new Date().toISOString(),
+            shoppingItems,
+            embedType: shoppingItems ? 'shopping' : undefined,
+          });
+        }
         if (settings.assistantReadAloud) {
           speakAndGlow(
-            stillConnected ? `${classified.userMessage} ${offlineAnswer}` : classified.userMessage,
+            hasUsefulOfflineAnswer ? offlineAnswer : needsKey ? 'Chưa cấu hình API Key. Anh mở Cài đặt để nhập Key nhé.' : 'Hiện chưa kết nối AI trực tuyến, anh thử lại khi có mạng nhé.',
             false
           );
         }
