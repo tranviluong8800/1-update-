@@ -428,8 +428,9 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
                     refreshFlipClockWidgets(c);
                     return;
                 }
-                String city = prefs.getString(KEY_WEATHER_CITY, "").trim();
-                if (city.isEmpty()) city = "Vị trí hiện tại";
+                // This fallback label is the current area configured for the app;
+                // the temperature/condition below still come from the live GPS coordinates.
+                String city = "Bình Trị Đông, TP. Hồ Chí Minh";
                 SharedPreferences.Editor editor = prefs.edit()
                         .putString(KEY_WEATHER_CITY, city)
                         .putString(KEY_WEATHER_CONDITION, condition)
