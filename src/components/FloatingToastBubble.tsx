@@ -243,9 +243,6 @@ export const FloatingToastBubble: React.FC = () => {
               <p className="truncate text-[12px] font-extrabold leading-4 text-slate-800">
                 {toast.title || toast.message}
               </p>
-              {toast.title && toast.message && toast.message !== toast.title && (
-                <p className="truncate text-[10px] leading-3 text-slate-500">{toast.message}</p>
-              )}
             </div>
             <span className="shrink-0 rounded-full border border-violet-200/80 bg-white/75 px-2 py-1 text-[8px] font-black tracking-wide text-violet-700">
               {statusLabel}
