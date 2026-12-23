@@ -3810,8 +3810,10 @@ export default function App() {
       );
       if (selectedForProfile) return Boolean(selectedForProfile.selected);
       if (!item.profileId) {
-        const legacyMatch = apps.find((a) => a.packageName === item.packageName && !a.profileId);
-        if (legacyMatch) return Boolean(legacyMatch.selected);
+        // Legacy notifications predate Android user IDs; match any selected
+        // installed instance of that package rather than dropping history.
+        const legacyMatch = apps.find((a) => a.packageName === item.packageName && a.selected);
+        if (legacyMatch) return true;
       }
       return false;
     };
@@ -3942,7 +3944,7 @@ export default function App() {
     const selectedSet = new Set(apps.filter((a) => a.selected).map((a) =>
       `${String(a.profileId || '0')}:${a.packageName}`
     ));
-    const legacySelectedSet = new Set(apps.filter((a) => a.selected && !a.profileId).map((a) => a.packageName));
+    const legacySelectedSet = new Set(apps.filter((a) => a.selected).map((a) => a.packageName));
     const list = notifications.filter((n) =>
       selectedSet.has(`${String(n.profileId || '0')}:${n.packageName}`) ||
       (!n.profileId && legacySelectedSet.has(n.packageName))
