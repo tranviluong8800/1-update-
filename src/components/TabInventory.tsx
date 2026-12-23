@@ -481,7 +481,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                     className={inventoryColumns === 1 ? "flex min-w-0 items-center gap-3 p-3 text-left" : inventoryColumns === 2 ? "flex min-w-0 flex-col gap-2 p-2 text-left" : "flex min-w-0 flex-col gap-1.5 p-1.5 text-left"}
                   >
                     <div className={inventoryColumns === 1 ? "relative h-28 w-32 shrink-0 overflow-hidden rounded-xl bg-white/70" : inventoryColumns === 2 ? "relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/70" : "relative aspect-square w-full overflow-hidden rounded-lg bg-white/70"}>
-                      {image ? <img src={image} alt={item.name} className="h-full w-full object-cover" referrerPolicy="no-referrer" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={30} /></div>}
+                      {image ? <img src={image} alt={item.name} className="h-full w-full object-cover" referrerPolicy="no-referrer" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={32} /></div>}
                       {inventoryColumns === 2 && <span className="absolute right-1 top-1 rounded-full border border-white/70 bg-slate-950/70 px-2 py-0.5 text-[10px] font-black text-white shadow">SL: {item.stock}</span>}
                     </div>
                     <div className="min-w-0 flex-1">
