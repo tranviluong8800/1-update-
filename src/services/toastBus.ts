@@ -198,7 +198,8 @@ export function showCapsuleNotice(input: {
     severity,
     title: title || undefined,
     message: message || title || 'Có thông báo mới.',
-    durationMs: Math.max(2600, Math.min(5200, input.durationMs ?? 3800)),
+    // Longer reading window for full multi-line content; explicit caller values remain honored.
+    durationMs: Math.max(5000, Math.min(15000, input.durationMs ?? 8000)),
     details: input.details,
     showDiagnosticsButton: input.showDiagnosticsButton,
     actions: input.actions,
