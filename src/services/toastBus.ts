@@ -35,6 +35,7 @@ const ERROR_HISTORY_STORAGE_KEY = 'vl_app_error_history_v1';
 const MAX_ERROR_HISTORY = 50;
 
 let activeToast: FloatingToastPayload | null = null;
+let activeToastCollapsed = false;
 const toastQueue: FloatingToastPayload[] = [];
 const MAX_QUEUED_NOTICES = 12;
 const listeners = new Set<ToastListener>();
@@ -214,6 +215,15 @@ export function showCapsuleNotice(input: {
 
   if (!activeToast) {
     activeToast = next;
+    activeToastCollapsed = false;
+    emit();
+  } else if (activeToastCollapsed) {
+    // A collapsed capsule is an idle surface. Bring the oldest queued notice
+    // forward before appending the new one, preserving strict FIFO ordering.
+    if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
+    toastQueue.push(next);
+    activeToast = toastQueue.shift() || next;
+    activeToastCollapsed = false;
     emit();
   } else {
     if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
@@ -229,7 +239,25 @@ export function dismissFloatingToast(toastId?: string): void {
   if (!activeToast) return;
   if (toastId && activeToast.id !== toastId) return;
   activeToast = toastQueue.shift() || null;
+  activeToastCollapsed = false;
   emit();
+}
+
+export function setFloatingToastCollapsed(toastId: string, collapsed: boolean): void {
+  if (!activeToast || activeToast.id !== toastId) return;
+  activeToastCollapsed = collapsed;
+}
+
+export function advanceFloatingToast(toastId: string): boolean {
+  if (!activeToast || activeToast.id !== toastId) return false;
+  if (toastQueue.length === 0) {
+    activeToastCollapsed = true;
+    return false;
+  }
+  activeToast = toastQueue.shift() || activeToast;
+  activeToastCollapsed = false;
+  emit();
+  return true;
 }
 
 export function getActiveFloatingToast(): FloatingToastPayload | null {
