@@ -349,7 +349,7 @@ export default function App() {
     const savedManualWeatherLocation = String(loaded.manualWeatherLocation || '').trim();
     const savedWeatherLocationKey = stripAccentsLower(savedManualWeatherLocation);
     const migratedWeatherLocation = !savedManualWeatherLocation || savedWeatherLocationKey.includes('binh tan')
-      ? DEFAULT_SETTINGS.manualWeatherLocation
+      ? ''
       : savedManualWeatherLocation;
     return {
       ...DEFAULT_SETTINGS,
