@@ -423,7 +423,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
                 String condition = weatherLabelForCode(code);
                 SharedPreferences prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
                 long appSyncAt = prefs.getLong("weather_app_synced_at", 0L);
-                if (appSyncAt > 0L && System.currentTimeMillis() - appSyncAt < 4L * 60L * 60L * 1000L) {
+                if (appSyncAt > 0L && System.currentTimeMillis() - appSyncAt < 3L * 60L * 60L * 1000L) {
                     refreshAll(c);
                     refreshFlipClockWidgets(c);
                     return;
