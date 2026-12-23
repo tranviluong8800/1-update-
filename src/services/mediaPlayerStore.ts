@@ -157,16 +157,6 @@ const commandListeners = new Set<(cmd: MediaPlayerCommand) => void>();
 
 let lastMediaSessionKey = '';
 let lastMediaSessionSentAtMs = 0;
-let nativeVideoMediaSessionSuppressed = false;
-
-/** Hide the Android video media capsule while the in-app video controls are visible.
- * Restore the session as soon as the app is backgrounded or Web tab is left. */
-export function setNativeVideoMediaSessionSuppressed(suppressed: boolean): void {
-  if (nativeVideoMediaSessionSuppressed === suppressed) return;
-  nativeVideoMediaSessionSuppressed = suppressed;
-  lastMediaSessionKey = '';
-  syncNativeMediaSessionSnapshot(state);
-}
 // Monotonic token prevents a slow media search from replacing a newer user command.
 let latestMediaRequestId = 0;
 
@@ -199,7 +189,10 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
       ? snap.music
       : snap.video;
   const track = ch.currentTrack;
-  if (nativeVideoMediaSessionSuppressed && ch === snap.video) {
+  // Web video sessions are intentionally never published to Android System UI.
+  // This prevents HONOR/Android live media cards from covering the in-app player;
+  // music MediaSession and its lock-screen controls remain unchanged.
+  if (ch === snap.video) {
     if (lastMediaSessionKey !== 'video-suppressed') {
       lastMediaSessionKey = 'video-suppressed';
       void nativeClearMediaSession();
