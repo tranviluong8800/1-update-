@@ -1134,8 +1134,27 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void getNativeMusicPlaybackState(PluginCall call) {
         JSObject ret = new JSObject();
-        ret.put("active", false);
-        ret.put("error", "Native player chưa cung cấp snapshot đồng bộ khi service chưa kết nối.");
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences("vl_native_music_state", Context.MODE_PRIVATE);
+            String queueJson = prefs.getString("queue_json", "[]");
+            JSONArray queue = new JSONArray(queueJson);
+            int index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt("track_index", 0)));
+            JSONObject track = queue.optJSONObject(index);
+            boolean active = track != null;
+            ret.put("active", active);
+            ret.put("trackId", active ? track.optString("id", "") : "");
+            ret.put("title", active ? track.optString("title", "") : "");
+            ret.put("artist", active ? track.optString("artist", "") : "");
+            ret.put("audioPreviewUrl", active ? track.optString("audioPreviewUrl", "") : "");
+            ret.put("playing", active && prefs.getBoolean("wants_play", false));
+            ret.put("positionMs", Math.max(0L, prefs.getLong("position_ms", 0L)));
+            ret.put("index", index);
+            ret.put("queueJson", queueJson);
+            ret.put("volume", prefs.getFloat("volume", 1f));
+        } catch (Throwable error) {
+            ret.put("active", false);
+            ret.put("error", "Không đọc được trạng thái nhạc nền: " + error.getMessage());
+        }
         call.resolve(ret);
     }
 
