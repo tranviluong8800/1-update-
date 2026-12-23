@@ -9,6 +9,10 @@ import {
   Info,
   Trash2,
   X,
+  Music2,
+  Pause,
+  Play,
+  SkipForward,
 } from 'lucide-react';
 import {
   AiDiagnosticEntry,
@@ -19,6 +23,8 @@ import {
   AppErrorHistoryEntry,
   clearErrorHistory,
   dismissFloatingToast,
+  advanceFloatingToast,
+  setFloatingToastCollapsed,
   FloatingToastPayload,
   formatErrorHistoryForCopy,
   registerDiagnosticsDrawerOpener,
@@ -27,6 +33,17 @@ import {
   triggerOpenDiagnosticsDrawer,
 } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
+import {
+  getMediaPlayerState,
+  MediaPlayerState,
+  nextMusicTrack,
+  nextVideoTrack,
+  seekMusicTo,
+  seekVideoTo,
+  subscribeMediaPlayerState,
+  toggleMusicPlayPause,
+  toggleVideoPlayPause,
+} from '../services/mediaPlayerStore';
 import {
   AdaptiveVoiceDiagnosticsSnapshot,
   isNativeAndroid,
@@ -68,6 +85,8 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 
 export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
+  const [collapsed, setCollapsed] = useState(true);
+  const [mediaState, setMediaState] = useState<MediaPlayerState>(() => getMediaPlayerState());
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -91,13 +110,13 @@ export const FloatingToastBubble: React.FC = () => {
     const unsub = subscribeFloatingToast((next) => {
       setExiting(false);
       setPaused(false);
+      setCollapsed(false);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
-      if (next) {
-        remainingRef.current = Math.max(1200, next.durationMs || 5000);
-      }
+      if (next) remainingRef.current = 5000;
     });
-    return unsub;
+    const unsubMedia = subscribeMediaPlayerState(setMediaState);
+    return () => { unsub(); unsubMedia(); };
   }, []);
 
   useEffect(() => {
@@ -129,66 +148,47 @@ export const FloatingToastBubble: React.FC = () => {
     });
   }, [diagOpen]);
 
-  // Hard max ceiling so no toast banner can ever remain sticky forever even if paused on touch
+  // One five-second attention window. Touch/press pauses it; expiry collapses
+  // the capsule and advances the FIFO queue without losing the last notice.
   useEffect(() => {
-    if (!toast) return;
-    const hardMaxTimer = window.setTimeout(() => {
-      dismissFloatingToast(toast.id);
+    if (!toast || collapsed || paused || diagOpen) return;
+    const timer = window.setTimeout(() => {
+      setExiting(false);
+      const advanced = advanceFloatingToast(toast.id);
+      if (!advanced) setCollapsed(true);
     }, 5000);
-    return () => window.clearTimeout(hardMaxTimer);
-  }, [toast]);
+    return () => window.clearTimeout(timer);
+  }, [toast, collapsed, paused, diagOpen]);
 
-  useEffect(() => {
-    if (!toast) return;
-    if (paused || diagOpen) {
-      if (startedAtRef.current > 0) {
-        const elapsed = Date.now() - startedAtRef.current;
-        remainingRef.current = Math.max(400, remainingRef.current - elapsed);
-        startedAtRef.current = 0;
-      }
-      if (progressBarRef.current) {
-        const pct = Math.max(0, Math.min(100, (remainingRef.current / toast.durationMs) * 100));
-        progressBarRef.current.style.transition = 'none';
-        progressBarRef.current.style.width = `${pct}%`;
-      }
-      return;
-    }
-
-    const totalMs = Math.max(1200, toast.durationMs || 5000);
-    const waitMs = Math.max(400, remainingRef.current);
-    startedAtRef.current = Date.now();
-
-    const rafId = window.requestAnimationFrame(() => {
-      const bar = progressBarRef.current;
-      if (!bar) return;
-      const startPct = Math.max(0, Math.min(100, (waitMs / totalMs) * 100));
-      bar.style.transition = 'none';
-      bar.style.width = `${startPct}%`;
-      void bar.offsetWidth;
-      bar.style.transition = `width ${waitMs}ms linear`;
-      bar.style.width = '0%';
-    });
-
-    const fadeTimer = window.setTimeout(() => {
-      setExiting(true);
-    }, Math.max(100, waitMs - 220));
-
-    const dismissTimer = window.setTimeout(() => {
-      dismissFloatingToast(toast.id);
-    }, waitMs);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(fadeTimer);
-      window.clearTimeout(dismissTimer);
-    };
-  }, [toast, paused, diagOpen]);
+  const expandCapsule = () => {
+    setCollapsed(false);
+    if (toast) setFloatingToastCollapsed(toast.id, false);
+  };
 
   const handleCloseToast = () => {
     if (!toast) return;
     setExiting(true);
     const currentId = toast.id;
-    window.setTimeout(() => dismissFloatingToast(currentId), 160);
+    window.setTimeout(() => dismissFloatingToast(currentId), 120);
+  };
+
+  const activeChannel = mediaState.activeChannel === 'video' ? mediaState.video : mediaState.music;
+  const mediaTrack = activeChannel.currentTrack;
+  const mediaPlaying = Boolean(activeChannel.isPlaying);
+  const mediaDuration = Math.max(0, Number(activeChannel.durationSec || 0));
+  const mediaPosition = Math.max(0, Math.min(mediaDuration || 0, Number(activeChannel.currentTimeSec || 0)));
+  const mediaHasNext = activeChannel.queue.length > 1;
+  const toggleMedia = () => {
+    if (mediaState.activeChannel === 'video') toggleVideoPlayPause(true);
+    else toggleMusicPlayPause(true);
+  };
+  const nextMedia = () => {
+    if (mediaState.activeChannel === 'video') nextVideoTrack();
+    else nextMusicTrack();
+  };
+  const seekMedia = (value: number) => {
+    if (mediaState.activeChannel === 'video') seekVideoTo(value);
+    else seekMusicTo(value);
   };
 
   const handleCopyAllDiagnostics = async () => {
@@ -228,55 +228,112 @@ export const FloatingToastBubble: React.FC = () => {
 
   return (
     <>
-      {toast && (
+      {(toast || mediaTrack) && (
         <div
           data-no-tab-swipe="true"
           role="status"
-          aria-live={toast.severity === 'error' ? 'assertive' : 'polite'}
-          className="fixed left-1/2 top-[max(6px,env(safe-area-inset-top))] z-[110] w-[min(92vw,420px)] -translate-x-1/2 px-1"
+          aria-live={toast?.severity === 'error' ? 'assertive' : 'polite'}
+          className={`fixed z-[110] left-1/2 px-1 transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
+          style={{
+            top: collapsed
+              ? 'var(--cutout-top, max(4px, env(safe-area-inset-top)))'
+              : 'calc(var(--cutout-top, env(safe-area-inset-top)) + var(--cutout-height, 0px) + 8px)',
+            left: 'var(--cutout-center-x, 50%)',
+            transform: 'translateX(-50%)',
+            touchAction: 'pan-y',
+          }}
+          onPointerDown={() => setPaused(true)}
+          onPointerUp={() => setPaused(false)}
+          onPointerCancel={() => setPaused(false)}
+          onPointerLeave={() => setPaused(false)}
         >
-          <div className={`relative flex min-w-0 items-center gap-2 overflow-hidden rounded-full border px-2.5 py-2 shadow-[0_8px_28px_rgba(70,90,180,.22)] backdrop-blur-2xl bg-gradient-to-r from-white/95 via-sky-50/92 to-violet-50/95 ${styles.shell}`}>
-            <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${styles.iconWrap}`}>
-              <SeverityIcon severity={toast.severity} />
-            </div>
-            <div className="min-w-0 flex-1 overflow-hidden">
-              <p className="truncate text-[12px] font-extrabold leading-4 text-slate-800">
-                {toast.title || toast.message}
-              </p>
-            </div>
-            <span className="shrink-0 rounded-full border border-violet-200/80 bg-white/75 px-2 py-1 text-[8px] font-black tracking-wide text-violet-700">
-              {statusLabel}
-            </span>
-            {primaryAction && (
-              <button
-                type="button"
-                onClick={() => {
-                  try { primaryAction.onClick(); } finally { dismissFloatingToast(toast.id); }
-                }}
-                className="max-w-[76px] shrink-0 truncate rounded-full border border-violet-300/80 bg-gradient-to-r from-blue-600 to-violet-600 px-2.5 py-1.5 text-[10px] font-extrabold text-white shadow-md"
-              >
-                {primaryAction.label}
-              </button>
-            )}
-            {toast.showDiagnosticsButton && (
-              <button
-                type="button"
-                onClick={() => { triggerOpenDiagnosticsDrawer(); }}
-                aria-label="Mở chẩn đoán"
-                className="shrink-0 rounded-full bg-white/80 p-1.5 text-violet-700"
-              >
-                <Activity className="h-3.5 w-3.5" />
-              </button>
-            )}
+          {collapsed ? (
             <button
               type="button"
-              onClick={handleCloseToast}
-              aria-label="Đóng thông báo"
-              className="shrink-0 rounded-full bg-white/75 p-1 text-slate-500"
+              aria-label="Mở viên nang thông báo và media"
+              onClick={expandCapsule}
+              className="vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center justify-center gap-2 overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl"
             >
-              <X className="h-3.5 w-3.5" />
+              {mediaTrack && mediaPlaying ? (
+                <span className="vl-capsule-equalizer" aria-label="Đang phát">
+                  <i/><i/><i/><i/>
+                </span>
+              ) : toast ? <SeverityIcon severity={toast.severity} /> : <Music2 className="h-4 w-4"/>}
+              {mediaTrack && (
+                <span className="max-w-[118px] truncate text-[10px] font-bold">{mediaTrack.title}</span>
+              )}
+              {!mediaTrack && toast && <span className="max-w-[128px] truncate text-[10px] font-bold">{toast.title || toast.message}</span>}
+              {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
             </button>
-          </div>
+          ) : (
+            <div className={`vl-camera-capsule-expanded relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
+              {toast && (
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
+                    <SeverityIcon severity={toast.severity}/>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12px] font-extrabold leading-4">{toast.title || 'Thông báo'}</p>
+                    <p className="line-clamp-2 break-words text-[11px] leading-4 opacity-85">{toast.message}</p>
+                  </div>
+                  {toast.showDiagnosticsButton && (
+                    <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full bg-white/70 p-2 text-violet-700"><Activity className="h-4 w-4"/></button>
+                  )}
+                  <button type="button" onClick={handleCloseToast} aria-label="Đóng thông báo" className="shrink-0 rounded-full border border-white/80 bg-white/75 p-1.5 text-slate-600 shadow-sm"><X className="h-4 w-4"/></button>
+                </div>
+              )}
+              {toast?.actions && toast.actions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {toast.actions.map((action, index) => (
+                    <button
+                      key={`${toast.id}-action-${index}`}
+                      type="button"
+                      onClick={() => { try { action.onClick(); } finally { dismissFloatingToast(toast.id); } }}
+                      className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${action.primary ? 'border-violet-300 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md' : 'border-white/80 bg-white/75 text-slate-700'}`}
+                    >{action.label}</button>
+                  ))}
+                </div>
+              )}
+              {mediaTrack && (
+                <div className="min-w-0 border-t border-white/60 pt-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Music2 className="h-4 w-4 shrink-0 text-violet-600"/>
+                    <div className="vl-capsule-marquee min-w-0 flex-1">
+                      <span>{mediaTrack.title}{mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}</span>
+                    </div>
+                    <button type="button" onClick={toggleMedia} aria-label={mediaPlaying ? 'Tạm dừng' : 'Phát'} className="rounded-full bg-violet-600 p-2 text-white shadow-md">
+                      {mediaPlaying ? <Pause className="h-4 w-4"/> : <Play className="h-4 w-4"/>}
+                    </button>
+                    <button type="button" onClick={nextMedia} disabled={!mediaHasNext} aria-label="Qua bài hoặc video" className="rounded-full border border-white/80 bg-white/80 p-2 text-violet-700 disabled:opacity-35">
+                      <SkipForward className="h-4 w-4"/>
+                    </button>
+                  </div>
+                  <input
+                    aria-label="Tiến trình phát media"
+                    type="range"
+                    min={0}
+                    max={Math.max(1, mediaDuration)}
+                    step={1}
+                    value={mediaPosition}
+                    onChange={(event) => seekMedia(Number(event.target.value))}
+                    disabled={!mediaDuration}
+                    className="mt-2 h-1 w-full accent-violet-600"
+                  />
+                  <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500">
+                    <span>{Math.floor(mediaPosition / 60)}:{String(Math.floor(mediaPosition % 60)).padStart(2, '0')}</span>
+                    <span>{mediaDuration ? `${Math.floor(mediaDuration / 60)}:${String(Math.floor(mediaDuration % 60)).padStart(2, '0')}` : '--:--'}</span>
+                    <button type="button" onClick={() => setCollapsed(true)} className="rounded-full bg-white/70 px-2 py-1 text-violet-700">Thu nhỏ</button>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast ? (toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN') : 'ĐANG PHÁT'}</span>
+                <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu nhỏ viên nang" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
+                  Thu nhỏ
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       {diagOpen && (
