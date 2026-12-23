@@ -163,23 +163,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
   });
 
+  // A Web video must never publish an Android/HONOR media capsule or system
+  // notification. Keep the video session suppressed even when Web is backgrounded;
+  // music sessions remain available because the store suppresses video only.
   useEffect(() => {
-    const syncVideoCapsuleVisibility = () => {
-      const shouldSuppress = Boolean(
-        isTabActive &&
-        document.visibilityState === 'visible' &&
-        playerState.activeChannel === 'video' &&
-        playerState.video.currentTrack
-      );
-      setNativeVideoMediaSessionSuppressed(shouldSuppress);
-    };
-    syncVideoCapsuleVisibility();
-    document.addEventListener('visibilitychange', syncVideoCapsuleVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', syncVideoCapsuleVisibility);
-      setNativeVideoMediaSessionSuppressed(false);
-    };
-  }, [isTabActive, playerState.activeChannel, playerState.video.currentTrack?.id]);
+    const suppressVideoSession = Boolean(
+      playerState.activeChannel === 'video' &&
+      playerState.video.currentTrack
+    );
+    setNativeVideoMediaSessionSuppressed(suppressVideoSession);
+  }, [playerState.activeChannel, playerState.video.currentTrack?.id]);
 
   useEffect(() => {
     const bridge = getBridge();
@@ -311,15 +304,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     return () => window.clearInterval(interval);
   }, [playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
 
-  // Allow automatic system PiP only while the Web tab itself is visible and
-  // its video is actually playing. This avoids showing the wrong app tab in PiP
-  // when the user has switched to Orders/Assistant but the video engine persists.
+  // System PiP is intentionally opt-in only through the explicit player menu.
   useEffect(() => {
-    nativeSetVideoPictureInPictureEligible(
-      Boolean(isTabActive && playerState.activeChannel === 'video' && playerState.video.isPlaying)
-    );
+    nativeSetVideoPictureInPictureEligible(false);
     return () => nativeSetVideoPictureInPictureEligible(false);
-  }, [isTabActive, playerState.activeChannel, playerState.video.isPlaying]);
+  }, []);
 
   // Back hardware support for video fullscreen in Tab Web (clean exit without black screen)
   useEffect(() => {
