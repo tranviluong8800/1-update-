@@ -40,7 +40,6 @@ import {
   toggleMusicPlayPause,
   toggleVideoPlayPause,
   setMediaFullscreenOwner,
-  setNativeVideoMediaSessionSuppressed,
 } from '../services/mediaPlayerStore';
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
@@ -162,17 +161,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState, savedVolume, videoMuted, videoPlaybackRate,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
   });
-
-  // A Web video must never publish an Android/HONOR media capsule or system
-  // notification. Keep the video session suppressed even when Web is backgrounded;
-  // music sessions remain available because the store suppresses video only.
-  useEffect(() => {
-    const suppressVideoSession = Boolean(
-      playerState.activeChannel === 'video' &&
-      playerState.video.currentTrack
-    );
-    setNativeVideoMediaSessionSuppressed(suppressVideoSession);
-  }, [playerState.activeChannel, playerState.video.currentTrack?.id]);
 
   useEffect(() => {
     const bridge = getBridge();
