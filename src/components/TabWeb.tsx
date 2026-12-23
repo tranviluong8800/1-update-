@@ -753,20 +753,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
       }, 900);
     }
     if (videoFullscreen) {
+      // Every completed touch (tap, swipe or long-press) reveals controls and
+      // restarts the single 5-second hide timer. Never hide synchronously on tap.
       endVideoControlsInteraction();
-      if (gesture && !gesture.mode) {
-        if (gesture.controlsWereVisible) {
-          if (videoFullscreenHideTimerRef.current !== null) {
-            window.clearTimeout(videoFullscreenHideTimerRef.current);
-            videoFullscreenHideTimerRef.current = null;
-          }
-          setVideoFullscreenControlsVisible(false);
-        } else {
-          revealVideoFullscreenControls();
-        }
-      } else {
-        revealVideoFullscreenControls();
-      }
+      revealVideoFullscreenControls();
     }
   };
 
