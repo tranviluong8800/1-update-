@@ -405,13 +405,17 @@ public class MainActivity extends BridgeActivity {
             float cutoutBottom = safeTop;
             float width = 0f;
             float centerX = viewportWidth / 2f;
+            float cutoutLeft = 0f;
+            float cutoutRight = viewportWidth;
             float cutoutCenterY = safeTop;
 
             if (union != null) {
                 // Translate window-relative cutout bounds into WebView-local CSS coordinates.
+                cutoutLeft = (union.left - wvLoc[0]) / density;
+                cutoutRight = (union.right - wvLoc[0]) / density;
                 cutoutTop = (union.top - wvLoc[1]) / density;
                 cutoutBottom = (union.bottom - wvLoc[1]) / density;
-                width = union.width() / density;
+                width = cutoutRight - cutoutLeft;
                 centerX = (union.centerX() - wvLoc[0]) / density;
                 cutoutCenterY = (union.centerY() - wvLoc[1]) / density;
             }
@@ -446,7 +450,7 @@ public class MainActivity extends BridgeActivity {
                     + "try{window.dispatchEvent(new CustomEvent('magiccutoutchange',{detail:v}));}catch(e){}"
                     + "try{console.log('CUTOUT_DEBUG',JSON.stringify(v));}catch(e){}"
                     + "})();",
-                0f, cutoutTop, viewportWidth, cutoutBottom,
+                cutoutLeft, cutoutTop, cutoutRight, cutoutBottom,
                 width, Math.max(0f, cutoutBottom - cutoutTop),
                 centerX, cutoutCenterY, pillTop, pillHeight,
                 safeTop, contentSafeTop
