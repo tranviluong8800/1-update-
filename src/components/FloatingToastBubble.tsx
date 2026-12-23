@@ -86,7 +86,14 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
   return <Info className="h-4 w-4" />;
 }
 
-export const FloatingToastBubble: React.FC = () => {
+interface FloatingToastBubbleProps {
+  /** Hide the duplicate video transport UI while Tab Web owns the visible video player. */
+  suppressVideoMediaControls?: boolean;
+}
+
+export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
+  suppressVideoMediaControls = false,
+}) => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
   const [collapsed, setCollapsed] = useState(true);
   const [mediaState, setMediaState] = useState<MediaPlayerState>(() => getMediaPlayerState());
@@ -196,7 +203,11 @@ export const FloatingToastBubble: React.FC = () => {
   };
 
   const activeChannel = mediaState.activeChannel === 'video' ? mediaState.video : mediaState.music;
-  const mediaTrack = activeChannel.currentTrack;
+  // Tab Web is the sole visible controller for an in-app video session.
+  // Keep notification toasts active, but never render a second video player in the camera capsule.
+  const mediaTrack = suppressVideoMediaControls && mediaState.activeChannel === 'video'
+    ? null
+    : activeChannel.currentTrack;
   const mediaPlaying = Boolean(activeChannel.isPlaying);
   const mediaDuration = Math.max(0, Number(activeChannel.durationSec || 0));
   const mediaPosition = Math.max(0, Math.min(mediaDuration || 0, Number(activeChannel.currentTimeSec || 0)));
