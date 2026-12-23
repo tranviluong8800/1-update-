@@ -1055,7 +1055,7 @@ body.vl-video-fullscreen-active .app-canvas {
 .vl-flip-tile:after{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(15,23,42,.18)}
 .vl-ruby-mic{position:relative;z-index:4;width:58px;height:58px;border-radius:999px;border:2px solid rgba(255,225,235,.85);background:radial-gradient(circle at 30% 25%,#ff5c8a,#b91c4c 68%,#730d2d 100%);box-shadow:0 0 0 5px rgba(225,29,72,.22),0 10px 24px rgba(136,19,55,.55);display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
 .vl-ruby-mic:active{transform:scale(.94)}
-.vl-wx-overlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:auto;filter:drop-shadow(0 8px 14px rgba(15,23,42,.32));border:0;background:transparent;padding:0;cursor:pointer}
+.vl-wx-overlay{position:absolute;left:50%;top:96px;transform:translateX(-50%);z-index:5;pointer-events:auto;filter:drop-shadow(0 8px 14px rgba(15,23,42,.32));border:0;background:transparent;padding:0;cursor:pointer}
 .vl-wx-overlay:disabled{opacity:.65}
 .vl-wx-ico{font-size:clamp(30px,7vw,46px);line-height:1}
 .vl-flip-bottom{margin-top:16px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
