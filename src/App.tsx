@@ -537,13 +537,11 @@ export default function App() {
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [webNavHidden, setWebNavHidden] = useState(false);
   const webNavIdleTimerRef = useRef<number | null>(null);
-  const [exitToastVisible, setExitToastVisible] = useState(false);
 
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
   const tabHistoryRef = useRef<TabId[]>([]);
   const lastBackPressTimeRef = useRef<number>(0);
-  const exitToastTimerRef = useRef<number | null>(null);
   const backStateRef = useRef({
     showPinUnlockPrompt: false,
     postSaveReview: false,
@@ -1252,24 +1250,17 @@ export default function App() {
       // Already on Trang chủ (overview): require 2 back presses within 2 seconds before exit
       const now = Date.now();
       if (now - lastBackPressTimeRef.current < 2000) {
-        if (exitToastTimerRef.current) {
-          window.clearTimeout(exitToastTimerRef.current);
-          exitToastTimerRef.current = null;
-        }
-        setExitToastVisible(false);
         void CapacitorApp.exitApp();
         return;
       }
 
       lastBackPressTimeRef.current = now;
-      setExitToastVisible(true);
-      if (exitToastTimerRef.current) {
-        window.clearTimeout(exitToastTimerRef.current);
-      }
-      exitToastTimerRef.current = window.setTimeout(() => {
-        setExitToastVisible(false);
-        exitToastTimerRef.current = null;
-      }, 2000);
+      showCapsuleNotice({
+        severity: 'info',
+        title: 'Thoát ứng dụng',
+        message: 'Bấm Back lần nữa trong 2 giây để thoát.',
+        durationMs: 2600,
+      });
     })
       .then((handle) => {
         if (isCancelled) {
@@ -5269,15 +5260,6 @@ export default function App() {
         hideBubbleVisual={isNativeAndroid() && nativeBubbleOverlayActive}
       />
 
-      {exitToastVisible && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-24 lg:bottom-8 left-1/2 -translate-x-1/2 z-[120] px-5 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs sm:text-sm font-extrabold shadow-2xl border border-white/25 backdrop-blur-md whitespace-nowrap"
-        >
-          Bấm lần nữa để thoát
-        </div>
-      )}
       <FloatingToastBubble />
       <LiquidMediaPlayer
         activeTab={activeTab}
