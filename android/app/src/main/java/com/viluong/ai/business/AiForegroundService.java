@@ -439,6 +439,19 @@ public class AiForegroundService extends Service implements SensorEventListener 
         audioRecordHealthy = false;
         audioRecordDisabled = true;
         monitoringAudio = false;
+        // A recorder/driver failure disables both capture and its dependent KWS
+        // native model for this process/session. The worker's finally block will
+        // observe the cleared reference and will not release the recorder twice.
+        AudioRecord recorder = activeWakeRecorder.getAndSet(null);
+        releaseAudioRecordSafely(recorder);
+        OfflineKwsEngine kws = OfflineKwsEngine.getExistingInstance();
+        if (kws != null) {
+            try { kws.release(); } catch (Throwable releaseError) {
+                Log.w(TAG, "Could not release offline KWS after AudioRecord failure", releaseError);
+            }
+        }
+        Thread worker = audioMonitorThread;
+        if (worker != null && worker != Thread.currentThread()) worker.interrupt();
         lastAudioRecordError = reason != null ? reason : "AudioRecord gặp lỗi phần cứng không xác định.";
         audioRecordActiveSource = "Đã tắt do lỗi phần cứng";
         try {
@@ -1026,21 +1039,15 @@ public class AiForegroundService extends Service implements SensorEventListener 
         super.onCreate();
         activeService = this;
         loadConfig(this);
-        AudioCoordinator.getInstance(this).refreshTtsConfigFromPrefs();
+        // Keep onCreate limited to lightweight service bookkeeping. AudioCoordinator/TTS,
+        // sensors and microphone capture are activated only after foreground promotion.
         mainHandler = new Handler(Looper.getMainLooper());
         try {
             createNotificationChannel();
         } catch (Exception ignored) {
         }
-        try {
-            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-            if (pm != null) {
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ViLuongAI::KeepAliveWakeLock");
-                wakeLock.acquire(12 * 60 * 60 * 1000L);
-            }
-        } catch (Exception ignored) {
-        }
-        syncProximitySensorRegistrationOnMain();
+        // WakeLock and sensor work are deferred until onStartCommand promotes
+        // this service and the persisted feature switches have been loaded.
         if (mediaActive) {
             syncMediaSessionOnMain();
         }
@@ -1410,6 +1417,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             String action = intent != null ? intent.getAction() : null;
 
             ensureForegroundStartedSafely(fromBoot, action);
+            if (foregroundStarted) ensureKeepAliveWakeLockHeld();
             if (isBackgroundAssistantToggleActive()
                     && isWakeWordListeningActive()
                     && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -1547,8 +1555,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
         throw new IllegalStateException("Không khởi tạo được AudioRecord với VOICE_RECOGNITION/MIC/UNPROCESSED. " + failures);
     }
 
-    private void startLowPowerNoiseGateLoop() {
-        if (monitoringAudio || audioRecordDisabled || !isWakeWordListeningActive()) return;
+    private synchronized void startLowPowerNoiseGateLoop() {
+        // Atomic check+claim prevents concurrent config, resume and tile callbacks
+        // from opening more than one AudioRecord capture worker.
+        if (monitoringAudio || (audioMonitorThread != null && audioMonitorThread.isAlive())
+                || audioRecordDisabled || !isWakeWordListeningActive()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 && !micFgsActive
                 && !ViLuongBridgePlugin.isAppInForeground()) {
@@ -1583,26 +1594,12 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 return;
             }
 
-            AdaptiveVoiceDiagnosticProbe.DspProbeResult dspProbe = AdaptiveVoiceDiagnosticProbe.probeDspCapability(this);
+            // Vosk/JNI model extraction and loading are intentionally deferred until
+            // AudioRecord has opened and entered RECORDING successfully. This avoids
+            // loading a large native model during service/activity startup on fragile ROMs.
             OfflineKwsEngine kwsEngine = OfflineKwsEngine.getInstance();
-            boolean kwsReady = kwsEngine.ensureInitialized(this, customWakeWord);
-            if (dspProbe.dspHotwordUsableByThisApp && kwsReady) {
-                AdaptiveVoiceDiagnosticProbe.recordTransition(
-                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
-                    "SoundTrigger hiện diện nhưng ưu tiên KWS an toàn (" + kwsEngine.getStatusReason() + ")"
-                );
-            } else if (kwsReady) {
-                AdaptiveVoiceDiagnosticProbe.recordTransition(
-                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
-                    dspProbe.detailReason + " → " + kwsEngine.getStatusReason()
-                );
-            } else {
-                AdaptiveVoiceDiagnosticProbe.recordTransition(
-                    AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
-                    "KWS offline chưa khả dụng (" + kwsEngine.getStatusReason() + ") → chuyển sang Pre-VAD Noise Gate."
-                );
-            }
-
+            boolean kwsReady = false;
+            boolean kwsInitAttempted = false;
             AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
             double ambientNoiseFloorDb = 28.0;
 
@@ -1639,10 +1636,40 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     coordinator.setWakeAudioRecordActive(true);
                     ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "wake_loop_recording");
 
-                    kwsReady = kwsEngine.ensureInitialized(this, customWakeWord);
-                    if (kwsReady) {
-                        kwsEngine.reset();
+                    if (!kwsInitAttempted) {
+                        kwsInitAttempted = true;
+                        try {
+                            AdaptiveVoiceDiagnosticProbe.DspProbeResult dspProbe =
+                                AdaptiveVoiceDiagnosticProbe.probeDspCapability(this);
+                            kwsReady = kwsEngine.ensureInitialized(this, customWakeWord);
+                            if (dspProbe.dspHotwordUsableByThisApp && kwsReady) {
+                                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
+                                    "SoundTrigger hiện diện nhưng ưu tiên KWS an toàn (" + kwsEngine.getStatusReason() + ")"
+                                );
+                            } else if (kwsReady) {
+                                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
+                                    dspProbe.detailReason + " → " + kwsEngine.getStatusReason()
+                                );
+                            } else {
+                                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                    AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
+                                    "KWS offline chưa khả dụng (" + kwsEngine.getStatusReason() + ") → chuyển sang Pre-VAD Noise Gate."
+                                );
+                            }
+                        } catch (Throwable kwsError) {
+                            kwsReady = false;
+                            try { kwsEngine.release(); } catch (Throwable ignored) { }
+                            AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
+                                "KWS/JNI không an toàn trên thiết bị này; dùng Pre-VAD Noise Gate: "
+                                    + (kwsError.getMessage() != null ? kwsError.getMessage() : kwsError.getClass().getSimpleName())
+                            );
+                            Log.w(TAG, "Offline KWS disabled; retaining the existing AudioRecord noise-gate fallback.", kwsError);
+                        }
                     }
+                    if (kwsReady) kwsEngine.reset();
 
                     short[] buf = new short[1600];
                     int hotFrames = 0;
