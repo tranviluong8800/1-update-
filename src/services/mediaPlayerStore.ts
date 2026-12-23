@@ -888,11 +888,17 @@ export function prevVideoTrack(): MediaTrackItem | null {
 }
 
 export function seekVideoTo(seconds: number): void {
-  if (!state.video.currentTrack || !state.video.durationSec || !Number.isFinite(seconds)) return;
+  if (!state.video.currentTrack || !Number.isFinite(seconds)) return;
   if (state.video.endedAtMs !== null) {
     _updateChannelTelemetry('video', { endedAtMs: null });
   }
-  const clamped = Math.max(0, Math.min(state.video.durationSec, seconds));
+  // Duration telemetry can briefly be unavailable while the YouTube iframe
+  // is becoming ready. Still forward a non-negative seek; clamp once known.
+  const duration = state.video.durationSec;
+  const safeSeconds = Math.max(0, seconds);
+  const clamped = typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+    ? Math.min(duration, safeSeconds)
+    : safeSeconds;
   emitCommand({ target: 'video', type: 'seek', seconds: clamped });
 }
 
