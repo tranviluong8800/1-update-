@@ -258,13 +258,18 @@ export const FloatingToastBubble: React.FC = () => {
           data-no-tab-swipe="true"
           role="status"
           aria-live={toast?.severity === 'error' ? 'assertive' : 'polite'}
-          className={`fixed z-[110] left-1/2 px-1 transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
+          className={`vl-camera-pill fixed left-1/2 z-[999] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
           style={{
-            top: collapsed
-              ? 'var(--cutout-top, max(4px, env(safe-area-inset-top)))'
-              : 'calc(var(--cutout-top, env(safe-area-inset-top)) + var(--cutout-height, 0px) + 8px)',
+            position: 'fixed',
+            top: 'var(--pill-top, 8px)',
             left: 'var(--cutout-center-x, 50%)',
             transform: 'translateX(-50%)',
+            zIndex: 999,
+            overflow: 'hidden',
+            contain: 'layout paint',
+            isolation: 'isolate',
+            boxSizing: 'border-box',
+            maxWidth: '94vw',
             touchAction: 'pan-y',
           }}
           onPointerDown={() => setPaused(true)}
@@ -277,8 +282,8 @@ export const FloatingToastBubble: React.FC = () => {
               type="button"
               aria-label="Mở viên nang thông báo và media"
               onClick={expandCapsule}
-              className={`vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center justify-center gap-2 overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''}`}
-              style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px)))' }}
+              className={`vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center gap-[6px] overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''}`}
+              style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px))', height: 'var(--pill-height, 34px)' }}
             >
               {mediaTrack ? (
                 <span className="vl-capsule-equalizer" aria-label={mediaPlaying ? 'Đang phát' : 'Đang tạm dừng'}>
