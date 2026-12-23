@@ -129,7 +129,7 @@ import {
   lookupProductsPublic,
   sanitizeTextForTts,
 } from '../services/publicWebLookup';
-import { showFloatingToast, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
+import { showCapsuleNotice, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
 import {
   AI_MAX_TRANSIENT_RETRIES,
   AiErrorCategory,
@@ -1894,7 +1894,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'stop_notification_reading') {
         audioTaskManager.cancelNotificationReading(true);
         const reply = 'Đã dừng đọc thông báo.';
-        showFloatingToast({ severity: 'info', message: reply });
+        showCapsuleNotice({ severity: 'info', message: reply });
         onAddMessage({
           id: `msg-${Date.now()}-stopnotif`,
           role: 'assistant',
@@ -1962,7 +1962,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             break;
           }
         }
-        showFloatingToast({ severity: 'info', message: reply });
+        showCapsuleNotice({ severity: 'info', message: reply });
         onAddMessage({
           id: `msg-${Date.now()}-mediactrl`,
           role: 'assistant',
@@ -2077,7 +2077,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'stop_music') {
         stopMusicCompletely();
         const reply = 'Đã dừng phát nhạc theo yêu cầu của anh Lương.';
-        showFloatingToast({ severity: 'info', message: reply });
+        showCapsuleNotice({ severity: 'info', message: reply });
         onAddMessage({
           id: `msg-${Date.now()}-stopmusic`,
           role: 'assistant',
@@ -2924,30 +2924,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               message: data?.exhaustedMessage,
             });
           const isOffline = classified.category === 'offline';
-          showFloatingToast({
+          const needsKey = classified.category === 'missing_key' || classified.category === 'auth_invalid';
+          showCapsuleNotice({
             severity: isOffline || classified.category === 'quota_exceeded' ? 'warning' : 'error',
-            title: classified.shortLabel,
-            message: classified.userMessage,
+            title: needsKey ? 'Chưa cấu hình API Key' : isOffline ? 'Đang ngoại tuyến' : classified.shortLabel,
+            message: needsKey ? 'Mở Cài đặt để cấu hình Key.' : isOffline ? 'Đang trả lời bằng dữ liệu nội bộ.' : classified.userMessage,
             details: `${classified.userMessage}${classified.actionHint ? ` • Gợi ý: ${classified.actionHint}` : ''}`,
             showDiagnosticsButton: true,
-            actions:
-              classified.category === 'missing_key' || classified.category === 'auth_invalid'
-                ? [
-                    {
-                      label: 'Mở Cài đặt Key',
-                      primary: true,
-                      onClick: () => onNavigateTab('settings'),
-                    },
-                  ]
-                : [
-                    {
-                      label: 'Thử lại',
-                      primary: true,
-                      onClick: () => {
-                        void handleSend(text);
-                      },
-                    },
-                  ],
+            actions: needsKey
+              ? [{ label: 'Mở Cài đặt', primary: true, onClick: () => onNavigateTab('settings') }]
+              : [{ label: 'Thử lại', primary: true, onClick: () => { void handleSend(text); } }],
           });
           const offlineAnswer = generateOfflineAssistantReply(text, {
             orders,
@@ -2958,7 +2944,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const shoppingItems = offlineShopQuery
             ? buildShoppingItemsForProduct(offlineShopQuery)
             : undefined;
-          const friendlyText = `[${classified.shortLabel}] ${classified.userMessage}\n\nTrả lời nhanh từ dữ liệu nội bộ:\n${offlineAnswer}`;
+          const friendlyText = String(offlineAnswer || 'Em chưa có dữ liệu nội bộ phù hợp.').trim().slice(0, 240);
           onAddMessage({
             id: `msg-${Date.now()}-err`,
             role: 'assistant',
@@ -2966,7 +2952,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             timestamp: new Date().toISOString(),
             shoppingItems,
             embedType: shoppingItems ? 'shopping' : undefined,
-            actionSummary: classified.shortLabel,
           });
           if (settings.assistantReadAloud) {
             speakAndGlow(isOffline ? classified.userMessage : `${classified.shortLabel}. ${offlineAnswer}`, false);
@@ -3159,21 +3144,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           httpStatus: classified.httpStatus,
           message: classified.userMessage,
         }));
-        showFloatingToast({
+        const needsKey = classified.category === 'missing_key' || classified.category === 'auth_invalid';
+        showCapsuleNotice({
           severity: stillConnected ? 'error' : 'warning',
-          title: classified.shortLabel,
-          message: classified.userMessage,
+          title: needsKey ? 'Chưa cấu hình API Key' : stillConnected ? classified.shortLabel : 'Đang ngoại tuyến',
+          message: needsKey ? 'Mở Cài đặt để cấu hình Key.' : stillConnected ? classified.userMessage : 'Đang trả lời bằng dữ liệu nội bộ.',
           details: classified.technicalReason || classified.userMessage,
           showDiagnosticsButton: true,
-          actions: [
-            {
-              label: 'Thử lại',
-              primary: true,
-              onClick: () => {
-                void handleSend(text);
-              },
-            },
-          ],
+          actions: [needsKey
+            ? { label: 'Mở Cài đặt', primary: true, onClick: () => onNavigateTab('settings') }
+            : { label: 'Thử lại', primary: true, onClick: () => { void handleSend(text); } }],
         });
         const offlineAnswer = generateOfflineAssistantReply(text, {
           orders,
@@ -3187,11 +3167,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         onAddMessage({
           id: `msg-${Date.now()}-err`,
           role: 'assistant',
-          text: `[${classified.shortLabel}] ${classified.userMessage}\n\nTrả lời nhanh từ dữ liệu nội bộ:\n${offlineAnswer}`,
+          text: String(offlineAnswer || 'Em chưa có dữ liệu nội bộ phù hợp.').trim().slice(0, 240),
           timestamp: new Date().toISOString(),
           shoppingItems,
           embedType: shoppingItems ? 'shopping' : undefined,
-          actionSummary: classified.shortLabel,
         });
         if (settings.assistantReadAloud) {
           speakAndGlow(
