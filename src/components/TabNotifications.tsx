@@ -1372,7 +1372,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y space-y-2.5 pr-1">
                 {visibleDraftApps.map((app) => (
                   <InstalledAppPickerRow
-                    key={`${app.profileId || 'current'}:${app.packageName}`}
+                    key={`${app.profileId || '0'}:${app.packageName}`}
                     app={app}
                     failedIcon={Boolean(failedIconPkgs[getMonitoredAppKey(app)])}
                     onToggle={handleToggleDraftApp}
