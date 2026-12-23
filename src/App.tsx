@@ -2594,6 +2594,7 @@ export default function App() {
       city: forecast.city,
       tempC: forecast.tempC,
       condition: forecast.condition,
+      weatherCode: forecast.weatherCode ?? -1,
       humidity: forecast.humidity,
       windKmh: forecast.windKmh,
       willRainSoon: forecast.isHeavyRainOrStorm,
@@ -2614,7 +2615,7 @@ export default function App() {
     });
     saveStorageSafe('vl_weather_snapshot', {
       city: forecast.city, tempC: forecast.tempC, condition: forecast.condition,
-      humidity: forecast.humidity, windKmh: forecast.windKmh,
+      weatherCode: forecast.weatherCode ?? -1, humidity: forecast.humidity, windKmh: forecast.windKmh,
       willRainSoon: forecast.isHeavyRainOrStorm, summary: forecast.speechMessage || forecast.condition,
       checkedAt: new Date().toISOString(), fromCache: Boolean(forecast.fromCache),
       sourceName: forecast.sourceName,
