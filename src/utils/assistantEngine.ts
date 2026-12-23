@@ -1778,113 +1778,211 @@ function scoreFishingHours(data: {
   return { score: bestScore, rating, bestHours, detail, pressureTrendHpa: pressureAvailable ? Number(pressureTrend.toFixed(1)) : undefined, pressureAvailable, alertMessage };
 }
 
+const DEFAULT_CURRENT_WEATHER_LOCATION = 'Bình Trị Đông, TP. Hồ Chí Minh, Việt Nam';
+
 function compactWeatherLocation(address: string): string {
   const parts = address.split(',').map((part) => part.trim()).filter(Boolean);
   const withoutCountry = parts.filter((part) => !/^(viet nam|vietnam)$/i.test(stripAccentsLower(part)));
-  return withoutCountry.slice(-2).join(', ') || address.trim();
+  return withoutCountry.slice(-3).join(', ') || address.trim();
 }
 
 async function resolveStormLocationCoords(
   locationLabel: string,
   coords?: { lat: number; lon: number }
-): Promise<{ lat: number; lon: number; resolvedLocation: string }> {
+): Promise<{ lat: number; lon: number; resolvedLocation: string } | null> {
   if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon)) {
-    let resolvedLocation = (locationLabel || '').trim();
-    const genericLocation = !resolvedLocation || /^(vi tri hien tai|current location|gps|vi tri cua toi)$/i.test(stripAccentsLower(resolvedLocation));
-    if (genericLocation) {
-      try {
-        const reverseAddress = await Promise.race([
-          osmReverseGeocode(coords.lat, coords.lon),
-          new Promise<string>((resolve) => setTimeout(() => resolve(''), 4200)),
-        ]);
-        if (reverseAddress && !/^[-+]?\d+(?:\.\d+)?,\s*[-+]?\d+(?:\.\d+)?$/.test(reverseAddress.trim())) {
-          resolvedLocation = compactWeatherLocation(reverseAddress);
-        }
-      } catch {
-        // Keep GPS coordinates usable even when reverse geocoding is unavailable.
-      }
-    }
-    return { lat: coords.lat, lon: coords.lon, resolvedLocation: resolvedLocation || 'Vị trí hiện tại' };
-  }
-  const cleaned = (locationLabel || '').trim();
-  const norm = stripAccentsLower(cleaned);
-  if (norm.includes('ha noi')) return { lat: 21.0285, lon: 105.8542, resolvedLocation: 'Hà Nội' };
-  if (norm.includes('da nang')) return { lat: 16.0544, lon: 108.2022, resolvedLocation: 'Đà Nẵng' };
-  if (norm.includes('ho chi minh') || norm.includes('tp hcm') || norm.includes('sai gon')) {
-    return { lat: 10.7652, lon: 106.6038, resolvedLocation: 'TP. Hồ Chí Minh' };
-  }
-  if (cleaned) {
+    let resolvedLocation = (locationLabel || DEFAULT_CURRENT_WEATHER_LOCATION).trim();
     try {
-      const geocoded = await Promise.race([
-        osmGeocodeAddress(cleaned),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 4800)),
+      const reverseAddress = await Promise.race([
+        osmReverseGeocode(coords.lat, coords.lon),
+        new Promise<string>((resolve) => setTimeout(() => resolve(''), 4200)),
       ]);
-      if (geocoded && Number.isFinite(geocoded.lat) && Number.isFinite(geocoded.lon)) {
-        return { lat: geocoded.lat, lon: geocoded.lon, resolvedLocation: compactWeatherLocation(geocoded.label || cleaned) };
+      if (reverseAddress && !/^[-+]?\d+(?:\.\d+)?,\s*[-+]?\d+(?:\.\d+)?$/.test(reverseAddress.trim())) {
+        resolvedLocation = compactWeatherLocation(reverseAddress);
       }
     } catch {
-      // Fall through to the documented default location.
+      // Keep the named current-area label, but retain the real GPS coordinates.
     }
+    return { lat: coords.lat, lon: coords.lon, resolvedLocation };
   }
-  return { lat: 10.7652, lon: 106.6038, resolvedLocation: cleaned || 'TP. Hồ Chí Minh' };
+
+  const cleaned = (locationLabel || DEFAULT_CURRENT_WEATHER_LOCATION).trim();
+  if (!cleaned) return null;
+  try {
+    const geocoded = await Promise.race([
+      osmGeocodeAddress(cleaned),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
+    ]);
+    if (geocoded && Number.isFinite(geocoded.lat) && Number.isFinite(geocoded.lon)) {
+      return {
+        lat: geocoded.lat,
+        lon: geocoded.lon,
+        resolvedLocation: compactWeatherLocation(geocoded.label || cleaned),
+      };
+    }
+  } catch {
+    // No synthetic city coordinates: report that the location could not be resolved.
+  }
+  return null;
 }
 
 export async function fetchDetailedRainForecast(
-  locationLabel = 'TP. Hồ Chí Minh',
+  locationLabel = DEFAULT_CURRENT_WEATHER_LOCATION,
   pendingDeliveriesToday = 0,
   coords?: { lat: number; lon: number }
 ): Promise<DetailedStormForecast | null> {
-  const { lat, lon, resolvedLocation } = await resolveStormLocationCoords(locationLabel, coords);
+  const resolved = await resolveStormLocationCoords(locationLabel, coords);
+  if (!resolved) return null;
+  const { lat, lon, resolvedLocation } = resolved;
+
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,precipitation,surface_pressure&hourly=temperature_2m,wind_speed_10m,precipitation_probability,precipitation,weather_code,wind_gusts_10m,surface_pressure&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=Asia%2FHo_Chi_Minh`;
     type OpenMeteoForecastData = {
-      current?: { temperature_2m?: number; relative_humidity_2m?: number; weather_code?: number; wind_speed_10m?: number; wind_gusts_10m?: number; precipitation?: number; surface_pressure?: number };
-      hourly?: { time?: string[]; temperature_2m?: number[]; wind_speed_10m?: number[]; precipitation_probability?: number[]; precipitation?: number[]; weather_code?: number[]; wind_gusts_10m?: number[]; surface_pressure?: number[] };
+      current?: {
+        time?: string;
+        temperature_2m?: number;
+        relative_humidity_2m?: number;
+        weather_code?: number;
+        wind_speed_10m?: number;
+        wind_gusts_10m?: number;
+        precipitation?: number;
+        surface_pressure?: number;
+      };
+      hourly?: {
+        time?: string[];
+        temperature_2m?: number[];
+        wind_speed_10m?: number[];
+        precipitation_probability?: number[];
+        precipitation?: number[];
+        weather_code?: number[];
+        wind_gusts_10m?: number[];
+        surface_pressure?: number[];
+      };
       daily?: { time?: string[]; temperature_2m_max?: number[]; temperature_2m_min?: number[] };
     };
+    const isFiniteValue = (value: unknown): value is number =>
+      typeof value === 'number' && Number.isFinite(value);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,precipitation,surface_pressure&hourly=temperature_2m,wind_speed_10m,precipitation_probability,precipitation,weather_code,wind_gusts_10m,surface_pressure&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=Asia%2FHo_Chi_Minh`;
     const forecastResponse = await fetchPublicJsonWithMeta<OpenMeteoForecastData>(url, {
       timeoutMs: 8000,
       preferNativeOnAndroid: true,
-      cacheTtlMs: 3 * 60 * 60 * 1000,
+      cacheTtlMs: 0,
     });
-    let data: OpenMeteoForecastData | null = forecastResponse.data;
-    let fromCache = Boolean(forecastResponse.fromCache);
+
+    let data: OpenMeteoForecastData | null = forecastResponse.fromCache ? null : forecastResponse.data;
     let fallbackCondition = '';
     let fallbackSource = '';
     let backupDailyMax: number | undefined;
     let backupDailyMin: number | undefined;
 
-    // Keyless secondary source. Only use values actually returned by wttr.in; never fabricate a forecast.
+    const hasValidForecast = (candidate: OpenMeteoForecastData | null): boolean => {
+      const current = candidate?.current;
+      const currentValid = Boolean(current &&
+        isFiniteValue(current.temperature_2m) &&
+        isFiniteValue(current.relative_humidity_2m) &&
+        isFiniteValue(current.weather_code) &&
+        isFiniteValue(current.wind_speed_10m) &&
+        isFiniteValue(current.wind_gusts_10m) &&
+        isFiniteValue(current.precipitation));
+      const hourly = candidate?.hourly;
+      const times = hourly?.time || [];
+      const hourlyValid = times.some((_time, index) =>
+        isFiniteValue(hourly?.temperature_2m?.[index]) &&
+        isFiniteValue(hourly?.wind_speed_10m?.[index]) &&
+        isFiniteValue(hourly?.precipitation_probability?.[index]) &&
+        isFiniteValue(hourly?.precipitation?.[index]) &&
+        isFiniteValue(hourly?.weather_code?.[index]) &&
+        isFiniteValue(hourly?.wind_gusts_10m?.[index])
+      );
+      return currentValid && hourlyValid;
+    };
+    if (data && !hasValidForecast(data)) data = null;
+
+    // Live secondary source only. Cached responses are deliberately rejected for weather.
     if (!data) {
       const backupUrl = `https://wttr.in/${encodeURIComponent(resolvedLocation)}?format=j1`;
       const backup = await fetchPublicJsonWithMeta<{
-        current_condition?: Array<{ temp_C?: string; humidity?: string; windspeedKmph?: string; windspeedMiles?: string; precipMM?: string; weatherCode?: string; weatherDesc?: Array<{ value?: string }> }>;
-        weather?: Array<{ date?: string; maxtempC?: string; mintempC?: string; hourly?: Array<{ time?: string; tempC?: string; chanceofrain?: string; precipMM?: string; weatherCode?: string; windspeedKmph?: string }> }>;
-      }>(backupUrl, { timeoutMs: 8000, preferNativeOnAndroid: true, cacheTtlMs: 3 * 60 * 60 * 1000 });
-      const current = backup.data?.current_condition?.[0];
-      const hourlyRows = (backup.data?.weather || []).flatMap((day) =>
-          (day.hourly || []).map((hour) => {
-            const hourNumber = Math.max(0, Math.min(23, Math.floor(Number(hour.time || '0') / 100)));
-            return {
-              time: `${day.date || new Date().toISOString().slice(0, 10)}T${String(hourNumber).padStart(2, '0')}:00`,
-              temperature_2m: Number(hour.tempC ?? current?.temp_C ?? 26),
-              wind_speed_10m: Number(hour.windspeedKmph || 0),
-              precipitation_probability: Number(hour.chanceofrain || 0),
-              precipitation: Number(hour.precipMM || 0),
-              weather_code: Number(hour.weatherCode || 0),
-              wind_gusts_10m: Number(hour.windspeedKmph || 0),
-            };
-          })
-        );
-      if (current && current.temp_C != null && current.humidity != null && current.windspeedKmph != null && hourlyRows.length > 0) {
+        current_condition?: Array<{
+          temp_C?: string;
+          humidity?: string;
+          windspeedKmph?: string;
+          precipMM?: string;
+          weatherCode?: string;
+          weatherDesc?: Array<{ value?: string }>;
+        }>;
+        weather?: Array<{
+          date?: string;
+          maxtempC?: string;
+          mintempC?: string;
+          hourly?: Array<{
+            time?: string;
+            tempC?: string;
+            chanceofrain?: string;
+            precipMM?: string;
+            weatherCode?: string;
+            windspeedKmph?: string;
+          }>;
+        }>;
+      }>(backupUrl, {
+        timeoutMs: 8000,
+        preferNativeOnAndroid: true,
+        cacheTtlMs: 0,
+      });
+      const current = backup.fromCache ? undefined : backup.data?.current_condition?.[0];
+      const currentTemp = Number(current?.temp_C);
+      const currentHumidity = Number(current?.humidity);
+      const currentWind = Number(current?.windspeedKmph);
+      const currentPrecip = Number(current?.precipMM);
+      const currentCode = Number(current?.weatherCode);
+      const currentCondition = String(current?.weatherDesc?.[0]?.value || '').trim();
+
+      const hourlyRows = (backup.fromCache ? [] : backup.data?.weather || []).flatMap((day) =>
+        (day.hourly || []).map((hour) => {
+          const hourNumber = Number(hour.time) / 100;
+          const temperature = Number(hour.tempC);
+          const wind = Number(hour.windspeedKmph);
+          const probability = Number(hour.chanceofrain);
+          const precipitation = Number(hour.precipMM);
+          const code = Number(hour.weatherCode);
+          if (
+            !day.date ||
+            !Number.isFinite(hourNumber) ||
+            !isFiniteValue(temperature) ||
+            !isFiniteValue(wind) ||
+            !isFiniteValue(probability) ||
+            !isFiniteValue(precipitation) ||
+            !isFiniteValue(code)
+          ) return [];
+          const hourValue = Math.max(0, Math.min(23, Math.floor(hourNumber)));
+          return [{
+            time: `${day.date}T${String(hourValue).padStart(2, '0')}:00`,
+            temperature_2m: temperature,
+            wind_speed_10m: wind,
+            precipitation_probability: probability,
+            precipitation,
+            weather_code: code,
+            wind_gusts_10m: wind,
+          }];
+        })
+      ).flat();
+
+      if (
+        current &&
+        isFiniteValue(currentTemp) &&
+        isFiniteValue(currentHumidity) &&
+        isFiniteValue(currentWind) &&
+        isFiniteValue(currentPrecip) &&
+        isFiniteValue(currentCode) &&
+        currentCondition &&
+        hourlyRows.length > 0
+      ) {
         data = {
           current: {
-            temperature_2m: Number(current.temp_C || 0),
-            relative_humidity_2m: Number(current.humidity || 0),
-            weather_code: Number(current.weatherCode || 0),
-            wind_speed_10m: Number(current.windspeedKmph || 0),
-            wind_gusts_10m: Number(current.windspeedKmph || 0),
-            precipitation: Number(current.precipMM || 0),
+            temperature_2m: currentTemp,
+            relative_humidity_2m: currentHumidity,
+            weather_code: currentCode,
+            wind_speed_10m: currentWind,
+            wind_gusts_10m: currentWind,
+            precipitation: currentPrecip,
           },
           hourly: {
             time: hourlyRows.map((row) => row.time),
@@ -1896,33 +1994,40 @@ export async function fetchDetailedRainForecast(
             wind_gusts_10m: hourlyRows.map((row) => row.wind_gusts_10m),
           },
         };
-        fallbackCondition = current.weatherDesc?.[0]?.value || '';
+        fallbackCondition = currentCondition;
         const backupToday = backup.data?.weather?.[0];
-        backupDailyMax = backupToday?.maxtempC != null ? Number(backupToday.maxtempC) : undefined;
-        backupDailyMin = backupToday?.mintempC != null ? Number(backupToday.mintempC) : undefined;
+        const max = Number(backupToday?.maxtempC);
+        const min = Number(backupToday?.mintempC);
+        backupDailyMax = Number.isFinite(max) ? max : undefined;
+        backupDailyMin = Number.isFinite(min) ? min : undefined;
         fallbackSource = 'wttr.in';
-        fromCache = Boolean(backup.fromCache);
       }
     }
-    if (!data) return null;
-    const [officialAlerts] = await Promise.all([fetchNchmfOfficialAlerts(resolvedLocation).catch(() => [])]);
-    const tempC = Math.round(data.current?.temperature_2m ?? 0);
-    const humidity = Math.round(data.current?.relative_humidity_2m ?? 0);
-    const windKmh = Math.round(data.current?.wind_speed_10m ?? 0);
-    const gustKmh = Math.round(data.current?.wind_gusts_10m ?? windKmh);
-    const currentPrecip = Number(data.current?.precipitation ?? 0);
-    const currentCode = Number(data.current?.weather_code ?? 0);
+
+    if (!data || !hasValidForecast(data)) return null;
+    const [officialAlerts] = await Promise.all([
+      fetchNchmfOfficialAlerts(resolvedLocation).catch(() => []),
+    ]);
+    const current = data.current!;
+    const tempC = Math.round(current.temperature_2m!);
+    const humidity = Math.round(current.relative_humidity_2m!);
+    const windKmh = Math.round(current.wind_speed_10m!);
+    const gustKmh = Math.round(current.wind_gusts_10m!);
+    const currentPrecip = current.precipitation!;
+    const currentCode = current.weather_code!;
     const now = Date.now();
     let rainStartAt: string | undefined;
     let minutesToRain: number | undefined;
-    const times = data.hourly?.time || [];
+    const times = data.hourly!.time || [];
+
     for (let i = 0; i < times.length; i++) {
+      const probability = data.hourly!.precipitation_probability?.[i];
+      const mm = data.hourly!.precipitation?.[i];
+      const code = data.hourly!.weather_code?.[i];
+      const gust = data.hourly!.wind_gusts_10m?.[i];
+      if (![probability, mm, code, gust].every(isFiniteValue)) continue;
       const eventAt = new Date(times[i]).getTime();
       if (!Number.isFinite(eventAt) || eventAt <= now) continue;
-      const probability = Number(data.hourly?.precipitation_probability?.[i] ?? 0);
-      const mm = Number(data.hourly?.precipitation?.[i] ?? 0);
-      const code = Number(data.hourly?.weather_code?.[i] ?? 0);
-      const gust = Number(data.hourly?.wind_gusts_10m?.[i] ?? 0);
       const rainExpected = (probability >= 65 && mm >= 0.5) || mm >= 2 || code >= 61 || gust >= 45;
       if (rainExpected) {
         minutesToRain = Math.max(0, Math.round((eventAt - now) / 60000));
@@ -1930,6 +2035,7 @@ export async function fetchDetailedRainForecast(
         break;
       }
     }
+
     const currentSevere = currentCode >= 80 || currentPrecip >= 5 || gustKmh >= 45;
     const withinOneHour = typeof minutesToRain === 'number' && minutesToRain <= 60;
     const isHeavyRainOrStorm = currentSevere || withinOneHour || officialAlerts.length > 0;
@@ -1937,30 +2043,38 @@ export async function fetchDetailedRainForecast(
     const { label: wmoLabel } = wmoCodeToVietnamese(currentCode);
     const label = fallbackCondition || wmoLabel;
     const deliveryHint = pendingDeliveriesToday > 0 ? ` Có ${pendingDeliveriesToday} đơn cần giao hôm nay.` : '';
-    const leadHint = withinOneHour && rainStartAt ? ` Dự báo mưa hoặc thời tiết xấu bắt đầu khoảng ${rainStartAt}, cảnh báo trước khoảng một tiếng.` : '';
+    const leadHint = withinOneHour && rainStartAt
+      ? ` Dự báo mưa hoặc thời tiết xấu bắt đầu khoảng ${rainStartAt}, cảnh báo trước khoảng một tiếng.`
+      : '';
     return {
-      city: resolvedLocation, tempC,
-      tempMaxC: Number.isFinite(data.daily?.temperature_2m_max?.[0])
-        ? Math.round(data.daily!.temperature_2m_max![0])
-        : (backupDailyMax != null && Number.isFinite(backupDailyMax) ? Math.round(backupDailyMax) : undefined),
-      tempMinC: Number.isFinite(data.daily?.temperature_2m_min?.[0])
-        ? Math.round(data.daily!.temperature_2m_min![0])
-        : (backupDailyMin != null && Number.isFinite(backupDailyMin) ? Math.round(backupDailyMin) : undefined),
-      weatherCode: currentCode, condition: label, humidity, windKmh, gustKmh,
-      isHeavyRainOrStorm, severity: isHeavyRainOrStorm ? 'high' : 'low',
+      city: resolvedLocation,
+      tempC,
+      tempMaxC: isFiniteValue(data.daily?.temperature_2m_max?.[0])
+        ? Math.round(data.daily!.temperature_2m_max![0]!)
+        : backupDailyMax,
+      tempMinC: isFiniteValue(data.daily?.temperature_2m_min?.[0])
+        ? Math.round(data.daily!.temperature_2m_min![0]!)
+        : backupDailyMin,
+      weatherCode: currentCode,
+      condition: label,
+      humidity,
+      windKmh,
+      gustKmh,
+      isHeavyRainOrStorm,
+      severity: isHeavyRainOrStorm ? 'high' : 'low',
       timeLabel: rainStartAt || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-      rainStartAt, alertLeadMinutes: minutesToRain,
+      rainStartAt,
+      alertLeadMinutes: minutesToRain,
       badgeText: officialAlerts.length > 0
         ? 'Có cảnh báo thời tiết chính thức'
-        : isHeavyRainOrStorm ? 'Cảnh báo mưa/giông sắp tới' : 'Thời tiết ổn định',
+        : isHeavyRainOrStorm ? 'Cảnh báo mưa/giông sắp tới' : 'Chưa có cảnh báo thời tiết',
       speechMessage: `${officialAlerts.length
         ? `Cảnh báo chính thức từ Trung tâm Dự báo KTTV quốc gia tại ${resolvedLocation}: ${officialAlerts.slice(0, 2).map((a) => `${a.headline}${a.area ? `, khu vực ${a.area}` : ''}`).join('. ')}.`
         : currentSevere
           ? `Cảnh báo dự báo thời tiết tại ${resolvedLocation}: hiện có ${label}, gió ${windKmh} km/h.${deliveryHint}`
-          : `Dự báo tại ${resolvedLocation} có mưa hoặc thời tiết xấu vào khoảng ${rainStartAt || 'trong thời gian tới'}.${leadHint}${deliveryHint}`}${fallbackSource ? ` Nguồn dự báo bổ sung: ${fallbackSource}.` : ''}${fromCache ? ' Lưu ý: một phần dữ liệu dự báo lấy từ bộ nhớ đệm, chưa xác minh mới nhất.' : ''}`,
-      fromCache,
-      cachedAt: forecastResponse.cachedAt,
-      sourceName: officialAlerts.length ? 'NCHMF + Open-Meteo' : (fallbackSource || 'Open-Meteo'),
+          : `Dự báo tại ${resolvedLocation} có mưa hoặc thời tiết xấu vào khoảng ${rainStartAt || 'trong thời gian tới'}.${leadHint}${deliveryHint}`}${fallbackSource ? ` Nguồn dự báo bổ sung: ${fallbackSource}.` : ''}`,
+      fromCache: false,
+      sourceName: officialAlerts.length ? (fallbackSource ? 'NCHMF + wttr.in' : 'NCHMF + Open-Meteo') : (fallbackSource || 'Open-Meteo'),
       officialAlerts,
       fishing,
     };
