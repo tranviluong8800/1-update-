@@ -28,6 +28,7 @@ import {
   openChannelInExternal,
   playMusicTrackList,
   playVideoTrackList,
+  nextVideoTrack,
   prevMusicTrack,
   prevVideoTrack,
   nextMusicTrack,
@@ -385,40 +386,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
     videoControlsInteractingRef.current = false;
   }, [assistantMovieSessionActive, isTabActive]);
-
-  const stopVideoYtEngine = () => {
-    if (videoYtPlayerRef.current) {
-      try {
-        videoYtPlayerRef.current.stopVideo();
-      } catch {
-        // Ignore
-      }
-      try {
-        videoYtPlayerRef.current.destroy();
-      } catch {
-        // Ignore
-      }
-      videoYtPlayerRef.current = null;
-      videoYtReadyRef.current = false;
-    }
-    if (videoYtHostRef.current) {
-      videoYtHostRef.current.innerHTML = '';
-    }
-  };
-
-  const applyVolumeToVideoEngine = (_effectiveMediaVolume: number) => {
-    // Android STREAM_MUSIC is the sole volume control. Keep the YouTube iframe
-    // at unity gain; never copy this API gain back into STREAM_MUSIC.
-    const player = videoYtPlayerRef.current;
-    if (!player || !videoYtReadyRef.current) return;
-    try {
-      player.setVolume(isNativeAndroid() ? 100 : Math.max(0, Math.min(100, savedVolume)));
-      if (videoMutedRef.current || savedVolume <= 0) player.mute?.();
-      else player.unMute?.();
-    } catch {
-      // Retry on the next native STREAM_MUSIC synchronization tick.
-    }
-  };
 
   useEffect(() => {
     if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
