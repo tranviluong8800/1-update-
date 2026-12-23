@@ -24,6 +24,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const activeTrackRef = useRef(playerState.video.currentTrack);
   const isPlayingRef = useRef(false);
   const pauseRequestedByInterruptRef = useRef(false);
+  const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
+  configRef.current = { savedVolume, videoMuted, videoPlaybackRate };
   activeTrackRef.current = playerState.video.currentTrack;
   isPlayingRef.current = playerState.video.isPlaying;
 
@@ -41,7 +43,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (!player || !readyRef.current) return;
     try {
       player.setVolume(100);
-      if (videoMuted || savedVolume <= 0) player.mute?.();
+      if (configRef.current.videoMuted || configRef.current.savedVolume <= 0) player.mute?.();
       else player.unMute?.();
     } catch { /* Retry on next native volume synchronization tick. */ }
   };
