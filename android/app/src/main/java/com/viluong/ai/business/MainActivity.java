@@ -447,7 +447,9 @@ public class MainActivity extends BridgeActivity {
                     );
                     Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
                     int bottom = Math.max(sysInsets.bottom, imeInsets.bottom);
-                    view.setPadding(sysInsets.left, sysInsets.top, sysInsets.right, bottom);
+                    // Keep WebView origin at the physical screen top so the camera capsule can align with DisplayCutout.
+                    // App content receives the safe top through --safe-top in CSS instead of native child padding.
+                    view.setPadding(sysInsets.left, 0, sysInsets.right, bottom);
                     return WindowInsetsCompat.CONSUMED;
                 });
                 ViewCompat.requestApplyInsets(contentView);
