@@ -1116,16 +1116,22 @@ export default function App() {
               .then((installedRes) => {
                 if (installedRes?.apps && installedRes.apps.length > 0) {
                   setApps((prevApps) => {
-                    const prevSel = new Map(prevApps.map((a) => [a.packageName, a.selected]));
+                    const prevSel = new Map(prevApps.map((a) => [
+                      `${String(a.profileId || 'current')}:${a.packageName}`,
+                      a.selected,
+                    ]));
+                    const legacyPrevSel = new Map(prevApps.map((a) => [a.packageName, a.selected]));
                     return installedRes.apps
                       .filter((a) => a.installed !== false)
-                      .map((a) => ({
-                        ...a,
-                        installed: true,
-                        selected: prevSel.has(a.packageName)
-                          ? Boolean(prevSel.get(a.packageName))
-                          : Boolean(a.selected),
-                      }));
+                      .map((a) => {
+                        const key = `${String(a.profileId || installedRes.currentProfileId || 'current')}:${a.packageName}`;
+                        const selected = prevSel.has(key)
+                          ? Boolean(prevSel.get(key))
+                          : legacyPrevSel.has(a.packageName)
+                            ? Boolean(legacyPrevSel.get(a.packageName))
+                            : Boolean(a.selected);
+                        return { ...a, installed: true, selected };
+                      });
                   });
                 }
               })
@@ -1804,6 +1810,7 @@ export default function App() {
     bridge
       .addListener('nativeNotification', (payload) => {
         const packageName = String(payload?.packageName || '').trim();
+        const profileId = String(payload?.profileId || '0');
         const appName = String(payload?.appName || packageName || 'Thông báo').trim();
         const sender = String(payload?.sender || 'Thông báo mới').trim();
         const message = String(payload?.message || '').trim();
@@ -1812,7 +1819,7 @@ export default function App() {
         const now = Date.now();
         const postTime = Number(payload?.postTime || now);
         const notifId = String(payload?.notifId ?? 0);
-        const uniqueSig = `${packageName}|${notifId}|${sender}|${message}`;
+        const uniqueSig = `${profileId}:${packageName}|${notifId}|${sender}|${message}`;
 
         // Evict entries older than 3 seconds so repeated messages are always re-read
         for (const [k, ts] of recentSigMap.entries()) {
@@ -1824,7 +1831,8 @@ export default function App() {
 
         handleIncomingNotificationRef.current(
           {
-            id: String(payload?.uniqueKey || `notif-${packageName}-${notifId}-${postTime}`),
+            id: String(payload?.uniqueKey || `notif-${profileId}-${packageName}-${notifId}-${postTime}`),
+            profileId,
             packageName,
             appName,
             sender,
@@ -3803,8 +3811,16 @@ export default function App() {
     };
     const isSelectedApp = () => {
       if (!item.packageName) return true;
-      const found = apps.find((a) => a.packageName === item.packageName);
-      return found ? Boolean(found.selected) : true;
+      const selectedForProfile = apps.find((a) =>
+        a.packageName === item.packageName &&
+        String(a.profileId || 'current') === String(item.profileId || 'current')
+      );
+      if (selectedForProfile) return Boolean(selectedForProfile.selected);
+      if (!item.profileId) {
+        const legacyMatch = apps.find((a) => a.packageName === item.packageName && !a.profileId);
+        if (legacyMatch) return Boolean(legacyMatch.selected);
+      }
+      return false;
     };
     const proactiveSilentMode = Boolean(
       proactiveCandidate && (
@@ -3930,8 +3946,14 @@ export default function App() {
   };
 
   const handleReadAllUnreadNotifications = () => {
-    const selectedSet = new Set(apps.filter((a) => a.selected).map((a) => a.packageName));
-    const list = notifications.filter((n) => selectedSet.has(n.packageName));
+    const selectedSet = new Set(apps.filter((a) => a.selected).map((a) =>
+      `${String(a.profileId || 'current')}:${a.packageName}`
+    ));
+    const legacySelectedSet = new Set(apps.filter((a) => a.selected && !a.profileId).map((a) => a.packageName));
+    const list = notifications.filter((n) =>
+      selectedSet.has(`${String(n.profileId || 'current')}:${n.packageName}`) ||
+      (!n.profileId && legacySelectedSet.has(n.packageName))
+    );
     if (list.length === 0) {
       speak('Hiện không có thông báo mới nào từ các ứng dụng đã chọn.');
       return;
