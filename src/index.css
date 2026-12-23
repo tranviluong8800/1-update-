@@ -5,6 +5,11 @@
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --cutout-top: env(safe-area-inset-top, 0px);
+    --cutout-height: 0px;
+    --cutout-width: 0px;
+    --cutout-center-x: 50vw;
+    --safe-top: env(safe-area-inset-top, 0px);
   }
 
   html, body, #root {
@@ -926,4 +931,85 @@ body.vl-video-fullscreen-active .vl-bottom-nav,
   text-overflow: clip !important;
   -webkit-line-clamp: unset !important;
   line-height: 1.05;
+}
+
+
+/* HONOR/MagicOS camera capsule: coordinates are supplied by Android WindowInsets. */
+.vl-camera-capsule-collapsed,
+.vl-camera-capsule-expanded {
+  isolation: isolate;
+  background: linear-gradient(115deg, rgba(10, 17, 54, .96), rgba(42, 38, 112, .94) 54%, rgba(72, 43, 133, .95));
+  -webkit-tap-highlight-color: transparent;
+}
+.vl-camera-capsule-collapsed::before,
+.vl-camera-capsule-expanded::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(110deg, rgba(83, 220, 255, .7), rgba(177, 119, 255, .85), rgba(83, 220, 255, .7));
+  opacity: .48;
+  transform: translateZ(0);
+  animation: vl-capsule-glow 5.5s ease-in-out infinite alternate;
+}
+.vl-camera-capsule-collapsed::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: inherit;
+  border: 1px solid rgba(255,255,255,.14);
+  pointer-events: none;
+}
+@keyframes vl-capsule-glow {
+  from { opacity: .28; transform: scale(.985) translateZ(0); }
+  to { opacity: .72; transform: scale(1.015) translateZ(0); }
+}
+.vl-capsule-equalizer {
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.vl-capsule-equalizer i {
+  display: block;
+  width: 3px;
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #8be9ff, #b89aff);
+  transform-origin: center;
+  animation: vl-capsule-eq .78s ease-in-out infinite alternate;
+}
+.vl-capsule-equalizer i:nth-child(2) { animation-delay: -.24s; }
+.vl-capsule-equalizer i:nth-child(3) { animation-delay: -.48s; }
+.vl-capsule-equalizer i:nth-child(4) { animation-delay: -.12s; }
+.vl-camera-capsule-collapsed:has(.vl-capsule-equalizer) .vl-capsule-equalizer i {
+  animation-play-state: running;
+}
+@keyframes vl-capsule-eq {
+  from { transform: scaleY(.35) translateZ(0); opacity: .62; }
+  to { transform: scaleY(1.65) translateZ(0); opacity: 1; }
+}
+.vl-capsule-marquee {
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 800;
+  color: #202044;
+}
+.vl-capsule-marquee span {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-camera-capsule-collapsed::before,
+  .vl-camera-capsule-expanded::before,
+  .vl-capsule-equalizer i { animation: none !important; }
 }
