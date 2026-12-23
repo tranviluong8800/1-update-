@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!-- HONOR Suggestions Kit / Global Reach access (requires HONOR authorization). -->
+    <uses-permission android:name="com.hihonor.brain.permission.KIT_SERVICE_ACCESS" />
+
     <!-- Notifications & Notification Listener -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
