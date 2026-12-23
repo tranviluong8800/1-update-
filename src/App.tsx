@@ -371,7 +371,7 @@ export default function App() {
       {
         id: 'welcome-1',
         role: 'assistant',
-        text: 'Chào anh Trần Vĩ Lương! Em sẵn sàng nghe lệnh: mở nhạc, tạo đơn hàng, gọi điện cho khách, đọc thông báo Zalo/ngân hàng hoặc tìm quán ăn quanh Bình Tân.',
+        text: 'Chào anh Trần Vĩ Lương! Em sẵn sàng nghe lệnh: mở nhạc, tạo đơn hàng, gọi điện cho khách, đọc thông báo Zalo/ngân hàng hoặc tìm quán ăn quanh Bình Trị Đông, TP. Hồ Chí Minh.',
         timestamp: new Date().toISOString(),
       },
     ])
@@ -1977,7 +1977,7 @@ export default function App() {
       setGlobalAlert(null);
     } else if (actionId === 'use_offline') {
       setGlobalAlert(null);
-      speakAction('Em đã chuyển sang chế độ Offline cho anh rồi nhé.');
+      showCapsuleNotice({ severity: 'info', title: 'Chế độ ngoại tuyến', message: 'Dữ liệu đơn hàng sẽ tiếp tục lưu trên thiết bị.' });
     } else if (actionId === 'grant_mic') {
       const micRes = await getBridge()?.requestMicrophonePermission?.().catch(() => null);
       const ok = isNativeAndroid() ? Boolean(micRes?.granted) : await requestAecMicrophone();
@@ -2019,28 +2019,16 @@ export default function App() {
   };
 
   const reportAppError = (kind: GlobalErrorAlert['kind'], customMsg?: string) => {
-    const speakErrThrottled = (spoken: string) => {
-      const now = Date.now();
-      if (now - lastSpokenErrorAtRef.current < 8000) return;
-      lastSpokenErrorAtRef.current = now;
-      speakUrgent(spoken);
-    };
-
     if (kind === 'ai_error' || kind === 'api_key_expired') {
       const msg =
         customMsg ||
         'API Key AI không hợp lệ, chưa cấu hình hoặc hết hạn mức. Thiết bị vẫn có Internet bình thường.';
-      speakErrThrottled(
-        kind === 'api_key_expired'
-          ? 'API Key AI đã hết hạn hoặc không hợp lệ, anh mở Cài đặt để kiểm tra lại nhé.'
-          : msg
-      );
       const apiKeyIssue = kind === 'api_key_expired' || /api.?key|chưa cấu hình/i.test(msg);
       showCapsuleNotice({
         severity: 'warning',
         title: apiKeyIssue ? (kind === 'api_key_expired' ? 'API Key cần kiểm tra' : 'Chưa cấu hình API Key') : 'Lỗi kết nối AI',
-        message: apiKeyIssue ? 'Mở Cài đặt để kiểm tra cấu hình AI.' : 'Kiểm tra kết nối hoặc thử lại sau.',
-        details: msg,
+        message: apiKeyIssue ? 'Mở Cài đặt để kiểm tra API Key.' : 'Kết nối AI chưa sẵn sàng. Anh thử lại sau.',
+        message: apiKeyIssue ? 'Mở Cài đặt để kiểm tra API Key.' : 'Kiểm tra kết nối hoặc thử lại sau.',
         showDiagnosticsButton: true,
         actions: [
           {
@@ -2057,11 +2045,10 @@ export default function App() {
       const msg =
         customMsg ||
         'Thiết bị đang không có kết nối Internet. Bạn vẫn có thể xem và tạo đơn lưu tạm.';
-      speakErrThrottled('Thiết bị đang mất kết nối mạng, em đã chuyển sang chế độ lưu tạm ngoại tuyến.');
       showCapsuleNotice({
         severity: 'warning',
-        title: 'Không có Internet (Offline)',
-        message: msg,
+        title: 'Ngoại tuyến',
+        message: 'Chưa kết nối được Internet. Đơn hàng vẫn được lưu trên máy.',
       });
       return;
     }
@@ -2144,7 +2131,14 @@ export default function App() {
         initialStateApplied = true;
 
         if (nextState === 'offline') {
-          if (isInitialDetection) return;
+          if (isInitialDetection) {
+            showCapsuleNotice({
+              severity: 'warning',
+              title: 'Ngoại tuyến',
+              message: 'Chưa xác minh được Internet sau nhiều lần kiểm tra. Dữ liệu vẫn lưu trên máy.',
+            });
+            return;
+          }
           void probeOnlineAiConnectivity({ forceLiveTest: false });
           reportAppError('wifi_offline');
         } else if (nextState === 'online' && prev === 'offline') {
@@ -2159,15 +2153,14 @@ export default function App() {
           if (getGoogleAccessToken()) {
             void runSmartBackup({ uploadToDrive: true, triggerFileDownload: false }).catch(() => {});
           }
-          const msg = `Có mạng lại rồi anh, em đã chuyển lại Online và đồng bộ xong ${queuedCount} đơn`;
-          speakUrgent(msg);
+          const msg = `Đã có mạng. ${queuedCount} đơn đang được đồng bộ.`;
           showCapsuleNotice({
             severity: 'success',
-            title: 'Đã có mạng — Đồng bộ hoàn tất',
+            title: 'Đã kết nối lại',
             message: msg,
           });
         } else {
-          const msg = 'Đã kết nối lại Internet — Chế độ Online sẵn sàng.';
+          const msg = 'Internet đã kết nối lại. Chế độ Online sẵn sàng.';
           showCapsuleNotice({
             severity: 'success',
             title: 'Đã có mạng trở lại',
@@ -2224,7 +2217,6 @@ export default function App() {
     habitDeliveryCheckedRef.current = true;
     const timer = window.setTimeout(() => {
       const msg = `Anh hay giao hàng giờ này, hôm nay có ${pendingToday} đơn cần giao`;
-      if (settings.assistantEnabled) speak(msg);
       if (!globalAlert) {
         showGlobalAlertInCapsule({
           id: `habit-${Date.now()}`,
@@ -2548,11 +2540,7 @@ export default function App() {
       // Fall back cleanly
     }
 
-    if (!gpsCoords && typeof settings.shopLat === 'number' && typeof settings.shopLon === 'number') {
-      gpsCoords = { lat: settings.shopLat, lon: settings.shopLon };
-    }
-
-    const fallbackCity = settings.shopAddress?.trim() || 'TP. Hồ Chí Minh';
+    const fallbackCity = settings.manualWeatherLocation?.trim() || 'Bình Trị Đông, TP. Hồ Chí Minh, Việt Nam';
     let forecast: Awaited<ReturnType<typeof fetchDetailedRainForecast>> = null;
     try {
       forecast = await fetchDetailedRainForecast(fallbackCity, pendingToday, gpsCoords);
@@ -2560,28 +2548,16 @@ export default function App() {
       forecast = null;
     }
 
-    if (!forecast) {
+    if (!forecast || forecast.fromCache) {
+      setWeather(null);
+      setStormBadge(null);
+      setRainAlertMessage(null);
       if (speakOnSuccess || forceTestAlert) {
-        const errMsg =
-          'Không lấy được dữ liệu dự báo thời tiết thực tế lúc này. Anh kiểm tra lại kết nối mạng, GPS hoặc địa điểm cửa hàng trong Cài đặt nhé.';
-        speakVietnamese(errMsg, {
-          volume: settings.assistantVolume,
-          persona: settings.voicePersona,
-          enabled: settings.assistantEnabled && settings.assistantReadAloud !== false,
-          interrupt: true,
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Chưa có dữ liệu thời tiết',
+          message: 'Nguồn thời tiết chưa trả dữ liệu mới cho Bình Trị Đông. Kiểm tra mạng hoặc vị trí GPS.',
         });
-        setWeather({
-          city: fallbackCity,
-          tempC: 0,
-          condition: 'Không có dữ liệu thời tiết',
-          humidity: 0,
-          windKmh: 0,
-          willRainSoon: false,
-          summary: errMsg,
-          checkedAt: new Date().toISOString(),
-        });
-        setStormBadge(null);
-        setRainAlertMessage(null);
       }
       return;
     }
@@ -2613,7 +2589,7 @@ export default function App() {
         ? forecast.speechMessage
         : `Chưa có cảnh báo mưa bão tại ${forecast.city}. ${forecast.condition}, ${forecast.tempC}°C.${fishingSummary} Nguồn: ${forecast.sourceName || 'Open-Meteo'}.${forecast.fromCache ? ' Dữ liệu lấy từ bộ nhớ đệm, chưa xác minh trực tiếp.' : ''}`}`,
       checkedAt: new Date().toISOString(),
-      fromCache: forecast.fromCache,
+      fromCache: false,
       dataNote: forecast.fromCache ? 'Dữ liệu đã lưu ngoại tuyến; chưa xác minh mới nhất.' : undefined,
       sourceName: forecast.sourceName,
       officialAlerts: forecast.officialAlerts?.map((alert) => ({
@@ -2642,10 +2618,7 @@ export default function App() {
       const wasDismissed = !forceTestAlert && !speakOnSuccess && dismissedStormSigRef.current === alertSig;
       if (!wasDismissed) {
         setRainAlertMessage(forecast.speechMessage);
-        const shouldSpeakStorm =
-          forceTestAlert ||
-          speakOnSuccess ||
-          (enabled && lastStormSpokenSigRef.current !== alertSig);
+        const shouldSpeakStorm = forceTestAlert || speakOnSuccess;
         if (shouldSpeakStorm) {
           lastStormSpokenSigRef.current = alertSig;
           stormAutoRepeatCountRef.current = 0;
@@ -2673,19 +2646,17 @@ export default function App() {
           interrupt: true,
         });
       } else if (
-        enabled && !forecast.fromCache && !forecast.isHeavyRainOrStorm
+        enabled && !forecast.isHeavyRainOrStorm
         && (forecast.fishing?.score ?? 0) >= 85
         && forecast.fishing?.alertMessage
       ) {
         const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
         if (lastFishingAlertDayRef.current !== `${forecast.city}|${today}`) {
           lastFishingAlertDayRef.current = `${forecast.city}|${today}`;
-          speakVietnamese(forecast.fishing.alertMessage, {
-            volume: settings.assistantVolume,
-            persona: settings.voicePersona,
-            enabled: settings.assistantEnabled && settings.assistantReadAloud !== false,
-            interrupt: false,
-            isAlert: true,
+          showCapsuleNotice({
+            severity: 'info',
+            title: 'Gợi ý thời tiết',
+            message: 'Điều kiện dự báo có khung giờ thuận lợi cho câu cá.',
           });
         }
       }
@@ -2747,7 +2718,7 @@ export default function App() {
       window.clearTimeout(initTimer);
       window.clearInterval(interval);
     };
-  }, [appReady, settings.stormAlertEnabled, settings.weatherAlertEnabled, settings.shopAddress]);
+  }, [appReady, settings.stormAlertEnabled, settings.weatherAlertEnabled, settings.manualWeatherLocation]);
 
   useEffect(() => {
     if (!settings.weatherAlertEnabled || !rainAlertMessage) return;
@@ -2755,7 +2726,7 @@ export default function App() {
     const id = window.setInterval(() => {
       if (stormAutoRepeatCountRef.current >= 2) return;
       stormAutoRepeatCountRef.current += 1;
-      speak(rainAlertMessage, undefined, undefined, true);
+      showCapsuleNotice({ severity: 'warning', title: 'Cảnh báo thời tiết', message: rainAlertMessage.split('. ')[0] });
     }, ms);
     return () => window.clearInterval(id);
   }, [
@@ -2777,9 +2748,6 @@ export default function App() {
       const msg = `Hôm nay / sắp tới có ${expiring.length} máy đến hạn bảo hành (gần nhất: ${first.order.customerName} - ${first.order.productName}, hết hạn ${first.expiryDisplay}).`;
       setCalendarToast(msg);
       showCapsuleNotice({ severity: 'warning', title: 'Nhắc bảo hành', message: msg, details: msg });
-      window.setTimeout(() => {
-        if (settings.assistantEnabled) speak(msg);
-      }, 3200);
     }
   }, [orders, settings.calendarWarrantySync]);
 
@@ -2788,11 +2756,11 @@ export default function App() {
     try {
       await runAutoStormCheck(false, true);
     } catch {
-      speakVietnamese('Không kiểm tra được thời tiết lúc này, anh kiểm tra lại mạng nhé.', {
-        volume: settings.assistantVolume,
-        persona: settings.voicePersona,
-        enabled: true,
-        interrupt: true,
+      setWeather(null);
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không lấy được thời tiết',
+        message: 'Nguồn thời tiết chưa phản hồi. Anh thử cập nhật lại khi có mạng.',
       });
     } finally {
       setWeatherLoading(false);
@@ -5077,7 +5045,11 @@ export default function App() {
           onDeferLogin={() => {
             sessionStorage.setItem('vl_login_deferred_session', '1');
             setLoginRestoreModal(null);
-            speakAction('Anh đang dùng chế độ Offline, lần sau mở app em hỏi lại nhé.');
+            showCapsuleNotice({
+              severity: 'info',
+              title: 'Đã bỏ qua đăng nhập',
+              message: 'Dữ liệu vẫn lưu trên thiết bị. Có thể đăng nhập Google sau trong Cài đặt.',
+            });
           }}
           onSignedIn={(profile: GoogleUserProfile) => {
             setGoogleProfile(profile);
