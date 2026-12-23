@@ -12,6 +12,8 @@ import {
 
 export interface InstalledAppInfo {
   profileId?: string;
+  profileLabel?: string;
+  isClone?: boolean;
   packageName: string;
   name: string;
   isSystem: boolean;
@@ -23,6 +25,7 @@ export interface InstalledAppInfo {
 
 export interface NativeNotificationEvent {
   uniqueKey?: string;
+  profileId?: string;
   notifId?: number;
   postTime?: number;
   packageName: string;
@@ -193,7 +196,8 @@ export interface ViLuongBridgePlugin {
   isMicrophoneGranted: () => Promise<{ granted: boolean }>;
   requestMicrophonePermission: () => Promise<{ granted: boolean }>;
   setMonitoredPackages: (options: { packages: string[] }) => Promise<{ ok: boolean; count: number }>;
-  getInstalledApps: () => Promise<{ apps: InstalledAppInfo[]; profileCount?: number; profileScanNote?: string }>;
+  getInstalledApps: () => Promise<{ apps: InstalledAppInfo[]; profileCount?: number; currentProfileId?: string; profileScanNote?: string }>;
+  getInstalledAppInfo?: (options: { packageName: string; profileId?: string }) => Promise<InstalledAppInfo & { found?: boolean }>;
   requestIgnoreBatteryOptimization: () => Promise<{
     requested: boolean;
     opened?: boolean;
@@ -546,6 +550,7 @@ export interface ViLuongBridgePlugin {
   getRecentNativeNotifications: () => Promise<{
     items: Array<{
       uniqueKey: string;
+      profileId?: string;
       notifId: number;
       postTime: number;
       packageName: string;
