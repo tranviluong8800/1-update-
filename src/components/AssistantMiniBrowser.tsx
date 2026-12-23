@@ -533,7 +533,7 @@ export const AssistantMiniBrowser = forwardRef<
           if (imageUrl) {
             setPendingImageUrl(imageUrl);
             const bestUrl = await nativeEvaluateEmbeddedBrowserJavaScript(`(${WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT})(${JSON.stringify(imageUrl)})`);
-            if (bestUrl && /^https?:\\/\\//i.test(bestUrl)) setPendingImageUrl(bestUrl);
+            if (bestUrl && (bestUrl.startsWith('https://') || bestUrl.startsWith('http://'))) setPendingImageUrl(bestUrl);
           }
           return;
         }
