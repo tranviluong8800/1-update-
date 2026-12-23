@@ -352,8 +352,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         }
         if (picked?.cancelled) return;
 
-        const fallbackMessage = picked?.error
-          || 'Chưa chọn được liên hệ từ danh bạ máy — bạn có thể chọn khách cũ hoặc nhập số thủ công.';
+        const fallbackMessage = picked?.empty
+          ? 'Danh bạ máy chưa có số điện thoại — bạn có thể chọn khách cũ hoặc nhập số thủ công.'
+          : picked?.error
+            || 'Chưa chọn được liên hệ từ danh bạ máy — bạn có thể chọn khách cũ hoặc nhập số thủ công.';
         setDeviceContacts(shopList);
         setContactError(fallbackMessage);
         setContactPickerOpen(true);
