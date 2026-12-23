@@ -469,6 +469,12 @@ export const AssistantMiniBrowser = forwardRef<
         if (!online && useNativeWv) {
           lastSyncedBoundsRef.current = '';
           nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+          if (autoTranslateVi || pageTranslated) {
+            translationRunRef.current++;
+            setPageTranslated(false);
+            setTranslationSuggested(false);
+            notifyTranslation('Mất mạng — đã dừng dịch trang.', 'warning');
+          }
         }
       })();
     };
@@ -483,7 +489,7 @@ export const AssistantMiniBrowser = forwardRef<
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [useNativeWv]);
+  }, [useNativeWv, autoTranslateVi, pageTranslated, notifyTranslation]);
 
   // Listen to native Android EmbeddedBrowserManager events
   useEffect(() => {
@@ -572,6 +578,12 @@ export const AssistantMiniBrowser = forwardRef<
         } else if (payload.event === 'scroll') {
           onContentScrollRef.current?.();
         } else if (payload.event === 'ssl_error' || payload.event === 'error') {
+          translationRunRef.current++;
+          setPageTranslated(false);
+          setTranslationSuggested(false);
+          if (autoTranslateVi || pageTranslated) {
+            notifyTranslation('Trang gặp lỗi — đã dừng dịch.', 'warning');
+          }
           setNativeAlert({
             kind: payload.event,
             message:
@@ -606,7 +618,15 @@ export const AssistantMiniBrowser = forwardRef<
     return () => {
       void handle?.remove().catch(() => {});
     };
-  }, [useNativeWv, updateTab, autoTranslateVi, pageTranslated, runPageTranslation]);
+  }, [useNativeWv, updateTab, autoTranslateVi, pageTranslated, runPageTranslation, notifyTranslation]);
+
+  // A tab or URL change invalidates pending translation work from the previous page.
+  useEffect(() => {
+    translationRunRef.current++;
+    setPageTranslated(false);
+    setTranslationSuggested(false);
+    lastFinishedUrlRef.current = activeTab?.pageUrl || '';
+  }, [activeTab?.id, activeTab?.pageUrl]);
 
   // Fetch real grounded web links and YouTube videos via backend proxy
   const fetchLiveAggregatedResults = useCallback(
