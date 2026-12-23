@@ -3591,7 +3591,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 || lowerUrl.contains("drm") || lowerUrl.contains("/license")) {
                 ret.put("started", false); ret.put("error", "Nguồn là nền tảng/luồng phát được bảo vệ hoặc streaming phân mảnh; ứng dụng không tải hay ghép luồng này."); call.resolve(ret); return;
             }
-            boolean directMedia = path.matches(".*\\\\.(mp4|webm|mov|mp3|m4a|aac|wav|ogg|jpg|jpeg|png|webp|gif|avif)$");
+            boolean directMedia = path.matches(".*\\.(mp4|webm|mov|mp3|m4a|aac|wav|ogg|jpg|jpeg|png|webp|gif|avif)$");
             if (!directMedia && !imageDownload) {
                 ret.put("started", false); ret.put("error", "Chỉ hỗ trợ URL tệp media trực tiếp (video/nhạc/hình ảnh)."); call.resolve(ret); return;
             }
@@ -3607,7 +3607,7 @@ public class ViLuongBridgePlugin extends Plugin {
             String userAgent = System.getProperty("http.agent");
             if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
             String safeReferer = referer;
-            if (!safeReferer.matches("(?i)^https?://[^\\\\s]+$")) safeReferer = uri.getScheme() + "://" + uri.getAuthority() + "/";
+            if (!safeReferer.matches("(?i)^https?://[^\\s]+$")) safeReferer = uri.getScheme() + "://" + uri.getAuthority() + "/";
             request.addRequestHeader("Referer", safeReferer);
             String safeName = requestedName.replaceAll("[^A-Za-z0-9._-]", "_");
             if (safeName.isEmpty()) safeName = imageDownload ? "web-image-" + System.currentTimeMillis() + ".jpg" : "media-download";
@@ -5064,7 +5064,7 @@ public class ViLuongBridgePlugin extends Plugin {
 
         if (out.length() == 0) {
             try {
-                Pattern p = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([a-zA-Z0-9_-]{11})\".*?\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:\\\\.|[^\"\\\\])*)\"");
+                Pattern p = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([a-zA-Z0-9_-]{11})\".*?\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:\\.|[^\"\\\\])*)\"");
                 Matcher m = p.matcher(html);
                 while (m.find() && out.length() < limit) {
                     String vid = m.group(1);
