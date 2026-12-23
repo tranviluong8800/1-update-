@@ -148,6 +148,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   firebaseSyncEnabled: true,
   driveBackupEnabled: true,
   autoBackupEnabled: true,
+  autoSyncCustomersToContacts: false,
   autoBackupHour: 23,
   calendarWarrantySync: true,
   theme: 'liquid',
