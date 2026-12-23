@@ -105,6 +105,18 @@ public final class OfflineKwsEngine {
         lastFeedError = "";
     }
 
+    private void closeNativeResourcesLocked() {
+        available = false;
+        if (recognizer != null) {
+            try { recognizer.close(); } catch (Throwable ignored) { }
+            recognizer = null;
+        }
+        if (model != null) {
+            try { model.close(); } catch (Throwable ignored) { }
+            model = null;
+        }
+    }
+
     public boolean isAvailable() {
         return available && model != null && recognizer != null;
     }
@@ -141,6 +153,7 @@ public final class OfflineKwsEngine {
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS);
         } catch (Throwable t) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "native_lib_unavailable";
             statusReason = "Không nạp được thư viện native libvosk (" + t.getClass().getSimpleName() + ": " + safeMsg(t) + ").";
@@ -152,6 +165,7 @@ public final class OfflineKwsEngine {
         try {
             ensureAssetsUnpacked(context.getApplicationContext().getAssets(), ASSET_DIR, targetDir);
         } catch (Throwable t) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "asset_unpack_failed";
             statusReason = "Không giải nén được mô hình KWS Tiếng Việt từ assets: " + safeMsg(t);
@@ -169,6 +183,7 @@ public final class OfflineKwsEngine {
             }
             model = new Model(targetDir.getAbsolutePath());
         } catch (Throwable t) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "model_load_failed";
             statusReason = "Không tải được mô hình Vosk KWS (" + safeMsg(t) + ").";
@@ -212,6 +227,7 @@ public final class OfflineKwsEngine {
             engineDetail = "vosk-full-vi";
             statusReason = "Đang chạy Local KWS offline (Vosk Tiếng Việt toàn từ điển: vosk-model-small-vn-0.4).";
         } catch (Throwable fullErr) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "recognizer_init_failed";
             statusReason = "Khởi tạo Vosk Recognizer thất bại: " + safeMsg(fullErr);
@@ -305,21 +321,9 @@ public final class OfflineKwsEngine {
     }
 
     public synchronized void release() {
-        available = false;
-        if (recognizer != null) {
-            try {
-                recognizer.close();
-            } catch (Exception ignored) {
-            }
-            recognizer = null;
-        }
-        if (model != null) {
-            try {
-                model.close();
-            } catch (Exception ignored) {
-            }
-            model = null;
-        }
+        // Keep initializedAttempted unchanged: a released/failed native engine
+        // cannot be initialized again until the explicit user OFF -> ON reset.
+        closeNativeResourcesLocked();
     }
 
     public static boolean matchesOfflineWakePhrase(String hypothesis, String customWakeWord) {
