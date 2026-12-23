@@ -3572,6 +3572,9 @@ public class ViLuongBridgePlugin extends Plugin {
     public void downloadDirectMediaUrl(PluginCall call) {
         String rawUrl = call.getString("url", "").trim();
         String requestedName = call.getString("fileName", "media-download").trim();
+        String mediaType = call.getString("mediaType", "media").trim().toLowerCase(java.util.Locale.ROOT);
+        String referer = call.getString("referer", "").trim();
+        boolean imageDownload = "image".equals(mediaType);
         JSObject ret = new JSObject();
         try {
             Uri uri = Uri.parse(rawUrl);
@@ -3588,9 +3591,9 @@ public class ViLuongBridgePlugin extends Plugin {
                 || lowerUrl.contains("drm") || lowerUrl.contains("/license")) {
                 ret.put("started", false); ret.put("error", "Nguồn là nền tảng/luồng phát được bảo vệ hoặc streaming phân mảnh; ứng dụng không tải hay ghép luồng này."); call.resolve(ret); return;
             }
-            boolean directMedia = path.matches(".*\\.(mp4|webm|mov|mp3|m4a|aac|wav|ogg|jpg|jpeg|png|webp|gif|avif)$");
-            if (!directMedia) {
-                ret.put("started", false); ret.put("error", "Chỉ hỗ trợ URL tệp media trực tiếp (video/nhạc/hình ảnh). Không tải trang HTML hoặc cache tạm."); call.resolve(ret); return;
+            boolean directMedia = path.matches(".*\\\\.(mp4|webm|mov|mp3|m4a|aac|wav|ogg|jpg|jpeg|png|webp|gif|avif)$");
+            if (!directMedia && !imageDownload) {
+                ret.put("started", false); ret.put("error", "Chỉ hỗ trợ URL tệp media trực tiếp (video/nhạc/hình ảnh)."); call.resolve(ret); return;
             }
             Context context = getContext();
             DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -3603,9 +3606,16 @@ public class ViLuongBridgePlugin extends Plugin {
             if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
             String userAgent = System.getProperty("http.agent");
             if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
-            request.addRequestHeader("Referer", uri.getScheme() + "://" + uri.getAuthority() + "/");
+            String safeReferer = referer;
+            if (!safeReferer.matches("(?i)^https?://[^\\\\s]+$")) safeReferer = uri.getScheme() + "://" + uri.getAuthority() + "/";
+            request.addRequestHeader("Referer", safeReferer);
             String safeName = requestedName.replaceAll("[^A-Za-z0-9._-]", "_");
-            if (safeName.isEmpty()) safeName = "media-download" + path.substring(path.lastIndexOf('.'));
+            if (safeName.isEmpty()) safeName = imageDownload ? "web-image-" + System.currentTimeMillis() + ".jpg" : "media-download";
+            if (imageDownload) {
+                String lowerName = safeName.toLowerCase(java.util.Locale.ROOT);
+                String imageMime = lowerName.endsWith(".png") ? "image/png" : lowerName.endsWith(".webp") ? "image/webp" : lowerName.endsWith(".gif") ? "image/gif" : lowerName.endsWith(".avif") ? "image/avif" : lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") ? "image/jpeg" : "image/*";
+                request.setMimeType(imageMime);
+            }
             request.setTitle(safeName);
             request.setDescription("Đang tải media về thư mục Download/ViLuongAI");
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + safeName);
