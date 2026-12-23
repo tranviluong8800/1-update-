@@ -1,0 +1,195 @@
+import { useEffect, useRef } from 'react';
+import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
+import {
+  _updateChannelTelemetry, getMediaPlayerState, markChannelPlaybackEnded,
+  MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
+} from '../services/mediaPlayerStore';
+import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
+
+const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
+type Args = {
+  playerState: MediaPlayerState;
+  savedVolume: number;
+  videoMuted: boolean;
+  videoPlaybackRate: number;
+  setVideoPlaybackRate: (rate: number) => void;
+  setAvailableVideoPlaybackRates: (rates: number[]) => void;
+};
+
+export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates }: Args) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const playerRef = useRef<YTPlayerInstance | null>(null);
+  const readyRef = useRef(false);
+  const resumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
+  const activeTrackRef = useRef(playerState.video.currentTrack);
+  const isPlayingRef = useRef(false);
+  const pauseRequestedByInterruptRef = useRef(false);
+  activeTrackRef.current = playerState.video.currentTrack;
+  isPlayingRef.current = playerState.video.isPlaying;
+
+  const stopEngine = () => {
+    if (playerRef.current) {
+      try { playerRef.current.stopVideo(); } catch { /* Ignore teardown errors. */ }
+      try { playerRef.current.destroy(); } catch { /* Ignore teardown errors. */ }
+      playerRef.current = null;
+      readyRef.current = false;
+    }
+    if (hostRef.current) hostRef.current.innerHTML = '';
+  };
+  const applyVolume = (_effectiveMediaVolume: number) => {
+    const player = playerRef.current;
+    if (!player || !readyRef.current) return;
+    try {
+      player.setVolume(100);
+      if (videoMuted || savedVolume <= 0) player.mute?.();
+      else player.unMute?.();
+    } catch { /* Retry on next native volume synchronization tick. */ }
+  };
+
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    if (!track || !track.playableInApp || track.isSearchOnly || !track.youtubeVideoId) {
+      stopEngine(); resumeSnapshotRef.current = null; return;
+    }
+    if (playerState.activeChannel !== 'video') { stopEngine(); return; }
+    if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
+    const resumeSnapshot = resumeSnapshotRef.current;
+    let cancelled = false;
+    stopEngine();
+    const controller: MediaPlaybackController = {
+      kind: 'movie',
+      isPlaying: () => isPlayingRef.current,
+      pauseForInterrupt: () => {
+        if (!playerRef.current || !readyRef.current) return;
+        try { pauseRequestedByInterruptRef.current = true; playerRef.current.pauseVideo(); }
+        catch { pauseRequestedByInterruptRef.current = false; }
+      },
+      resumeFromInterrupt: () => {
+        if (!playerRef.current || !readyRef.current) return;
+        try { pauseRequestedByInterruptRef.current = false; playerRef.current.playVideo(); } catch { /* Ignore. */ }
+      },
+      applyEffectiveVolume: applyVolume,
+      stopAndRelease: stopEngine,
+    };
+    audioTaskManager.registerMediaController(controller);
+    const mount = async () => {
+      const YT = await loadYouTubeIframeApi();
+      if (cancelled || !hostRef.current) return;
+      if (!YT?.Player) {
+        _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát YouTube trong ứng dụng. Bấm "Mở trên YouTube" để xem ngay.' });
+        return;
+      }
+      const mountEl = document.createElement('div');
+      mountEl.className = 'w-full h-full';
+      hostRef.current.innerHTML = '';
+      hostRef.current.appendChild(mountEl);
+      try {
+        playerRef.current = new YT.Player(mountEl, {
+          videoId: track.youtubeVideoId!, width: '100%', height: '100%',
+          playerVars: { autoplay: 1, playsinline: 1, mute: 0, enablejsapi: 1, rel: 0, modestbranding: 1, controls: 1, origin: window.location.origin },
+          events: {
+            onReady: (event) => {
+              if (cancelled) return;
+              readyRef.current = true;
+              const sourceRates = event.target.getAvailablePlaybackRates?.() || [1];
+              const supported = VIDEO_PLAYBACK_RATES.filter((rate) => sourceRates.includes(rate));
+              const rates = supported.includes(1) ? supported : [1];
+              setAvailableVideoPlaybackRates(rates);
+              const initialRate = rates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
+              setVideoPlaybackRate(initialRate);
+              try { event.target.setPlaybackRate?.(initialRate); } catch { /* Source default. */ }
+              try { event.target.setVolume(100); if (videoMuted || savedVolume <= 0) event.target.mute?.(); else event.target.unMute?.(); } catch { /* Native volume is authoritative. */ }
+              try {
+                const iframe = event.target.getIframe?.();
+                if (iframe) { iframe.style.width = '100%'; iframe.style.height = '100%'; iframe.style.position = 'absolute'; iframe.style.inset = '0'; iframe.style.border = '0'; }
+              } catch { /* Keep native controls. */ }
+              try {
+                const duration = event.target.getDuration();
+                if (Number.isFinite(duration) && duration > 0) _updateChannelTelemetry('video', { durationSec: duration });
+                if (resumeSnapshot?.trackId === track.id) {
+                  if (resumeSnapshot.currentTimeSec > 0) event.target.seekTo(resumeSnapshot.currentTimeSec, true);
+                  resumeSnapshotRef.current = null;
+                  if (resumeSnapshot.wasPlaying) event.target.playVideo(); else event.target.pauseVideo();
+                } else event.target.playVideo();
+              } catch { /* Autoplay may be blocked. */ }
+            },
+            onStateChange: (event) => {
+              if (cancelled) return;
+              if (event.data === 1) {
+                pauseRequestedByInterruptRef.current = false;
+                const duration = event.target.getDuration();
+                audioTaskManager.notifyMediaPlaybackState(true, false);
+                _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, durationSec: Number.isFinite(duration) && duration > 0 ? duration : undefined, errorMessage: null, endedAtMs: null });
+              } else if (event.data === 3) _updateChannelTelemetry('video', { isLoading: true });
+              else if (event.data === 2) {
+                const interrupted = pauseRequestedByInterruptRef.current;
+                pauseRequestedByInterruptRef.current = false;
+                audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
+                _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
+              } else if (event.data === 0) {
+                audioTaskManager.notifyMediaPlaybackState(false, false);
+                const current = getMediaPlayerState().video;
+                if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
+                  _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); nextVideoTrack();
+                } else markChannelPlaybackEnded('video');
+              }
+            },
+            onPlaybackRateChange: (event) => { if (!cancelled && Number.isFinite(event.data)) setVideoPlaybackRate(event.data); },
+            onError: () => {
+              if (cancelled) return;
+              audioTaskManager.notifyMediaPlaybackState(false, false);
+              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Video này hạn chế nhúng trực tiếp hoặc cần mạng ổn định. Dùng nút "Mở trên YouTube" để xem ngay.' });
+            },
+          },
+        });
+      } catch {
+        _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không khởi tạo được trình phát video YouTube.' });
+      }
+    };
+    void mount();
+    return () => {
+      cancelled = true;
+      if (playerRef.current && readyRef.current) {
+        try {
+          const currentTimeSec = playerRef.current.getCurrentTime();
+          resumeSnapshotRef.current = { trackId: track.id, currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0, wasPlaying: isPlayingRef.current };
+        } catch {
+          resumeSnapshotRef.current = { trackId: track.id, currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0, wasPlaying: isPlayingRef.current };
+        }
+      }
+      audioTaskManager.unregisterMediaController(controller);
+      stopEngine();
+    };
+  }, [playerState.video.currentTrack?.id, playerState.activeChannel]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const track = activeTrackRef.current;
+      if (!track || !playerRef.current || !readyRef.current) return;
+      try {
+        const currentTimeSec = playerRef.current.getCurrentTime();
+        const durationSec = playerRef.current.getDuration();
+        if (Number.isFinite(currentTimeSec) && currentTimeSec >= 0) _updateChannelTelemetry('video', { currentTimeSec, durationSec: Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined });
+      } catch { /* Ignore transient polling errors. */ }
+    }, 450);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => subscribeMediaPlayerCommands((command) => {
+    if (command.target !== 'video') return;
+    const track = activeTrackRef.current;
+    if (command.type === 'stop') { stopEngine(); return; }
+    if (!track || !playerRef.current || !readyRef.current) return;
+    if (command.type === 'play') {
+      audioTaskManager.notifyMediaPlaybackState(true, Boolean(command.byUser));
+      try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
+    } else if (command.type === 'pause') {
+      audioTaskManager.notifyMediaPlaybackState(false, Boolean(command.byUser));
+      try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { /* Ignore. */ }
+    } else if (command.type === 'seek') {
+      try { playerRef.current.seekTo(command.seconds, true); _updateChannelTelemetry('video', { currentTimeSec: command.seconds }); } catch { /* Ignore. */ }
+    }
+  }), []);
+
+  return { hostRef, playerRef, readyRef, activeTrackRef, isPlayingRef, stopEngine, applyVolume };
+}
