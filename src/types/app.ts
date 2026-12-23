@@ -462,6 +462,7 @@ export interface AppSettings {
   firebaseSyncEnabled: boolean;
   driveBackupEnabled: boolean;
   autoBackupEnabled?: boolean;
+  autoSyncCustomersToContacts?: boolean;
   autoBackupHour?: number;
   lastBackupFileName?: string;
   lastBackupTime?: string;
