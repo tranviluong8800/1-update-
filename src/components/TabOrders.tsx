@@ -1294,7 +1294,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       {/* Compact toolbar: order form is opt-in, saved orders remain visible by default. */}
       <div className="app-card p-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => setOrderFormExpanded((value) => !value)} className="btn-glass-3d min-h-[42px] px-3.5 text-xs font-extrabold flex items-center gap-2">
-          <Icon3D name="orders" size={25} />
+          <Icon3D name="orders" size={28} />
           <span>{orderFormExpanded ? 'Đóng form' : '+ Tạo đơn mới'}</span>
         </button>
         <div className="min-w-[145px] flex-1">
@@ -1408,7 +1408,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
           <div className="space-y-3">
           {/* Fixed Seller Identity Auto-filled (Part 2) */}
           <div className="app-card-muted px-2.5 py-2 flex items-center gap-2 text-[11px] min-w-0">
-            <Icon3D name="bank" size={24} />
+            <Icon3D name="bank" size={28} />
             <span className="min-w-0 flex-1 truncate font-bold">
               {settings.ownerName || OWNER_IDENTITY.fullName} · {(settings.shopAddress || OWNER_IDENTITY.shopAddress).replace(/\bQuận\s+/gi, '')}
             </span>
