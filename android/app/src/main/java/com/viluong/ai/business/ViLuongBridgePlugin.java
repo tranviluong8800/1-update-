@@ -13,6 +13,7 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -6031,3 +6032,80 @@ public class ViLuongBridgePlugin extends Plugin {
     }
             }
                 
+
+    /**
+     * Reads HONOR Global Reach device eligibility data from the official KitProvider.
+     *
+     * This only performs the documented device-side UUID/business-switch query.
+     * It does NOT publish a capsule: scenario registration and the event payload
+     * must come from the authorized HONOR developer documentation for this app.
+     */
+    @PluginMethod
+    public void queryHonorGlobalReachDevice(PluginCall call) {
+        final Context appContext = getContext().getApplicationContext();
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("provider", "content://com.hihonor.brain.kitservice.provider/KitProvider");
+
+            try {
+                Uri providerUri = Uri.parse(
+                    "content://com.hihonor.brain.kitservice.provider.KitProvider"
+                );
+                Bundle params = new Bundle();
+                ArrayList<String> queryParams = new ArrayList<>(1);
+                queryParams.add("uuid");
+                params.putStringArrayList("queryParamList", queryParams);
+
+                ContentResolver resolver = appContext.getContentResolver();
+                Bundle result = resolver.call(
+                    providerUri,
+                    "queryBusinessData",
+                    "globalReach",
+                    params
+                );
+
+                if (result == null || result.isEmpty()) {
+                    ret.put("reason", "empty_provider_response");
+                    call.resolve(ret);
+                    return;
+                }
+
+                boolean enabled = result.getBoolean("result", false);
+                ret.put("businessEnabled", enabled);
+
+                if (!enabled) {
+                    ret.put("reason", "honor_global_reach_disabled_or_not_authorized");
+                    call.resolve(ret);
+                    return;
+                }
+
+                String uuid = result.getString("uuid");
+                if (uuid == null || uuid.trim().isEmpty()) {
+                    ret.put("reason", "uuid_missing");
+                    call.resolve(ret);
+                    return;
+                }
+
+                ret.put("ok", true);
+                ret.put("uuid", uuid.trim());
+
+                Object expiry = result.get("expireTime");
+                if (expiry != null) {
+                    ret.put("expireTime", String.valueOf(expiry));
+                }
+                ret.put("reason", "device_query_success_scenario_required");
+                call.resolve(ret);
+            } catch (SecurityException error) {
+                ret.put("reason", "kit_service_access_denied");
+                ret.put("detail", error.getMessage() != null ? error.getMessage() : "");
+                call.resolve(ret);
+            } catch (Throwable error) {
+                ret.put("reason", "kit_provider_query_failed");
+                ret.put("detail", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
+                call.resolve(ret);
+            }
+        });
+    }
+
+
