@@ -3031,6 +3031,10 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               min={0}
               max={100}
               value={settings.mediaVolume}
+              onPointerDown={() => audioTaskManager.beginUserMediaVolumeDrag()}
+              onPointerUp={() => audioTaskManager.endUserMediaVolumeDrag()}
+              onPointerCancel={() => audioTaskManager.endUserMediaVolumeDrag()}
+              onBlur={() => audioTaskManager.endUserMediaVolumeDrag()}
               onChange={(e) => {
                 const nextVol = audioTaskManager.setUserMediaVolume(Number(e.target.value));
                 onUpdateSettings({ mediaVolume: nextVol });
