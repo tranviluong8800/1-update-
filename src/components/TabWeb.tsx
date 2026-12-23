@@ -414,6 +414,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [savedVolume, videoMuted]);
 
+  const enterVideoFullscreen = (event?: React.MouseEvent<HTMLButtonElement>) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    const surface = videoPopupRef.current;
+    // Request fullscreen directly in the tap handler so Android WebView can
+    // validate the user gesture; CSS/native fullscreen remains the fallback.
+    if (surface && typeof surface.requestFullscreen === 'function' && document.fullscreenElement !== surface) {
+      try {
+        const requestResult = surface.requestFullscreen();
+        if (requestResult && typeof requestResult.catch === 'function') {
+          void requestResult.catch((error) => {
+            console.warn('[TabWeb] Browser fullscreen request rejected; using native/CSS fullscreen fallback.', error);
+          });
+        }
+      } catch (error) {
+        console.warn('[TabWeb] Browser fullscreen request failed; using native/CSS fullscreen fallback.', error);
+      }
+    }
+    setVideoPopupOpen(true);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(true);
+  };
+
   function setUnifiedVideoFullscreen(active: boolean): void {
     setVideoFullscreen(active);
     if (active) {
@@ -1051,6 +1074,35 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </>
                 ) : (
                   <>
+                    <button
+                      type="button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={enterVideoFullscreen}
+                      aria-label="Toàn màn hình video"
+                      title="Toàn màn hình"
+                      className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                      <span>Toàn màn hình</span>
+                    </button>
+                    {!videoPopupOpen && (
+                      <button
+                        type="button"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setVideoPopupOpen(true);
+                          setVideoPopupCollapsed(false);
+                        }}
+                        aria-label="Mở Popup video"
+                        title="Popup"
+                        className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700"
+                      >
+                        <Maximize2 className="h-4 w-4" />
+                        <span>Popup</span>
+                      </button>
+                    )}
                     <details className="relative">
                       <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border border-white/50 bg-slate-900/80 text-white shadow-lg">⋯</summary>
                       <div className="absolute right-0 top-10 z-50 min-w-[170px] rounded-xl border border-white/30 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur-xl">
@@ -1146,7 +1198,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
               )}
               {!videoFullscreen && (
                 <div className="absolute bottom-2 right-2 z-20 flex gap-1.5">
-                  <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{videoTrack.sourceLabel || 'Video'}</span>
                   <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
                 </div>
               )}
