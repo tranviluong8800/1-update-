@@ -385,7 +385,8 @@ public class MainActivity extends BridgeActivity {
                 }
             }
 
-            float top = safeInsets.top / density;
+            float safeTop = safeInsets.top / density;
+            float top = safeTop;
             float height = 0f;
             float width = 0f;
             float centerX = viewportWidth / 2f;
@@ -410,7 +411,7 @@ public class MainActivity extends BridgeActivity {
                 "try{console.log('CUTOUT_DEBUG',JSON.stringify({vw:window.innerWidth,vh:window.innerHeight,dpr:window.devicePixelRatio," +
                 "safeTop:getComputedStyle(document.documentElement).getPropertyValue('--safe-top'),cutout:v}));}catch(e){}" +
                 "})();",
-                cutoutLeft, top, cutoutRight, top + height, width, height, centerX, top + height / 2f, top
+                cutoutLeft, top, cutoutRight, top + height, width, height, centerX, top + height / 2f, safeTop
             );
             webView.evaluateJavascript(script, null);
         } catch (Throwable error) {
