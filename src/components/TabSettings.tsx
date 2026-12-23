@@ -1677,6 +1677,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       {/* Real Google Drive Sync Service Panel */}
       <GoogleDriveSyncPanel
         settings={settings}
+        customers={customers}
         onUpdateSettings={onUpdateSettings}
         onRestoreBackup={onRestoreBackup}
         onSpeakText={(t) => onSpeakText(t)}
