@@ -242,7 +242,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
                 ? java.time.Instant.ofEpochMilli(weatherSyncedAt).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm"))
                 : "";
         views.setTextViewText(R.id.widget_flip_city,
-                city.isEmpty() ? "Vị trí chưa cập nhật" : city + " · " + updatedAt);
+                city.isEmpty() ? "Đang định vị..." : city + " · " + updatedAt);
         if (weatherFresh && prefs.contains(KEY_WEATHER_TEMP)) {
             views.setTextViewText(R.id.widget_flip_temperature, prefs.getInt(KEY_WEATHER_TEMP, 0) + "°");
         } else {
