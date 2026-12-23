@@ -2470,6 +2470,30 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void pickDeviceContact(PluginCall call) {
         try {
+            // If broad read access was already granted, detect an empty phone
+            // book early. Otherwise keep the permission-free system picker path.
+            if (getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                == PackageManager.PERMISSION_GRANTED) {
+                Cursor countCursor = null;
+                try {
+                    countCursor = getContext().getContentResolver().query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        new String[]{ContactsContract.CommonDataKinds.Phone._ID},
+                        null, null, null
+                    );
+                    if (countCursor == null || countCursor.getCount() == 0) {
+                        JSObject empty = new JSObject();
+                        empty.put("selected", false);
+                        empty.put("empty", true);
+                        call.resolve(empty);
+                        return;
+                    }
+                } finally {
+                    if (countCursor != null) {
+                        try { countCursor.close(); } catch (Exception ignored) {}
+                    }
+                }
+            }
             Intent intent = new Intent(
                 Intent.ACTION_PICK,
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI
