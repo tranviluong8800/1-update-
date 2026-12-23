@@ -1210,7 +1210,15 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs app-text-muted font-semibold min-w-0 flex-1">
-              {weather ? `${weather.city}: ${weather.tempC}°C · ${weather.condition}` : 'Sẵn sàng kiểm tra thời tiết GPS.'}
+              {weather ? (
+                <span>
+                  {weather.city}: {weather.tempC}°C · {weather.condition}
+                  <span className="block text-[10px] app-text-muted">
+                    {weather.sourceName ? `Nguồn: ${weather.sourceName} · ` : ''}
+                    Cập nhật {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                  </span>
+                </span>
+              ) : 'Chưa có dữ liệu thời tiết mới từ GPS.'}
             </p>
             <button
               type="button"
