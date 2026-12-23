@@ -153,9 +153,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         long nowMs = System.currentTimeMillis();
         long weatherSyncedAt = p.getLong("weather_app_synced_at", 0L);
-        boolean weatherFresh = weatherSyncedAt > 0L
-                && nowMs >= weatherSyncedAt
-                && nowMs - weatherSyncedAt <= 3L * 60L * 60L * 1000L;
+        boolean weatherFresh = weatherSyncedAt > 0L && nowMs >= weatherSyncedAt;
         String cityLabel = weatherFresh ? normalizeLocationLabel(p.getString(KEY_WEATHER_CITY, "")) : "Đang định vị...";
         if (weatherFresh && cityLabel.isEmpty()) cityLabel = "Vị trí hiện tại";
         String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+compactText(cityLabel, 24);
