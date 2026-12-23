@@ -157,6 +157,16 @@ const commandListeners = new Set<(cmd: MediaPlayerCommand) => void>();
 
 let lastMediaSessionKey = '';
 let lastMediaSessionSentAtMs = 0;
+let nativeVideoMediaSessionSuppressed = false;
+
+/** Hide the Android video media capsule while the in-app video controls are visible.
+ * Restore the session as soon as the app is backgrounded or Web tab is left. */
+export function setNativeVideoMediaSessionSuppressed(suppressed: boolean): void {
+  if (nativeVideoMediaSessionSuppressed === suppressed) return;
+  nativeVideoMediaSessionSuppressed = suppressed;
+  lastMediaSessionKey = '';
+  syncNativeMediaSessionSnapshot(state);
+}
 // Monotonic token prevents a slow media search from replacing a newer user command.
 let latestMediaRequestId = 0;
 
@@ -189,6 +199,13 @@ function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
       ? snap.music
       : snap.video;
   const track = ch.currentTrack;
+  if (nativeVideoMediaSessionSuppressed && ch === snap.video) {
+    if (lastMediaSessionKey !== 'video-suppressed') {
+      lastMediaSessionKey = 'video-suppressed';
+      void nativeClearMediaSession();
+    }
+    return;
+  }
   // AAC previews are played by the existing WebView <audio> engine in LiquidMediaPlayer.
   // They still need the app's single native media-session projection so Android's
   // media capsule/notification reflects the real player and routes controls back to JS.
