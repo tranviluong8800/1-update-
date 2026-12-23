@@ -2020,10 +2020,11 @@ export default function App() {
           ? 'API Key AI đã hết hạn hoặc không hợp lệ, anh mở Cài đặt để kiểm tra lại nhé.'
           : msg
       );
+      const apiKeyIssue = kind === 'api_key_expired' || /api.?key|chưa cấu hình/i.test(msg);
       showCapsuleNotice({
         severity: 'warning',
-        title: kind === 'api_key_expired' ? 'API Key cần kiểm tra' : 'Chưa cấu hình API Key',
-        message: 'Mở Cài đặt để kiểm tra cấu hình AI.',
+        title: apiKeyIssue ? (kind === 'api_key_expired' ? 'API Key cần kiểm tra' : 'Chưa cấu hình API Key') : 'Lỗi kết nối AI',
+        message: apiKeyIssue ? 'Mở Cài đặt để kiểm tra cấu hình AI.' : 'Kiểm tra kết nối hoặc thử lại sau.',
         details: msg,
         showDiagnosticsButton: true,
         actions: [
