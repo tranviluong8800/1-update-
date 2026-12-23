@@ -181,16 +181,14 @@ export function showCapsuleNotice(input: {
   const message = String(input.message || '').trim();
   const title = String(input.title || '').trim();
   const now = Date.now();
-  const duplicate = [activeToast, ...toastQueue].some((item) =>
+  const duplicate = [activeToast, ...toastQueue].find((item) =>
     Boolean(item) &&
     item!.severity === severity &&
     item!.title === title &&
     item!.message === message &&
     now - item!.createdAt < 1600
   );
-  if (duplicate) return (activeToast && activeToast.title === title && activeToast.message === message
-    ? activeToast
-    : toastQueue.find((item) => item.title === title && item.message === message)!) as FloatingToastPayload;
+  if (duplicate) return duplicate;
 
   const next: FloatingToastPayload = {
     id: `notice-${now}-${Math.random().toString(36).slice(2, 7)}`,
