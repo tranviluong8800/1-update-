@@ -59,6 +59,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static final String KEY_CUSTOM_WAKE_WORD = "custom_wake_word";
     private static final String KEY_AUDIO_RECORD_DISABLED = "audio_record_disabled_after_hardware_error";
     private static final String KEY_AUDIO_RECORD_ERROR = "audio_record_last_hardware_error";
+    // A leftover marker means the process died while native mic/KWS code was active.
+    private static final String KEY_AUDIO_ENGINE_ACTIVE = "audio_engine_active_on_unclean_exit";
     public static volatile String customWakeWord = "OK trợ lý";
 
     public static final String EXTRA_FROM_BOOT = "vl_from_boot";
@@ -105,6 +107,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
     private static volatile boolean audioRecordHealthy = false;
     private static volatile boolean audioRecordDisabled = false;
+    private static volatile boolean audioStartupGuardChecked = false;
     private static volatile String lastAudioRecordError = "";
     private static volatile long lastWakeTriggerAtMs = 0L;
     private static volatile String lastWakeTranscript = "";
@@ -236,6 +239,27 @@ public class AiForegroundService extends Service implements SensorEventListener 
             SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
             audioRecordDisabled = prefs.getBoolean(KEY_AUDIO_RECORD_DISABLED, false);
             lastAudioRecordError = prefs.getString(KEY_AUDIO_RECORD_ERROR, "");
+            if (!audioStartupGuardChecked) {
+                audioStartupGuardChecked = true;
+                if (prefs.getBoolean(KEY_AUDIO_ENGINE_ACTIVE, false)) {
+                    audioRecordDisabled = true;
+                    lastAudioRecordError = "Lần chạy trước kết thúc bất thường khi AudioRecord/KWS đang hoạt động. Đã khóa mic nền để ngăn crash lặp; hãy tắt rồi bật lại Trợ lý nghe nền để thử lại.";
+                    try {
+                        prefs.edit()
+                            .putBoolean(KEY_AUDIO_RECORD_DISABLED, true)
+                            .putString(KEY_AUDIO_RECORD_ERROR, lastAudioRecordError)
+                            .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                            .commit();
+                    } catch (Throwable persistError) {
+                        Log.w(TAG, "Could not persist unclean audio shutdown guard", persistError);
+                    }
+                    Log.e(TAG, "Unclean AudioRecord/KWS shutdown detected; automatic microphone restart is disabled.");
+                    AdaptiveVoiceDiagnosticProbe.recordTransition(
+                        AdaptiveVoiceDiagnosticProbe.MODE_PAUSED,
+                        lastAudioRecordError
+                    );
+                }
+            }
             assistantMasterEnabled = prefs.getBoolean(KEY_ASSISTANT_ENABLED, true);
             lockScreenAssistantEnabled = prefs.getBoolean(KEY_LOCK_ENABLED, true);
             wakeWordMasterEnabled = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, lockScreenAssistantEnabled);
@@ -435,6 +459,28 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
+    private void markAudioEngineActiveForCrashGuard() {
+        try {
+            getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(KEY_AUDIO_ENGINE_ACTIVE, true)
+                .commit();
+        } catch (Throwable error) {
+            // If the crash guard cannot be persisted, still allow the normal guarded
+            // Java failure path; never let a preference failure crash microphone startup.
+            Log.w(TAG, "Could not persist audio-engine active marker", error);
+        }
+    }
+
+    private void clearAudioEngineActiveCrashGuard() {
+        try {
+            getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                .commit();
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not clear audio-engine active marker", error);
+        }
+    }
+
     private void disableAudioRecordEngine(String reason) {
         audioRecordHealthy = false;
         audioRecordDisabled = true;
@@ -458,6 +504,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                 .putBoolean(KEY_AUDIO_RECORD_DISABLED, true)
                 .putString(KEY_AUDIO_RECORD_ERROR, lastAudioRecordError)
+                .remove(KEY_AUDIO_ENGINE_ACTIVE)
                 .commit();
         } catch (Throwable persistError) {
             Log.w(TAG, "Could not persist AudioRecord disabled state", persistError);
@@ -518,6 +565,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 appCtx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                     .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
                     .putString(KEY_AUDIO_RECORD_ERROR, "")
+                    .remove(KEY_AUDIO_ENGINE_ACTIVE)
                     .commit();
             } catch (Exception ignored) { }
             OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
@@ -1597,6 +1645,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
         monitoringAudio = true;
         audioMonitorThread = new Thread(() -> {
             try {
+            // Persist before calling AudioRecord/JNI. If a vendor driver or Vosk
+            // crashes the process instead of throwing, the next launch will not retry.
+            markAudioEngineActiveForCrashGuard();
             int sampleRate = 16000;
             int minBuf = AudioRecord.getMinBufferSize(
                 sampleRate,
@@ -1811,10 +1862,20 @@ public class AiForegroundService extends Service implements SensorEventListener 
             } finally {
                 monitoringAudio = false;
                 if (audioRecordDisabled) audioRecordHealthy = false;
+                // This executes on a normal stop/failure path. A process-level native
+                // crash skips finally and deliberately leaves the marker for next boot.
+                clearAudioEngineActiveCrashGuard();
             }
         }, "ViLuongAdaptiveWakeKws");
         audioMonitorThread.setDaemon(true);
-        audioMonitorThread.start();
+        try {
+            audioMonitorThread.start();
+        } catch (Throwable startError) {
+            monitoringAudio = false;
+            audioMonitorThread = null;
+            disableAudioRecordEngine("Không thể tạo worker AudioRecord/KWS: "
+                + (startError.getMessage() != null ? startError.getMessage() : startError.getClass().getSimpleName()));
+        }
     }
 
     private void runWakeWordRecognitionWindow() {
