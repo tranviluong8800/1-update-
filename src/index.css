@@ -1046,3 +1046,24 @@ html.vl-video-fullscreen-active .app-canvas,
 body.vl-video-fullscreen-active .app-canvas {
   padding-top: 0 !important;
 }
+
+
+/* Liquid Glass flip clock — shared visual language with the Android home widget. */
+.vl-flip-card{position:relative;border-radius:30px;padding:16px;background:linear-gradient(155deg,rgba(255,255,255,.34),rgba(140,185,255,.16));backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1.5px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 1px rgba(255,255,255,.8),0 14px 34px rgba(18,42,88,.28);color:#fff;overflow:hidden}
+.vl-flip-top{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);align-items:center;gap:10px}
+.vl-flip-tile{position:relative;height:clamp(92px,17vw,118px);border-radius:22px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(248,251,255,.92) 49.5%,rgba(212,224,248,.88) 50.5%);color:#161b26;font-size:clamp(52px,11vw,68px);font-weight:700;letter-spacing:-2px;box-shadow:0 10px 22px rgba(15,23,42,.22);animation:vlFlipIn 340ms cubic-bezier(.22,1,.36,1)}
+.vl-flip-tile:after{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(15,23,42,.18)}
+.vl-ruby-mic{position:relative;z-index:4;width:58px;height:58px;border-radius:999px;border:2px solid rgba(255,225,235,.85);background:radial-gradient(circle at 30% 25%,#ff5c8a,#b91c4c 68%,#730d2d 100%);box-shadow:0 0 0 5px rgba(225,29,72,.22),0 10px 24px rgba(136,19,55,.55);display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
+.vl-ruby-mic:active{transform:scale(.94)}
+.vl-wx-overlay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:auto;filter:drop-shadow(0 8px 14px rgba(15,23,42,.32));border:0;background:transparent;padding:0;cursor:pointer}
+.vl-wx-overlay:disabled{opacity:.65}
+.vl-wx-ico{font-size:clamp(30px,7vw,46px);line-height:1}
+.vl-flip-bottom{margin-top:16px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.vl-meta-col{min-width:0;font-size:14px;line-height:1.35}
+.vl-solar{font-weight:600}.vl-lunar{opacity:.92}
+.vl-place-btn{margin-top:2px;padding:0;border:0;background:transparent;color:inherit;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:195px;cursor:pointer}
+.vl-temp-col{display:flex;align-items:center;gap:8px;flex-shrink:0;max-width:48%}
+.vl-temp-now{font-size:46px;font-weight:300;line-height:1}
+.vl-temp-range{display:flex;flex-direction:column;font-size:12px;line-height:1.25;max-width:110px;overflow-wrap:anywhere}
+@keyframes vlFlipIn{0%{transform:perspective(600px) rotateX(-55deg);opacity:.65}100%{transform:perspective(600px) rotateX(0);opacity:1}}
+@media(max-width:380px){.vl-flip-card{padding:12px}.vl-flip-top{gap:7px;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr)}.vl-ruby-mic{width:52px;height:52px}.vl-flip-bottom{gap:6px}.vl-temp-now{font-size:38px}}
