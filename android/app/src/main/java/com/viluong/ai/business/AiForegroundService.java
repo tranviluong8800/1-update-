@@ -1403,7 +1403,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 }
                 foregroundStarted = true;
                 micFgsActive = false;
-            } catch (Exception ignored2) {
+            } catch (Throwable fallbackError) {
+                foregroundStarted = false;
+                micFgsActive = false;
+                Log.e(TAG, "Both microphone and mediaPlayback foreground promotion failed; service will stop instead of entering a sticky crash loop.", fallbackError);
             }
         }
     }
@@ -1417,7 +1420,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
             String action = intent != null ? intent.getAction() : null;
 
             ensureForegroundStartedSafely(fromBoot, action);
-            if (foregroundStarted) ensureKeepAliveWakeLockHeld();
+            if (!foregroundStarted) {
+                Log.e(TAG, "Foreground promotion failed; stopping this startId to prevent Android's foreground-service timeout crash.");
+                try { stopForeground(true); } catch (Throwable ignored) { }
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            ensureKeepAliveWakeLockHeld();
             if (isBackgroundAssistantToggleActive()
                     && isWakeWordListeningActive()
                     && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -1466,8 +1475,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 startLowPowerNoiseGateLoop();
             }
             refreshPersistentNotificationOnMain();
-        } catch (Exception e) {
-            Log.e(TAG, "onStartCommand error", e);
+        } catch (Throwable e) {
+            Log.e(TAG, "onStartCommand aborted safely", e);
+            if (!foregroundStarted) {
+                try { stopForeground(true); } catch (Throwable ignored) { }
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
         }
         return START_STICKY;
     }
