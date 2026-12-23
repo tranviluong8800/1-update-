@@ -5,6 +5,7 @@ import {
   MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
+import { isNativeAndroid } from '../utils/capacitorBridge';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
 type Args = {
@@ -42,7 +43,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     const player = playerRef.current;
     if (!player || !readyRef.current) return;
     try {
-      player.setVolume(100);
+      player.setVolume(isNativeAndroid() ? 100 : Math.max(0, Math.min(100, configRef.current.savedVolume)));
       if (configRef.current.videoMuted || configRef.current.savedVolume <= 0) player.mute?.();
       else player.unMute?.();
     } catch { /* Retry on next native volume synchronization tick. */ }
@@ -100,7 +101,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               const initialRate = rates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
               setVideoPlaybackRate(initialRate);
               try { event.target.setPlaybackRate?.(initialRate); } catch { /* Source default. */ }
-              try { event.target.setVolume(100); if (videoMuted || savedVolume <= 0) event.target.mute?.(); else event.target.unMute?.(); } catch { /* Native volume is authoritative. */ }
+              try { event.target.setVolume(isNativeAndroid() ? 100 : Math.max(0, Math.min(100, savedVolume))); if (videoMuted || savedVolume <= 0) event.target.mute?.(); else event.target.unMute?.(); } catch { /* Native volume is authoritative. */ }
               try {
                 const iframe = event.target.getIframe?.();
                 if (iframe) { iframe.style.width = '100%'; iframe.style.height = '100%'; iframe.style.position = 'absolute'; iframe.style.inset = '0'; iframe.style.border = '0'; }
