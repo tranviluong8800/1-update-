@@ -40,6 +40,7 @@ import {
   toggleMusicPlayPause,
   toggleVideoPlayPause,
   setMediaFullscreenOwner,
+  setNativeVideoMediaSessionSuppressed,
 } from '../services/mediaPlayerStore';
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
@@ -161,6 +162,24 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState, savedVolume, videoMuted, videoPlaybackRate,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
   });
+
+  useEffect(() => {
+    const syncVideoCapsuleVisibility = () => {
+      const shouldSuppress = Boolean(
+        isTabActive &&
+        document.visibilityState === 'visible' &&
+        playerState.activeChannel === 'video' &&
+        playerState.video.currentTrack
+      );
+      setNativeVideoMediaSessionSuppressed(shouldSuppress);
+    };
+    syncVideoCapsuleVisibility();
+    document.addEventListener('visibilitychange', syncVideoCapsuleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVideoCapsuleVisibility);
+      setNativeVideoMediaSessionSuppressed(false);
+    };
+  }, [isTabActive, playerState.activeChannel, playerState.video.currentTrack?.id]);
 
   useEffect(() => {
     const bridge = getBridge();
