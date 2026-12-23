@@ -410,7 +410,7 @@ export default function App() {
     openBluetooth?: boolean;
     autoSaveJpg?: boolean;
   }>({});
-  const [weather, setWeather] = useState<WeatherState | null>(null);
+  const [weather, setWeather] = useState<WeatherState | null>(() => loadStorage<WeatherState | null>('vl_weather_snapshot', null));
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [rainAlertMessage, setRainAlertMessage] = useState<string | null>(null);
   const [stormBadge, setStormBadge] = useState<{
@@ -2515,9 +2515,9 @@ export default function App() {
     speakAction('Đã tắt toàn bộ Micro. Đọc thông báo và giọng nói trợ lý vẫn hoạt động bình thường.');
   };
 
-  const runAutoStormCheck = async (forceTestAlert = false, speakOnSuccess = false) => {
+  const runAutoStormCheck = async (forceTestAlert = false, speakOnSuccess = false, allowWhenDisabled = false) => {
     const enabled = (settings.stormAlertEnabled ?? settings.weatherAlertEnabled) !== false;
-    if (!enabled && !forceTestAlert && !speakOnSuccess) return;
+    if (!enabled && !forceTestAlert && !speakOnSuccess && !allowWhenDisabled) return;
 
     const todayStr = new Date().toISOString().slice(0, 10);
     const pendingToday = orders.filter(
@@ -2549,7 +2549,11 @@ export default function App() {
       // Fall back cleanly
     }
 
-    const fallbackCity = settings.manualWeatherLocation?.trim() || 'Bình Trị Đông, TP. Hồ Chí Minh, Việt Nam';
+    const fallbackCity = settings.manualWeatherLocation?.trim() || ''; 
+    if (!gpsCoords && !fallbackCity) {
+      showCapsuleNotice({ severity: 'info', title: 'Đang định vị...', message: 'Chưa xác minh được vị trí qua mạng di động hoặc Wi-Fi. Giữ dữ liệu thời tiết đã lưu gần nhất.' });
+      return;
+    }
     let forecast: Awaited<ReturnType<typeof fetchDetailedRainForecast>> = null;
     try {
       forecast = await fetchDetailedRainForecast(fallbackCity, pendingToday, gpsCoords);
@@ -2565,7 +2569,7 @@ export default function App() {
         showCapsuleNotice({
           severity: 'warning',
           title: 'Chưa có dữ liệu thời tiết',
-          message: 'Nguồn thời tiết chưa trả dữ liệu mới cho Bình Trị Đông. Kiểm tra mạng hoặc vị trí GPS.',
+          message: 'Không lấy được dự báo từ nguồn thời tiết của ứng dụng. Kiểm tra kết nối mạng hoặc quyền vị trí.',
         });
       }
       return;
@@ -2598,7 +2602,7 @@ export default function App() {
         ? forecast.speechMessage
         : `Chưa có cảnh báo mưa bão tại ${forecast.city}. ${forecast.condition}, ${forecast.tempC}°C.${fishingSummary} Nguồn: ${forecast.sourceName || 'Open-Meteo'}.${forecast.fromCache ? ' Dữ liệu lấy từ bộ nhớ đệm, chưa xác minh trực tiếp.' : ''}`}`,
       checkedAt: new Date().toISOString(),
-      fromCache: false,
+      fromCache: Boolean(forecast.fromCache),
       dataNote: forecast.fromCache ? 'Dữ liệu đã lưu ngoại tuyến; chưa xác minh mới nhất.' : undefined,
       sourceName: forecast.sourceName,
       officialAlerts: forecast.officialAlerts?.map((alert) => ({
@@ -2769,7 +2773,7 @@ export default function App() {
   const handleRefreshWeather = async () => {
     setWeatherLoading(true);
     try {
-      await runAutoStormCheck(false, true);
+      await runAutoStormCheck(false, false, true);
     } catch {
       setWeather(null);
       showCapsuleNotice({
