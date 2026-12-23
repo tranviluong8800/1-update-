@@ -817,10 +817,10 @@ function extractCityFromWeatherQuery(text: string): string {
     ['dong nai', 'Đồng Nai'],
     ['bien hoa', 'Biên Hòa'],
     ['long an', 'Long An'],
+    ['binh tri dong', 'Bình Trị Đông, TP. Hồ Chí Minh'],
     ['ho chi minh', 'TP. Hồ Chí Minh'],
     ['sai gon', 'TP. Hồ Chí Minh'],
     ['hcm', 'TP. Hồ Chí Minh'],
-    ['binh tan', 'TP. Hồ Chí Minh'],
   ];
   for (const [key, label] of cities) {
     if (norm.includes(key)) return label;
@@ -829,7 +829,7 @@ function extractCityFromWeatherQuery(text: string): string {
     /(?:ở|tại)\s+([A-ZÀ-Ỹa-zà-ỹ0-9\s]{2,25}?)(?:\s+(?:hôm nay|tối nay|ngày mai|có mưa|thế nào|sao)|\?|$)/i
   );
   if (customMatch?.[1]?.trim()) return customMatch[1].trim();
-  return 'TP. Hồ Chí Minh';
+  return DEFAULT_CURRENT_WEATHER_LOCATION;
 }
 
 export function detectLocalIntent(
