@@ -1228,44 +1228,104 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
-    private String extractAppIconBase64(PackageManager pm, ApplicationInfo appInfo) {
+    private static final String APP_ICON_CACHE_PREFS = "vl_app_icon_png_cache_v1";
+    private static final String APP_ICON_CACHE_INDEX = "__keys";
+    private static final int MAX_CACHED_APP_ICONS = 180;
+
+    private static String profileKey(int profileId, String packageName) {
+        return String.valueOf(profileId) + ":" + (packageName == null ? "" : packageName.trim());
+    }
+
+    private static int resolveProfileId(UserHandle profile, int fallback) {
+        if (profile == null) return fallback;
         try {
-            Drawable drawable = null;
-            try {
-                drawable = pm.getApplicationIcon(appInfo);
-            } catch (Throwable ignored) {
-            }
-            if (drawable == null) {
-                try {
-                    Intent launch = pm.getLaunchIntentForPackage(appInfo.packageName);
-                    if (launch != null && launch.getComponent() != null) {
-                        drawable = pm.getActivityIcon(launch.getComponent());
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            if (drawable == null) return "";
-            final int size = 40;
-            Bitmap bitmap;
+            Matcher matcher = Pattern.compile("UserHandle\\{(-?\\d+)\\}").matcher(String.valueOf(profile));
+            if (matcher.find()) return Math.max(0, Integer.parseInt(matcher.group(1)));
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
+    private String drawableToSmallPngBase64(Drawable drawable) {
+        if (drawable == null) return "";
+        Bitmap bitmap = null;
+        try {
+            final int size = 36;
             if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
                 Bitmap src = ((BitmapDrawable) drawable).getBitmap();
                 bitmap = Bitmap.createScaledBitmap(src, size, size, true);
             } else {
                 bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(bitmap);
-                drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+                drawable.setBounds(0, 0, size, size);
                 drawable.draw(canvas);
             }
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.PNG, 85, baos);
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos);
             byte[] bytes = baos.toByteArray();
-            if (!bitmap.isRecycled()) {
-                bitmap.recycle();
-            }
+            if (bytes.length == 0) return "";
             return "data:image/png;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
         } catch (Throwable ignored) {
             return "";
+        } finally {
+            if (bitmap != null && !bitmap.isRecycled()) {
+                try { bitmap.recycle(); } catch (Throwable ignored) {}
+            }
         }
+    }
+
+    private String extractProfiledAppIconBase64(
+            Context context,
+            PackageManager pm,
+            ApplicationInfo appInfo,
+            LauncherActivityInfo launcherActivity,
+            String profileId
+    ) {
+        if (context == null || pm == null || appInfo == null || appInfo.packageName == null) return "";
+        String pkg = appInfo.packageName;
+        String versionTag = String.valueOf(Math.max(0L, appInfo.lastUpdateTime));
+        String cacheKey = "png_" + String.valueOf(profileId) + "_" + Integer.toHexString(pkg.hashCode()) + "_" + versionTag;
+        SharedPreferences cache = context.getSharedPreferences(APP_ICON_CACHE_PREFS, Context.MODE_PRIVATE);
+        String cached = cache.getString(cacheKey, "");
+        if (cached != null && cached.startsWith("data:image/png;base64,")) return cached;
+
+        Drawable drawable = null;
+        try {
+            // LauncherActivityInfo returns the icon for the specific Android user/profile,
+            // including the system badge used to distinguish a work/clone profile.
+            if (launcherActivity != null) drawable = launcherActivity.getBadgedIcon(0);
+        } catch (Throwable ignored) {
+        }
+        if (drawable == null) {
+            try { drawable = pm.getApplicationIcon(appInfo); } catch (Throwable ignored) {}
+        }
+        if (drawable == null) {
+            try {
+                Intent launch = pm.getLaunchIntentForPackage(pkg);
+                if (launch != null && launch.getComponent() != null) drawable = pm.getActivityIcon(launch.getComponent());
+            } catch (Throwable ignored) {
+            }
+        }
+
+        String encoded = drawableToSmallPngBase64(drawable);
+        if (!encoded.isEmpty()) {
+            try {
+                Set<String> keys = new HashSet<>(cache.getStringSet(APP_ICON_CACHE_INDEX, new HashSet<>()));
+                if (!keys.contains(cacheKey) && keys.size() >= MAX_CACHED_APP_ICONS) {
+                    String oldest = keys.iterator().next();
+                    keys.remove(oldest);
+                    cache.edit().remove(oldest).apply();
+                }
+                keys.add(cacheKey);
+                cache.edit().putString(cacheKey, encoded).putStringSet(APP_ICON_CACHE_INDEX, keys).apply();
+            } catch (Throwable ignored) {
+            }
+        }
+        return encoded;
+    }
+
+    private String extractAppIconBase64(PackageManager pm, ApplicationInfo appInfo) {
+        return extractProfiledAppIconBase64(getContext(), pm, appInfo, null, "0");
     }
 
     private boolean isRelevantCommunicationOrFinancePackage(String pkgLower) {
@@ -1448,8 +1508,11 @@ public class ViLuongBridgePlugin extends Plugin {
                 }
 
                 List<ApplicationInfo> allPackages = pm.getInstalledApplications(PackageManager.GET_META_DATA);
-                Map<String, ApplicationInfo> uniqueMap = new HashMap<>();
-                Map<String, Integer> profileIdMap = new HashMap<>();
+                Map<String, ApplicationInfo> appsByProfileKey = new HashMap<>();
+                Map<String, Integer> profileIdByKey = new HashMap<>();
+                Map<String, LauncherActivityInfo> launcherActivityByKey = new HashMap<>();
+                Map<String, UserHandle> userHandleByKey = new HashMap<>();
+
                 for (ApplicationInfo appInfo : allPackages) {
                     if (appInfo == null || appInfo.packageName == null) continue;
                     String pkg = appInfo.packageName;
@@ -1468,14 +1531,14 @@ public class ViLuongBridgePlugin extends Plugin {
                         || lower.equals("com.android.dialer");
 
                     if (isUserApp || isLaunchable || isKeySystemComm) {
-                        uniqueMap.put(pkg, appInfo);
-                        profileIdMap.put(pkg, currentProfileId);
+                        String key = profileKey(currentProfileId, pkg);
+                        appsByProfileKey.put(key, appInfo);
+                        profileIdByKey.put(key, currentProfileId);
                     }
                 }
 
-                // Include launchable apps from Android user profiles that LauncherApps explicitly exposes.
-                // Some OEM Dual Apps containers are private to the launcher and cannot be enumerated here;
-                // those limitations are reported instead of claiming that every clone was scanned.
+                // Enumerate each accessible Android user independently. Do not key by packageName:
+                // Android clone/work profiles can legitimately expose the same package more than once.
                 try {
                     LauncherApps launcherApps = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
                     if (launcherApps != null) {
@@ -1483,25 +1546,25 @@ public class ViLuongBridgePlugin extends Plugin {
                         if (profiles != null) {
                             accessibleProfileCount = profiles.size();
                             for (UserHandle profile : profiles) {
+                                final int profileId = resolveProfileId(profile, currentProfileId);
                                 try {
                                     List<LauncherActivityInfo> profileActivities = launcherApps.getActivityList(null, profile);
                                     if (profileActivities == null) continue;
                                     for (LauncherActivityInfo activity : profileActivities) {
                                         ApplicationInfo profileApp = activity.getApplicationInfo();
                                         if (profileApp == null || profileApp.packageName == null || profileApp.packageName.equals(selfPkg)) continue;
-                                        if (!uniqueMap.containsKey(profileApp.packageName)) {
-                                            uniqueMap.put(profileApp.packageName, profileApp);
-                                            int profileId = currentProfileId;
-                                            try {
-                                                Matcher profileMatcher = Pattern.compile("UserHandle\\{(-?\\d+)\\}").matcher(String.valueOf(profile));
-                                                if (profileMatcher.find()) profileId = Integer.parseInt(profileMatcher.group(1));
-                                            } catch (Throwable ignored) {
-                                            }
-                                            profileIdMap.put(profileApp.packageName, profileId);
+                                        String key = profileKey(profileId, profileApp.packageName);
+                                        if (!appsByProfileKey.containsKey(key)) {
+                                            appsByProfileKey.put(key, profileApp);
+                                            profileIdByKey.put(key, profileId);
+                                        }
+                                        if (!launcherActivityByKey.containsKey(key)) {
+                                            launcherActivityByKey.put(key, activity);
+                                            userHandleByKey.put(key, profile);
                                         }
                                     }
                                 } catch (SecurityException profileDenied) {
-                                    profileScanNote = "Android/MagicOS đã giới hạn truy cập một hồ sơ ứng dụng; ứng dụng kép trong hồ sơ đó có thể không xuất hiện.";
+                                    profileScanNote = "Android/MagicOS đã giới hạn truy cập một hồ sơ ứng dụng; bản kép trong hồ sơ đó có thể không xuất hiện.";
                                 } catch (Throwable profileError) {
                                     profileScanNote = "Không đọc được đầy đủ danh sách ứng dụng của một hồ sơ Android.";
                                 }
@@ -1517,72 +1580,90 @@ public class ViLuongBridgePlugin extends Plugin {
                 }
 
                 Set<String> scannedNow = new HashSet<>(scannedBefore);
-                scannedNow.addAll(uniqueMap.keySet());
+                scannedNow.addAll(appsByProfileKey.keySet());
                 prefs.edit().putStringSet("vl_scanned_package_names", scannedNow).apply();
 
+                int duplicatePackageCount = 0;
+                Map<String, Integer> packageProfileCounts = new HashMap<>();
+                for (String key : appsByProfileKey.keySet()) {
+                    int split = key.indexOf(':');
+                    String pkg = split >= 0 ? key.substring(split + 1) : key;
+                    packageProfileCounts.put(pkg, packageProfileCounts.getOrDefault(pkg, 0) + 1);
+                }
+                for (Integer count : packageProfileCounts.values()) {
+                    if (count != null && count > 1) duplicatePackageCount++;
+                }
                 if (profileScanNote.isEmpty()) {
-                    profileScanNote = "Đã kiểm tra " + accessibleProfileCount + " hồ sơ Android mà hệ thống cho phép truy cập. Ứng dụng kép dùng chung package có thể gộp thành một mục; quyền nhận thông báo phụ thuộc Android/MagicOS.";
+                    profileScanNote = "Đã quét " + appsByProfileKey.size() + " mục trong " + accessibleProfileCount
+                        + " hồ sơ Android có thể truy cập. Có " + duplicatePackageCount
+                        + " package xuất hiện ở nhiều hồ sơ; MagicOS có thể vẫn ẩn một số bản kép.";
                 }
 
-                List<ApplicationInfo> sorted = new ArrayList<>(uniqueMap.values());
-                Collections.sort(sorted, (a, b) -> {
-                    String la;
-                    String lb;
+                List<String> sortedKeys = new ArrayList<>(appsByProfileKey.keySet());
+                Collections.sort(sortedKeys, (keyA, keyB) -> {
+                    ApplicationInfo appA = appsByProfileKey.get(keyA);
+                    ApplicationInfo appB = appsByProfileKey.get(keyB);
+                    String labelA = keyA;
+                    String labelB = keyB;
                     try {
-                        CharSequence labelA = pm.getApplicationLabel(a);
-                        la = labelA != null ? labelA.toString() : a.packageName;
+                        LauncherActivityInfo launcherA = launcherActivityByKey.get(keyA);
+                        CharSequence rawA = launcherA != null ? launcherA.getLabel() : pm.getApplicationLabel(appA);
+                        if (rawA != null) labelA = rawA.toString();
                     } catch (Throwable ignored) {
-                        la = a.packageName != null ? a.packageName : "";
                     }
                     try {
-                        CharSequence labelB = pm.getApplicationLabel(b);
-                        lb = labelB != null ? labelB.toString() : b.packageName;
+                        LauncherActivityInfo launcherB = launcherActivityByKey.get(keyB);
+                        CharSequence rawB = launcherB != null ? launcherB.getLabel() : pm.getApplicationLabel(appB);
+                        if (rawB != null) labelB = rawB.toString();
                     } catch (Throwable ignored) {
-                        lb = b.packageName != null ? b.packageName : "";
                     }
-                    return la.compareToIgnoreCase(lb);
+                    int byName = labelA.compareToIgnoreCase(labelB);
+                    return byName != 0 ? byName : keyA.compareTo(keyB);
                 });
 
-                // Keep the Capacitor bridge payload compact. Serializing hundreds of
-                // PNG data-URLs at once can stall the WebView/UI even though PackageManager
-                // itself runs on BG_IO_EXECUTOR. The first batch gets real icons; the UI
-                // uses its category fallback for the remaining rows.
-                final int iconBudget = 48;
-                int iconCount = 0;
-                for (ApplicationInfo appInfo : sorted) {
+                for (String appKey : sortedKeys) {
                     try {
+                        ApplicationInfo appInfo = appsByProfileKey.get(appKey);
+                        if (appInfo == null || appInfo.packageName == null) continue;
                         String pkg = appInfo.packageName;
                         String lower = pkg.toLowerCase(Locale.ROOT);
+                        int profileId = profileIdByKey.getOrDefault(appKey, currentProfileId);
                         boolean isSystem = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-                        CharSequence rawLabel = pm.getApplicationLabel(appInfo);
+                        LauncherActivityInfo launcherActivity = launcherActivityByKey.get(appKey);
+                        CharSequence rawLabel = launcherActivity != null
+                            ? launcherActivity.getLabel()
+                            : pm.getApplicationLabel(appInfo);
                         String label = rawLabel != null ? rawLabel.toString().trim() : pkg;
                         if (label.isEmpty()) label = pkg;
 
                         boolean isPriorityComm = isRelevantCommunicationOrFinancePackage(lower);
-                        boolean isNewlyDiscovered = !scannedBefore.contains(pkg);
+                        boolean isNewlyDiscovered = !scannedBefore.contains(appKey) && !scannedBefore.contains(pkg);
                         boolean selected = hasSavedSelection
-                            ? (savedMonitored.contains(pkg) || (isNewlyDiscovered && isPriorityComm))
+                            ? (savedMonitored.contains(appKey) || savedMonitored.contains(pkg) || (isNewlyDiscovered && isPriorityComm))
                             : isPriorityComm;
+                        int packageProfiles = packageProfileCounts.getOrDefault(pkg, 1);
+                        boolean isClone = packageProfiles > 1 && profileId != currentProfileId;
+                        String profileLabel = profileId == currentProfileId
+                            ? (packageProfiles > 1 ? "Bản gốc • Hồ sơ chính" : "Hồ sơ chính")
+                            : (packageProfiles > 1 ? "Bản kép • Hồ sơ " + profileId : "Hồ sơ " + profileId);
 
                         JSObject obj = new JSObject();
-                        obj.put("profileId", String.valueOf(profileIdMap.getOrDefault(pkg, currentProfileId)));
+                        obj.put("profileId", String.valueOf(profileId));
+                        obj.put("profileLabel", profileLabel);
+                        obj.put("isClone", isClone);
                         obj.put("packageName", pkg);
                         obj.put("name", label);
                         obj.put("isSystem", isSystem);
                         obj.put("installed", true);
                         obj.put("selected", selected);
                         obj.put("category", detectAppCategory(lower, isSystem));
-                        if (iconCount < iconBudget) {
-                            String iconBase64 = extractAppIconBase64(pm, appInfo);
-                            if (!iconBase64.isEmpty()) {
-                                obj.put("iconBase64", iconBase64);
-                                iconCount++;
-                            }
-                        }
+                        String iconBase64 = extractProfiledAppIconBase64(ctx, pm, appInfo, launcherActivity, String.valueOf(profileId));
+                        if (!iconBase64.isEmpty()) obj.put("iconBase64", iconBase64);
                         appsArray.put(obj);
                     } catch (Throwable ignored) {
                     }
                 }
+                currentProfileId = Math.max(0, currentProfileId);
             } catch (Throwable scanError) {
                 profileScanNote = "Quét ứng dụng Android thất bại: " + (scanError.getMessage() == null ? scanError.getClass().getSimpleName() : scanError.getMessage());
             }
@@ -1590,7 +1671,86 @@ public class ViLuongBridgePlugin extends Plugin {
             JSObject ret = new JSObject();
             ret.put("apps", appsArray);
             ret.put("profileCount", accessibleProfileCount);
+            ret.put("currentProfileId", String.valueOf(Math.max(0, android.os.Process.myUid() / 100000)));
             ret.put("profileScanNote", profileScanNote);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void getInstalledAppInfo(PluginCall call) {
+        final String packageName = call.getString("packageName", "").trim();
+        final String requestedProfileId = call.getString("profileId", "");
+        if (packageName.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("found", false);
+            ret.put("error", "Thiếu package ứng dụng.");
+            call.resolve(ret);
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            Context ctx = getContext();
+            PackageManager pm = ctx.getPackageManager();
+            int currentProfileId = Math.max(0, android.os.Process.myUid() / 100000);
+            int profileId = requestedProfileId == null || requestedProfileId.isEmpty() || "current".equals(requestedProfileId)
+                ? currentProfileId : currentProfileId;
+            try { profileId = Math.max(0, Integer.parseInt(requestedProfileId)); } catch (Exception ignored) {}
+            ApplicationInfo appInfo = null;
+            LauncherActivityInfo launcherActivity = null;
+            boolean targetProfileFound = profileId == currentProfileId;
+            if (profileId != currentProfileId) {
+                try {
+                    LauncherApps launcherApps = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                    if (launcherApps != null) {
+                        List<UserHandle> profiles = launcherApps.getProfiles();
+                        if (profiles != null) {
+                            for (UserHandle profile : profiles) {
+                                if (resolveProfileId(profile, currentProfileId) != profileId) continue;
+                                targetProfileFound = true;
+                                List<LauncherActivityInfo> activities = launcherApps.getActivityList(packageName, profile);
+                                if (activities != null && !activities.isEmpty()) {
+                                    launcherActivity = activities.get(0);
+                                    appInfo = launcherActivity.getApplicationInfo();
+                                }
+                                break;
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            } else {
+                try { appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA); } catch (Throwable ignored) {}
+            }
+            // A clone can be absent from LauncherApps because MagicOS hides it. A recent notification
+            // still supplies its exact (profileId, packageName); use the visible package icon only as
+            // a best-effort branded icon while preserving the requested profile identity.
+            if (appInfo == null) {
+                try { appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA); } catch (Throwable ignored) {}
+            }
+            JSObject ret = new JSObject();
+            ret.put("profileId", String.valueOf(profileId));
+            ret.put("profileLabel", profileId == currentProfileId ? "Hồ sơ chính" : "Hồ sơ " + profileId);
+            ret.put("packageName", packageName);
+            ret.put("installed", targetProfileFound || appInfo != null);
+            ret.put("found", appInfo != null);
+            if (appInfo != null) {
+                boolean isSystem = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                String name = packageName;
+                try {
+                    CharSequence raw = launcherActivity != null ? launcherActivity.getLabel() : pm.getApplicationLabel(appInfo);
+                    if (raw != null && raw.length() > 0) name = raw.toString();
+                } catch (Throwable ignored) {
+                }
+                ret.put("name", name);
+                ret.put("isSystem", isSystem);
+                ret.put("category", detectAppCategory(packageName.toLowerCase(Locale.ROOT), isSystem));
+                String icon = extractProfiledAppIconBase64(ctx, pm, appInfo, launcherActivity, String.valueOf(profileId));
+                if (!icon.isEmpty()) ret.put("iconBase64", icon);
+            } else {
+                ret.put("name", packageName);
+                ret.put("isSystem", false);
+                ret.put("category", detectAppCategory(packageName.toLowerCase(Locale.ROOT), false));
+            }
             call.resolve(ret);
         });
     }
@@ -4295,6 +4455,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 jsItem.put("notifId", item.optInt("notifId", 0));
                 jsItem.put("postTime", item.optLong("postTime", 0L));
                 jsItem.put("packageName", item.optString("packageName", ""));
+                jsItem.put("profileId", item.optString("profileId", "0"));
                 jsItem.put("appName", item.optString("appName", ""));
                 jsItem.put("sender", item.optString("sender", ""));
                 jsItem.put("message", item.optString("message", ""));
