@@ -16,6 +16,8 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 import org.json.JSONArray;
@@ -53,6 +55,29 @@ public final class NativeMusicPlaybackService extends Service {
     private boolean hasAudioFocus = false;
     private boolean resumeOnFocusGain = false;
     private long resumePositionMs = 0L;
+    private final Handler progressHandler = new Handler(Looper.getMainLooper());
+    private long lastPersistAtMs = 0L;
+    private final Runnable progressTicker = new Runnable() {
+        @Override public void run() {
+            if (prepared && player != null) {
+                try {
+                    if (session != null) {
+                        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE |
+                            PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
+                        if (index + 1 < queue.length()) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+                        if (index > 0) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+                        session.setPlaybackState(new PlaybackState.Builder().setActions(actions)
+                            .setState(player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                                player.getCurrentPosition(), player.isPlaying() ? 1f : 0f).build());
+                    }
+                    ViLuongBridgePlugin.emitNativeMusicState(snapshot());
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (now - lastPersistAtMs >= 5000L) { saveState(); lastPersistAtMs = now; }
+                } catch (Throwable e) { Log.w(TAG, "Background progress update failed", e); }
+            }
+            progressHandler.postDelayed(this, 1000L);
+        }
+    };
     private final AudioManager.OnAudioFocusChangeListener focusChangeListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_GAIN) {
             hasAudioFocus = true;
@@ -97,6 +122,7 @@ public final class NativeMusicPlaybackService extends Service {
             @Override public void onSeekTo(long pos) { if (prepared && player != null) { player.seekTo((int)pos); publish(); } }
         });
         session.setActive(true);
+        progressHandler.postDelayed(progressTicker, 1000L);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -361,6 +387,7 @@ public final class NativeMusicPlaybackService extends Service {
         saveState();
         releasePlayer();
         abandonAudioFocus();
+        progressHandler.removeCallbacks(progressTicker);
         if (session != null) { session.setActive(false); session.release(); session = null; }
         super.onDestroy();
     }
