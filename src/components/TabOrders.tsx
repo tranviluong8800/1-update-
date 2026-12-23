@@ -235,6 +235,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   );
   const [orderFormExpanded, setOrderFormExpanded] = useState(false);
   const [savedOrderColumns, setSavedOrderColumns] = useState<1 | 2 | 3>(1);
+  const [orderSearch, setOrderSearch] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [prefillNotice, setPrefillNotice] = useState<string>(
     initialDraft?.prefillNotice ?? ''
@@ -512,6 +513,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   ]);
 
   const resetOrderForm = () => {
+    setOrderFormExpanded(false);
     setEditingOrderId(null);
     setEditingOrderCode(null);
     setPrefillNotice('');
@@ -678,6 +680,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setPaymentRemaining(order.paymentRemaining);
     setShippingPayment(order.shippingPayment);
     setShippingPaidBy(order.shippingPaidBy || 'customer');
+    setOrderFormExpanded(true);
     onSpeakAction(`Mở sửa đơn ${order.orderCode} của ${order.customerName}`);
     window.setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1286,8 +1289,23 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     );
   };
 
-  return (
-    <div className="space-y-6">
+  const visibleOrders = orders.filter((orde      {/* Compact toolbar: order form is opt-in, saved orders remain visible by default. */}
+      <div className="app-card p-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setOrderFormExpanded((value) => !value)} className="btn-glass-3d min-h-[42px] px-3.5 text-xs font-extrabold flex items-center gap-2">
+          <Icon3D name="orders" size={25} />
+          <span>{orderFormExpanded ? 'Đóng form' : '+ Tạo đơn mới'}</span>
+        </button>
+        <div className="min-w-[145px] flex-1">
+          <input type="search" value={orderSearch} onChange={(event) => setOrderSearch(event.target.value)} placeholder="Tìm tên, SĐT, mã đơn, máy..." aria-label="Tìm đơn đã lưu" className="app-input min-h-[42px] w-full rounded-xl px-3 text-xs" />
+        </div>
+        <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Số cột danh sách đơn đã lưu">
+          {([1, 2, 3] as const).map((columns) => (
+            <button key={columns} type="button" aria-pressed={savedOrderColumns === columns} onClick={() => setSavedOrderColumns(columns)} className={'min-h-[36px] min-w-[38px] rounded-lg border px-2 text-xs font-extrabold ' + (savedOrderColumns === columns ? 'border-violet-500 bg-violet-500 text-white shadow-md' : 'border-white/50 bg-white/35 app-text-muted')}>{columns}</button>
+          ))}
+        </div>
+      </div>
+      {orderFormExpanded && (
+        <>
       {/* AI Smart Order Parser Card */}
       <div className="app-card p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1339,13 +1357,11 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         {aiError && <p className="text-xs text-red-600 font-bold">{aiError}</p>}
       </div>
 
-      {/* Main Order Form & Saved Orders */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <form
           ref={formRef}
           noValidate
           onSubmit={handleSubmit}
-          className="lg:col-span-2 app-card p-5 md:p-6 space-y-5"
+          className="app-card p-3 md:p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/40 pb-3">
             <div className="flex items-center gap-3">
@@ -1383,34 +1399,21 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               <span className="text-xs app-text-muted font-semibold">
                 {editingOrderId ? 'Lưu đè vào đơn cũ (không tạo trùng)' : 'Lưu xong tự đọc lại đơn'}
               </span>
-              <button
-                type="button"
-                aria-expanded={orderFormExpanded}
-                onClick={() => setOrderFormExpanded((expanded) => !expanded)}
-                className="btn-glass-secondary min-h-[38px] shrink-0 px-3 text-xs font-extrabold"
-              >
-                {orderFormExpanded ? 'Thu gọn' : 'Nhập thông tin'}
-                <span className="ml-1" aria-hidden="true">{orderFormExpanded ? '⌃' : '⌄'}</span>
-              </button>
+              <button type="button" onClick={() => setOrderFormExpanded(false)} className="btn-glass-secondary min-h-[36px] shrink-0 px-3 text-xs font-extrabold">Thu gọn</button>
             </div>
           </div>
 
-          <div hidden={!orderFormExpanded} className="space-y-5">
+          <div className="space-y-3">
           {/* Fixed Seller Identity Auto-filled (Part 2) */}
-          <div className="app-card-muted px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Icon3D name="bank" size={28} />
-              <span className="font-bold truncate">
-                Người bán (tự điền): <strong>{settings.ownerName || OWNER_IDENTITY.fullName}</strong> ·{' '}
-                {settings.shopAddress || OWNER_IDENTITY.shopAddress}
-              </span>
-            </div>
-            <span className="font-mono font-extrabold text-violet-700 dark:text-violet-300 shrink-0">
-              {savedBank.bankName} · {savedBank.accountNumber}
+          <div className="app-card-muted px-2.5 py-2 flex items-center gap-2 text-[11px] min-w-0">
+            <Icon3D name="bank" size={24} />
+            <span className="min-w-0 flex-1 truncate font-bold">
+              {settings.ownerName || OWNER_IDENTITY.fullName} · {(settings.shopAddress || OWNER_IDENTITY.shopAddress).replace(/\bQuận\s+/gi, '')}
             </span>
+            <span className="shrink-0 whitespace-nowrap font-mono font-extrabold text-violet-700 dark:text-violet-300">{savedBank.bankName} · {savedBank.accountNumber}</span>
           </div>
 
-          {prefillNotice && (
+          {prefillNotice && !editingOrderId && (
             <div className="p-3 rounded-2xl bg-violet-500/20 border border-white/70 text-xs font-extrabold text-violet-900 dark:text-violet-100">
               {prefillNotice}
             </div>
@@ -1632,24 +1635,15 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                   fieldIssues.productName ? 'input-error-shake' : ''
                 }`}
               />
-              <label className="btn-glass-secondary min-h-[44px] px-3.5 flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap">
+              {productImage && <img src={productImage} alt="Ảnh máy" className="h-10 w-10 shrink-0 rounded-lg border border-white/70 object-cover" referrerPolicy="no-referrer" />}
+              <label className="btn-glass-secondary min-h-[40px] px-2.5 flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap">
                 <Icon3D name="camera" size={28} />
                 <span>{productImage ? 'Đổi ảnh' : 'Ảnh máy'}</span>
                 <input type="file" accept="image/*" onChange={handleProductImageUpload} className="hidden" />
               </label>
             </div>
             {renderFieldErrorBubble('productName')}
-            {productImage && (
-              <div className="flex items-center gap-3 pt-1">
-                <img
-                  src={productImage}
-                  alt="Ảnh máy đơn hàng"
-                  className="w-16 h-20 rounded-xl object-cover border border-white/70 shadow-sm"
-                  referrerPolicy="no-referrer"
-                />
-                <span className="text-xs app-text-muted">Ảnh sẽ tự động gắn vào Phiếu bán hàng khi in.</span>
-              </div>
-            )}
+            {productImage && <p className="text-[10px] app-text-muted">Ảnh sẽ tự động gắn vào Phiếu bán hàng khi in.</p>}
           </div>
 
           <div className="space-y-3">
@@ -1803,9 +1797,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
           </button>
           </div>
         </form>
-
-        {/* Order History Column */}
-        <div className="app-card p-5 space-y-4">
+        </>
+      )}
+      {/* Order History */}
+      <div className="app-card p-3 md:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <Icon3D name="orders" size={36} />
@@ -1818,20 +1813,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 )}
               </div>
             </div>
-            <div className="flex shrink-0 items-center justify-end gap-1.5" role="group" aria-label="Số cột danh sách đơn đã lưu">
-              <span className="mr-1 text-[11px] font-semibold app-text-muted">Bố cục:</span>
-              {([1, 2, 3] as const).map((columns) => (
-                <button
-                  key={columns}
-                  type="button"
-                  aria-pressed={savedOrderColumns === columns}
-                  onClick={() => setSavedOrderColumns(columns)}
-                  className={`min-h-[32px] min-w-[54px] rounded-lg border px-2 text-[11px] font-extrabold transition-colors ${savedOrderColumns === columns ? 'border-violet-500 bg-violet-500 text-white shadow-md' : 'border-white/50 bg-white/35 app-text-muted'}`}
-                >
-                  {columns} cột
-                </button>
-              ))}
-            </div>
+
           </div>
 
           {orders.length === 0 ? (
@@ -1843,7 +1825,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               className={`saved-orders-grid saved-orders-grid-${savedOrderColumns} grid max-h-[min(700px,calc(100dvh-360px))] overflow-y-auto overflow-x-hidden pr-1 pb-safe`}
               style={{ gridTemplateColumns: `repeat(${savedOrderColumns}, minmax(0, 1fr))` }}
             >
-              {orders.map((order) => {
+              {visibleOrders.map((order) => {
                 const isPressing = pressingOrderId === order.id;
                 const isBubbleOpen = bubbleAnchor?.order.id === order.id;
                 const fullPrice = `${Math.round(Number.isFinite(order.totalPrice) ? order.totalPrice : 0).toLocaleString('vi-VN')}đ`;
@@ -1936,6 +1918,15 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           <p className="saved-order-price saved-order-price-compact mt-auto font-extrabold font-mono tabular-nums text-xs text-blue-700 dark:text-blue-300">{formatShortVND(order.totalPrice)}</p>
                         </div>
                         <button type="button" aria-label="Thao tác đơn hàng" title="Thêm thao tác" onClick={(event) => { event.stopPropagation(); setSelectedOrderId(order.id); }} className="absolute bottom-1.5 right-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-white/70 text-violet-700 shadow-md backdrop-blur-xl"><span className="text-base font-extrabold leading-none">···</span></button>
+                      </>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+-white/70 text-violet-700 shadow-md backdrop-blur-xl"><span className="text-base font-extrabold leading-none">···</span></button>
                       </>
                     )}
                   </article>
