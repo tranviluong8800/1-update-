@@ -371,6 +371,7 @@ class AudioTaskManager {
   private isDraggingVolume = false;
   private lastNativeVolumeWriteAtMs = 0;
   private nativeVolumeListenerRegistration: { remove: () => Promise<void> } | null = null;
+  private nativeVolumeListenerPending = false;
   private isListening = false;
   private isAssistantSpeaking = false;
   private isNotificationSpeaking = false;
@@ -460,9 +461,10 @@ class AudioTaskManager {
   }
 
   private ensureNativeMediaVolumeListener(): void {
-    if (!isNativeAndroid() || this.nativeVolumeListenerRegistration) return;
+    if (!isNativeAndroid() || this.nativeVolumeListenerRegistration || this.nativeVolumeListenerPending) return;
     const bridge = getBridge();
     if (!bridge?.addListener) return;
+    this.nativeVolumeListenerPending = true;
     void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: unknown }) => {
       const raw = Number(payload?.value);
       if (!Number.isFinite(raw)) return;
@@ -479,7 +481,9 @@ class AudioTaskManager {
       this.emit();
     }).then((registration) => {
       this.nativeVolumeListenerRegistration = registration;
+      this.nativeVolumeListenerPending = false;
     }).catch(() => {
+      this.nativeVolumeListenerPending = false;
       // Native volume synchronization is optional; keep in-app controls usable.
     });
   }
