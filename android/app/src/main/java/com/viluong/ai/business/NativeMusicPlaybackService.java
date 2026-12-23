@@ -8,6 +8,8 @@ import android.app.Service;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.AudioFocusRequest;
+import android.content.SharedPreferences;
 import android.media.MediaMetadata;
 import android.media.MediaPlayer;
 import android.media.session.MediaSession;
@@ -40,10 +42,50 @@ public final class NativeMusicPlaybackService extends Service {
     private boolean wantsPlay = true;
     private float volume = 1f;
     private String error = "";
+    private static final String STATE_PREFS = "vl_native_music_state";
+    private static final String KEY_QUEUE = "queue_json";
+    private static final String KEY_INDEX = "track_index";
+    private static final String KEY_POSITION = "position_ms";
+    private static final String KEY_VOLUME = "volume";
+    private static final String KEY_WANTS_PLAY = "wants_play";
+    private AudioManager audioManager;
+    private AudioFocusRequest audioFocusRequest;
+    private boolean hasAudioFocus = false;
+    private boolean resumeOnFocusGain = false;
+    private long resumePositionMs = 0L;
+    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = change -> {
+        if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            hasAudioFocus = true;
+            if (player != null) player.setVolume(volume, volume);
+            if (resumeOnFocusGain && wantsPlay && prepared && player != null) {
+                resumeOnFocusGain = false;
+                try { player.start(); } catch (IllegalStateException ignored) {}
+            }
+            publish();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            if (player != null) player.setVolume(volume * 0.2f, volume * 0.2f);
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            resumeOnFocusGain = wantsPlay;
+            if (player != null && player.isPlaying()) {
+                try { player.pause(); } catch (IllegalStateException ignored) {}
+            }
+            publish();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            hasAudioFocus = false;
+            resumeOnFocusGain = false;
+            wantsPlay = false;
+            if (player != null && player.isPlaying()) {
+                try { player.pause(); } catch (IllegalStateException ignored) {}
+            }
+            saveState();
+            publish();
+        }
+    };
 
     @Override public void onCreate() {
         super.onCreate();
         createChannel();
+        audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         session = new MediaSession(this, "ViluongNativeMusic");
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setCallback(new MediaSession.Callback() {
@@ -58,14 +100,22 @@ public final class NativeMusicPlaybackService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null) { publish(); return START_STICKY; }
+        if (intent == null) {
+            restoreState();
+            if (queue.length() > 0) {
+                startForeground(NOTIFICATION_ID, buildNotification());
+                prepareCurrent();
+            } else stopSelf();
+            return START_STICKY;
+        }
         String action = intent.getAction();
         if (A_START.equals(action)) {
             try {
                 queue = new JSONArray(intent.getStringExtra("tracksJson"));
                 index = Math.max(0, Math.min(queue.length() - 1, intent.getIntExtra("startIndex", 0)));
                 volume = Math.max(0f, Math.min(1f, intent.getFloatExtra("volume", 1f)));
-                wantsPlay = true; error = "";
+                wantsPlay = true; error = ""; resumePositionMs = 0L;
+                saveState();
                 startForeground(NOTIFICATION_ID, buildNotification());
                 prepareCurrent();
             } catch (Throwable e) { error = "Danh sách nhạc không hợp lệ: " + e.getMessage(); publish(); stopSelf(); }
@@ -94,7 +144,21 @@ public final class NativeMusicPlaybackService extends Service {
             player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             player.setVolume(volume, volume);
-            player.setOnPreparedListener(mp -> { prepared = true; if (wantsPlay) mp.start(); publish(); });
+            player.setOnPreparedListener(mp -> {
+                prepared = true;
+                if (resumePositionMs > 0L) {
+                    try { mp.seekTo((int) Math.min(resumePositionMs, Math.max(0, mp.getDuration() - 1000))); }
+                    catch (IllegalStateException ignored) {}
+                    resumePositionMs = 0L;
+                }
+                if (wantsPlay && requestAudioFocus()) {
+                    try { mp.start(); } catch (IllegalStateException startError) {
+                        error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
+                        wantsPlay = false;
+                    }
+                }
+                publish();
+            });
             player.setOnCompletionListener(mp -> { if (index + 1 < queue.length()) { index++; prepareCurrent(); } else { wantsPlay = false; publish(); } });
             player.setOnErrorListener((mp, what, extra) -> { error = "Lỗi giải mã/phát luồng âm thanh (" + what + "/" + extra + ")"; wantsPlay = false; publish(); return true; });
             player.setDataSource(url);
@@ -104,14 +168,110 @@ public final class NativeMusicPlaybackService extends Service {
 
     private void handle(String action, long pos) { handleControl(action, pos, volume); }
     private void handleControl(String action, long pos, float vol) {
-        if ("play".equals(action)) { wantsPlay = true; if (prepared && player != null) player.start(); else if (player == null) prepareCurrent(); }
-        else if ("pause".equals(action)) { wantsPlay = false; if (prepared && player != null && player.isPlaying()) player.pause(); }
+        if ("play".equals(action)) {
+            wantsPlay = true;
+            if (prepared && player != null) {
+                if (requestAudioFocus()) {
+                    try { player.start(); } catch (IllegalStateException e) { error = "Không thể tiếp tục phát: " + e.getMessage(); }
+                } else error = "Âm thanh đang được ứng dụng khác ưu tiên.";
+            } else if (player == null) prepareCurrent();
+        }
+        else if ("pause".equals(action)) {
+            wantsPlay = false; resumeOnFocusGain = false;
+            if (prepared && player != null && player.isPlaying()) player.pause();
+            abandonAudioFocus();
+        }
         else if ("next".equals(action)) { if (index + 1 < queue.length()) { index++; prepareCurrent(); } }
         else if ("previous".equals(action)) { if (index > 0) { index--; prepareCurrent(); } else if (prepared && player != null) player.seekTo(0); }
         else if ("seek".equals(action)) { if (prepared && player != null) player.seekTo((int)Math.max(0L, pos)); }
         else if ("volume".equals(action)) { volume = Math.max(0f, Math.min(1f, vol)); if (player != null) player.setVolume(volume, volume); }
-        else if ("stop".equals(action)) { wantsPlay = false; releasePlayer(); if (session != null) session.setActive(false); stopForeground(true); stopSelf(); return; }
+        else if ("stop".equals(action)) {
+            wantsPlay = false; resumeOnFocusGain = false; releasePlayer();
+            clearSavedState();
+            abandonAudioFocus();
+            if (session != null) session.setActive(false);
+            stopForeground(true); stopSelf(); return;
+        }
+        saveState();
         publish();
+    }
+
+    private boolean requestAudioFocus() {
+        if (audioManager == null) audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (audioManager == null) return false;
+        try {
+            int result;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (audioFocusRequest == null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build();
+                    audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(attrs)
+                        .setWillPauseWhenDucked(false)
+                        .setOnAudioFocusChangeListener(focusChangeListener)
+                        .build();
+                }
+                result = audioManager.requestAudioFocus(audioFocusRequest);
+            } else {
+                result = audioManager.requestAudioFocus(
+                    focusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN
+                );
+            }
+            hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            return hasAudioFocus;
+        } catch (Throwable e) {
+            Log.w(TAG, "Audio focus request failed", e);
+            return false;
+        }
+    }
+
+    private void abandonAudioFocus() {
+        try {
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null)
+                    audioManager.abandonAudioFocusRequest(audioFocusRequest);
+                else audioManager.abandonAudioFocus(focusChangeListener);
+            }
+        } catch (Throwable ignored) {}
+        hasAudioFocus = false;
+    }
+
+    private SharedPreferences statePrefs() {
+        return getSharedPreferences(STATE_PREFS, MODE_PRIVATE);
+    }
+
+    private void saveState() {
+        try {
+            long position = prepared && player != null ? Math.max(0, player.getCurrentPosition()) : resumePositionMs;
+            statePrefs().edit()
+                .putString(KEY_QUEUE, queue.toString())
+                .putInt(KEY_INDEX, index)
+                .putLong(KEY_POSITION, position)
+                .putFloat(KEY_VOLUME, volume)
+                .putBoolean(KEY_WANTS_PLAY, wantsPlay)
+                .apply();
+        } catch (Throwable e) { Log.w(TAG, "Could not persist playback state", e); }
+    }
+
+    private void restoreState() {
+        try {
+            SharedPreferences prefs = statePrefs();
+            queue = new JSONArray(prefs.getString(KEY_QUEUE, "[]"));
+            index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt(KEY_INDEX, 0)));
+            resumePositionMs = Math.max(0L, prefs.getLong(KEY_POSITION, 0L));
+            volume = Math.max(0f, Math.min(1f, prefs.getFloat(KEY_VOLUME, 1f)));
+            wantsPlay = prefs.getBoolean(KEY_WANTS_PLAY, false);
+        } catch (Throwable e) {
+            queue = new JSONArray(); index = 0; wantsPlay = false;
+            error = "Không khôi phục được phiên phát nhạc: " + e.getMessage();
+            Log.e(TAG, error, e);
+        }
+    }
+
+    private void clearSavedState() {
+        try { statePrefs().edit().clear().apply(); } catch (Throwable ignored) {}
     }
 
     private void releasePlayer() {
@@ -133,6 +293,7 @@ public final class NativeMusicPlaybackService extends Service {
             out.put("positionMs", prepared && player != null ? player.getCurrentPosition() : 0);
             out.put("durationMs", prepared && player != null ? player.getDuration() : 0);
             out.put("index", index); out.put("queueJson", queue.toString()); out.put("error", error);
+            out.put("hasAudioFocus", hasAudioFocus);
         } catch (Throwable ignored) {}
         return out;
     }
@@ -158,6 +319,7 @@ public final class NativeMusicPlaybackService extends Service {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null && item != null) nm.notify(NOTIFICATION_ID, buildNotification());
         } catch (Throwable e) { Log.w(TAG, "Media session update failed", e); }
+        saveState();
         ViLuongBridgePlugin.emitNativeMusicState(snap);
     }
 
@@ -190,8 +352,15 @@ public final class NativeMusicPlaybackService extends Service {
         }
     }
 
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        saveState();
+        super.onTaskRemoved(rootIntent);
+    }
+
     @Override public void onDestroy() {
+        saveState();
         releasePlayer();
+        abandonAudioFocus();
         if (session != null) { session.setActive(false); session.release(); session = null; }
         super.onDestroy();
     }
