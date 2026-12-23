@@ -185,6 +185,7 @@ export interface ViLuongBridgePlugin {
   requestLocationPermission: () => Promise<{ granted: boolean; permanentlyDenied?: boolean }>;
   openAppSettings: () => Promise<{ opened: boolean }>;
   requestContactsAndSmsPermissions: () => Promise<{ granted: boolean }>;
+  pickDeviceContact: () => Promise<{ selected: boolean; name?: string; phone?: string; cancelled?: boolean; error?: string }>;
   getPermissionStatuses: () => Promise<PermissionStatusesResult>;
   requestOverlayPermission: () => Promise<{ granted: boolean; opened?: boolean; usedFallback?: boolean }>;
   isOverlayPermissionGranted: () => Promise<{ granted: boolean }>;
@@ -980,6 +981,21 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
   }
 
   return getBrowserSpeechRecCtor();
+}
+
+export async function nativePickDeviceContact(): Promise<{
+  selected: boolean;
+  name?: string;
+  phone?: string;
+  cancelled?: boolean;
+  error?: string;
+} | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.pickDeviceContact) return null;
+  try {
+    return await ViLuongBridge.pickDeviceContact();
+  } catch (error) {
+    return { selected: false, error: error instanceof Error ? error.message : 'Không mở được danh bạ thiết bị.' };
+  }
 }
 
 export async function nativeLookupContactPhone(
