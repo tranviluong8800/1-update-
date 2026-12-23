@@ -16,7 +16,6 @@ import {
   nativePauseEmbeddedBrowserMedia,
   nativeSetMediaFullscreenActive,
   nativeSetVideoPictureInPictureEligible,
-  nativeUpdateMediaSession,
 } from '../utils/capacitorBridge';
 
 export type MediaPlayerViewMode = 'closed' | 'mini' | 'hidden' | 'full';
@@ -178,60 +177,15 @@ function stopCurrentMediaEngines(): void {
   setGlobalSelfAudioState({ isMusicPlaying: false });
 }
 
-function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
-  const preferredChannel = snap.activeChannel === 'video' ? snap.video : snap.music;
-  // A projection can briefly have no activeChannel while one channel still owns
-  // a queued/current track. Prefer that surviving channel rather than dereference
-  // a nullable currentTrack or accidentally clear the notification.
-  const ch = preferredChannel.currentTrack
-    ? preferredChannel
-    : snap.music.currentTrack
-      ? snap.music
-      : snap.video;
-  const track = ch.currentTrack;
-  // Web video sessions are intentionally never published to Android System UI.
-  // This prevents HONOR/Android live media cards from covering the in-app player;
-  // music MediaSession and its lock-screen controls remain unchanged.
-  if (ch === snap.video) {
-    if (lastMediaSessionKey !== 'video-suppressed') {
-      lastMediaSessionKey = 'video-suppressed';
-      void nativeClearMediaSession();
-    }
-    return;
+function syncNativeMediaSessionSnapshot(_snap: MediaPlayerState): void {
+  // Do not publish music or video MediaSessions to Android System UI.
+  // HONOR Magic Capsule creates a floating live-media card as soon as a
+  // MediaSession becomes active, even before the user presses Play.
+  // In-app controls continue to work through the existing player state/commands.
+  if (lastMediaSessionKey !== 'system-media-disabled') {
+    lastMediaSessionKey = 'system-media-disabled';
+    void nativeClearMediaSession();
   }
-  // AAC previews are played by the existing WebView <audio> engine in LiquidMediaPlayer.
-  // They still need the app's single native media-session projection so Android's
-  // media capsule/notification reflects the real player and routes controls back to JS.
-  // UI visibility is not playback lifetime: closing/collapsing the player must
-  // not clear the native session or its media-playback foreground notification.
-  // Only an explicit stop/empty queue clears the native session.
-  if (!track) {
-    if (lastMediaSessionKey !== 'cleared') {
-      lastMediaSessionKey = 'cleared';
-      void nativeClearMediaSession();
-    }
-    return;
-  }
-  const now = Date.now();
-  const sessionChannel = ch === snap.video ? 'video' : 'music';
-  const key = `${sessionChannel}|${track.id}|${ch.isPlaying}|${ch.isLoading}|${Math.round(ch.durationSec || 0)}|${Math.floor(ch.currentTimeSec || 0)}`;
-  const elapsedSinceSent = now - lastMediaSessionSentAtMs;
-  if (key === lastMediaSessionKey && elapsedSinceSent < 750) {
-    return;
-  }
-  lastMediaSessionKey = key;
-  lastMediaSessionSentAtMs = now;
-  void nativeUpdateMediaSession({
-    title: track.title || 'Đang phát media',
-    artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
-    channel: sessionChannel,
-    playing: ch.isPlaying,
-    loading: ch.isLoading,
-    positionMs: Math.max(0, Math.round((ch.currentTimeSec || 0) * 1000)),
-    durationMs: Math.max(0, Math.round((ch.durationSec || 0) * 1000)),
-    hasNext: ch.queue.length > 1,
-    hasPrevious: ch.queue.length > 1,
-  });
 }
 
 function emitState() {
