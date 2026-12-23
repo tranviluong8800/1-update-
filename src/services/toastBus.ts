@@ -15,6 +15,7 @@ export interface FloatingToastPayload {
   details?: string;
   showDiagnosticsButton?: boolean;
   actions?: ToastAction[];
+  onDismiss?: () => void;
   createdAt: number;
 }
 
@@ -177,6 +178,7 @@ export function showCapsuleNotice(input: {
   details?: string;
   showDiagnosticsButton?: boolean;
   actions?: ToastAction[];
+  onDismiss?: () => void;
 }): FloatingToastPayload {
   const severity: ToastSeverity = input.severity || 'info';
   const message = String(input.message || '').trim();
@@ -200,6 +202,7 @@ export function showCapsuleNotice(input: {
     details: input.details,
     showDiagnosticsButton: input.showDiagnosticsButton,
     actions: input.actions,
+    onDismiss: input.onDismiss,
     createdAt: now,
   };
 
@@ -238,7 +241,10 @@ export const showFloatingToast = showCapsuleNotice;
 export function dismissFloatingToast(toastId?: string): void {
   if (!activeToast) return;
   if (toastId && activeToast.id !== toastId) return;
+  const dismissed = activeToast;
   activeToast = toastQueue.shift() || null;
+  activeToastCollapsed = false;
+  try { dismissed.onDismiss?.(); } catch { /* A dismiss callback cannot break the notice bus. */ }
   activeToastCollapsed = false;
   emit();
 }
