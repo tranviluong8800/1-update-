@@ -12,7 +12,6 @@ import { formatShortVND, formatVND } from '../utils/format';
 import { nativeOpenZalo } from '../utils/capacitorBridge';
 import { Icon3D } from './Icon3D';
 import { OrderActionBubble, useLongPressOrder } from './OrderActionBubble';
-import { FlipClockWeather } from './FlipClockWeather';
 
 interface TabOverviewProps {
   orders: Order[];
@@ -58,7 +57,6 @@ export const TabOverview: React.FC<TabOverviewProps> = ({
 
   return (
     <div className="space-y-6">
-      <FlipClockWeather weather={weather} weatherLoading={weatherLoading} onRefreshWeather={onRefreshWeather} onActivateAssistant={onActivateAssistant} />
       {/* Hero Liquid Glass Card */}
       <div className="app-card p-5 md:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex items-center gap-4">
