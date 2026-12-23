@@ -57,6 +57,9 @@ public class MainActivity extends BridgeActivity {
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
     private volatile boolean startupConfigReady = false;
+    private volatile boolean webUiReady = false;
+    private volatile boolean activityResumed = false;
+    private volatile long lastServiceStartRequestAtMs = 0L;
     private volatile Intent deferredWakeIntent = null;
 
 
@@ -460,16 +463,21 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Regular launcher startup must not initialize microphone/KWS/TTS before
+     * React has drawn and completed its first readiness pass. VoiceInteraction,
+     * widget and boot entry points keep their independent native paths.
+     */
     private void startForegroundServiceOnlyIfMicGranted() {
         try {
-            if (isFinishing() || isDestroyed()) return;
-            if (!startupConfigReady) {
-                uiHandler.postDelayed(pendingStartServiceRunnable, 500L);
-                return;
-            }
-            boolean needService = (AiForegroundService.isBackgroundAssistantToggleActive()
-                && AiForegroundService.lockScreenAssistantEnabled)
-                || NotificationReaderService.isNotificationAccessGranted(getApplicationContext());
+            if (isFinishing() || isDestroyed() || !activityResumed) return;
+            if (!startupConfigReady || !webUiReady) return;
+
+            boolean assistantNeedsService = AiForegroundService.isBackgroundAssistantToggleActive()
+                && AiForegroundService.lockScreenAssistantEnabled;
+            boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(getApplicationContext())
+                && NotificationReaderService.isNotificationAccessGranted(getApplicationContext());
+            boolean needService = assistantNeedsService || notificationReaderNeedsService;
             if (!needService) {
                 QuickAssistantTileService.requestTileSync(this);
                 ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "activity_resume");
@@ -481,6 +489,9 @@ public class MainActivity extends BridgeActivity {
                 ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "activity_resume");
                 return;
             }
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastServiceStartRequestAtMs < 4000L) return;
+            lastServiceStartRequestAtMs = now;
             Intent serviceIntent = new Intent(this, AiForegroundService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent);
@@ -489,8 +500,20 @@ public class MainActivity extends BridgeActivity {
             }
             QuickAssistantTileService.requestTileSync(this);
             ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "activity_resume");
-        } catch (Exception ignored) {
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Deferred foreground-service startup skipped", error);
         }
+    }
+
+    /** Called once from the React UI after its first frame and startup state are ready. */
+    public void onWebUiReady() {
+        runOnUiThread(() -> {
+            webUiReady = true;
+            if (activityResumed && startupConfigReady && !isFinishing() && !isDestroyed()) {
+                uiHandler.removeCallbacks(pendingStartServiceRunnable);
+                uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
+            }
+        });
     }
 
     private void registerOptionalPluginByName(String className) {
@@ -602,6 +625,10 @@ public class MainActivity extends BridgeActivity {
                     android.util.Log.i("ViLuongMainActivity",
                         "Deferred FirebaseApp initialized: " + firebaseReady
                             + " (package=" + getPackageName() + ")");
+                    if (webUiReady && activityResumed && !isFinishing() && !isDestroyed()) {
+                        uiHandler.removeCallbacks(pendingStartServiceRunnable);
+                        uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
+                    }
                     Intent pending = deferredWakeIntent != null ? deferredWakeIntent : getIntent();
                     deferredWakeIntent = null;
                     handleWakeIntent(pending);
@@ -659,6 +686,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        activityResumed = true;
         try {
             configurePreferredRefreshRate();
         } catch (Exception e) {
@@ -691,7 +719,9 @@ public class MainActivity extends BridgeActivity {
                 }
             }, 900L);
             uiHandler.removeCallbacks(pendingStartServiceRunnable);
-            uiHandler.postDelayed(pendingStartServiceRunnable, 1200L);
+            if (startupConfigReady && webUiReady) {
+                uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
+            }
         } catch (Exception ignored) {
         }
         try {
@@ -702,6 +732,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onPause() {
+        activityResumed = false;
         uiHandler.removeCallbacks(pendingStartServiceRunnable);
         try {
             EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
@@ -717,6 +748,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        activityResumed = false;
         uiHandler.removeCallbacksAndMessages(null);
         AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
         if (existingCoordinator != null) {
