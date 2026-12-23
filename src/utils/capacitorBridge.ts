@@ -198,7 +198,6 @@ export interface ViLuongBridgePlugin {
   setMonitoredPackages: (options: { packages: string[] }) => Promise<{ ok: boolean; count: number }>;
   getInstalledApps: () => Promise<{ apps: InstalledAppInfo[]; profileCount?: number; currentProfileId?: string; profileScanNote?: string }>;
   getInstalledAppInfo?: (options: { packageName: string; profileId?: string }) => Promise<InstalledAppInfo & { found?: boolean }>;
-  getInstalledAppInfo?: (options: { packageName: string; profileId?: string }) => Promise<InstalledAppInfo & { found?: boolean }>;
   requestIgnoreBatteryOptimization: () => Promise<{
     requested: boolean;
     opened?: boolean;
