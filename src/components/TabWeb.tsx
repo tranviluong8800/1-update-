@@ -136,10 +136,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoBrightnessDraft, setVideoBrightnessDraft] = useState<number | null>(null);
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
-  const videoVolumeSliderDraggingRef = useRef(false);
-  const musicVolumeSliderDraggingRef = useRef(false);
-  const videoVolumeWriteGuardUntilRef = useRef(0);
-  const videoPendingSliderVolumeRef = useRef<number | null>(null);
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
   const videoLastAudibleVolumeRef = useRef<number>(savedVolume);
   const videoGestureRef = useRef<{
@@ -677,6 +673,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       clearVideoLongPress(false);
       const localStartX = gesture.startX - gesture.left;
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
+      if (gesture.mode === 'volume') audioTaskManager.beginUserMediaVolumeDrag();
     }
     if (gesture.mode === 'seek') {
       const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
@@ -704,6 +701,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const handleVideoGestureEnd = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = videoGestureRef.current;
     videoGestureRef.current = null;
+    if (gesture?.mode === 'volume') audioTaskManager.endUserMediaVolumeDrag();
     clearVideoLongPress(true);
     if (gesture?.mode === 'seek') {
       const dx = event.clientX - gesture.startX;
@@ -1209,18 +1207,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 max={100}
                 step={1}
                 value={savedVolume}
-                onPointerDown={() => { musicVolumeSliderDraggingRef.current = true; }}
-                onPointerUp={(e) => {
-                  musicVolumeSliderDraggingRef.current = false;
-                  videoVolumeWriteGuardUntilRef.current = Date.now() + 450;
-                }}
-                onPointerCancel={() => { musicVolumeSliderDraggingRef.current = false; }}
+                onPointerDown={() => audioTaskManager.beginUserMediaVolumeDrag()}
+                onPointerUp={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onPointerCancel={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onBlur={() => audioTaskManager.endUserMediaVolumeDrag()}
                 onChange={(e) => {
                   const next = Math.max(0, Math.min(100, Math.round(Number(e.target.value))));
                   audioTaskManager.setUserMediaVolume(next);
-                  if (!musicVolumeSliderDraggingRef.current) {
-                    videoVolumeWriteGuardUntilRef.current = Date.now() + 350;
-                  }
                 }}
                 aria-label="Âm lượng trình phát nhạc"
                 className="h-1.5 flex-1 cursor-pointer accent-sky-500"
@@ -1475,13 +1468,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       audioTaskManager.setUserMediaVolume(restored);
                     }
                   }} onPointerDown={(event) => event.stopPropagation()} aria-label={videoMuted || savedVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || savedVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="rounded-full p-1 text-white">{videoMuted || savedVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
-                  <input type="range" min={0} max={100} step={1} value={Math.max(0, Math.min(100, savedVolume))} onPointerDown={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = savedVolume; beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; audioTaskManager.setUserMediaVolume(finalValue); } endVideoControlsInteraction(); }} onPointerCancel={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; videoPendingSliderVolumeRef.current = null; endVideoControlsInteraction(); }} onTouchStart={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = true; videoPendingSliderVolumeRef.current = savedVolume; beginVideoControlsInteraction(); }} onTouchEnd={(event) => { event.stopPropagation(); videoVolumeSliderDraggingRef.current = false; const finalValue = videoPendingSliderVolumeRef.current; videoPendingSliderVolumeRef.current = null; if (finalValue !== null) { videoVolumeWriteGuardUntilRef.current = Date.now() + 450; audioTaskManager.setUserMediaVolume(finalValue); } endVideoControlsInteraction(); }} onChange={(event) => {
+                  <input type="range" min={0} max={100} step={1} value={Math.max(0, Math.min(100, savedVolume))} onPointerDown={(event) => { event.stopPropagation(); audioTaskManager.beginUserMediaVolumeDrag(); beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); audioTaskManager.endUserMediaVolumeDrag(); endVideoControlsInteraction(); }} onPointerCancel={(event) => { event.stopPropagation(); audioTaskManager.endUserMediaVolumeDrag(); endVideoControlsInteraction(); }} onBlur={() => audioTaskManager.endUserMediaVolumeDrag()} onTouchStart={(event) => { event.stopPropagation(); audioTaskManager.beginUserMediaVolumeDrag(); beginVideoControlsInteraction(); }} onTouchEnd={(event) => { event.stopPropagation(); audioTaskManager.endUserMediaVolumeDrag(); endVideoControlsInteraction(); }} onChange={(event) => {
                     const next = Math.max(0, Math.min(100, Math.round(Number(event.target.value))));
-                    videoPendingSliderVolumeRef.current = next;
                     if (next > 0) { videoLastAudibleVolumeRef.current = next; videoMutedRef.current = false; setVideoMuted(false); }
                     else { videoMutedRef.current = true; setVideoMuted(true); }
                     audioTaskManager.setUserMediaVolume(next);
-                    if (!videoVolumeSliderDraggingRef.current) { videoVolumeWriteGuardUntilRef.current = Date.now() + 350; audioTaskManager.setUserMediaVolume(next); }
                   }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {savedVolume}%
                 </div>
