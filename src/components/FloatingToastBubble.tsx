@@ -128,7 +128,7 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
       setCollapsed(!next);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
-      if (next) { startedAtRef.current = 0; remainingRef.current = 5000; }
+      if (next) { startedAtRef.current = 0; remainingRef.current = next.durationMs; }
     });
     const unsubMedia = subscribeMediaPlayerState(setMediaState);
     return () => { unsub(); unsubMedia(); };
@@ -163,8 +163,8 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
     });
   }, [diagOpen]);
 
-  // One five-second attention window. Pointer contact subtracts only elapsed
-  // time, so the countdown truly pauses while the user is touching the capsule.
+  // Respect each notice's configured reading time. Pointer contact subtracts
+  // only elapsed time, so the countdown pauses while the user is touching it.
   useEffect(() => {
     if (!toast || collapsed || diagOpen) return;
     if (paused) {
@@ -178,7 +178,7 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
     startedAtRef.current = Date.now();
     const timer = window.setTimeout(() => {
       startedAtRef.current = 0;
-      remainingRef.current = 5000;
+      remainingRef.current = toast.durationMs;
       setExiting(false);
       const advanced = advanceFloatingToast(toast.id);
       if (!advanced) setCollapsed(true);
@@ -282,7 +282,7 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
           className={`vl-camera-pill fixed left-1/2 z-[999] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
           style={{
             position: 'fixed',
-            top: 'var(--pill-top, 8px)',
+            top: 'var(--notice-top, calc(var(--pill-top, 8px) + var(--pill-height, 34px) + 8px))',
             left: 'var(--cutout-center-x, 50%)',
             transform: 'translateX(-50%)',
             zIndex: 999,
@@ -318,15 +318,18 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
               {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
             </button>
           ) : (
-            <div className={`vl-camera-capsule-expanded relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''} ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
+            <div className={`vl-camera-capsule-expanded relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''} ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
               {toast && (
                 <div className="flex min-w-0 items-center gap-2">
                   <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
                     <SeverityIcon severity={toast.severity}/>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-extrabold leading-4">{toast.title || 'Thông báo'}</p>
-                    <p className="line-clamp-2 break-words text-[11px] leading-4 opacity-85">{toast.message}</p>
+                    <p className="whitespace-normal break-words text-[12px] font-extrabold leading-4">{toast.title || 'Thông báo'}</p>
+                    <p className="whitespace-pre-wrap break-words text-[11px] leading-[1.45] opacity-90">{toast.message}</p>
+                    {toast.details && toast.details.trim() !== toast.message.trim() && (
+                      <p className="mt-1 whitespace-pre-wrap break-words border-t border-slate-300/50 pt-1 text-[10px] leading-[1.4] opacity-80">{toast.details}</p>
+                    )}
                   </div>
                   {toast.showDiagnosticsButton && (
                     <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full bg-white/70 p-2 text-violet-700"><Activity className="h-4 w-4"/></button>
