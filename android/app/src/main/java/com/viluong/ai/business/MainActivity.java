@@ -390,11 +390,15 @@ public class MainActivity extends BridgeActivity {
             float height = 0f;
             float width = 0f;
             float centerX = viewportWidth / 2f;
+            float cutoutLeft = 0f;
+            float cutoutRight = viewportWidth;
             if (union != null) {
                 top = union.top / density;
                 height = union.height() / density;
                 width = union.width() / density;
-                centerX = ((union.left + union.right) / 2f) / density;
+                cutoutLeft = union.left / density;
+                cutoutRight = union.right / density;
+                centerX = (cutoutLeft + cutoutRight) / 2f;
             }
 
             String script = String.format(Locale.US,
@@ -407,7 +411,7 @@ public class MainActivity extends BridgeActivity {
                 "try{console.log('CUTOUT_DEBUG',JSON.stringify({vw:window.innerWidth,vh:window.innerHeight,dpr:window.devicePixelRatio," +
                 "safeTop:getComputedStyle(document.documentElement).getPropertyValue('--safe-top'),cutout:v}));}catch(e){}" +
                 "})();",
-                0f, top, viewportWidth, top + height, width, height, centerX, top + height / 2f, top
+                cutoutLeft, top, cutoutRight, top + height, width, height, centerX, top + height / 2f, top
             );
             webView.evaluateJavascript(script, null);
         } catch (Throwable error) {
