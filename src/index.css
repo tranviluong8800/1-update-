@@ -916,3 +916,14 @@ body.vl-video-fullscreen-active .vl-bottom-nav,
 .vl-video-fullscreen-active .vl-bottom-nav {
   display: none !important;
 }
+
+/* Keep the notification tab label readable inside its narrow ninth-slot cell. */
+.vl-bottom-nav-notifications-label {
+  display: block !important;
+  min-height: 23px;
+  overflow: visible !important;
+  white-space: normal;
+  text-overflow: clip !important;
+  -webkit-line-clamp: unset !important;
+  line-height: 1.05;
+}
