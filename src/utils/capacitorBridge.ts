@@ -639,6 +639,7 @@ export interface ViLuongBridgePlugin {
   setEmbeddedBrowserAdBlockEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
   evaluateEmbeddedBrowserJavaScript?: (options: { script: string }) => Promise<{ value?: string; ok?: boolean }>;
+  translateWebTexts?: (options: { texts: string[] }) => Promise<{ ok?: boolean; translated?: string[]; translatedCount?: number; error?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -1916,6 +1917,31 @@ export async function nativeGoBackEmbeddedBrowser(): Promise<boolean> {
 export function nativeGoForwardEmbeddedBrowser(): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.goForwardEmbeddedBrowser) return;
   void ViLuongBridge.goForwardEmbeddedBrowser().catch(() => {});
+}
+
+export async function nativeTranslateWebTexts(texts: string[]): Promise<{
+  ok: boolean;
+  translated: string[];
+  translatedCount: number;
+  error?: string;
+} | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.translateWebTexts || !Array.isArray(texts) || !texts.length) return null;
+  try {
+    const result = await ViLuongBridge.translateWebTexts({ texts });
+    return {
+      ok: Boolean(result?.ok),
+      translated: Array.isArray(result?.translated) ? result.translated : [],
+      translatedCount: Number(result?.translatedCount || 0),
+      error: result?.error,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      translated: [],
+      translatedCount: 0,
+      error: error instanceof Error ? error.message : 'Không gọi được dịch vụ dịch native.',
+    };
+  }
 }
 
 export async function nativeEvaluateEmbeddedBrowserJavaScript(script: string): Promise<string> {
