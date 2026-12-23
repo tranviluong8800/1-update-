@@ -157,14 +157,16 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
         const name = customer.name.trim();
         const phone = customer.phone.trim();
         const key = `${customer.id}|${name.toLocaleLowerCase('vi-VN')}|${phone.replace(/[^0-9]/g, '')}`;
+        // Reserve this customer while the native query/insert is running so a
+        // simultaneous customer-list update cannot launch a duplicate insert.
+        processedContactSyncKeys.current.add(key);
         const result = await nativeSyncCustomerToPhoneContacts(name, phone);
         if (result.created) {
           created += 1;
-          processedContactSyncKeys.current.add(key);
         } else if (result.alreadyExists) {
           alreadyExists += 1;
-          processedContactSyncKeys.current.add(key);
         } else {
+          processedContactSyncKeys.current.delete(key);
           failed += 1;
         }
       }
