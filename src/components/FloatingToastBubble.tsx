@@ -109,20 +109,10 @@ export const FloatingToastBubble: React.FC = () => {
   });
 
   useEffect(() => {
-    const measure = () => {
-      const node = marqueeRef.current;
-      setMarqueeOverflow(Boolean(node && node.scrollWidth > node.clientWidth + 4));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [mediaTrack?.title, mediaTrack?.artist]);
-
-  useEffect(() => {
     const unsub = subscribeFloatingToast((next) => {
       setExiting(false);
       setPaused(false);
-      setCollapsed(false);
+      setCollapsed(!next);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
       if (next) remainingRef.current = 5000;
@@ -203,6 +193,16 @@ export const FloatingToastBubble: React.FC = () => {
     else seekMusicTo(value);
   };
 
+  useEffect(() => {
+    const measure = () => {
+      const node = marqueeRef.current;
+      setMarqueeOverflow(Boolean(node && node.scrollWidth > node.clientWidth + 4));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [mediaTrack?.title, mediaTrack?.artist]);
+
   const handleCopyAllDiagnostics = async () => {
     const errPart = formatErrorHistoryForCopy(errorHistory);
     const aiPart =
@@ -228,15 +228,6 @@ export const FloatingToastBubble: React.FC = () => {
       // Ignore clipboard failure
     }
   };
-
-  const styles = toast ? SEVERITY_STYLES[toast.severity] : SEVERITY_STYLES.info;
-
-  const statusLabel = toast
-    ? toast.severity === 'success' ? 'XONG'
-      : toast.severity === 'warning' ? 'LƯU Ý'
-      : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'
-    : 'TIN NHẮN';
-  const primaryAction = toast?.actions?.find((action) => action.primary) || toast?.actions?.[0];
 
   return (
     <>
