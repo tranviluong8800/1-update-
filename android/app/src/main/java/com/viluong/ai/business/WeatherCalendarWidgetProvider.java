@@ -307,8 +307,10 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         if ((code == 0 || lower.contains("quang đãng") || lower.contains("clear") || lower.contains("nắng")) && (hour >= 18 || hour < 6)) {
             return R.drawable.widget_weather_night;
         }
-        if (code == 0 || lower.contains("nắng") || lower.contains("sunny")) return R.drawable.widget_weather_sun;
-        return R.drawable.widget_weather_sun_cloud;
+        if (code == 0 || lower.contains("nắng") || lower.contains("sunny") || lower.contains("quang đãng")) return R.drawable.widget_weather_sun;
+        if (code == 3 || lower.contains("âm u") || lower.contains("overcast") || lower.contains("u ám")) return R.drawable.widget_weather_overcast;
+        if (code == 1 || code == 2 || lower.contains("mây") || lower.contains("cloud")) return R.drawable.widget_weather_cloud;
+        return R.drawable.widget_weather_cloud;
     }
 
     /** Called by the app's own Open-Meteo forecast pipeline; no second weather API/key is required. */
