@@ -890,6 +890,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       ...prev,
       [slot.id]: { ok: true, message: 'Đã lưu an toàn vào bộ nhớ máy.' },
     }));
+    showCapsuleNotice({ severity: 'success', title: 'API Key', message: `Đã lưu an toàn khe ${slot.slotIndex} trên thiết bị.` });
     void probeOnlineAiConnectivity({ forceLiveTest: false, resetCooldown: true });
     dispatchActionTtsEvent('save', {
       entity: 'API Key',
@@ -907,6 +908,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
           ...prev,
           [slot.id]: { ok: false, message: 'Bộ nhớ tạm đang trống.' },
         }));
+        showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Bộ nhớ tạm đang trống.' });
         return;
       }
       const nextSlot = { ...slot, apiKey: trimmed };
@@ -916,6 +918,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         ...prev,
         [slot.id]: { ok: true, message: 'Đã dán và lưu key.' },
       }));
+      showCapsuleNotice({ severity: 'success', title: 'API Key', message: `Đã dán và lưu key khe ${slot.slotIndex}.` });
       dispatchActionTtsEvent('save', {
         entity: 'API Key',
         label: `khe ${slot.slotIndex}`,
@@ -926,6 +929,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         ...prev,
         [slot.id]: { ok: false, message: 'Không đọc được clipboard, anh dán thủ công vào ô nhập.' },
       }));
+      showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Không đọc được clipboard. Anh dán thủ công vào ô nhập.' });
     }
   };
 
@@ -937,12 +941,18 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       ...prev,
       [slot.id]: { testing: true, message: 'Đang kiểm tra kết nối...' },
     }));
+    showCapsuleNotice({ severity: 'info', title: 'API Key', message: `Đang kiểm tra kết nối khe ${slot.slotIndex}...` });
     const res = await testApiKeySlot(target);
     setKeyManagerConfig(res.config);
     setSlotNotice((prev) => ({
       ...prev,
       [slot.id]: { testing: false, ok: res.ok, message: res.message },
     }));
+    showCapsuleNotice({
+      severity: res.ok ? 'success' : 'error',
+      title: `API Key khe ${slot.slotIndex}`,
+      message: res.message,
+    });
   };
 
   useEffect(() => {
@@ -1519,18 +1529,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                       </button>
                     </div>
                   </div>
-
-                  {(notice?.message || slot.lastError) && (
-                    <p
-                      className={`text-[11px] font-bold ${
-                        notice?.ok
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-amber-700 dark:text-amber-300'
-                      }`}
-                    >
-                      {notice?.message || slot.lastError}
-                    </p>
-                  )}
 
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
