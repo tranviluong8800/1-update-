@@ -740,7 +740,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   return (
     <div className="space-y-4 pb-3">
       {/* ======================== 1. TRÌNH PHÁT NHẠC (CHỈ HIỆN KHI ĐANG PHÁT / ĐƯỢC MỞ) ======================== */}
-      {showMediaPlayer && musicTrack && (
+      {showMediaPlayer && musicTrack && playerState.activeChannel === 'music' && (
         <section
           aria-label="Trình phát nhạc"
           className="app-card p-4 space-y-3.5 border border-sky-300/60"
