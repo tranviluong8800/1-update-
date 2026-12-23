@@ -391,9 +391,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [savedVolume, videoMuted]);
 
-  const enterVideoFullscreen = (event?: React.MouseEvent<HTMLButtonElement>) => {
+  const enterVideoFullscreen = (event?: React.SyntheticEvent<HTMLButtonElement>) => {
     event?.preventDefault();
     event?.stopPropagation();
+    // Ignore the synthetic click that Android WebView may dispatch after the
+    // touch pointer-up already switched the player to fullscreen.
+    if (videoFullscreen) return;
     const surface = videoPopupRef.current;
     // Request fullscreen directly in the tap handler so Android WebView can
     // validate the user gesture; CSS/native fullscreen remains the fallback.
@@ -412,6 +415,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoPopupOpen(true);
     setVideoPopupCollapsed(false);
     setUnifiedVideoFullscreen(true);
+  };
+
+  const openVideoPopup = (event?: React.SyntheticEvent<HTMLButtonElement>) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (videoPopupOpen) return;
+    setVideoPopupOpen(true);
+    setVideoPopupCollapsed(false);
   };
 
   function setUnifiedVideoFullscreen(active: boolean): void {
@@ -1023,7 +1034,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
-              className={`relative z-40 flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0 flex-1">
                 <div className={`truncate whitespace-nowrap text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video · {videoTrack.title}</div>
@@ -1054,12 +1065,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     <button
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
-                      onClick={enterVideoFullscreen}
-                      onTouchEnd={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        enterVideoFullscreen();
+                      onPointerUp={(event) => {
+                        if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          enterVideoFullscreen();
+                        }
                       }}
+                      onClick={enterVideoFullscreen}
                       aria-label="Toàn màn hình video"
                       title="Toàn màn hình"
                       className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700 pointer-events-auto touch-manipulation"
@@ -1071,18 +1084,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       <button
                         type="button"
                         onPointerDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          setVideoPopupOpen(true);
-                          setVideoPopupCollapsed(false);
+                        onPointerUp={(event) => {
+                          if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+                            openVideoPopup(event);
+                          }
                         }}
-                        onTouchEnd={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          setVideoPopupOpen(true);
-                          setVideoPopupCollapsed(false);
-                        }}
+                        onClick={openVideoPopup}
                         aria-label="Mở Popup video"
                         title="Popup"
                         className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700 pointer-events-auto touch-manipulation"
