@@ -3569,6 +3569,100 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * Export the logcat entries Android makes visible to this app.
+     * Ordinary third-party apps cannot read unrestricted system logs without
+     * the privileged READ_LOGS permission; this method does not request it.
+     */
+    @PluginMethod
+    public void exportLogcatToFile(PluginCall call) {
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject ret = new JSObject();
+            Process logProcess = null;
+            try {
+                StringBuilder logText = new StringBuilder(256 * 1024);
+                logText.append("=== VĨ LƯƠNG BUSINESS LOGCAT ===\\n")
+                    .append("Thời gian xuất: ")
+                    .append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new java.util.Date()))
+                    .append("\\nPackage: ").append(getContext().getPackageName())
+                    .append("\\nThiết bị: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                    .append("\\nAndroid: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")")
+                    .append("\\nGiới hạn: Android chỉ cung cấp các dòng log mà ứng dụng bên thứ ba được phép đọc; file không bảo đảm chứa log hệ thống riêng tư của ứng dụng khác.")
+                    .append("\\n\n");
+
+                logProcess = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "4000")
+                    .redirectErrorStream(true)
+                    .start();
+                int lineCount = 0;
+                int charLimit = 8 * 1024 * 1024;
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(logProcess.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (logText.length() >= charLimit) {
+                            logText.append("\\n[Đã dừng ghi vì đạt giới hạn dung lượng 8 MB.]\\n");
+                            break;
+                        }
+                        logText.append(line).append('\\n');
+                        lineCount++;
+                    }
+                }
+                int exitCode = logProcess.waitFor();
+                if (lineCount == 0) {
+                    logText.append("[Không đọc được dòng logcat nào. Android/OEM có thể đã giới hạn quyền đọc log của ứng dụng.]\\n");
+                }
+                if (exitCode != 0) {
+                    logText.append("\\n[logcat kết thúc với mã ").append(exitCode).append("]\\n");
+                }
+
+                String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new java.util.Date());
+                String fileName = "VILUONG_LOGCAT_" + stamp + ".txt";
+                Uri savedUri = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/VILUONG_BUSINESS_LOGS");
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    savedUri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (savedUri == null) throw new IllegalStateException("Không tạo được tệp trong thư mục Tải xuống.");
+                    try (OutputStream output = getContext().getContentResolver().openOutputStream(savedUri, "w")) {
+                        if (output == null) throw new IllegalStateException("Không mở được tệp để ghi logcat.");
+                        output.write(logText.toString().getBytes(StandardCharsets.UTF_8));
+                        output.flush();
+                    }
+                    ContentValues ready = new ContentValues();
+                    ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    getContext().getContentResolver().update(savedUri, ready, null, null);
+                    ret.put("path", "Download/VILUONG_BUSINESS_LOGS/" + fileName);
+                } else {
+                    File downloads = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (downloads == null) throw new IllegalStateException("Bộ nhớ ngoài của ứng dụng không khả dụng.");
+                    File folder = new File(downloads, "VILUONG_BUSINESS_LOGS");
+                    if (!folder.exists() && !folder.mkdirs()) throw new IllegalStateException("Không tạo được thư mục lưu logcat.");
+                    File target = new File(folder, fileName);
+                    try (OutputStream output = new FileOutputStream(target)) {
+                        output.write(logText.toString().getBytes(StandardCharsets.UTF_8));
+                        output.flush();
+                    }
+                    ret.put("path", target.getAbsolutePath());
+                }
+                ret.put("saved", true);
+                ret.put("fileName", fileName);
+                ret.put("lineCount", lineCount);
+                ret.put("bytes", logText.toString().getBytes(StandardCharsets.UTF_8).length);
+            } catch (Throwable error) {
+                ret.put("saved", false);
+                ret.put("error", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
+                Log.e(TAG, "Không thể xuất file logcat", error);
+            } finally {
+                if (logProcess != null) {
+                    try { logProcess.destroy(); } catch (Throwable ignored) {}
+                }
+            }
+            try { call.resolve(ret); } catch (Throwable ignored) {}
+        });
+    }
+
     @PluginMethod
     public void shareDiagnosticText(PluginCall call) {
         JSObject ret = new JSObject();
