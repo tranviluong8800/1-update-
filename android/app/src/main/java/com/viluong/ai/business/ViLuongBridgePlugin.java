@@ -2854,7 +2854,8 @@ public class ViLuongBridgePlugin extends Plugin {
     @PermissionCallback
     private void writeContactsPermissionCallback(PluginCall call) {
         JSObject ret = new JSObject();
-        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            && getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
         call.resolve(ret);
     }
 
