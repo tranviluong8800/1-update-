@@ -4724,7 +4724,7 @@ export default function App() {
                       <Icon3D name="assistant" size={34} activeTint="purple" />
                     </span>
                   </span>
-                  <span className="vl-bottom-nav-label">{tab.label}</span>
+                  <span className={`vl-bottom-nav-label ${tab.id === "notifications" ? "vl-bottom-nav-notifications-label" : ""}`}>{tab.id === "notifications" ? <>Đọc<br />Thông báo</> : tab.label}</span>
                 </button>
               );
             }
