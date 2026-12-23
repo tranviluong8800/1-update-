@@ -2329,7 +2329,7 @@ export default function App() {
     });
   };
 
-  const handleRunSmartBackup = async (triggerFileDownload = false) => {
+  const handleRunSmartBackup = async (triggerFileDownload = false, userInitiated = true) => {
     if (autoBackupRunningRef.current) return;
     autoBackupRunningRef.current = true;
     try {
@@ -2356,7 +2356,15 @@ export default function App() {
       if (res.deletedDates.length > 0) {
         speech += `. Đã dọn ${res.deletedDates.length} bản sao lưu cũ`;
       }
-      speakUrgent(speech);
+      if (userInitiated) {
+        speakUrgent(speech);
+      } else {
+        showCapsuleNotice({
+          severity: res.driveUploaded ? 'success' : 'warning',
+          title: 'Sao lưu tự động',
+          message: res.driveUploaded ? 'Đã sao lưu và đồng bộ lên Google Drive.' : 'Đã lưu bản sao trên điện thoại; chưa đồng bộ Google Drive.',
+        });
+      }
     } finally {
       autoBackupRunningRef.current = false;
     }
@@ -2374,7 +2382,7 @@ export default function App() {
         settings.lastAutoBackupDate !== parts.dateKey &&
         !autoBackupRunningRef.current
       ) {
-        handleRunSmartBackup(false);
+        handleRunSmartBackup(false, false);
       }
     };
     const initCheck = window.setTimeout(checkSchedule, 3500);
