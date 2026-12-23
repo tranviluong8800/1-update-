@@ -3938,7 +3938,7 @@ export default function App() {
 
   const handleReadAllUnreadNotifications = () => {
     const selectedSet = new Set(apps.filter((a) => a.selected).map((a) =>
-      `${String(a.profileId || 'current')}:${a.packageName}`
+      `${String(a.profileId || '0')}:${a.packageName}`
     ));
     const legacySelectedSet = new Set(apps.filter((a) => a.selected && !a.profileId).map((a) => a.packageName));
     const list = notifications.filter((n) =>
