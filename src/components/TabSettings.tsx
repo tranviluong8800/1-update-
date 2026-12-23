@@ -50,6 +50,7 @@ import {
   formatErrorHistoryForCopy,
   subscribeErrorHistory,
   triggerOpenDiagnosticsDrawer,
+  showCapsuleNotice,
 } from '../services/toastBus';
 import { LocalDatabaseSnapshot } from '../services/googleDriveSync';
 import {
@@ -235,6 +236,17 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   const [keyManagerConfig, setKeyManagerConfig] = useState<ApiKeyManagerConfig>(() =>
     loadApiKeyManagerConfig()
   );
+  useEffect(() => {
+    const stats = getApiKeySummaryStats(keyManagerConfig);
+    if (stats.allExhausted && stats.enabledCount > 0) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'API Key tạm hết hạn mức',
+        message: `Cả ${stats.enabledCount} khe API Key đang cooldown hoặc lỗi. Kiểm tra key hoặc đặt lại trạng thái.`,
+      });
+    }
+  }, [keyManagerConfig]);
+
   const [slotVisibility, setSlotVisibility] = useState<Record<string, boolean>>({});
   const [slotNotice, setSlotNotice] = useState<
     Record<string, { testing?: boolean; ok?: boolean; message?: string }>
@@ -1320,11 +1332,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                 </div>
               </div>
 
-              {stats.allExhausted && (
-                <div className="p-2.5 rounded-xl bg-rose-500/20 border border-rose-400/70 text-xs font-bold text-rose-800 dark:text-rose-200">
-                  ⚠️ Cả {stats.enabledCount} khe API Key đang tạm nghỉ (Cooldown) hoặc lỗi key. Anh kiểm tra lại key hoặc bấm &ldquo;Đặt lại trạng thái&rdquo;.
-                </div>
-              )}
             </div>
           );
         })()}
