@@ -57,14 +57,13 @@ import {
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
   isNativeAndroid,
-  nativeSetImmersiveVideoMode,
-  nativeSetVideoOrientation,
 } from '../utils/capacitorBridge';
 import {
   AssistantMiniBrowser,
   AssistantMiniBrowserHandle,
 } from './AssistantMiniBrowser';
 import { Icon3D } from './Icon3D';
+import { VideoPlayerSurface } from './VideoPlayerSurface';
 import {
   formatMediaClock,
   loadYouTubeIframeApi,
@@ -549,53 +548,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, [videoFullscreen, playerState.video.isPlaying, videoNativeQualityMode]);
 
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('vl-video-fullscreen-active', videoFullscreen);
-    document.body.classList.toggle('vl-video-fullscreen-active', videoFullscreen);
-    if (videoFullscreen) {
-      void nativeSetImmersiveVideoMode(true);
-      void nativeSetVideoOrientation('landscape');
-    } else {
-      void nativeSetImmersiveVideoMode(false);
-      void nativeSetVideoOrientation('auto');
-      void nativeSetVideoScreenBrightness(-1);
-    }
-    return () => {
-      document.documentElement.classList.remove('vl-video-fullscreen-active');
-      document.body.classList.remove('vl-video-fullscreen-active');
-    };
-  }, [videoFullscreen]);
-
-  // Move the fullscreen player out of transformed/overflow-clipped tab containers.
-  // Restore it to its exact React-owned position when fullscreen ends.
-  const videoFullscreenPlaceholderRef = useRef<Comment | null>(null);
-  useEffect(() => {
-    const playerNode = videoPopupRef.current;
-    if (!playerNode || typeof document === 'undefined') return;
-    if (videoFullscreen) {
-      if (playerNode.parentNode !== document.body) {
-        const placeholder = document.createComment('vl-video-player-home');
-        playerNode.parentNode?.insertBefore(placeholder, playerNode);
-        videoFullscreenPlaceholderRef.current = placeholder;
-        document.body.appendChild(playerNode);
-      }
-    } else {
-      const placeholder = videoFullscreenPlaceholderRef.current;
-      if (placeholder?.parentNode) {
-        placeholder.parentNode.insertBefore(playerNode, placeholder);
-        placeholder.parentNode.removeChild(placeholder);
-      }
-      videoFullscreenPlaceholderRef.current = null;
-    }
-    return () => {
-      const placeholder = videoFullscreenPlaceholderRef.current;
-      if (placeholder?.parentNode && playerNode.parentNode === document.body) {
-        placeholder.parentNode.insertBefore(playerNode, placeholder);
-        placeholder.parentNode.removeChild(placeholder);
-      }
-      videoFullscreenPlaceholderRef.current = null;
-    };
-  }, [videoFullscreen]);
 
   const handleDownloadCurrentVideo = async () => {
     const url = await nativeGetCurrentEmbeddedVideoUrl();
@@ -1306,8 +1258,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
             </div>
           )}
-          <section
+          <VideoPlayerSurface
             ref={videoPopupRef}
+            fullscreen={videoFullscreen}
             data-no-tab-swipe="true"
             aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
             data-vl-video-player="true"
@@ -1510,7 +1463,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             {!videoFullscreen && <div className="flex justify-center pt-2"><button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button></div>}
               </div>
             </div>
-          </section>
+          </VideoPlayerSurface>
         </>
       )}
 
