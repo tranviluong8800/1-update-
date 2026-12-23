@@ -20,14 +20,11 @@ import {
   X,
 } from 'lucide-react';
 import { AssistantPlaceCard } from '../types/app';
-import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
+import { audioTaskManager } from '../services/audioTaskManager';
 import {
-  _updateChannelTelemetry,
   setMediaViewMode,
   getMediaPlayerState,
-  markChannelPlaybackEnded,
   MediaPlayerState,
-  nextVideoTrack,
   openChannelInExternal,
   playMusicTrackList,
   playVideoTrackList,
@@ -38,7 +35,6 @@ import {
   seekVideoTo,
   stopMusic,
   stopVideo,
-  subscribeMediaPlayerCommands,
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
   toggleVideoPlayPause,
@@ -64,11 +60,8 @@ import {
 } from './AssistantMiniBrowser';
 import { Icon3D } from './Icon3D';
 import { VideoPlayerSurface } from './VideoPlayerSurface';
-import {
-  formatMediaClock,
-  loadYouTubeIframeApi,
-  YTPlayerInstance,
-} from './LiquidMediaPlayer';
+import { formatMediaClock } from './LiquidMediaPlayer';
+import { useVideoPlayerEngine } from './useVideoPlayerEngine';
 
 export interface ActiveEmbedState {
   type: 'maps_search' | 'maps_directions' | 'youtube';
@@ -153,18 +146,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [musicHideCountdownSec, setMusicHideCountdownSec] = useState<number | null>(null);
   const [videoHideCountdownSec, setVideoHideCountdownSec] = useState<number | null>(null);
 
-  const videoYtHostRef = useRef<HTMLDivElement | null>(null);
-  const videoYtPlayerRef = useRef<YTPlayerInstance | null>(null);
-  const videoYtReadyRef = useRef(false);
-  const videoResumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
-  const activeVideoTrackRef = useRef(playerState.video.currentTrack);
-  const isVideoPlayingRef = useRef(false);
-  // Distinguish an assistant/notification pause from a pause initiated by the
-  // user through YouTube's own iframe controls.
-  const videoPauseRequestedByInterruptRef = useRef(false);
-
-  activeVideoTrackRef.current = playerState.video.currentTrack;
-  isVideoPlayingRef.current = playerState.video.isPlaying;
+  const {
+    hostRef: videoYtHostRef,
+    playerRef: videoYtPlayerRef,
+    readyRef: videoYtReadyRef,
+    activeTrackRef: activeVideoTrackRef,
+    isPlayingRef: isVideoPlayingRef,
+    stopEngine: stopVideoYtEngine,
+    applyVolume: applyVolumeToVideoEngine,
+  } = useVideoPlayerEngine({
+    playerState, savedVolume, videoMuted, videoPlaybackRate,
+    setVideoPlaybackRate, setAvailableVideoPlaybackRates,
+  });
 
   useEffect(() => {
     const bridge = getBridge();
@@ -712,294 +705,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
       }
     }
   };
-
-  // Mount dedicated Video Player YouTube IFrame engine (completely separate from Music Player)
-  useEffect(() => {
-    const track = playerState.video.currentTrack;
-    if (!track || !track.playableInApp || track.isSearchOnly || !track.youtubeVideoId) {
-      stopVideoYtEngine();
-      videoResumeSnapshotRef.current = null;
-      return;
-    }
-    // Only the active channel may own the single shared media controller.
-    // Re-run this effect on channel changes so interrupt/volume controls never
-    // remain attached to a paused player from the previous channel.
-    if (playerState.activeChannel !== 'video') {
-      stopVideoYtEngine();
-      return;
-    }
-    // Keep the single YouTube iframe and its media controller mounted while
-    // another app tab is selected. The parent Web tab is hidden by App.tsx, but
-    // tearing this iframe down here stopped background audio and left Android's
-    // MediaSession pointing at a player that no longer existed. Reuse the same
-    // player when Web becomes visible again; only a track/channel change releases it.
-    if (videoResumeSnapshotRef.current?.trackId !== track.id) {
-      videoResumeSnapshotRef.current = null;
-    }
-    const resumeSnapshot = videoResumeSnapshotRef.current;
-
-    let cancelled = false;
-    stopVideoYtEngine();
-
-    const controller: MediaPlaybackController = {
-      kind: 'movie',
-      isPlaying: () => isVideoPlayingRef.current,
-      pauseForInterrupt: () => {
-        if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-          try {
-            videoPauseRequestedByInterruptRef.current = true;
-            videoYtPlayerRef.current.pauseVideo();
-          } catch {
-            videoPauseRequestedByInterruptRef.current = false;
-          }
-        }
-      },
-      resumeFromInterrupt: () => {
-        if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-          try {
-            videoPauseRequestedByInterruptRef.current = false;
-            videoYtPlayerRef.current.playVideo();
-          } catch {
-            // Ignore
-          }
-        }
-      },
-      applyEffectiveVolume: (effectiveVol0To100) => {
-        applyVolumeToVideoEngine(effectiveVol0To100);
-      },
-      stopAndRelease: stopVideoYtEngine,
-    };
-    audioTaskManager.registerMediaController(controller);
-
-    const mountYt = async () => {
-      const YT = await loadYouTubeIframeApi();
-      if (cancelled || !videoYtHostRef.current) return;
-      if (!YT?.Player) {
-        _updateChannelTelemetry('video', {
-          isLoading: false,
-          isPlaying: false,
-          errorMessage: 'Không tải được trình phát YouTube trong ứng dụng. Bấm "Mở trên YouTube" để xem ngay.',
-        });
-        return;
-      }
-
-      const mountEl = document.createElement('div');
-      mountEl.className = 'w-full h-full';
-      videoYtHostRef.current.innerHTML = '';
-      videoYtHostRef.current.appendChild(mountEl);
-
-      try {
-        videoYtPlayerRef.current = new YT.Player(mountEl, {
-          videoId: track.youtubeVideoId!,
-          width: '100%',
-          height: '100%',
-          playerVars: {
-            autoplay: 1,
-            playsinline: 1,
-            mute: 0,
-            enablejsapi: 1,
-            rel: 0,
-            modestbranding: 1,
-            // Use YouTube's native controls for quality selection. The IFrame API
-            // no longer supports getAvailableQualityLevels/setPlaybackQuality.
-            controls: 1,
-            origin: window.location.origin,
-          },
-          events: {
-            onReady: (e) => {
-              if (cancelled) return;
-              videoYtReadyRef.current = true;
-              const sourceRates = e.target.getAvailablePlaybackRates?.() || [1];
-              const supportedRates = VIDEO_PLAYBACK_RATES.filter((rate) => sourceRates.includes(rate));
-              const safeRates = supportedRates.includes(1) ? supportedRates : [1];
-              setAvailableVideoPlaybackRates(safeRates);
-              console.info('[TabWeb][YouTube] IFrame sẵn sàng; tốc độ nguồn hỗ trợ:', safeRates);
-              const initialRate = safeRates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
-              setVideoPlaybackRate(initialRate);
-              try { e.target.setPlaybackRate?.(initialRate); } catch { /* Keep source default. */ }
-              videoMutedRef.current = videoMuted || savedVolume <= 0;
-              applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-              try {
-                const iframe = e.target.getIframe?.();
-                if (iframe) {
-                  iframe.style.width = '100%';
-                  iframe.style.height = '100%';
-                  iframe.style.position = 'absolute';
-                  iframe.style.inset = '0';
-                  iframe.style.border = '0';
-                }
-              } catch { /* Native controls remain available even if iframe sizing fails. */ }
-              try {
-                const dur = e.target.getDuration();
-                if (Number.isFinite(dur) && dur > 0) {
-                  _updateChannelTelemetry('video', { durationSec: dur });
-                }
-                if (resumeSnapshot && resumeSnapshot.trackId === track.id) {
-                  if (resumeSnapshot.currentTimeSec > 0) {
-                    e.target.seekTo(resumeSnapshot.currentTimeSec, true);
-                  }
-                  videoResumeSnapshotRef.current = null;
-                  if (resumeSnapshot.wasPlaying) e.target.playVideo();
-                  else e.target.pauseVideo();
-                } else {
-                  e.target.playVideo();
-                }
-              } catch {
-                // Autoplay blocked
-              }
-            },
-            onStateChange: (e) => {
-              if (cancelled) return;
-              // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
-              if (e.data === 1) {
-                videoPauseRequestedByInterruptRef.current = false;
-                const dur = e.target.getDuration();
-                // Keep the shared audio arbiter in sync with the real YouTube
-                // player. Assistant/notification interruptions rely on this flag
-                // to pause and later resume the currently active media controller.
-                audioTaskManager.notifyMediaPlaybackState(true, false);
-                _updateChannelTelemetry('video', {
-                  isPlaying: true,
-                  isLoading: false,
-                  durationSec: Number.isFinite(dur) && dur > 0 ? dur : undefined,
-                  errorMessage: null,
-                  endedAtMs: null,
-                });
-              } else if (e.data === 3) {
-                _updateChannelTelemetry('video', { isLoading: true });
-              } else if (e.data === 2) {
-                const wasPausedByInterrupt = videoPauseRequestedByInterruptRef.current;
-                videoPauseRequestedByInterruptRef.current = false;
-                // Pauses from the iframe's own controls are user intent. Do not
-                // let the next assistant interruption resume a manually paused video.
-                audioTaskManager.notifyMediaPlaybackState(false, !wasPausedByInterrupt);
-                _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
-              } else if (e.data === 0) {
-                audioTaskManager.notifyMediaPlaybackState(false, false);
-                const curV = getMediaPlayerState().video;
-                if (curV.queue.length > 1 && curV.currentIndex < curV.queue.length - 1) {
-                  _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
-                  nextVideoTrack();
-                } else {
-                  markChannelPlaybackEnded('video');
-                }
-              }
-            },
-            onPlaybackRateChange: (e) => {
-              if (cancelled || !Number.isFinite(e.data)) return;
-              setVideoPlaybackRate(e.data);
-              console.info('[TabWeb][YouTube] Tốc độ phát thực tế đã đổi:', e.data);
-            },
-            onError: () => {
-              if (cancelled) return;
-              audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', {
-                isPlaying: false,
-                isLoading: false,
-                errorMessage: 'Video này hạn chế nhúng trực tiếp hoặc cần mạng ổn định. Dùng nút "Mở trên YouTube" để xem ngay.',
-              });
-            },
-          },
-        });
-      } catch {
-        _updateChannelTelemetry('video', {
-          isLoading: false,
-          isPlaying: false,
-          errorMessage: 'Không khởi tạo được trình phát video YouTube.',
-        });
-      }
-    };
-
-    void mountYt();
-
-    return () => {
-      cancelled = true;
-      // Save position before releasing the iframe. The video surface is rebuilt
-      // when the user returns to Web, without restarting from 00:00.
-      if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-        try {
-          const currentTimeSec = videoYtPlayerRef.current.getCurrentTime();
-          videoResumeSnapshotRef.current = {
-            trackId: track.id,
-            currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0,
-            wasPlaying: isVideoPlayingRef.current,
-          };
-        } catch {
-          videoResumeSnapshotRef.current = {
-            trackId: track.id,
-            currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0,
-            wasPlaying: isVideoPlayingRef.current,
-          };
-        }
-      }
-      audioTaskManager.unregisterMediaController(controller);
-      stopVideoYtEngine();
-    };
-  }, [playerState.video.currentTrack?.id, playerState.activeChannel]);
-
-  // Poll playback position & duration for Video seek bar
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const track = activeVideoTrackRef.current;
-      if (!track || !videoYtPlayerRef.current || !videoYtReadyRef.current) return;
-      try {
-        const cur = videoYtPlayerRef.current.getCurrentTime();
-        const dur = videoYtPlayerRef.current.getDuration();
-        if (Number.isFinite(cur) && cur >= 0) {
-          _updateChannelTelemetry('video', {
-            currentTimeSec: cur,
-            durationSec: Number.isFinite(dur) && dur > 0 ? dur : undefined,
-          });
-        }
-      } catch {
-        // Ignore transient poll errors
-      }
-    }, 450);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Subscribe to Video channel commands ONLY
-  useEffect(() => {
-    return subscribeMediaPlayerCommands((cmd) => {
-      if (cmd.target !== 'video') return;
-      const track = activeVideoTrackRef.current;
-
-      if (cmd.type === 'stop') {
-        stopVideoYtEngine();
-        return;
-      }
-
-      if (!track || !videoYtPlayerRef.current || !videoYtReadyRef.current) return;
-      if (cmd.type === 'play') {
-        // A transport/UI play command is an explicit user choice; clear any
-        // previous manual-pause latch before the YouTube state callback arrives.
-        audioTaskManager.notifyMediaPlaybackState(true, Boolean(cmd.byUser));
-        try {
-          applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-          videoYtPlayerRef.current.playVideo();
-        } catch {
-          // Ignore
-        }
-      } else if (cmd.type === 'pause') {
-        // Preserve a user's deliberate pause so assistant/notification
-        // interruptions never unexpectedly resume the video afterward.
-        audioTaskManager.notifyMediaPlaybackState(false, Boolean(cmd.byUser));
-        try {
-          videoYtPlayerRef.current.pauseVideo();
-          _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
-        } catch {
-          // Ignore
-        }
-      } else if (cmd.type === 'seek') {
-        try {
-          videoYtPlayerRef.current.seekTo(cmd.seconds, true);
-          _updateChannelTelemetry('video', { currentTimeSec: cmd.seconds });
-        } catch {
-          // Ignore
-        }
-      }
-    });
-  }, []);
 
   const music = playerState.music;
   const video = playerState.video;
