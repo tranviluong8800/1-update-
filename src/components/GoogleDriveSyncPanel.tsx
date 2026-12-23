@@ -577,14 +577,19 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
 
       {statusMessage && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2.5 backdrop-blur-md ${
+          role={statusMessage.kind === 'err' ? 'alert' : 'status'}
+          className={`flex min-w-0 items-start gap-2.5 rounded-2xl border p-3.5 text-xs font-bold backdrop-blur-md ${
             statusMessage.kind === 'ok'
               ? 'bg-emerald-500/18 border-emerald-400/50 text-emerald-800 dark:text-emerald-200'
               : 'bg-red-500/18 border-red-400/50 text-red-700 dark:text-red-200'
           }`}
         >
-          <Icon3D name="shield" size={28} />
-          <span>{statusMessage.text}</span>
+          <div className="shrink-0 pt-0.5">
+            <Icon3D name="shield" size={28} />
+          </div>
+          <p className="m-0 min-w-0 max-h-48 flex-1 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+            {statusMessage.text}
+          </p>
         </div>
       )}
 
