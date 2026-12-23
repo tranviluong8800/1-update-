@@ -2187,9 +2187,12 @@ export default function App() {
         .catch(() => {});
 
       void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-        // App resume is only a probe trigger. Wait for the DNS/TLS verifier
-        // before changing Online/Offline state or showing a status notice.
-        if (isActive) applyConnectedState(true);
+        // App resume is only a network probe trigger. Do not replay the hourly
+        // voice announcement missed while Android had suspended the WebView.
+        if (isActive) {
+          lastHourAnnouncedRef.current = new Date().getHours();
+          applyConnectedState(true);
+        }
       }).then((h) => {
         appStateHandle = h;
       }).catch(() => {});
