@@ -152,19 +152,37 @@ export const FloatingToastBubble: React.FC = () => {
     });
   }, [diagOpen]);
 
-  // One five-second attention window. Touch/press pauses it; expiry collapses
-  // the capsule and advances the FIFO queue without losing the last notice.
+  // One five-second attention window. Pointer contact subtracts only elapsed
+  // time, so the countdown truly pauses while the user is touching the capsule.
   useEffect(() => {
-    if (!toast || collapsed || paused || diagOpen) return;
+    if (!toast || collapsed || diagOpen) return;
+    if (paused) {
+      if (startedAtRef.current > 0) {
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+        startedAtRef.current = 0;
+      }
+      return;
+    }
+    const waitMs = Math.max(0, remainingRef.current);
+    startedAtRef.current = Date.now();
     const timer = window.setTimeout(() => {
+      startedAtRef.current = 0;
+      remainingRef.current = 5000;
       setExiting(false);
       const advanced = advanceFloatingToast(toast.id);
       if (!advanced) setCollapsed(true);
-    }, 5000);
-    return () => window.clearTimeout(timer);
+    }, waitMs);
+    return () => {
+      window.clearTimeout(timer);
+      if (startedAtRef.current > 0) {
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+        startedAtRef.current = 0;
+      }
+    };
   }, [toast, collapsed, paused, diagOpen]);
 
   const expandCapsule = () => {
+    remainingRef.current = 5000;
     setCollapsed(false);
     if (toast) setFloatingToastCollapsed(toast.id, false);
   };
