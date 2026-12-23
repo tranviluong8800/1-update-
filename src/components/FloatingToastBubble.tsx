@@ -24,6 +24,7 @@ import {
   registerDiagnosticsDrawerOpener,
   subscribeErrorHistory,
   subscribeFloatingToast,
+  triggerOpenDiagnosticsDrawer,
 } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import {
@@ -37,24 +38,24 @@ const SEVERITY_STYLES: Record<
   { shell: string; bar: string; iconWrap: string }
 > = {
   info: {
-    shell: 'border-sky-300/60 bg-slate-900/86 text-white shadow-sky-900/30',
-    bar: 'bg-sky-400',
-    iconWrap: 'bg-sky-500/20 text-sky-300',
+    shell: 'border-sky-200/80 bg-white/90 text-slate-800 shadow-sky-300/35',
+    bar: 'bg-sky-500',
+    iconWrap: 'bg-sky-100 text-sky-700',
   },
   success: {
-    shell: 'border-emerald-300/60 bg-slate-900/86 text-white shadow-emerald-900/30',
-    bar: 'bg-emerald-400',
-    iconWrap: 'bg-emerald-500/20 text-emerald-300',
+    shell: 'border-emerald-200/80 bg-white/90 text-slate-800 shadow-emerald-300/35',
+    bar: 'bg-emerald-500',
+    iconWrap: 'bg-emerald-100 text-emerald-700',
   },
   warning: {
-    shell: 'border-amber-300/65 bg-slate-900/88 text-white shadow-amber-900/30',
-    bar: 'bg-amber-400',
-    iconWrap: 'bg-amber-500/20 text-amber-300',
+    shell: 'border-violet-200/90 bg-white/92 text-slate-800 shadow-violet-300/40',
+    bar: 'bg-violet-500',
+    iconWrap: 'bg-violet-100 text-violet-700',
   },
   error: {
-    shell: 'border-rose-400/70 bg-slate-950/90 text-white shadow-rose-950/40',
-    bar: 'bg-rose-400',
-    iconWrap: 'bg-rose-500/25 text-rose-300',
+    shell: 'border-fuchsia-200/90 bg-white/94 text-slate-800 shadow-fuchsia-300/40',
+    bar: 'bg-fuchsia-500',
+    iconWrap: 'bg-fuchsia-100 text-fuchsia-700',
   },
 };
 
@@ -218,8 +219,69 @@ export const FloatingToastBubble: React.FC = () => {
 
   const styles = toast ? SEVERITY_STYLES[toast.severity] : SEVERITY_STYLES.info;
 
+  const statusLabel = toast
+    ? toast.severity === 'success' ? 'XONG'
+      : toast.severity === 'warning' ? 'LƯU Ý'
+      : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'
+    : 'TIN NHẮN';
+  const primaryAction = toast?.actions?.find((action) => action.primary) || toast?.actions?.[0];
+
   return (
     <>
+      {toast && (
+        <div
+          data-no-tab-swipe="true"
+          role="status"
+          aria-live={toast.severity === 'error' ? 'assertive' : 'polite'}
+          className="fixed left-1/2 top-[max(6px,env(safe-area-inset-top))] z-[110] w-[min(92vw,420px)] -translate-x-1/2 px-1"
+        >
+          <div className={`relative flex min-w-0 items-center gap-2 overflow-hidden rounded-full border px-2.5 py-2 shadow-[0_8px_28px_rgba(70,90,180,.22)] backdrop-blur-2xl bg-gradient-to-r from-white/95 via-sky-50/92 to-violet-50/95 ${styles.shell}`}>
+            <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${styles.iconWrap}`}>
+              <SeverityIcon severity={toast.severity} />
+            </div>
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="truncate text-[12px] font-extrabold leading-4 text-slate-800">
+                {toast.title || toast.message}
+              </p>
+              {toast.title && toast.message && toast.message !== toast.title && (
+                <p className="truncate text-[10px] leading-3 text-slate-500">{toast.message}</p>
+              )}
+            </div>
+            <span className="shrink-0 rounded-full border border-violet-200/80 bg-white/75 px-2 py-1 text-[8px] font-black tracking-wide text-violet-700">
+              {statusLabel}
+            </span>
+            {primaryAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  try { primaryAction.onClick(); } finally { dismissFloatingToast(toast.id); }
+                }}
+                className="max-w-[76px] shrink-0 truncate rounded-full border border-violet-300/80 bg-gradient-to-r from-blue-600 to-violet-600 px-2.5 py-1.5 text-[10px] font-extrabold text-white shadow-md"
+              >
+                {primaryAction.label}
+              </button>
+            )}
+            {toast.showDiagnosticsButton && (
+              <button
+                type="button"
+                onClick={() => { triggerOpenDiagnosticsDrawer(); }}
+                aria-label="Mở chẩn đoán"
+                className="shrink-0 rounded-full bg-white/80 p-1.5 text-violet-700"
+              >
+                <Activity className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleCloseToast}
+              aria-label="Đóng thông báo"
+              className="shrink-0 rounded-full bg-white/75 p-1 text-slate-500"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
       {diagOpen && (
         <div
           data-no-tab-swipe="true"
