@@ -230,6 +230,14 @@
             android:stopWithTask="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
 
+        <!-- Independent native audio playback; survives WebView/activity backgrounding. -->
+        <service
+            android:name=".NativeMusicPlaybackService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Dedicated Liquid Glass 3D Floating Assistant Overlay Service -->
         <service
             android:name=".FloatingBubbleService"

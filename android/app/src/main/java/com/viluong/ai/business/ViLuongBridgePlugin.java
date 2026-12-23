@@ -1096,6 +1096,49 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void startNativeMusicPlayback(PluginCall call) {
+        String tracksJson = call.getString("tracksJson", "[]");
+        int startIndex = call.getInt("startIndex", 0);
+        double volume = call.getDouble("volume", 1.0);
+        try {
+            Intent intent = new Intent(getContext(), NativeMusicPlaybackService.class);
+            intent.setAction("vl.music.START");
+            intent.putExtra("tracksJson", tracksJson);
+            intent.putExtra("startIndex", startIndex);
+            intent.putExtra("volume", (float) volume);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+            else getContext().startService(intent);
+            JSObject ret = new JSObject(); ret.put("ok", true); ret.put("service", "NativeMusicPlaybackService"); call.resolve(ret);
+        } catch (Throwable error) {
+            JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void controlNativeMusicPlayback(PluginCall call) {
+        String action = call.getString("action", "pause");
+        Intent intent = new Intent(getContext(), NativeMusicPlaybackService.class);
+        intent.putExtra("control", action);
+        intent.putExtra("positionMs", call.getLong("positionMs", 0L));
+        intent.putExtra("volume", (float) call.getDouble("volume", 1.0));
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+            else getContext().startService(intent);
+            JSObject ret = new JSObject(); ret.put("ok", true); call.resolve(ret);
+        } catch (Throwable error) {
+            JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void getNativeMusicPlaybackState(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("active", false);
+        ret.put("error", "Native player chưa cung cấp snapshot đồng bộ khi service chưa kết nối.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void updateMediaSession(PluginCall call) {
         String title = call.getString("title", "");
         String artist = call.getString("artist", "");

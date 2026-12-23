@@ -35,7 +35,7 @@ import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { TabId } from '../types/app';
-import { isNativeAndroid } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeStartMusicPlayback, nativeControlMusicPlayback } from '../utils/capacitorBridge';
 
 export interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -165,9 +165,30 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       setSavedVolume(snap.savedMediaVolume);
       setIsDucked(snap.isDucked);
     });
+    let nativeMusicHandle: { remove: () => Promise<void> } | null = null;
+    if (isNativeAndroid()) {
+      void import('../utils/capacitorBridge').then(async ({ getBridge }) => {
+        const bridge = getBridge();
+        if (!bridge) return;
+        nativeMusicHandle = await bridge.addListener('nativeMusicState', (data: any) => {
+          if (!data || !getMediaPlayerState().music.currentTrack) return;
+          const active = getMediaPlayerState().music.currentTrack;
+          if (data.trackId && data.trackId !== active?.id) return;
+          _updateChannelTelemetry('music', {
+            isPlaying: Boolean(data.playing),
+            isLoading: Boolean(data.loading),
+            currentTimeSec: Math.max(0, Number(data.positionMs || 0) / 1000),
+            durationSec: Number(data.durationMs) > 0 ? Number(data.durationMs) / 1000 : active?.durationSec || null,
+            errorMessage: data.error || null,
+          });
+          audioTaskManager.notifyMediaPlaybackState(Boolean(data.playing), false);
+        });
+      });
+    }
     return () => {
       unsubState();
       unsubAudio();
+      if (nativeMusicHandle) void nativeMusicHandle.remove();
     };
   }, []);
 
@@ -275,18 +296,33 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     audioTaskManager.registerMediaController(controller);
 
     let ytStartupTimer: number | null = null;
-    if (track.audioPreviewUrl && audioRef.current) {
+    if (track.audioPreviewUrl && isNativeAndroid()) {
+      const nativeTracks = playerState.music.queue
+        .filter((item) => item.audioPreviewUrl)
+        .map((item) => ({
+          id: item.id, title: item.title, artist: item.artist,
+          audioPreviewUrl: item.audioPreviewUrl!, durationSec: item.durationSec,
+        }));
+      const nativeIndex = Math.max(0, nativeTracks.findIndex((item) => item.id === track.id));
+      void nativeStartMusicPlayback({
+        tracks: nativeTracks, startIndex: nativeIndex,
+        volume: audioTaskManager.getEffectiveMediaVolume() / 100,
+      }).then((result) => {
+        if (cancelled) return;
+        if (!result.ok) _updateChannelTelemetry('music', {
+          isPlaying: false, isLoading: false,
+          errorMessage: result.error || 'Không khởi chạy được trình phát nhạc Android.',
+        });
+      });
+    } else if (track.audioPreviewUrl && audioRef.current) {
       const audio = audioRef.current;
       audio.src = track.audioPreviewUrl;
-      audio.volume = isNativeAndroid() ? 1 : audioTaskManager.getEffectiveMediaVolume() / 100;
+      audio.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
       audio.play().catch(() => {
-        if (!cancelled) {
-          _updateChannelTelemetry('music', {
-            isPlaying: false,
-            isLoading: false,
-            errorMessage: 'Trình duyệt chặn tự phát. Vui lòng chạm nút Phát.',
-          });
-        }
+        if (!cancelled) _updateChannelTelemetry('music', {
+          isPlaying: false, isLoading: false,
+          errorMessage: 'Trình duyệt chặn tự phát. Vui lòng chạm nút Phát.',
+        });
       });
     } else if (track.youtubeVideoId) {
       const videoId = track.youtubeVideoId;
@@ -459,10 +495,17 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       if (cmd.target !== 'music') return;
       const track = activeMusicTrackRef.current;
       if (cmd.type === 'stop') {
+        if (isNativeAndroid() && track?.audioPreviewUrl) void nativeControlMusicPlayback('stop');
         stopMusicEngines();
         return;
       }
       if (!track) return;
+      if (isNativeAndroid() && track.audioPreviewUrl) {
+        if (cmd.type === 'play') void nativeControlMusicPlayback('play', { byUser: cmd.byUser });
+        else if (cmd.type === 'pause') void nativeControlMusicPlayback('pause', { byUser: cmd.byUser });
+        else if (cmd.type === 'seek') void nativeControlMusicPlayback('seek', { positionMs: Math.round(cmd.seconds * 1000) });
+        return;
+      }
       if (cmd.type === 'play') {
         if (track.audioPreviewUrl && audioRef.current) {
           audioRef.current.volume = isNativeAndroid() ? 1 : audioTaskManager.getEffectiveMediaVolume() / 100;
