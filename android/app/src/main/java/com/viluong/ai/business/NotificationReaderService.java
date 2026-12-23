@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
+import android.os.UserHandle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -36,6 +37,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class NotificationReaderService extends NotificationListenerService {
 
@@ -886,6 +889,24 @@ public class NotificationReaderService extends NotificationListenerService {
                 : new HashSet<>();
     }
 
+    private int resolveProfileId(StatusBarNotification sbn) {
+        int fallback = Math.max(0, android.os.Process.myUid() / 100000);
+        if (sbn == null) return fallback;
+        try {
+            UserHandle user = sbn.getUser();
+            if (user != null) {
+                Matcher matcher = Pattern.compile("UserHandle\\{(-?\\d+)\\}").matcher(String.valueOf(user));
+                if (matcher.find()) return Math.max(0, Integer.parseInt(matcher.group(1)));
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
+    private static String monitoredAppKey(int profileId, String packageName) {
+        return String.valueOf(profileId) + ":" + (packageName == null ? "" : packageName.trim());
+    }
+
     // ---------------------------------------------------------------------
     // IMPORTANT NOTIFICATION DETECTION
     // ---------------------------------------------------------------------
@@ -969,15 +990,18 @@ public class NotificationReaderService extends NotificationListenerService {
 
     private boolean isPackageMonitored(
             String pkg,
+            int profileId,
             Set<String> monitored,
             Set<String> disabled
     ) {
-
-        if (disabled.contains(pkg)) {
+        String exactKey = monitoredAppKey(profileId, pkg);
+        if (disabled.contains(exactKey) || disabled.contains(pkg)) {
             return false;
         }
 
-        if (monitored.contains(pkg)) {
+        // New selections are profile-aware. Plain package names remain accepted
+        // for preferences saved by older APK versions and are migrated on next Save.
+        if (monitored.contains(exactKey) || monitored.contains(pkg)) {
             return true;
         }
 
@@ -1240,6 +1264,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
     private void recordRecentNotification(
             String uniqueKey,
+            String profileId,
             int notifId,
             long postTime,
             String pkg,
@@ -1271,6 +1296,7 @@ public class NotificationReaderService extends NotificationListenerService {
             item.put("uniqueKey", uniqueKey);
             item.put("notifId", notifId);
             item.put("postTime", postTime);
+            item.put("profileId", profileId != null ? profileId : "0");
             item.put("packageName", pkg);
             item.put("appName", appName);
             item.put("sender", sender);
@@ -1847,6 +1873,8 @@ public class NotificationReaderService extends NotificationListenerService {
         listenerConnected = true;
         activeInstance = this;
         String pkg = sbn.getPackageName();
+        int profileId = resolveProfileId(sbn);
+        String profilePackageKey = monitoredAppKey(profileId, pkg);
 
         if (pkg == null || pkg.equals(getPackageName())) {
             return;
@@ -1886,7 +1914,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         Set<String> disabled = loadDisabledPackages();
 
-        if (disabled.contains(pkg)) {
+        if (disabled.contains(profilePackageKey) || disabled.contains(pkg)) {
             return;
         }
 
@@ -1933,6 +1961,7 @@ public class NotificationReaderService extends NotificationListenerService {
             matchesMode =
                     isPackageMonitored(
                             pkg,
+                            profileId,
                             monitored,
                             disabled
                     )
@@ -1947,6 +1976,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
             matchesMode = isPackageMonitored(
                     pkg,
+                    profileId,
                     monitored,
                     disabled
             );
@@ -1977,7 +2007,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         // Deduplicate only the same package + notification ID + text.
         String dedupeKey =
-                pkg + "|" + notifId + "|" + message;
+                profilePackageKey + "|" + notifId + "|" + message;
 
         Long prevTs = recentMessageCache.get(dedupeKey);
 
@@ -2023,7 +2053,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         // Each notification has its own unique key.
         String uniqueKey =
-                pkg + "|" + notifId + "|" + postTime + "|" + message;
+                profilePackageKey + "|" + notifId + "|" + postTime + "|" + message;
 
         String displayContent = (
                 !sender.isEmpty()
@@ -2082,6 +2112,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         recordRecentNotification(
                 uniqueKey,
+                String.valueOf(profileId),
                 notifId,
                 postTime,
                 pkg,
@@ -2169,7 +2200,8 @@ public class NotificationReaderService extends NotificationListenerService {
                 sender,
                 message,
                 logLine,
-                willSpeakNative
+                willSpeakNative,
+                String.valueOf(profileId)
         );
 
         // Route speech through AudioCoordinator FIFO queue.
