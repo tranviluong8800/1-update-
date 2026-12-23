@@ -1,7 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { Contacts } from '@capacitor-community/contacts';
 import { VIETNAMESE_BANKS } from '../data/banks';
 import { OWNER_IDENTITY } from '../data/defaults';
 import {
@@ -29,7 +27,7 @@ import {
   parseMoneyInput,
 } from '../utils/format';
 import { formatVNMoneySpeech } from '../utils/tts';
-import { createUnifiedSpeechRecCtor, nativeCallPhone, nativeOpenZalo } from '../utils/capacitorBridge';
+import { createUnifiedSpeechRecCtor, isNativeAndroid, nativeCallPhone, nativeOpenZalo, nativePickDeviceContact } from '../utils/capacitorBridge';
 import {
   matchCustomerDetails,
   parseVoiceOrderDraft,
@@ -47,6 +45,7 @@ import {
   ONLINE_AI_TIMEOUT_MS,
 } from '../services/apiKeyManager';
 import { audioTaskManager } from '../services/audioTaskManager';
+import { showCapsuleNotice } from '../services/toastBus';
 
 const ORDER_DRAFT_STORAGE_KEY = 'vl_order_draft';
 
@@ -305,13 +304,20 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     });
   }, [activePaymentSheet]);
 
+  const closeContactPicker = useCallback(() => {
+    setContactPickerOpen(false);
+    setLoadingContacts(false);
+    setContactSearch('');
+    setContactError('');
+  }, []);
+
   useEffect(() => {
     if (!contactPickerOpen) return;
     return registerBackModalHandler('orders-contact-picker', () => {
-      setContactPickerOpen(false);
+      closeContactPicker();
       return true;
     });
-  }, [contactPickerOpen]);
+  }, [contactPickerOpen, closeContactPicker]);
 
   const applyPickedContact = (pickedName: string, pickedPhone: string) => {
     const normalizedPhone = normalizeVNPhoneInput(pickedPhone);
@@ -323,84 +329,59 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       setCustomerName(pickedName.trim());
       setFieldIssues((prev) => ({ ...prev, customerName: undefined }));
     }
-    setContactPickerOpen(false);
+    closeContactPicker();
     onSpeakAction(
       `Đã điền số ${pickedName ? `của ${pickedName}` : normalizedPhone} từ danh bạ`
     );
   };
 
   const handlePickPhoneFromContacts = async () => {
-    setContactError('');
-    setContactSearch('');
+    closeContactPicker();
     const shopList = customers
       .filter((c) => Boolean(c.phone && c.phone.trim()))
       .map((c) => ({ name: c.name, phone: c.phone }));
 
-    if (Capacitor.isNativePlatform()) {
+    if (isNativeAndroid()) {
       try {
-        const perm = await Contacts.checkPermissions();
-        if (perm.contacts !== 'granted') {
-          const req = await Contacts.requestPermissions();
-          if (req.contacts !== 'granted') {
-            setDeviceContacts(shopList);
-            setContactError('Chưa cấp quyền Danh bạ trên máy — đang hiển thị danh sách khách của shop.');
-            setContactPickerOpen(true);
-            return;
-          }
+        // Android's system picker returns only the contact explicitly selected
+        // by the user and does not require granting broad READ_CONTACTS access.
+        const picked = await nativePickDeviceContact();
+        if (picked?.selected && picked.phone?.trim()) {
+          applyPickedContact(picked.name || '', picked.phone);
+          return;
         }
+        if (picked?.cancelled) return;
 
-        // Try native OS 1-tap Contact Picker first
-        try {
-          const picked = await Contacts.pickContact({
-            projection: { name: true, phones: true },
-          });
-          const rawPhone = picked?.contact?.phones?.[0]?.number || '';
-          const rawName = picked?.contact?.name?.display || '';
-          if (rawPhone.trim()) {
-            applyPickedContact(rawName, rawPhone);
-            return;
-          }
-        } catch {
-          // Some ROMs require Contacts.getContacts list modal instead of OS pickContact
-        }
-
-        setLoadingContacts(true);
-        setContactPickerOpen(true);
-        const res = await Contacts.getContacts({
-          projection: { name: true, phones: true },
-        });
-        const list: Array<{ name: string; phone: string }> = [];
-        const seen = new Set<string>();
-        for (const c of res.contacts || []) {
-          const display = c.name?.display || 'Liên hệ';
-          for (const p of c.phones || []) {
-            const num = normalizeVNPhoneInput(p.number || '');
-            if (num && !seen.has(num)) {
-              seen.add(num);
-              list.push({ name: display, phone: num });
-            }
-          }
-        }
-        for (const sc of shopList) {
-          const num = normalizeVNPhoneInput(sc.phone);
-          if (num && !seen.has(num)) {
-            seen.add(num);
-            list.push({ name: sc.name, phone: num });
-          }
-        }
-        setDeviceContacts(list);
-      } catch {
+        const fallbackMessage = picked?.error
+          || 'Chưa chọn được liên hệ từ danh bạ máy — bạn có thể chọn khách cũ hoặc nhập số thủ công.';
         setDeviceContacts(shopList);
-        setContactError('Không đọc được danh bạ thiết bị — đang hiển thị danh sách khách của shop.');
+        setContactError(fallbackMessage);
         setContactPickerOpen(true);
-      } finally {
-        setLoadingContacts(false);
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Danh bạ thiết bị',
+          message: fallbackMessage,
+          durationMs: 3600,
+        });
+      } catch {
+        const fallbackMessage = 'Không mở được danh bạ máy — bạn vẫn có thể chọn khách cũ hoặc nhập số thủ công.';
+        setDeviceContacts(shopList);
+        setContactError(fallbackMessage);
+        setContactPickerOpen(true);
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Danh bạ thiết bị',
+          message: fallbackMessage,
+        });
       }
       return;
     }
 
-    // Web preview fallback: pick from saved shop customer contacts
+    // Web preview fallback: pick from saved shop customer contacts.
     setDeviceContacts(shopList);
+    setContactError(shopList.length
+      ? 'Bản xem trước chỉ hiển thị khách đã lưu trong cửa hàng.'
+      : 'Chưa có khách lưu sẵn — bạn có thể nhập tên và số điện thoại thủ công.');
     setContactPickerOpen(true);
   };
 
@@ -2032,13 +2013,23 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
 
       {/* Contact Picker Modal (fallback or multi-select when Contacts.getContacts is used) */}
       {contactPickerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="app-card max-w-md w-full p-5 space-y-3 max-h-[82vh] flex flex-col">
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-md pointer-events-auto"
+          role="presentation"
+          onClick={closeContactPicker}
+        >
+          <div
+            className="app-card max-w-md w-full p-5 space-y-3 max-h-[82vh] flex flex-col pointer-events-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chọn khách từ Danh bạ"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold">📒 Chọn khách từ Danh bạ</h3>
               <button
                 type="button"
-                onClick={() => setContactPickerOpen(false)}
+                onClick={closeContactPicker}
                 className="btn-glass-secondary px-3 py-1.5 text-xs font-bold cursor-pointer"
               >
                 Đóng
