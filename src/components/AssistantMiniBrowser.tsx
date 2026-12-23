@@ -1257,7 +1257,16 @@ export const AssistantMiniBrowser = forwardRef<
     if (!enabled) {
       translationRunRef.current++;
       setTranslationSuggested(false);
-      notifyTranslation('Đã tắt tự động dịch.');
+      if (pageTranslated) {
+        void nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT).then((result) => {
+          if (result === 'restored' || result === 'original') setPageTranslated(false);
+          notifyTranslation(result === 'restored' || result === 'original'
+            ? 'Đã tắt dịch và khôi phục trang gốc.'
+            : 'Đã tắt tự động dịch.');
+        });
+      } else {
+        notifyTranslation('Đã tắt tự động dịch.');
+      }
       return;
     }
     const tab = activeTabRef.current;
@@ -1267,7 +1276,7 @@ export const AssistantMiniBrowser = forwardRef<
     } else {
       notifyTranslation('Đã bật tự động dịch cho trang tiếp theo.');
     }
-  }, [notifyTranslation, runPageTranslation]);
+  }, [notifyTranslation, pageTranslated, runPageTranslation]);
 
   const handleQuickTranslate = useCallback(async () => {
     const tab = activeTabRef.current;
