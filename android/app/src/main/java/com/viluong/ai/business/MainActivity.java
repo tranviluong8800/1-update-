@@ -361,7 +361,7 @@ public class MainActivity extends BridgeActivity {
     private void publishMagicCutoutMetrics(WindowInsetsCompat insets) {
         if (insets == null || videoFullscreenWindowActive) return;
         try {
-            View webView = getBridge() != null ? getBridge().getWebView() : null;
+            android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView == null) return;
             float density = Math.max(0.1f, getResources().getDisplayMetrics().density);
             View decor = getWindow() != null ? getWindow().getDecorView() : null;
