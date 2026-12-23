@@ -775,12 +775,16 @@ public class MainActivity extends BridgeActivity {
             android.util.Log.d("ViLuongMainActivity", "Refresh-rate preference unavailable: " + e.getMessage());
         }
         reapplySavedSystemBarAppearance();
-        uiHandler.postDelayed(() -> {
+        Runnable republishCutout = () -> {
             WindowInsetsCompat latest = lastWindowInsets;
             View content = findViewById(android.R.id.content);
             if (latest == null && content != null) latest = ViewCompat.getRootWindowInsets(content);
             publishMagicCutoutMetrics(latest);
-        }, 420L);
+        };
+        // Re-apply after the WebView document has attached its JavaScript runtime.
+        uiHandler.postDelayed(republishCutout, 420L);
+        uiHandler.postDelayed(republishCutout, 1200L);
+        uiHandler.postDelayed(republishCutout, 2400L);
         ViLuongBridgePlugin.setAppInForeground(true);
         boolean lockedNow = isKeyguardCurrentlyLocked();
         if (!lockedNow) {
