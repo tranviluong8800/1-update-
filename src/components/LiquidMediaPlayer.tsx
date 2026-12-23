@@ -681,6 +681,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 max={100}
                 step={1}
                 value={savedVolume}
+                onPointerDown={() => audioTaskManager.beginUserMediaVolumeDrag()}
+                onPointerUp={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onPointerCancel={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onBlur={() => audioTaskManager.endUserMediaVolumeDrag()}
                 onChange={(e) => audioTaskManager.setUserMediaVolume(Number(e.target.value))}
                 aria-label="Âm lượng nhạc"
                 className="h-1.5 flex-1 cursor-pointer accent-sky-400"
