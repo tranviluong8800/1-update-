@@ -414,21 +414,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
   }, [savedVolume, videoMuted]);
 
-  const enterVideoFullscreen = () => {
-    const surface = videoPopupRef.current;
-    // Invoke the browser Fullscreen API synchronously from the user's tap;
-    // CSS + native immersive mode remain the fallback on WebViews that reject it.
-    if (surface && typeof surface.requestFullscreen === 'function' && document.fullscreenElement !== surface) {
-      try {
-        const requestResult = surface.requestFullscreen();
-        if (requestResult && typeof requestResult.catch === 'function') void requestResult.catch(() => {});
-      } catch { /* Continue with the native/CSS fullscreen path. */ }
-    }
-    setVideoPopupOpen(true);
-    setVideoPopupCollapsed(false);
-    setUnifiedVideoFullscreen(true);
-  };
-
   function setUnifiedVideoFullscreen(active: boolean): void {
     setVideoFullscreen(active);
     if (active) {
