@@ -2271,10 +2271,18 @@ export default function App() {
   useEffect(() => {
     if (!appReady) return;
     let unsub = () => {};
+    let openTimer: number | null = null;
     void initFirebaseConfig().catch(() => {});
     try {
       unsub = initGoogleAuth(
         (userProfile, token) => {
+          // Native FirebaseAuth can finish restoring its persisted Google session
+          // after the WebView has mounted. Cancel any pending first-login prompt
+          // as soon as that existing account is recovered.
+          if (openTimer !== null) {
+            window.clearTimeout(openTimer);
+            openTimer = null;
+          }
           const profile = profileFromFirebaseUser(userProfile);
           setGoogleProfile(profile);
           setGoogleAccessReady(Boolean(token));
@@ -2290,12 +2298,16 @@ export default function App() {
       // Allow running offline seamlessly if Firebase init is skipped/unconfigured
     }
 
-    let openTimer: number | null = null;
     try {
       if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
+        // Re-check at fire time: the native Firebase plugin may still be restoring
+        // the previous user's session when this timer is first scheduled.
         openTimer = window.setTimeout(() => {
-          setLoginRestoreModal({ step: 'login' });
-        }, 700);
+          openTimer = null;
+          if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
+            setLoginRestoreModal({ step: 'login' });
+          }
+        }, 1800);
       }
     } catch {
       // Ignore storage failure
@@ -2307,7 +2319,7 @@ export default function App() {
       } catch {
         // Ignore
       }
-      if (openTimer) window.clearTimeout(openTimer);
+      if (openTimer !== null) window.clearTimeout(openTimer);
     };
   }, [appReady]);
 
