@@ -89,7 +89,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       try {
         playerRef.current = new YT.Player(mountEl, {
           videoId: track.youtubeVideoId!, width: '100%', height: '100%',
-          playerVars: { autoplay: 1, playsinline: 1, mute: 0, enablejsapi: 1, rel: 0, modestbranding: 1, controls: 1, origin: window.location.origin },
+          playerVars: { autoplay: 1, playsinline: 1, mute: 0, enablejsapi: 1, rel: 0, modestbranding: 1, controls: 0, origin: window.location.origin },
           events: {
             onReady: (event) => {
               if (cancelled) return;
