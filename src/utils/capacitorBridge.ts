@@ -198,6 +198,7 @@ export interface ViLuongBridgePlugin {
   setMonitoredPackages: (options: { packages: string[] }) => Promise<{ ok: boolean; count: number }>;
   getInstalledApps: () => Promise<{ apps: InstalledAppInfo[]; profileCount?: number; currentProfileId?: string; profileScanNote?: string }>;
   getInstalledAppInfo?: (options: { packageName: string; profileId?: string }) => Promise<InstalledAppInfo & { found?: boolean }>;
+  getInstalledAppInfo?: (options: { packageName: string; profileId?: string }) => Promise<InstalledAppInfo & { found?: boolean }>;
   requestIgnoreBatteryOptimization: () => Promise<{
     requested: boolean;
     opened?: boolean;
@@ -1670,6 +1671,35 @@ export async function nativeGetInternetConnectivity() {
   if (!isNativeAndroid() || !ViLuongBridge?.getInternetConnectivity) return null;
   try {
     return await ViLuongBridge.getInternetConnectivity();
+  } catch {
+    return null;
+  }
+}
+
+export async function nativeGetInstalledAppInfo(
+  packageName: string,
+  profileId?: string
+): Promise<InstalledAppInfo | null> {
+  const cleanPackage = String(packageName || '').trim();
+  if (!cleanPackage || !ViLuongBridge?.getInstalledAppInfo) return null;
+  try {
+    const result = await ViLuongBridge.getInstalledAppInfo({
+      packageName: cleanPackage,
+      profileId,
+    });
+    if (!result || !result.packageName) return null;
+    return {
+      profileId: String(result.profileId || profileId || '0'),
+      profileLabel: result.profileLabel,
+      isClone: Boolean(result.isClone),
+      packageName: String(result.packageName),
+      name: String(result.name || result.packageName),
+      isSystem: Boolean(result.isSystem),
+      installed: result.installed !== false,
+      selected: false,
+      category: result.category || 'business',
+      iconBase64: result.iconBase64,
+    };
   } catch {
     return null;
   }
