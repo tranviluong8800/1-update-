@@ -342,7 +342,7 @@ export default function App() {
         ? DEFAULT_SETTINGS.firebaseProjectId
         : loaded.firebaseProjectId;
     const savedShopAddress = String(loaded.shopAddress || '').trim();
-    const savedShopAddressKey = stripAccentsLower(savedShopAddress).replace(/\\s+/g, ' ');
+    const savedShopAddressKey = stripAccentsLower(savedShopAddress).replace(/\s+/g, ' ');
     const migratedShopAddress = ['quan binh tan, tp.hcm', 'quan binh tan, tp ho chi minh'].includes(savedShopAddressKey)
       ? DEFAULT_SETTINGS.shopAddress
       : savedShopAddress || DEFAULT_SETTINGS.shopAddress;
