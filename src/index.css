@@ -942,6 +942,10 @@ body.vl-video-fullscreen-active .vl-bottom-nav,
   background: linear-gradient(115deg, rgba(10, 17, 54, .96), rgba(42, 38, 112, .94) 54%, rgba(72, 43, 133, .95));
   -webkit-tap-highlight-color: transparent;
 }
+.vl-camera-capsule-expanded {
+  background: linear-gradient(115deg, rgba(255,255,255,.97), rgba(230,246,255,.96) 52%, rgba(245,237,255,.97));
+  color: #1e293b;
+}
 .vl-camera-capsule-collapsed::before,
 .vl-camera-capsule-expanded::before {
   content: "";
