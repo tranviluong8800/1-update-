@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useRef } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import {
   nativeSetImmersiveVideoMode,
+  nativeSetMediaFullscreenActive,
   nativeSetVideoOrientation,
   nativeSetVideoScreenBrightness,
 } from '../utils/capacitorBridge';
@@ -35,6 +36,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       document.body.classList.toggle('vl-video-fullscreen-active', fullscreen);
 
       if (fullscreen) {
+        void nativeSetMediaFullscreenActive(true);
         void nativeSetImmersiveVideoMode(true);
         void nativeSetVideoOrientation('landscape');
         if (node.parentNode !== document.body) {
@@ -44,6 +46,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
           document.body.appendChild(node);
         }
       } else {
+        void nativeSetMediaFullscreenActive(false);
         void nativeSetImmersiveVideoMode(false);
         void nativeSetVideoOrientation('auto');
         void nativeSetVideoScreenBrightness(-1);
