@@ -951,8 +951,12 @@ body.vl-video-fullscreen-active .vl-bottom-nav,
   border-radius: inherit;
   pointer-events: none;
   background: linear-gradient(110deg, rgba(83, 220, 255, .7), rgba(177, 119, 255, .85), rgba(83, 220, 255, .7));
-  opacity: .48;
+  opacity: .22;
   transform: translateZ(0);
+}
+.vl-camera-capsule-collapsed.is-playing::before,
+.vl-camera-capsule-expanded.is-playing::before {
+  opacity: .55;
   animation: vl-capsule-glow 5.5s ease-in-out infinite alternate;
 }
 .vl-camera-capsule-collapsed::after {
@@ -988,8 +992,9 @@ body.vl-video-fullscreen-active .vl-bottom-nav,
 .vl-capsule-equalizer i:nth-child(2) { animation-delay: -.24s; }
 .vl-capsule-equalizer i:nth-child(3) { animation-delay: -.48s; }
 .vl-capsule-equalizer i:nth-child(4) { animation-delay: -.12s; }
-.vl-camera-capsule-collapsed.is-paused::before {
-  opacity: .22;
+.vl-camera-capsule-collapsed.is-paused::before,
+.vl-camera-capsule-expanded.is-paused::before {
+  opacity: .16;
   animation-play-state: paused;
 }
 .vl-camera-capsule-collapsed.is-paused .vl-capsule-equalizer i {
