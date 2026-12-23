@@ -368,11 +368,10 @@ public class MainActivity extends BridgeActivity {
             int viewportWidthPx = decor != null && decor.getWidth() > 0
                 ? decor.getWidth()
                 : getResources().getDisplayMetrics().widthPixels;
-            float viewportWidth = viewportWidthPx / density;
-
             Insets safeInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
+            float viewportWidth = Math.max(1f, viewportWidthPx - safeInsets.left - safeInsets.right) / density;
             DisplayCutoutCompat cutout = insets.getDisplayCutout();
             Rect union = null;
             if (cutout != null) {
@@ -396,8 +395,8 @@ public class MainActivity extends BridgeActivity {
                 top = union.top / density;
                 height = union.height() / density;
                 width = union.width() / density;
-                cutoutLeft = union.left / density;
-                cutoutRight = union.right / density;
+                cutoutLeft = (union.left - safeInsets.left) / density;
+                cutoutRight = (union.right - safeInsets.left) / density;
                 centerX = (cutoutLeft + cutoutRight) / 2f;
             }
 
