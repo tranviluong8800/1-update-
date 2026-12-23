@@ -87,6 +87,8 @@ export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
   const [collapsed, setCollapsed] = useState(true);
   const [mediaState, setMediaState] = useState<MediaPlayerState>(() => getMediaPlayerState());
+  const marqueeRef = useRef<HTMLSpanElement | null>(null);
+  const [marqueeOverflow, setMarqueeOverflow] = useState(false);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -105,6 +107,16 @@ export const FloatingToastBubble: React.FC = () => {
     startX: 0,
     startY: 0,
   });
+
+  useEffect(() => {
+    const measure = () => {
+      const node = marqueeRef.current;
+      setMarqueeOverflow(Boolean(node && node.scrollWidth > node.clientWidth + 4));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [mediaTrack?.title, mediaTrack?.artist]);
 
   useEffect(() => {
     const unsub = subscribeFloatingToast((next) => {
@@ -252,7 +264,7 @@ export const FloatingToastBubble: React.FC = () => {
               type="button"
               aria-label="Mở viên nang thông báo và media"
               onClick={expandCapsule}
-              className="vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center justify-center gap-2 overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl"
+              className={`vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center justify-center gap-2 overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack && !mediaPlaying ? 'is-paused' : ''}`}
             >
               {mediaTrack && mediaPlaying ? (
                 <span className="vl-capsule-equalizer" aria-label="Đang phát">
@@ -298,8 +310,11 @@ export const FloatingToastBubble: React.FC = () => {
                 <div className="min-w-0 border-t border-white/60 pt-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <Music2 className="h-4 w-4 shrink-0 text-violet-600"/>
-                    <div className="vl-capsule-marquee min-w-0 flex-1">
-                      <span>{mediaTrack.title}{mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}</span>
+                    <div className={`vl-capsule-marquee min-w-0 flex-1 ${marqueeOverflow ? 'is-overflowing' : ''}`} aria-label={`${mediaTrack.title}${mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}`}>
+                      <span ref={marqueeRef} className="vl-capsule-marquee-track">
+                        <span>{mediaTrack.title}{mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}</span>
+                        {marqueeOverflow && <span aria-hidden="true">{mediaTrack.title}{mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}</span>}
+                      </span>
                     </div>
                     <button type="button" onClick={toggleMedia} aria-label={mediaPlaying ? 'Tạm dừng' : 'Phát'} className="rounded-full bg-violet-600 p-2 text-white shadow-md">
                       {mediaPlaying ? <Pause className="h-4 w-4"/> : <Play className="h-4 w-4"/>}
@@ -322,7 +337,7 @@ export const FloatingToastBubble: React.FC = () => {
                   <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500">
                     <span>{Math.floor(mediaPosition / 60)}:{String(Math.floor(mediaPosition % 60)).padStart(2, '0')}</span>
                     <span>{mediaDuration ? `${Math.floor(mediaDuration / 60)}:${String(Math.floor(mediaDuration % 60)).padStart(2, '0')}` : '--:--'}</span>
-                    <button type="button" onClick={() => setCollapsed(true)} className="rounded-full bg-white/70 px-2 py-1 text-violet-700">Thu nhỏ</button>
+                    <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} className="rounded-full bg-white/70 px-2 py-1 text-violet-700">Thu nhỏ</button>
                   </div>
                 </div>
               )}
