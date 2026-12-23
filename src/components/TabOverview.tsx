@@ -183,10 +183,10 @@ export const TabOverview: React.FC<TabOverviewProps> = ({
                   <p>Độ ẩm {weather.humidity}% · Gió {weather.windKmh} km/h</p>
                 </div>
               </div>
-              <p className="text-xs leading-relaxed app-text-muted">
-                {weather.willRainSoon
-                  ? 'Cảnh báo: 1 tiếng nữa trời sẽ mưa to, anh hạn chế ra đường, nếu có ra đường thì mang theo áo mưa.'
-                  : weather.summary || 'Thời tiết thuận lợi cho việc giao máy và gặp khách.'}
+              <p className="text-xs leading-relaxed app-text-muted">{weather.summary}</p>
+              <p className="text-[10px] app-text-muted">
+                {weather.sourceName ? `Nguồn: ${weather.sourceName} · ` : ''}
+                Cập nhật: {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
               </p>
             </div>
           ) : (
