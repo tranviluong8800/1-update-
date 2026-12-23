@@ -50,6 +50,29 @@ interface GoogleDriveSyncPanelProps {
   onOpenRestoreModal?: (step: 'ask_restore' | 'phone_picker') => void;
 }
 
+function formatGoogleDriveStatusText(raw: string): string {
+  if (!raw) return 'Đã xảy ra lỗi Google Drive. Vui lòng thử lại.';
+  if (raw === 'AUTH_REQUIRED') return 'Phiên Google đã hết hạn. Vui lòng kết nối lại tài khoản Google.';
+  const jsonStart = raw.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      const payload = JSON.parse(raw.slice(jsonStart)) as {
+        error?: { code?: number; message?: string; errors?: Array<{ reason?: string }> };
+      };
+      const error = payload.error;
+      const reason = error?.errors?.[0]?.reason || '';
+      if (Number(error?.code) === 403 && (reason === 'accessNotConfigured' || /has not been used in project|disabled/i.test(error?.message || ''))) {
+        return 'Google Drive API đang bị tắt trong Google Cloud của ứng dụng. Cần bật Google Drive API cho project 540206566071, chờ vài phút để Google cập nhật rồi bấm “Thử kết nối lại Online”. Dữ liệu trên điện thoại vẫn được giữ nguyên.';
+      }
+      if (Number(error?.code) === 403) return 'Google Drive từ chối quyền truy cập (403). Kiểm tra quyền Google Drive của tài khoản đang kết nối.';
+      if (error?.message) return `Google Drive: ${error.message}`;
+    } catch {
+      // The response was not valid JSON; show a shortened message below.
+    }
+  }
+  return raw.length > 360 ? `${raw.slice(0, 357)}…` : raw;
+}
+
 type ConfirmAction =
   | {
       type: 'restore';
@@ -578,7 +601,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
       {statusMessage && (
         <div
           role={statusMessage.kind === 'err' ? 'alert' : 'status'}
-          className={`flex min-w-0 items-start gap-2.5 rounded-2xl border p-3.5 text-xs font-bold backdrop-blur-md ${
+          className={`flex w-full min-w-0 items-start gap-2.5 rounded-2xl border p-3.5 text-xs font-bold backdrop-blur-md ${
             statusMessage.kind === 'ok'
               ? 'bg-emerald-500/18 border-emerald-400/50 text-emerald-800 dark:text-emerald-200'
               : 'bg-red-500/18 border-red-400/50 text-red-700 dark:text-red-200'
@@ -588,7 +611,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
             <Icon3D name="shield" size={28} />
           </div>
           <p className="m-0 min-w-0 max-h-48 flex-1 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
-            {statusMessage.text}
+            {formatGoogleDriveStatusText(statusMessage.text)}
           </p>
         </div>
       )}
