@@ -931,29 +931,27 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean hasNext,
         boolean hasPrevious
     ) {
-        mediaActive = active;
-        mediaPlaying = playing;
-        mediaBuffering = active && buffering;
-        mediaVideo = active && video;
-        mediaTitle = title != null ? title : "";
-        mediaArtist = artist != null ? artist : "";
-        mediaPositionMs = Math.max(0L, positionMs);
-        mediaDurationMs = Math.max(0L, durationMs);
-        mediaHasNext = active && hasNext;
-        mediaHasPrevious = active && hasPrevious;
+        // Media-session publishing is intentionally disabled for both in-app
+        // music and video. Do not start a foreground service just to publish
+        // a system media card; remove any stale card left by an older build.
+        mediaActive = false;
+        mediaPlaying = false;
+        mediaBuffering = false;
+        mediaVideo = false;
+        mediaTitle = "";
+        mediaArtist = "";
+        mediaPositionMs = 0L;
+        mediaDurationMs = 0L;
+        mediaHasNext = false;
+        mediaHasPrevious = false;
+        videoPipEligible = false;
         AiForegroundService svc = activeService;
         if (svc != null && svc.mainHandler != null) {
-            svc.mainHandler.post(svc::syncMediaSessionOnMain);
-            return;
-        }
-        if (active && context != null && (ViLuongBridgePlugin.isAppInForeground() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S)) {
+            svc.mainHandler.post(svc::clearMediaSessionOnMain);
+        } else if (context != null) {
             try {
-                Intent intent = new Intent(context.getApplicationContext(), AiForegroundService.class);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.getApplicationContext().startForegroundService(intent);
-                } else {
-                    context.getApplicationContext().startService(intent);
-                }
+                NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(MEDIA_NOTIF_ID);
             } catch (Exception ignored) {
             }
         }
