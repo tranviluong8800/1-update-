@@ -190,7 +190,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   speechRate: 1.0,
   shareSpeechRateWithNotifications: true,
   readNotificationsDuringDnd: false,
-  manualWeatherLocation: 'Bình Trị Đông, TP. Hồ Chí Minh, Việt Nam',
+  manualWeatherLocation: '',
   downloadedVoices: ['gentle_girl', 'northern_standard'],
   hourlyAnnouncementHours: [7, 12, 18, 21],
   weatherAlertEnabled: true,
