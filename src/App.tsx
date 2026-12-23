@@ -1475,7 +1475,9 @@ export default function App() {
     if (!appReady) return;
     const bridge = getBridge();
     if (!bridge?.setMonitoredPackages) return;
-    const pkgs = apps.filter((a) => a.installed && a.selected).map((a) => a.packageName);
+    const pkgs = apps
+      .filter((a) => a.installed && a.selected)
+      .map((a) => `${String(a.profileId || 'current')}:${a.packageName}`);
     bridge.setMonitoredPackages({ packages: pkgs }).catch(() => {});
   }, [appReady, apps]);
 
