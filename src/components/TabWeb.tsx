@@ -622,7 +622,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
       startTime: Math.max(0, startTime), duration: Math.max(0, duration),
-      startVolume: savedVolume, startBrightness: 50, brightnessReady: false,
+      startVolume: savedVolume, startBrightness: 50, brightnessReady: true,
       controlsWereVisible: videoFullscreenControlsVisible,
       mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
     };
@@ -647,8 +647,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
     try { target.setPointerCapture(event.pointerId); } catch { /* ignore */ }
     void nativeGetVideoScreenBrightness().then((brightness) => {
       if (videoGestureRef.current !== gesture || brightness === null) return;
-      gesture.startBrightness = brightness;
-      gesture.brightnessReady = true;
+      // Replace the safe 50% fallback only before the user's finger has moved.
+      if (gesture.lastX === gesture.startX && gesture.lastY === gesture.startY) {
+        gesture.startBrightness = brightness;
+      }
     });
   };
 
