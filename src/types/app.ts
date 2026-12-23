@@ -116,6 +116,8 @@ export interface BankAccountSaved {
 
 export interface MonitoredApp {
   profileId?: string;
+  profileLabel?: string;
+  isClone?: boolean;
   packageName: string;
   name: string;
   category: 'social' | 'bank' | 'system' | 'business' | 'delivery' | 'weather' | 'calendar' | 'alarm';
@@ -127,6 +129,7 @@ export interface MonitoredApp {
 
 export interface NotificationItem {
   id: string;
+  profileId?: string;
   packageName: string;
   appName: string;
   sender: string;
