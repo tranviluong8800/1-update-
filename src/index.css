@@ -10,6 +10,9 @@
     --cutout-width: 0px;
     --cutout-center-x: 50vw;
     --safe-top: env(safe-area-inset-top, 0px);
+    --content-safe-top: max(var(--safe-top), 44px);
+    --pill-top: 8px;
+    --pill-height: 34px;
   }
 
   html, body, #root {
@@ -78,7 +81,7 @@
     min-height: 100vh;
     min-height: 100dvh;
     position: relative;
-    padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
+    padding-top: var(--content-safe-top, 44px);
   }
 
   /* Specular Liquid Glass Card */
@@ -1067,3 +1070,73 @@ body.vl-video-fullscreen-active .app-canvas {
 .vl-temp-range{display:flex;flex-direction:column;font-size:12px;line-height:1.25;max-width:110px;overflow-wrap:anywhere}
 @keyframes vlFlipIn{0%{transform:perspective(600px) rotateX(-55deg);opacity:.65}100%{transform:perspective(600px) rotateX(0);opacity:1}}
 @media(max-width:380px){.vl-flip-card{padding:12px}.vl-flip-top{gap:7px;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr)}.vl-ruby-mic{width:52px;height:52px}.vl-flip-bottom{gap:6px}.vl-temp-now{font-size:38px}}
+
+
+/* HONOR/MagicOS: reserve the camera/pill band for the app and chat content. */
+.app-canvas::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--content-safe-top, 44px);
+  z-index: 998;
+  pointer-events: none;
+  background: var(--app-bg, #ffffff);
+  background-attachment: fixed;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.vl-camera-pill {
+  position: fixed;
+  top: var(--pill-top, 8px);
+  z-index: 999;
+  overflow: hidden;
+  contain: layout paint;
+  isolation: isolate;
+  box-sizing: border-box;
+  max-width: 94vw;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--pill-height, 34px);
+  min-height: var(--pill-height, 34px);
+  max-height: var(--pill-height, 34px);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > img,
+.vl-camera-pill .vl-camera-capsule-collapsed > svg,
+.vl-camera-pill .vl-camera-capsule-collapsed > .vl-capsule-equalizer {
+  flex: 0 0 auto;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > span.vl-capsule-equalizer,
+.vl-camera-pill .vl-camera-capsule-collapsed > span.h-1\.5 {
+  flex: 0 0 auto;
+}
+
+.vl-camera-pill,
+.vl-camera-pill .vl-camera-capsule-collapsed,
+.vl-camera-pill .vl-camera-capsule-collapsed > span {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html.vl-video-fullscreen-active .app-canvas::before,
+body.vl-video-fullscreen-active .app-canvas::before {
+  display: none !important;
+}
