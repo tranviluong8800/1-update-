@@ -31,7 +31,7 @@ import { Icon3D, Icon3DName } from './Icon3D';
 import { LiquidCheckbox, LiquidToggle } from './LiquidControls';
 
 const getMonitoredAppKey = (app: Pick<MonitoredApp, 'profileId' | 'packageName'>): string =>
-  `${String(app.profileId || 'current')}:${String(app.packageName || '').trim()}`;
+  `${String(app.profileId || '0')}:${String(app.packageName || '').trim()}`;
 
 const inferMonitoredAppCategory = (packageName: string): MonitoredApp['category'] => {
   const value = String(packageName || '').toLowerCase();
@@ -180,8 +180,8 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
   const selectedAppKeys = new Set(selectedApps.map(getMonitoredAppKey));
   const selectedLegacyPackages = new Set(selectedApps.filter((a) => !a.profileId).map((a) => a.packageName));
   const visibleNotifications = notifications.filter((n) =>
-    (selectedAppKeys.has(`${String(n.profileId || 'current')}:${n.packageName}`) ||
-      (!n.profileId && selectedLegacyPackages.has(n.packageName))) &&
+    (selectedAppKeys.has(`${String(n.profileId || '0')}:${n.packageName}`) ||
+      selectedLegacyPackages.has(n.packageName)) &&
     !n.readAloud
   );
 
