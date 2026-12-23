@@ -511,8 +511,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
         // A recorder/driver failure disables both capture and its dependent KWS
         // native model for this process/session. The worker's finally block will
         // observe the cleared reference and will not release the recorder twice.
-        AudioRecord recorder = activeWakeRecorder.getAndSet(null);
-        releaseAudioRecordSafely(recorder);
+        // The worker owns the AudioRecord object and releases it in its finally
+        // block. Stop only to unblock read(); never release a recorder from a
+        // different thread while its read() call may still be in progress.
+        AudioRecord recorder = activeWakeRecorder.get();
+        if (recorder != null) {
+            try {
+                if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
+            } catch (Throwable stopError) {
+                Log.w(TAG, "AudioRecord stop after hardware failure was rejected", stopError);
+            }
+        }
         OfflineKwsEngine kws = OfflineKwsEngine.getExistingInstance();
         if (kws != null) {
             try { kws.release(); } catch (Throwable releaseError) {
@@ -554,9 +563,23 @@ public class AiForegroundService extends Service implements SensorEventListener 
         audioRecordHealthy = false;
         Thread t = audioMonitorThread;
         if (t != null) t.interrupt();
-        // stop() unblocks a pending blocking read(); the worker owns final state cleanup.
-        AudioRecord recorder = activeWakeRecorder.getAndSet(null);
-        releaseAudioRecordSafely(recorder);
+
+        // AudioRecord has exactly one release owner: the capture worker's finally.
+        // stop() is thread-safe as an unblock signal, while release() from this
+        // caller could race the worker's blocking read() and crash vendor drivers.
+        AudioRecord recorder = activeWakeRecorder.get();
+        if (recorder != null) {
+            try {
+                if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
+            } catch (Throwable stopError) {
+                Log.w(TAG, "AudioRecord stop during worker shutdown was rejected", stopError);
+            }
+            if (t == null || !t.isAlive()) {
+                if (activeWakeRecorder.compareAndSet(recorder, null)) {
+                    releaseAudioRecordSafely(recorder);
+                }
+            }
+        }
     }
 
     public static boolean setBackgroundAssistantEnabled(Context context, boolean enabled, String reason) {
