@@ -1301,7 +1301,12 @@ public class ViLuongBridgePlugin extends Plugin {
     ) {
         if (context == null || pm == null || appInfo == null || appInfo.packageName == null) return "";
         String pkg = appInfo.packageName;
-        String versionTag = String.valueOf(Math.max(0L, appInfo.lastUpdateTime));
+        long lastUpdateTime = 0L;
+        try {
+            lastUpdateTime = pm.getPackageInfo(pkg, 0).lastUpdateTime;
+        } catch (Throwable ignored) {
+        }
+        String versionTag = String.valueOf(Math.max(0L, lastUpdateTime));
         String cacheKey = "png_" + String.valueOf(profileId) + "_" + Integer.toHexString(pkg.hashCode()) + "_" + versionTag;
         SharedPreferences cache = context.getSharedPreferences(APP_ICON_CACHE_PREFS, Context.MODE_PRIVATE);
         String cached = cache.getString(cacheKey, "");
