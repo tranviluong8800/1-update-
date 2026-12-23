@@ -544,6 +544,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     useState<AdaptiveVoiceDiagnosticsSnapshot | null>(null);
   const [refreshingVoiceDiag, setRefreshingVoiceDiag] = useState(false);
   const [voiceDiagCopyStatus, setVoiceDiagCopyStatus] = useState('');
+  const [savingLogcat, setSavingLogcat] = useState(false);
   const [togglingBgAssistant, setTogglingBgAssistant] = useState(false);
 
   const effectiveVoiceDiag = adaptiveVoiceDiagnostics || localVoiceDiag;
@@ -642,6 +643,38 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép nhật ký KWS vào clipboard.' });
     } catch {
       setVoiceDiagCopyStatus('Không sao chép được. Hãy chụp màn hình phần chẩn đoán.');
+    }
+  };
+
+  const handleSaveLogcat = async () => {
+    if (savingLogcat) return;
+    setSavingLogcat(true);
+    try {
+      const bridge = getBridge();
+      if (!isNativeAndroid() || !bridge?.exportLogcatToFile) {
+        showCapsuleNotice({ severity: 'warning', title: 'Xuất Logcat', message: 'Chức năng này chỉ khả dụng trong APK Android.' });
+        return;
+      }
+      const result = await bridge.exportLogcatToFile();
+      if (result?.saved) {
+        const sizeKb = Math.max(1, Math.round((result.bytes || 0) / 1024));
+        setVoiceDiagCopyStatus(`Đã lưu ${result.fileName || 'file logcat'} · ${result.lineCount || 0} dòng · ${sizeKb} KB`);
+        showCapsuleNotice({
+          severity: 'success',
+          title: 'Đã lưu Logcat',
+          message: `Tệp ${result.fileName} đã lưu trong Download/VILUONG_BUSINESS_LOGS.`,
+        });
+      } else {
+        const reason = result?.error || 'Android không trả về tệp logcat.';
+        setVoiceDiagCopyStatus(`Không lưu được Logcat: ${reason}`);
+        showCapsuleNotice({ severity: 'error', title: 'Lưu Logcat thất bại', message: reason });
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Không thể xuất Logcat.';
+      setVoiceDiagCopyStatus(`Không lưu được Logcat: ${reason}`);
+      showCapsuleNotice({ severity: 'error', title: 'Lưu Logcat thất bại', message: reason });
+    } finally {
+      setSavingLogcat(false);
     }
   };
 
@@ -3628,6 +3661,15 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Chia sẻ báo cáo</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingLogcat}
+                onClick={() => void handleSaveLogcat()}
+                className="btn-glass-secondary min-h-[36px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{savingLogcat ? 'Đang xuất Logcat...' : 'Lưu file Logcat (.txt)'}</span>
               </button>
               {errorHistory.length > 0 && (
                 <>
