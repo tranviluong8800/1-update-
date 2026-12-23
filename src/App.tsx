@@ -1274,10 +1274,6 @@ export default function App() {
     return () => {
       isCancelled = true;
       window.removeEventListener('popstate', handlePopState);
-      if (exitToastTimerRef.current) {
-        window.clearTimeout(exitToastTimerRef.current);
-        exitToastTimerRef.current = null;
-      }
       void backListenerHandle?.remove().catch(() => {});
     };
   }, []);
