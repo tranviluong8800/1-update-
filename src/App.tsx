@@ -2543,6 +2543,23 @@ export default function App() {
         const nativePos = await nativeGetCurrentGps();
         if (nativePos?.ok && typeof nativePos.lat === 'number' && typeof nativePos.lon === 'number') {
           gpsCoords = { lat: nativePos.lat, lon: nativePos.lon };
+        } else {
+          // Capacitor's platform location adapter is the secondary fused/network path.
+          const networkPosition = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: false, timeout: 7000, maximumAge: 180000,
+          }).catch(() => null);
+          if (networkPosition && Number.isFinite(networkPosition.coords.latitude)
+              && Number.isFinite(networkPosition.coords.longitude)) {
+            gpsCoords = { lat: networkPosition.coords.latitude, lon: networkPosition.coords.longitude };
+          } else {
+            const precisePosition = await Geolocation.getCurrentPosition({
+              enableHighAccuracy: true, timeout: 9000, maximumAge: 180000,
+            }).catch(() => null);
+            if (precisePosition && Number.isFinite(precisePosition.coords.latitude)
+                && Number.isFinite(precisePosition.coords.longitude)) {
+              gpsCoords = { lat: precisePosition.coords.latitude, lon: precisePosition.coords.longitude };
+            }
+          }
         }
       }
     } catch {
