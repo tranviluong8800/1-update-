@@ -185,7 +185,7 @@ export interface ViLuongBridgePlugin {
   requestLocationPermission: () => Promise<{ granted: boolean; permanentlyDenied?: boolean }>;
   openAppSettings: () => Promise<{ opened: boolean }>;
   requestContactsAndSmsPermissions: () => Promise<{ granted: boolean }>;
-  pickDeviceContact: () => Promise<{ selected: boolean; name?: string; phone?: string; cancelled?: boolean; error?: string }>;
+  pickDeviceContact: () => Promise<{ selected: boolean; name?: string; phone?: string; cancelled?: boolean; empty?: boolean; error?: string }>;
   getPermissionStatuses: () => Promise<PermissionStatusesResult>;
   requestOverlayPermission: () => Promise<{ granted: boolean; opened?: boolean; usedFallback?: boolean }>;
   isOverlayPermissionGranted: () => Promise<{ granted: boolean }>;
@@ -988,6 +988,7 @@ export async function nativePickDeviceContact(): Promise<{
   name?: string;
   phone?: string;
   cancelled?: boolean;
+  empty?: boolean;
   error?: string;
 } | null> {
   if (!isNativeAndroid() || !ViLuongBridge?.pickDeviceContact) return null;
