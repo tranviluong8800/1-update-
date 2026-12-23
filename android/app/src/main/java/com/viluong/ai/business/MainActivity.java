@@ -353,7 +353,8 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private static final float PILL_OFFSET_DP = 6f;
+    // The web capsule overlays the measured camera cutout; no vertical offset is applied.
+    private static final float PILL_OFFSET_DP = 0f;
     private static final float PILL_HEIGHT_DP = 34f;
 
     /**
@@ -416,25 +417,42 @@ public class MainActivity extends BridgeActivity {
                 cutoutTop = (union.top - wvLoc[1]) / density;
                 cutoutBottom = (union.bottom - wvLoc[1]) / density;
                 width = cutoutRight - cutoutLeft;
-                centerX = (union.centerX() - wvLoc[0]) / density;
-                cutoutCenterY = (union.centerY() - wvLoc[1]) / density;
+                centerX = cutoutLeft + width / 2f;
+                // Keep the vertical center fractional so odd-pixel cutouts stay exact.
+                cutoutCenterY = cutoutTop + (cutoutBottom - cutoutTop) / 2f;
             }
 
-            float pillHeight = PILL_HEIGHT_DP;
-            float pillTop = cutoutCenterY + PILL_OFFSET_DP - pillHeight / 2f;
-            float minPillTop = Math.max(0f, safeTop - 4f);
-            float maxPillTop = safeTop + 14f;
-            pillTop = Math.max(minPillTop, Math.min(maxPillTop, pillTop));
+            // Match the collapsed app capsule to the actual display-cutout bounds in pixels.
+            // Keep the measured height and center (including half-pixel values) instead of a fixed 34dp.
+            float cutoutHeightPx = union != null
+                ? Math.max(0f, union.height())
+                : PILL_HEIGHT_DP * density;
+            float pillHeightPx = cutoutHeightPx;
+            float pillHeight = pillHeightPx / density;
 
+            float pillTop;
+            if (union != null) {
+                // Exact top/bottom match: centerY - measuredHeight / 2.
+                pillTop = cutoutCenterY - pillHeight / 2f;
+            } else {
+                // Preserve the safe fallback on devices where Android exposes no cutout bounds.
+                pillTop = cutoutCenterY + PILL_OFFSET_DP - pillHeight / 2f;
+                float minPillTop = Math.max(0f, safeTop - 4f);
+                float maxPillTop = safeTop + 14f;
+                pillTop = Math.max(minPillTop, Math.min(maxPillTop, pillTop));
+            }
+
+            // Preserve the existing content-safe band and its 6px breathing gap.
             float contentSafeTop = Math.max(
                 safeTop,
-                pillTop + PILL_HEIGHT_DP + 6f
+                pillTop + pillHeight + 6f
             );
 
             String script = String.format(Locale.US,
                 "(function(){var v={left:%.2f,top:%.2f,right:%.2f,bottom:%.2f,"
                     + "width:%.2f,height:%.2f,centerX:%.2f,centerY:%.2f,"
-                    + "pillTop:%.2f,pillHeight:%.2f,safeTop:%.2f,contentSafeTop:%.2f};"
+                    + "pillTop:%.2f,pillHeight:%.2f,pillHeightPx:%.2f,cutoutHeightPx:%.2f,"
+                    + "safeTop:%.2f,contentSafeTop:%.2f};"
                     + "window.__MAGIC_CUTOUT__=v;"
                     + "var r=document.documentElement;if(r){"
                     + "r.style.setProperty('--cutout-top',v.top+'px');"
@@ -453,7 +471,7 @@ public class MainActivity extends BridgeActivity {
                 cutoutLeft, cutoutTop, cutoutRight, cutoutBottom,
                 width, Math.max(0f, cutoutBottom - cutoutTop),
                 centerX, cutoutCenterY, pillTop, pillHeight,
-                safeTop, contentSafeTop
+                pillHeightPx, cutoutHeightPx, safeTop, contentSafeTop
             );
             webView.evaluateJavascript(script, null);
         } catch (Throwable error) {
