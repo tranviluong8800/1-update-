@@ -14,6 +14,7 @@ import android.bluetooth.BluetoothSocket;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.ContentResolver;
+import android.content.ContentProviderOperation;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -155,6 +156,12 @@ import org.json.JSONObject;
                 Manifest.permission.READ_CONTACTS,
                 Manifest.permission.CALL_PHONE,
                 Manifest.permission.SEND_SMS
+            }
+        ),
+        @Permission(
+            alias = "contactsWrite",
+            strings = {
+                Manifest.permission.WRITE_CONTACTS
             }
         )
     }
@@ -2827,6 +2834,122 @@ public class ViLuongBridgePlugin extends Plugin {
             }
         }
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestWriteContactsPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            && getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissionForAlias("contactsWrite", call, "writeContactsPermissionCallback");
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+        call.resolve(ret);
+    }
+
+    @PermissionCallback
+    private void writeContactsPermissionCallback(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+        call.resolve(ret);
+    }
+
+    private static String normalizeContactPhoneForMatch(String raw) {
+        if (raw == null) return "";
+        String digits = raw.replaceAll("[^0-9]", "");
+        if (digits.startsWith("0084")) digits = "0" + digits.substring(4);
+        else if (digits.startsWith("84") && digits.length() >= 10) digits = "0" + digits.substring(2);
+        return digits;
+    }
+
+    @PluginMethod
+    public void syncCustomerToPhoneContacts(PluginCall call) {
+        final String name = call.getString("name", "").trim();
+        final String phone = call.getString("phone", "").trim();
+        if (name.isEmpty() || phone.replaceAll("[^0-9]", "").length() < 8) {
+            JSObject ret = new JSObject();
+            ret.put("created", false);
+            ret.put("invalid", true);
+            ret.put("message", "Thiếu tên hoặc số điện thoại hợp lệ.");
+            call.resolve(ret);
+            return;
+        }
+        Context ctx = getContext();
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED
+            || ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("created", false);
+            ret.put("permissionRequired", true);
+            call.resolve(ret);
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            String wanted = normalizeContactPhoneForMatch(phone);
+            Cursor cursor = null;
+            try {
+                cursor = ctx.getContentResolver().query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[] {
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    },
+                    null,
+                    null,
+                    null
+                );
+                if (cursor != null) {
+                    while (cursor.moveToNext()) {
+                        String existingPhone = normalizeContactPhoneForMatch(
+                            cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER))
+                        );
+                        if (!wanted.isEmpty() && (
+                            wanted.equals(existingPhone)
+                            || (wanted.length() >= 9 && existingPhone.length() >= 9
+                                && wanted.substring(wanted.length() - 9).equals(existingPhone.substring(existingPhone.length() - 9)))
+                        )) {
+                            JSObject ret = new JSObject();
+                            ret.put("created", false);
+                            ret.put("alreadyExists", true);
+                            ret.put("contactName", cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)));
+                            ret.put("phone", phone);
+                            call.resolve(ret);
+                            return;
+                        }
+                    }
+                }
+
+                ArrayList<ContentProviderOperation> ops = new ArrayList<>();
+                ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                    .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
+                    .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
+                    .build());
+                ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name)
+                    .build());
+                ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, phone)
+                    .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
+                    .build());
+                ctx.getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
+                JSObject ret = new JSObject();
+                ret.put("created", true);
+                ret.put("name", name);
+                ret.put("phone", phone);
+                call.resolve(ret);
+            } catch (Exception error) {
+                JSObject ret = new JSObject();
+                ret.put("created", false);
+                ret.put("error", error.getMessage() != null ? error.getMessage() : "Không thể lưu liên hệ.");
+                call.resolve(ret);
+            } finally {
+                if (cursor != null) try { cursor.close(); } catch (Exception ignored) {}
+            }
+        });
     }
 
     @PluginMethod
