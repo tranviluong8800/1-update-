@@ -180,8 +180,10 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private AudioCoordinator(Context context) {
         this.appContext = context.getApplicationContext();
+        // Loading preferences is lightweight. Do not bind to Android TTS merely
+        // because the foreground service or notification listener requested a
+        // coordinator; initialize TTS lazily when an actual speech item is queued.
         refreshTtsConfigFromPrefs();
-        mainHandler.post(this::ensureTtsInitializedOnMain);
     }
 
     public static AudioCoordinator getInstance(Context context) {
