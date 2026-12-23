@@ -46,7 +46,16 @@ function lunarDate(date:Date):{day:number;month:number;leap:boolean}{
   if(month>12)month-=12;
   return {day:lunarDay,month,leap};
 }
-function weatherGlyph(condition?:string):string{
+function weatherGlyph(condition?:string, code?:number):string{
+  if (typeof code === 'number' && code >= 0) {
+    if (code === 0) return '☀️';
+    if (code === 1 || code === 2) return '⛅';
+    if (code === 3) return '☁️';
+    if (code === 45 || code === 48) return '🌫️';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️';
+    if (code === 95 || code === 96 || code === 99) return '⛈️';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '❄️';
+  }
   const s=(condition||'').toLocaleLowerCase('vi-VN');
   if(/dông|giông|sấm|bão|thunder|storm/.test(s))return '⛈️';
   if(/mưa|rain|shower|drizzle/.test(s))return '🌧️';
@@ -65,7 +74,7 @@ export const FlipClockWeather:React.FC<Props>=({weather,weatherLoading,onRefresh
   const date=new Date(now.toLocaleString('en-US',{timeZone:'Asia/Ho_Chi_Minh'}));
   const lunar=useMemo(()=>lunarDate(date),[date.getFullYear(),date.getMonth(),date.getDate()]);
   const solar=date.toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',weekday:'long',day:'2-digit',month:'long'});
-  const glyph=weatherGlyph(weather?.condition);
+  const glyph=weatherGlyph(weather?.condition, weather?.weatherCode);
   return <section className="vl-flip-card" aria-label="Đồng hồ và thời tiết">
     <div className="vl-flip-top">
       <div className="vl-flip-tile" key={'h'+hour}>{hour}</div>
