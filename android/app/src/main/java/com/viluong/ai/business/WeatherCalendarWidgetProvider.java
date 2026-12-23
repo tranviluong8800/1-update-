@@ -232,9 +232,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
         long nowMs = System.currentTimeMillis();
         long weatherSyncedAt = prefs.getLong("weather_app_synced_at", 0L);
-        boolean weatherFresh = weatherSyncedAt > 0L
-                && nowMs >= weatherSyncedAt
-                && nowMs - weatherSyncedAt <= 3L * 60L * 60L * 1000L;
+        boolean weatherFresh = weatherSyncedAt > 0L && nowMs >= weatherSyncedAt;
         String city = weatherFresh ? prefs.getString(KEY_WEATHER_CITY, "").trim() : "";
         String updatedAt = weatherFresh
                 ? java.time.Instant.ofEpochMilli(weatherSyncedAt).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm"))
