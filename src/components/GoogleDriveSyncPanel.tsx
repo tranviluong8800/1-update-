@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getCurrentGoogleUser,
   getGoogleAccessToken,
@@ -31,11 +31,13 @@ import {
   Order,
 } from '../types/app';
 import { dispatchActionTtsEvent } from '../utils/tts';
+import { nativeRequestWriteContactsPermission, nativeSyncCustomerToPhoneContacts } from '../utils/capacitorBridge';
 import { Icon3D } from './Icon3D';
 import { LiquidToggle } from './LiquidControls';
 
 interface GoogleDriveSyncPanelProps {
   settings?: AppSettings;
+  customers: Customer[];
   onUpdateSettings?: (patch: Partial<AppSettings>) => void;
   onRestoreBackup: (data: LocalDatabaseSnapshot | {
     orders?: Order[];
@@ -105,6 +107,7 @@ type ConfirmAction =
 
 export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
   settings,
+  customers,
   onUpdateSettings,
   onRestoreBackup,
   onSpeakText,
@@ -129,7 +132,59 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
   const [showFilesModal, setShowFilesModal] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [contactsSyncBusy, setContactsSyncBusy] = useState(false);
+  const processedContactSyncKeys = useRef<Set<string>>(new Set());
   const [statusMessage, setStatusMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (settings?.autoSyncCustomersToContacts !== true || !customers.length) return;
+    let cancelled = false;
+    const syncPendingCustomers = async () => {
+      const pending = customers.filter((customer) => {
+        const name = (customer.name || '').trim();
+        const phone = (customer.phone || '').trim();
+        if (!name || phone.replace(/[^0-9]/g, '').length < 8) return false;
+        const key = `${customer.id}|${name.toLocaleLowerCase('vi-VN')}|${phone.replace(/[^0-9]/g, '')}`;
+        return !processedContactSyncKeys.current.has(key);
+      });
+      if (!pending.length) return;
+      setContactsSyncBusy(true);
+      let created = 0;
+      let alreadyExists = 0;
+      let failed = 0;
+      for (const customer of pending) {
+        if (cancelled) return;
+        const name = customer.name.trim();
+        const phone = customer.phone.trim();
+        const key = `${customer.id}|${name.toLocaleLowerCase('vi-VN')}|${phone.replace(/[^0-9]/g, '')}`;
+        const result = await nativeSyncCustomerToPhoneContacts(name, phone);
+        if (result.created) {
+          created += 1;
+          processedContactSyncKeys.current.add(key);
+        } else if (result.alreadyExists) {
+          alreadyExists += 1;
+          processedContactSyncKeys.current.add(key);
+        } else {
+          failed += 1;
+        }
+      }
+      if (cancelled) return;
+      setContactsSyncBusy(false);
+      if (created || alreadyExists) {
+        const parts = [];
+        if (created) parts.push(`đã thêm ${created} khách vào danh bạ`);
+        if (alreadyExists) parts.push(`${alreadyExists} khách đã có trong danh bạ điện thoại`);
+        setStatusMessage({ kind: 'ok', text: `Đồng bộ danh bạ hoàn tất: ${parts.join('; ')}.` });
+      }
+      if (failed) {
+        setStatusMessage({ kind: 'err', text: `${failed} khách chưa đồng bộ được. Kiểm tra quyền Danh bạ và số điện thoại.` });
+      }
+    };
+    void syncPendingCustomers();
+    return () => {
+      cancelled = true;
+    };
+  }, [customers, settings?.autoSyncCustomersToContacts]);
   const [confirmModal, setConfirmModal] = useState<ConfirmAction | null>(null);
 
   useEffect(() => {
@@ -363,6 +418,35 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 })
               }
               ariaLabel="Bật tắt sao lưu tự động 23:00 mỗi ngày"
+            />
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold">Tự động đồng bộ khách hàng vào danh bạ</p>
+            <p className="mt-1 text-[11px] app-text-muted">
+              Khi lưu khách có tên và số điện thoại, tự thêm vào danh bạ điện thoại. Nếu số đã tồn tại sẽ báo và không tạo trùng.
+            </p>
+            {contactsSyncBusy && <p className="mt-1 text-[11px] font-bold text-violet-700">Đang kiểm tra và đồng bộ danh bạ...</p>}
+          </div>
+          {onUpdateSettings && (
+            <LiquidToggle
+              checked={settings?.autoSyncCustomersToContacts === true}
+              onChange={async () => {
+                const nextEnabled = settings?.autoSyncCustomersToContacts !== true;
+                if (nextEnabled) {
+                  const granted = await nativeRequestWriteContactsPermission();
+                  if (!granted) {
+                    setStatusMessage({ kind: 'err', text: 'Chưa được cấp quyền ghi Danh bạ. Hãy cho phép quyền Danh bạ để bật đồng bộ tự động.' });
+                    return;
+                  }
+                  processedContactSyncKeys.current.clear();
+                }
+                onUpdateSettings({ autoSyncCustomersToContacts: nextEnabled });
+                setStatusMessage({ kind: 'ok', text: nextEnabled ? 'Đã bật tự động đồng bộ khách hàng vào danh bạ.' : 'Đã tắt tự động đồng bộ danh bạ.' });
+              }}
+              ariaLabel="Tự động đồng bộ khách hàng vào danh bạ điện thoại"
             />
           )}
         </div>
