@@ -58,6 +58,7 @@ public class MainActivity extends BridgeActivity {
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
     private volatile boolean startupConfigReady = false;
     private volatile boolean webUiReady = false;
+    private volatile boolean startupInitStarted = false;
     private volatile boolean activityResumed = false;
     private volatile long lastServiceStartRequestAtMs = 0L;
     private volatile Intent deferredWakeIntent = null;
@@ -505,15 +506,50 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    /** Called once from the React UI after its first frame and startup state are ready. */
+    /**
+     * Called by React only after appReady. Heavy native configuration/Firebase work
+     * is not even scheduled before this handshake.
+     */
     public void onWebUiReady() {
         runOnUiThread(() -> {
             webUiReady = true;
-            if (activityResumed && startupConfigReady && !isFinishing() && !isDestroyed()) {
-                uiHandler.removeCallbacks(pendingStartServiceRunnable);
-                uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
-            }
+            startDeferredStartupInitialization();
         });
+    }
+
+    private void startDeferredStartupInitialization() {
+        if (!webUiReady || startupInitStarted || isFinishing() || isDestroyed()) return;
+        startupInitStarted = true;
+        Thread startupThread = new Thread(() -> {
+            Context appContext = getApplicationContext();
+            try {
+                AiForegroundService.loadConfig(appContext);
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongMainActivity", "Deferred service config load failed", error);
+            }
+            boolean firebaseReady = ensureFirebaseInitializedSafely();
+            uiHandler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                startupConfigReady = true;
+                android.util.Log.i("ViLuongMainActivity",
+                    "Post-UI deferred FirebaseApp initialized: " + firebaseReady
+                        + " (package=" + getPackageName() + ")");
+                if (activityResumed) {
+                    uiHandler.removeCallbacks(pendingStartServiceRunnable);
+                    uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
+                }
+                Intent pending = deferredWakeIntent != null ? deferredWakeIntent : getIntent();
+                deferredWakeIntent = null;
+                handleWakeIntent(pending);
+            });
+        }, "VL-DeferredStartupInit");
+        startupThread.setDaemon(true);
+        try {
+            startupThread.start();
+        } catch (Throwable error) {
+            android.util.Log.e("ViLuongMainActivity", "Could not start deferred native initialization", error);
+            startupInitStarted = false;
+        }
     }
 
     private void registerOptionalPluginByName(String className) {
@@ -607,36 +643,8 @@ public class MainActivity extends BridgeActivity {
             android.util.Log.w("ViLuongMainActivity", "Window setup warning", error);
         }
 
-        // Let Capacitor/WebView restore and draw its first frame before Firebase reflection,
-        // SharedPreferences migration, or background-service reconciliation begins.
-        uiHandler.postDelayed(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            Thread startupThread = new Thread(() -> {
-                Context appContext = getApplicationContext();
-                try {
-                    AiForegroundService.loadConfig(appContext);
-                } catch (Throwable error) {
-                    android.util.Log.w("ViLuongMainActivity", "Deferred service config load failed", error);
-                }
-                boolean firebaseReady = ensureFirebaseInitializedSafely();
-                uiHandler.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    startupConfigReady = true;
-                    android.util.Log.i("ViLuongMainActivity",
-                        "Deferred FirebaseApp initialized: " + firebaseReady
-                            + " (package=" + getPackageName() + ")");
-                    if (webUiReady && activityResumed && !isFinishing() && !isDestroyed()) {
-                        uiHandler.removeCallbacks(pendingStartServiceRunnable);
-                        uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
-                    }
-                    Intent pending = deferredWakeIntent != null ? deferredWakeIntent : getIntent();
-                    deferredWakeIntent = null;
-                    handleWakeIntent(pending);
-                });
-            }, "VL-DeferredStartupInit");
-            startupThread.setDaemon(true);
-            startupThread.start();
-        }, 650L);
+        // Heavy persisted configuration, Firebase reflection and service startup are
+        // scheduled by startDeferredStartupInitialization() only after React appReady.
     }
 
     /**
