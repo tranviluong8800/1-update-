@@ -257,10 +257,10 @@ export const FloatingToastBubble: React.FC = () => {
               type="button"
               aria-label="Mở viên nang thông báo và media"
               onClick={expandCapsule}
-              className={`vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center justify-center gap-2 overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack && !mediaPlaying ? 'is-paused' : ''}`}
+              className={`vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center justify-center gap-2 overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''}`}
             >
-              {mediaTrack && mediaPlaying ? (
-                <span className="vl-capsule-equalizer" aria-label="Đang phát">
+              {mediaTrack ? (
+                <span className="vl-capsule-equalizer" aria-label={mediaPlaying ? 'Đang phát' : 'Đang tạm dừng'}>
                   <i/><i/><i/><i/>
                 </span>
               ) : toast ? <SeverityIcon severity={toast.severity} /> : <Music2 className="h-4 w-4"/>}
@@ -271,7 +271,7 @@ export const FloatingToastBubble: React.FC = () => {
               {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
             </button>
           ) : (
-            <div className={`vl-camera-capsule-expanded relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
+            <div className={`vl-camera-capsule-expanded relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''} ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
               {toast && (
                 <div className="flex min-w-0 items-center gap-2">
                   <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
