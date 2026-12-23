@@ -383,6 +383,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   } | null>(null);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [dismissedActions, setDismissedActions] = useState<Record<string, boolean>>({});
+  const pendingDeleteNoticeIdsRef = useRef<Set<string>>(new Set());
   const [activeOrderDraft, setActiveOrderDraft] = useState<VoiceOrderDraft | null>(null);
   const [draftEditHint, setDraftEditHint] = useState(false);
   const [pendingLotteryChoice, setPendingLotteryChoice] = useState<{
@@ -472,6 +473,34 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  useEffect(() => {
+    messages.forEach((msg) => {
+      const pending = msg.pendingDeleteOrder;
+      if (!pending || dismissedActions[msg.id] || pendingDeleteNoticeIdsRef.current.has(msg.id)) return;
+      pendingDeleteNoticeIdsRef.current.add(msg.id);
+      showCapsuleNotice({
+        severity: 'warning',
+        title: `Xác nhận xóa đơn #${pending.orderCode}`,
+        message: `${pending.customerName} · ${pending.productName}`,
+        actions: [
+          {
+            label: 'Xác nhận xóa',
+            primary: true,
+            onClick: () => {
+              onDeleteOrder(pending.orderId);
+              setDismissedActions((previous) => ({ ...previous, [msg.id]: true }));
+            },
+          },
+          {
+            label: 'Hủy',
+            onClick: () => setDismissedActions((previous) => ({ ...previous, [msg.id]: true })),
+          },
+        ],
+        onDismiss: () => setDismissedActions((previous) => ({ ...previous, [msg.id]: true })),
+      });
+    });
+  }, [messages, dismissedActions, onDeleteOrder]);
 
   useEffect(() => {
     return subscribeMediaPlayerState((snap) => {
@@ -4436,35 +4465,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                   </div>
                 )}
 
-                {msg.pendingDeleteOrder && !dismissedActions[msg.id] && (
-                  <div className="p-3 rounded-2xl bg-red-500/15 border border-red-300/70 space-y-2">
-                    <p className="text-xs font-extrabold">
-                      Xác nhận xóa đơn #{msg.pendingDeleteOrder.orderCode} (
-                      {msg.pendingDeleteOrder.customerName} — {msg.pendingDeleteOrder.productName})?
-                    </p>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDeleteOrder(msg.pendingDeleteOrder!.orderId);
-                          setDismissedActions((p) => ({ ...p, [msg.id]: true }));
-                        }}
-                        className="btn-glass-3d min-h-[34px] px-3 text-xs font-bold cursor-pointer"
-                      >
-                        Xác nhận xóa
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDismissedActions((p) => ({ ...p, [msg.id]: true }))
-                        }
-                        className="btn-glass-secondary min-h-[34px] px-3 text-xs font-bold cursor-pointer"
-                      >
-                        Hủy
-                      </button>
-                    </div>
-                  </div>
-                )}
+
 
                 {msg.lotteryStations && msg.lotteryStations.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
