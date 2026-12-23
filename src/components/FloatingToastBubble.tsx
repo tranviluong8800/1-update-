@@ -87,12 +87,15 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 }
 
 interface FloatingToastBubbleProps {
-  /** Hide the duplicate video transport UI while Tab Web owns the visible video player. */
+  /** Hide duplicate video transport UI while Tab Web owns the visible video player. */
   suppressVideoMediaControls?: boolean;
+  /** Hide duplicate music transport UI while Tab Web owns the visible music player. */
+  suppressMusicMediaControls?: boolean;
 }
 
 export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
   suppressVideoMediaControls = false,
+  suppressMusicMediaControls = false,
 }) => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
   const [collapsed, setCollapsed] = useState(true);
@@ -205,9 +208,11 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
   const activeChannel = mediaState.activeChannel === 'video' ? mediaState.video : mediaState.music;
   // Tab Web is the sole visible controller for an in-app video session.
   // Keep notification toasts active, but never render a second video player in the camera capsule.
-  const mediaTrack = suppressVideoMediaControls && mediaState.activeChannel === 'video'
-    ? null
-    : activeChannel.currentTrack;
+  const hideActiveMediaControls =
+    (suppressVideoMediaControls && mediaState.activeChannel === 'video') ||
+    (suppressMusicMediaControls && mediaState.activeChannel === 'music') ||
+    (mediaState.activeChannel === 'music' && mediaState.musicViewMode === 'full');
+  const mediaTrack = hideActiveMediaControls ? null : activeChannel.currentTrack;
   const mediaPlaying = Boolean(activeChannel.isPlaying);
   const mediaDuration = Math.max(0, Number(activeChannel.durationSec || 0));
   const mediaPosition = Math.max(0, Math.min(mediaDuration || 0, Number(activeChannel.currentTimeSec || 0)));
