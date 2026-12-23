@@ -1312,7 +1312,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
             data-vl-video-player="true"
             className={videoFullscreen
-              ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
+              ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupOpen
                 ? 'fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-screen max-h-[100dvh] max-w-none flex-col overflow-y-auto rounded-none border-0 bg-black p-2 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white shadow-none'
                 : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
@@ -1437,10 +1437,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
               {!video.isPlaying && !video.isLoading && (
                 <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
-              <div className={`absolute bottom-2 right-2 z-20 flex gap-1.5 transition-opacity duration-300 ${videoFullscreen ? (videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none opacity-0') : ''}`}>
-                <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{videoTrack.sourceLabel || 'Video'}</span>
-                <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
-              </div>
+              {!videoFullscreen && (
+                <div className="absolute bottom-2 right-2 z-20 flex gap-1.5">
+                  <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{videoTrack.sourceLabel || 'Video'}</span>
+                  <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
+                </div>
+              )}
             </div>
 
             <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>

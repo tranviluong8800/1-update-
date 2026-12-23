@@ -577,6 +577,18 @@ body.vl-video-fullscreen-active #root {
 body.vl-video-fullscreen-active {
   overflow: hidden !important;
 }
+
+/* Fullscreen player is reparented to body. Hide the app/browser surface and every
+   other body-level portal rather than relying on a higher z-index to cover them. */
+body.vl-video-fullscreen-active > :not([data-vl-video-player="true"]) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.vl-video-fullscreen-active > [data-vl-video-player="true"] {
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
 .vl-video-fullscreen-shell > div:nth-child(3) {
   left: max(0px, env(safe-area-inset-left)) !important;
   right: max(0px, env(safe-area-inset-right)) !important;

@@ -74,6 +74,10 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             try {
                 videoFullscreenWindowActive = enabled;
+                // These are separate native layers above the app WebView; hide them while
+                // the video player owns fullscreen, then restore their prior browser state.
+                EmbeddedBrowserManager.getInstance().setMediaFullscreenSuppressed(enabled);
+                FloatingBubbleService.setHiddenForMediaFullscreen(enabled);
                 android.util.Log.i("ViLuongMainActivity", "Video fullscreen=" + enabled
                     + ", contentInsetsPadding=" + (findViewById(android.R.id.content) != null
                         ? findViewById(android.R.id.content).getPaddingLeft() + ","

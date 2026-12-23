@@ -97,6 +97,8 @@ public final class EmbeddedBrowserManager {
     private boolean desktopMode = false;
     private volatile boolean adBlockEnabled = true;
     private boolean isVisible = false;
+    // Keep the docked browser session alive but completely hidden while the in-app video owns fullscreen.
+    private boolean mediaFullscreenSuppressed = false;
     private int boundX = 0;
     private int boundY = 0;
     private int boundWidth = 0;
@@ -115,6 +117,29 @@ public final class EmbeddedBrowserManager {
     private boolean unifiedFullscreenStateSaved = false;
 
     private EmbeddedBrowserManager() {
+    }
+
+    /**
+     * Temporarily suppress the native docked browser while the in-app video player owns
+     * the fullscreen window. URL, cookies, history and last measured bounds are retained.
+     */
+    public void setMediaFullscreenSuppressed(boolean suppressed) {
+        mainHandler.post(() -> {
+            if (mediaFullscreenSuppressed == suppressed) return;
+            mediaFullscreenSuppressed = suppressed;
+            try {
+                if (suppressed) {
+                    if (customView != null || fullscreenContainer != null) {
+                        exitCustomViewInternal();
+                    }
+                    if (webView != null) webView.setVisibility(View.GONE);
+                } else {
+                    // isVisible and the latest bounds are deliberately preserved while suppressed.
+                    setVisibilityInternal(isVisible);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     public static EmbeddedBrowserManager getInstance() {
@@ -886,7 +911,9 @@ public final class EmbeddedBrowserManager {
             lp.height = Math.max(1, boundHeight);
             webView.setLayoutParams(lp);
         }
-        if (boundWidth < 40 || boundHeight < 40) {
+        if (mediaFullscreenSuppressed) {
+            webView.setVisibility(View.GONE);
+        } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
         } else if (isVisible) {
             webView.setVisibility(View.VISIBLE);
@@ -963,7 +990,7 @@ public final class EmbeddedBrowserManager {
         customViewCallback = null;
         customView = null;
         if (webView != null) {
-            if (isVisible && boundWidth >= 40 && boundHeight >= 40) {
+            if (!mediaFullscreenSuppressed && isVisible && boundWidth >= 40 && boundHeight >= 40) {
                 webView.setVisibility(View.VISIBLE);
                 webView.bringToFront();
             } else {
@@ -1002,6 +1029,10 @@ public final class EmbeddedBrowserManager {
     private void setVisibilityInternal(boolean visible) {
         isVisible = visible;
         if (webView == null) return;
+        if (mediaFullscreenSuppressed) {
+            webView.setVisibility(View.GONE);
+            return;
+        }
         if (visible && boundWidth >= 40 && boundHeight >= 40) {
             if (customView == null) {
                 webView.setVisibility(View.VISIBLE);
