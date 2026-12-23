@@ -5340,7 +5340,10 @@ export default function App() {
         hideBubbleVisual={isNativeAndroid() && nativeBubbleOverlayActive}
       />
 
-      <FloatingToastBubble suppressVideoMediaControls={activeTab === 'web' && showWebMediaPlayer} />
+      <FloatingToastBubble
+        suppressVideoMediaControls={activeTab === 'web' && showWebMediaPlayer}
+        suppressMusicMediaControls={activeTab === 'web' && showWebMediaPlayer}
+      />
       <LiquidMediaPlayer
         activeTab={activeTab}
         onNavigateToTab={handleSelectTab}
