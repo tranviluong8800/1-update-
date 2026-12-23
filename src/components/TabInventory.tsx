@@ -276,7 +276,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
   );
 
   return (
-    <div className="min-w-0 space-y-3 pb-3">
+    <div className="min-w-0 space-y-3 pb-28">
       {/* Compact inventory header and collapsed add form */}
       <section className="app-card min-w-0 overflow-hidden rounded-[24px] border border-white/70 bg-gradient-to-r from-blue-50/90 via-white/80 to-violet-100/90 p-3 shadow-lg backdrop-blur-xl">
         <div className="flex min-w-0 items-center justify-between gap-2">
@@ -468,7 +468,6 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
           <div className="grid w-full min-w-0 gap-2.5" style={{ gridTemplateColumns: `repeat(${inventoryColumns}, minmax(0, 1fr))` }}>
             {filtered.map((item) => {
               const image = item.imageUrls?.[0] || item.imageUrl;
-              const compact = inventoryColumns !== 1;
               return (
                 <article key={item.id} className="app-card app-card-interactive relative flex min-w-0 w-full flex-col overflow-hidden rounded-[22px] border border-white/80 bg-gradient-to-br from-white/95 via-blue-50/90 to-violet-50/90 shadow-md">
                   <button
@@ -497,7 +496,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                       ) : (
                         <>
                           <p className={inventoryColumns === 3 ? "line-clamp-2 min-h-[2.5em] break-words text-[12px] font-black leading-snug text-slate-900" : "line-clamp-2 min-h-[2.5em] break-words text-sm font-black leading-snug text-slate-900"}>{item.name}</p>
-                          <p className={inventoryColumns === 3 ? "mt-1 whitespace-nowrap text-sm font-black text-violet-700" : "mt-1 whitespace-nowrap text-base font-black text-violet-700"}>{formatShortVND(item.price)}</p>
+                          <p className={inventoryColumns === 3 ? "mt-1 whitespace-nowrap text-sm font-black text-violet-700" : "mt-1 whitespace-nowrap text-base font-black text-violet-700"}>{formatShortVND(item.price).replace(/đ$/, '')}đ</p>
                         </>
                       )}
                     </div>
