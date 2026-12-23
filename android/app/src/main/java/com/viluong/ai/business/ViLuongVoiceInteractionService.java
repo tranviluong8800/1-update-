@@ -43,8 +43,12 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         try {
             AiForegroundService.loadConfig(this);
             boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            boolean shouldRun = (hasMic && AiForegroundService.isBackgroundAssistantToggleActive() && AiForegroundService.lockScreenAssistantEnabled)
-                || NotificationReaderService.isNotificationAccessGranted(this);
+            boolean assistantNeedsService = hasMic
+                && AiForegroundService.isBackgroundAssistantToggleActive()
+                && AiForegroundService.lockScreenAssistantEnabled;
+            boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(this)
+                && NotificationReaderService.isNotificationAccessGranted(this);
+            boolean shouldRun = assistantNeedsService || notificationReaderNeedsService;
             if (shouldRun) {
                 Intent svc = new Intent(this, AiForegroundService.class);
                 svc.setAction(AiForegroundService.ACTION_KEEP_NOTIF_ALIVE);
@@ -54,7 +58,8 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
                     startService(svc);
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Throwable error) {
+            Log.w(TAG, "Deferred background-service reconciliation skipped safely", error);
         }
     }
 
