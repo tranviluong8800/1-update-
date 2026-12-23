@@ -244,6 +244,7 @@ export const FloatingToastBubble: React.FC = () => {
       await navigator.clipboard.writeText(combined);
       setCopiedDiag(true);
       window.setTimeout(() => setCopiedDiag(false), 2000);
+      showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép toàn bộ nhật ký chẩn đoán.' });
     } catch {
       // Ignore clipboard failure
     }
