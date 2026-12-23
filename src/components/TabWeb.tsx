@@ -1046,12 +1046,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
-              className={`flex min-w-0 items-center justify-between gap-2 px-2 pb-2 transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`relative z-40 flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0 flex-1">
                 <div className={`truncate whitespace-nowrap text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video · {videoTrack.title}</div>
               </div>
-              <div className="flex shrink-0 items-center justify-end gap-1">
+              <div className="relative z-[60] flex shrink-0 items-center justify-end gap-1 pointer-events-auto">
                 {videoFullscreen && videoTrack.youtubeVideoId && (
                   <button
                     type="button"
@@ -1078,9 +1078,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={enterVideoFullscreen}
+                      onTouchEnd={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        enterVideoFullscreen();
+                      }}
                       aria-label="Toàn màn hình video"
                       title="Toàn màn hình"
-                      className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700"
+                      className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700 pointer-events-auto touch-manipulation"
                     >
                       <Maximize2 className="h-4 w-4" />
                       <span>Toàn màn hình</span>
@@ -1095,9 +1100,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
                           setVideoPopupOpen(true);
                           setVideoPopupCollapsed(false);
                         }}
+                        onTouchEnd={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setVideoPopupOpen(true);
+                          setVideoPopupCollapsed(false);
+                        }}
                         aria-label="Mở Popup video"
                         title="Popup"
-                        className="btn-glass-secondary flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700"
+                        className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700 pointer-events-auto touch-manipulation"
                       >
                         <Maximize2 className="h-4 w-4" />
                         <span>Popup</span>
