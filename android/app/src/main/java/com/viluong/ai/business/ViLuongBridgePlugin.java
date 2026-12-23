@@ -3581,14 +3581,14 @@ public class ViLuongBridgePlugin extends Plugin {
             Process logProcess = null;
             try {
                 StringBuilder logText = new StringBuilder(256 * 1024);
-                logText.append("=== VĨ LƯƠNG BUSINESS LOGCAT ===\\n")
+                logText.append("=== VĨ LƯƠNG BUSINESS LOGCAT ===\n")
                     .append("Thời gian xuất: ")
                     .append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new java.util.Date()))
-                    .append("\\nPackage: ").append(getContext().getPackageName())
-                    .append("\\nThiết bị: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
-                    .append("\\nAndroid: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")")
-                    .append("\\nGiới hạn: Android chỉ cung cấp các dòng log mà ứng dụng bên thứ ba được phép đọc; file không bảo đảm chứa log hệ thống riêng tư của ứng dụng khác.")
-                    .append("\\n\n");
+                    .append("\nPackage: ").append(getContext().getPackageName())
+                    .append("\nThiết bị: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                    .append("\nAndroid: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")")
+                    .append("\nGiới hạn: Android chỉ cung cấp các dòng log mà ứng dụng bên thứ ba được phép đọc; file không bảo đảm chứa log hệ thống riêng tư của ứng dụng khác.")
+                    .append("\n\n");
 
                 logProcess = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "4000")
                     .redirectErrorStream(true)
@@ -3599,19 +3599,19 @@ public class ViLuongBridgePlugin extends Plugin {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         if (logText.length() >= charLimit) {
-                            logText.append("\\n[Đã dừng ghi vì đạt giới hạn dung lượng 8 MB.]\\n");
+                            logText.append("\n[Đã dừng ghi vì đạt giới hạn dung lượng 8 MB.]\n");
                             break;
                         }
-                        logText.append(line).append('\\n');
+                        logText.append(line).append('\n');
                         lineCount++;
                     }
                 }
                 int exitCode = logProcess.waitFor();
                 if (lineCount == 0) {
-                    logText.append("[Không đọc được dòng logcat nào. Android/OEM có thể đã giới hạn quyền đọc log của ứng dụng.]\\n");
+                    logText.append("[Không đọc được dòng logcat nào. Android/OEM có thể đã giới hạn quyền đọc log của ứng dụng.]\n");
                 }
                 if (exitCode != 0) {
-                    logText.append("\\n[logcat kết thúc với mã ").append(exitCode).append("]\\n");
+                    logText.append("\n[logcat kết thúc với mã ").append(exitCode).append("]\n");
                 }
 
                 String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new java.util.Date());
