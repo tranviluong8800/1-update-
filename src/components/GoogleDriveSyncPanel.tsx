@@ -53,6 +53,15 @@ interface GoogleDriveSyncPanelProps {
 function formatGoogleDriveStatusText(raw: string): string {
   if (!raw) return 'Đã xảy ra lỗi Google Drive. Vui lòng thử lại.';
   if (raw === 'AUTH_REQUIRED') return 'Phiên Google đã hết hạn. Vui lòng kết nối lại tài khoản Google.';
+
+  // Google APIs sometimes wrap the JSON body in a prefixed error string.
+  // Detect the disabled API case from the entire response before attempting JSON parsing.
+  if (
+    /accessNotConfigured|SERVICE_DISABLED|has not been used in project|Google Drive API.*(?:disabled|not been used)/i.test(raw)
+  ) {
+    return 'Google Drive API chưa được bật trong Google Cloud của ứng dụng. Chủ dự án cần mở Google Cloud Console → APIs & Services → Library → Google Drive API → Enable. Sau khi bật, chờ vài phút rồi bấm “Thử kết nối lại Online”. Dữ liệu trên điện thoại vẫn được giữ nguyên.';
+  }
+
   const jsonStart = raw.indexOf('{');
   if (jsonStart >= 0) {
     try {
@@ -60,17 +69,22 @@ function formatGoogleDriveStatusText(raw: string): string {
         error?: { code?: number; message?: string; errors?: Array<{ reason?: string }> };
       };
       const error = payload.error;
-      const reason = error?.errors?.[0]?.reason || '';
-      if (Number(error?.code) === 403 && (reason === 'accessNotConfigured' || /has not been used in project|disabled/i.test(error?.message || ''))) {
-        return 'Google Drive API đang bị tắt trong Google Cloud của ứng dụng. Cần bật Google Drive API cho project 540206566071, chờ vài phút để Google cập nhật rồi bấm “Thử kết nối lại Online”. Dữ liệu trên điện thoại vẫn được giữ nguyên.';
+      if (Number(error?.code) === 403) {
+        return 'Google Drive từ chối quyền truy cập (403). Kiểm tra quyền Google Drive/OAuth của tài khoản đang kết nối.';
       }
-      if (Number(error?.code) === 403) return 'Google Drive từ chối quyền truy cập (403). Kiểm tra quyền Google Drive của tài khoản đang kết nối.';
-      if (error?.message) return `Google Drive: ${error.message}`;
+      if (Number(error?.code) === 401) {
+        return 'Phiên Google đã hết hạn. Vui lòng kết nối lại tài khoản Google.';
+      }
+      if (error?.message) {
+        return `Google Drive gặp lỗi: ${error.message.slice(0, 220)}`;
+      }
     } catch {
-      // The response was not valid JSON; show a shortened message below.
+      // Never dump an unparsed API response or raw JSON into the settings screen.
     }
   }
-  return raw.length > 360 ? `${raw.slice(0, 357)}…` : raw;
+
+  const compact = raw.replace(/\s+/g, ' ').trim();
+  return compact.length > 220 ? `${compact.slice(0, 217)}…` : compact;
 }
 
 type ConfirmAction =
