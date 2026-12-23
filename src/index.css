@@ -681,9 +681,14 @@ body.vl-video-fullscreen-active .app-canvas,
   flex: 1 1 76px;
   max-width: 100%;
 }
-.saved-order-actions-compact > button,
-.saved-order-actions-compact > details {
+.saved-order-actions-compact > button {
   flex: 1 1 0;
+  min-width: 0;
+}
+.saved-order-actions-compact > details {
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
 }
 .saved-order-more {
   display: block;
