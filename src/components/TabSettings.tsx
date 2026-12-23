@@ -237,7 +237,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     loadApiKeyManagerConfig()
   );
   useEffect(() => {
-    const stats = getApiKeySummaryStats(keyManagerConfig);
+    const stats = getApiKeySummaryStats();
     if (stats.allExhausted && stats.enabledCount > 0) {
       showCapsuleNotice({
         severity: 'warning',
