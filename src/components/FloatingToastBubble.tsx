@@ -31,6 +31,7 @@ import {
   subscribeErrorHistory,
   subscribeFloatingToast,
   triggerOpenDiagnosticsDrawer,
+  showCapsuleNotice,
 } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import {
