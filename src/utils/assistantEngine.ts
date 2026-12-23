@@ -1812,8 +1812,14 @@ const DEFAULT_CURRENT_WEATHER_LOCATION = 'Bình Trị Đông, TP. Hồ Chí Minh
 
 function compactWeatherLocation(address: string): string {
   const parts = address.split(',').map((part) => part.trim()).filter(Boolean);
-  const withoutCountry = parts.filter((part) => !/^(viet nam|vietnam)$/i.test(stripAccentsLower(part)));
-  return withoutCountry.slice(-3).join(', ') || address.trim();
+  const normalizedParts = parts.filter((part) => !/^(viet nam|vietnam)$/i.test(stripAccentsLower(part)));
+  // When GPS reverse-geocodes the current Bình Trị Đông area, prefer the ward
+  // and city instead of the old broad district label "Quận Bình Tân".
+  if (normalizedParts.some((part) => stripAccentsLower(part).includes('binh tri dong'))) {
+    return 'Bình Trị Đông, TP. Hồ Chí Minh';
+  }
+  const withoutObsoleteDistrict = normalizedParts.filter((part) => !stripAccentsLower(part).includes('binh tan'));
+  return withoutObsoleteDistrict.slice(-3).join(', ') || address.trim();
 }
 
 async function resolveStormLocationCoords(
