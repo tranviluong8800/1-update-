@@ -36,7 +36,7 @@ import {
 import { FloatingToastBubble } from './components/FloatingToastBubble';
 import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
 import { audioTaskManager } from './services/audioTaskManager';
-import { handleNativeMediaSessionAction, setNativeVideoMediaSessionSuppressed } from './services/mediaPlayerStore';
+import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
 import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
 import { hasOpenBackModal } from './utils/backNavigation';
 import { formatVND, normalizeVNPhone, normalizeVietnameseAddress, normalizeVietnamesePersonName } from './utils/format';
@@ -319,23 +319,6 @@ export default function App() {
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
   const miniBrowserRef = useRef<AssistantMiniBrowserHandle | null>(null);
   const [activeEmbed, setActiveEmbed] = useState<ActiveEmbedState | null>(null);
-
-  // While the in-app Web video player is visible, its Liquid Glass controls are
-  // the only foreground controls. Suppress Android's duplicate video MediaSession
-  // capsule only while this screen is visible; restore it when leaving Web or
-  // sending the app to the background so lock-screen/background controls survive.
-  useEffect(() => {
-    const syncVideoMediaSessionVisibility = () => {
-      const shouldSuppress = activeTab === 'web' && showWebMediaPlayer && !document.hidden;
-      setNativeVideoMediaSessionSuppressed(shouldSuppress);
-    };
-    syncVideoMediaSessionVisibility();
-    document.addEventListener('visibilitychange', syncVideoMediaSessionVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', syncVideoMediaSessionVisibility);
-      setNativeVideoMediaSessionSuppressed(false);
-    };
-  }, [activeTab, showWebMediaPlayer]);
 
   useEffect(() => {
     if (!sessionTabRestored) return;
