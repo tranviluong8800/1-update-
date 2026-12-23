@@ -37,7 +37,7 @@ import { FloatingToastBubble } from './components/FloatingToastBubble';
 import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
 import { audioTaskManager } from './services/audioTaskManager';
 import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
-import { recordErrorHistory, showFloatingToast } from './services/toastBus';
+import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
 import { hasOpenBackModal } from './utils/backNavigation';
 import { formatVND, normalizeVNPhone, normalizeVietnameseAddress, normalizeVietnamesePersonName } from './utils/format';
 import {
@@ -1749,7 +1749,7 @@ export default function App() {
       .addListener('floatingBubbleState', (payload) => {
         const st = String(payload?.state || '').toLowerCase();
         if (st === 'overlay_permission_required') {
-          showFloatingToast({
+          showCapsuleNotice({
             severity: 'warning',
             title: 'Cần quyền bong bóng nổi',
             message: 'Hãy cấp quyền "Hiển thị trên ứng dụng khác" để bong bóng Vĩ Lương nổi khi đang ở ứng dụng khác.',
@@ -1990,7 +1990,7 @@ export default function App() {
 
   const showGlobalAlertInCapsule = (alert: GlobalErrorAlert) => {
     setGlobalAlert(alert);
-    showFloatingToast({
+    showCapsuleNotice({
       severity: alert.severity,
       title: alert.title,
       message: alert.message,
@@ -2020,7 +2020,7 @@ export default function App() {
           ? 'API Key AI đã hết hạn hoặc không hợp lệ, anh mở Cài đặt để kiểm tra lại nhé.'
           : msg
       );
-      showFloatingToast({
+      showCapsuleNotice({
         severity: 'warning',
         title: kind === 'api_key_expired' ? 'Lỗi API Key AI' : 'Lỗi kết nối máy chủ AI',
         message: msg,
@@ -2042,7 +2042,7 @@ export default function App() {
         customMsg ||
         'Thiết bị đang không có kết nối Internet. Bạn vẫn có thể xem và tạo đơn lưu tạm.';
       speakErrThrottled('Thiết bị đang mất kết nối mạng, em đã chuyển sang chế độ lưu tạm ngoại tuyến.');
-      showFloatingToast({
+      showCapsuleNotice({
         severity: 'warning',
         title: 'Không có Internet (Offline)',
         message: msg,
@@ -2145,14 +2145,14 @@ export default function App() {
           }
           const msg = `Có mạng lại rồi anh, em đã chuyển lại Online và đồng bộ xong ${queuedCount} đơn`;
           speakUrgent(msg);
-          showFloatingToast({
+          showCapsuleNotice({
             severity: 'success',
             title: 'Đã có mạng — Đồng bộ hoàn tất',
             message: msg,
           });
         } else {
           const msg = 'Đã kết nối lại Internet — Chế độ Online sẵn sàng.';
-          showFloatingToast({
+          showCapsuleNotice({
             severity: 'success',
             title: 'Đã có mạng trở lại',
             message: msg,
@@ -2402,7 +2402,7 @@ export default function App() {
             if (diag) setAdaptiveVoiceDiagnostics(diag);
           });
           if (!micGrantedAfter) {
-            showFloatingToast({
+            showCapsuleNotice({
               severity: 'warning',
               title: 'Chưa cấp quyền Micro',
               message: 'Cần cấp quyền Micro để Trợ lý chạy nền lắng nghe câu gọi OK trợ lý.',
@@ -2415,7 +2415,7 @@ export default function App() {
             bridge.isBatteryOptimizationIgnored?.().catch(() => ({ ignored: false })),
           ]);
           if (!ovRes?.granted) {
-            showFloatingToast({
+            showCapsuleNotice({
               severity: 'warning',
               title: 'Chưa cấp quyền bong bóng nổi',
               message: 'Bật "Hiển thị trên ứng dụng khác" để bong bóng hiện khi gọi ở ngoài ứng dụng.',
@@ -2430,7 +2430,7 @@ export default function App() {
               ],
             });
           } else if (!batRes?.ignored) {
-            showFloatingToast({
+            showCapsuleNotice({
               severity: 'info',
               title: 'Nên tắt tối ưu hóa pin',
               message: 'Chọn "Không được phép" tối ưu pin giúp trợ lý nền ít bị Android tạm dừng.',
@@ -2760,7 +2760,7 @@ export default function App() {
       const first = expiring[0];
       const msg = `Hôm nay / sắp tới có ${expiring.length} máy đến hạn bảo hành (gần nhất: ${first.order.customerName} - ${first.order.productName}, hết hạn ${first.expiryDisplay}).`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'warning', title: 'Nhắc bảo hành', message: msg, details: msg });
+      showCapsuleNotice({ severity: 'warning', title: 'Nhắc bảo hành', message: msg, details: msg });
       window.setTimeout(() => {
         if (settings.assistantEnabled) speak(msg);
       }, 3200);
@@ -2810,7 +2810,7 @@ export default function App() {
     if (batch.syncedCount > 0) {
       const msg = `Đã đồng bộ ${batch.syncedCount} sự kiện lên Google Lịch: ${batch.syncedSummaries.join(', ')}.`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
+      showCapsuleNotice({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
       window.setTimeout(() => {
         setCalendarToast((cur) => (cur === msg ? null : cur));
       }, 6500);
@@ -2839,7 +2839,7 @@ export default function App() {
     if (!getGoogleAccessToken()) {
       const msg = `Đã lưu lịch đơn #${savedOrder.orderCode}: ${labelParts.join(' & ')}. Đăng nhập Google để tự động đồng bộ lên Google Lịch.`;
       setCalendarToast(msg);
-      showFloatingToast({
+      showCapsuleNotice({
         severity: 'info',
         title: 'Lịch giao máy & bảo hành',
         message: msg,
@@ -2854,7 +2854,7 @@ export default function App() {
               setSettings((prev) => ({ ...prev, ownerName: res.profile.displayName || prev.ownerName, googleEmail: res.profile.email || prev.googleEmail }));
               await flushPendingCalendarReminders();
             }).catch((err: unknown) => {
-              showFloatingToast({ severity: 'error', title: 'Google Lịch', message: err instanceof Error ? err.message : 'Chưa hoàn tất đăng nhập Google.' });
+              showCapsuleNotice({ severity: 'error', title: 'Google Lịch', message: err instanceof Error ? err.message : 'Chưa hoàn tất đăng nhập Google.' });
             });
           },
         }],
@@ -2875,7 +2875,7 @@ export default function App() {
       setGoogleAccessReady(false);
       const msg = `Đã lưu lịch đơn #${savedOrder.orderCode}: ${labelParts.join(' & ')}. Phiên Google đã hết hạn, bấm Đăng nhập Google để đồng bộ.`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'warning', title: 'Phiên Google hết hạn', message: msg, details: msg, actions: [{ label: 'Mở Cài đặt', primary: true, onClick: () => handleSelectTab('settings') }] });
+      showCapsuleNotice({ severity: 'warning', title: 'Phiên Google hết hạn', message: msg, details: msg, actions: [{ label: 'Mở Cài đặt', primary: true, onClick: () => handleSelectTab('settings') }] });
       return;
     }
 
@@ -2886,7 +2886,7 @@ export default function App() {
     if (batch.syncedCount > 0) {
       const msg = `Đã lưu & đồng bộ Google Lịch đơn #${savedOrder.orderCode}: ${batch.syncedSummaries.join(' & ')}.`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
+      showCapsuleNotice({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
       if (settings.buttonVoicePromptsEnabled !== false) {
         window.setTimeout(() => {
           setCalendarToast((cur) => (cur === msg ? null : cur));
@@ -2894,7 +2894,7 @@ export default function App() {
       }
     } else if (batch.errorMessage) {
       setCalendarToast(batch.errorMessage);
-      showFloatingToast({ severity: 'warning', title: 'Google Lịch chưa đồng bộ', message: batch.errorMessage, details: batch.errorMessage });
+      showCapsuleNotice({ severity: 'warning', title: 'Google Lịch chưa đồng bộ', message: batch.errorMessage, details: batch.errorMessage });
     }
   };
 
@@ -3553,7 +3553,7 @@ export default function App() {
     setActiveProactiveBanner((cur) => (cur?.id === sug.id ? null : cur));
     setViewingProactiveOriginal((cur) => (cur?.id === sug.id ? null : cur));
 
-    showFloatingToast({
+    showCapsuleNotice({
       severity: 'success',
       message: 'Đã lưu khách & tạo nhắc nhở theo dõi.',
     });
@@ -3668,7 +3668,7 @@ export default function App() {
     proactiveSuggestionsRef.current = [];
     setProactiveSuggestions([]);
     setActiveProactiveBanner(null);
-    showFloatingToast({
+    showCapsuleNotice({
       severity: 'info',
       message: 'Đã dọn danh sách gợi ý thông báo.',
     });
@@ -3680,7 +3680,7 @@ export default function App() {
   ) => {
     upsertNotificationHistoryLog(item, { logLine: opts?.logLine });
     const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
-    showFloatingToast({
+    showCapsuleNotice({
       severity: 'info',
       title: item.appName || 'Thông báo mới',
       message: capsuleMessage || 'Có thông báo mới.',
@@ -3759,7 +3759,7 @@ export default function App() {
       }
       if (!inQuiet) {
         setActiveProactiveBanner(savedSuggestion);
-        showFloatingToast({
+        showCapsuleNotice({
           severity: 'info',
           title: `${savedSuggestion.appName} · ${PROACTIVE_GROUP_LABELS[savedSuggestion.group]}`,
           message: savedSuggestion.shortSummary,
@@ -4144,7 +4144,7 @@ export default function App() {
                     if (digits.length < 8) {
                       const msg = `Khách ${topC.name} chưa có số điện thoại hợp lệ.`;
                       speakAction(msg);
-                      showFloatingToast({
+                      showCapsuleNotice({
                         severity: 'warning',
                         title: 'Thiếu số điện thoại',
                         message: msg,
