@@ -276,6 +276,7 @@ export const FloatingToastBubble: React.FC = () => {
               aria-label="Mở viên nang thông báo và media"
               onClick={expandCapsule}
               className={`vl-camera-capsule-collapsed relative flex h-[34px] min-w-[112px] max-w-[min(76vw,210px)] items-center justify-center gap-2 overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''}`}
+              style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px)))' }}
             >
               {mediaTrack ? (
                 <span className="vl-capsule-equalizer" aria-label={mediaPlaying ? 'Đang phát' : 'Đang tạm dừng'}>
