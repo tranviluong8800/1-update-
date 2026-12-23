@@ -5451,6 +5451,89 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * Translate a bounded batch of page text outside the WebView renderer.
+     * Running the request natively avoids website CSP connect-src and browser
+     * CORS restrictions that can silently block translation fetch() calls.
+     */
+    private static String translateWebTextToVietnamese(String source) {
+        if (source == null || source.trim().isEmpty() || source.length() > 4500) return "";
+        HttpURLConnection connection = null;
+        BufferedReader reader = null;
+        try {
+            String endpoint = "https://translate.googleapis.com/translate_a/single"
+                + "?client=gtx&sl=auto&tl=vi&dt=t&q="
+                + URLEncoder.encode(source.trim(), "UTF-8");
+            connection = (HttpURLConnection) new URL(endpoint).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(7000);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) return "";
+            reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder body = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null && body.length() < 120000) body.append(line);
+            JSONArray root = new JSONArray(body.toString());
+            JSONArray segments = root.optJSONArray(0);
+            if (segments == null) return "";
+            StringBuilder translated = new StringBuilder();
+            for (int i = 0; i < segments.length(); i++) {
+                JSONArray segment = segments.optJSONArray(i);
+                if (segment != null) translated.append(segment.optString(0, ""));
+            }
+            return translated.toString().trim();
+        } catch (Exception ignored) {
+            return "";
+        } finally {
+            if (reader != null) {
+                try { reader.close(); } catch (Exception ignored) {}
+            }
+            if (connection != null) {
+                try { connection.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    @PluginMethod
+    public void translateWebTexts(PluginCall call) {
+        final JSArray sourceTexts = call.getArray("texts");
+        if (sourceTexts == null || sourceTexts.length() == 0) {
+            JSObject empty = new JSObject();
+            empty.put("ok", false);
+            empty.put("translated", new JSArray());
+            empty.put("translatedCount", 0);
+            empty.put("error", "Không có nội dung cần dịch.");
+            call.resolve(empty);
+            return;
+        }
+        if (sourceTexts.length() > 20) {
+            call.reject("Mỗi lượt dịch chỉ nhận tối đa 20 đoạn văn bản.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSArray translated = new JSArray();
+            int translatedCount = 0;
+            for (int i = 0; i < sourceTexts.length(); i++) {
+                String source = sourceTexts.optString(i, "");
+                String value = translateWebTextToVietnamese(source);
+                translated.put(value);
+                if (!value.isEmpty()) translatedCount++;
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", translatedCount > 0);
+            ret.put("translated", translated);
+            ret.put("translatedCount", translatedCount);
+            if (translatedCount == 0) {
+                ret.put("error", "Máy chủ dịch không trả về nội dung.");
+            }
+            call.resolve(ret);
+        });
+    }
+
     @PluginMethod
     public void evaluateEmbeddedBrowserJavaScript(PluginCall call) {
         String script = call.getString("script", "");
