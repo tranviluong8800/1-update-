@@ -161,6 +161,7 @@ import org.json.JSONObject;
         @Permission(
             alias = "contactsWrite",
             strings = {
+                Manifest.permission.READ_CONTACTS,
                 Manifest.permission.WRITE_CONTACTS
             }
         )
@@ -2839,12 +2840,14 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void requestWriteContactsPermission(PluginCall call) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-            && getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            && (getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
+                || getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED)) {
             requestPermissionForAlias("contactsWrite", call, "writeContactsPermissionCallback");
             return;
         }
         JSObject ret = new JSObject();
-        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            && getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
         call.resolve(ret);
     }
 
