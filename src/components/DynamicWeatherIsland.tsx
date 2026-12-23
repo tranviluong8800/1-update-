@@ -135,8 +135,14 @@ export const DynamicWeatherIsland: React.FC<DynamicWeatherIslandProps> = ({
                   <p className="text-sm font-extrabold">{stormBadge?.badgeText || (weather ? `Thời tiết ${weather.city} · ${weather.tempC}°C` : 'Cảnh báo thời tiết')}</p>
                   <button type="button" onClick={() => setExpanded(false)} className="rounded-full bg-white/12 px-2 py-1 text-xs">Đóng</button>
                 </div>
-                <p className="text-xs leading-relaxed text-white/85">{rainAlertMessage || weather?.summary || 'Đang theo dõi thời tiết khu vực.'}</p>
-                {weather?.sourceName && <p className="text-[10px] text-white/55">Nguồn: {weather.sourceName}{weather.fromCache ? ' · dữ liệu đã lưu' : ''}</p>}
+                {(rainAlertMessage || weather?.summary) && (
+                  <p className="text-xs leading-relaxed text-white/85">{rainAlertMessage || weather?.summary}</p>
+                )}
+                {weather?.sourceName && (
+                  <p className="text-[10px] text-white/55">
+                    Nguồn: {weather.sourceName} · Cập nhật {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                  </p>
+                )}
                 {stormBadge && stormBadge.pendingDeliveries > 0 && <p className="text-xs font-bold text-amber-300">Có {stormBadge.pendingDeliveries} đơn cần giao hôm nay.</p>}
                 <div className="flex justify-end gap-2 border-t border-white/10 pt-2">
                   {onRefreshWeather && <button type="button" onClick={onRefreshWeather} className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold">Cập nhật</button>}
