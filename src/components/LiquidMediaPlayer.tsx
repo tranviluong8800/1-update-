@@ -610,7 +610,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       {/* Mini media status and controls are rendered by the single camera capsule. */}
 
       {/* Optional Full Music Modal if triggered when navigating isn't wired */}
-      {musicTrack && playerState.musicViewMode === 'full' && (
+      {musicTrack && playerState.activeChannel === 'music' && playerState.musicViewMode === 'full' && (
         <div
           data-no-tab-swipe="true"
           className="fixed inset-0 z-[2147483000] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-black p-0 text-white"
