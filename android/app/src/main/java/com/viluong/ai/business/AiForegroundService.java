@@ -344,6 +344,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
         long silenceTimeoutMs,
         String wakeWord
     ) {
+        boolean wasWakeFeatureActive = assistantMasterEnabled && wakeWordMasterEnabled && !micManuallyPaused;
+        boolean willWakeFeatureBeActive = masterEnabled && wakeMasterEnabled && !micPaused;
         assistantMasterEnabled = masterEnabled;
         lockScreenAssistantEnabled = lockEnabled;
         wakeWordMasterEnabled = wakeMasterEnabled;
@@ -362,6 +364,27 @@ public class AiForegroundService extends Service implements SensorEventListener 
         if (wakeWord != null) {
             String cleaned = wakeWord.replaceAll("\\s+", " ").trim();
             customWakeWord = (cleaned.length() >= 2 && cleaned.length() <= 40) ? cleaned : "OK trợ lý";
+        }
+        if (wasWakeFeatureActive && !willWakeFeatureBeActive) {
+            // An explicit user OFF is the supported recovery gesture after an
+            // unclean AudioRecord/KWS exit. Clear the crash latch here as well as
+            // in the Quick Settings path so the in-app switch behaves identically.
+            audioRecordDisabled = false;
+            audioRecordHealthy = false;
+            lastAudioRecordError = "";
+            OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+            if (existingKws != null) existingKws.resetFailedInitialization();
+            if (context != null) {
+                try {
+                    context.getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                        .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
+                        .putString(KEY_AUDIO_RECORD_ERROR, "")
+                        .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                        .commit();
+                } catch (Throwable resetError) {
+                    Log.w(TAG, "Could not clear audio crash latch after explicit user OFF", resetError);
+                }
+            }
         }
         if (context != null) {
             try {
