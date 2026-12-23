@@ -353,25 +353,41 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private static final float PILL_OFFSET_DP = 6f;
+    private static final float PILL_HEIGHT_DP = 34f;
+
     /**
-     * Publish the physical display cutout geometry to the WebView in CSS pixels.
-     * Android WindowInsets are physical pixels; WebView CSS uses density-independent
-     * viewport coordinates, so every coordinate is divided by display density.
+     * Publish display-cutout and content-safe geometry in WebView CSS pixels.
+     * Cutout bounds are window-relative; WebView screen coordinates are used
+     * to translate them into the WebView's own viewport coordinate space.
      */
     private void publishMagicCutoutMetrics(WindowInsetsCompat insets) {
         if (insets == null || videoFullscreenWindowActive) return;
         try {
-            android.webkit.WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            android.webkit.WebView webView =
+                getBridge() != null ? getBridge().getWebView() : null;
             if (webView == null) return;
-            float density = Math.max(0.1f, getResources().getDisplayMetrics().density);
-            View decor = getWindow() != null ? getWindow().getDecorView() : null;
-            int viewportWidthPx = decor != null && decor.getWidth() > 0
-                ? decor.getWidth()
-                : getResources().getDisplayMetrics().widthPixels;
-            Insets safeInsets = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+
+            float density = Math.max(0.1f,
+                getResources().getDisplayMetrics().density);
+
+            int[] wvLoc = new int[2];
+            webView.getLocationOnScreen(wvLoc);
+
+            Insets systemBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
             );
-            float viewportWidth = Math.max(1f, viewportWidthPx - safeInsets.left - safeInsets.right) / density;
+            Insets cutoutInsets = insets.getInsets(
+                WindowInsetsCompat.Type.displayCutout()
+            );
+            float safeTopPx = Math.max(systemBars.top, cutoutInsets.top);
+            float safeTop = Math.max(0f, safeTopPx - wvLoc[1]) / density;
+
+            int viewportWidthPx = webView.getWidth() > 0
+                ? webView.getWidth()
+                : getResources().getDisplayMetrics().widthPixels;
+            float viewportWidth = viewportWidthPx / density;
+
             DisplayCutoutCompat cutout = insets.getDisplayCutout();
             Rect union = null;
             if (cutout != null) {
@@ -385,38 +401,63 @@ public class MainActivity extends BridgeActivity {
                 }
             }
 
-            float safeTop = safeInsets.top / density;
-            // Without a reported cutout, place the capsule just below the status icons.
-            float top = safeTop + 4f;
-            float height = 0f;
+            float cutoutTop = safeTop;
+            float cutoutBottom = safeTop;
             float width = 0f;
             float centerX = viewportWidth / 2f;
-            float cutoutLeft = 0f;
-            float cutoutRight = viewportWidth;
+            float cutoutCenterY = safeTop;
+
             if (union != null) {
-                top = union.top / density;
-                height = union.height() / density;
+                // Translate window-relative cutout bounds into WebView-local CSS coordinates.
+                cutoutTop = (union.top - wvLoc[1]) / density;
+                cutoutBottom = (union.bottom - wvLoc[1]) / density;
                 width = union.width() / density;
-                cutoutLeft = (union.left - safeInsets.left) / density;
-                cutoutRight = (union.right - safeInsets.left) / density;
-                centerX = (cutoutLeft + cutoutRight) / 2f;
+                centerX = (union.centerX() - wvLoc[0]) / density;
+                cutoutCenterY = (union.centerY() - wvLoc[1]) / density;
             }
 
+            float pillHeight = PILL_HEIGHT_DP;
+            float pillTop = cutoutCenterY + PILL_OFFSET_DP - pillHeight / 2f;
+            float minPillTop = Math.max(0f, safeTop - 4f);
+            float maxPillTop = safeTop + 14f;
+            pillTop = Math.max(minPillTop, Math.min(maxPillTop, pillTop));
+
+            float contentSafeTop = Math.max(
+                safeTop,
+                pillTop + PILL_HEIGHT_DP + 6f
+            );
+
             String script = String.format(Locale.US,
-                "(function(){var v={left:%.2f,top:%.2f,right:%.2f,bottom:%.2f,width:%.2f,height:%.2f,centerX:%.2f,centerY:%.2f};" +
-                "window.__MAGIC_CUTOUT__=v;" +
-                "var r=document.documentElement;if(r){r.style.setProperty('--cutout-top',v.top+'px');" +
-                "r.style.setProperty('--cutout-height',v.height+'px');r.style.setProperty('--cutout-width',v.width+'px');" +
-                "r.style.setProperty('--cutout-center-x',v.centerX+'px');r.style.setProperty('--safe-top','%.2fpx');}" +
-                "try{window.dispatchEvent(new CustomEvent('magiccutoutchange',{detail:v}));}catch(e){}" +
-                "try{console.log('CUTOUT_DEBUG',JSON.stringify({vw:window.innerWidth,vh:window.innerHeight,dpr:window.devicePixelRatio," +
-                "safeTop:getComputedStyle(document.documentElement).getPropertyValue('--safe-top'),cutout:v}));}catch(e){}" +
-                "})();",
-                cutoutLeft, top, cutoutRight, top + height, width, height, centerX, top + height / 2f, safeTop
+                "(function(){var v={left:%.2f,top:%.2f,right:%.2f,bottom:%.2f,"
+                    + "width:%.2f,height:%.2f,centerX:%.2f,centerY:%.2f,"
+                    + "pillTop:%.2f,pillHeight:%.2f,safeTop:%.2f,contentSafeTop:%.2f};"
+                    + "window.__MAGIC_CUTOUT__=v;"
+                    + "var r=document.documentElement;if(r){"
+                    + "r.style.setProperty('--cutout-top',v.top+'px');"
+                    + "r.style.setProperty('--cutout-height',v.height+'px');"
+                    + "r.style.setProperty('--cutout-width',v.width+'px');"
+                    + "r.style.setProperty('--cutout-center-x',v.centerX+'px');"
+                    + "r.style.setProperty('--cutout-center-y',v.centerY+'px');"
+                    + "r.style.setProperty('--pill-top',v.pillTop+'px');"
+                    + "r.style.setProperty('--pill-height',v.pillHeight+'px');"
+                    + "r.style.setProperty('--safe-top',v.safeTop+'px');"
+                    + "r.style.setProperty('--content-safe-top',v.contentSafeTop+'px');"
+                    + "}"
+                    + "try{window.dispatchEvent(new CustomEvent('magiccutoutchange',{detail:v}));}catch(e){}"
+                    + "try{console.log('CUTOUT_DEBUG',JSON.stringify(v));}catch(e){}"
+                    + "})();",
+                0f, cutoutTop, viewportWidth, cutoutBottom,
+                width, Math.max(0f, cutoutBottom - cutoutTop),
+                centerX, cutoutCenterY, pillTop, pillHeight,
+                safeTop, contentSafeTop
             );
             webView.evaluateJavascript(script, null);
         } catch (Throwable error) {
-            android.util.Log.w("ViLuongMainActivity", "Could not publish MagicOS display cutout metrics", error);
+            android.util.Log.w(
+                "ViLuongMainActivity",
+                "Could not publish MagicOS display cutout metrics",
+                error
+            );
         }
     }
 
