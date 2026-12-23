@@ -2061,8 +2061,7 @@ export default function App() {
     }
 
     if (kind === 'mic_permission') {
-      const msg = customMsg || 'Anh chưa cho em quyền nghe Mic, anh bấm Cho phép giùm em nhé';
-      speakUrgent(msg);
+      const msg = customMsg || 'Chưa cấp quyền Micro. Anh mở quyền Micro trong Cài đặt nhé.';
       recordErrorHistory({
         severity: 'error',
         title: 'Chưa cấp quyền Micro',
@@ -2085,8 +2084,7 @@ export default function App() {
 
     if (kind === 'notif_permission') {
       const msg =
-        customMsg || 'Anh chưa bật quyền Đọc thông báo, anh bấm Cho phép giùm em nhé';
-      speakUrgent(msg);
+        customMsg || 'Chưa bật quyền Đọc thông báo. Anh mở quyền trong Cài đặt nhé.';
       recordErrorHistory({
         severity: 'error',
         title: 'Chưa bật quyền Đọc thông báo',
@@ -2112,6 +2110,7 @@ export default function App() {
     if (!appReady) return;
     let mounted = true;
     let netHandle: { remove: () => Promise<void> } | null = null;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
     let verificationSequence = 0;
     let initialStateApplied = false;
 
@@ -2190,6 +2189,14 @@ export default function App() {
           netHandle = h;
         })
         .catch(() => {});
+
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        // App resume is only a probe trigger. Wait for the DNS/TLS verifier
+        // before changing Online/Offline state or showing a status notice.
+        if (isActive) applyConnectedState(true);
+      }).then((h) => {
+        appStateHandle = h;
+      }).catch(() => {});
     } catch {
       // Safe offline fallback
     }
@@ -2202,6 +2209,7 @@ export default function App() {
     return () => {
       mounted = false;
       void netHandle?.remove().catch(() => {});
+      void appStateHandle?.remove().catch(() => {});
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
