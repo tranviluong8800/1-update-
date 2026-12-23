@@ -63,6 +63,7 @@ import {
   BackgroundAssistantStatusSnapshot,
   nativeGetAdaptiveVoiceDiagnostics,
   nativeGetBackgroundAssistantStatus,
+  nativeNotifyWebUiReady,
   nativeGetCurrentGps,
   nativeGetPocketDetectionState,
   nativeGetRecentNativeNotifications,
@@ -864,6 +865,12 @@ export default function App() {
   };
 
   const [appReady, setAppReady] = useState(false);
+
+  // Release native startup work only after React has drawn and hydrated the first usable UI.
+  useEffect(() => {
+    if (!appReady || !isNativeAndroid()) return;
+    void nativeNotifyWebUiReady();
+  }, [appReady]);
 
   useEffect(() => {
     if (!appReady || sessionTabRestored) return;
