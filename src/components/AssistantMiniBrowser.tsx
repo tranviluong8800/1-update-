@@ -103,6 +103,7 @@ import {
   nativeReloadEmbeddedBrowser,
   nativeSetEmbeddedBrowserBounds,
   nativeEvaluateEmbeddedBrowserJavaScript,
+  nativeTranslateWebTexts,
   supportsNativeEmbeddedBrowser,
 } from '../utils/capacitorBridge';
 import { pauseMusicForExternalWebMedia } from '../services/mediaPlayerStore';
@@ -179,9 +180,9 @@ interface WebViewAlertBanner {
 const MAX_OPEN_TABS = 6;
 
 const WEB_TRANSLATE_DETECT_SCRIPT = `(function(){try{var root=document.body||document.documentElement;if(!root)return false;var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return false;var lang=(document.documentElement.lang||'').toLowerCase();if(/^vi(?:-|$)/i.test(lang))return false;var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return latin>35&&vi<Math.max(2,latin*0.008)}catch(e){return false}})()`;
-const WEB_TRANSLATE_PAGE_SCRIPT = "(function(){try{var old=window.__vlTranslateState;if(old&&old.status==='running')return 'running';if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return 'already_vi';var root=document.body||document.documentElement;if(!root)return 'no_text';var s=window.__vlTranslateState={status:'running',originals:new WeakMap(),translated:new WeakSet(),observer:null,stopped:false,total:0,done:0,failed:0,initialDone:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var q=[],busy=0,limit=420;function eligible(n){if(!n||n.nodeType!==3||!n.nodeValue||!n.nodeValue.trim()||s.translated.has(n))return false;var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden],[aria-live=assertive]'))return false;if(p.getClientRects&&p.getClientRects().length===0)return false;return n.nodeValue.trim().length>1&&/[A-Za-zÀ-ÿ]/.test(n.nodeValue)}function enqueue(n){if(!eligible(n)||s.total>=limit)return;var original=n.nodeValue;s.originals.set(n,original);q.push({node:n,original:original});s.total++}function scan(node){if(!node||s.stopped)return;if(node.nodeType===3){enqueue(node);return}if(node.nodeType!==1&&node.nodeType!==9&&node.nodeType!==11)return;var walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),n;while((n=walker.nextNode())&&s.total<limit)enqueue(n)}function preserve(v,original){var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];return lead+v+tail}async function translate(item){var n=item.node,o=item.original;if(!n.isConnected||n.nodeValue!==o)return;var text=o.trim();if(text.length>4500){s.failed++;return}var controller=typeof AbortController!=='undefined'?new AbortController():null;var timer=controller?setTimeout(function(){controller.abort()},10000):null;try{var url='https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&q='+encodeURIComponent(text);var response=await fetch(url,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',signal:controller?controller.signal:undefined});if(!response.ok)throw new Error('http_'+response.status);var data=await response.json();var translated=Array.isArray(data)&&Array.isArray(data[0])?data[0].map(function(part){return part&&part[0]||''}).join(''):'';if(!translated.trim())throw new Error('empty_translation');if(n.isConnected&&n.nodeValue===o){n.nodeValue=preserve(translated,o);s.translated.add(n);s.done++}}catch(e){s.failed++;if(!navigator.onLine)s.networkError=true}finally{if(timer)clearTimeout(timer)}}function finish(){if(s.stopped)return;s.initialDone=true;s.status=s.done>0?(s.failed>0?'partial':'complete'):(s.failed>0?'blocked':'empty');if(s.observer)s.observer.disconnect();}function pump(){while(busy<2&&q.length&&!s.stopped){var item=q.shift();busy++;translate(item).then(function(){busy--;if(q.length)pump();else if(busy===0)finish()})}if(!q.length&&busy===0&&!s.initialDone)finish()}scan(root);if(!s.total){s.status='empty';s.initialDone=true;return 'no_text'}pump();return 'started'}catch(e){return 'error'}})()";
-const WEB_TRANSLATE_STATUS_SCRIPT = "(function(){try{var s=window.__vlTranslateState;if(!s)return JSON.stringify({status:'missing'});return JSON.stringify({status:s.status||'running',total:s.total||0,done:s.done||0,failed:s.failed||0,networkError:!!s.networkError})}catch(e){return JSON.stringify({status:'error'})}})()";
-const WEB_RESTORE_ORIGINAL_SCRIPT = "(function(){try{var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;if(s.observer)s.observer.disconnect();var root=document.body||document.documentElement;if(root){var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())){var o=s.originals.get(n);if(typeof o==='string')n.nodeValue=o}}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})()";
+const WEB_TRANSLATE_PAGE_SCRIPT = "(function(){try{var old=window.__vlTranslateState;if(old&&old.status==='collecting')return JSON.stringify({status:'collecting'});if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi'});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text'});var s=window.__vlTranslateState={status:'collecting',nodes:[],texts:[],originals:new WeakMap(),done:0,failed:0,total:0,stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=walker.nextNode())&&s.nodes.length<120){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden],[aria-live=assertive]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var original=n.nodeValue||'';if(original.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(original))continue;s.nodes.push(n);s.texts.push(original.trim());s.originals.set(n,original)}s.total=s.nodes.length;if(!s.total){s.status='empty';return JSON.stringify({status:'no_text',texts:[]})}s.status='ready';return JSON.stringify({status:'collected',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})()";
+const WEB_TRANSLATE_APPLY_SCRIPT = "(function(start,values){try{var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing'});var applied=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length+start;i++){if(i<start||i>=start+values.length)continue;var n=s.nodes[i],original=s.originals.get(n),value=values[i-start];if(typeof original!=='string'||!n||!n.isConnected||n.nodeValue!==original||typeof value!=='string'||!value.trim()){s.failed++;failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;s.done++;applied++}if(s.done+s.failed>=s.total)s.status=s.done>0?(s.failed>0?'partial':'complete'):'blocked';return JSON.stringify({status:s.status,done:s.done,failed:s.failed,total:s.total,applied:applied})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})";
+const WEB_RESTORE_ORIGINAL_SCRIPT = "(function(){try{var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})()";
 const WEB_READER_CONTENT_SCRIPT = `(function(){try{var m=document.querySelector('article,[role="main"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)})}catch(e){return ''}})()`;
 const WEB_HIGHEST_RES_IMAGE_SCRIPT = `(function(){try{var a=[].slice.call(document.images||[]).filter(function(i){return i.currentSrc||i.src}).map(function(i){return {url:i.currentSrc||i.src,area:(i.naturalWidth||0)*(i.naturalHeight||0)}}).sort(function(x,y){return y.area-x.area});return a.length?a[0].url:''}catch(e){return ''}})()`;
 
@@ -409,48 +410,65 @@ export const AssistantMiniBrowser = forwardRef<
       return false;
     }
 
-    for (let attempt = 0; attempt < 40; attempt++) {
-      await new Promise((resolve) => window.setTimeout(resolve, 500));
-      if (!isCurrentPage()) return false;
-      const raw = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_STATUS_SCRIPT);
-      if (!raw) {
-        notifyTranslation('Trang chặn dịch hoặc WebView không phản hồi.', 'warning');
-        setPageTranslated(false);
-        return false;
-      }
-      let status: { status?: string; done?: number; failed?: number; networkError?: boolean };
-      try { status = JSON.parse(raw); } catch {
-        notifyTranslation('Không đọc được trạng thái dịch của trang.', 'warning');
-        setPageTranslated(false);
-        return false;
-      }
-      if (status.status === 'running') continue;
-      if (status.status === 'complete' || status.status === 'partial') {
-        setPageTranslated(true);
-        setTranslationSuggested(false);
-        pausedAutoTranslateTabsRef.current.delete(tabId);
-        notifyTranslation(
-          status.status === 'partial'
-            ? `Đã dịch ${status.done || 0} đoạn; một số nội dung bị trang từ chối.`
-            : `Đã dịch ${status.done || 0} đoạn sang tiếng Việt.`,
-          status.status === 'partial' ? 'warning' : 'success'
-        );
-        return true;
-      }
+    let collected: { status?: string; texts?: string[]; message?: string };
+    try { collected = JSON.parse(start); } catch {
+      notifyTranslation('Trang chặn dịch hoặc không thể đọc nội dung.', 'warning');
       setPageTranslated(false);
-      if (status.networkError || !isOnline) {
-        notifyTranslation('Mất mạng — không thể tải dữ liệu dịch.', 'warning');
-      } else if (status.status === 'blocked') {
-        notifyTranslation('Trang hoặc máy chủ dịch đang chặn yêu cầu.', 'warning');
-      } else {
-        notifyTranslation('Trang không có nội dung văn bản để dịch.', 'warning');
-      }
       return false;
     }
-    if (isCurrentPage()) {
-      setPageTranslated(false);
-      notifyTranslation('Dịch quá lâu — hãy thử tải lại trang.', 'warning');
+    if (collected.status === 'already_vi') {
+      notifyTranslation('Trang này đã là tiếng Việt.');
+      return false;
     }
+    if (collected.status !== 'collected' || !Array.isArray(collected.texts) || !collected.texts.length) {
+      notifyTranslation(collected.status === 'no_text'
+        ? 'Không tìm thấy văn bản cần dịch.'
+        : 'Trang chặn dịch hoặc không cho phép đọc nội dung.', 'warning');
+      setPageTranslated(false);
+      return false;
+    }
+
+    let translatedTotal = 0;
+    let failedTotal = 0;
+    for (let offset = 0; offset < collected.texts.length; offset += 20) {
+      if (!isCurrentPage()) return false;
+      const batchTexts = collected.texts.slice(offset, offset + 20);
+      const batch = await nativeTranslateWebTexts(batchTexts);
+      if (!isCurrentPage()) return false;
+      const values = batch?.translated || [];
+      const applyScript = `(${WEB_TRANSLATE_APPLY_SCRIPT})(${offset},${JSON.stringify(values)})`;
+      const appliedRaw = await nativeEvaluateEmbeddedBrowserJavaScript(applyScript);
+      if (!isCurrentPage()) return false;
+      let applied: { status?: string; done?: number; failed?: number; applied?: number };
+      try { applied = JSON.parse(appliedRaw); } catch {
+        notifyTranslation('Trang chặn chèn bản dịch vào nội dung.', 'warning');
+        setPageTranslated(false);
+        return false;
+      }
+      if (applied.status === 'missing' || applied.status === 'error') {
+        notifyTranslation('Trang đã thay đổi hoặc chặn thao tác dịch.', 'warning');
+        setPageTranslated(false);
+        return false;
+      }
+      translatedTotal = applied.done || translatedTotal;
+      failedTotal = applied.failed || failedTotal;
+    }
+
+    if (translatedTotal > 0) {
+      setPageTranslated(true);
+      setTranslationSuggested(false);
+      pausedAutoTranslateTabsRef.current.delete(tabId);
+      notifyTranslation(
+        failedTotal > 0
+          ? `Đã dịch ${translatedTotal} đoạn; ${failedTotal} đoạn không dịch được.`
+          : `Đã dịch ${translatedTotal} đoạn sang tiếng Việt.`,
+        failedTotal > 0 ? 'warning' : 'success'
+      );
+      return true;
+    }
+    setPageTranslated(false);
+    if (!isOnline) notifyTranslation('Mất mạng — không thể tải dữ liệu dịch.', 'warning');
+    else notifyTranslation('Máy chủ dịch không phản hồi hoặc trang chặn dịch.', 'warning');
     return false;
   }, [isOnline, notifyTranslation, useNativeWv]);
 
