@@ -221,13 +221,16 @@ export function showCapsuleNotice(input: {
     activeToastCollapsed = false;
     emit();
   } else if (activeToastCollapsed) {
-    // A collapsed capsule is an idle surface. Bring the oldest queued notice
-    // forward before appending the new one, preserving strict FIFO ordering.
+    // Action-bearing notices (for example, delete confirmation) remain active
+    // until the user acts or closes them. Passive notices advance FIFO while
+    // collapsed so a burst never leaves later notices stranded.
     if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
     toastQueue.push(next);
-    activeToast = toastQueue.shift() || next;
-    activeToastCollapsed = false;
-    emit();
+    if (!activeToast.actions?.length && !activeToast.onDismiss) {
+      activeToast = toastQueue.shift() || next;
+      activeToastCollapsed = false;
+      emit();
+    }
   } else {
     if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
     toastQueue.push(next);
@@ -256,7 +259,7 @@ export function setFloatingToastCollapsed(toastId: string, collapsed: boolean): 
 
 export function advanceFloatingToast(toastId: string): boolean {
   if (!activeToast || activeToast.id !== toastId) return false;
-  if (toastQueue.length === 0) {
+  if (toastQueue.length === 0 || activeToast.actions?.length || activeToast.onDismiss) {
     activeToastCollapsed = true;
     return false;
   }
