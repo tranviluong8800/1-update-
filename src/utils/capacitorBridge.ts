@@ -374,6 +374,16 @@ export interface ViLuongBridgePlugin {
     phone: string;
     hasPermission: boolean;
   }>;
+  requestWriteContactsPermission?: () => Promise<{ granted: boolean }>;
+  syncCustomerToPhoneContacts?: (options: { name: string; phone: string }) => Promise<{
+    created: boolean;
+    alreadyExists?: boolean;
+    contactName?: string;
+    permissionRequired?: boolean;
+    invalid?: boolean;
+    message?: string;
+    error?: string;
+  }>;
   sendSms: (options: { phone: string; message: string }) => Promise<{ sent: boolean }>;
   startWakeWordService: () => Promise<{ active: boolean }>;
   stopWakeWordService: () => Promise<{ active: boolean }>;
@@ -1020,6 +1030,27 @@ export async function nativeLookupContactPhone(
     return await ViLuongBridge.lookupContactPhone({ query, fallbackPhone });
   } catch {
     return null;
+  }
+}
+
+export async function nativeRequestWriteContactsPermission(): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.requestWriteContactsPermission) return false;
+  try {
+    const result = await ViLuongBridge.requestWriteContactsPermission();
+    return Boolean(result?.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeSyncCustomerToPhoneContacts(name: string, phone: string) {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncCustomerToPhoneContacts) {
+    return { created: false, error: 'Tính năng chỉ hỗ trợ trên ứng dụng Android.' };
+  }
+  try {
+    return await ViLuongBridge.syncCustomerToPhoneContacts({ name, phone });
+  } catch (error) {
+    return { created: false, error: error instanceof Error ? error.message : 'Không thể đồng bộ danh bạ.' };
   }
 }
 
