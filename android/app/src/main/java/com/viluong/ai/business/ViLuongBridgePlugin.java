@@ -2462,6 +2462,82 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    /**
+     * Opens Android's own contact picker. ACTION_PICK grants temporary access
+     * to the selected phone row, so the app does not need broad READ_CONTACTS
+     * permission merely to let the user choose one contact.
+     */
+    @PluginMethod
+    public void pickDeviceContact(PluginCall call) {
+        try {
+            Intent intent = new Intent(
+                Intent.ACTION_PICK,
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            );
+            startActivityForResult(call, intent, "deviceContactPickerResult");
+        } catch (ActivityNotFoundException error) {
+            JSObject ret = new JSObject();
+            ret.put("selected", false);
+            ret.put("error", "Thiết bị không có ứng dụng Danh bạ để chọn liên hệ.");
+            call.resolve(ret);
+        } catch (Exception error) {
+            JSObject ret = new JSObject();
+            ret.put("selected", false);
+            ret.put("error", "Không mở được Danh bạ thiết bị.");
+            call.resolve(ret);
+        }
+    }
+
+    @ActivityCallback
+    private void deviceContactPickerResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject ret = new JSObject();
+        ret.put("selected", false);
+        if (result == null || result.getResultCode() != Activity.RESULT_OK
+            || result.getData() == null || result.getData().getData() == null) {
+            ret.put("cancelled", true);
+            call.resolve(ret);
+            return;
+        }
+
+        Cursor cursor = null;
+        try {
+            Uri selectedPhoneUri = result.getData().getData();
+            cursor = getContext().getContentResolver().query(
+                selectedPhoneUri,
+                new String[]{
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                },
+                null,
+                null,
+                null
+            );
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                String phone = cursor.getString(1);
+                if (phone != null && !phone.trim().isEmpty()) {
+                    ret.put("selected", true);
+                    ret.put("name", name != null ? name.trim() : "");
+                    ret.put("phone", phone.trim());
+                } else {
+                    ret.put("error", "Liên hệ này chưa có số điện thoại.");
+                }
+            } else {
+                ret.put("error", "Không đọc được thông tin liên hệ đã chọn.");
+            }
+        } catch (SecurityException error) {
+            ret.put("error", "Danh bạ từ chối quyền truy cập liên hệ đã chọn.");
+        } catch (Exception error) {
+            ret.put("error", "Không đọc được thông tin liên hệ đã chọn.");
+        } finally {
+            if (cursor != null) {
+                try { cursor.close(); } catch (Exception ignored) {}
+            }
+        }
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void lookupContactPhone(PluginCall call) {
         final String query = call.getString("query", "");
