@@ -1624,13 +1624,14 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
-    /** Try vendor-compatible capture sources in order; some ROMs reject VOICE_RECOGNITION but accept MIC. */
+    /** Prefer the Android speech-recognition capture path, then fall back safely for vendor ROMs. */
     private AudioRecord createStartedWakeRecorder(int rate, int minBufferBytes) {
-        // HONOR/EMUI ROMs may reject VOICE_RECOGNITION for ordinary third-party apps
-        // while allowing the standard MIC source. Try MIC first, then compatibility fallbacks.
+        // VOICE_RECOGNITION is the capture source intended for speech input and may
+        // provide the device's speech-oriented processing. Some HONOR/EMUI builds
+        // reject it for third-party apps, so retain MIC and UNPROCESSED fallbacks.
         int[] sources = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-            ? new int[]{MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.UNPROCESSED}
-            : new int[]{MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION};
+            ? new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.UNPROCESSED}
+            : new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC};
         StringBuilder failures = new StringBuilder();
         for (int source : sources) {
             AudioRecord candidate = null;
@@ -1648,6 +1649,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
                             : source == MediaRecorder.AudioSource.VOICE_RECOGNITION
                                 ? "VOICE_RECOGNITION"
                                 : source == MediaRecorder.AudioSource.UNPROCESSED ? "UNPROCESSED" : String.valueOf(source);
+                        Log.i(TAG, "AUDIO_RECORD_OPEN_OK source=" + audioRecordActiveSource
+                            + " sampleRate=" + rate + " minBufferBytes=" + minBufferBytes
+                            + " bufferBytes=" + Math.max(minBufferBytes * 2, 8192));
                         return candidate;
                     }
                     failures.append("source=").append(source).append(" không vào RECORDING; ");
@@ -1655,11 +1659,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
             } catch (Throwable t) {
                 failures.append("source=").append(source).append(" ").append(t.getClass().getSimpleName()).append(": ").append(t.getMessage()).append("; ");
             }
+            Log.w(TAG, "AUDIO_RECORD_SOURCE_REJECTED source=" + source);
             if (candidate != null) {
                 try { candidate.stop(); } catch (Exception ignored) {}
                 try { candidate.release(); } catch (Exception ignored) {}
             }
         }
+        Log.e(TAG, "AUDIO_RECORD_OPEN_FAILED " + failures);
         throw new IllegalStateException("Không khởi tạo được AudioRecord với VOICE_RECOGNITION/MIC/UNPROCESSED. " + failures);
     }
 
