@@ -639,6 +639,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     try {
       await navigator.clipboard.writeText(report);
       setVoiceDiagCopyStatus('Đã sao chép nhật ký KWS.');
+      showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép nhật ký KWS vào clipboard.' });
     } catch {
       setVoiceDiagCopyStatus('Không sao chép được. Hãy chụp màn hình phần chẩn đoán.');
     }
@@ -677,15 +678,19 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       });
       if (result?.shared) {
         setCopiedErrorHistory(false);
+        showCapsuleNotice({ severity: 'success', title: 'Báo cáo lỗi', message: 'Đã mở bảng chia sẻ báo cáo chẩn đoán.' });
       } else {
         await navigator.clipboard.writeText(report);
         setCopiedErrorHistory(true);
+        showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép báo cáo chẩn đoán.' });
       }
     } catch {
       try {
         await navigator.clipboard.writeText(report);
         setCopiedErrorHistory(true);
+        showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép báo cáo chẩn đoán.' });
       } catch {
+        showCapsuleNotice({ severity: 'warning', title: 'Báo cáo lỗi', message: 'Không mở được chia sẻ hoặc clipboard.' });
         // Android share sheet or clipboard unavailable.
       }
     }
@@ -3633,6 +3638,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                         await navigator.clipboard.writeText(formatErrorHistoryForCopy(errorHistory));
                         setCopiedErrorHistory(true);
                         window.setTimeout(() => setCopiedErrorHistory(false), 2000);
+                        showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép lịch sử lỗi.' });
                       } catch {
                         // Ignore clipboard failure
                       }
@@ -3927,6 +3933,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                             await navigator.clipboard.writeText(content);
                             setCopiedStructureFile(true);
                             window.setTimeout(() => setCopiedStructureFile(false), 2000);
+                            showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: `Đã sao chép ${activeStructureFile}.` });
                             dispatchActionTtsEvent('save', {
                               entity: 'mã tệp cấu trúc',
                               message: `Đã sao chép ${activeStructureFile}`,
