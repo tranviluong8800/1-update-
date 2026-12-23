@@ -6046,7 +6046,7 @@ public class ViLuongBridgePlugin extends Plugin {
         BG_IO_EXECUTOR.execute(() -> {
             JSObject ret = new JSObject();
             ret.put("ok", false);
-            ret.put("provider", "content://com.hihonor.brain.kitservice.provider/KitProvider");
+            ret.put("provider", "content://com.hihonor.brain.kitservice.provider.KitProvider");
 
             try {
                 Uri providerUri = Uri.parse(
