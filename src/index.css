@@ -78,6 +78,7 @@
     min-height: 100vh;
     min-height: 100dvh;
     position: relative;
+    padding-top: var(--safe-top, env(safe-area-inset-top, 0px));
   }
 
   /* Specular Liquid Glass Card */
@@ -1030,4 +1031,9 @@ body.vl-video-fullscreen-active .vl-bottom-nav,
   .vl-camera-capsule-collapsed::before,
   .vl-camera-capsule-expanded::before,
   .vl-capsule-equalizer i { animation: none !important; }
+}
+
+html.vl-video-fullscreen-active .app-canvas,
+body.vl-video-fullscreen-active .app-canvas {
+  padding-top: 0 !important;
 }
