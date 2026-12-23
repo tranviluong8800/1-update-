@@ -386,7 +386,8 @@ public class MainActivity extends BridgeActivity {
             }
 
             float safeTop = safeInsets.top / density;
-            float top = safeTop;
+            // Without a reported cutout, place the capsule just below the status icons.
+            float top = safeTop + 4f;
             float height = 0f;
             float width = 0f;
             float centerX = viewportWidth / 2f;
