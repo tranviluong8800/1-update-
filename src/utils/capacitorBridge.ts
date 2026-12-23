@@ -177,6 +177,7 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
+  exportLogcatToFile?: () => Promise<{ saved: boolean; fileName?: string; path?: string; lineCount?: number; bytes?: number; error?: string }>;
   syncWeatherWidgetApiKey?: (options: { apiKey: string }) => Promise<{ ok: boolean }>;
   getWeatherWidgetStyle?: () => Promise<{ ok: boolean; style?: number; widgetCount?: number }>;
   setWeatherWidgetStyle?: (options: { style: number }) => Promise<{ ok: boolean; style?: number; widgetCount?: number }>;
