@@ -365,6 +365,11 @@ export const AssistantMiniBrowser = forwardRef<
   customSourcesRef.current = customSources;
   const openRef = useRef(open);
   openRef.current = open;
+  const translationRunRef = useRef(0);
+
+  const notifyTranslation = useCallback((message: string, severity: 'info' | 'success' | 'warning' = 'info') => {
+    showFloatingToast({ severity, message, durationMs: 3200 });
+  }, []);
 
   const updateTab = useCallback(
     (tabId: string, updater: (prev: BrowserTabState) => BrowserTabState) => {
@@ -372,6 +377,82 @@ export const AssistantMiniBrowser = forwardRef<
     },
     []
   );
+
+  const runPageTranslation = useCallback(async (tabId: string, expectedUrl: string): Promise<boolean> => {
+    if (!useNativeWv) {
+      notifyTranslation('Bản xem trước không hỗ trợ dịch trực tiếp; hãy mở trang trong APK.', 'warning');
+      return false;
+    }
+    if (!isOnline) {
+      notifyTranslation('Mất mạng — chưa thể dịch trang.', 'warning');
+      return false;
+    }
+    const runId = ++translationRunRef.current;
+    const isCurrentPage = () => {
+      const current = activeTabRef.current;
+      return translationRunRef.current === runId && current?.id === tabId && current?.pageUrl === expectedUrl;
+    };
+    notifyTranslation('Đang dịch trang sang tiếng Việt…');
+    const start = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
+    if (!isCurrentPage()) return false;
+    if (start === 'already_vi') {
+      setPageTranslated(false);
+      setTranslationSuggested(false);
+      notifyTranslation('Trang này đã là tiếng Việt.');
+      return false;
+    }
+    if (start !== 'started' && start !== 'running') {
+      notifyTranslation(start === 'no_text'
+        ? 'Không tìm thấy văn bản cần dịch.'
+        : 'Trang chặn dịch hoặc không cho phép chèn nội dung.', 'warning');
+      setPageTranslated(false);
+      return false;
+    }
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+      await new Promise((resolve) => window.setTimeout(resolve, 500));
+      if (!isCurrentPage()) return false;
+      const raw = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_STATUS_SCRIPT);
+      if (!raw) {
+        notifyTranslation('Trang chặn dịch hoặc WebView không phản hồi.', 'warning');
+        setPageTranslated(false);
+        return false;
+      }
+      let status: { status?: string; done?: number; failed?: number; networkError?: boolean };
+      try { status = JSON.parse(raw); } catch {
+        notifyTranslation('Không đọc được trạng thái dịch của trang.', 'warning');
+        setPageTranslated(false);
+        return false;
+      }
+      if (status.status === 'running') continue;
+      if (status.status === 'complete' || status.status === 'partial') {
+        setPageTranslated(true);
+        setTranslationSuggested(false);
+        pausedAutoTranslateTabsRef.current.delete(tabId);
+        notifyTranslation(
+          status.status === 'partial'
+            ? `Đã dịch ${status.done || 0} đoạn; một số nội dung bị trang từ chối.`
+            : `Đã dịch ${status.done || 0} đoạn sang tiếng Việt.`,
+          status.status === 'partial' ? 'warning' : 'success'
+        );
+        return true;
+      }
+      setPageTranslated(false);
+      if (status.networkError || !isOnline) {
+        notifyTranslation('Mất mạng — không thể tải dữ liệu dịch.', 'warning');
+      } else if (status.status === 'blocked') {
+        notifyTranslation('Trang hoặc máy chủ dịch đang chặn yêu cầu.', 'warning');
+      } else {
+        notifyTranslation('Trang không có nội dung văn bản để dịch.', 'warning');
+      }
+      return false;
+    }
+    if (isCurrentPage()) {
+      setPageTranslated(false);
+      notifyTranslation('Dịch quá lâu — hãy thử tải lại trang.', 'warning');
+    }
+    return false;
+  }, [isOnline, notifyTranslation, useNativeWv]);
 
   // Verify actual connectivity instead of treating WebView navigator.onLine
   // as authoritative (it can be false while Android Wi-Fi/5G has Internet).
@@ -466,10 +547,13 @@ export const AssistantMiniBrowser = forwardRef<
               if (!current || current.id !== curTab.id || current.pageUrl !== payload.url) return;
               const foreign = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_DETECT_SCRIPT);
               const needsTranslation = foreign === 'true';
-              setTranslationSuggested(needsTranslation && !pageTranslated);
-              if (autoTranslateVi && needsTranslation && !pausedAutoTranslateTabsRef.current.has(curTab.id)) {
-                const result = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
-                if (result === 'started' || result === 'running') { setPageTranslated(true); setTranslationSuggested(false); }
+              if (!needsTranslation) {
+                setTranslationSuggested(false);
+                return;
+              }
+              setTranslationSuggested(!pageTranslated);
+              if (autoTranslateVi && !pausedAutoTranslateTabsRef.current.has(curTab.id)) {
+                await runPageTranslation(curTab.id, payload.url);
               }
             }, 700);
           }
@@ -522,7 +606,7 @@ export const AssistantMiniBrowser = forwardRef<
     return () => {
       void handle?.remove().catch(() => {});
     };
-  }, [useNativeWv, updateTab, autoTranslateVi, pageTranslated]);
+  }, [useNativeWv, updateTab, autoTranslateVi, pageTranslated, runPageTranslation]);
 
   // Fetch real grounded web links and YouTube videos via backend proxy
   const fetchLiveAggregatedResults = useCallback(
@@ -1140,36 +1224,46 @@ export const AssistantMiniBrowser = forwardRef<
   const handleToggleAutoTranslate = useCallback((enabled: boolean) => {
     setAutoTranslateVi(enabled);
     try { localStorage.setItem('web_auto_translate_vi', String(enabled)); } catch { /* ignore */ }
-    if (!enabled) { setTranslationSuggested(false); onStatusToast?.('Đã tắt tự động dịch.'); return; }
+    if (!enabled) {
+      translationRunRef.current++;
+      setTranslationSuggested(false);
+      notifyTranslation('Đã tắt tự động dịch.');
+      return;
+    }
     const tab = activeTabRef.current;
     if (tab?.pageUrl) {
       pausedAutoTranslateTabsRef.current.delete(tab.id);
-      void nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_DETECT_SCRIPT).then(async (foreign) => {
-        if (foreign === 'true') {
-          const result = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
-          if (result === 'started' || result === 'running') { setPageTranslated(true); setTranslationSuggested(false); }
-        }
-      });
+      void runPageTranslation(tab.id, tab.pageUrl);
+    } else {
+      notifyTranslation('Đã bật tự động dịch cho trang tiếp theo.');
     }
-    onStatusToast?.('Đã bật tự động dịch sang tiếng Việt.');
-  }, [onStatusToast]);
+  }, [notifyTranslation, runPageTranslation]);
 
   const handleQuickTranslate = useCallback(async () => {
     const tab = activeTabRef.current;
-    if (!tab?.pageUrl || !useNativeWv) { onStatusToast?.('Dịch trang trực tiếp cần WebView Android.'); return; }
+    if (!tab?.pageUrl) {
+      notifyTranslation('Hãy mở một trang web trước khi dịch.', 'warning');
+      return;
+    }
+    if (!useNativeWv) {
+      notifyTranslation('Bản xem trước không hỗ trợ dịch trực tiếp; hãy dùng APK Android.', 'warning');
+      return;
+    }
     if (pageTranslated) {
+      translationRunRef.current++;
       const result = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT);
       if (result === 'restored' || result === 'original') {
-        setPageTranslated(false); pausedAutoTranslateTabsRef.current.add(tab.id); setTranslationSuggested(false);
-        onStatusToast?.('Đã trở về bản gốc; tạm dừng tự động dịch cho tab này.');
+        setPageTranslated(false);
+        pausedAutoTranslateTabsRef.current.add(tab.id);
+        setTranslationSuggested(false);
+        notifyTranslation('Đã khôi phục nội dung gốc.');
+      } else {
+        notifyTranslation('Không khôi phục được nội dung trang.', 'warning');
       }
     } else {
-      const result = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
-      if (result === 'started' || result === 'running') { setPageTranslated(true); setTranslationSuggested(false); pausedAutoTranslateTabsRef.current.delete(tab.id); }
-      else if (result === 'already_vi') onStatusToast?.('Trang này đã là tiếng Việt.');
-      else onStatusToast?.('Không thể dịch trang này lúc này.');
+      await runPageTranslation(tab.id, tab.pageUrl);
     }
-  }, [pageTranslated, useNativeWv, onStatusToast]);
+  }, [pageTranslated, useNativeWv, notifyTranslation, runPageTranslation]);
 
   const handleReadPage = useCallback(async () => {
     if (readerMode) {
@@ -1920,7 +2014,7 @@ export const AssistantMiniBrowser = forwardRef<
               <X className="w-3.5 h-3.5 opacity-70" />
             </button>
           )}
-          <button type="button" onClick={() => void handleQuickTranslate()} aria-label={pageTranslated ? 'Trở về bản gốc' : 'Dịch sang tiếng Việt'} title="Dịch nhanh" disabled={!activeTab.pageUrl || !useNativeWv} className={`px-2 py-1.5 rounded-xl text-[10px] font-black border shrink-0 disabled:opacity-35 ${pageTranslated ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-sky-500/15 text-sky-700 border-sky-300/40'}`}>A/文</button>
+          <button type="button" onClick={() => void handleQuickTranslate()} aria-label={pageTranslated ? 'Trở về bản gốc' : 'Dịch sang tiếng Việt'} title="Dịch nhanh" disabled={!activeTab.pageUrl} className={`px-2 py-1.5 rounded-xl text-[10px] font-black border shrink-0 disabled:opacity-35 ${pageTranslated ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-sky-500/15 text-sky-700 border-sky-300/40'}`}>A/文</button>
           <button
             type="button"
             onClick={handleToggleVoiceSearch}
