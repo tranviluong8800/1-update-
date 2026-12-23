@@ -1128,14 +1128,14 @@ export default function App() {
                 if (installedRes?.apps && installedRes.apps.length > 0) {
                   setApps((prevApps) => {
                     const prevSel = new Map(prevApps.map((a) => [
-                      `${String(a.profileId || 'current')}:${a.packageName}`,
+                      `${String(a.profileId || installedRes.currentProfileId || '0')}:${a.packageName}`,
                       a.selected,
                     ]));
                     const legacyPrevSel = new Map(prevApps.map((a) => [a.packageName, a.selected]));
                     return installedRes.apps
                       .filter((a) => a.installed !== false)
                       .map((a) => {
-                        const key = `${String(a.profileId || installedRes.currentProfileId || 'current')}:${a.packageName}`;
+                        const key = `${String(a.profileId || installedRes.currentProfileId || '0')}:${a.packageName}`;
                         const selected = prevSel.has(key)
                           ? Boolean(prevSel.get(key))
                           : legacyPrevSel.has(a.packageName)
@@ -1477,7 +1477,7 @@ export default function App() {
     if (!bridge?.setMonitoredPackages) return;
     const pkgs = apps
       .filter((a) => a.installed && a.selected)
-      .map((a) => `${String(a.profileId || 'current')}:${a.packageName}`);
+      .map((a) => `${String(a.profileId || '0')}:${a.packageName}`);
     bridge.setMonitoredPackages({ packages: pkgs }).catch(() => {});
   }, [appReady, apps]);
 
@@ -3804,7 +3804,7 @@ export default function App() {
       if (!item.packageName) return true;
       const selectedForProfile = apps.find((a) =>
         a.packageName === item.packageName &&
-        String(a.profileId || 'current') === String(item.profileId || 'current')
+        String(a.profileId || '0') === String(item.profileId || '0')
       );
       if (selectedForProfile) return Boolean(selectedForProfile.selected);
       if (!item.profileId) {
@@ -3942,7 +3942,7 @@ export default function App() {
     ));
     const legacySelectedSet = new Set(apps.filter((a) => a.selected && !a.profileId).map((a) => a.packageName));
     const list = notifications.filter((n) =>
-      selectedSet.has(`${String(n.profileId || 'current')}:${n.packageName}`) ||
+      selectedSet.has(`${String(n.profileId || '0')}:${n.packageName}`) ||
       (!n.profileId && legacySelectedSet.has(n.packageName))
     );
     if (list.length === 0) {
