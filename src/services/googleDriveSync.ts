@@ -347,6 +347,42 @@ export function upsertAndPruneLocalBackup(
   return { entry: newEntry, overwrittenToday, deletedDates };
 }
 
+function formatGoogleDriveApiError(status: number, rawBody: string, statusText: string): string {
+  let parsed: any = null;
+  try {
+    parsed = rawBody ? JSON.parse(rawBody) : null;
+  } catch {
+    parsed = null;
+  }
+
+  const apiError = parsed?.error || parsed;
+  const reasons = Array.isArray(apiError?.errors)
+    ? apiError.errors.map((item: any) => String(item?.reason || '')).filter(Boolean)
+    : [];
+  const details = Array.isArray(apiError?.details) ? apiError.details : [];
+  const detailReasons = details
+    .map((item: any) => String(item?.reason || item?.metadata?.reason || ''))
+    .filter(Boolean);
+  const allReasons = [...reasons, ...detailReasons];
+  const message = String(apiError?.message || '');
+
+  if (
+    status === 403 &&
+    (allReasons.includes('accessNotConfigured') ||
+      allReasons.includes('SERVICE_DISABLED') ||
+      /has not been used in project|is disabled/i.test(message))
+  ) {
+    return 'Google Drive API chưa được bật trong dự án Google Cloud đang kết nối. Chủ dự án cần mở Google Cloud Console → APIs & Services → Library → Google Drive API → Enable. Sau khi bật, chờ vài phút rồi thử kết nối lại.';
+  }
+
+  if (status === 403) {
+    return 'Google Drive từ chối quyền truy cập (403). Kiểm tra quyền Google Drive/OAuth của tài khoản rồi thử kết nối lại.';
+  }
+  if (status === 404) return 'Không tìm thấy tài nguyên Google Drive (404).';
+  if (status >= 500) return 'Máy chủ Google Drive đang gặp lỗi. Vui lòng thử lại sau.';
+  return `Google Drive gặp lỗi (${status}): ${message || statusText || 'Không rõ nguyên nhân'}`;
+}
+
 async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   if (response.status === 401) {
@@ -355,7 +391,7 @@ async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const errBody = await response.text().catch(() => '');
-    throw new Error(`Google Drive API lỗi (${response.status}): ${errBody || response.statusText}`);
+    throw new Error(formatGoogleDriveApiError(response.status, errBody, response.statusText));
   }
   if (response.status === 204) {
     return {} as T;
