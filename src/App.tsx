@@ -2070,15 +2070,12 @@ export default function App() {
         message: msg,
         source: 'microphone',
       });
-      showGlobalAlertInCapsule({
-        id: `err-${Date.now()}`,
-        kind,
-        severity: 'error',
-        title: '🎙️ Chưa cấp quyền Micro',
-        message: msg,
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa cấp quyền Micro',
+        message: 'Mở quyền Micro trong Cài đặt để dùng trợ lý giọng nói.',
         actions: [
-          { label: 'Cấp quyền Mic', actionId: 'grant_mic', primary: true },
-          { label: 'Đóng', actionId: 'dismiss' },
+          { label: 'Cấp quyền Mic', primary: true, onClick: () => { void handleGlobalAlertAction('grant_mic'); } },
         ],
       });
       return;
@@ -2093,15 +2090,12 @@ export default function App() {
         message: msg,
         source: 'notifications',
       });
-      showGlobalAlertInCapsule({
-        id: `err-${Date.now()}`,
-        kind,
-        severity: 'error',
-        title: '🔔 Chưa bật quyền Đọc thông báo',
-        message: msg,
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa bật quyền Đọc thông báo',
+        message: 'Bật quyền truy cập thông báo để đọc Zalo và ngân hàng.',
         actions: [
-          { label: 'Mở quyền Thông báo', actionId: 'grant_notif', primary: true },
-          { label: 'Đóng', actionId: 'dismiss' },
+          { label: 'Mở quyền', primary: true, onClick: () => { void handleGlobalAlertAction('grant_notif'); } },
         ],
       });
     }
