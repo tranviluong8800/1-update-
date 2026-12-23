@@ -456,7 +456,7 @@ export interface ViLuongBridgePlugin {
     base64: string;
     mimeType?: string;
   }) => Promise<{ saved: boolean; path?: string; error?: string }>;
-  downloadDirectMediaUrl: (options: { url: string; fileName: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
+  downloadDirectMediaUrl: (options: { url: string; fileName: string; mediaType?: 'image' | 'media'; referer?: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
   openWebDownloads?: () => Promise<{ opened: boolean; error?: string }>;
   openAppNotificationDetails: () => Promise<{ opened: boolean }>;
   isGpsEnabled: () => Promise<{ enabled: boolean }>;
@@ -2496,7 +2496,7 @@ export async function nativeOpenWebDownloads(): Promise<{ opened: boolean; error
   }
 }
 
-export async function nativeDownloadDirectMediaUrl(options: { url: string; fileName: string }) {
+export async function nativeDownloadDirectMediaUrl(options: { url: string; fileName: string; mediaType?: 'image' | 'media'; referer?: string }) {
   if (!isNativeAndroid() || !ViLuongBridge?.downloadDirectMediaUrl) {
     return { started: false, error: 'Tải media trực tiếp chỉ khả dụng trong APK Android.' };
   }
