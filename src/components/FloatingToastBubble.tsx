@@ -193,7 +193,7 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
   }, [toast, collapsed, paused, diagOpen]);
 
   const expandCapsule = () => {
-    remainingRef.current = 5000;
+    remainingRef.current = toast?.durationMs ?? 8000;
     setCollapsed(false);
     if (toast) setFloatingToastCollapsed(toast.id, false);
   };
