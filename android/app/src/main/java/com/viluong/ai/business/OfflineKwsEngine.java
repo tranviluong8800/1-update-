@@ -290,7 +290,14 @@ public final class OfflineKwsEngine {
         } catch (Throwable t) {
             feedErrors++;
             lastFeedError = safeMsg(t);
-            Log.w(TAG, "OfflineKws feedAudio error: " + lastFeedError);
+            // A native/JNI failure during streaming is not recoverable by repeatedly
+            // calling acceptWaveForm on the same recognizer. Tear it down once and
+            // keep the caller on the existing Pre-VAD fallback until explicit OFF -> ON.
+            closeNativeResourcesLocked();
+            initializedAttempted = true;
+            engineDetail = "feed_runtime_failed";
+            statusReason = "KWS đã tự tắt sau lỗi native khi nhận âm thanh: " + lastFeedError;
+            Log.e(TAG, "Offline KWS disabled after runtime feed failure.", t);
         }
         return new KwsMatchResult(false, "", "");
     }
