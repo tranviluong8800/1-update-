@@ -2022,13 +2022,13 @@ export default function App() {
       );
       showCapsuleNotice({
         severity: 'warning',
-        title: kind === 'api_key_expired' ? 'Lỗi API Key AI' : 'Lỗi kết nối máy chủ AI',
-        message: msg,
+        title: kind === 'api_key_expired' ? 'API Key cần kiểm tra' : 'Chưa cấu hình API Key',
+        message: 'Mở Cài đặt để kiểm tra cấu hình AI.',
         details: msg,
         showDiagnosticsButton: true,
         actions: [
           {
-            label: 'Mở Cài đặt Key',
+            label: 'Mở Cài đặt',
             primary: true,
             onClick: () => handleSelectTab('settings'),
           },
