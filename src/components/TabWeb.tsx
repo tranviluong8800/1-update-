@@ -56,7 +56,6 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
-  nativeGetSystemVolume,
   isNativeAndroid,
   nativeSetImmersiveVideoMode,
   nativeSetVideoOrientation,
@@ -137,19 +136,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoBrightnessDraft, setVideoBrightnessDraft] = useState<number | null>(null);
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
-  const videoIframeMutedRef = useRef(false);
   const videoVolumeSliderDraggingRef = useRef(false);
   const musicVolumeSliderDraggingRef = useRef(false);
   const videoVolumeWriteGuardUntilRef = useRef(0);
   const videoPendingSliderVolumeRef = useRef<number | null>(null);
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
-  const videoLastAudibleVolumeRef = useRef<number>((() => {
-    try {
-      const saved = Number(localStorage.getItem('vl_web_video_last_audible_volume_v1'));
-      if (Number.isFinite(saved) && saved > 0) return Math.max(1, Math.min(100, Math.round(saved)));
-    } catch { /* ignore */ }
-    return savedVolume > 0 ? savedVolume : 20;
-  })());
+  const videoLastAudibleVolumeRef = useRef<number>(savedVolume);
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     left: number; top: number; width: number; height: number; startTime: number; duration: number;
@@ -420,42 +412,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
       // Retry on the next native STREAM_MUSIC synchronization tick.
     }
   };
-
-  useEffect(() => {
-    const bridge = getBridge();
-    if (!bridge?.addListener) return;
-    let active = true;
-    let handle: { remove: () => Promise<void> } | null = null;
-    const applyHardwareVolume = (rawValue: unknown) => {
-      if (!active) return;
-      const raw = Number(rawValue);
-      if (!Number.isFinite(raw)) return;
-      const next = Math.max(0, Math.min(100, Math.round(raw)));
-      if (playerState.activeChannel === 'video' && playerState.video.currentTrack) {
-        if (videoVolumeSliderDraggingRef.current || Date.now() < videoVolumeWriteGuardUntilRef.current) return;
-        audioTaskManager.setUserMediaVolume(next);
-        setVideoMuted(next <= 0);
-        videoMutedRef.current = next <= 0;
-      } else if (playerState.activeChannel === 'music' && playerState.music.currentTrack) {
-        if (musicVolumeSliderDraggingRef.current || Date.now() < videoVolumeWriteGuardUntilRef.current) return;
-        audioTaskManager.setUserMediaVolume(next);
-      }
-      console.info('[TabWeb][Volume] STREAM_MUSIC đồng bộ theo kênh:', playerState.activeChannel, next);
-    };
-    void nativeGetSystemVolume('media').then((snapshot) => {
-      if (snapshot?.ok && typeof snapshot.value === 'number') applyHardwareVolume(snapshot.value);
-    });
-    void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: number }) => {
-      applyHardwareVolume(payload?.value);
-    }).then((listener) => {
-      if (!active) void listener.remove();
-      else handle = listener;
-    }).catch((error) => console.warn('[TabWeb][Volume] Không đăng ký được listener.', error));
-    return () => {
-      active = false;
-      if (handle) void handle.remove();
-    };
-  }, [playerState.activeChannel, playerState.video.currentTrack?.id, playerState.music.currentTrack?.id]);
 
   useEffect(() => {
     if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
@@ -1012,45 +968,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     };
   }, [playerState.video.currentTrack?.id, playerState.activeChannel]);
 
-  // STREAM_MUSIC is the single source of truth for the slider and mute state.
-  // Never read YouTube getVolume() here: the iframe intentionally stays at
-  // unity gain (100), and copying that value to Android caused volume to jump.
-  useEffect(() => {
-    let active = true;
-    const syncNativeStream = async () => {
-      if (!isNativeAndroid()) return;
-      const snapshot = await nativeGetSystemVolume('media');
-      if (!active || !snapshot?.ok || typeof snapshot.value !== 'number') return;
-      let actual = Math.max(0, Math.min(100, Math.round(snapshot.value)));
-      const player = videoYtPlayerRef.current;
-      const iframeMuted = Boolean(player && videoYtReadyRef.current && player.isMuted?.());
-      const iframeMuteChanged = iframeMuted !== videoIframeMutedRef.current;
-      if (iframeMuteChanged) videoIframeMutedRef.current = iframeMuted;
-      if (iframeMuteChanged && iframeMuted && actual > 0) {
-        videoLastAudibleVolumeRef.current = actual;
-        actual = 0;
-        audioTaskManager.setUserMediaVolume(0);
-      } else if (iframeMuteChanged && !iframeMuted && actual <= 0) {
-        actual = Math.max(1, Math.min(100, videoLastAudibleVolumeRef.current || 20));
-        audioTaskManager.setUserMediaVolume(actual);
-      } else if (Math.abs(actual - audioTaskManager.getSavedMediaVolume()) >= 1) {
-        audioTaskManager.setUserMediaVolume(actual);
-      }
-      const muted = actual <= 0;
-      if (muted !== videoMutedRef.current) {
-        videoMutedRef.current = muted;
-        setVideoMuted(muted);
-      }
-      if (actual > 0) videoLastAudibleVolumeRef.current = actual;
-    };
-    void syncNativeStream();
-    const timer = window.setInterval(() => { void syncNativeStream(); }, 750);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
   // Poll playback position & duration for Video seek bar
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -1552,7 +1469,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       setVideoMuted(true);
                       audioTaskManager.setUserMediaVolume(0);
                     } else {
-                      const restored = Math.max(1, videoLastAudibleVolumeRef.current || 80);
+                      const restored = Math.max(0, Math.min(100, Math.round(videoLastAudibleVolumeRef.current)));
                       videoMutedRef.current = false;
                       setVideoMuted(false);
                       audioTaskManager.setUserMediaVolume(restored);
