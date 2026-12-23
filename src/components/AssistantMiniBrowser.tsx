@@ -396,16 +396,8 @@ export const AssistantMiniBrowser = forwardRef<
     notifyTranslation('Đang dịch trang sang tiếng Việt…');
     const start = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
     if (!isCurrentPage()) return false;
-    if (start === 'already_vi') {
-      setPageTranslated(false);
-      setTranslationSuggested(false);
-      notifyTranslation('Trang này đã là tiếng Việt.');
-      return false;
-    }
-    if (start !== 'started' && start !== 'running') {
-      notifyTranslation(start === 'no_text'
-        ? 'Không tìm thấy văn bản cần dịch.'
-        : 'Trang chặn dịch hoặc không cho phép chèn nội dung.', 'warning');
+    if (!start) {
+      notifyTranslation('Trang chặn dịch hoặc WebView không phản hồi.', 'warning');
       setPageTranslated(false);
       return false;
     }
