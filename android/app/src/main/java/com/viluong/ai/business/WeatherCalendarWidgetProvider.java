@@ -109,6 +109,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
     public static void refreshStyle(Context context, AppWidgetManager manager, int[] ids, int style) {
         if (ids == null || ids.length == 0) return;
         refreshAll(context, manager, ids, Math.floorMod(style, STYLE_COUNT));
+        refreshFlipClockWidgets(context);
     }
 
     /** Refresh the dedicated flip-clock widget instances without changing the five legacy styles. */
@@ -151,7 +152,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         String dow=date.format(DateTimeFormatter.ofPattern("EEE",new Locale("vi","VN")));
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
         long nowMs = System.currentTimeMillis();
-        long weatherSyncedAt = Math.max(p.getLong("weather_app_synced_at", 0L), p.getLong("weather_cached_at", 0L));
+        long weatherSyncedAt = p.getLong("weather_app_synced_at", 0L);
         boolean weatherFresh = weatherSyncedAt > 0L
                 && nowMs >= weatherSyncedAt
                 && nowMs - weatherSyncedAt <= 3L * 60L * 60L * 1000L;
@@ -232,7 +233,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_flip_lunar, lunarLabel);
 
         long nowMs = System.currentTimeMillis();
-        long weatherSyncedAt = Math.max(prefs.getLong("weather_app_synced_at", 0L), prefs.getLong("weather_cached_at", 0L));
+        long weatherSyncedAt = prefs.getLong("weather_app_synced_at", 0L);
         boolean weatherFresh = weatherSyncedAt > 0L
                 && nowMs >= weatherSyncedAt
                 && nowMs - weatherSyncedAt <= 3L * 60L * 60L * 1000L;
@@ -329,6 +330,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         editor.putLong("weather_app_synced_at", System.currentTimeMillis());
         editor.apply();
         refreshAll(context);
+        refreshFlipClockWidgets(context);
     }
 
     /** Normalize reverse-geocoded Vietnamese locality names before persisting/displaying them. */
@@ -369,97 +371,10 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     public static void refreshWeather(Context c) { refreshWeatherAsync(c); }
 
-    private static void refreshWeatherAsync(Context c) {
-        if (!WEATHER_REFRESHING.compareAndSet(false, true)) return;
-        new Thread(() -> {
-            HttpURLConnection conn = null;
-            try {
-                LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-                Location loc = null;
-                try {
-                    if (lm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        AtomicReference<Location> found = new AtomicReference<>();
-                        CountDownLatch latch = new CountDownLatch(1);
-                        CancellationSignal cancel = new CancellationSignal();
-                        try {
-                            lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, cancel, c.getMainExecutor(), value -> {
-                                found.set(value);
-                                latch.countDown();
-                            });
-                            latch.await(2200, TimeUnit.MILLISECONDS);
-                        } catch (Exception ignored) {
-                            cancel.cancel();
-                        }
-                        loc = found.get();
-                    }
-                    if (loc == null && lm != null) loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
-                    if (loc == null && lm != null) loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-                } catch (SecurityException ignored) {
-                    return;
-                }
-                if (loc == null) return;
-
-                String url = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.getLatitude()
-                        + "&longitude=" + loc.getLongitude()
-                        + "&current=temperature_2m,weather_code"
-                        + "&daily=temperature_2m_max,temperature_2m_min"
-                        + "&forecast_days=1&timezone=Asia%2FHo_Chi_Minh";
-                conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(4500);
-                conn.setReadTimeout(4500);
-                conn.setRequestProperty("User-Agent", "ViLuongBusiness-FlipClockWidget/1.0");
-                if (conn.getResponseCode() != 200) return;
-
-                java.io.InputStream in = conn.getInputStream();
-                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                byte[] buffer = new byte[2048];
-                int count;
-                while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
-                JSONObject json = new JSONObject(out.toString("UTF-8"));
-                JSONObject current = json.getJSONObject("current");
-                JSONObject daily = json.getJSONObject("daily");
-                int temperature = (int) Math.round(current.getDouble("temperature_2m"));
-                int code = current.getInt("weather_code");
-                String condition = weatherLabelForCode(code);
-                SharedPreferences prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                long appSyncAt = prefs.getLong("weather_app_synced_at", 0L);
-                if (appSyncAt > 0L && System.currentTimeMillis() - appSyncAt < 3L * 60L * 60L * 1000L) {
-                    refreshAll(c);
-                    refreshFlipClockWidgets(c);
-                    return;
-                }
-                // This fallback label is the current area configured for the app;
-                // the temperature/condition below still come from the live GPS coordinates.
-                String city = "Bình Trị Đông, TP. Hồ Chí Minh";
-                SharedPreferences.Editor editor = prefs.edit()
-                        .putString(KEY_WEATHER_CITY, city)
-                        .putString(KEY_WEATHER_CONDITION, condition)
-                        .putInt(KEY_WEATHER_TEMP, temperature)
-                        .putInt(KEY_WEATHER_CODE, code)
-                        .putString(KEY_WEATHER, city + " · " + temperature + "°C · " + condition)
-                        .putLong("weather_cached_at", System.currentTimeMillis());
-                org.json.JSONArray highs = daily.optJSONArray("temperature_2m_max");
-                org.json.JSONArray lows = daily.optJSONArray("temperature_2m_min");
-                if (highs != null && highs.length() > 0 && !highs.isNull(0)) {
-                    editor.putInt(KEY_WEATHER_TEMP_MAX, (int) Math.round(highs.getDouble(0)));
-                } else {
-                    editor.remove(KEY_WEATHER_TEMP_MAX);
-                }
-                if (lows != null && lows.length() > 0 && !lows.isNull(0)) {
-                    editor.putInt(KEY_WEATHER_TEMP_MIN, (int) Math.round(lows.getDouble(0)));
-                } else {
-                    editor.remove(KEY_WEATHER_TEMP_MIN);
-                }
-                editor.apply();
-                refreshAll(c);
-                refreshFlipClockWidgets(c);
-            } catch (Exception ignored) {
-                // Keep the last successfully fetched app/widget weather snapshot; never invent values.
-            } finally {
-                if (conn != null) conn.disconnect();
-                WEATHER_REFRESHING.set(false);
-            }
-        }, "vl-widget-weather").start();
+    /** Widgets only project the app's verified weather snapshot; they never fetch a second forecast. */
+    private static void refreshWeatherAsync(Context context) {
+        refreshAll(context);
+        refreshFlipClockWidgets(context);
     }
 
     private static String weatherLabelForCode(int code) {
