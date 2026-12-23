@@ -150,16 +150,24 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         }
         String dow=date.format(DateTimeFormatter.ofPattern("EEE",new Locale("vi","VN")));
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
-        String cityLabel=normalizeLocationLabel(p.getString(KEY_WEATHER_CITY, ""));
-        if (cityLabel.isEmpty()) cityLabel = "Vị trí hiện tại";
+        long nowMs = System.currentTimeMillis();
+        long weatherSyncedAt = Math.max(p.getLong("weather_app_synced_at", 0L), p.getLong("weather_cached_at", 0L));
+        boolean weatherFresh = weatherSyncedAt > 0L
+                && nowMs >= weatherSyncedAt
+                && nowMs - weatherSyncedAt <= 3L * 60L * 60L * 1000L;
+        String cityLabel = weatherFresh ? normalizeLocationLabel(p.getString(KEY_WEATHER_CITY, "")) : "Vị trí chưa cập nhật";
+        if (weatherFresh && cityLabel.isEmpty()) cityLabel = "Vị trí hiện tại";
         String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+compactText(cityLabel, 24);
         String lunarText="ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+compactText(holiday, 20));
-        String weather=p.getString(KEY_WEATHER,"Chạm để cập nhật thời tiết");
-        String condition=p.getString(KEY_WEATHER_CONDITION,"");
-        int weatherCode=p.getInt(KEY_WEATHER_CODE,-1);
-        int currentTemp=p.getInt(KEY_WEATHER_TEMP,Integer.MIN_VALUE);
-        int highTemp=p.getInt(KEY_WEATHER_TEMP_MAX,Integer.MIN_VALUE);
-        int lowTemp=p.getInt(KEY_WEATHER_TEMP_MIN,Integer.MIN_VALUE);
+        String weather=p.getString(KEY_WEATHER,"");
+        String condition=weatherFresh ? p.getString(KEY_WEATHER_CONDITION,"") : "";
+        int weatherCode=weatherFresh ? p.getInt(KEY_WEATHER_CODE,-1) : -1;
+        int currentTemp=weatherFresh ? p.getInt(KEY_WEATHER_TEMP,Integer.MIN_VALUE) : Integer.MIN_VALUE;
+        int highTemp=weatherFresh ? p.getInt(KEY_WEATHER_TEMP_MAX,Integer.MIN_VALUE) : Integer.MIN_VALUE;
+        int lowTemp=weatherFresh ? p.getInt(KEY_WEATHER_TEMP_MIN,Integer.MIN_VALUE) : Integer.MIN_VALUE;
+        String weatherUpdated = weatherFresh
+                ? java.time.Instant.ofEpochMilli(weatherSyncedAt).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm"))
+                : "";
         String reminder=p.getString("reminder","Nhắc nợ · Lịch giao hàng");
         for(int id:ids){
             int[] layouts={R.layout.widget_lunar_weather,R.layout.widget_weather_calendar_split,R.layout.widget_weather_calendar_hero,R.layout.widget_weather_calendar_clear,R.layout.widget_weather_calendar_horizon};
@@ -168,8 +176,8 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.widget_solar,solar);
             v.setTextViewText(R.id.widget_lunar,lunarText);
             String weatherSummary = currentTemp == Integer.MIN_VALUE
-                    ? compactText(compactWeatherLabel(weather), 28)
-                    : currentTemp + "° · " + compactText(condition, 20);
+                    ? "Chưa có dữ liệu mới"
+                    : currentTemp + "° · " + compactText(condition, 14) + " · " + weatherUpdated;
             if (highTemp != Integer.MIN_VALUE || lowTemp != Integer.MIN_VALUE) {
                 weatherSummary += " ↑" + (highTemp == Integer.MIN_VALUE ? "—" : highTemp) + "° ↓" + (lowTemp == Integer.MIN_VALUE ? "—" : lowTemp) + "°";
                 weatherSummary = compactText(weatherSummary, 30);
@@ -223,23 +231,30 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_flip_solar, solar);
         views.setTextViewText(R.id.widget_flip_lunar, lunarLabel);
 
-        String city = prefs.getString(KEY_WEATHER_CITY, "").trim();
+        long nowMs = System.currentTimeMillis();
+        long weatherSyncedAt = Math.max(prefs.getLong("weather_app_synced_at", 0L), prefs.getLong("weather_cached_at", 0L));
+        boolean weatherFresh = weatherSyncedAt > 0L
+                && nowMs >= weatherSyncedAt
+                && nowMs - weatherSyncedAt <= 3L * 60L * 60L * 1000L;
+        String city = weatherFresh ? prefs.getString(KEY_WEATHER_CITY, "").trim() : "";
+        String updatedAt = weatherFresh
+                ? java.time.Instant.ofEpochMilli(weatherSyncedAt).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm"))
+                : "";
         views.setTextViewText(R.id.widget_flip_city,
-                city.isEmpty() ? "Vị trí chưa đồng bộ" : city);
-        if (prefs.contains(KEY_WEATHER_TEMP)) {
-            views.setTextViewText(R.id.widget_flip_temperature,
-                    prefs.getInt(KEY_WEATHER_TEMP, 0) + "°");
+                city.isEmpty() ? "Vị trí chưa cập nhật" : city + " · " + updatedAt);
+        if (weatherFresh && prefs.contains(KEY_WEATHER_TEMP)) {
+            views.setTextViewText(R.id.widget_flip_temperature, prefs.getInt(KEY_WEATHER_TEMP, 0) + "°");
         } else {
             views.setTextViewText(R.id.widget_flip_temperature, "—°");
         }
-        String high = prefs.contains(KEY_WEATHER_TEMP_MAX)
+        String high = weatherFresh && prefs.contains(KEY_WEATHER_TEMP_MAX)
                 ? "↑ " + prefs.getInt(KEY_WEATHER_TEMP_MAX, 0) + "°" : "↑ —°";
-        String low = prefs.contains(KEY_WEATHER_TEMP_MIN)
+        String low = weatherFresh && prefs.contains(KEY_WEATHER_TEMP_MIN)
                 ? "↓ " + prefs.getInt(KEY_WEATHER_TEMP_MIN, 0) + "°" : "↓ —°";
         views.setTextViewText(R.id.widget_flip_high_low, high + "\n" + low);
 
-        int code = prefs.getInt(KEY_WEATHER_CODE, -1);
-        String condition = prefs.getString(KEY_WEATHER_CONDITION, "");
+        int code = weatherFresh ? prefs.getInt(KEY_WEATHER_CODE, -1) : -1;
+        String condition = weatherFresh ? prefs.getString(KEY_WEATHER_CONDITION, "") : "";
         if (code < 0 && condition.trim().isEmpty()) {
             // No successful weather response yet: do not show a guessed sun/cloud icon.
             views.setViewVisibility(R.id.widget_flip_weather_icon, android.view.View.INVISIBLE);
