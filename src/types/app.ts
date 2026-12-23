@@ -368,6 +368,7 @@ export interface WeatherState {
   city: string;
   tempC: number;
   condition: string;
+  weatherCode?: number;
   humidity: number;
   windKmh: number;
   willRainSoon: boolean;
