@@ -1289,7 +1289,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     );
   };
 
-  const visibleOrders = orders.filter((orde      {/* Compact toolbar: order form is opt-in, saved orders remain visible by default. */}
+  return (
+    <div className="space-y-6">
+      {/* Compact toolbar: order form is opt-in, saved orders remain visible by default. */}
       <div className="app-card p-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => setOrderFormExpanded((value) => !value)} className="btn-glass-3d min-h-[42px] px-3.5 text-xs font-extrabold flex items-center gap-2">
           <Icon3D name="orders" size={25} />
@@ -1825,7 +1827,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               className={`saved-orders-grid saved-orders-grid-${savedOrderColumns} grid max-h-[min(700px,calc(100dvh-360px))] overflow-y-auto overflow-x-hidden pr-1 pb-safe`}
               style={{ gridTemplateColumns: `repeat(${savedOrderColumns}, minmax(0, 1fr))` }}
             >
-              {visibleOrders.map((order) => {
+              {orders.filter((order) => {
+                const q = orderSearch.trim().toLocaleLowerCase('vi-VN');
+                return !q || [order.orderCode, order.customerName, order.phone, order.productName, order.address].some((value) => String(value || '').toLocaleLowerCase('vi-VN').includes(q));
+              }).map((order) => {
                 const isPressing = pressingOrderId === order.id;
                 const isBubbleOpen = bubbleAnchor?.order.id === order.id;
                 const fullPrice = `${Math.round(Number.isFinite(order.totalPrice) ? order.totalPrice : 0).toLocaleString('vi-VN')}đ`;
@@ -1926,16 +1931,6 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </div>
           )}
         </div>
--white/70 text-violet-700 shadow-md backdrop-blur-xl"><span className="text-base font-extrabold leading-none">···</span></button>
-                      </>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
 
       {selectedOrderId && (
         <div className="fixed inset-0 z-[120] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
