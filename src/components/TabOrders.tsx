@@ -1215,7 +1215,29 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     if (issueList.length > 0 && !bypassedValidation) {
       setFieldIssues(issues);
       const firstIssue = issueList[0];
-      onSpeakUrgent(firstIssue.speech);
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Thông tin đơn hàng',
+        message: firstIssue.message,
+        actions: [
+          {
+            label: 'Sửa ngay',
+            primary: true,
+            onClick: () => {
+              setBypassedValidation(false);
+              focusField(firstIssue.field);
+            },
+          },
+          {
+            label: 'Vẫn lưu',
+            onClick: () => {
+              setBypassedValidation(true);
+              setFieldIssues({});
+              executeOrderSave();
+            },
+          },
+        ],
+      });
       focusField(firstIssue.field);
       return;
     }
@@ -1223,54 +1245,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     executeOrderSave();
   };
 
-  const renderFieldErrorBubble = (field: ValidationField) => {
-    const issue = fieldIssues[field];
-    if (!issue) return null;
-    return (
-      <div className="mt-1.5 p-2.5 rounded-2xl bg-red-500/20 border border-red-400/80 text-red-900 dark:text-red-100 text-[11px] font-extrabold space-y-2 shadow-lg backdrop-blur-md">
-        <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 flex-1">⚠️ {issue.message}</p>
-          <button
-            type="button"
-            onClick={() =>
-              setFieldIssues((prev) => {
-                const next = { ...prev };
-                delete next[field];
-                return next;
-              })
-            }
-            aria-label="Đóng cảnh báo trường"
-            className="w-6 h-6 rounded-full bg-red-500/20 hover:bg-red-500/35 flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setBypassedValidation(false);
-              focusField(field);
-            }}
-            className="btn-glass-secondary px-2.5 py-1 text-[11px] font-extrabold cursor-pointer"
-          >
-            Sửa ngay
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setBypassedValidation(true);
-              setFieldIssues({});
-              executeOrderSave();
-            }}
-            className="btn-glass-3d px-2.5 py-1 text-[11px] font-extrabold cursor-pointer"
-          >
-            Vẫn lưu - Tôi biết rồi
-          </button>
-        </div>
-      </div>
-    );
-  };
+  const renderFieldErrorBubble = (_field: ValidationField) => null;
 
   return (
     <div className="space-y-6">
