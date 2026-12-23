@@ -1064,15 +1064,13 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <>
                     <button
                       type="button"
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onPointerUp={(event) => {
-                        if (event.pointerType === 'touch' || event.pointerType === 'pen') {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          enterVideoFullscreen();
-                        }
+                      onPointerDown={(event) => {
+                        // Handle the action on the initial native pointer event.
+                        // Android WebView/OEM gesture layers can swallow the later click.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (event.isPrimary) enterVideoFullscreen(event);
                       }}
-                      onClick={enterVideoFullscreen}
                       aria-label="Toàn màn hình video"
                       title="Toàn màn hình"
                       className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700 pointer-events-auto touch-manipulation"
@@ -1083,13 +1081,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     {!videoPopupOpen && (
                       <button
                         type="button"
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onPointerUp={(event) => {
-                          if (event.pointerType === 'touch' || event.pointerType === 'pen') {
-                            openVideoPopup(event);
-                          }
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          if (event.isPrimary) openVideoPopup(event);
                         }}
-                        onClick={openVideoPopup}
                         aria-label="Mở Popup video"
                         title="Popup"
                         className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700 pointer-events-auto touch-manipulation"
