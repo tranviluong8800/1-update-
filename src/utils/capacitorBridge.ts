@@ -172,6 +172,7 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
 }
 
 export interface ViLuongBridgePlugin {
+  notifyWebUiReady: () => Promise<{ ready: boolean }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
   syncWeatherWidgetApiKey?: (options: { apiKey: string }) => Promise<{ ok: boolean }>;
   getWeatherWidgetStyle?: () => Promise<{ ok: boolean; style?: number; widgetCount?: number }>;
@@ -680,6 +681,17 @@ const ViLuongBridge = Capacitor.isNativePlatform()
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+/** Tell native startup that React has rendered its first frame and completed app readiness. */
+export async function nativeNotifyWebUiReady(): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.notifyWebUiReady) return false;
+  try {
+    const result = await ViLuongBridge.notifyWebUiReady();
+    return Boolean(result?.ready);
+  } catch {
+    return false;
+  }
 }
 
 export function getBridge(): ViLuongBridgePlugin | null {
