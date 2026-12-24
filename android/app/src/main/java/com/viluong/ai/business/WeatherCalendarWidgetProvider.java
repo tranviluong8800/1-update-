@@ -331,7 +331,6 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         editor.putLong("weather_app_synced_at", System.currentTimeMillis());
         editor.apply();
         refreshAll(context);
-        refreshFlipClockWidgets(context);
     }
 
     /** Normalize reverse-geocoded Vietnamese locality names before persisting/displaying them. */
