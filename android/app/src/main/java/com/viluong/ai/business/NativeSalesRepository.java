@@ -186,7 +186,10 @@ public final class NativeSalesRepository {
         }
         if (customer == null) {
             customer = new JSONObject();
-            customer.put("id", reference.optString("customerId", "cus-" + UUID.randomUUID()));
+            String requestedCustomerId = reference.optString("customerId", "").trim();
+            customer.put("id", requestedCustomerId.isEmpty()
+                ? "cus-" + UUID.randomUUID()
+                : requestedCustomerId);
             customer.put("name", name);
             customer.put("phone", phone);
             customer.put("address", reference.optString("address", ""));

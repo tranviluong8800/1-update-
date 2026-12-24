@@ -748,7 +748,7 @@ export async function nativeSharePreMigrationDatabaseBackup() {
 }
 
 export interface NativeDataMigrationPlugin {
-  syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string } }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
+  syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string }; replaceExisting?: boolean }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
   syncRoomToLocalStorage: (options: { uid: string }) => Promise<{ records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> }; orderCount: number; customerCount: number; inventoryCount: number }>;
 }
 
@@ -766,7 +766,7 @@ export async function nativeOpenNativeShell(uid: string, records: {
   if (!isNativeAndroid() || !normalizedUid || !ViLuongBridge?.openNativeShell) return false;
   // Publish the latest React lists before mounting Compose. Room stores the complete
   // UID-scoped datasets, so deletions made in React are not resurrected in Native UI.
-  const synced = await nativeSyncBusinessRecordsToRoom(normalizedUid, records);
+  const synced = await nativeSyncBusinessRecordsToRoom(normalizedUid, records, true);
   if (!synced) throw new Error('Không đồng bộ được dữ liệu bán hàng vào Room; Native Shell chưa được mở.');
   const result = await ViLuongBridge.openNativeShell({ uid: normalizedUid });
   return Boolean(result?.opened);
@@ -780,7 +780,7 @@ export async function nativeReadBusinessRecordsFromRoom(uid: string) {
 
 export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
   vl_orders: unknown[]; vl_customers: unknown[]; vl_inventory: unknown[];
-}): Promise<boolean> {
+}, replaceExisting = false): Promise<boolean> {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return false;
   const result = await NativeDataMigration.syncLocalStorageToRoom({
@@ -790,6 +790,7 @@ export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
       vl_customers: JSON.stringify(records.vl_customers),
       vl_inventory: JSON.stringify(records.vl_inventory),
     },
+    replaceExisting,
   });
   return Boolean(result?.synced);
 }
