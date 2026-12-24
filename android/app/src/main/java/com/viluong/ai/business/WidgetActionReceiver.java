@@ -67,6 +67,13 @@ public class WidgetActionReceiver extends BroadcastReceiver {
         if (WeatherCalendarWidgetProvider.ACTION_MIC.equals(action)) {
             try {
                 AiForegroundService.loadConfig(appContext);
+                // A widget tap is an explicit user invocation. Promote the existing
+                // single microphone service before opening the bubble so Android 14+
+                // does not reject SpeechRecognizer from a background-only service.
+                boolean micServiceStarted = AiForegroundService.startMicForegroundFromVoiceInteraction(appContext);
+                if (!micServiceStarted) {
+                    android.util.Log.w("VLWidget", "Microphone foreground service did not start; the bubble will use its permission/error fallback.");
+                }
                 FloatingBubbleService.startWakeSession(appContext, "", false, "home_widget_mic");
             } catch (Throwable error) {
                 // Keep widget action independent: never launch MainActivity as a microphone fallback.
