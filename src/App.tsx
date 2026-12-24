@@ -5366,10 +5366,8 @@ export default function App() {
         hideBubbleVisual={isNativeAndroid() && nativeBubbleOverlayActive}
       />
 
-      {/* Keep notification capsule active; only its duplicate media controls yield to Tab Web. */}
-      <FloatingToastBubble
-        webTabOwnsMediaControls={activeTab === 'web' && showWebMediaPlayer}
-      />
+      {/* App-wide capsule is reserved for notifications; media playback never creates a floating pill. */}
+      <FloatingToastBubble />
       <LiquidMediaPlayer
         activeTab={activeTab}
         onNavigateToTab={handleSelectTab}
