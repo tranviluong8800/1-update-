@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -154,7 +155,7 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
                         Text("Chưa có nhật ký được chuyển sang Native.", color = TextMuted, fontSize = 12.sp)
                     }
                 } else {
-                    items(logs, key = { "log-${it.id}" }) { item ->
+                    itemsIndexed(logs, key = { index, item -> "log-${item.id}-$index" }) { _, item ->
                         GlassPanel {
                             Text(item.heading, color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             if (item.subheading.isNotBlank()) Text(item.subheading, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -170,7 +171,7 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
                     item(key = "suggestions-heading") {
                         Text("Gợi ý chủ động (${suggestions.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
-                    items(if (showAllSuggestions) suggestions else suggestions.take(5), key = { "suggestion-${it.id}" }) { item ->
+                    itemsIndexed(if (showAllSuggestions) suggestions else suggestions.take(5), key = { index, item -> "suggestion-${item.id}-$index" }) { _, item ->
                         GlassPanel {
                             Text(item.heading, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Text(item.message, color = TextMuted, fontSize = 11.sp)
