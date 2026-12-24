@@ -968,6 +968,54 @@ private fun NativeWebScreen() {
             )
         }
 
+        if (currentPageUrl.isBlank() || currentPageUrl == "https://www.google.com/") {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.58f)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "TRUNG TÂM TÌM KIẾM ĐA SÀN",
+                    color = TextPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    "Tìm sản phẩm và máy móc bằng kết quả thật từ website chính thức. Không tạo giá hoặc sản phẩm giả.",
+                    color = TextMuted,
+                    fontSize = 10.sp
+                )
+                Text("Gợi ý tìm nhanh", color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "máy may công nghiệp cũ",
+                        "máy ép nhiệt ngành giày",
+                        "máy làm túi xách",
+                        "phụ kiện ba lô túi xách",
+                        "máy cắt da công nghiệp",
+                        "giày da nam"
+                    ).forEach { query ->
+                        Text(
+                            query,
+                            color = TextPrimary,
+                            fontSize = 10.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFFEAF3FF))
+                                .clickable {
+                                    searchQuery = query
+                                    address = query
+                                    openSearchSource(searchSource, "Tìm kiếm")
+                                }
+                                .padding(horizontal = 9.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         Row(
             Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
