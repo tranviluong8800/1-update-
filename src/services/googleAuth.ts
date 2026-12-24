@@ -5,6 +5,7 @@ import {
 } from '@capacitor-firebase/authentication';
 import { GoogleUserProfile } from '../types/app';
 import { activateUserDataScope, clearUserDataScope } from './userDataScope';
+import { snapshotLegacyStorageToNative } from './nativeDataMigration';
 import { nativeGetFirebaseAuthDiagnostics } from '../utils/capacitorBridge';
 import {
   getFirebaseAppSafe,
@@ -28,6 +29,10 @@ let cachedCurrentProfile: GoogleUserProfile | null = null;
 
 function activateAccountScope(uid: string): void {
   const changed = activateUserDataScope(uid);
+  // First migration milestone: make a verified, encrypted native copy while preserving WebView data.
+  void snapshotLegacyStorageToNative(uid).catch((error) => {
+    console.error('[NativeDataMigration] Snapshot/verification failed:', error);
+  });
   if (changed && typeof window !== 'undefined') {
     window.setTimeout(() => window.location.reload(), 0);
   }

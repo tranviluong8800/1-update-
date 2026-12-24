@@ -752,6 +752,7 @@ public class MainActivity extends BridgeActivity {
         // Keep this registration lightweight; Firebase and persisted service configuration are deferred.
         try {
             registerPlugin(ViLuongBridgePlugin.class);
+            registerPlugin(NativeDataMigrationPlugin.class);
             registerOptionalPluginByName("com.capacitorjs.plugins.filesystem.FilesystemPlugin");
             registerOptionalPluginByName("io.capawesome.capacitorjs.plugins.firebase.authentication.FirebaseAuthenticationPlugin");
         } catch (Throwable error) {
