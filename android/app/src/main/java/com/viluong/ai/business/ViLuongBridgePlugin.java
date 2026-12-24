@@ -624,7 +624,7 @@ public class ViLuongBridgePlugin extends Plugin {
             result.put("tab", tab);
             call.resolve(result);
         } catch (Throwable error) {
-            call.reject("Không đọc được yêu cầu chuyển màn hình Native Shell: " + error.getMessage(), error);
+            call.reject("Không đọc được yêu cầu chuyển màn hình Native Shell: " + error.getMessage());
         }
     }
 
