@@ -167,6 +167,10 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Native vault fallback ghi plaintext vào SharedPreferences khi AES-GCM thất bại nhưng vẫn trả saved=true/encrypted=false. Phân loại HIGH; chi tiết trong `DATA_COVERAGE_AUDIT.md`.
 - Chưa sửa bridge/settings vì các file liên quan có thể đang được Giai đoạn 3/5 xử lý; cần xử lý theo migration có read-back verify và không fallback plaintext.
 
+### Tái xác minh toàn vẹn Room import (25-12-2026)
+- Đọc lại bản mới của `NativeDataMigrationPlugin.java` và `NativeMigrationDao.java`: ID duplicate vẫn chưa bị chặn trước insert; `@Insert(REPLACE)` có thể làm co dữ liệu trong khi migration state vẫn set `verified=true` theo input counts.
+- Phân loại CRITICAL DATA INTEGRITY; ghi bằng chứng và test bắt buộc trong `AUDIT_SNAPSHOT_f89e975.md`. Chưa sửa file lõi vì Giai đoạn 3 đang sở hữu migration/Room.
+
 ### Việc tiếp theo
 - Chạy/đọc CI của commit 6A mới; không đánh dấu fix classification PASS trước khi build hoàn tất.
 - Thực hiện round-trip JSON backup/restore và kiểm thử A/B UID trên thiết bị/bản sao; chưa có harness kiểm thử tự động trong repo tại snapshot hiện tại.
