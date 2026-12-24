@@ -645,9 +645,15 @@ public class ViLuongBridgePlugin extends Plugin {
         Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) { call.reject("Màn hình ứng dụng hiện tại không còn hoạt động."); return; }
         try {
-            Intent intent = new Intent(activity, NativeShellActivity.class);
-            intent.putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid.trim());
-            activity.startActivity(intent);
+            if (activity instanceof MainActivity) {
+                // Mount Compose over the current Capacitor Activity. The existing
+                // bridge, WebView, cookies and EmbeddedBrowserManager stay alive.
+                NativeShellOverlayHost.show((MainActivity) activity, uid.trim());
+            } else {
+                Intent intent = new Intent(activity, NativeShellActivity.class);
+                intent.putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid.trim());
+                activity.startActivity(intent);
+            }
             JSObject result = new JSObject(); result.put("opened", true); call.resolve(result);
         } catch (Throwable error) { Log.e(TAG, "Could not open Native Shell", error); call.reject("Không mở được Native Shell: " + error.getMessage()); }
     }
