@@ -1653,6 +1653,28 @@ export const AssistantMiniBrowser = forwardRef<
     }
   }, [open, isTabActive, useNativeWv]);
 
+  // Keep the browser's React-hosted YouTube iframe inside the same media-session
+  // ownership boundary as the native WebView and in-app players.
+  useEffect(() => {
+    const pauseExternalYouTube = () => {
+      const tab = activeTabRef.current;
+      if (!tab?.videoId) return;
+      const iframe = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-vl-assistant-youtube-player="true"]'
+      );
+      try {
+        iframe?.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          'https://www.youtube-nocookie.com'
+        );
+      } catch {
+        // The browser iframe may already be navigating or unmounted.
+      }
+    };
+    window.addEventListener('vl:pause-external-media', pauseExternalYouTube);
+    return () => window.removeEventListener('vl:pause-external-media', pauseExternalYouTube);
+  }, []);
+
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
   useEffect(() => {
     if (!open || !isTabActive || disableBackHandler) return;
@@ -2748,8 +2770,9 @@ export const AssistantMiniBrowser = forwardRef<
             <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black shadow-lg">
               <iframe
                 key={`${activeTab.videoId}-${activeTab.reloadNonce}`}
-                src={`https://www.youtube-nocookie.com/embed/${activeTab.videoId}?rel=0&playsinline=1`}
+                src={`https://www.youtube-nocookie.com/embed/${activeTab.videoId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&rel=0&playsinline=1`}
                 title={activeTab.pageTitle}
+                data-vl-assistant-youtube-player="true"
                 className="w-full h-full border-0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
