@@ -113,25 +113,26 @@ public class NativeGoogleDrivePlugin extends Plugin {
 
     @PluginMethod
     public void request(PluginCall call) {
-        String rawUrl = call.getString("url");
-        String requestedMethod = call.getString("method");
-        if (requestedMethod == null || requestedMethod.trim().isEmpty()) requestedMethod = "GET";
-        requestedMethod = requestedMethod.toUpperCase(java.util.Locale.US);
-        String contentType = call.getString("contentType");
-        if (contentType == null) contentType = "";
-        String body = call.getString("body");
-        if (body == null) body = "";
-        if (!isAllowedDriveUrl(rawUrl)) {
+        final String requestUrl = call.getString("url");
+        String methodValue = call.getString("method");
+        if (methodValue == null || methodValue.trim().isEmpty()) methodValue = "GET";
+        final String requestMethod = methodValue.toUpperCase(java.util.Locale.US);
+        String contentTypeValue = call.getString("contentType");
+        final String requestContentType = contentTypeValue == null ? "" : contentTypeValue;
+        String bodyValue = call.getString("body");
+        final String requestBody = bodyValue == null ? "" : bodyValue;
+
+        if (!isAllowedDriveUrl(requestUrl)) {
             call.reject("Native Google API chỉ cho phép HTTPS Google Drive và Calendar API đã allowlist.");
             return;
         }
-        if (!(requestedMethod.equals("GET") || requestedMethod.equals("POST")
-            || requestedMethod.equals("PATCH") || requestedMethod.equals("DELETE")
-            || requestedMethod.equals("PUT"))) {
-            call.reject("Phương thức Google Drive không được hỗ trợ.");
+        if (!(requestMethod.equals("GET") || requestMethod.equals("POST")
+            || requestMethod.equals("PATCH") || requestMethod.equals("DELETE")
+            || requestMethod.equals("PUT"))) {
+            call.reject("Phương thức Google API không được hỗ trợ.");
             return;
         }
-        if (body != null && body.getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
+        if (requestBody.getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
             call.reject("Dữ liệu sao lưu vượt giới hạn cầu nối Native 24 MB; chưa gửi dữ liệu lên Drive.");
             return;
         }
@@ -145,7 +146,7 @@ public class NativeGoogleDrivePlugin extends Plugin {
                     return;
                 }
 
-                URL url = new URL(rawUrl);
+                URL url = new URL(requestUrl);
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setConnectTimeout(20000);
                 connection.setReadTimeout(120000);
@@ -153,8 +154,8 @@ public class NativeGoogleDrivePlugin extends Plugin {
                 connection.setRequestProperty("Authorization", "Bearer " + token);
                 connection.setRequestProperty("Accept", "application/json");
 
-                String actualMethod = requestedMethod;
-                if ("PATCH".equals(requestedMethod)) {
+                String actualMethod = requestMethod;
+                if ("PATCH".equals(requestMethod)) {
                     // Android HttpURLConnection does not support PATCH on all API levels.
                     // Google Drive documents X-HTTP-Method-Override as the supported fallback.
                     actualMethod = "POST";
@@ -162,12 +163,12 @@ public class NativeGoogleDrivePlugin extends Plugin {
                 }
                 connection.setRequestMethod(actualMethod);
 
-                if (body != null && !body.isEmpty()) {
+                if (!requestBody.isEmpty()) {
                     connection.setDoOutput(true);
-                    if (contentType != null && !contentType.isEmpty()) {
-                        connection.setRequestProperty("Content-Type", contentType);
+                    if (!requestContentType.isEmpty()) {
+                        connection.setRequestProperty("Content-Type", requestContentType);
                     }
-                    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                    byte[] bytes = requestBody.getBytes(StandardCharsets.UTF_8);
                     connection.setFixedLengthStreamingMode(bytes.length);
                     try (OutputStream output = connection.getOutputStream()) {
                         output.write(bytes);
