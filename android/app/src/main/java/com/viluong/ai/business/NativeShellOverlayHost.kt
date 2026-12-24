@@ -28,6 +28,7 @@ object NativeShellOverlayHost {
                 return JSON.stringify({
                     history: readArray('vl_mini_browser_history_v1'),
                     bookmarks: readArray('vl_web_saved_pages_v1'),
+                    customSources: readArray('vl_mini_browser_custom_sources_v1'),
                     desktopMode: localStorage.getItem('vl_web_desktop_mode_v1'),
                     adBlockEnabled: localStorage.getItem('vl_web_ad_block_enabled_v1'),
                     autoTranslate: localStorage.getItem('web_auto_translate_vi')
@@ -82,6 +83,14 @@ object NativeShellOverlayHost {
                 mergeEntries(existingBookmarks, importedBookmarks, 100).toString()
             ).apply()
 
+            val customPrefs = activity.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
+            val existingCustom = JSONArray(customPrefs.getString("entries", "[]") ?: "[]")
+            val importedCustom = payload.optJSONArray("customSources") ?: JSONArray()
+            customPrefs.edit().putString(
+                "entries",
+                mergeCustomSources(existingCustom, importedCustom, 40).toString()
+            ).apply()
+
             val settings = activity.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
             val editor = settings.edit()
             var changed = false
@@ -113,6 +122,40 @@ object NativeShellOverlayHost {
         "true" -> true
         "false" -> false
         else -> null
+    }
+
+    private fun mergeCustomSources(existing: JSONArray, imported: JSONArray, limit: Int): JSONArray {
+        val merged = JSONArray()
+        val seen = HashSet<String>()
+        fun append(source: JSONArray) {
+            for (index in 0 until source.length()) {
+                if (merged.length() >= limit) break
+                val item = source.optJSONObject(index) ?: continue
+                val id = item.optString("id", "").trim()
+                val name = item.optString("name", "").trim()
+                val rawTemplate = item.optString("searchUrlTemplate", "").trim()
+                if (!id.startsWith("custom:") || name.length < 2 || rawTemplate.isBlank()) continue
+                val sampleUrl = (if (rawTemplate.startsWith("https://", true)) rawTemplate else "https://$rawTemplate")
+                    .replace("{query}", "test")
+                val parsed = try { Uri.parse(sampleUrl) } catch (_: Throwable) { null }
+                if (!"https".equals(parsed?.scheme, true) || parsed?.host.isNullOrBlank()) continue
+                val domain = item.optString("domain", "").trim().ifBlank { parsed?.host ?: "" }
+                if (domain.isBlank() || !seen.add(id)) continue
+                merged.put(
+                    JSONObject()
+                        .put("id", id)
+                        .put("name", name)
+                        .put("domain", domain)
+                        .put("searchUrlTemplate", rawTemplate)
+                        .put("packageName", item.optString("packageName", ""))
+                        .put("enabled", item.optBoolean("enabled", true))
+                        .put("builtin", item.optBoolean("builtin", false))
+                )
+            }
+        }
+        append(existing)
+        append(imported)
+        return merged
     }
 
     private fun mergeEntries(existing: JSONArray, imported: JSONArray, limit: Int): JSONArray {
