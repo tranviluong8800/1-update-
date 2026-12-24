@@ -1750,7 +1750,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <details className="app-card-muted rounded-2xl p-3">
+            <summary className="cursor-pointer list-none text-sm font-extrabold text-indigo-700 dark:text-indigo-200">Thêm chi tiết · Bảo hành &amp; Ghi chú ▾</summary>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
             <div className="space-y-1.5">
               <label className="text-xs font-bold">
                 Bảo hành (tự lưu &amp; đồng bộ Google Lịch)
@@ -1776,7 +1778,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 className="w-full min-h-[42px] px-3.5 text-sm app-input"
               />
             </div>
-          </div>
+            </div>
+          </details>
 
           <button
             type="submit"
@@ -1867,13 +1870,18 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                             <p className="saved-order-price saved-order-price-full font-extrabold font-mono tabular-nums text-base text-blue-700 dark:text-blue-300">{fullPrice}</p>
                           </div>
                         </div>
-                        <div className="saved-order-actions saved-order-actions-full mt-3 flex flex-wrap gap-2" aria-label="Thao tác đơn hàng">
-                          <button type="button" title="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }} className={`${actionButtonClass} border-emerald-300/50 bg-emerald-500/15 text-emerald-700`}><Icon3D name="phone" size={28}/><span>Gọi</span></button>
-                          <button type="button" title="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }} className={`${actionButtonClass} border-blue-300/50 bg-blue-500/15 text-blue-700`}><Icon3D name="zalo" size={28}/><span>Zalo</span></button>
-                          <button type="button" title="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }} className={`${actionButtonClass} border-rose-300/50 bg-rose-500/15 text-rose-700`}><Icon3D name="address" size={28}/><span>Maps</span></button>
-                          <button type="button" title="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }} className={`${actionButtonClass} border-indigo-300/50 bg-indigo-500/15 text-indigo-700`}><Icon3D name="print" size={28}/><span>In</span></button>
-                          <button type="button" title="Sửa đơn" onClick={(event) => { event.stopPropagation(); editOrder(); }} className={`${actionButtonClass} border-sky-300/50 bg-sky-500/15 text-sky-700`}><Icon3D name="edit" size={28}/><span>Sửa</span></button>
-                          <button type="button" title="Xóa đơn" onClick={(event) => { event.stopPropagation(); requestDelete(event); }} className={`${actionButtonClass} border-rose-300/50 bg-rose-500/15 text-rose-700`}><Icon3D name="trash" size={28}/><span>Xóa</span></button>
+                        <div className="saved-order-actions saved-order-actions-full saved-order-actions-slim mt-2 flex items-center gap-2" aria-label="Thao tác đơn hàng">
+                          <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }}><Icon3D name="phone" size={22}/><span>Gọi</span></button>
+                          <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }}><Icon3D name="zalo" size={22}/><span>Zalo</span></button>
+                          <button type="button" title="Maps" aria-label="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }}><Icon3D name="address" size={22}/><span>Maps</span></button>
+                          <button type="button" title="In phiếu" aria-label="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }}><Icon3D name="print" size={22}/><span>In</span></button>
+                          <details className="saved-order-more relative shrink-0">
+                            <summary aria-label="Sửa hoặc xóa đơn" title="Thêm thao tác">···</summary>
+                            <div className="saved-order-menu absolute bottom-full right-0 z-30 mb-2 grid min-w-[132px] gap-1 rounded-2xl border border-white/80 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-xl">
+                              <button type="button" onClick={(event) => { event.stopPropagation(); editOrder(); }}>Sửa đơn</button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); requestDelete(event); }}>Xóa đơn</button>
+                            </div>
+                          </details>
                         </div>
                       </>
                     ) : savedOrderColumns === 2 ? (
