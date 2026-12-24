@@ -91,7 +91,7 @@ internal fun NativeCustomerMapDialog(
             const map = L.map('map', {zoomControl:true}).setView([10.7652,106.6036],12);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
               maxZoom:19,
-              attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+              attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">Sửa bản đồ</a>'
             }).addTo(map);
             let origin = null, destination = null, routeLayer = null;
             let lastServiceRequestAt = 0;
@@ -105,14 +105,37 @@ internal fun NativeCustomerMapDialog(
             const status = document.getElementById('status');
             const stepsBox = document.getElementById('steps');
 
+            const OSM_CACHE_KEY = 'vl_native_osm_cache_v1';
+            function readCache(key, maxAgeMs) {
+              try {
+                const entries = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '[]');
+                if (!Array.isArray(entries)) return null;
+                const entry = entries.find(item => item && item.key === key && Date.now() - item.savedAt <= maxAgeMs);
+                return entry ? entry.value : null;
+              } catch (_) { return null; }
+            }
+            function writeCache(key, value) {
+              try {
+                const entries = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '[]');
+                const safe = Array.isArray(entries) ? entries.filter(item => item && item.key !== key) : [];
+                safe.unshift({key:key,savedAt:Date.now(),value:value});
+                localStorage.setItem(OSM_CACHE_KEY, JSON.stringify(safe.slice(0,12)));
+              } catch (_) { }
+            }
+
             async function geocode(address) {
+              const cacheKey = 'geocode:' + address.trim().toLocaleLowerCase('vi');
+              const cached = readCache(cacheKey, 30 * 24 * 60 * 60 * 1000);
+              if (cached) return cached;
               await waitForPublicService();
               const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=vn&accept-language=vi&q=' + encodeURIComponent(address);
               const response = await fetch(url, {headers:{'Accept':'application/json','Accept-Language':'vi'}, cache:'no-store'});
               if (!response.ok) throw new Error('Không tìm được địa chỉ: ' + address);
               const data = await response.json();
               if (!Array.isArray(data) || !data.length) throw new Error('Không tìm thấy địa chỉ: ' + address);
-              return {lat:Number(data[0].lat), lon:Number(data[0].lon), label:data[0].display_name || address};
+              const point = {lat:Number(data[0].lat), lon:Number(data[0].lon), label:data[0].display_name || address};
+              writeCache(cacheKey, point);
+              return point;
             }
 
             function fitRoute() {
