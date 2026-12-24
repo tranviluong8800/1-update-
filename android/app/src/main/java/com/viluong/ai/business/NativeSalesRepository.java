@@ -72,14 +72,35 @@ public final class NativeSalesRepository {
 
     public synchronized void saveCustomer(String uid, JSONObject customer) throws Exception {
         String id = required(customer, "id");
+        String newPhone = customer.optString("phone", "").trim();
         List<JSONObject> customers = customers(uid);
         List<JSONObject> orders = orders(uid);
-        recalculateCustomer(customers, orders, customer);
-        JSONObject saved = findCustomer(customers, customer);
-        if (saved != null) {
-            copyNonAggregate(customer, saved);
-            recalculateCustomer(customers, orders, saved);
+        JSONObject saved = find(customers, id);
+
+        // A customer edited by ID must keep that same row even when their phone changes.
+        // Reject a phone already owned by another customer, including a historical alias.
+        for (JSONObject other : customers) {
+            if (other == saved) continue;
+            if (!newPhone.isEmpty() && matchesCustomerPhone(other, newPhone)) {
+                throw new IllegalStateException("Số điện thoại này đã thuộc về khách hàng khác.");
+            }
         }
+
+        if (saved == null) {
+            saved = new JSONObject(customer.toString());
+            saved.put("totalSpent", 0);
+            saved.put("totalDebt", 0);
+            saved.put("orderCount", 0);
+            customers.add(saved);
+        } else {
+            String previousPhone = saved.optString("phone", "").trim();
+            copyNonAggregate(customer, saved);
+            if (!previousPhone.isEmpty() && !previousPhone.equals(newPhone)) {
+                addCustomerPhoneAlias(saved, previousPhone);
+            }
+        }
+
+        recalculateCustomer(customers, orders, saved);
         persist(uid, orders, customers, inventory(uid));
     }
 
@@ -126,9 +147,14 @@ public final class NativeSalesRepository {
         String phone = reference.optString("phone", "").trim();
         String name = reference.optString("customerName", reference.optString("name", "")).trim();
         JSONObject customer = null;
+        String referenceCustomerId = reference.optString("customerId", "").trim();
         for (JSONObject item : customers) {
-            if ((!phone.isEmpty() && phone.equals(item.optString("phone", "").trim())) ||
-                (phone.isEmpty() && name.equalsIgnoreCase(item.optString("name", "").trim()))) { customer = item; break; }
+            boolean idMatch = !referenceCustomerId.isEmpty()
+                && referenceCustomerId.equals(item.optString("id", "").trim());
+            boolean phoneMatch = !phone.isEmpty() && matchesCustomerPhone(item, phone);
+            boolean nameMatch = phone.isEmpty()
+                && name.equalsIgnoreCase(item.optString("name", "").trim());
+            if (idMatch || phoneMatch || nameMatch) { customer = item; break; }
         }
         if (customer == null) {
             customer = new JSONObject();
@@ -140,6 +166,14 @@ public final class NativeSalesRepository {
             customer.put("lastOrderCode", "");
             customer.put("lastOrderDate", "");
             customers.add(customer);
+        }
+        String stableCustomerId = customer.optString("id", "").trim();
+        if (!stableCustomerId.isEmpty()) {
+            for (JSONObject order : orders) {
+                if (sameCustomer(order, customer)) {
+                    order.put("customerId", stableCustomerId);
+                }
+            }
         }
         double spent = 0, debt = 0;
         int count = 0;
@@ -171,15 +205,46 @@ public final class NativeSalesRepository {
     }
 
     private boolean sameCustomer(JSONObject order, JSONObject customer) {
-        String p = customer.optString("phone", "").trim();
-        if (!p.isEmpty()) return p.equals(order.optString("phone", "").trim());
-        return customer.optString("name", "").trim().equalsIgnoreCase(order.optString("customerName", "").trim());
+        String orderCustomerId = order.optString("customerId", "").trim();
+        String customerId = customer.optString("id", "").trim();
+        if (!orderCustomerId.isEmpty() && !customerId.isEmpty()) {
+            return orderCustomerId.equals(customerId);
+        }
+        String orderPhone = order.optString("phone", "").trim();
+        if (!orderPhone.isEmpty()) return matchesCustomerPhone(customer, orderPhone);
+        return customer.optString("name", "").trim()
+            .equalsIgnoreCase(order.optString("customerName", "").trim());
+    }
+
+    private boolean matchesCustomerPhone(JSONObject customer, String phone) {
+        if (customer == null || phone == null || phone.trim().isEmpty()) return false;
+        String normalizedPhone = phone.trim();
+        if (normalizedPhone.equals(customer.optString("phone", "").trim())) return true;
+        JSONArray aliases = customer.optJSONArray("phoneAliases");
+        if (aliases == null) return false;
+        for (int i = 0; i < aliases.length(); i++) {
+            if (normalizedPhone.equals(aliases.optString(i, "").trim())) return true;
+        }
+        return false;
+    }
+
+    private void addCustomerPhoneAlias(JSONObject customer, String phone) throws Exception {
+        String normalizedPhone = phone == null ? "" : phone.trim();
+        if (normalizedPhone.isEmpty() || matchesCustomerPhone(customer, normalizedPhone)) return;
+        JSONArray aliases = customer.optJSONArray("phoneAliases");
+        if (aliases == null) aliases = new JSONArray();
+        aliases.put(normalizedPhone);
+        customer.put("phoneAliases", aliases);
     }
 
     private JSONObject findCustomer(List<JSONObject> rows, JSONObject value) {
+        String id = value.optString("id", "").trim();
+        JSONObject byId = find(rows, id);
+        if (byId != null) return byId;
         String phone = value.optString("phone", "").trim();
-        for (JSONObject row : rows) if ((!phone.isEmpty() && phone.equals(row.optString("phone", "").trim())) ||
-            (phone.isEmpty() && value.optString("id", "").equals(row.optString("id", "")))) return row;
+        for (JSONObject row : rows) {
+            if (!phone.isEmpty() && matchesCustomerPhone(row, phone)) return row;
+        }
         return null;
     }
 
