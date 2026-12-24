@@ -4838,10 +4838,10 @@ export default function App() {
                 >
                   <span className="vl-bottom-nav-orb-wrap">
                     <span className="vl-bottom-nav-orb">
-                      <Icon3D name="assistant" size={34} activeTint="purple" />
+                      <Icon3D name="assistant" size={38} activeTint="purple" />
                     </span>
                   </span>
-                  <span className={`vl-bottom-nav-label ${tab.id === "notifications" ? "vl-bottom-nav-notifications-label" : ""}`}>{tab.id === "notifications" ? <>Đọc<br />Thông báo</> : tab.label}</span>
+                  <span className="vl-bottom-nav-label vl-bottom-nav-center-label">Trợ lý AI</span>
                 </button>
               );
             }
@@ -4858,7 +4858,7 @@ export default function App() {
                 <span className="vl-bottom-nav-icon">
                   <Icon3D
                     name={tab.icon}
-                    size={28}
+                    size={34}
                     activeTint={active ? 'purple' : undefined}
                   />
                 </span>
