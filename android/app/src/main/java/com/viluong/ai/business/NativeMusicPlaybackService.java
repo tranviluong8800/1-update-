@@ -352,6 +352,7 @@ public final class NativeMusicPlaybackService extends Service {
                 wantsPlay = false;
                 resumeOnFocusGain = false;
                 abandonAudioFocus();
+                releasePlayer();
                 publish();
                 return true;
             });
