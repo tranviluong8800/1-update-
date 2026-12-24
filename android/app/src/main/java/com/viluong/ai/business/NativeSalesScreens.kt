@@ -41,7 +41,7 @@ private fun moneyText(value: Double): String = NumberFormat.getNumberInstance(Lo
 private fun moneyValue(value: String): Double = value.replace(".", "").replace(",", "").replace("[^0-9]".toRegex(), "").toDoubleOrNull() ?: 0.0
 private fun isValidNativeVietnamesePhone(value: String): Boolean =
     Regex("^(0\\d{9}|\\+84\\d{9}|84\\d{9})$").matches(value.trim().replace("\\s+".toRegex(), ""))
-private fun currentOrderDate(): String = java.time.Instant.now().toString().take(10)
+private fun currentOrderDate(): String = java.time.LocalDate.now().toString()
 private fun JSONObject.string(key: String): String = optString(key, "")
 private fun JSONObject.number(key: String): Double = optDouble(key, 0.0)
 
