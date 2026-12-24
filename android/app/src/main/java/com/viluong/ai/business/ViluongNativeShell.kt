@@ -216,6 +216,12 @@ private fun NativeWebScreen() {
     val browser = remember { EmbeddedBrowserManager.getInstance() }
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchSource by rememberSaveable { mutableStateOf("web") }
+    var minPriceInput by rememberSaveable { mutableStateOf("") }
+    var maxPriceInput by rememberSaveable { mutableStateOf("") }
+    var sortMode by rememberSaveable { mutableStateOf("relevance") }
+    var mallOnly by rememberSaveable { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
     var currentPageUrl by rememberSaveable { mutableStateOf("") }
     var isEditingAddress by remember { mutableStateOf(false) }
     val editingAddressState by rememberUpdatedState(isEditingAddress)
@@ -480,6 +486,7 @@ private fun NativeWebScreen() {
             else if (clean.contains(".") && !clean.contains(" ")) "https://$clean"
             else "https://www.google.com/search?q=" + Uri.encode(clean)
         address = target
+        searchSource = if (isDirectUrl) sourceFromBrowserUrl(target) else "web"
         currentPageUrl = target
         isEditingAddress = false
         browserNotice = ""
@@ -498,20 +505,100 @@ private fun NativeWebScreen() {
         return ""
     }
 
+    fun sourceFromBrowserUrl(rawUrl: String): String {
+        val host = try { Uri.parse(rawUrl).host?.lowercase().orEmpty() } catch (_: Throwable) { "" }
+        return when {
+            host.contains("shopee") -> "shopee"
+            host.contains("tiktok") -> "tiktok"
+            host.contains("lazada") -> "lazada"
+            host.contains("tiki") -> "tiki"
+            host.contains("sendo") -> "sendo"
+            host.contains("youtube") || host == "youtu.be" -> "youtube"
+            host.contains("chotot") -> "chotot"
+            host.contains("thegioididong") -> "tgdd"
+            host.contains("dienmayxanh") -> "dmx"
+            else -> "web"
+        }
+    }
+
     fun openSearchSource(source: String, label: String) {
         val query = searchQuery.trim()
+        searchSource = source
+        val minPrice = minPriceInput.filter { it.isDigit() }.toLongOrNull()?.takeIf { it > 0L }
+        val maxPrice = maxPriceInput.filter { it.isDigit() }.toLongOrNull()?.takeIf { it > 0L }
+        val sortPhrase = when (sortMode) {
+            "price_asc" -> "giá thấp nhất"
+            "price_desc" -> "giá cao nhất"
+            "sales" -> "bán chạy"
+            else -> ""
+        }
+        val filterTerms = buildList {
+            if (mallOnly) add("mall chính hãng")
+            if (minPrice != null && maxPrice != null) add("từ $minPrice đến $maxPrice đồng")
+            else if (minPrice != null) add("trên $minPrice đồng")
+            else if (maxPrice != null) add("dưới $maxPrice đồng")
+            if (sortPhrase.isNotBlank()) add(sortPhrase)
+        }
+        val filteredQuery = (listOf(query) + filterTerms).filter { it.isNotBlank() }.joinToString(" ")
         val encoded = Uri.encode(query)
+        val filterEncoded = Uri.encode(filteredQuery)
+        val sortCode = when (sortMode) {
+            "price_asc" -> "asc"
+            "price_desc" -> "desc"
+            "sales" -> "sales"
+            else -> ""
+        }
         val target = when (source) {
-            "shopee" -> if (query.isBlank()) "https://shopee.vn" else "https://shopee.vn/search?keyword=$encoded"
-            "tiktok" -> if (query.isBlank()) "https://www.tiktok.com/shop" else "https://www.tiktok.com/search/shop?q=$encoded"
-            "lazada" -> if (query.isBlank()) "https://www.lazada.vn" else "https://www.lazada.vn/catalog/?q=$encoded"
-            "tiki" -> if (query.isBlank()) "https://tiki.vn" else "https://tiki.vn/search?q=$encoded"
-            "sendo" -> if (query.isBlank()) "https://www.sendo.vn" else "https://www.sendo.vn/tim-kiem?q=$encoded"
+            "shopee" -> {
+                if (query.isBlank()) "https://shopee.vn" else buildString {
+                    append("https://shopee.vn/search?keyword=$encoded")
+                    if (sortCode.isNotBlank()) {
+                        append("&sortBy=${if (sortCode == "sales") "sales" else "price"}")
+                        if (sortCode != "sales") append("&order=$sortCode")
+                    }
+                    if (mallOnly) append("&shopee_mall=true")
+                    if (minPrice != null) append("&minPrice=$minPrice")
+                    if (maxPrice != null) append("&maxPrice=$maxPrice")
+                }
+            }
+            "tiktok" -> if (query.isBlank()) "https://www.tiktok.com/shop"
+                else "https://www.tiktok.com/search/shop?q=$filterEncoded"
+            "lazada" -> if (query.isBlank()) "https://www.lazada.vn" else buildString {
+                append("https://www.lazada.vn/catalog/?q=$encoded")
+                when (sortMode) {
+                    "price_asc" -> append("&sort=priceasc")
+                    "price_desc" -> append("&sort=pricedesc")
+                    "sales" -> append("&sort=popularity")
+                }
+                if (mallOnly) append("&service=official")
+                if (minPrice != null || maxPrice != null) append("&price=${minPrice ?: ""}-${maxPrice ?: ""}")
+            }
+            "tiki" -> if (query.isBlank()) "https://tiki.vn" else buildString {
+                append("https://tiki.vn/search?q=$encoded")
+                when (sortMode) {
+                    "price_asc" -> append("&sort=price%2Casc")
+                    "price_desc" -> append("&sort=price%2Cdesc")
+                    "sales" -> append("&sort=top_seller")
+                }
+                if (mallOnly) append("&tiki_now=1")
+                if (minPrice != null || maxPrice != null) append("&price=${minPrice ?: 0},${maxPrice ?: ""}")
+            }
+            "sendo" -> if (query.isBlank()) "https://www.sendo.vn" else buildString {
+                append("https://www.sendo.vn/tim-kiem?q=$encoded")
+                when (sortMode) {
+                    "price_asc" -> append("&sortType=price_asc")
+                    "price_desc" -> append("&sortType=price_desc")
+                    "sales" -> append("&sortType=vasup_desc")
+                }
+                if (mallOnly) append("&is_certified=1")
+                if (minPrice != null) append("&gtprice=$minPrice")
+                if (maxPrice != null) append("&ltprice=$maxPrice")
+            }
             "youtube" -> if (query.isBlank()) "https://m.youtube.com" else "https://m.youtube.com/results?search_query=$encoded"
-            "chotot" -> if (query.isBlank()) "https://www.chotot.com" else "https://www.chotot.com/mua-ban?q=$encoded"
-            "tgdd" -> if (query.isBlank()) "https://www.thegioididong.com" else "https://www.thegioididong.com/tim-kiem?key=$encoded"
-            "dmx" -> if (query.isBlank()) "https://www.dienmayxanh.com" else "https://www.dienmayxanh.com/tim-kiem?key=$encoded"
-            else -> if (query.isBlank()) "https://www.google.com" else "https://www.google.com/search?q=$encoded"
+            "chotot" -> if (query.isBlank()) "https://www.chotot.com" else "https://www.chotot.com/mua-ban?q=$filterEncoded"
+            "tgdd" -> if (query.isBlank()) "https://www.thegioididong.com" else "https://www.thegioididong.com/tim-kiem?key=$filterEncoded"
+            "dmx" -> if (query.isBlank()) "https://www.dienmayxanh.com" else "https://www.dienmayxanh.com/tim-kiem?key=$filterEncoded"
+            else -> if (query.isBlank()) "https://www.google.com" else "https://www.google.com/search?q=$filterEncoded"
         }
         address = target
         currentPageUrl = target
@@ -587,6 +674,90 @@ private fun NativeWebScreen() {
         }
 
         Row(
+            Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = minPriceInput,
+                onValueChange = { minPriceInput = it.filter(Char::isDigit).take(12) },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 10.sp),
+                modifier = Modifier.width(76.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.82f)).padding(horizontal = 7.dp, vertical = 7.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (minPriceInput.isBlank()) Text("Giá từ", color = TextMuted, fontSize = 10.sp)
+                        inner()
+                    }
+                }
+            )
+            BasicTextField(
+                value = maxPriceInput,
+                onValueChange = { maxPriceInput = it.filter(Char::isDigit).take(12) },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 10.sp),
+                modifier = Modifier.width(76.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.82f)).padding(horizontal = 7.dp, vertical = 7.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (maxPriceInput.isBlank()) Text("Giá đến", color = TextMuted, fontSize = 10.sp)
+                        inner()
+                    }
+                }
+            )
+            Box {
+                Text(
+                    when (sortMode) {
+                        "price_asc" -> "Giá thấp"
+                        "price_desc" -> "Giá cao"
+                        "sales" -> "Bán chạy"
+                        else -> "Liên quan"
+                    },
+                    color = TextPrimary,
+                    fontSize = 10.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.82f))
+                        .clickable { sortMenuOpen = true }
+                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                )
+                DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                    listOf(
+                        "relevance" to "Liên quan",
+                        "price_asc" to "Giá thấp nhất",
+                        "price_desc" to "Giá cao nhất",
+                        "sales" to "Bán chạy"
+                    ).forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = { sortMode = value; sortMenuOpen = false }
+                        )
+                    }
+                }
+            }
+            Text(
+                if (mallOnly) "Mall ✓" else "Mall",
+                color = if (mallOnly) Color.White else TextPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .background(if (mallOnly) Color(0xFF347FE0) else Color.White.copy(alpha = 0.82f))
+                    .clickable { mallOnly = !mallOnly }
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            )
+            Text(
+                "Lọc",
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF347FE0), Color(0xFF7658D8))))
+                    .clickable { openSearchSource(searchSource, "Tìm kiếm") }
+                    .padding(horizontal = 9.dp, vertical = 7.dp)
+            )
+        }
+
+        Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 5.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -600,6 +771,7 @@ private fun NativeWebScreen() {
                             if (tab.id != activeTabId) browser.switchNativeShellTab(activeTabId.toString(), tab.id.toString(), tab.url)
                             activeTabId = tab.id
                             address = tab.url
+                            searchSource = sourceFromBrowserUrl(tab.url)
                             searchQuery = queryFromBrowserUrl(tab.url)
                             currentPageUrl = tab.url
                             pageTitle = tab.title
@@ -723,6 +895,7 @@ private fun NativeWebScreen() {
                                 onClick = {
                                     historyMenuOpen = false
                                     address = item.url
+                                    searchSource = sourceFromBrowserUrl(item.url)
                                     searchQuery = queryFromBrowserUrl(item.url)
                                     isEditingAddress = false
                                     tabs = tabs.map { tab -> if (tab.id == activeTabId) tab.copy(url = item.url, title = item.title) else tab }
@@ -916,6 +1089,7 @@ private fun NativeWebScreen() {
                                 onClick = {
                                     bookmarksMenuOpen = false
                                     address = item.url
+                                    searchSource = sourceFromBrowserUrl(item.url)
                                     searchQuery = queryFromBrowserUrl(item.url)
                                     isEditingAddress = false
                                     tabs = tabs.map { tab -> if (tab.id == activeTabId) tab.copy(url = item.url, title = item.title) else tab }
