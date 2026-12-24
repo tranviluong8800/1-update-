@@ -337,7 +337,8 @@ public final class EmbeddedBrowserManager {
         } catch (Throwable ignored) {
             return false;
         }
-        return liveUrl == null || liveUrl.isEmpty() || callbackUrl.equals(liveUrl);
+        return liveUrl == null || liveUrl.isEmpty() || "about:blank".equals(liveUrl)
+            || callbackUrl.equals(liveUrl);
     }
 
     private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
