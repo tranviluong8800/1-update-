@@ -594,6 +594,9 @@ private fun NativeWebScreen() {
                 voiceSession++
                 AudioCoordinator.getExistingInstance()?.stopCommandRecognition()
             }
+            // Preserve the active tab's full WebBackForwardList before the
+            // Compose host is removed or the Activity is recreated.
+            browser.saveNativeShellTabState(activeTabIdState.toString())
             activity?.let { browser.detachFromNativeShellBrowser(it) }
         }
     }
@@ -1889,8 +1892,10 @@ private fun NativeWebScreen() {
                 FrameLayout(viewContext).apply {
                     setBackgroundColor(android.graphics.Color.WHITE)
                     if (activity != null) {
-                        val activeUrl = tabs.firstOrNull { it.id == activeTabId }?.url
-                        browser.attachToNativeShellBrowser(activity, this, activeUrl)
+                        val activeTab = tabs.firstOrNull { it.id == activeTabId }
+                        browser.attachToNativeShellBrowser(
+                            activity, this, activeTab?.id?.toString(), activeTab?.url
+                        )
                     }
                 }
             },
