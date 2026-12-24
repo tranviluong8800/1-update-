@@ -174,6 +174,13 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   error?: string;
 }
 
+export interface NativeGoogleDrivePlugin {
+  saveAccessToken(options: { token: string; expiresInSeconds: number; accountUid: string }): Promise<{ saved: boolean; expiresAt?: number; accountUid?: string }>;
+  getAccessToken(): Promise<{ token: string; valid: boolean; expiresAt: number; accountUid: string }>;
+  clearAccessToken(): Promise<{ cleared: boolean }>;
+  request(options: { url: string; method?: string; contentType?: string; body?: string }): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string }>;
+}
+
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
@@ -695,6 +702,10 @@ export interface ViLuongBridgePlugin {
 
 const ViLuongBridge = Capacitor.isNativePlatform()
   ? registerPlugin<ViLuongBridgePlugin>('ViLuongBridge')
+  : null;
+
+const NativeGoogleDrive = Capacitor.isNativePlatform()
+  ? registerPlugin<NativeGoogleDrivePlugin>('NativeGoogleDrive')
   : null;
 
 export function isNativeAndroid(): boolean {
@@ -1685,6 +1696,62 @@ export async function nativeRequestEnableBluetooth(): Promise<{
       enabled: false,
       requested: false,
       error: err instanceof Error ? err.message : 'Không yêu cầu được bật Bluetooth',
+    };
+  }
+}
+
+export async function nativeSaveGoogleDriveAccessToken(
+  token: string,
+  expiresInSeconds: number,
+  accountUid: string
+): Promise<boolean> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return false;
+  try {
+    const result = await NativeGoogleDrive.saveAccessToken({ token, expiresInSeconds, accountUid });
+    return Boolean(result?.saved);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeGetGoogleDriveAccessToken(): Promise<{
+  token: string;
+  valid: boolean;
+  expiresAt: number;
+  accountUid: string;
+} | null> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return null;
+  try {
+    return await NativeGoogleDrive.getAccessToken();
+  } catch {
+    return null;
+  }
+}
+
+export async function nativeClearGoogleDriveAccessToken(): Promise<boolean> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return false;
+  try {
+    return Boolean((await NativeGoogleDrive.clearAccessToken()).cleared);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeGoogleDriveRequest(options: {
+  url: string;
+  method?: string;
+  contentType?: string;
+  body?: string;
+}): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string } | null> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return null;
+  try {
+    return await NativeGoogleDrive.request(options);
+  } catch (error) {
+    return {
+      status: 0,
+      ok: false,
+      body: '',
+      error: error instanceof Error ? error.message : 'Không gửi được yêu cầu Google Drive Native.',
     };
   }
 }
