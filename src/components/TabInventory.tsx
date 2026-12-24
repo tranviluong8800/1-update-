@@ -1,10 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { InventoryItem, Order } from '../types/app';
 import { stripAccentsLower } from '../utils/assistantEngine';
 import { compressImageFileToDataUrl, formatMoneyInput, formatShortVND, formatVND, parseMoneyInput } from '../utils/format';
 import { Icon3D } from './Icon3D';
+import { registerBackModalHandler } from '../utils/backNavigation';
 
 interface TabInventoryProps {
   inventory: InventoryItem[];
@@ -54,6 +56,22 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
   const [inventoryFormExpanded, setInventoryFormExpanded] = useState(false);
   const [inventoryColumns, setInventoryColumns] = useState<1 | 2 | 3>(1);
   const [selectedInventoryId, setSelectedInventoryId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectedInventoryId) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const unregisterBack = registerBackModalHandler('inventory-detail', () => {
+      setSelectedInventoryId(null);
+      return true;
+    });
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      unregisterBack();
+    };
+  }, [selectedInventoryId]);
   const [quickActionsItemId, setQuickActionsItemId] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -513,19 +531,79 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
         const item = inventory.find((entry) => entry.id === selectedInventoryId);
         if (!item) return null;
         const images = item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : [];
-        return (
-          <div className="fixed inset-0 z-[120] overflow-y-auto bg-slate-950/60 p-3 pb-28 backdrop-blur-md" role="dialog" aria-modal="true" aria-label="Chi tiết máy trong kho" onClick={() => setSelectedInventoryId(null)}>
-            <div className="mx-auto my-3 max-w-2xl rounded-[28px] border border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl" onClick={(event) => event.stopPropagation()}>
-              <div className="mb-3 flex items-center justify-between gap-3"><div className="min-w-0"><p className="text-[10px] font-black tracking-wider text-violet-700">CHI TIẾT KHO MÁY</p><h2 className="line-clamp-2 text-lg font-black">{item.name}</h2></div><button type="button" aria-label="Đóng chi tiết" onClick={() => setSelectedInventoryId(null)} className="btn-glass-secondary h-10 w-10 shrink-0 rounded-full">✕</button></div>
-              {images.length ? <div className="grid grid-cols-2 gap-2">{images.map((url,index) => <img key={url + index} src={url} alt={item.name + " " + (index + 1)} className="max-h-64 w-full rounded-2xl border border-white object-contain bg-white/70"/> )}</div> : <div className="flex h-48 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={48}/></div>}
-              <div className="mt-3 rounded-2xl border border-white/90 bg-white/80 p-3 shadow-lg">
-                <p className="text-2xl font-black text-violet-700">{formatVND(item.price)}</p>
-                <div className="mt-3 flex items-center justify-between gap-3"><span className="text-sm font-bold text-slate-600">Số lượng tồn</span><div className="flex items-center gap-3"><button type="button" aria-label="Giảm tồn kho" onClick={() => changeItemStock(item, -1)} className="h-10 w-10 rounded-xl border border-blue-200 bg-blue-50 text-xl font-black text-blue-800">−</button><strong className="min-w-8 text-center text-lg tabular-nums">{item.stock}</strong><button type="button" aria-label="Tăng tồn kho" onClick={() => changeItemStock(item, 1)} className="h-10 w-10 rounded-xl border border-violet-200 bg-violet-100 text-xl font-black text-violet-800">+</button></div></div>
-                {item.condition && <p className="mt-3 text-sm leading-relaxed text-slate-700">{item.condition}</p>}{item.productionYear && <p className="mt-1 text-sm text-slate-600">Năm sản xuất: {item.productionYear}</p>}{item.warranty && <p className="mt-1 text-sm text-slate-600">Bảo hành: {item.warranty}</p>}{item.videoUrl && <video src={item.videoUrl} controls playsInline preload="metadata" className="mt-3 max-h-64 w-full rounded-xl bg-black"/>}
+        return createPortal(
+          <div
+            className="vl-inventory-detail-overlay fixed inset-0 z-[2147482500] flex items-center justify-center bg-slate-950/60 backdrop-blur-md"
+            style={{ paddingTop: 'max(10px, env(safe-area-inset-top))', paddingRight: '10px', paddingBottom: 'max(10px, env(safe-area-inset-bottom))', paddingLeft: '10px' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chi tiết máy trong kho"
+            onClick={(event) => { if (event.target === event.currentTarget) setSelectedInventoryId(null); }}
+            onTouchStart={(event) => event.stopPropagation()}
+            onTouchMove={(event) => event.stopPropagation()}
+            onTouchEnd={(event) => event.stopPropagation()}
+            onTouchCancel={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onPointerMove={(event) => event.stopPropagation()}
+            onPointerUp={(event) => event.stopPropagation()}
+            onWheel={(event) => event.stopPropagation()}
+          >
+            <div
+              className="vl-inventory-detail-panel mx-auto flex w-full max-w-[680px] min-h-0 flex-col overflow-hidden rounded-[24px] border border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-0 text-slate-900 shadow-2xl"
+              style={{ maxHeight: 'calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)))' }}
+            >
+              <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/80 bg-white/65 px-4 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black tracking-wider text-violet-700">CHI TIẾT KHO MÁY</p>
+                  <h2 className="line-clamp-2 text-lg font-black">{item.name}</h2>
+                </div>
+                <button type="button" aria-label="Đóng chi tiết" onClick={() => setSelectedInventoryId(null)} className="btn-glass-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full">✕</button>
+              </header>
+
+              <div className="vl-inventory-detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
+                {images.length ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {images.map((url,index) => (
+                      <img
+                        key={url + index}
+                        src={url}
+                        alt={item.name + " " + (index + 1)}
+                        className="w-full rounded-xl border border-white object-contain bg-white/70"
+                        style={{ height: 'clamp(100px, 17dvh, 180px)' }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex h-28 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500">
+                    <Icon3D name="inventory" size={42}/>
+                  </div>
+                )}
+
+                <div className="mt-2.5 rounded-2xl border border-white/90 bg-white/80 p-3 shadow-md">
+                  <p className="text-2xl font-black text-violet-700">{formatVND(item.price)}</p>
+                  <div className="mt-2.5 flex items-center justify-between gap-3">
+                    <span className="text-sm font-bold text-slate-600">Số lượng tồn</span>
+                    <div className="flex items-center gap-3">
+                      <button type="button" aria-label="Giảm tồn kho" onClick={() => changeItemStock(item, -1)} className="h-10 w-10 rounded-xl border border-blue-200 bg-blue-50 text-xl font-black text-blue-800">−</button>
+                      <strong className="min-w-8 text-center text-lg tabular-nums">{item.stock}</strong>
+                      <button type="button" aria-label="Tăng tồn kho" onClick={() => changeItemStock(item, 1)} className="h-10 w-10 rounded-xl border border-violet-200 bg-violet-100 text-xl font-black text-violet-800">+</button>
+                    </div>
+                  </div>
+                  {item.condition && <p className="mt-2.5 text-sm leading-relaxed text-slate-700">{item.condition}</p>}
+                  {item.productionYear && <p className="mt-1 text-sm text-slate-600">Năm sản xuất: {item.productionYear}</p>}
+                  {item.warranty && <p className="mt-1 text-sm text-slate-600">Bảo hành: {item.warranty}</p>}
+                  {item.videoUrl && <video src={item.videoUrl} controls playsInline preload="metadata" className="mt-3 max-h-48 w-full rounded-xl bg-black"/>}
+                </div>
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-2"><button type="button" onClick={() => { setSelectedInventoryId(null); onSpeakAction("Chọn " + item.name + " để tạo đơn"); onQuickCreateOrder(item); }} className="btn-glass-3d min-h-[46px] rounded-xl text-xs font-black">Tạo đơn nhanh</button><button type="button" onClick={() => { setSelectedInventoryId(null); handleEditItem(item); }} className="btn-glass-secondary min-h-[46px] rounded-xl text-xs font-black">Sửa</button><button type="button" onClick={() => { setSelectedInventoryId(null); onDeleteItem(item.id); }} className="btn-glass-danger min-h-[46px] rounded-xl text-xs font-black">Xóa</button></div>
+
+              <footer className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/80 bg-white/75 p-2.5">
+                <button type="button" onClick={() => { setSelectedInventoryId(null); onSpeakAction("Chọn " + item.name + " để tạo đơn"); onQuickCreateOrder(item); }} className="btn-glass-3d min-h-[42px] rounded-xl text-xs font-black">Tạo đơn nhanh</button>
+                <button type="button" onClick={() => { setSelectedInventoryId(null); handleEditItem(item); }} className="btn-glass-secondary min-h-[42px] rounded-xl text-xs font-black">Sửa</button>
+                <button type="button" onClick={() => { setSelectedInventoryId(null); onDeleteItem(item.id); }} className="btn-glass-danger min-h-[42px] rounded-xl text-xs font-black">Xóa</button>
+              </footer>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
     </div>
