@@ -1077,40 +1077,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     });
   };
 
-  const handleFirebaseSync = () => {
-    const snapshot = {
-      projectId: settings.firebaseProjectId,
-      googleEmail: settings.googleEmail,
-      syncedAt: new Date().toISOString(),
-      orders,
-      customers,
-      inventory,
-      settings,
-    };
-    localStorage.setItem('vl_firebase_cloud_snapshot', JSON.stringify(snapshot));
-    onUpdateSettings({ lastSyncedAt: snapshot.syncedAt });
-    setSyncMessage(
-      `Đã đồng bộ ${orders.length} đơn, ${customers.length} khách, ${inventory.length} máy lên ${settings.firebaseProjectId}.`
-    );
-    dispatchActionTtsEvent('update', {
-      entity: 'đám mây',
-      message: 'Đã đồng bộ dữ liệu lên đám mây thành công',
-    });
-  };
-
-  const handleFirebaseRestore = () => {
-    const raw = localStorage.getItem('vl_firebase_cloud_snapshot');
-    if (!raw) {
-      setSyncMessage('Chưa có bản đồng bộ Firebase nào được lưu.');
-      return;
-    }
-    const parsed = JSON.parse(raw);
-    onRestoreBackup(parsed);
-    setSyncMessage(
-      `Đã khôi phục dữ liệu từ bản đồng bộ lúc ${new Date(parsed.syncedAt).toLocaleString('vi-VN')}.`
-    );
-  };
-
   const handleExportJsonBackup = () => {
     const payload = {
       app: 'VĨ LƯƠNG BUSINESS',
@@ -1619,26 +1585,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         {/* 4 Clean Reusable Service API Key Cards */}
         <div className="space-y-3 pt-2 border-t border-white/40">
           <div>
-            <h3 className="text-sm font-extrabold">API Key Dịch Vụ Chuyên Biệt (Lưu bảo mật trong máy)</h3>
+            <h3 className="text-sm font-extrabold">API Key dịch vụ bổ trợ (không trùng hệ thống AI)</h3>
             <p className="text-[11px] app-text-muted">
-              Hỗ trợ 1 chạm Dán từ bộ nhớ tạm (@capacitor/clipboard) và Lưu cục bộ (@capacitor/preferences).
+              Các key phụ cho thời tiết, tìm nhạc YouTube và bản đồ. Gemini được quản lý duy nhất trong hệ thống 7 khe API phía trên.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <ApiKeyCard
-              title="1. Google Gemini API Key"
-              badge="Trợ lý AI chính"
-              description="Dùng cho hỏi đáp thông minh, tóm tắt đơn và xử lý lệnh nâng cao."
-              value={serviceKeys.gemini}
-              placeholder="AIzaSy..."
-              portalUrl="https://aistudio.google.com/apikey"
-              onSave={async (val) => {
-                await saveServiceApiKeys({ gemini: val });
-                void probeOnlineAiConnectivity({ forceLiveTest: true, resetCooldown: true });
-              }}
-            />
-            <ApiKeyCard
-              title="2. OpenWeatherMap API Key"
+              title="1. OpenWeatherMap API Key"
               badge="Thời tiết TTS"
               description="Tùy chọn nâng cao (mặc định dùng Open-Meteo miễn phí không cần key)."
               value={serviceKeys.openWeather}
@@ -1649,7 +1603,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               }}
             />
             <ApiKeyCard
-              title="3. YouTube Data v3 API Key"
+              title="2. YouTube Data v3 API Key"
               badge="Tìm & phát nhạc"
               description="Tăng độ chính xác khi tìm bài hát YouTube bằng giọng nói."
               value={serviceKeys.youtube}
@@ -1660,7 +1614,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               }}
             />
             <ApiKeyCard
-              title="4. Google Maps Platform API Key"
+              title="3. Google Maps Platform API Key"
               badge="Bản đồ SDK"
               description="Mở lớp Google Maps SDK trong modal bản đồ (mặc định OpenStreetMap miễn phí)."
               value={serviceKeys.googleMaps}
@@ -1809,27 +1763,12 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
           <div className="flex items-center gap-3">
             <Icon3D name="sync" size={48} />
             <div>
-              <h2 className="text-base font-extrabold">Đồng bộ Đám mây & Tối ưu pin ROM TQ</h2>
-              <p className="text-xs app-text-muted">Firebase · File JSON nội bộ · Chạy ngầm 24/7</p>
+              <h2 className="text-base font-extrabold">Sao lưu JSON thủ công & Tối ưu pin ROM TQ</h2>
+              <p className="text-xs app-text-muted">Xuất/nhập JSON ngoại tuyến · Thiết lập chạy nền cho HONOR</p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={handleFirebaseSync}
-              className="btn-glass-3d min-h-[44px] px-4 text-xs font-bold flex items-center gap-2 cursor-pointer"
-            >
-              <Icon3D name="sync" size={28} />
-              <span>Đồng bộ ngay</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleFirebaseRestore}
-              className="btn-glass-secondary min-h-[44px] px-4 text-xs font-bold cursor-pointer"
-            >
-              Khôi phục Firebase
-            </button>
             <button
               type="button"
               onClick={handleExportJsonBackup}
@@ -1848,13 +1787,8 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
           {syncMessage && (
             <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{syncMessage}</p>
           )}
-          {settings.lastSyncedAt && (
-            <p className="text-xs app-text-muted">
-              Lần đồng bộ gần nhất: {new Date(settings.lastSyncedAt).toLocaleString('vi-VN')}
-            </p>
-          )}
 
-          {/* Cấu hình khóa Firebase Web */}
+          {/* Cấu hình Firebase Web — giữ nguyên cấu hình và chẩn đoán */}
           <div className="app-card-muted p-4 space-y-3 border border-indigo-300/60">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
