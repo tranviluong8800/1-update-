@@ -1528,10 +1528,19 @@ public class NotificationReaderService extends NotificationListenerService {
             return hasExplicitPaymentAction;
         }
 
-        boolean hasAmount = Pattern.compile(
-                "(?s).*(\\+\\s*\\d[\\d.,]*|\\d{1,3}(?:[.,]\\d{3})+\\s*(?:vnd|vnđ|đ|đồng|dong)|\\d{5,}).*",
-                Pattern.CASE_INSENSITIVE
-        ).matcher(rawMessage).matches();
+        long incomingAmount = 0L;
+        Matcher amountMatcher = Pattern.compile(
+                "\\d{1,3}(?:[.,]\\d{3})+|\\d{5,}"
+        ).matcher(rawMessage);
+        while (amountMatcher.find()) {
+            try {
+                String digits = amountMatcher.group().replaceAll("[^0-9]", "");
+                long parsed = Long.parseLong(digits);
+                if (parsed > incomingAmount) incomingAmount = parsed;
+            } catch (Exception ignored) {
+            }
+        }
+        boolean hasMinimumAmount = incomingAmount >= 50_000L;
 
         boolean hasIncomingMoneySignal = Pattern.compile(
                 "(\\+\\s*\\d|ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)"
@@ -1539,7 +1548,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         // An incoming bank credit plus a machine-specific memo is sufficient,
         // even if the short memo does not repeat "chuyển khoản/đặt cọc".
-        return hasAmount && hasIncomingMoneySignal;
+        return hasMinimumAmount && hasIncomingMoneySignal;
     }
 
     // ---------------------------------------------------------------------
