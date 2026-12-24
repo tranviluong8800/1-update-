@@ -562,6 +562,20 @@ private fun NativeWebScreen() {
             val value = uri.getQueryParameter(key)?.trim()
             if (!value.isNullOrEmpty()) return value
         }
+        val host = uri.host?.lowercase().orEmpty()
+        val custom = customSources.firstOrNull {
+            val domain = it.domain.lowercase()
+            it.enabled && (host == domain || host.endsWith(".$domain"))
+        }
+        if (custom != null) {
+            val queryKey = custom.searchUrlTemplate.substringBefore("{query}")
+                .substringAfterLast('&').substringAfterLast('?')
+                .substringBefore('=').takeIf { it.isNotBlank() }
+            if (!queryKey.isNullOrBlank()) {
+                val value = uri.getQueryParameter(queryKey)?.trim()
+                if (!value.isNullOrEmpty()) return value
+            }
+        }
         return ""
     }
 
