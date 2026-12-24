@@ -65,6 +65,9 @@ public final class NativeMusicPlaybackService extends Service {
         @Override public void run() {
             if (prepared && player != null) {
                 try {
+                    // Keep the system MediaSession's playback position fresh for
+                    // lock-screen, headset and Bluetooth transport clients.
+                    updateMediaSession();
                     ViLuongBridgePlugin.emitNativeMusicState(snapshot());
                     long now = android.os.SystemClock.elapsedRealtime();
                     if (now - lastPersistAtMs >= 5000L) { saveState(); lastPersistAtMs = now; }
