@@ -1958,6 +1958,13 @@ public final class EmbeddedBrowserManager {
     private void destroyInternal() {
         try {
             isVisible = false;
+            // A destroyed Activity cannot continue owning the Native Shell overlay.
+            // Keep tab snapshots/active ID for reattachment, but release stale host flags
+            // so the replacement Activity can use the legacy browser until Native Shell opens.
+            nativeShellBrowserActive = false;
+            nativeShellOverlaySuppressed = false;
+            nativeShellWasBrowserVisible = false;
+            mediaFullscreenSuppressed = false;
             exitCustomViewInternal();
             pauseMediaInWebViewInternal();
             currentUrl = "";
