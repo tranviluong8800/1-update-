@@ -399,9 +399,11 @@ private fun NativeWebScreen() {
 
     fun sourceFromBrowserUrl(rawUrl: String): String {
         val host = try { Uri.parse(rawUrl).host?.lowercase().orEmpty() } catch (_: Throwable) { "" }
+        // Keep recognizing a saved custom source for an already-open page even
+        // after the source is disabled for new searches.
         val custom = customSources.firstOrNull {
             val domain = it.domain.lowercase()
-            it.enabled && (host == domain || host.endsWith(".$domain"))
+            host == domain || host.endsWith(".$domain")
         }
         if (custom != null) return custom.id
         return when {
@@ -425,9 +427,10 @@ private fun NativeWebScreen() {
             if (!value.isNullOrEmpty()) return value
         }
         val host = uri.host?.lowercase().orEmpty()
+        // Disabled sources remain valid metadata for existing tabs and history.
         val custom = customSources.firstOrNull {
             val domain = it.domain.lowercase()
-            it.enabled && (host == domain || host.endsWith(".$domain"))
+            host == domain || host.endsWith(".$domain")
         }
         if (custom != null) {
             val template = custom.searchUrlTemplate
