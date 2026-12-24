@@ -210,7 +210,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         String checksum = toHex(digest.digest());
         NativeMigrationStateEntity state = new NativeMigrationStateEntity();
         state.uid = uid;
-        state.schemaVersion = 1;
+        state.schemaVersion = 2;
         state.recordCount = records.size();
         state.orderCount = orders.size();
         state.customerCount = customers.size();

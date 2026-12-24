@@ -32,6 +32,7 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
             rebuildOrders(db);
             rebuildCustomers(db);
             rebuildInventory(db);
+            db.execSQL("UPDATE native_migration_state SET schemaVersion = 2");
         }
     };
 
