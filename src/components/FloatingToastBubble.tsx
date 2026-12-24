@@ -217,7 +217,9 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
     mediaState.musicViewMode === 'full' && Boolean(mediaState.music.currentTrack);
   const hideActiveMediaControls =
     webTabOwnsActiveMediaControls || musicFullscreenOwnsControls;
-  const mediaTrack = hideActiveMediaControls ? null : activeChannel.currentTrack;
+  // Media playback must never create an app-wide floating capsule.
+  // Keep the typed media state for player commands, but do not project it into this overlay.
+  const mediaTrack: typeof activeChannel.currentTrack = hideActiveMediaControls ? null : null;
   const mediaPlaying = Boolean(activeChannel.isPlaying);
   const mediaDuration = Math.max(0, Number(activeChannel.durationSec || 0));
   const mediaPosition = Math.max(0, Math.min(mediaDuration || 0, Number(activeChannel.currentTimeSec || 0)));
@@ -274,7 +276,7 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
 
   return (
     <>
-      {(toast || mediaTrack) && (
+      {toast && (
         <div
           data-no-tab-swipe="true"
           role="status"
@@ -301,7 +303,7 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
           {collapsed ? (
             <button
               type="button"
-              aria-label="Mở viên nang thông báo và media"
+              aria-label="Mở thông báo"
               onClick={expandCapsule}
               className={`vl-camera-capsule-collapsed relative flex h-[var(--pill-height,34px)] min-w-[112px] max-w-[min(76vw,210px)] items-center gap-[6px] overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''}`}
               style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px)))', height: 'var(--pill-height, 34px)' }}
