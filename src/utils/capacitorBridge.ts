@@ -716,6 +716,37 @@ export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 }
 
+export interface NativeDatabaseBackupPlugin {
+  sharePreMigrationDatabaseBackup: () => Promise<{
+    captured: boolean;
+    shared: boolean;
+    schemaVersion?: number;
+    fileName?: string;
+    archiveSha256?: string;
+    tables?: string;
+    error?: string;
+  }>;
+}
+
+const NativeDatabaseBackup = Capacitor.isNativePlatform()
+  ? registerPlugin<NativeDatabaseBackupPlugin>('NativeDatabaseBackup')
+  : null;
+
+export async function nativeSharePreMigrationDatabaseBackup() {
+  if (!isNativeAndroid() || !NativeDatabaseBackup) {
+    return { captured: false, shared: false, error: 'Chức năng chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    return await NativeDatabaseBackup.sharePreMigrationDatabaseBackup();
+  } catch (error) {
+    return {
+      captured: false,
+      shared: false,
+      error: error instanceof Error ? error.message : 'Không thể chia sẻ bản sao DB.',
+    };
+  }
+}
+
 export interface NativeDataMigrationPlugin {
   syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string } }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
   syncRoomToLocalStorage: (options: { uid: string }) => Promise<{ records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> }; orderCount: number; customerCount: number; inventoryCount: number }>;

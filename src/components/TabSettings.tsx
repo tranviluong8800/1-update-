@@ -124,6 +124,7 @@ import {
   nativePrintOverWifi,
   nativeRequestDefaultAssistantRole,
   nativeScanWifiPrinters,
+  nativeSharePreMigrationDatabaseBackup,
   nativeSetNativeTtsVoiceConfig,
   nativeSetPocketDetectionConfig,
   nativeTestWifiPrinter,
@@ -618,6 +619,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   const [refreshingVoiceDiag, setRefreshingVoiceDiag] = useState(false);
   const [voiceDiagCopyStatus, setVoiceDiagCopyStatus] = useState('');
   const [savingLogcat, setSavingLogcat] = useState(false);
+  const [sharingDatabaseBackup, setSharingDatabaseBackup] = useState(false);
   const [togglingBgAssistant, setTogglingBgAssistant] = useState(false);
 
   const effectiveVoiceDiag = adaptiveVoiceDiagnostics || localVoiceDiag;
@@ -748,6 +750,33 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       showCapsuleNotice({ severity: 'error', title: 'Lưu Logcat thất bại', message: reason });
     } finally {
       setSavingLogcat(false);
+    }
+  };
+
+  const handleSharePreMigrationDatabaseBackup = async () => {
+    if (sharingDatabaseBackup) return;
+    const confirmed = window.confirm(
+      'Bản sao DB có thể chứa thông tin khách hàng, đơn hàng và dữ liệu kinh doanh. Chỉ chia sẻ cho nơi nhận đáng tin cậy. Tiếp tục mở bảng chia sẻ?'
+    );
+    if (!confirmed) return;
+    setSharingDatabaseBackup(true);
+    try {
+      const result = await nativeSharePreMigrationDatabaseBackup();
+      if (result?.shared) {
+        showCapsuleNotice({
+          severity: 'success',
+          title: 'Đã mở chia sẻ bản sao DB',
+          message: `Schema v${result.schemaVersion ?? 'không xác định'} · ${result.fileName || 'DB backup'} · SHA-256 ${(result.archiveSha256 || '').slice(0, 16)}…`,
+        });
+      } else {
+        const reason = result?.error || 'Chưa có bản sao DB được chụp trước Room.';
+        showCapsuleNotice({ severity: 'warning', title: 'Chưa xuất được DB', message: reason });
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Không thể chia sẻ bản sao DB.';
+      showCapsuleNotice({ severity: 'error', title: 'Xuất DB thất bại', message: reason });
+    } finally {
+      setSharingDatabaseBackup(false);
     }
   };
 
@@ -3728,6 +3757,15 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{savingLogcat ? 'Đang xuất Logcat...' : 'Lưu file Logcat (.txt)'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={sharingDatabaseBackup}
+                onClick={() => void handleSharePreMigrationDatabaseBackup()}
+                className="btn-glass-3d min-h-[36px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>{sharingDatabaseBackup ? 'Đang chuẩn bị DB...' : 'Chia sẻ bản sao DB trước Room'}</span>
               </button>
               {errorHistory.length > 0 && (
                 <>

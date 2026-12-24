@@ -753,12 +753,16 @@ public class MainActivity extends BridgeActivity {
         try {
             registerPlugin(ViLuongBridgePlugin.class);
             registerPlugin(NativeDataMigrationPlugin.class);
+            registerPlugin(NativeDatabaseBackupPlugin.class);
             registerPlugin(NativeGoogleDrivePlugin.class);
             registerOptionalPluginByName("com.capacitorjs.plugins.filesystem.FilesystemPlugin");
             registerOptionalPluginByName("io.capawesome.capacitorjs.plugins.firebase.authentication.FirebaseAuthenticationPlugin");
         } catch (Throwable error) {
             android.util.Log.w("ViLuongMainActivity", "Plugin registration warning", error);
         }
+
+        // Capture any pre-existing native DB before BridgeActivity can initialize Room.
+        NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this);
 
         super.onCreate(savedInstanceState);
 
