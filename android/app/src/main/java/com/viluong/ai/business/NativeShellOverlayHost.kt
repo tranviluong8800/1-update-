@@ -315,17 +315,21 @@ object NativeShellOverlayHost {
             fun customSourceForHost(host: String): JSONObject? {
                 for (sourceIndex in 0 until sourceCustom.length()) {
                     val source = sourceCustom.optJSONObject(sourceIndex) ?: continue
-                    if (!source.optBoolean("enabled", true)) continue
+                    // History keeps its original source even if that source was later disabled.
                     val domain = source.optString("domain", "").trim().lowercase()
                     if (domain.isNotBlank() && (host == domain || host.endsWith(".$domain"))) return source
                 }
                 return null
             }
 
+            fun safeQueryParameter(uri: Uri, key: String): String {
+                return try { uri.getQueryParameter(key)?.trim().orEmpty() } catch (_: Throwable) { "" }
+            }
+
             fun searchQueryFromUrl(uri: Uri, rawUrl: String, custom: JSONObject?): String {
                 for (key in arrayOf("q", "keyword", "search_query", "key")) {
-                    val value = uri.getQueryParameter(key)?.trim()
-                    if (!value.isNullOrEmpty()) return value
+                    val value = safeQueryParameter(uri, key)
+                    if (value.isNotEmpty()) return value
                 }
                 val template = custom?.optString("searchUrlTemplate", "")?.trim().orEmpty()
                 if (template.isNotBlank()) {
@@ -335,8 +339,8 @@ object NativeShellOverlayHost {
                         before.substringAfterLast('&').substringAfterLast('?').substringBefore('=').trim()
                     } else ""
                     if (queryKey.isNotBlank()) {
-                        val value = uri.getQueryParameter(queryKey)?.trim()
-                        if (!value.isNullOrEmpty()) return value
+                        val value = safeQueryParameter(uri, queryKey)
+                        if (value.isNotEmpty()) return value
                     }
                     if (template.contains(marker)) {
                         val sample = template.replace(marker, "__vl_native_query__")
@@ -345,7 +349,7 @@ object NativeShellOverlayHost {
                         if (rawUrl.startsWith(prefix) && rawUrl.endsWith(suffix)
                             && rawUrl.length >= prefix.length + suffix.length) {
                             val encoded = rawUrl.substring(prefix.length, rawUrl.length - suffix.length)
-                            val decoded = Uri.decode(encoded).trim()
+                            val decoded = try { Uri.decode(encoded).trim() } catch (_: Throwable) { "" }
                             if (decoded.isNotEmpty()) return decoded
                         }
                     }
