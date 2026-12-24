@@ -39,12 +39,17 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     }
     if (hostRef.current) hostRef.current.innerHTML = '';
   };
-  const applyVolume = (_effectiveMediaVolume: number) => {
+  const applyVolume = (effectiveMediaVolume: number) => {
     const player = playerRef.current;
     if (!player || !readyRef.current) return;
+    const effectiveVolume = Number.isFinite(effectiveMediaVolume)
+      ? Math.max(0, Math.min(100, effectiveMediaVolume))
+      : 0;
     try {
-      player.setVolume(isNativeAndroid() ? 100 : Math.max(0, Math.min(100, configRef.current.savedVolume)));
-      if (configRef.current.videoMuted || configRef.current.savedVolume <= 0) player.mute?.();
+      // On Android, the system media stream controls the physical output level.
+      // In a browser, apply the effective level directly to the iframe (including ducking).
+      player.setVolume(isNativeAndroid() ? 100 : effectiveVolume);
+      if (configRef.current.videoMuted || effectiveVolume <= 0) player.mute?.();
       else player.unMute?.();
     } catch { /* Retry on next native volume synchronization tick. */ }
   };
