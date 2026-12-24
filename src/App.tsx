@@ -3836,7 +3836,8 @@ export default function App() {
       if (settingsRef.current.assistantEnabled && settingsRef.current.proactiveNotifVoiceEnabled !== false && !inQuiet) {
         setActiveProactiveVoiceSuggestion(savedSuggestion);
       }
-      if (!inQuiet && !fromSystemStatusBar) {
+      const isVerifiedMachinePayment = proactiveCandidate.group === 'bank_transfer' || proactiveCandidate.group === 'deposit_debt';
+      if (!inQuiet && (!fromSystemStatusBar || isVerifiedMachinePayment)) {
         setActiveProactiveBanner(savedSuggestion);
         showCapsuleNotice({
           severity: 'info',
