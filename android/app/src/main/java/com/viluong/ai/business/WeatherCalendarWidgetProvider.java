@@ -53,8 +53,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         scheduleWeatherRefresh(context);
-        int style = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_STYLE, 0);
-        refreshStyle(context, manager, ids, style);
+        // refreshWeatherAsync redraws every widget family, including these IDs.
         refreshWeatherAsync(context);
     }
 
