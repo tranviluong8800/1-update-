@@ -227,7 +227,51 @@ object NativeShellOverlayHost {
                 .put("autoTranslate", settings.getBoolean("auto_translate_vi", false))
             val appWebView = activity.getBridge()?.getWebView()
             appWebView?.evaluateJavascript(
-                "(function(data){try{localStorage.setItem('vl_mini_browser_history_v1',JSON.stringify(data.history));localStorage.setItem('vl_web_saved_pages_v1',JSON.stringify(data.bookmarks));localStorage.setItem('vl_web_desktop_mode_v1',String(data.desktopMode));localStorage.setItem('vl_web_ad_block_enabled_v1',String(data.adBlockEnabled));localStorage.setItem('web_auto_translate_vi',String(data.autoTranslate));return 'synced'}catch(e){return 'error'}})($payload.toString())",
+                """
+                (function(data){
+                    try {
+                        function read(key) {
+                            try {
+                                var value = JSON.parse(localStorage.getItem(key) || '[]');
+                                return Array.isArray(value) ? value : [];
+                            } catch (e) { return []; }
+                        }
+                        function merge(incoming, existing, limit, identity) {
+                            var out = [];
+                            var seen = {};
+                            function add(items) {
+                                items.forEach(function(item) {
+                                    if (!item || typeof item !== 'object' || out.length >= limit) return;
+                                    var key = identity(item);
+                                    if (!key || seen[key]) return;
+                                    seen[key] = true;
+                                    out.push(item);
+                                });
+                            }
+                            add(incoming);
+                            add(existing);
+                            return out;
+                        }
+                        var history = merge(
+                            data.history, read('vl_mini_browser_history_v1'), 30,
+                            function(item) {
+                                if (item.url) return 'url:' + item.url;
+                                return item.query ? 'query:' + item.query + ':' + (item.source || '') : '';
+                            }
+                        );
+                        var bookmarks = merge(
+                            data.bookmarks, read('vl_web_saved_pages_v1'), 100,
+                            function(item) { return item.url ? 'url:' + item.url : ''; }
+                        );
+                        localStorage.setItem('vl_mini_browser_history_v1', JSON.stringify(history));
+                        localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(bookmarks));
+                        localStorage.setItem('vl_web_desktop_mode_v1', String(data.desktopMode));
+                        localStorage.setItem('vl_web_ad_block_enabled_v1', String(data.adBlockEnabled));
+                        localStorage.setItem('web_auto_translate_vi', String(data.autoTranslate));
+                        return 'synced';
+                    } catch(e) { return 'error'; }
+                })($payload.toString())
+                """.trimIndent(),
                 null
             )
         } catch (_: Throwable) {
