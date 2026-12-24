@@ -237,6 +237,7 @@ private fun NativeWebScreen() {
     var currentPageUrl by rememberSaveable { mutableStateOf("") }
     var isEditingAddress by remember { mutableStateOf(false) }
     val editingAddressState by rememberUpdatedState(isEditingAddress)
+    val voiceListeningState by rememberUpdatedState(voiceListening)
     var pageTitle by rememberSaveable { mutableStateOf("") }
     var browserNotice by rememberSaveable { mutableStateOf("") }
     var pendingExternalPackage by remember { mutableStateOf("") }
@@ -438,6 +439,12 @@ private fun NativeWebScreen() {
             ) {
                 browserNotice = when (eventType) {
                     "started" -> {
+                        if (voiceListeningState) {
+                            voiceSession++
+                            voiceListening = false
+                            voicePartialText = ""
+                            AudioCoordinator.getExistingInstance()?.stopCommandRecognition()
+                        }
                         autoTranslateCheckId++
                         translationStateCheckId++
                         lastTranslationStateUrl = ""
@@ -484,7 +491,7 @@ private fun NativeWebScreen() {
         browser.setNativeShellBrowserListener(listener)
         onDispose {
             browser.clearNativeShellBrowserListener(listener)
-            if (voiceListening) {
+            if (voiceListeningState) {
                 voiceSession++
                 AudioCoordinator.getExistingInstance()?.stopCommandRecognition()
             }
