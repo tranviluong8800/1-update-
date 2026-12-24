@@ -2783,6 +2783,8 @@ export default function App() {
           quietHoursEnabled: settings.proactiveQuietHoursEnabled === true,
           quietStartHour: Number(settings.proactiveQuietStartHour ?? 22),
           quietEndHour: Number(settings.proactiveQuietEndHour ?? 7),
+          bankTransferEnabled: settings.proactiveNotifGroups?.bank_transfer !== false,
+          depositDebtEnabled: settings.proactiveNotifGroups?.deposit_debt !== false,
         }).catch(() => {});
       }
     };
