@@ -248,6 +248,7 @@ public final class NativeMusicPlaybackService extends Service {
                 // Keep MediaPlayer gain at unity; Audio Focus ducking remains separate.
                 volume = 1f;
                 explicitlyStopped = false;
+                lastStoppedTrackId = "";
                 appDucked = false;
                 focusDucked = false;
                 wantsPlay = true; error = ""; resumePositionMs = 0L;
