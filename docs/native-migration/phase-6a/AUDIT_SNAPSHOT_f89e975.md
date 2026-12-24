@@ -71,9 +71,9 @@ Nó chỉ sao lưu database Native đã tồn tại tại thời điểm khởi 
 
 Cần tiếp tục kiểm tra:
 - Toàn bộ key bị loại trừ có đúng là dữ liệu định danh/runtime không.
-- Key user-scoped dạng `__vl_user__<uid>__` được xử lý ở luồng riêng nào; hiện hàm snapshot bỏ qua các key này.
-- Danh sách key thực tế có được đối chiếu với danh sách storage key của toàn bộ frontend không.
-- Restore/rollback khi lỗi giữa chừng và đổi tài khoản.
+- **Đã xác minh và sửa kết luận trước:** `src/main.tsx` cài `installUserScopedStorage()` trước khi render React. Khi `activateUserDataScope(uid)` đã chạy, `Storage.key()` trả lại tên logic của khóa thuộc UID hiện tại và `getItem()` tự ánh xạ về namespace đó. `googleAuth.activateAccountScope(uid)` kích hoạt scope trước khi gọi `snapshotLegacyStorageToNative(uid)`. Vì vậy, snapshot **có thể đọc dữ liệu của UID đang hoạt động**; điều kiện `key.startsWith('__vl_user__')` chỉ loại namespace vật lý không thuộc scope hiện tại. Không được kết luận rằng toàn bộ dữ liệu user-scoped bị bỏ qua.
+- Với tài khoản đã có scope, `activateAccountScope()` chạy snapshot ở nền và không chờ hoàn tất; cần kiểm thử trạng thái đang snapshot/failed và bảo đảm Native Shell không dùng các vùng dữ liệu phụ trước khi snapshot cần thiết hoàn tất.
+- Cần test đổi UID liên tiếp, đăng xuất, đăng nhập tài khoản khác và phục hồi sau snapshot lỗi để chứng minh không trộn dữ liệu giữa các tài khoản.
 
 ### 3.3 Google Drive backup hiện tại
 

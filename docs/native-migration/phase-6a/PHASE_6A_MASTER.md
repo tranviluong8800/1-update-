@@ -3,7 +3,9 @@
 
 - Repository: `tranviluong8800/1-update-`
 - Nhánh làm việc: `fix/video-player`
-- Mốc mã nguồn đã kiểm tra: `eacd605e749d3a3aa79831fce05d3d579747eb44`
+- Mốc mã nguồn ban đầu: `eacd605e749d3a3aa79831fce05d3d579747eb44`
+- HEAD đối chiếu mới nhất trước commit 6A này: `f81b35fe74ece5967c40db7c03565be6567794ee`
+- `main` đã đối chiếu: `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8` (không thay đổi trong lượt này)
 - Commit tham chiếu: “Use STREAM_MUSIC as the single native music volume stage”
 - Phạm vi tài liệu: Giai đoạn 6A — kiểm toán/chuẩn bị tích hợp; KHÔNG thay thế Giai đoạn 3 hoặc 5.
 - Trạng thái: ĐANG THỰC HIỆN. Đây là hồ sơ nền ban đầu, không phải chứng nhận ứng dụng đã Native hoàn toàn hoặc đã nghiệm thu.
@@ -131,6 +133,13 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 
 ## 6. Nhật ký tiến độ
 
+### Cập nhật kiểm toán dữ liệu và backup (25-12-2026)
+- HEAD tham chiếu trước commit này: `f81b35fe74ece5967c40db7c03565be6567794ee`; `main` vẫn ở SHA `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8`.
+- Đã xác minh `Google Drive JSON backup` là snapshot chọn lọc; chi tiết key được lưu/bỏ sót và phân loại dữ liệu nằm trong `DATA_COVERAGE_AUDIT.md`.
+- Đã phát hiện và vá lỗi restore thiếu `vl_classification_config`; đang chờ CI/build và kiểm thử round-trip.
+- Đã sửa nhận định sai về UID snapshot: lớp `userDataScope` ánh xạ key logic của UID active nên legacy snapshot có thể đọc dữ liệu tài khoản hiện tại; cần kiểm thử race ở tài khoản đã có scope.
+- Không thay schema JSON, API key, Firebase, Drive auth hoặc cấu hình ký APK.
+
 ### Khởi tạo hồ sơ
 - Đã xác minh được commit tham chiếu `eacd605e749d3a3aa79831fce05d3d579747eb44`.
 - Đã đọc `android/app/build.gradle`, `android/build.gradle`, `android/settings.gradle`, `android/variables.gradle`, `android/app/src/main/AndroidManifest.xml`, `MainActivity.java`, `ViLuongBridgePlugin.java`, `AudioCoordinator.java`, `AiForegroundService.java`, `package.json`.
@@ -139,11 +148,22 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Đã xác nhận Manifest có `NativeShellActivity` không exported, launcher vẫn là `MainActivity`; ghi nhận log fullscreen trùng cần rà soát và cấu hình cleartext cần kiểm tra theo endpoint.
 - Đã kiểm tra Compose shell: Overview/Sales/Web/Notifications/History có nhánh Native; Assistant/Settings và một số thao tác mở đầy đủ vẫn quay về tab Web hiện hữu. Overlay vẫn giữ Capacitor WebView/bridge.
 
+### Kiểm toán backup/restore và sửa lỗi độc lập
+- Đã rà soát `collectLocalDatabase()` và `overwriteLocalDatabase()` trong `src/services/googleDriveSync.ts` cùng các khóa được App và service thực tế sử dụng.
+- Phát hiện: snapshot JSON có lưu `classification` từ `vl_classification_config`, nhưng hàm restore không ghi trường này về localStorage. Đã thêm thao tác restore đúng khóa hiện hữu; không thay schema, không thêm khóa mới.
+- Đã sửa kết luận sai trong audit cũ về việc tất cả key `__vl_user__...` bị bỏ qua. `userDataScope` gỡ prefix logic cho UID đang hoạt động trước khi snapshot đọc; các key của tài khoản khác vẫn bị loại.
+- Đã tạo `DATA_COVERAGE_AUDIT.md` để phân loại dữ liệu đang backup, bị bỏ qua, dữ liệu thiết bị và bí mật cần nhập lại.
+- Trạng thái fix classification: ĐÃ SỬA MÃ; CHỜ Build APK/CI xác nhận. Chưa có kiểm thử runtime restore trên thiết bị.
+
 ### Việc tiếp theo
+- Chạy/đọc CI của commit 6A mới; không đánh dấu fix classification PASS trước khi build hoàn tất.
+- Thực hiện round-trip JSON backup/restore và kiểm thử A/B UID trên thiết bị/bản sao; chưa có harness kiểm thử tự động trong repo tại snapshot hiện tại.
 - Lấy HEAD mới nhất của `fix/video-player` sau các commit đang chạy ở Giai đoạn 3/5.
 - Kiểm kê toàn bộ source tree và từng tab; không suy luận tính năng đã xong chỉ từ tên file hoặc dependency.
 - Đọc schema/migration và xác minh nguồn dữ liệu thực tế.
 - Bổ sung kết quả, file/đường dẫn và commit SHA cho từng mục trong ma trận.
+- Kiểm thử round-trip Google Drive JSON backup/restore, đặc biệt classification và dữ liệu thiếu/optional trên bản sao.
+- Xử lý các mục backup đang bị bỏ sót sau khi chốt rõ chính sách cho dữ liệu nhạy cảm, tạm thời và thiết bị.
 
 ## 7. Mẫu bàn giao cho chat mới
 

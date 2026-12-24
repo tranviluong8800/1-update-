@@ -858,6 +858,11 @@ export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDa
   if (snapshot.calendarReminders) {
     localStorage.setItem('vl_calendar_reminders', JSON.stringify(snapshot.calendarReminders));
   }
+  // classification is included in the JSON backup; restore it to the same key
+  // consumed by classificationStore so custom customer/inventory groups survive restore.
+  if (snapshot.classification) {
+    localStorage.setItem('vl_classification_config', JSON.stringify(snapshot.classification));
+  }
   return snapshot;
 }
 
