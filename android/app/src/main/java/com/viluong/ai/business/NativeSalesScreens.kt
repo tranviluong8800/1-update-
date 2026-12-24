@@ -749,6 +749,25 @@ internal fun NativeCustomersScreen(
             delay(650L)
         }
     }
+    LaunchedEffect(googleContactsBusy) {
+        if (googleContactsBusy) {
+            delay(60_000L)
+            if (googleContactsBusy) {
+                googleContactsBusy = false
+                googleContactsStatus = "Hết thời gian chờ phản hồi Google Contacts. Kiểm tra kết nối rồi thử lại."
+            }
+        }
+    }
+    LaunchedEffect(googleCalendarBusy) {
+        if (googleCalendarBusy) {
+            delay(60_000L)
+            if (googleCalendarBusy) {
+                googleCalendarBusy = false
+                googleCalendarStatus = "Hết thời gian chờ phản hồi Google Calendar. Kiểm tra kết nối rồi thử lại."
+                googleCalendarNeedsConfirmCount = 0
+            }
+        }
+    }
 
     fun normalizedPhone(value:String):String = value.filter(Char::isDigit)
     fun belongsToCustomer(order:JSONObject, customer:JSONObject):Boolean {
