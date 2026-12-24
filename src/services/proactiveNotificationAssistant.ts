@@ -341,7 +341,7 @@ export function analyzeNotificationForProactivePrompt(
     /(ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)/.test(normMsg);
   const hasExplicitMachinePayment =
     hasMachinePaymentIntent(normMsg) ||
-    (hasMachineContext && /\+\s*\d/.test(item.message || ''));
+    (hasMachineContext && hasIncomingMoneySignal);
   const looksLikeBankTransfer =
     Boolean(bankLabel) &&
     hasMachineContext &&
