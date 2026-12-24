@@ -171,6 +171,9 @@ public final class NativeSalesRepository {
     private void recalculateCustomer(List<JSONObject> customers, List<JSONObject> orders, JSONObject reference) throws Exception {
         String phone = reference.optString("phone", "").trim();
         String name = reference.optString("customerName", reference.optString("name", "")).trim();
+        // Order snapshots contain customerName; only an explicit customer profile
+        // object is allowed to replace the customer's current contact details.
+        boolean customerProfileReference = reference.has("name") && !reference.has("orderCode");
         JSONObject customer = null;
         String referenceCustomerId = reference.optString("customerId", "").trim();
         for (JSONObject item : customers) {
@@ -210,10 +213,14 @@ public final class NativeSalesRepository {
             count++;
             if (latest == null || order.optString("createdAt", "").compareTo(latest.optString("createdAt", "")) > 0) latest = order;
         }
-        customer.put("name", name.isEmpty() ? customer.optString("name", "") : name);
-        customer.put("phone", phone.isEmpty() ? customer.optString("phone", "") : phone);
-        String address = reference.optString("address", "");
-        if (!address.isEmpty()) customer.put("address", address);
+        if (customerProfileReference) {
+            String profileName = reference.optString("name", "").trim();
+            String profilePhone = reference.optString("phone", "").trim();
+            String profileAddress = reference.optString("address", "").trim();
+            if (!profileName.isEmpty()) customer.put("name", profileName);
+            if (!profilePhone.isEmpty()) customer.put("phone", profilePhone);
+            if (!profileAddress.isEmpty()) customer.put("address", profileAddress);
+        }
         customer.put("totalSpent", spent);
         customer.put("totalDebt", debt);
         customer.put("orderCount", count);
