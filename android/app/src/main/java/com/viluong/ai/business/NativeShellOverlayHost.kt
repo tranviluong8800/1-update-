@@ -448,18 +448,31 @@ object NativeShellOverlayHost {
                         }
                         function merge(incoming, existing, limit, identity) {
                             var out = [];
-                            var seen = {};
-                            function add(items) {
+                            var seen = Object.create(null);
+                            function add(items, incomingWins) {
                                 items.forEach(function(item) {
-                                    if (!item || typeof item !== 'object' || out.length >= limit) return;
+                                    if (!item || typeof item !== 'object') return;
                                     var key = identity(item);
-                                    if (!key || seen[key]) return;
-                                    seen[key] = true;
+                                    if (!key) return;
+                                    if (Object.prototype.hasOwnProperty.call(seen, key)) {
+                                        var position = seen[key];
+                                        var merged = Object.create(null);
+                                        var older = incomingWins ? item : out[position];
+                                        var newer = incomingWins ? out[position] : item;
+                                        Object.keys(older).forEach(function(field) { merged[field] = older[field]; });
+                                        Object.keys(newer).forEach(function(field) { merged[field] = newer[field]; });
+                                        out[position] = merged;
+                                        return;
+                                    }
+                                    if (out.length >= limit) return;
+                                    seen[key] = out.length;
                                     out.push(item);
                                 });
                             }
-                            add(incoming);
-                            add(existing);
+                            // Native data is authoritative for current values; retain extra
+                            // legacy fields for the same URL and append legacy-only records.
+                            add(incoming, false);
+                            add(existing, true);
                             return out;
                         }
                         var history = merge(
