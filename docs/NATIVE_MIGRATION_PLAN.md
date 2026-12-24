@@ -78,6 +78,8 @@
 - `vl_app_error_history_v1`, `vl_customer_inquiries_v1`, `vl_proactive_notifs_v1`.
 - `vl_local_backup_files`, `vl_order_draft`.
 - `vl_web_saved_pages_v1`, `vl_web_desktop_mode_v1`, `vl_web_ad_block_enabled_v1`, `web_auto_translate_vi`, `vl_assistant_bubble_pos_v1`.
+- Session-only UI keys: `vl_active_tab`, `vl_login_deferred_session`; the order draft also has a sessionStorage copy.
+- `vl_web_saved_pages_v1`, `vl_web_desktop_mode_v1`, `vl_web_ad_block_enabled_v1`, `web_auto_translate_vi`, `vl_assistant_bubble_pos_v1`.
 
 **Trạng thái phiên và định danh — không đưa vào dữ liệu nghiệp vụ Room**
 - Session: `vl_active_tab`, `vl_login_deferred_session` và bản nháp session.
@@ -96,7 +98,9 @@ Hàm `collectLocalDatabase()` của Google Drive hiện đưa các nhóm chính 
 - `native_staging_records`: nhận dữ liệu theo lô; chưa đụng dữ liệu Room đã xác nhận cho đến khi hoàn tất.
 - `native_migration_state`: UID, phiên bản schema, tổng bản ghi, số đơn/khách/kho, checksum và trạng thái xác minh.
 - Payload được mã hóa AES-GCM bằng Android Keystore; Room chạy trên executor riêng, không chạy truy vấn DB trên UI thread.
-- Chuyển dữ liệu theo lô, xác minh checksum và so sánh lại toàn bộ key/value. Các bảng nghiệp vụ còn so sánh số lượng với ba danh sách cũ.
+- Chuyển dữ liệu theo lô 48 KB; từng giá trị lớn (ví dụ ảnh nhúng) được chia chunk 12.000 ký tự, mã hóa AES-GCM bằng Android Keystore, ghép lại Native-side rồi mới xác minh checksum.
+- Kiểm tra thiếu/trùng chunk; nếu lô không đầy đủ hoặc JSON nghiệp vụ sai định dạng thì dừng trước transaction, không thay snapshot Room đã xác nhận.
+- Xác minh checksum và so sánh lại toàn bộ key/value. Các bảng nghiệp vụ còn so sánh số lượng với ba danh sách cũ.
 - Dữ liệu WebView gốc không bị xóa. Launcher và nguồn dữ liệu đang dùng chưa được chuyển sang Room ở giai đoạn này.
 
 ### Tiêu chí nghiệm thu giai đoạn 1

@@ -30,8 +30,7 @@ const NEVER_COPY_KEYS = new Set([
 ]);
 
 /**
- * Copies the signed-in user's existing WebView data into an AES-GCM encrypted
- * SQLite vault protected by Android Keystore. The original WebView records are
+ * Copies the signed-in user's existing WebView data into the Native Room database, with AES-GCM encrypted payloads protected by Android Keystore. The original WebView records are
  * intentionally left untouched until every native feature has been migrated.
  */
 export async function snapshotLegacyStorageToNative(uid: string): Promise<void> {
@@ -50,19 +49,31 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
   }
 
   await NativeDataMigration.beginLegacySnapshot({ uid });
-  const entries = Object.entries(records);
   let batch: Record<string, string> = {};
   let batchBytes = 0;
-  for (const [key, value] of entries) {
-    const entryBytes = (key.length + value.length) * 2;
-    if (batchBytes > 0 && batchBytes + entryBytes > 48 * 1024) {
-      await NativeDataMigration.appendLegacySnapshot({ uid, records: batch });
-      batch = {};
-      batchBytes = 0;
+  const flushBatch = async () => {
+    if (Object.keys(batch).length === 0) return;
+    await NativeDataMigration.appendLegacySnapshot({ uid, records: batch });
+    batch = {};
+    batchBytes = 0;
+  };
+
+  for (const [key, value] of Object.entries(records)) {
+    // Each bridge payload stays small even when an inventory image or other
+    // storage value is very large. The Native side reassembles and verifies
+    // every numbered chunk before publishing the snapshot transactionally.
+    const chunks = value.match(/[\s\S]{1,12000}/gu) ?? [''];
+    const encodedKey = btoa(unescape(encodeURIComponent(key)));
+    for (let index = 0; index < chunks.length; index += 1) {
+      const transferKey = `__vl_chunk__${encodedKey}__${index}__${chunks.length}`;
+      const chunk = chunks[index];
+      const entryBytes = (transferKey.length + chunk.length) * 2;
+      if (batchBytes > 0 && batchBytes + entryBytes > 48 * 1024) await flushBatch();
+      batch[transferKey] = chunk;
+      batchBytes += entryBytes;
     }
-    batch[key] = value;
-    batchBytes += entryBytes;
   }
+  await flushBatch();
   if (Object.keys(batch).length > 0) {
     await NativeDataMigration.appendLegacySnapshot({ uid, records: batch });
   }

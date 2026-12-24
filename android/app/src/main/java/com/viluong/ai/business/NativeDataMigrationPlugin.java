@@ -129,11 +129,30 @@ public class NativeDataMigrationPlugin extends Plugin {
         List<NativeStagingRecordEntity> rows = new ArrayList<>();
         Iterator<String> iterator = records.keys();
         while (iterator.hasNext()) {
-            String key = iterator.next();
-            String[] encrypted = NativePayloadCipher.encrypt(records.optString(key, ""));
+            String transferKey = iterator.next();
+            String key = transferKey;
+            int chunkIndex = 0;
+            int chunkCount = 1;
+            if (transferKey.startsWith("__vl_chunk__")) {
+                int countSeparator = transferKey.lastIndexOf("__");
+                int indexSeparator = transferKey.lastIndexOf("__", countSeparator - 1);
+                if (countSeparator <= 12 || indexSeparator <= 12) {
+                    throw new IllegalArgumentException("Khóa lô dữ liệu không hợp lệ.");
+                }
+                String encodedKey = transferKey.substring(12, indexSeparator);
+                chunkIndex = Integer.parseInt(transferKey.substring(indexSeparator + 2, countSeparator));
+                chunkCount = Integer.parseInt(transferKey.substring(countSeparator + 2));
+                key = new String(Base64.decode(encodedKey, Base64.DEFAULT), StandardCharsets.UTF_8);
+                if (chunkCount < 1 || chunkIndex < 0 || chunkIndex >= chunkCount) {
+                    throw new IllegalArgumentException("Chỉ số lô dữ liệu không hợp lệ.");
+                }
+            }
+            String[] encrypted = NativePayloadCipher.encrypt(records.optString(transferKey, ""));
             NativeStagingRecordEntity row = new NativeStagingRecordEntity();
             row.uid = uid;
             row.recordKey = key;
+            row.chunkIndex = chunkIndex;
+            row.chunkCount = chunkCount;
             row.payloadIv = encrypted[0];
             row.payloadCiphertext = encrypted[1];
             rows.add(row);
@@ -153,25 +172,29 @@ public class NativeDataMigrationPlugin extends Plugin {
         List<NativeInventoryEntity> inventory = new ArrayList<>();
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
 
+        String activeKey = null;
+        StringBuilder activeValue = new StringBuilder();
+        int expectedChunks = 0;
+        int nextChunk = 0;
         for (NativeStagingRecordEntity staged : staging) {
-            String raw = NativePayloadCipher.decrypt(staged.payloadIv, staged.payloadCiphertext);
-            String[] encrypted = NativePayloadCipher.encrypt(raw);
-            NativeRecordEntity record = new NativeRecordEntity();
-            record.uid = uid;
-            record.recordKey = staged.recordKey;
-            record.payloadIv = encrypted[0];
-            record.payloadCiphertext = encrypted[1];
-            record.updatedAt = System.currentTimeMillis();
-            records.add(record);
-
-            digest.update(staged.recordKey.getBytes(StandardCharsets.UTF_8));
-            digest.update((byte) 0);
-            digest.update(raw.getBytes(StandardCharsets.UTF_8));
-            digest.update((byte) 0);
-
-            if ("vl_orders".equals(staged.recordKey)) parseOrders(uid, raw, orders);
-            else if ("vl_customers".equals(staged.recordKey)) parseCustomers(uid, raw, customers);
-            else if ("vl_inventory".equals(staged.recordKey)) parseInventory(uid, raw, inventory);
+            if (!staged.recordKey.equals(activeKey)) {
+                if (activeKey != null) {
+                    addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest);
+                }
+                activeKey = staged.recordKey;
+                activeValue = new StringBuilder();
+                expectedChunks = staged.chunkCount;
+                nextChunk = 0;
+            }
+            if (staged.chunkCount != expectedChunks || staged.chunkIndex != nextChunk) {
+                throw new IllegalStateException("Thiếu hoặc trùng lô dữ liệu tại khóa: " + staged.recordKey);
+            }
+            activeValue.append(NativePayloadCipher.decrypt(staged.payloadIv, staged.payloadCiphertext));
+            nextChunk++;
+        }
+        if (activeKey != null) {
+            if (nextChunk != expectedChunks) throw new IllegalStateException("Thiếu lô cuối tại khóa: " + activeKey);
+            addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest);
         }
 
         String checksum = toHex(digest.digest());
@@ -204,6 +227,31 @@ public class NativeDataMigrationPlugin extends Plugin {
         result.put("checksum", checksum);
         result.put("updatedAt", state.updatedAt);
         return result;
+    }
+
+    private void addCompletedRecord(String uid, String key, String raw,
+                                    List<NativeRecordEntity> records,
+                                    List<NativeOrderEntity> orders,
+                                    List<NativeCustomerEntity> customers,
+                                    List<NativeInventoryEntity> inventory,
+                                    MessageDigest digest) throws Exception {
+        String[] encrypted = NativePayloadCipher.encrypt(raw);
+        NativeRecordEntity record = new NativeRecordEntity();
+        record.uid = uid;
+        record.recordKey = key;
+        record.payloadIv = encrypted[0];
+        record.payloadCiphertext = encrypted[1];
+        record.updatedAt = System.currentTimeMillis();
+        records.add(record);
+
+        digest.update(key.getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) 0);
+        digest.update(raw.getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) 0);
+
+        if ("vl_orders".equals(key)) parseOrders(uid, raw, orders);
+        else if ("vl_customers".equals(key)) parseCustomers(uid, raw, customers);
+        else if ("vl_inventory".equals(key)) parseInventory(uid, raw, inventory);
     }
 
     private void parseOrders(String uid, String json, List<NativeOrderEntity> output) throws Exception {
