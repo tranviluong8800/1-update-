@@ -83,7 +83,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
         }
     }
     fun clearForm() {
-        editingId=""; customerName=""; phone=""; address=""; productName=""; inventoryId=""
+        editingId=""; customerSearch=""; customerName=""; phone=""; address=""; productName=""; inventoryId=""
         price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=""; shippingPaidBy="customer"
         depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
         warranty=""; notes=""
@@ -91,6 +91,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     LaunchedEffect(uid) { load() }
     LaunchedEffect(prefill) {
         if (prefill != null) {
+            customerSearch=""
             customerName=prefill.name; phone=prefill.phone; address=prefill.address
             editingId=""; productName=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"
             depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
