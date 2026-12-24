@@ -568,12 +568,31 @@ private fun NativeWebScreen() {
             it.enabled && (host == domain || host.endsWith(".$domain"))
         }
         if (custom != null) {
-            val queryKey = custom.searchUrlTemplate.substringBefore("{query}")
-                .substringAfterLast('&').substringAfterLast('?')
-                .substringBefore('=').takeIf { it.isNotBlank() }
+            val template = custom.searchUrlTemplate
+            val queryKey = if (template.contains("{query}")) {
+                template.substringBefore("{query}")
+                    .substringAfterLast('&').substringAfterLast('?')
+                    .substringBefore('=').takeIf { it.isNotBlank() }
+            } else {
+                "q"
+            }
             if (!queryKey.isNullOrBlank()) {
                 val value = uri.getQueryParameter(queryKey)?.trim()
                 if (!value.isNullOrEmpty()) return value
+            }
+            if (template.contains("{query}") && !template.substringBefore("{query}").contains("?")) {
+                val marker = "__vl_custom_query__"
+                val marked = template.replace("{query}", marker)
+                val prefix = marked.substringBefore(marker)
+                val suffix = marked.substringAfter(marker)
+                val current = rawUrl
+                if (current.startsWith(prefix) && current.endsWith(suffix) && current.length >= prefix.length + suffix.length) {
+                    val encoded = current.substring(prefix.length, current.length - suffix.length)
+                    try {
+                        val decoded = Uri.decode(encoded).trim()
+                        if (decoded.isNotEmpty()) return decoded
+                    } catch (_: Throwable) { }
+                }
             }
         }
         return ""
