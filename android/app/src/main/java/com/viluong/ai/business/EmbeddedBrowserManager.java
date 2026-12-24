@@ -1447,6 +1447,11 @@ public final class EmbeddedBrowserManager {
                 // A hidden browser must not keep video/audio running behind another Native Shell tab.
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
                 pauseMediaInWebViewInternal();
+                // Overlay hide detaches the browser before Compose onDispose is guaranteed
+                // to run; capture the active tab here while the WebView is still available.
+                if (!nativeShellActiveTabId.isEmpty()) {
+                    saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                }
                 nativeShellBrowserActive = false;
                 // Keep per-tab WebBackForwardList snapshots when the Compose screen is
                 // temporarily removed (for example, when switching Native Shell tabs).
