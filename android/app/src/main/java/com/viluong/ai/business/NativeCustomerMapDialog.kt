@@ -74,7 +74,7 @@ internal fun NativeCustomerMapDialog(
             <div id="summary">Đang xác định cửa hàng và địa chỉ khách...</div>
             <div id="status"></div>
             <div id="modes">
-              <button onclick="calculate('driving')">Xe máy / Ô tô</button>
+              <button onclick="calculate('driving')">Ô tô / đường bộ</button>
               <button class="alt" onclick="calculate('cycling')">Xe đạp</button>
               <button class="alt" onclick="calculate('walking')">Đi bộ</button>
               <button class="alt" onclick="fitRoute()">Toàn tuyến</button>
