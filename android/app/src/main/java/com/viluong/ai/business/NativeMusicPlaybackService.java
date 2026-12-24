@@ -221,11 +221,11 @@ public final class NativeMusicPlaybackService extends Service {
     private PendingIntent serviceAction(String action, int requestCode) {
         Intent intent = new Intent(this, NativeMusicPlaybackService.class);
         intent.setAction(action);
+        intent.putExtra("byUser", true);
         return PendingIntent.getService(
             this, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        intent.putExtra("byUser", true);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
