@@ -3102,8 +3102,11 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean quietEnabled = call.getBoolean("quietHoursEnabled", false);
         int quietStart = call.getInt("quietStartHour", 22);
         int quietEnd = call.getInt("quietEndHour", 7);
+        boolean bankTransferEnabled = call.getBoolean("bankTransferEnabled", true);
+        boolean depositDebtEnabled = call.getBoolean("depositDebtEnabled", true);
         NotificationReaderService.setProactiveAssistantEnabled(getContext(), enabled, voiceEnabled, quietEnabled, quietStart, quietEnd);
-        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); call.resolve(result);
+        NotificationReaderService.setProactiveAssistantGroupsEnabled(getContext(), bankTransferEnabled, depositDebtEnabled);
+        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); call.resolve(result);
     }
 
     @PluginMethod
