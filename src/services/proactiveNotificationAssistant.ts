@@ -143,9 +143,9 @@ function extractProductHint(normText: string): string | undefined {
  */
 function hasMachinePaymentIntent(normText: string): boolean {
   const hasMachineContext =
-    /\bmay\b|may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo/.test(normText);
+    /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normText);
   const hasMoneyAction =
-    /(chuyen khoan|chuyen tien|\bck\b|gui tien|gui coc|nhan tien|nhan duoc|ghi co|bao co|tien vao|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no|bien dong so du)/.test(normText);
+    /(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no)/.test(normText);
   return hasMachineContext && hasMoneyAction;
 }
 
@@ -338,12 +338,14 @@ export function analyzeNotificationForProactivePrompt(
 
   // 1. Strict incoming bank transfer for an explicitly identified machine payment.
   const hasMachineContext =
-    /\bmay\b|may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo/.test(normMsg) ||
+    /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normMsg) ||
     Boolean(productHint);
   const hasIncomingMoneySignal =
-    /\+\s*\d/.test(item.message || '') ||
+    /\\+\\s*\\d/.test(item.message || '') ||
     /(ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)/.test(normMsg);
-  const hasExplicitMachinePayment = hasMachinePaymentIntent(normMsg) || (hasMachineContext && /\+\s*\d/.test(item.message || ''));
+  const hasExplicitMachinePayment =
+    hasMachinePaymentIntent(normMsg) ||
+    (hasMachineContext && /\\+\\s*\\d/.test(item.message || ''));
   const looksLikeBankTransfer =
     Boolean(bankLabel) &&
     hasMachineContext &&
@@ -351,7 +353,7 @@ export function analyzeNotificationForProactivePrompt(
     hasExplicitMachinePayment &&
     typeof amount === 'number' &&
     amount >= 50_000 &&
-    !/(-\s*\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
+    !/(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
 
   if (looksLikeBankTransfer) {
     const group: ProactiveNotifGroup = 'bank_transfer';
