@@ -1,0 +1,270 @@
+package com.viluong.ai.business;
+
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.security.KeyStore;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+@CapacitorPlugin(name = "NativeGoogleDrive")
+public class NativeGoogleDrivePlugin extends Plugin {
+    private static final String PREFS = "viluong_google_drive_auth_v1";
+    private static final String KEY_ALIAS = "viluong_google_drive_token_v1";
+    private static final String KEY_IV = "token_iv";
+    private static final String KEY_CIPHER = "token_cipher";
+    private static final String KEY_EXPIRY = "token_expiry_ms";
+    private static final String KEY_UID = "account_uid";
+    private static final int MAX_BODY_BYTES = 24 * 1024 * 1024;
+    private static final int MAX_RESPONSE_BYTES = 24 * 1024 * 1024;
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+    }
+
+    @PluginMethod
+    public void saveAccessToken(PluginCall call) {
+        String token = call.getString("token");
+        String uid = call.getString("accountUid", "");
+        int expiresInSeconds = call.getInt("expiresInSeconds", 3500);
+        if (token == null || token.trim().isEmpty()) {
+            call.reject("Thiếu Google access token.");
+            return;
+        }
+        try {
+            String[] encrypted = encryptToken(token);
+            long expiry = System.currentTimeMillis() + Math.max(60, expiresInSeconds) * 1000L;
+            boolean saved = prefs().edit()
+                .putString(KEY_IV, encrypted[0])
+                .putString(KEY_CIPHER, encrypted[1])
+                .putLong(KEY_EXPIRY, expiry)
+                .putString(KEY_UID, uid == null ? "" : uid)
+                .commit();
+            JSObject result = new JSObject();
+            result.put("saved", saved);
+            result.put("expiresAt", expiry);
+            result.put("accountUid", uid == null ? "" : uid);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Không thể lưu Google token trong Android Keystore: " + error.getMessage(), error);
+        }
+    }
+
+    @PluginMethod
+    public void getAccessToken(PluginCall call) {
+        try {
+            SharedPreferences p = prefs();
+            String iv = p.getString(KEY_IV, "");
+            String cipherText = p.getString(KEY_CIPHER, "");
+            long expiry = p.getLong(KEY_EXPIRY, 0L);
+            String uid = p.getString(KEY_UID, "");
+            String token = "";
+            if (!iv.isEmpty() && !cipherText.isEmpty() && expiry > System.currentTimeMillis() + 15000L) {
+                token = decryptToken(iv, cipherText);
+            }
+            JSObject result = new JSObject();
+            result.put("token", token);
+            result.put("valid", !token.isEmpty());
+            result.put("expiresAt", expiry);
+            result.put("accountUid", uid);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Không thể đọc Google token từ Android Keystore: " + error.getMessage(), error);
+        }
+    }
+
+    @PluginMethod
+    public void clearAccessToken(PluginCall call) {
+        boolean cleared = prefs().edit()
+            .remove(KEY_IV)
+            .remove(KEY_CIPHER)
+            .remove(KEY_EXPIRY)
+            .remove(KEY_UID)
+            .commit();
+        JSObject result = new JSObject();
+        result.put("cleared", cleared);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void request(PluginCall call) {
+        String rawUrl = call.getString("url");
+        String requestedMethod = call.getString("method", "GET").toUpperCase(java.util.Locale.US);
+        String contentType = call.getString("contentType", "");
+        String body = call.getString("body", "");
+        if (!isAllowedDriveUrl(rawUrl)) {
+            call.reject("Native Google Drive chỉ cho phép HTTPS Google Drive API.");
+            return;
+        }
+        if (!(requestedMethod.equals("GET") || requestedMethod.equals("POST")
+            || requestedMethod.equals("PATCH") || requestedMethod.equals("DELETE")
+            || requestedMethod.equals("PUT"))) {
+            call.reject("Phương thức Google Drive không được hỗ trợ.");
+            return;
+        }
+        if (body != null && body.getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
+            call.reject("Dữ liệu sao lưu vượt giới hạn cầu nối Native 24 MB; chưa gửi dữ liệu lên Drive.");
+            return;
+        }
+
+        io.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                String token = readValidToken();
+                if (token.isEmpty()) {
+                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
+                    return;
+                }
+
+                URL url = new URL(rawUrl);
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(120000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+                connection.setRequestProperty("Accept", "application/json");
+
+                String actualMethod = requestedMethod;
+                if ("PATCH".equals(requestedMethod)) {
+                    // Android HttpURLConnection does not support PATCH on all API levels.
+                    // Google Drive documents X-HTTP-Method-Override as the supported fallback.
+                    actualMethod = "POST";
+                    connection.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+                }
+                connection.setRequestMethod(actualMethod);
+
+                if (body != null && !body.isEmpty()) {
+                    connection.setDoOutput(true);
+                    if (contentType != null && !contentType.isEmpty()) {
+                        connection.setRequestProperty("Content-Type", contentType);
+                    }
+                    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                    connection.setFixedLengthStreamingMode(bytes.length);
+                    try (OutputStream output = connection.getOutputStream()) {
+                        output.write(bytes);
+                        output.flush();
+                    }
+                }
+
+                int status = connection.getResponseCode();
+                InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                String responseBody = stream == null ? "" : readUtf8(stream, MAX_RESPONSE_BYTES);
+                String responseType = connection.getContentType() == null ? "" : connection.getContentType();
+                resolveResponse(call, status, responseBody, responseType);
+            } catch (Exception error) {
+                JSObject result = new JSObject();
+                result.put("status", 0);
+                result.put("ok", false);
+                result.put("body", "");
+                result.put("error", error.getMessage() == null ? "Lỗi kết nối Google Drive." : error.getMessage());
+                call.resolve(result);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
+    private void resolveResponse(PluginCall call, int status, String body, String contentType) {
+        JSObject result = new JSObject();
+        result.put("status", status);
+        result.put("ok", status >= 200 && status < 300);
+        result.put("body", body == null ? "" : body);
+        result.put("contentType", contentType == null ? "" : contentType);
+        call.resolve(result);
+    }
+
+    private boolean isAllowedDriveUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(rawUrl);
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                || !"www.googleapis.com".equalsIgnoreCase(uri.getHost())) return false;
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            return path.equals("/drive/v3/files")
+                || path.startsWith("/drive/v3/files/")
+                || path.equals("/upload/drive/v3/files")
+                || path.startsWith("/upload/drive/v3/files/");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String readValidToken() throws Exception {
+        SharedPreferences p = prefs();
+        if (p.getLong(KEY_EXPIRY, 0L) <= System.currentTimeMillis() + 15000L) return "";
+        String iv = p.getString(KEY_IV, "");
+        String cipherText = p.getString(KEY_CIPHER, "");
+        if (iv.isEmpty() || cipherText.isEmpty()) return "";
+        return decryptToken(iv, cipherText);
+    }
+
+    private String readUtf8(InputStream input, int maxBytes) throws Exception {
+        try (InputStream in = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) throw new IllegalStateException("Phản hồi Google Drive vượt giới hạn 24 MB.");
+                out.write(buffer, 0, read);
+            }
+            return out.toString("UTF-8");
+        }
+    }
+
+    private String[] encryptToken(String plainText) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
+        byte[] encrypted = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
+        return new String[] {
+            Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP),
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        };
+    }
+
+    private String decryptToken(String iv, String payload) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(),
+            new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
+        return new String(cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+    }
+
+    private SecretKey getOrCreateKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        Key existing = store.getKey(KEY_ALIAS, null);
+        if (existing instanceof SecretKey) return (SecretKey) existing;
+
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build());
+        return generator.generateKey();
+    }
+}
