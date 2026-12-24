@@ -403,6 +403,14 @@ export function saveApiKeyManagerConfig(cfg: ApiKeyManagerConfig): ApiKeyManager
   return clean;
 }
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('vl-native-api-key-config-updated', (event: Event) => {
+    const config = (event as CustomEvent<ApiKeyManagerConfig>).detail;
+    if (!config || !Array.isArray(config.slots)) return;
+    saveApiKeyManagerConfig(config);
+  });
+}
+
 function parseStoredApiKeyConfig(raw: string): ApiKeyManagerConfig | null {
   try {
     const parsed = JSON.parse(raw) as Partial<ApiKeyManagerConfig>;

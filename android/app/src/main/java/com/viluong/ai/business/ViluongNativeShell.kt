@@ -202,14 +202,14 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                         onOpenInvoice = { NativeShellActivity.openMainAppTab(context, "orders") }
                     )
                     VlMainTab.WEB -> NativeWebScreen()
-                    VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
+                    VlMainTab.ASSISTANT -> NativeAssistantScreen(firebaseUid)
                     VlMainTab.NOTICES -> NativeNotificationScreen {
                         NativeShellActivity.openMainAppTab(context, "notifications")
                     }
                     VlMainTab.HISTORY -> NativeHistoryScreen(firebaseUid) {
                         NativeShellActivity.openMainAppTab(context, "history")
                     }
-                    VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
+                    VlMainTab.SETTINGS -> NativeSettingsScreen(firebaseUid)
                 }
             }
         }
@@ -220,8 +220,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
             when (tab) {
                 VlMainTab.OVERVIEW, VlMainTab.SALES, VlMainTab.NOTICES, VlMainTab.HISTORY -> selectedTab = tab
                 VlMainTab.WEB -> selectedTab = tab
-                VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
-                VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
+                VlMainTab.ASSISTANT, VlMainTab.SETTINGS -> selectedTab = tab
             }
         }
     }

@@ -403,6 +403,16 @@ export default function App() {
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
 
   useEffect(() => {
+    const handleNativeSettingsUpdate = (event: Event) => {
+      const patch = (event as CustomEvent<Partial<AppSettings>>).detail;
+      if (!patch || typeof patch !== 'object') return;
+      setSettings((previous) => ({ ...previous, ...patch }));
+    };
+    window.addEventListener('vl-native-settings-updated', handleNativeSettingsUpdate);
+    return () => window.removeEventListener('vl-native-settings-updated', handleNativeSettingsUpdate);
+  }, []);
+
+  useEffect(() => {
     const handleWebImageToOrder = (event: Event) => {
       const detail = (event as CustomEvent<{ url?: string; title?: string }>).detail;
       if (!detail?.url || !/^https?:\/\//i.test(detail.url)) return;
