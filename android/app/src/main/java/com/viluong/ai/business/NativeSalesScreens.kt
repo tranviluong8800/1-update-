@@ -842,7 +842,7 @@ internal fun NativeCustomersScreen(
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     OutlinedButton(onClick={openNativeCustomerDialer(context,selectedCustomer.string("phone"))},modifier=Modifier.weight(1f)) { Text("Gọi") }
                     OutlinedButton(onClick={openNativeCustomerZalo(context,selectedCustomer.string("phone"))},modifier=Modifier.weight(1f)) { Text("Zalo") }
-                    OutlinedButton(onClick={openNativeCustomerMap(context,selectedCustomer.string("address"))},enabled=selectedCustomer.string("address").isNotBlank(),modifier=Modifier.weight(1f)) { Text("Bản đồ") }
+                    OutlinedButton(onClick={mapCustomer=selectedCustomer},enabled=selectedCustomer.string("address").isNotBlank(),modifier=Modifier.weight(1f)) { Text("Bản đồ OSM") }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     OutlinedButton(onClick={
