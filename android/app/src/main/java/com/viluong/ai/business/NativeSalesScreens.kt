@@ -69,6 +69,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var shippingPaidBy by remember { mutableStateOf("customer") }
     var depositMethod by remember { mutableStateOf("") }
     var remainingMethod by remember { mutableStateOf("") }
+    var shippingPaymentMethod by remember { mutableStateOf("") }
     var bankName by remember { mutableStateOf("") }
     var bankCode by remember { mutableStateOf("") }
     var bankAccountNumber by remember { mutableStateOf("") }
@@ -89,7 +90,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     fun clearForm() {
         editingId=""; customerSearch=""; customerName=""; phone=""; address=""; productName=""; inventoryId=""
         price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate(); shippingPaidBy="customer"
-        depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+        depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
         warranty=""; notes=""
     }
     LaunchedEffect(uid) { load() }
@@ -98,7 +99,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             customerSearch=""
             customerName=prefill.name; phone=prefill.phone; address=prefill.address
             editingId=""; productName=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
-            depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+            depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
             onPrefillConsumed()
         }
     }
@@ -174,6 +175,14 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             OutlinedTextField(deliveryDate,{deliveryDate=it},label={Text("Ngày giao (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             Text("Bên trả phí ship",color=TextMuted,fontSize=11.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { FilterChip(selected=shippingPaidBy=="customer",onClick={shippingPaidBy="customer"},label={Text("Khách trả")}); FilterChip(selected=shippingPaidBy=="owner",onClick={shippingPaidBy="owner"},label={Text("Vĩ Lương trả")}) }
+            if (ship > 0) {
+                Text("Hình thức thanh toán phí ship",color=TextMuted,fontSize=11.sp)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected=shippingPaymentMethod=="",onClick={shippingPaymentMethod=""},label={Text("Chưa chọn")})
+                    FilterChip(selected=shippingPaymentMethod=="cash",onClick={shippingPaymentMethod="cash"},label={Text("Tiền mặt")})
+                    FilterChip(selected=shippingPaymentMethod=="transfer",onClick={shippingPaymentMethod="transfer"},label={Text("Chuyển khoản")})
+                }
+            }
             OutlinedTextField(warranty,{warranty=it},label={Text("Thời gian bảo hành")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             OutlinedTextField(notes,{notes=it},label={Text("Ghi chú")},modifier=Modifier.fillMaxWidth(),minLines=2)
             val total=moneyValue(price)*((quantity.toIntOrNull()?:1).coerceAtLeast(1))
@@ -190,7 +199,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     FilterChip(selected=remainingMethod=="cod",onClick={remainingMethod="cod"},label={Text("COD")})
                 }
             }
-            if ((depositMethod=="transfer" && dep > 0) || (remainingMethod=="transfer" && remaining > 0)) {
+            if ((depositMethod=="transfer" && dep > 0) || (remainingMethod=="transfer" && remaining > 0) || (shippingPaymentMethod=="transfer" && ship > 0)) {
                 Text("Thông tin tài khoản nhận chuyển khoản",color=TextMuted,fontSize=11.sp)
                 OutlinedTextField(bankName,{bankName=it},label={Text("Ngân hàng")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -239,17 +248,10 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     }
                     putPaymentDetail("paymentDeposit",depositMethod,dep)
                     putPaymentDetail("paymentRemaining",remainingMethod,remaining)
-                    // Keep the previously selected shipping-payment method and its metadata,
-                    // but always synchronize its amount with the edited shipping fee.
-                    val oldShippingPayment=old?.optJSONObject("shippingPayment")
-                    if (oldShippingPayment!=null) {
-                        // Preserve the recorded shipping-payment method and bank metadata;
-                        // only its amount follows the edited shipping fee, including zero.
-                        order.put("shippingPayment",JSONObject(oldShippingPayment.toString()).put("amount",ship))
-                    }
+                    putPaymentDetail("shippingPayment",shippingPaymentMethod,ship)
                     val transferUsed=order.optJSONObject("paymentDeposit")?.optString("method")=="transfer" ||
                         order.optJSONObject("paymentRemaining")?.optString("method")=="transfer" ||
-                        oldShippingPayment?.optString("method")=="transfer"
+                        order.optJSONObject("shippingPayment")?.optString("method")=="transfer"
                     if (transferUsed) {
                         if (bankName.isNotBlank()) order.put("bankName",bankName.trim())
                         if (bankCode.isNotBlank()) order.put("bankId",bankCode.trim().lowercase(Locale.ROOT))
@@ -283,6 +285,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                             val shippingDetail=order.optJSONObject("shippingPayment")
                             depositMethod=depositDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: order.optString("depositMethod","")
                             remainingMethod=order.optString("remainingMethod",remainingDetail?.optString("method") ?: "").ifBlank{remainingDetail?.optString("method") ?: ""}
+                            shippingPaymentMethod=shippingDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: ""
                             bankName=depositDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: order.string("bankName")
                             bankCode=depositDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: order.string("bankId")
                             bankAccountNumber=depositDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountNumber")
