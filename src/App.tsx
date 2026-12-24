@@ -3694,6 +3694,9 @@ export default function App() {
     if (!pending) return false;
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
     const normalized = stripAccentsLower(command);
+    const isMachinePaymentSuggestion =
+      pending.group === 'bank_transfer' || pending.group === 'deposit_debt';
+
     if (pending.possibleDuplicate) {
       if (/\b(trung|lap lai|da nhan|giong giao dich|giao dich cu)\b/.test(normalized)) {
         setActiveProactiveVoiceSuggestion(null);
@@ -3707,9 +3710,14 @@ export default function App() {
       }
     } else if (/\b(co|tao don|lap don|dong y|duoc|ok)\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
-      handleCreateOrderFromProactiveSuggestion(pending);
+      if (isMachinePaymentSuggestion) {
+        handleCreateOrderFromProactiveSuggestion(pending);
+      } else {
+        handleSaveCustomerReminderFromSuggestion(pending);
+      }
       return true;
     }
+
     if (/\b(de sau|de luc khac|luu lai|xu ly sau)\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       handleDeferProactiveSuggestion(pending.id);
@@ -3720,16 +3728,24 @@ export default function App() {
       handleDismissProactiveSuggestion(pending.id);
       return true;
     }
+
     if (!proactiveReplyRetryRef.current) {
       proactiveReplyRetryRef.current = true;
-      speakVietnamese(pending.possibleDuplicate ? 'Anh xác nhận đây là giao dịch mới hay giao dịch trùng đã nhận rồi ạ?' : 'Em chưa nghe rõ. Anh nói có để tạo đơn, hoặc để sau nhé.', {
-        volume: settingsRef.current.assistantVolume,
-        persona: settingsRef.current.voicePersona,
-        enabled: true,
-        interrupt: true,
-        channel: 'notification',
-        onEnd: () => setWakeTestSignal((v) => v + 1),
-      });
+      speakVietnamese(
+        pending.possibleDuplicate
+          ? 'Anh xác nhận đây là giao dịch mới hay giao dịch trùng đã nhận rồi ạ?'
+          : isMachinePaymentSuggestion
+            ? 'Em chưa nghe rõ. Anh nói có để tạo đơn máy, hoặc để sau nhé.'
+            : 'Em chưa nghe rõ. Anh nói có để lưu nhắc nhở, hoặc để sau nhé.',
+        {
+          volume: settingsRef.current.assistantVolume,
+          persona: settingsRef.current.voicePersona,
+          enabled: true,
+          interrupt: true,
+          channel: 'notification',
+          onEnd: () => setWakeTestSignal((v) => v + 1),
+        }
+      );
       proactiveReplyTimerRef.current = window.setTimeout(() => setActiveProactiveVoiceSuggestion(null), 12000);
       return true;
     }
@@ -3846,11 +3862,13 @@ export default function App() {
           details: savedSuggestion.speechPrompt,
           durationMs: 10000,
           actions: [
-            {
-              label: 'Tạo đơn',
-              primary: true,
-              onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
-            },
+            ...(isVerifiedMachinePayment
+              ? [{
+                  label: 'Tạo đơn máy',
+                  primary: true,
+                  onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
+                }]
+              : []),
             {
               label: 'Lưu khách & Nhắc',
               onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
