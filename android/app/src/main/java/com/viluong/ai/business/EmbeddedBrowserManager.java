@@ -1098,7 +1098,7 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
-                if (request == null || errorResponse == null) return;
+                if (view != webView || request == null || errorResponse == null) return;
                 int status = errorResponse.getStatusCode();
                 if (!request.isForMainFrame()) {
                     String mime = errorResponse.getMimeType();
@@ -1114,8 +1114,9 @@ public final class EmbeddedBrowserManager {
                     }
                     return;
                 }
+                String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
+                if (!isCurrentNativeShellDocument(failingUrl)) return;
                 if (status == 403 || status == 429 || status == 503) {
-                    String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
                     emitEvent(
                         "blocked_or_captcha",
                         failingUrl,
