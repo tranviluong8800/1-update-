@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -322,7 +323,9 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
             Button(onClick={editing=JSONObject();name="";phone="";address=""},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add,null);Text("Thêm khách hàng") }
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.weight(1f)) {
-            items(filtered,key={it.string("id")}) { customer ->
+            itemsIndexed(filtered,key={index,customer ->
+                (customer.string("id").takeIf { it.isNotBlank() } ?: "customer") + "-" + index
+            }) { _, customer ->
                 GlassPanel {
                     Text(customer.string("name"),color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
                     Text(customer.string("phone"),color=TextMuted,fontSize=12.sp)
@@ -388,7 +391,9 @@ internal fun NativeInventoryScreen(uid: String) {
             Text("Đang có ${inventory.size} loại · $totalMachines máy (hiển thị đầy đủ)",color=TextMuted,fontSize=11.sp)
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.weight(1f)) {
-            items(filtered,key={it.string("id")}) { item ->
+            itemsIndexed(filtered,key={index,item ->
+                (item.string("id").takeIf { it.isNotBlank() } ?: "inventory") + "-" + index
+            }) { _, item ->
                 GlassPanel {
                     Text(item.string("name"),color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold)
                     Text(moneyText(item.number("price")),color=GlassCyan,fontSize=15.sp,fontWeight=FontWeight.Bold)
