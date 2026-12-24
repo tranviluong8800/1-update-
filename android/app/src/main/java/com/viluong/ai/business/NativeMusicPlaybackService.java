@@ -54,6 +54,7 @@ public final class NativeMusicPlaybackService extends Service {
     private MediaSession mediaSession;
     private boolean hasAudioFocus = false;
     private boolean resumeOnFocusGain = false;
+    private boolean explicitlyStopped = false;
     private long resumePositionMs = 0L;
     private final Handler progressHandler = new Handler(Looper.getMainLooper());
     private long lastPersistAtMs = 0L;
@@ -205,6 +206,8 @@ public final class NativeMusicPlaybackService extends Service {
             restoreState();
             if (queue.length() > 0) {
                 startForeground(NOTIFICATION_ID, buildNotification());
+                // prepareCurrent preserves wantsPlay restored from the previous process;
+                // a user-paused track must never resume just because Android recreated us.
                 prepareCurrent();
             } else stopSelf();
             return START_STICKY;
@@ -215,6 +218,7 @@ public final class NativeMusicPlaybackService extends Service {
                 queue = new JSONArray(intent.getStringExtra("tracksJson"));
                 index = Math.max(0, Math.min(queue.length() - 1, intent.getIntExtra("startIndex", 0)));
                 volume = Math.max(0f, Math.min(1f, intent.getFloatExtra("volume", 1f)));
+                explicitlyStopped = false;
                 wantsPlay = true; error = ""; resumePositionMs = 0L;
                 saveState();
                 startForeground(NOTIFICATION_ID, buildNotification());
@@ -244,7 +248,9 @@ public final class NativeMusicPlaybackService extends Service {
         JSONObject item = queue.optJSONObject(index);
         String url = item != null ? item.optString("audioPreviewUrl", "") : "";
         if (url.isEmpty()) { error = "Nguồn này không có luồng âm thanh trực tiếp."; publish(); return; }
-        wantsPlay = true; prepared = false; error = "";
+        // Preserve the requested play/pause state. This method is also called
+        // when changing tracks and after sticky service restoration.
+        prepared = false; error = "";
         publish();
         try {
             player = new MediaPlayer();
@@ -293,6 +299,7 @@ public final class NativeMusicPlaybackService extends Service {
         else if ("seek".equals(action)) { if (prepared && player != null) player.seekTo((int)Math.max(0L, pos)); }
         else if ("volume".equals(action)) { volume = Math.max(0f, Math.min(1f, vol)); if (player != null) player.setVolume(volume, volume); }
         else if ("stop".equals(action)) {
+            explicitlyStopped = true;
             wantsPlay = false; resumeOnFocusGain = false; releasePlayer();
             clearSavedState();
             abandonAudioFocus();
@@ -473,12 +480,13 @@ public final class NativeMusicPlaybackService extends Service {
     }
 
     @Override public void onTaskRemoved(Intent rootIntent) {
-        saveState();
+        if (!explicitlyStopped) saveState();
         super.onTaskRemoved(rootIntent);
     }
 
     @Override public void onDestroy() {
-        saveState();
+        if (explicitlyStopped) clearSavedState();
+        else saveState();
         releasePlayer();
         abandonAudioFocus();
         progressHandler.removeCallbacks(progressTicker);
