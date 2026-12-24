@@ -3453,6 +3453,10 @@ public class ViLuongBridgePlugin extends Plugin {
                     discovered.put(address, item);
                 }
             }
+            // Cancel any previous discovery before registering this request's receiver;
+            // otherwise the old ACTION_DISCOVERY_FINISHED can prematurely finish this scan.
+            try { if (adapter.isDiscovering()) adapter.cancelDiscovery(); }
+            catch (Throwable error) { Log.w(TAG, "Could not cancel previous Bluetooth discovery", error); }
             final Handler handler = new Handler(Looper.getMainLooper());
             final AtomicBoolean completed = new AtomicBoolean(false);
             final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -3497,7 +3501,6 @@ public class ViLuongBridgePlugin extends Plugin {
                 "Hết thời gian quét Bluetooth; đã trả về các thiết bị tìm được."
             ), 16000L);
             try {
-                if (adapter.isDiscovering()) adapter.cancelDiscovery();
                 if (!adapter.startDiscovery()) {
                     finishBluetoothPrinterScan(context, adapter, receiver, handler, completed, discovered, call,
                         "Android không khởi động được quá trình quét Bluetooth.");
