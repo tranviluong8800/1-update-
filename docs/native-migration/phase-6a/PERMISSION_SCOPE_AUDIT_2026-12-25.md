@@ -92,3 +92,12 @@ Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
 Manifest exports BootCompletedReceiver without a receiver permission. It accepts standard protected boot/package-replaced actions plus vendor-specific android.intent.action.QUICKBOOT_POWERON. The receiver does not validate sender identity for the quickboot action; when preferences allow background voice and/or Notification Access, it attempts to start AiForegroundService. Android SDK documents BOOT_COMPLETED/LOCKED_BOOT_COMPLETED as system-protected actions, but QUICKBOOT_POWERON is not a standard public SDK action. Treat this as a potential P2 external-trigger surface until tested using a companion APK on target HONOR devices. It is not currently confirmed exploitable because OEM broadcast protection and background FGS restrictions may block the path.
 
 WidgetActionReceiver is explicitly exported=false; retain that as a positive control.
+
+
+## 9. Mở rộng thao tác Khách hàng Native sau HEAD 89e973d
+
+- `NativeCustomersScreen` sử dụng Android `ACTION_DIAL` và `ACTION_INSERT` cho cuộc gọi/danh bạ; hệ thống thực hiện thao tác sau khi người dùng xác nhận.
+- Lịch giao/bảo hành mở `CalendarContract.Events.CONTENT_URI` bằng `ACTION_INSERT`; không đọc hoặc ghi Calendar Provider trực tiếp, không yêu cầu `READ_CALENDAR`/`WRITE_CALENDAR` cho luồng này.
+- In hồ sơ dùng Android Print Manager/PrintDocumentAdapter; không thêm quyền storage rộng.
+- Google Contacts tái sử dụng People API HTTPS được allowlist ở Native Google request plugin và token Google đã lưu mã hóa; không gọi `ContactsContract` trực tiếp và không tạo bản ghi danh bạ từ app nếu người dùng chưa xác nhận.
+- Còn cần kiểm thử trên HONOR: quay lại foreground sau khi mở system editor, thu hồi quyền/đăng xuất Google, People API lỗi 401/403, bản in và Calendar provider không có trên máy. Đây là kiểm thử runtime, CI build không thay thế.
