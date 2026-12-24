@@ -342,10 +342,19 @@ public final class NativeMusicPlaybackService extends Service {
                     prepareCurrent();
                 } else {
                     wantsPlay = false;
+                    resumeOnFocusGain = false;
+                    abandonAudioFocus();
                     publish();
                 }
             });
-            player.setOnErrorListener((mp, what, extra) -> { error = "Lỗi giải mã/phát luồng âm thanh (" + what + "/" + extra + ")"; wantsPlay = false; publish(); return true; });
+            player.setOnErrorListener((mp, what, extra) -> {
+                error = "Lỗi giải mã/phát luồng âm thanh (" + what + "/" + extra + ")";
+                wantsPlay = false;
+                resumeOnFocusGain = false;
+                abandonAudioFocus();
+                publish();
+                return true;
+            });
             player.setDataSource(url);
             player.prepareAsync();
         } catch (IOException | RuntimeException e) { error = "Không mở được luồng âm thanh: " + e.getMessage(); releasePlayer(); publish(); }
