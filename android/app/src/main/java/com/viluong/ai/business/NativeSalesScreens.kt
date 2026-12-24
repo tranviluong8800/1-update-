@@ -104,8 +104,13 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp, vertical=8.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        GlassPanel {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal=16.dp, vertical=8.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp),
+        contentPadding=PaddingValues(bottom=12.dp)
+    ) {
+        item {
+            GlassPanel {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(if(editingId.isEmpty()) "Thông tin đơn hàng mới" else "Sửa đơn hàng", color=TextPrimary, fontSize=16.sp, fontWeight=FontWeight.Bold, modifier=Modifier.weight(1f))
                 if(editingId.isNotEmpty()) TextButton(onClick={clearForm()}) { Text("Hủy sửa") }
@@ -266,10 +271,17 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                 } catch(e:Exception) { busy=false;error=e.message ?: "Dữ liệu đơn không hợp lệ." }
             },enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text(if(busy) "Đang lưu..." else if(editingId.isEmpty()) "Lưu đơn & Đọc lại đơn" else "Lưu thay đổi") }
             if(error.isNotBlank()) Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
+            }
         }
-        GlassPanel {
-            Text("Đơn đã lưu (${orders.size})",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
-            orders.forEach { order ->
+        item {
+            GlassPanel {
+                Text("Đơn đã lưu (${orders.size})",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
+            }
+        }
+        itemsIndexed(orders, key = { index, order ->
+            (order.string("id").takeIf { it.isNotBlank() } ?: "order") + "-" + index
+        }) { _, order ->
+            GlassPanel {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha=.58f)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text("${order.string("orderCode")} · ${order.string("customerName")}",color=TextPrimary,fontWeight=FontWeight.Bold,fontSize=12.sp)
                     Text("${order.string("productName")} · ${moneyText(order.number("totalPrice"))}",color=TextMuted,fontSize=11.sp)
