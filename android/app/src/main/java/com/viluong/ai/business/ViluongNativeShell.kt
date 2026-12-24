@@ -169,6 +169,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
     var selectedTab by rememberSaveable { mutableStateOf(VlMainTab.OVERVIEW) }
     var selectedSalesSection by rememberSaveable { mutableStateOf(VlSalesSection.CREATE) }
     var orderPrefill by remember { mutableStateOf<NativeCustomerPrefill?>(null) }
+    var orderEditPrefill by remember { mutableStateOf<JSONObject?>(null) }
     val context = LocalContext.current
     val activity = context as? Activity
 
@@ -196,10 +197,12 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                 when (tab) {
                     VlMainTab.OVERVIEW -> OverviewScreen(firebaseUid)
                     VlMainTab.SALES -> SalesScreen(
-                        firebaseUid, selectedSalesSection, orderPrefill,
+                        firebaseUid, selectedSalesSection, orderPrefill, orderEditPrefill,
                         onPrefillConsumed = { orderPrefill = null },
+                        onEditOrderPrefillConsumed = { orderEditPrefill = null },
                         onSelect = { selectedSalesSection = it },
-                        onSellMore = { orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE },
+                        onSellMore = { orderEditPrefill = null; orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE },
+                        onEditOrder = { order -> orderPrefill = null; orderEditPrefill = JSONObject(order.toString()); selectedSalesSection = VlSalesSection.CREATE },
                         onOpenInvoice = { selectedSalesSection = VlSalesSection.INVOICE }
                     )
                     VlMainTab.WEB -> NativeWebScreen()
@@ -2078,9 +2081,12 @@ private fun SalesScreen(
     uid: String,
     selected: VlSalesSection,
     prefill: NativeCustomerPrefill?,
+    editOrderPrefill: JSONObject?,
     onPrefillConsumed: () -> Unit,
+    onEditOrderPrefillConsumed: () -> Unit,
     onSelect: (VlSalesSection) -> Unit,
     onSellMore: (NativeCustomerPrefill) -> Unit,
+    onEditOrder: (JSONObject) -> Unit,
     onOpenInvoice: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -2111,8 +2117,8 @@ private fun SalesScreen(
             transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "sales-subtab-content"
         ) { section ->
             when (section) {
-                VlSalesSection.CREATE -> NativeCreateOrderScreen(uid, prefill, onPrefillConsumed)
-                VlSalesSection.CUSTOMERS -> NativeCustomersScreen(uid, onSellMore)
+                VlSalesSection.CREATE -> NativeCreateOrderScreen(uid, prefill, onPrefillConsumed, editOrderPrefill, onEditOrderPrefillConsumed)
+                VlSalesSection.CUSTOMERS -> NativeCustomersScreen(uid, onSellMore, onEditOrder)
                 VlSalesSection.INVENTORY -> NativeInventoryScreen(uid)
                 VlSalesSection.INVOICE -> NativeInvoiceScreen(uid)
             }
