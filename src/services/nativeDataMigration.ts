@@ -57,6 +57,10 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
     if (value !== null) records[key] = value;
   }
 
+  if (Object.keys(records).length === 0) {
+    throw new Error('Không có dữ liệu WebView để sao lưu; đã dừng để tránh ghi đè kho Native hiện có.');
+  }
+
   await NativeDataMigration.beginLegacySnapshot({ uid });
   let batch: Record<string, string> = {};
   let batchBytes = 0;
