@@ -625,6 +625,14 @@ private fun NativeWebScreen() {
             "sales" -> "sales"
             else -> ""
         }
+        val normalizedQuery = query.lowercase()
+        val isNewsQuery = listOf(
+            "tin tức", "tin tuc", "bản tin", "ban tin", "thời sự", "thoi su",
+            "tin mới", "tin moi", "tin nóng", "tin nong", "điểm tin", "diem tin",
+            "báo chí", "bao chi", "đọc báo", "doc bao", "news", "24h qua"
+        ).any { normalizedQuery.contains(it) }
+        val useNewsSearch = source == "web" && isNewsQuery && !mallOnly
+            && minPrice == null && maxPrice == null && sortMode == "relevance"
         val customSource = customSources.firstOrNull { it.id == source && it.enabled }
         val customTarget = customSource?.let { custom ->
             val home = "https://${custom.domain}"
@@ -689,7 +697,11 @@ private fun NativeWebScreen() {
             "chotot" -> if (query.isBlank()) "https://www.chotot.com" else "https://www.chotot.com/mua-ban?q=$filterEncoded"
             "tgdd" -> if (query.isBlank()) "https://www.thegioididong.com" else "https://www.thegioididong.com/tim-kiem?key=$filterEncoded"
             "dmx" -> if (query.isBlank()) "https://www.dienmayxanh.com" else "https://www.dienmayxanh.com/tim-kiem?key=$filterEncoded"
-            else -> if (query.isBlank()) "https://www.google.com" else "https://www.google.com/search?q=$filterEncoded"
+            else -> when {
+                query.isBlank() -> "https://www.google.com"
+                useNewsSearch -> "https://news.google.com/search?q=$encoded&hl=vi&gl=VN&ceid=VN%3Avi"
+                else -> "https://www.google.com/search?q=$filterEncoded"
+            }
         }
         address = target
         currentPageUrl = target
