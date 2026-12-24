@@ -109,7 +109,7 @@ internal fun ViluongNativeTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun ViluongNativeShell() {
+internal fun ViluongNativeShell(firebaseUid: String) {
     var selectedTab by rememberSaveable { mutableStateOf(VlMainTab.OVERVIEW) }
     var selectedSalesSection by rememberSaveable { mutableStateOf(VlSalesSection.CREATE) }
 

@@ -64,6 +64,9 @@ import {
   nativeGetAdaptiveVoiceDiagnostics,
   nativeGetBackgroundAssistantStatus,
   nativeNotifyWebUiReady,
+  nativeOpenNativeShell,
+  nativeReadBusinessRecordsFromRoom,
+  nativeSyncBusinessRecordsToRoom,
   nativeGetCurrentGps,
   nativeGetPocketDetectionState,
   nativeGetRecentNativeNotifications,
@@ -331,6 +334,7 @@ export default function App() {
   }, [activeTab, sessionTabRestored]);
 
   const [orders, setOrders] = useState<Order[]>(() => loadOrdersWithMigration().map((order) => ({ ...order, customerName: normalizeVietnamesePersonName(order.customerName || ''), address: normalizeVietnameseAddress(order.address || '') })));
+  const businessHydrationSkipRef = useRef(0);
   const [customers, setCustomers] = useState<Customer[]>(() => loadCustomersWithMigration().map((customer) => ({ ...customer, name: normalizeVietnamesePersonName(customer.name || ''), address: normalizeVietnameseAddress(customer.address || '') })));
   const [inventory, setInventory] = useState<InventoryItem[]>(loadInventoryWithMigration);
   const [settings, setSettings] = useState<AppSettings>(() => {
@@ -908,6 +912,39 @@ export default function App() {
   }, [appReady]);
 
   useEffect(() => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!appReady || !uid || !isNativeAndroid()) return;
+    let cancelled = false;
+    const mergeById = <T extends { id?: string }>(localRows: T[], roomRows: T[]): T[] => {
+      const merged = new Map<string, T>();
+      localRows.forEach((row, index) => merged.set(String(row.id || `local-${index}`), row));
+      roomRows.forEach((row, index) => merged.set(String(row.id || `room-${index}`), row));
+      return Array.from(merged.values());
+    };
+    void (async () => {
+      try {
+        const room = await nativeReadBusinessRecordsFromRoom(uid);
+        if (cancelled) return;
+        const rows = room?.records;
+        const nextOrders = mergeById(orders, Array.isArray(rows?.vl_orders) ? rows.vl_orders as Order[] : []);
+        const nextCustomers = mergeById(customers, Array.isArray(rows?.vl_customers) ? rows.vl_customers as Customer[] : []);
+        const nextInventory = mergeById(inventory, Array.isArray(rows?.vl_inventory) ? rows.vl_inventory as InventoryItem[] : []);
+        businessHydrationSkipRef.current = 3;
+        setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
+        saveStorageSafe('vl_orders', nextOrders);
+        saveStorageSafe('vl_customers', nextCustomers);
+        saveStorageSafe('vl_inventory', nextInventory);
+        if (nextOrders.length || nextCustomers.length || nextInventory.length) {
+          await nativeSyncBusinessRecordsToRoom(uid, { vl_orders: nextOrders, vl_customers: nextCustomers, vl_inventory: nextInventory });
+        }
+      } catch (error) {
+        console.warn('[VĨ LƯƠNG] Room business-data hydration skipped:', error);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [appReady, googleProfile?.uid]);
+
+  useEffect(() => {
     if (!appReady || sessionTabRestored) return;
     const validTabs: TabId[] = [
       'overview', 'orders', 'customers', 'inventory', 'assistant',
@@ -927,9 +964,19 @@ export default function App() {
     setSessionTabRestored(true);
   }, [appReady, sessionTabRestored]);
 
-  useEffect(() => saveStorageSafe('vl_orders', orders), [orders]);
-  useEffect(() => saveStorageSafe('vl_customers', customers), [customers]);
-  useEffect(() => saveStorageSafe('vl_inventory', inventory), [inventory]);
+  const persistBusinessArray = (key: 'vl_orders' | 'vl_customers' | 'vl_inventory', value: unknown[]) => {
+    if (businessHydrationSkipRef.current > 0) { businessHydrationSkipRef.current -= 1; return; }
+    if (value.length === 0) {
+      try {
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        if (Array.isArray(existing) && existing.length > 0) return;
+      } catch { return; }
+    }
+    saveStorageSafe(key, value);
+  };
+  useEffect(() => persistBusinessArray('vl_orders', orders), [orders]);
+  useEffect(() => persistBusinessArray('vl_customers', customers), [customers]);
+  useEffect(() => persistBusinessArray('vl_inventory', inventory), [inventory]);
   useEffect(() => saveStorageSafe('vl_settings', settings), [settings]);
   useEffect(() => saveStorageSafe('vl_saved_bank', savedBank), [savedBank]);
   useEffect(() => saveStorageSafe('vl_monitored_apps', apps), [apps]);
@@ -4207,6 +4254,15 @@ export default function App() {
               </button>
             )}
 
+            {googleProfile?.uid && isNativeAndroid() && (
+              <button type="button" onClick={() => {
+                void nativeOpenNativeShell(googleProfile.uid).then((opened) => {
+                  if (!opened) showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: 'Không mở được Native Shell. Kiểm tra phiên Firebase đang đăng nhập.' });
+                }).catch((error: unknown) => showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: error instanceof Error ? error.message : 'Không mở được Native Shell.' }));
+              }} className="btn-glass-secondary min-h-[38px] px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer">
+                Mở Native Shell
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleSelectTab('orders')}

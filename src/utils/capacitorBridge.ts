@@ -183,6 +183,7 @@ export interface NativeGoogleDrivePlugin {
 
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
+  openNativeShell?: (options: { uid: string }) => Promise<{ opened: boolean }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
   exportLogcatToFile?: () => Promise<{ saved: boolean; fileName?: string; path?: string; lineCount?: number; bytes?: number; error?: string }>;
   syncWeatherWidgetApiKey?: (options: { apiKey: string }) => Promise<{ ok: boolean }>;
@@ -708,8 +709,44 @@ const NativeGoogleDrive = Capacitor.isNativePlatform()
   ? registerPlugin<NativeGoogleDrivePlugin>('NativeGoogleDrive')
   : null;
 
+const NativeDataMigration = Capacitor.isNativePlatform() ? registerPlugin<NativeDataMigrationPlugin>('NativeDataMigration') : null;
+
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export interface NativeDataMigrationPlugin {
+  syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string } }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
+  syncRoomToLocalStorage: (options: { uid: string }) => Promise<{ records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> }; orderCount: number; customerCount: number; inventoryCount: number }>;
+}
+
+export async function nativeOpenNativeShell(uid: string): Promise<boolean> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !ViLuongBridge?.openNativeShell) return false;
+  const result = await ViLuongBridge.openNativeShell({ uid: normalizedUid });
+  return Boolean(result?.opened);
+}
+
+export async function nativeReadBusinessRecordsFromRoom(uid: string) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.syncRoomToLocalStorage({ uid: normalizedUid });
+}
+
+export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
+  vl_orders: unknown[]; vl_customers: unknown[]; vl_inventory: unknown[];
+}): Promise<boolean> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return false;
+  const result = await NativeDataMigration.syncLocalStorageToRoom({
+    uid: normalizedUid,
+    records: {
+      vl_orders: JSON.stringify(records.vl_orders),
+      vl_customers: JSON.stringify(records.vl_customers),
+      vl_inventory: JSON.stringify(records.vl_inventory),
+    },
+  });
+  return Boolean(result?.synced);
 }
 
 /** Tell native startup that React has rendered its first frame and completed app readiness. */

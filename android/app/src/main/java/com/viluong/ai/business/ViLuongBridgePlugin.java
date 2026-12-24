@@ -614,6 +614,30 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openNativeShell(PluginCall call) {
+        String uid = call.getString("uid");
+        if (uid == null || uid.trim().isEmpty()) { call.reject("Không thể mở Native Shell khi chưa có UID Firebase đang đăng nhập."); return; }
+        String authenticatedUid = null;
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            if (user != null) authenticatedUid = (String) user.getClass().getMethod("getUid").invoke(user);
+        } catch (Throwable error) { Log.w(TAG, "Could not verify Firebase user for Native Shell", error); }
+        if (authenticatedUid == null || authenticatedUid.trim().isEmpty() || !uid.trim().equals(authenticatedUid.trim())) {
+            call.reject("UID không khớp phiên Firebase đang đăng nhập. Native Shell không được mở."); return;
+        }
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) { call.reject("Màn hình ứng dụng hiện tại không còn hoạt động."); return; }
+        try {
+            Intent intent = new Intent(activity, NativeShellActivity.class);
+            intent.putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid.trim());
+            activity.startActivity(intent);
+            JSObject result = new JSObject(); result.put("opened", true); call.resolve(result);
+        } catch (Throwable error) { call.reject("Không mở được Native Shell: " + error.getMessage(), error); }
+    }
+
+    @PluginMethod
     public void notifyWebUiReady(PluginCall call) {
         boolean ready = false;
         try {

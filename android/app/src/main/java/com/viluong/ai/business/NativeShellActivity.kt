@@ -11,8 +11,24 @@ import androidx.core.view.WindowInsetsControllerCompat
  * MainActivity remains the launcher until every business screen is migrated and verified.
  */
 class NativeShellActivity : ComponentActivity() {
+    companion object { const val EXTRA_FIREBASE_UID = "com.viluong.ai.business.EXTRA_FIREBASE_UID" }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val firebaseUid = intent.getStringExtra(EXTRA_FIREBASE_UID)?.trim().orEmpty()
+        if (firebaseUid.isEmpty()) {
+            Toast.makeText(this, "Chưa có phiên Firebase đang đăng nhập. Không thể mở Native Shell.", Toast.LENGTH_LONG).show()
+            finish(); return
+        }
+        val authenticatedUid = try {
+            val authClass = Class.forName("com.google.firebase.auth.FirebaseAuth")
+            val auth = authClass.getMethod("getInstance").invoke(null)
+            val user = authClass.getMethod("getCurrentUser").invoke(auth)
+            user?.javaClass?.getMethod("getUid")?.invoke(user) as? String
+        } catch (_: Throwable) { null }?.trim().orEmpty()
+        if (authenticatedUid.isEmpty() || authenticatedUid != firebaseUid) {
+            Toast.makeText(this, "Phiên Firebase không hợp lệ hoặc đã thay đổi. Native Shell không ghi dữ liệu.", Toast.LENGTH_LONG).show()
+            finish(); return
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -22,7 +38,7 @@ class NativeShellActivity : ComponentActivity() {
         }
         setContent {
             ViluongNativeTheme {
-                ViluongNativeShell()
+                ViluongNativeShell(firebaseUid)
             }
         }
     }
