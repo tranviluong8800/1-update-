@@ -344,6 +344,27 @@ private fun NativeWebScreen() {
     val translationBusyState by rememberUpdatedState(translationBusy)
     val pageTranslatedState by rememberUpdatedState(pageTranslated)
 
+    fun sourceFromBrowserUrl(rawUrl: String): String {
+        val host = try { Uri.parse(rawUrl).host?.lowercase().orEmpty() } catch (_: Throwable) { "" }
+        val custom = customSources.firstOrNull {
+            val domain = it.domain.lowercase()
+            it.enabled && (host == domain || host.endsWith(".$domain"))
+        }
+        if (custom != null) return custom.id
+        return when {
+            host.contains("shopee") -> "shopee"
+            host.contains("tiktok") -> "tiktok"
+            host.contains("lazada") -> "lazada"
+            host.contains("tiki") -> "tiki"
+            host.contains("sendo") -> "sendo"
+            host.contains("youtube") || host == "youtu.be" -> "youtube"
+            host.contains("chotot") -> "chotot"
+            host.contains("thegioididong") -> "tgdd"
+            host.contains("dienmayxanh") -> "dmx"
+            else -> "web"
+        }
+    }
+
     BackHandler(enabled = true) {
         if (browser.exitFullscreenIfActive()) {
             return@BackHandler
@@ -561,27 +582,6 @@ private fun NativeWebScreen() {
             }
             customSourcePrefs?.edit()?.putString("entries", array.toString())?.apply()
         } catch (_: Throwable) { }
-    }
-
-    fun sourceFromBrowserUrl(rawUrl: String): String {
-        val host = try { Uri.parse(rawUrl).host?.lowercase().orEmpty() } catch (_: Throwable) { "" }
-        val custom = customSources.firstOrNull {
-            val domain = it.domain.lowercase()
-            it.enabled && (host == domain || host.endsWith(".$domain"))
-        }
-        if (custom != null) return custom.id
-        return when {
-            host.contains("shopee") -> "shopee"
-            host.contains("tiktok") -> "tiktok"
-            host.contains("lazada") -> "lazada"
-            host.contains("tiki") -> "tiki"
-            host.contains("sendo") -> "sendo"
-            host.contains("youtube") || host == "youtu.be" -> "youtube"
-            host.contains("chotot") -> "chotot"
-            host.contains("thegioididong") -> "tgdd"
-            host.contains("dienmayxanh") -> "dmx"
-            else -> "web"
-        }
     }
 
     fun openSearchSource(source: String, label: String) {
