@@ -113,6 +113,7 @@ import {
   nativeGetCurrentGps,
   nativeGetDefaultAssistantStatus,
   nativeGetFirebaseAuthDiagnostics,
+  nativeGetGoogleDriveAccessToken,
   nativeGetNativeTtsVoices,
   nativeOpenAppSettings,
   nativeOpenBatteryOptimizationSettings,
@@ -225,6 +226,41 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   const [nativeMigrationStatus, setNativeMigrationStatus] = useState<NativeSnapshotResult | null>(null);
   const [nativeMigrationLoading, setNativeMigrationLoading] = useState(false);
   const [nativeMigrationError, setNativeMigrationError] = useState('');
+  const [nativeDriveTokenStatus, setNativeDriveTokenStatus] = useState<{
+    valid: boolean;
+    expiresAt: number;
+    accountUid: string;
+  } | null>(null);
+  const [nativeDriveStatusLoading, setNativeDriveStatusLoading] = useState(false);
+  const [nativeDriveStatusError, setNativeDriveStatusError] = useState('');
+
+  const refreshNativeDriveStatus = useCallback(async () => {
+    if (!isNativeAndroid()) {
+      setNativeDriveTokenStatus(null);
+      return;
+    }
+    setNativeDriveStatusLoading(true);
+    setNativeDriveStatusError('');
+    try {
+      const result = await nativeGetGoogleDriveAccessToken();
+      if (!result) {
+        setNativeDriveTokenStatus(null);
+        setNativeDriveStatusError('Chưa đọc được kho token Native. Cần kiểm tra plugin trong APK.');
+      } else {
+        // Keep only status metadata in React state. Never retain or display the token here.
+        setNativeDriveTokenStatus({
+          valid: Boolean(result.valid),
+          expiresAt: Number(result.expiresAt || 0),
+          accountUid: String(result.accountUid || ''),
+        });
+      }
+    } catch (error) {
+      setNativeDriveTokenStatus(null);
+      setNativeDriveStatusError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setNativeDriveStatusLoading(false);
+    }
+  }, []);
 
   const refreshNativeMigrationStatus = useCallback(async (uid?: string) => {
     const targetUid = uid || getCurrentGoogleUser()?.uid;
@@ -247,6 +283,9 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   useEffect(() => {
     if (isNativeAndroid()) void refreshNativeMigrationStatus();
   }, [refreshNativeMigrationStatus]);
+  useEffect(() => {
+    if (isNativeAndroid()) void refreshNativeDriveStatus();
+  }, [refreshNativeDriveStatus]);
   const [exportingZip, setExportingZip] = useState(false);
   const [exportingStarterZip, setExportingStarterZip] = useState(false);
   const [showStructureViewer, setShowStructureViewer] = useState(false);
@@ -3768,6 +3807,43 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   {nativeMigrationLoading ? 'Đang đọc trạng thái...' : 'Chưa có bản sao Room cho tài khoản Google hiện tại.'}
                 </p>
               )}
+            </div>
+          )}
+
+          {isNativeAndroid() && (
+            <div className="app-card-muted rounded-2xl border border-violet-300/40 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-extrabold">Google Drive · Native Keystore</p>
+                  <p className="text-[11px] app-text-muted">Kiểm tra token đã mã hóa trong Android Keystore. Không hiển thị token.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={nativeDriveStatusLoading}
+                  onClick={() => void refreshNativeDriveStatus()}
+                  className="btn-glass-secondary min-h-[36px] px-3 text-[11px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${nativeDriveStatusLoading ? 'animate-spin' : ''}`} />
+                  {nativeDriveStatusLoading ? 'Đang kiểm tra...' : 'Kiểm tra Drive'}
+                </button>
+              </div>
+              {nativeDriveStatusError ? (
+                <p className="text-xs font-semibold text-rose-600 dark:text-rose-300">{nativeDriveStatusError}</p>
+              ) : nativeDriveTokenStatus?.valid ? (
+                <>
+                  <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-300">Có token Drive Native còn hạn</p>
+                  <p className="text-[11px] app-text-muted">
+                    Hết hạn lúc {new Date(nativeDriveTokenStatus.expiresAt).toLocaleString('vi-VN')}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                  Chưa có token Drive còn hạn. Đăng nhập Google và cấp quyền Drive để kết nối lại.
+                </p>
+              )}
+              <p className="text-[10px] app-text-muted">
+                Trạng thái này chỉ xác nhận token còn hạn trong kho Native, chưa thay thế phép thử upload/restore thực tế.
+              </p>
             </div>
           )}
 
