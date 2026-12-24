@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { SplashScreen } from '@capacitor/splash-screen';
 import App from './App.tsx';
 import { installUserScopedStorage } from './services/userDataScope';
+import { recordErrorHistory } from './services/toastBus';
 import './index.css';
 
 interface ErrorBoundaryState {
@@ -24,8 +25,15 @@ class AppErrorBoundary extends React.Component<
     return { hasError: true, errorMessage: msg };
   }
 
-  componentDidCatch(error: unknown) {
+  componentDidCatch(error: unknown, info: React.ErrorInfo) {
     console.error('[AppErrorBoundary]', error);
+    recordErrorHistory({
+      severity: 'error',
+      title: 'Lỗi giao diện React',
+      message: error instanceof Error ? error.message : String(error || 'Lỗi không xác định'),
+      details: info.componentStack || undefined,
+      source: 'react-error-boundary',
+    });
     void SplashScreen.hide().catch(() => {});
   }
 
@@ -72,9 +80,27 @@ class AppErrorBoundary extends React.Component<
 }
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    const error = event.error;
+    recordErrorHistory({
+      severity: 'error',
+      title: 'Lỗi JavaScript',
+      message: event.message || (error instanceof Error ? error.message : 'Lỗi JavaScript không xác định'),
+      details: [event.filename ? `Tệp: ${event.filename}` : '', event.lineno ? `Dòng: ${event.lineno}` : '', event.colno ? `Cột: ${event.colno}` : '', error instanceof Error ? error.stack || '' : ''].filter(Boolean).join('\\n'),
+      source: 'window-error',
+    });
+  });
   window.addEventListener('unhandledrejection', (event) => {
-    // Prevent unhandled async plugin rejections from crashing Android WebView
+    // Keep the existing WebView protection and also persist the rejected promise.
     console.warn('[App unhandledrejection]', event.reason);
+    const reason = event.reason;
+    recordErrorHistory({
+      severity: 'error',
+      title: 'Tác vụ bất đồng bộ bị lỗi',
+      message: reason instanceof Error ? reason.message : String(reason || 'Promise bị từ chối không rõ nguyên nhân'),
+      details: reason instanceof Error ? reason.stack : undefined,
+      source: 'unhandledrejection',
+    });
   });
 }
 
