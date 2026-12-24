@@ -188,6 +188,7 @@ export function buildRemindersForOrder(
     existingDelivery.syncStatus === 'synced' &&
     existingDelivery.targetDateIso === deliveryIso &&
     existingDelivery.title === deliveryTitle &&
+    existingDelivery.description === deliveryDescription &&
     existingDelivery.location === location;
 
   const deliveryRecord: CalendarReminderRecord = {
@@ -241,6 +242,7 @@ export function buildRemindersForOrder(
       existingWarranty.syncStatus === 'synced' &&
       existingWarranty.targetDateIso === warrantyIso &&
       existingWarranty.title === warrantyTitle &&
+      existingWarranty.description === warrantyDescription &&
       existingWarranty.location === location;
 
     const warrantyRecord: CalendarReminderRecord = {
