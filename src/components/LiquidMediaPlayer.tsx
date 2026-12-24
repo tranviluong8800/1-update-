@@ -177,6 +177,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           if (!data) return;
           if (data.active === false) {
             if (data.byUser) {
+              const current = getMediaPlayerState().music.currentTrack;
+              if (data.stoppedTrackId && current && data.stoppedTrackId !== current.id) return;
               nativeMusicReadyRef.current = false;
               clearMusicStateFromNative(data.stoppedTrackId);
             }
