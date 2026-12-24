@@ -254,12 +254,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       audioRef.current.volume = clamped / 100;
     }
     if (ytPlayerRef.current && ytReadyRef.current) {
-      const savedVolume = audioTaskManager.getSavedMediaVolume();
       // On Android, STREAM_MUSIC owns the user's level. Use YouTube's own
       // gain only for temporary speech ducking; never apply saved volume twice.
-      const androidTransientGain = savedVolume > 0
-        ? Math.max(0, Math.min(100, Math.round((clamped / savedVolume) * 100)))
-        : 0;
+      const androidTransientGain = audioTaskManager.isDucked() ? 20 : 100;
       try {
         ytPlayerRef.current.setVolume(isNativeAndroid() ? androidTransientGain : clamped);
       } catch {
