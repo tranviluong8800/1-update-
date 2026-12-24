@@ -307,3 +307,34 @@ Media query có thể chứa nội dung tìm kiếm riêng tư. Logcat có thể
 4. Exclude transient preferences khỏi cloud Auto Backup theo policy sau khi test restore.
 
 **Trạng thái:** OPEN / P2. Không sửa ViLuongBridgePlugin trong 6A vì Giai đoạn 3/5 đang sở hữu bridge.
+
+
+## 12. SEC-BOOT-01 — Exported BootCompletedReceiver accepts a vendor-specific QUICKBOOT action
+
+**P2 / POTENTIAL EXTERNAL TRIGGER — static path confirmed; runtime exploitability not confirmed**
+
+### Bằng chứng
+- AndroidManifest khai báo BootCompletedReceiver với android:exported=true, không có android:permission.
+- Receiver xử lý ACTION_BOOT_COMPLETED, ACTION_LOCKED_BOOT_COMPLETED, ACTION_MY_PACKAGE_REPLACED và chuỗi android.intent.action.QUICKBOOT_POWERON.
+- Ba action chuẩn đầu tiên được Android SDK mô tả là system broadcasts/protected actions; ACTION_BOOT_COMPLETED yêu cầu RECEIVE_BOOT_COMPLETED để nhận và chỉ system mới được gửi protected broadcast. Android SDK reference không liệt kê QUICKBOOT_POWERON là action chuẩn.
+- Receiver không kiểm tra sender UID/package hay nguồn broadcast trước khi chạy nhánh QUICKBOOT_POWERON.
+- Với QUICKBOOT_POWERON, code load config và gọi AiForegroundService.shouldRunForegroundServiceOnBoot(). Điều kiện true nếu background assistant toggle đang bật cùng lockScreenAssistantEnabled, hoặc Notification Access đang được cấp; sau đó receiver gọi startForegroundService(AiForegroundService) với EXTRA_FROM_BOOT.
+- AiForegroundService chỉ là internal service exported=false; tuy nhiên receiver có thể là entrypoint để yêu cầu service khởi động.
+
+### Đánh giá
+
+Không kết luận đây chắc chắn là khai thác được: QUICKBOOT_POWERON được một số OEM dùng cho quick reboot/fast boot; Android SDK không cung cấp guarantee về protection level của chuỗi OEM này, và background FGS restrictions có thể chặn việc khởi động tùy Android version/device state. Tuy vậy, do receiver exported và không có permission gate/caller validation, cần test xem third-party APK có thể explicit-broadcast action này để đánh thức service ngoài ý muốn hay không.
+
+### Test bắt buộc
+1. Companion APK gửi explicit broadcast tới BootCompletedReceiver với QUICKBOOT_POWERON khi app target ở nền.
+2. Test khi background assistant OFF, ON + lockScreenAssistantEnabled, Notification Access granted, và từng tổ hợp riêng.
+3. Ghi lại FGS start result/exception trên Android 12/14/15+ và HONOR MagicOS.
+4. Gửi ACTION_BOOT_COMPLETED / ACTION_LOCKED_BOOT_COMPLETED / ACTION_MY_PACKAGE_REPLACED giả: phải bị Android chặn do protected-broadcast policy.
+5. Xác minh không khởi động mic/FGS ngoài ý muốn và không thay đổi trạng thái user preferences.
+
+### Hành động đề xuất
+- Nếu QUICKBOOT action không thật sự cần trên HONOR/OEM mục tiêu, loại bỏ khỏi receiver sau khi xác minh boot recovery chuẩn.
+- Nếu cần, giới hạn theo permission hoặc xác thực nguồn OEM đã có thể kiểm tra; không làm hỏng AUTO START hợp lệ.
+- Giữ WidgetActionReceiver exported=false (positive control).
+
+**Trạng thái:** OPEN / P2 / runtime validation required. Không sửa manifest/receiver trong Giai đoạn 6A.

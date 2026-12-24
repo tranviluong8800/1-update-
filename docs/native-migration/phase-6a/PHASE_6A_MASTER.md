@@ -227,3 +227,9 @@ Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục ph
 - Run #970 cho commit Giai đoạn 3 và run #971 cho tài liệu 6A đều đang in progress ở bước Clean & Build signed Release APK. Chưa được ghi PASS cho Release của HEAD mới nhất.
 - Mọi commit 6A sau mốc này chỉ sửa file trong docs/native-migration/phase-6a; không sửa source Giai đoạn 3/5. Main vẫn nguyên SHA c9d42e2216c77ae5a2c6389e4bc275c280d33fb8.
 
+
+
+### Boot receiver export surface (25-12-2026)
+- SEC-BOOT-01 P2 potential: BootCompletedReceiver exported=true, no receiver permission, accepts non-standard QUICKBOOT_POWERON and does not check caller. That branch may attempt to start AiForegroundService when background assistant/lockscreen or notification access preferences are active.
+- Not classified as a confirmed exploit: need test explicit broadcast from companion APK on HONOR and Android versions, including background FGS restrictions. Standard BOOT_COMPLETED/LOCKED_BOOT_COMPLETED/MY_PACKAGE_REPLACED are system-protected; WidgetActionReceiver remains exported=false.
+- Evidence/test matrix in SECURITY_BOUNDARY_AUDIT_2026-12-25.md and PERMISSION_SCOPE_AUDIT_2026-12-25.md. No source edits.

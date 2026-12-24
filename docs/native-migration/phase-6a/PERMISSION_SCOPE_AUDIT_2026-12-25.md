@@ -85,3 +85,10 @@ Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
 - Zalo và bản đồ dùng ACTION_VIEW/URI.
 
 Đây là cách giảm quyền cho luồng khách hàng Native. Không suy ra CALL_PHONE/SEND_SMS có thể bỏ khỏi toàn app: TabAssistant/Bridge vẫn có direct call capability ở các luồng khác. Test Native Customer Screen khi CALL_PHONE/WRITE_CONTACTS bị từ chối và xác minh state khi quay lại từ system activity.
+
+
+## 9. Boot receiver exported surface
+
+Manifest exports BootCompletedReceiver without a receiver permission. It accepts standard protected boot/package-replaced actions plus vendor-specific android.intent.action.QUICKBOOT_POWERON. The receiver does not validate sender identity for the quickboot action; when preferences allow background voice and/or Notification Access, it attempts to start AiForegroundService. Android SDK documents BOOT_COMPLETED/LOCKED_BOOT_COMPLETED as system-protected actions, but QUICKBOOT_POWERON is not a standard public SDK action. Treat this as a potential P2 external-trigger surface until tested using a companion APK on target HONOR devices. It is not currently confirmed exploitable because OEM broadcast protection and background FGS restrictions may block the path.
+
+WidgetActionReceiver is explicitly exported=false; retain that as a positive control.
