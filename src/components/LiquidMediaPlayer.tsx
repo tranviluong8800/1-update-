@@ -203,7 +203,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         const currentTrack = getMediaPlayerState().music.currentTrack;
         if (initialNativeState?.active && currentTrack && initialNativeState.trackId === currentTrack.id) {
           nativeMusicReadyRef.current = true;
-          applyVolumeToMusicEngine(audioTaskManager.getEffectiveMediaVolume());
+          void nativeControlMusicPlayback(audioTaskManager.isDucked() ? 'duck' : 'unduck');
           _updateChannelTelemetry('music', {
             isPlaying: Boolean(initialNativeState.playing),
             isLoading: false,
