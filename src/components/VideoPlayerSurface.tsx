@@ -61,10 +61,19 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       return () => {
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
+        // A fullscreen owner can unmount while the screen is being replaced by
+        // Native Shell. Always release Android's window/insets/orientation lease
+        // from cleanup as well as from the normal fullscreen=false transition.
+        if (fullscreen) {
+          void nativeSetMediaFullscreenActive(false);
+          void nativeSetImmersiveVideoMode(false);
+          void nativeSetVideoOrientation('auto');
+          void nativeSetVideoScreenBrightness(-1);
+        }
         const placeholder = placeholderRef.current;
         if (placeholder?.parentNode && node.parentNode === document.body) {
           placeholder.parentNode.insertBefore(node, placeholder);
-          placeholder.parentNode.removeChild(placeholder);
+          placeholder.parentNode.removeChild(node);
         }
         placeholderRef.current = null;
       };
