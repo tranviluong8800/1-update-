@@ -327,9 +327,23 @@ public final class EmbeddedBrowserManager {
         dispatchNativeShellBrowserEvent(eventType, eventUrl, eventTitle, progress, errorCode, description, hint);
     }
 
+    private boolean isCurrentNativeShellDocument(String callbackUrl) {
+        if (callbackUrl == null || callbackUrl.isEmpty()) return true;
+        WebView activeView = webView;
+        if (activeView == null) return false;
+        String liveUrl;
+        try {
+            liveUrl = activeView.getUrl();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return liveUrl == null || liveUrl.isEmpty() || callbackUrl.equals(liveUrl);
+    }
+
     private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
                                                  int errorCode, String description, String packageHint) {
         mainHandler.post(() -> {
+            if (!isCurrentNativeShellDocument(url)) return;
             NativeShellBrowserListener listener = nativeShellBrowserListener;
             if (listener == null || !nativeShellBrowserActive) return;
             try {
@@ -346,6 +360,7 @@ public final class EmbeddedBrowserManager {
 
     private void dispatchNativeShellBrowserState(String url, String title, int progress) {
         mainHandler.post(() -> {
+            if (!isCurrentNativeShellDocument(url)) return;
             NativeShellBrowserListener listener = nativeShellBrowserListener;
             if (listener == null || !nativeShellBrowserActive) return;
             boolean canBack = webView != null && webView.canGoBack();
@@ -875,11 +890,15 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
-                emitEvent("progress", view.getUrl(), view.getTitle(), newProgress, 0, null, null);
+                if (view != webView) return;
+                String liveUrl = view.getUrl();
+                if (liveUrl == null || liveUrl.isEmpty()) return;
+                emitEvent("progress", liveUrl, view.getTitle(), newProgress, 0, null, null);
             }
 
             @Override
             public void onReceivedTitle(WebView view, String title) {
+                if (view != webView || !isCurrentNativeShellDocument(view.getUrl())) return;
                 if (title != null && !"about:blank".equalsIgnoreCase(title)) {
                     currentTitle = title;
                     emitEvent("title", view.getUrl(), title, view.getProgress(), 0, null, null);
@@ -1030,7 +1049,8 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (url == null || "about:blank".equals(url)) return;
+                if (view != webView || url == null || "about:blank".equals(url)
+                    || !isCurrentNativeShellDocument(url)) return;
                 currentUrl = url;
                 if (view.getTitle() != null && !view.getTitle().trim().isEmpty()) {
                     currentTitle = view.getTitle().trim();
@@ -1062,12 +1082,13 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request == null || !request.isForMainFrame()) return;
+                if (view != webView || request == null || !request.isForMainFrame()) return;
                 int code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && error != null ? error.getErrorCode() : -1;
                 String desc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && error != null && error.getDescription() != null
                     ? error.getDescription().toString()
                     : "Không thể tải trang web.";
                 String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
+                if (!isCurrentNativeShellDocument(failingUrl)) return;
                 if (!nativeShellBrowserActive) setVisibilityInternal(false);
                 emitEvent("error", failingUrl, currentTitle, 100, code, desc, inferPackageHint(failingUrl));
             }
