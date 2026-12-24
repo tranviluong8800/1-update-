@@ -12,12 +12,14 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentProviderOperation;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
@@ -3393,32 +3395,162 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     @SuppressLint("MissingPermission")
     public void scanBluetoothPrinters(PluginCall call) {
-        JSArray devices = new JSArray();
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+        final Context context = getContext().getApplicationContext();
+        final BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        final JSArray empty = new JSArray();
+        if (adapter == null) {
+            JSObject ret = new JSObject();
+            ret.put("supported", false);
+            ret.put("enabled", false);
+            ret.put("devices", empty);
+            ret.put("error", "Thiết bị không hỗ trợ Bluetooth.");
+            call.resolve(ret);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            boolean connect = context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+            boolean scan = context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+            if (!connect || !scan) {
                 JSObject ret = new JSObject();
-                ret.put("devices", devices);
+                ret.put("supported", true);
+                ret.put("enabled", false);
+                ret.put("devices", empty);
                 ret.put("permissionDenied", true);
+                ret.put("error", "Cần cấp quyền Thiết bị ở gần (Bluetooth: Quét và Kết nối) để tìm máy in.");
                 call.resolve(ret);
                 return;
             }
-            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-            if (adapter != null && adapter.isEnabled()) {
-                Set<BluetoothDevice> bonded = adapter.getBondedDevices();
-                if (bonded != null) {
-                    for (BluetoothDevice device : bonded) {
-                        JSObject obj = new JSObject();
-                        obj.put("name", device.getName() != null ? device.getName() : "Bluetooth Printer");
-                        obj.put("address", device.getAddress());
-                        devices.put(obj);
-                    }
+        } else if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("supported", true);
+            ret.put("devices", empty);
+            ret.put("permissionDenied", true);
+            ret.put("error", "Android cần quyền Vị trí khi quét thiết bị Bluetooth trên phiên bản này.");
+            call.resolve(ret);
+            return;
+        }
+        try {
+            if (!adapter.isEnabled()) {
+                JSObject ret = new JSObject();
+                ret.put("supported", true);
+                ret.put("enabled", false);
+                ret.put("devices", empty);
+                ret.put("error", "Bluetooth đang tắt. Hãy bật Bluetooth rồi quét lại.");
+                call.resolve(ret);
+                return;
+            }
+            final Map<String, JSONObject> discovered = new java.util.LinkedHashMap<>();
+            Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+            if (bonded != null) {
+                for (BluetoothDevice device : bonded) {
+                    String address = device.getAddress();
+                    if (address == null || address.trim().isEmpty()) continue;
+                    JSONObject item = new JSONObject();
+                    item.put("name", device.getName() != null ? device.getName() : "Máy in Bluetooth");
+                    item.put("address", address);
+                    item.put("paired", true);
+                    discovered.put(address, item);
                 }
             }
-        } catch (Exception ignored) {
+            final Handler handler = new Handler(Looper.getMainLooper());
+            final AtomicBoolean completed = new AtomicBoolean(false);
+            final BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context ignored, Intent intent) {
+                    if (intent == null) return;
+                    String action = intent.getAction();
+                    if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+                        BluetoothDevice device;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
+                        } else {
+                            device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                        }
+                        if (device == null) return;
+                        try {
+                            String address = device.getAddress();
+                            if (address == null || address.trim().isEmpty()) return;
+                            JSONObject item = discovered.get(address);
+                            if (item == null) item = new JSONObject();
+                            item.put("name", device.getName() != null ? device.getName() : "Thiết bị Bluetooth");
+                            item.put("address", address);
+                            item.put("paired", device.getBondState() == BluetoothDevice.BOND_BONDED);
+                            discovered.put(address, item);
+                        } catch (Throwable error) {
+                            Log.w(TAG, "Could not read discovered Bluetooth device", error);
+                        }
+                    } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
+                        finishBluetoothPrinterScan(context, adapter, receiver, handler, completed, discovered, call, null);
+                    }
+                }
+            };
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(BluetoothDevice.ACTION_FOUND);
+            filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                context.registerReceiver(receiver, filter);
+            }
+            handler.postDelayed(() -> finishBluetoothPrinterScan(
+                context, adapter, receiver, handler, completed, discovered, call,
+                "Hết thời gian quét Bluetooth; đã trả về các thiết bị tìm được."
+            ), 16000L);
+            try {
+                if (adapter.isDiscovering()) adapter.cancelDiscovery();
+                if (!adapter.startDiscovery()) {
+                    finishBluetoothPrinterScan(context, adapter, receiver, handler, completed, discovered, call,
+                        "Android không khởi động được quá trình quét Bluetooth.");
+                }
+            } catch (Throwable error) {
+                finishBluetoothPrinterScan(context, adapter, receiver, handler, completed, discovered, call,
+                    "Không thể quét Bluetooth: " + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
+            }
+        } catch (SecurityException error) {
+            JSObject ret = new JSObject();
+            ret.put("supported", true);
+            ret.put("devices", empty);
+            ret.put("permissionDenied", true);
+            ret.put("error", "Android từ chối quyền quét Bluetooth: " + error.getMessage());
+            call.resolve(ret);
+        } catch (Throwable error) {
+            JSObject ret = new JSObject();
+            ret.put("supported", true);
+            ret.put("devices", empty);
+            ret.put("error", "Lỗi quét máy in Bluetooth: " + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
+            call.resolve(ret);
+        }
+    }
+
+    private void finishBluetoothPrinterScan(
+            Context context,
+            BluetoothAdapter adapter,
+            BroadcastReceiver receiver,
+            Handler handler,
+            AtomicBoolean completed,
+            Map<String, JSONObject> discovered,
+            PluginCall call,
+            String scanError) {
+        if (!completed.compareAndSet(false, true)) return;
+        handler.removeCallbacksAndMessages(null);
+        try { context.unregisterReceiver(receiver); } catch (Throwable ignored) {}
+        try { if (adapter.isDiscovering()) adapter.cancelDiscovery(); } catch (Throwable ignored) {}
+        JSArray devices = new JSArray();
+        for (JSONObject item : discovered.values()) {
+            try {
+                JSObject device = new JSObject();
+                device.put("name", item.optString("name", "Máy in Bluetooth"));
+                device.put("address", item.optString("address", ""));
+                device.put("paired", item.optBoolean("paired", false));
+                devices.put(device);
+            } catch (Throwable ignored) {}
         }
         JSObject ret = new JSObject();
+        ret.put("supported", true);
+        ret.put("enabled", true);
+        ret.put("discoveryCompleted", scanError == null);
         ret.put("devices", devices);
+        if (scanError != null) ret.put("error", scanError);
         call.resolve(ret);
     }
 
