@@ -86,7 +86,7 @@ if (typeof window !== 'undefined') {
       severity: 'error',
       title: 'Lỗi JavaScript',
       message: event.message || (error instanceof Error ? error.message : 'Lỗi JavaScript không xác định'),
-      details: [event.filename ? `Tệp: ${event.filename}` : '', event.lineno ? `Dòng: ${event.lineno}` : '', event.colno ? `Cột: ${event.colno}` : '', error instanceof Error ? error.stack || '' : ''].filter(Boolean).join('\\n'),
+      details: [event.filename ? `Tệp: ${event.filename}` : '', event.lineno ? `Dòng: ${event.lineno}` : '', event.colno ? `Cột: ${event.colno}` : '', error instanceof Error ? error.stack || '' : ''].filter(Boolean).join('\n'),
       source: 'window-error',
     });
   });
