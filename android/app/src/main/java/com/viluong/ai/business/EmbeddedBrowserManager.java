@@ -1281,7 +1281,9 @@ public final class EmbeddedBrowserManager {
             try {
                 if (!nativeShellBrowserActive) return;
                 nativeShellBrowserActive = false;
-                nativeShellTabStates.clear();
+                // Keep per-tab WebBackForwardList snapshots when the Compose screen is
+                // temporarily removed (for example, when switching Native Shell tabs).
+                // The same singleton WebView is reattached when the browser screen returns.
                 ViewGroup root = activity.findViewById(android.R.id.content);
                 if (webView != null && root != null) {
                     ViewGroup parent = webView.getParent() instanceof ViewGroup ? (ViewGroup) webView.getParent() : null;

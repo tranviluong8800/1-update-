@@ -240,6 +240,8 @@ private fun NativeWebScreen() {
         } catch (_: Throwable) { }
         mutableStateOf(restored.toList())
     }
+    val historyState by rememberUpdatedState(history)
+    val tabsState by rememberUpdatedState(tabs)
     var historyMenuOpen by remember { mutableStateOf(false) }
     var settingsMenuOpen by remember { mutableStateOf(false) }
     var bookmarksMenuOpen by remember { mutableStateOf(false) }
@@ -258,7 +260,7 @@ private fun NativeWebScreen() {
                 if (url.isNotBlank() && url != "about:blank") {
                     currentPageUrl = url
                     if (!editingAddressState) address = url
-                    tabs = tabs.map { tab ->
+                    tabs = tabsState.map { tab ->
                         if (tab.id == activeTabIdState) tab.copy(
                             url = url,
                             title = title.ifBlank { tab.title }
@@ -287,7 +289,7 @@ private fun NativeWebScreen() {
                 }
                 if (eventType == "finished" && url.startsWith("http")) {
                     val entry = NativeBrowserHistoryEntry(title.ifBlank { url }, url)
-                    val updatedHistory = (listOf(entry) + history.filterNot { it.url == url }).take(40)
+                    val updatedHistory = (listOf(entry) + historyState.filterNot { it.url == url }).take(40)
                     history = updatedHistory
                     try {
                         val saved = JSONArray()
@@ -296,7 +298,7 @@ private fun NativeWebScreen() {
                         }
                         historyPrefs?.edit()?.putString("entries", saved.toString())?.apply()
                     } catch (_: Throwable) { }
-                    tabs = tabs.map { tab ->
+                    tabs = tabsState.map { tab ->
                         if (tab.id == activeTabIdState) tab.copy(url = url, title = entry.title) else tab
                     }
                 }
