@@ -2,7 +2,7 @@
 
 - Repo: tranviluong8800/1-update-
 - Branch: fix/video-player
-- Source HEAD tham chiếu: 89e973dbd2e57de84f4b5f3661203c3a3693ce1e
+- Source HEAD tham chiếu: 412a0e6c896489018b732b66703e241d36252ea7
 - Docs HEAD trước test-plan commit: 61ec471e9d54a29301da6d53b0d6ea6d65ecd063
 - Trạng thái: TEST PLAN READY — CHƯA CHẠY TRÊN THIẾT BỊ.
 - Quy tắc: mọi test dữ liệu chỉ chạy trên database clone/synthetic account. Không mở, sửa, xóa hoặc phục hồi DB gốc của người dùng.
@@ -97,6 +97,9 @@
 | SA-04 | Inventory image set | Chọn 1–8 ảnh, edit/remove/reorder | URI và imageUrls không mất sau process death | NOT RUN |
 | SA-05 | Inventory video URI | Chọn video, đóng/mở app, reboot | Persistable URI grant còn hiệu lực hoặc báo mất quyền có hướng phục hồi | NOT RUN |
 | SA-06 | Large media payload | Ảnh/video lớn, dung lượng Room sát quota | UI báo giới hạn; không corrupt DB hoặc ANR | NOT RUN |
+| SA-07 | Customer profile order history/edit/print | Chọn khách có nhiều đơn, mở hồ sơ, kiểm tra công nợ/tổng mua/đơn; mở Thu nợ/sửa, sửa field và lưu; in profile Android Print Manager | Chỉ đơn của khách được liệt kê; payload field không hiển thị, orderCode, createdAt, customerId được giữ; tồn kho/công nợ đúng; print A4 tiếng Việt/cancel đúng | NOT RUN |
+| SA-08 | Delivery/warranty calendar event | Từ hồ sơ khách, thêm lịch giao và bảo hành; test ISO, dd/MM/yyyy, dd/MM, duration 12 tháng, invalid; Save/Cancel trong Calendar editor | Date parser đúng múi giờ; đúng khách/đơn; ACTION_INSERT yêu cầu người dùng xác nhận; Cancel không ghi event; quay lại hồ sơ không mất state | NOT RUN |
+| SA-09 | Google Contacts sync | Sync khách test có/không có trong People API; test 0xxx/84/+84/0084, dấu cách/gạch nối, scope denied, đổi account và lặp action | Existing contact không bị overwrite; missing contact chỉ tạo một lần; thiếu OAuth scope/API báo lỗi và reset busy; không dùng Android WRITE_CONTACTS | NOT RUN |
 | PR-01 | Invoice field persistence | Chuyển mẫu/khổ giấy/số liên/logo/signature/field toggles | Settings lưu đúng sau restart/backup restore | NOT RUN |
 | PR-02 | Bluetooth printer | Pair/connect/print/disconnect, Bluetooth permission denied/regranted | In đúng tiếng Việt, không fake printer success | NOT RUN |
 | PR-03 | Wi-Fi RAW TCP | Printer online/offline, wrong port, partial write | Báo đúng success/failure, retry an toàn | NOT RUN |
@@ -126,6 +129,7 @@
 | SE-06 | Intent caller validation | Companion APK inject voice/call command | Caller không hợp lệ bị từ chối trước mọi side effect | BLOCKED — Phase 3 |
 | SE-07 | Log redaction | Gửi media query chứa chuỗi nhạy cảm, thu Logcat | Query/token/notification body không được ghi raw | BLOCKED — Phase 3/5 |
 | SE-08 | Boot receiver exposure | QUICKBOOT broadcast + các boot action giả | Protected system actions không bị app thường giả mạo; quickboot OEM path không mở đường start service | NOT RUN |
+| SE-09 | QUERY_ALL_PACKAGES visibility and Play declaration | So sánh Android 11+ broad visibility với targeted `<queries>`; rà Play Console declaration | Chỉ giữ broad visibility nếu cần cho core purpose và được khai báo; known apps hoạt động với targeted queries nếu đủ; app inventory không upload ngoài ý muốn | NOT RUN |
 
 ## 9. Release and lifecycle — P1
 
@@ -144,3 +148,10 @@
 - Các test trên thiết bị HONOR phải có log/video đã redact và model/ROM/API version.
 - Release artifact được test cài mới và nâng cấp; chữ ký/package/version phải khớp.
 - Không gỡ Capacitor/Web fallback hay đổi launcher trước khi parity matrix đạt.
+
+## Customer integration follow-up tests
+- System contact editor ACTION_INSERT is user-confirmed local save; Google Contacts is a separate OAuth People API operation.
+- Google Contacts duplicate cases include 0xxx/84/+84/0084 and spaces/hyphens; existing matching contacts must not be overwritten; repeat sync must not create duplicates.
+- Verify Contacts OAuth consent is invoked only after the user chooses Google Contacts sync; no Android READ/WRITE_CONTACTS permission is needed for this People API path.
+- Verify only the selected customer's name and phone are sent to People API, not the entire customer list.
+- Verify Calendar ACTION_INSERT: supported date formats, timezone/day boundaries, warranty duration and user Save/Cancel.

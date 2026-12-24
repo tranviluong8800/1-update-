@@ -2,7 +2,7 @@
 
 - Repository: `tranviluong8800/1-update-`
 - Branch: `fix/video-player`
-- HEAD mã nguồn tham chiếu: `06f95a99a416232fe8f3f20737d027c79fe2e8ad`
+- HEAD mã nguồn tham chiếu: `412a0e6c896489018b732b66703e241d36252ea7`
 - HEAD tài liệu trước audit này: `3c8f8ce1fc8562eb67db6daeac49a47e15b53abe`
 - Ngày: 2026-12-25 (UTC+7)
 - Phạm vi: static source review; không thay đổi AndroidManifest, Network Security Config, DB schema, token/API vault hay backup behavior.
@@ -338,3 +338,64 @@ Không kết luận đây chắc chắn là khai thác được: QUICKBOOT_POWER
 - Giữ WidgetActionReceiver exported=false (positive control).
 
 **Trạng thái:** OPEN / P2 / runtime validation required. Không sửa manifest/receiver trong Giai đoạn 6A.
+
+## SEC-PACKAGE-01 — Broad installed-app visibility and Google Play policy eligibility
+
+**P1 / PLAY DISTRIBUTION GATE — permission and call path confirmed; policy eligibility requires product declaration review**
+
+### Bằng chứng source
+- AndroidManifest declares `android.permission.QUERY_ALL_PACKAGES` and also has targeted `<queries>` entries for known bank, messaging, maps, media and utility packages.
+- `ViLuongBridgePlugin.getInstalledApps()` uses `PackageManager.getInstalledApplications(GET_META_DATA)`, `queryIntentActivities(ACTION_MAIN/CATEGORY_LAUNCHER)` and `LauncherApps.getProfiles()/getActivityList(null, profile)` to enumerate installed/launchable apps visible to the app.
+- Results populate the Notifications app scanner; users choose monitored apps. Scanned package names are persisted in SharedPreferences `vl_scanned_package_names`.
+- `App.tsx` hydrates app state at startup, `TabNotifications` calls `getInstalledApps()` for the scanner, and `openAppByName()` enumerates installed applications to resolve app names.
+- Source therefore uses broad visibility for user-facing app discovery/launch, not only a fixed set of targeted package queries.
+
+### Google Play policy assessment — conditional on Play distribution
+Google Play classifies installed-app inventory as personal and sensitive data. `QUERY_ALL_PACKAGES` is restricted; broad visibility is allowed only when necessary for a core user-facing feature requiring awareness/interoperability with any or all apps. Developers must submit a Play Console restricted-permission declaration explaining the core use case and why a less intrusive method is insufficient. Targeted `<queries>` is preferred when adequate.
+
+The app's primary business workflows are orders, customers, inventory and invoicing; app scanning/notification monitoring/open-by-name are supporting functions. The product owner must decide whether broad inventory is genuinely core to the intended distribution. **This static audit does not prove a policy violation**, because the distribution channel, Play listing and Play Console declaration have not been inspected.
+
+Official references:
+- Google Play restricted permission `QUERY_ALL_PACKAGES`: https://support.google.com/googleplay/android-developer/answer/10158779
+- Android package visibility and targeted `<queries>`: https://developer.android.com/training/package-visibility
+
+### Privacy and remediation review
+- Package inventory can reveal use of banking, messaging, media and personal apps.
+- `vl_scanned_package_names` is app-usage metadata stored in SharedPreferences; classify it as device-only or backup-eligible and define retention.
+- Verify only user-selected apps are used for Notification Listener filtering; do not upload all scanned packages to AI, Analytics or Drive without clear necessity/disclosure.
+- For Play distribution, prepare the restricted-permission declaration/walkthrough. If broad visibility cannot be justified as core functionality, use targeted queries and a user-mediated selection path.
+
+### Tests
+1. Compare Android 11+ with `QUERY_ALL_PACKAGES` and targeted `<queries>`; measure app-picker, app launch, notification monitor and multi-profile behavior.
+2. Known packages in `<queries>` remain discoverable when broad visibility is unavailable.
+3. App outside the targeted set is reported as unsupported or selected through a supported Android-mediated path.
+4. Uninstall apps/profiles and verify stale package entries are removed or ignored.
+5. If Google Play distribution is intended, record declaration status/approved use case before submission.
+
+**Status:** OPEN / P1 for Play distribution readiness; conditional policy review, not a confirmed violation.
+## SEC-CONTACTS-01 — Google Contacts OAuth scope and customer-data synchronization
+
+**P2 / PRIVACY & SCOPE — source confirmed; consent and real-account behavior require test**
+
+### Bằng chứng
+- `src/services/googleAuth.ts` requests OAuth scope `https://www.googleapis.com/auth/contacts`.
+- Native customer profile dispatches `customers:syncGoogleContacts` through the existing App.tsx bridge.
+- `syncCustomerToGoogleContacts()` searches Google People API by phone using `people:searchContacts` with readMask `names,phoneNumbers`; a normalized matching phone returns `alreadyExists` and existing contact data is deliberately left unchanged.
+- If no match is found, it calls `people:createContact` with only the selected customer name and phone.
+- Android requests go through the Native HTTPS allowlist to `people.googleapis.com`; this path uses Google OAuth, not Android `READ_CONTACTS/WRITE_CONTACTS`.
+
+### Assessment
+- This differs from the system contact editor (`ACTION_INSERT`), where the user completes the save locally.
+- OAuth scope `contacts` is Google account-level read/write contact access; explain it and invoke only after the user explicitly chooses Google Contacts sync.
+- Do not export full People API search responses or the entire Google address book into Room/Drive; process only the selected customer.
+- Existing matching contacts are intentionally not overwritten, but phone matching needs normalization and idempotency tests.
+
+### Required tests
+1. Sign in without Contacts scope, invoke sync: clear re-consent error; no partial contact created.
+2. Existing phone formats (0xxx, 84, +84, 0084, spaces and hyphens): report alreadyExists; do not alter name/phone/address.
+3. Missing contact: create one; repeated sync creates no duplicate.
+4. Multiple contacts with shared/alias numbers: deterministic handling; unresolved match asks user rather than overwriting.
+5. Switch Google accounts; sync must use the currently signed-in account only.
+6. Denied People API, expired token or API disabled: clear failure state and busy UI reset.
+
+**Status:** OPEN / P2. No source changes in 6A.

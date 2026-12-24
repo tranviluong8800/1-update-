@@ -183,7 +183,7 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Không sửa Manifest, network config, entity, backup plugin, vault hoặc token transport do nguy cơ xung đột Giai đoạn 3/5.
 
 ### Bộ test nghiệm thu chuẩn hóa (25-12-2026)
-- Đã tạo ACCEPTANCE_TEST_PLAN_2026-12-25.md với 70 ca kiểm thử migration/data integrity, backup/restore, voice/intent, notifications, contacts/inventory, invoice/print, widgets, security và Release.
+- Đã tạo ACCEPTANCE_TEST_PLAN_2026-12-25.md với 74 ca kiểm thử migration/data integrity, backup/restore, voice/intent, notifications, contacts/inventory, invoice/print, widgets, security và Release.
 - Tất cả ca được đánh dấu NOT RUN/BLOCKED trừ phần CI đã đạt; đây là kế hoạch chạy sau khi Giai đoạn 3/5 bàn giao, không phải kết quả test giả lập.
 
 ### Việc tiếp theo
@@ -259,3 +259,11 @@ Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục ph
 - WIDGET-01: năm provider thật cùng gọi cancel, routine chỉ đếm provider WeatherCalendar; gỡ provider chính có thể hủy alarm khi bốn provider phụ vẫn còn.
 - WIDGET-02: mỗi provider onUpdate gọi refreshWeather toàn cục, refreshAll cập nhật mọi provider đã đăng ký; runtime counter vẫn cần thiết.
 - WIDGET-03 P2: FlipClock implementation chưa register; cần product decision, không tự thêm Manifest trong 6A.
+
+### Google Contacts sync từ Native Customer profile (25-12-2026)
+- Source commit `fd22743f0dc50a8435c3f0bd18970cecd8bf0055` nối nút Google Contacts trong hồ sơ khách vào People API đã có.
+- Luồng dùng OAuth scope `contacts`: tìm theo số đã chuẩn hóa; nếu tồn tại thì giữ nguyên; nếu chưa có mới tạo contact. Khác với ACTION_INSERT system contact editor và không dùng Android WRITE_CONTACTS.
+- Commit `412a0e6c896489018b732b66703e241d36252ea7` sửa regex chuẩn hóa số điện thoại trước duplicate check; cần test 0xxx/84/+84/0084 và ký tự phân cách.
+- Đã thêm SEC-CONTACTS-01, SEC-PACKAGE-01, SA-09 và SE-09; kế hoạch nghiệm thu có 74 ca.
+- Latest source HEAD `fd22743f0dc50a8435c3f0bd18970cecd8bf0055`; run #986 đang build Release. CI #982 đã SUCCESS ở commit fd227; runtime/HONOR chưa kiểm thử.
+- No source changes by Giai đoạn 6A.
