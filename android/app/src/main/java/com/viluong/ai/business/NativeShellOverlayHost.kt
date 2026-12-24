@@ -224,9 +224,9 @@ object NativeShellOverlayHost {
                 "tiki" -> "https://tiki.vn/search?q=$encoded"
                 "sendo" -> "https://www.sendo.vn/tim-kiem?q=$encoded"
                 "youtube" -> "https://m.youtube.com/results?search_query=$encoded"
-                "chotot" -> "https://www.chotot.com/mua-ban?q=$encoded"
-                "tgdd" -> "https://www.thegioididong.com/tim-kiem?key=$encoded"
-                "dmx" -> "https://www.dienmayxanh.com/tim-kiem?key=$encoded"
+                "chotot", "custom:chotot" -> "https://www.chotot.com/mua-ban?q=$encoded"
+                "tgdd", "custom:tgdd" -> "https://www.thegioididong.com/tim-kiem?key=$encoded"
+                "dmx", "custom:dmx" -> "https://www.dienmayxanh.com/tim-kiem?key=$encoded"
                 else -> "https://www.google.com/search?q=$encoded"
             }
         }
