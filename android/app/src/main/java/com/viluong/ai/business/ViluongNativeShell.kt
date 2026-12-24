@@ -112,6 +112,7 @@ internal fun ViluongNativeTheme(content: @Composable () -> Unit) {
 internal fun ViluongNativeShell(firebaseUid: String) {
     var selectedTab by rememberSaveable { mutableStateOf(VlMainTab.OVERVIEW) }
     var selectedSalesSection by rememberSaveable { mutableStateOf(VlSalesSection.CREATE) }
+    var orderPrefill by remember { mutableStateOf<NativeCustomerPrefill?>(null) }
 
     Box(
         modifier = Modifier.fillMaxSize().background(
@@ -129,7 +130,12 @@ internal fun ViluongNativeShell(firebaseUid: String) {
             ) { tab ->
                 when (tab) {
                     VlMainTab.OVERVIEW -> OverviewScreen()
-                    VlMainTab.SALES -> SalesScreen(selectedSalesSection) { selectedSalesSection = it }
+                    VlMainTab.SALES -> SalesScreen(
+                        firebaseUid, selectedSalesSection, orderPrefill,
+                        onPrefillConsumed = { orderPrefill = null },
+                        onSelect = { selectedSalesSection = it },
+                        onSellMore = { orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE }
+                    )
                     VlMainTab.WEB -> SimpleNativeScreen("Web", "Không gian trình duyệt Native")
                     VlMainTab.ASSISTANT -> SimpleNativeScreen("Trợ lý AI", "Trợ lý công việc và điều khiển giọng nói")
                     VlMainTab.NOTICES -> SimpleNativeScreen("Đọc tin", "Trung tâm đọc thông báo độc lập")
@@ -281,7 +287,14 @@ private fun SummaryTile(title: String, value: String, icon: ImageVector, modifie
 }
 
 @Composable
-private fun SalesScreen(selected: VlSalesSection, onSelect: (VlSalesSection) -> Unit) {
+private fun SalesScreen(
+    uid: String,
+    selected: VlSalesSection,
+    prefill: NativeCustomerPrefill?,
+    onPrefillConsumed: () -> Unit,
+    onSelect: (VlSalesSection) -> Unit,
+    onSellMore: (NativeCustomerPrefill) -> Unit
+) {
     Column(Modifier.fillMaxSize()) {
         Text("Bán hàng", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp))
         Row(
@@ -306,180 +319,10 @@ private fun SalesScreen(selected: VlSalesSection, onSelect: (VlSalesSection) -> 
             transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "sales-subtab-content"
         ) { section ->
             when (section) {
-                VlSalesSection.CREATE -> CreateOrderPreview()
-                VlSalesSection.CUSTOMERS -> CustomersPreview()
-                VlSalesSection.INVENTORY -> InventoryPreview()
+                VlSalesSection.CREATE -> NativeCreateOrderScreen(uid, prefill, onPrefillConsumed)
+                VlSalesSection.CUSTOMERS -> NativeCustomersScreen(uid, onSellMore)
+                VlSalesSection.INVENTORY -> NativeInventoryScreen(uid)
             }
-        }
-    }
-}
-
-@Composable
-private fun CreateOrderPreview() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        GlassPanel {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SmallGlassChip("+ Tạo đơn mới", Icons.Rounded.Add)
-                SearchPreview("Tìm tên, SĐT, mã đơn, máy...", Modifier.weight(1f))
-            }
-            PageSelector()
-        }
-        GlassPanel {
-            Text("Tạo đơn bằng AI thông minh", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                SmallGlassChip("Giọng nói tạo đơn", Icons.Rounded.Mic)
-                SmallGlassChip("Quét ảnh đơn", Icons.Rounded.CameraAlt)
-            }
-            SearchPreview("Nhập nội dung đơn hàng cần tạo...")
-            SmallGlassChip("Phân tích & Điền", Icons.Rounded.AutoAwesome)
-        }
-        GlassPanel {
-            Text("Thông tin đơn hàng mới", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("ACB TRẦN VĨ LƯƠNG · Bình Tân, TP.HCM", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            FieldPreview("Khách hàng", "Chọn khách hàng")
-            FieldPreview("Số điện thoại", "Nhập số điện thoại")
-            FieldPreview("Địa chỉ giao hàng", "Nhập địa chỉ")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Inventory2, null, tint = GlassCyan, modifier = Modifier.size(18.dp))
-                Text("Chọn nhanh từ Kho (3)", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
-            }
-            FieldPreview("Sản phẩm / Máy", "Chọn máy từ kho")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FieldPreview("Giá bán", "—", Modifier.weight(1f))
-                FieldPreview("Tiền cọc", "—", Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FieldPreview("Phí ship", "—", Modifier.weight(1f))
-                FieldPreview("Bên trả phí", "—", Modifier.weight(1f))
-            }
-            FieldPreview("Thanh toán còn lại", "—")
-            FieldPreview("Ngày giao", "Chọn ngày")
-            SmallGlassChip("Thêm chi tiết · Bảo hành & Ghi chú", Icons.Rounded.MoreHoriz)
-            Text("Lưu đơn & Đọc lại đơn", color = Color(0xFFB5F9FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-        GlassPanel {
-            Text("Đơn đã lưu (1)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("ANH SƠN BÌNH TÂN", color = TextPrimary, fontWeight = FontWeight.Bold)
-            Text("7.500.000đ", color = GlassCyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            ActionLabels(listOf("Gọi", "Zalo", "Maps", "In", "..."))
-        }
-    }
-}
-
-@Composable
-private fun CustomersPreview() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        GlassPanel {
-            Text("Khách hàng tự động lưu (1)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            SearchPreview("Tìm tên, SĐT, máy...")
-            Text("Bố cục: 1 cột  |  2 cột  |  3 cột", color = TextMuted, fontSize = 11.sp)
-        }
-        GlassPanel {
-            Text("ANH SƠN BÌNH TÂN", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("0909123456", color = TextMuted, fontSize = 12.sp)
-            Text("Tổng mua 7.500.000 đ", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Còn nợ 5.500.000 đ", color = Color(0xFFCF4055), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Máy may trụ 1 kim cào bơi may ba lô túi xách", color = TextPrimary, fontSize = 12.sp)
-            Text("Đơn gần nhất: #VL-261205-01", color = TextMuted, fontSize = 11.sp)
-            Text("128 Đường Tên Lửa, Bình Trị Đông B, Bình Tân, TP.HCM", color = TextMuted, fontSize = 11.sp)
-            ActionLabels(listOf("Gọi", "Zalo", "Bản đồ", "Lịch · 2 ·", "Bán thêm"))
-        }
-    }
-}
-
-@Composable
-private fun InventoryPreview() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        GlassPanel {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Kho máy (3 loại · 12 máy)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                SmallGlassChip("+ Thêm máy", Icons.Rounded.Add)
-            }
-            SearchPreview("Tìm tên máy...")
-            PageSelector()
-        }
-        InventoryMachineCard("Máy may trụ 1 kim cào bơi may ba lô túi xách", "7.500.000 đ", "Tồn kho: 4 máy", "Máy mới 100%, mô tơ liền trục, bảo hành 12 tháng")
-        InventoryMachineCard("Máy chặt da thủy lực 20 tấn", "5.000.000 đ", "Tồn kho: 3 máy", "Lực ép 20 tấn ổn định, bảo hành 12 tháng")
-        InventoryMachineCard("Máy in ép logo nhiệt lên da & túi xách", "3.200.000 đ", "Tồn kho: 5 máy", "Ép nhũ & dập nổi logo sắc nét, bảo hành 12 tháng")
-    }
-}
-
-@Composable
-private fun InventoryMachineCard(name: String, price: String, stock: String, description: String) {
-    GlassPanel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(65.dp).clip(RoundedCornerShape(15.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF315A8B), Color(0xFF202D55))))
-                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Store, null, tint = GlassCyan, modifier = Modifier.size(29.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                Text(name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(price, color = GlassCyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(stock, color = TextMuted, fontSize = 10.sp)
-                Text(description, color = TextMuted, fontSize = 10.sp)
-            }
-        }
-        ActionLabels(listOf("Sửa", "Xóa"))
-    }
-}
-
-@Composable
-private fun PageSelector() {
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        (1..3).forEach { page ->
-            Box(
-                Modifier.size(width = 34.dp, height = 30.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (page == 1) Brush.linearGradient(listOf(Color(0xFF9B63F2), Color(0xFF6E4DE3))) else Brush.linearGradient(listOf(Color(0xBFFFFFFF), Color(0x8FFFFFFF))))
-                    .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(page.toString(), color = if (page == 1) Color.White else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchPreview(placeholder: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0xAAFFFFFF))
-            .border(1.dp, Color.White.copy(alpha = 0.86f), RoundedCornerShape(13.dp)).padding(horizontal = 11.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Rounded.Search, null, tint = GlassCyan, modifier = Modifier.size(17.dp))
-        Text(placeholder, color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
-    }
-}
-
-@Composable
-private fun FieldPreview(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        Text(label, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-        Text(value, color = Color(0xFF2B405D), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 7.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
-    }
-}
-
-@Composable
-private fun SmallGlassChip(label: String, icon: ImageVector) {
-    Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.70f))
-            .border(1.dp, Color.White.copy(alpha = 0.90f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = GlassCyan, modifier = Modifier.size(15.dp))
-        Text(label, color = Color(0xFF2D4668), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
-    }
-}
-
-@Composable
-private fun ActionLabels(items: List<String>) {
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        items.forEach { item ->
-            Text(item, color = Color(0xFF304B70), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.60f))
-                    .border(1.dp, Color.White.copy(alpha = 0.82f), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 7.dp))
         }
     }
 }

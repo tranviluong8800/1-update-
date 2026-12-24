@@ -1,0 +1,250 @@
+package com.viluong.ai.business;
+
+import androidx.annotation.NonNull;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/** Room-only sales CRUD. Each mutation republishes the three canonical vl_* snapshots. */
+public final class NativeSalesRepository {
+    private final NativeBusinessDatabase db;
+    private final NativeMigrationDao dao;
+
+    public NativeSalesRepository(@NonNull NativeBusinessDatabase database) {
+        db = database;
+        dao = database.migrationDao();
+    }
+
+    public List<JSONObject> orders(String uid) throws Exception { return read(uid, "orders"); }
+    public List<JSONObject> customers(String uid) throws Exception { return read(uid, "customers"); }
+    public List<JSONObject> inventory(String uid) throws Exception { return read(uid, "inventory"); }
+
+    private List<JSONObject> read(String uid, String type) throws Exception {
+        List<JSONObject> out = new ArrayList<>();
+        if ("orders".equals(type)) {
+            for (NativeOrderEntity row : dao.getOrders(uid)) out.add(payload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        } else if ("customers".equals(type)) {
+            for (NativeCustomerEntity row : dao.getCustomers(uid)) out.add(payload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        } else {
+            for (NativeInventoryEntity row : dao.getInventory(uid)) out.add(payload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        }
+        return out;
+    }
+
+    private JSONObject payload(String iv, String cipher, String legacy) throws Exception {
+        String json = iv == null || iv.isEmpty() ? (legacy == null || legacy.isEmpty() ? "{}" : legacy) : NativePayloadCipher.decrypt(iv, cipher);
+        return new JSONObject(json);
+    }
+
+    public synchronized void saveOrder(String uid, JSONObject order) throws Exception {
+        String id = required(order, "id");
+        List<JSONObject> orders = orders(uid);
+        List<JSONObject> customers = customers(uid);
+        List<JSONObject> inventory = inventory(uid);
+        JSONObject previous = find(orders, id);
+        String oldInventoryId = previous == null ? "" : previous.optString("inventoryId", "");
+        int oldQuantity = previous == null ? 0 : Math.max(0, previous.optInt("quantity", 1));
+        String inventoryId = order.optString("inventoryId", "");
+        int quantity = Math.max(1, order.optInt("quantity", 1));
+        adjustStock(inventory, oldInventoryId, oldQuantity);
+        adjustStock(inventory, inventoryId, -quantity);
+        replace(orders, order);
+        recalculateCustomer(customers, orders, order);
+        persist(uid, orders, customers, inventory);
+    }
+
+    public synchronized void deleteOrder(String uid, String id) throws Exception {
+        List<JSONObject> orders = orders(uid);
+        List<JSONObject> customers = customers(uid);
+        List<JSONObject> inventory = inventory(uid);
+        JSONObject old = find(orders, id);
+        if (old == null) return;
+        adjustStock(inventory, old.optString("inventoryId", ""), Math.max(0, old.optInt("quantity", 1)));
+        remove(orders, id);
+        recalculateCustomer(customers, orders, old);
+        persist(uid, orders, customers, inventory);
+    }
+
+    public synchronized void saveCustomer(String uid, JSONObject customer) throws Exception {
+        String id = required(customer, "id");
+        List<JSONObject> customers = customers(uid);
+        List<JSONObject> orders = orders(uid);
+        recalculateCustomer(customers, orders, customer);
+        JSONObject saved = findCustomer(customers, customer);
+        if (saved != null) {
+            copyNonAggregate(customer, saved);
+            recalculateCustomer(customers, orders, saved);
+        }
+        persist(uid, orders, customers, inventory(uid));
+    }
+
+    public synchronized void deleteCustomer(String uid, String id) throws Exception {
+        List<JSONObject> customers = customers(uid);
+        List<JSONObject> orders = orders(uid);
+        JSONObject customer = find(customers, id);
+        if (customer == null) return;
+        for (JSONObject order : orders) {
+            if (sameCustomer(order, customer)) throw new IllegalStateException("Khách hàng đang có đơn hàng; không thể xóa để tránh mất liên kết lịch sử.");
+        }
+        remove(customers, id);
+        persist(uid, orders, customers, inventory(uid));
+    }
+
+    public synchronized void saveInventory(String uid, JSONObject item) throws Exception {
+        required(item, "id");
+        List<JSONObject> inventory = inventory(uid);
+        replace(inventory, item);
+        persist(uid, orders(uid), customers(uid), inventory);
+    }
+
+    public synchronized void deleteInventory(String uid, String id) throws Exception {
+        for (JSONObject order : orders(uid)) {
+            if (id.equals(order.optString("inventoryId", ""))) {
+                throw new IllegalStateException("Máy đã được gắn với đơn hàng; không thể xóa để bảo toàn lịch sử.");
+            }
+        }
+        List<JSONObject> inventory = inventory(uid);
+        remove(inventory, id);
+        persist(uid, orders(uid), customers(uid), inventory);
+    }
+
+    private void adjustStock(List<JSONObject> inventory, String id, int delta) {
+        if (id == null || id.isEmpty() || delta == 0) return;
+        JSONObject item = find(inventory, id);
+        if (item == null) throw new IllegalStateException("Không tìm thấy máy đã chọn trong kho.");
+        int stock = item.optInt("stock", 0) + delta;
+        if (stock < 0) throw new IllegalStateException("Số lượng tồn kho không đủ để tạo đơn.");
+        try { item.put("stock", stock); } catch (Exception ignored) { }
+    }
+
+    private void recalculateCustomer(List<JSONObject> customers, List<JSONObject> orders, JSONObject reference) throws Exception {
+        String phone = reference.optString("phone", "").trim();
+        String name = reference.optString("customerName", reference.optString("name", "")).trim();
+        JSONObject customer = null;
+        for (JSONObject item : customers) {
+            if ((!phone.isEmpty() && phone.equals(item.optString("phone", "").trim())) ||
+                (phone.isEmpty() && name.equalsIgnoreCase(item.optString("name", "").trim()))) { customer = item; break; }
+        }
+        if (customer == null) {
+            customer = new JSONObject();
+            customer.put("id", reference.optString("customerId", "cus-" + UUID.randomUUID()));
+            customer.put("name", name);
+            customer.put("phone", phone);
+            customer.put("address", reference.optString("address", ""));
+            customer.put("lastProduct", "");
+            customer.put("lastOrderCode", "");
+            customer.put("lastOrderDate", "");
+            customers.add(customer);
+        }
+        double spent = 0, debt = 0;
+        int count = 0;
+        JSONObject latest = null;
+        for (JSONObject order : orders) {
+            if (!sameCustomer(order, customer)) continue;
+            spent += order.optDouble("totalPrice", 0);
+            debt += Math.max(0, order.optDouble("remainingAmount", 0));
+            count++;
+            if (latest == null || order.optString("createdAt", "").compareTo(latest.optString("createdAt", "")) > 0) latest = order;
+        }
+        customer.put("name", name.isEmpty() ? customer.optString("name", "") : name);
+        customer.put("phone", phone.isEmpty() ? customer.optString("phone", "") : phone);
+        String address = reference.optString("address", "");
+        if (!address.isEmpty()) customer.put("address", address);
+        customer.put("totalSpent", spent);
+        customer.put("totalDebt", debt);
+        customer.put("orderCount", count);
+        if (latest != null) {
+            customer.put("lastProduct", latest.optString("productName", ""));
+            customer.put("lastOrderCode", latest.optString("orderCode", ""));
+            customer.put("lastOrderDate", latest.optString("createdAt", ""));
+        }
+    }
+
+    private boolean sameCustomer(JSONObject order, JSONObject customer) {
+        String p = customer.optString("phone", "").trim();
+        if (!p.isEmpty()) return p.equals(order.optString("phone", "").trim());
+        return customer.optString("name", "").trim().equalsIgnoreCase(order.optString("customerName", "").trim());
+    }
+
+    private JSONObject findCustomer(List<JSONObject> rows, JSONObject value) {
+        String phone = value.optString("phone", "").trim();
+        for (JSONObject row : rows) if ((!phone.isEmpty() && phone.equals(row.optString("phone", "").trim())) ||
+            (phone.isEmpty() && value.optString("id", "").equals(row.optString("id", "")))) return row;
+        return null;
+    }
+
+    private void copyNonAggregate(JSONObject source, JSONObject target) throws Exception {
+        Iterator<String> keys = source.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (!"totalSpent".equals(key) && !"totalDebt".equals(key) && !"orderCount".equals(key)) target.put(key, source.get(key));
+        }
+    }
+
+    private JSONObject find(List<JSONObject> rows, String id) {
+        for (JSONObject row : rows) if (id.equals(row.optString("id", ""))) return row;
+        return null;
+    }
+
+    private void replace(List<JSONObject> rows, JSONObject value) throws Exception {
+        String id = value.optString("id", "");
+        remove(rows, id);
+        rows.add(new JSONObject(value.toString()));
+    }
+
+    private void remove(List<JSONObject> rows, String id) {
+        for (int i = rows.size() - 1; i >= 0; i--) if (id.equals(rows.get(i).optString("id", ""))) rows.remove(i);
+    }
+
+    private String required(JSONObject value, String key) {
+        String result = value.optString(key, "").trim();
+        if (result.isEmpty()) throw new IllegalArgumentException("Thiếu " + key + ".");
+        return result;
+    }
+
+    private void persist(String uid, List<JSONObject> orders, List<JSONObject> customers, List<JSONObject> inventory) throws Exception {
+        List<NativeOrderEntity> orderRows = new ArrayList<>();
+        List<NativeCustomerEntity> customerRows = new ArrayList<>();
+        List<NativeInventoryEntity> inventoryRows = new ArrayList<>();
+        for (JSONObject value : orders) {
+            NativeOrderEntity row = new NativeOrderEntity();
+            row.uid=uid; row.id=required(value,"id"); row.orderCode=value.optString("orderCode",""); row.customerName=value.optString("customerName","");
+            row.phone=value.optString("phone",""); row.productName=value.optString("productName",""); row.totalPrice=value.optDouble("totalPrice",0);
+            row.depositAmount=value.optDouble("depositAmount",0); row.remainingAmount=value.optDouble("remainingAmount",0); row.status=value.optString("status","");
+            row.deliveryDate=value.optString("deliveryDate",""); row.createdAt=value.optString("createdAt","");
+            String[] enc=NativePayloadCipher.encrypt(value.toString()); row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; orderRows.add(row);
+        }
+        for (JSONObject value : customers) {
+            NativeCustomerEntity row = new NativeCustomerEntity();
+            row.uid=uid; row.id=required(value,"id"); row.name=value.optString("name",""); row.phone=value.optString("phone","");
+            row.address=value.optString("address",""); row.totalSpent=value.optDouble("totalSpent",0); row.totalDebt=value.optDouble("totalDebt",0);
+            row.orderCount=value.optInt("orderCount",0); String[] enc=NativePayloadCipher.encrypt(value.toString()); row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; customerRows.add(row);
+        }
+        for (JSONObject value : inventory) {
+            NativeInventoryEntity row = new NativeInventoryEntity();
+            row.uid=uid; row.id=required(value,"id"); row.name=value.optString("name",""); row.price=value.optDouble("price",0);
+            row.stock=value.optDouble("stock",0); row.createdAt=value.optString("createdAt",""); String[] enc=NativePayloadCipher.encrypt(value.toString());
+            row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; inventoryRows.add(row);
+        }
+        List<NativeRecordEntity> rawRows = new ArrayList<>();
+        rawRows.add(raw(uid,"vl_orders",new JSONArray(orders).toString()));
+        rawRows.add(raw(uid,"vl_customers",new JSONArray(customers).toString()));
+        rawRows.add(raw(uid,"vl_inventory",new JSONArray(inventory).toString()));
+        db.runInTransaction(() -> {
+            dao.clearOrders(uid); dao.insertOrders(orderRows);
+            dao.clearCustomers(uid); dao.insertCustomers(customerRows);
+            dao.clearInventory(uid); dao.insertInventory(inventoryRows);
+            dao.insertRecords(rawRows);
+        });
+    }
+
+    private NativeRecordEntity raw(String uid, String key, String value) throws Exception {
+        String[] enc=NativePayloadCipher.encrypt(value);
+        NativeRecordEntity row=new NativeRecordEntity(); row.uid=uid; row.recordKey=key; row.payloadJson=""; row.payloadIv=enc[0];
+        row.payloadCiphertext=enc[1]; row.updatedAt=System.currentTimeMillis(); return row;
+    }
+}
