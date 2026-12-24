@@ -62,8 +62,8 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var quantity by remember { mutableStateOf("1") }
     var deliveryDate by remember { mutableStateOf("") }
     var shippingPaidBy by remember { mutableStateOf("customer") }
-    var depositMethod by remember { mutableStateOf("cash") }
-    var remainingMethod by remember { mutableStateOf("cash") }
+    var depositMethod by remember { mutableStateOf("") }
+    var remainingMethod by remember { mutableStateOf("") }
     var bankName by remember { mutableStateOf("") }
     var bankCode by remember { mutableStateOf("") }
     var bankAccountNumber by remember { mutableStateOf("") }
@@ -84,7 +84,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     fun clearForm() {
         editingId=""; customerName=""; phone=""; address=""; productName=""; inventoryId=""
         price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=""; shippingPaidBy="customer"
-        depositMethod="cash"; remainingMethod="cash"; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+        depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
         warranty=""; notes=""
     }
     LaunchedEffect(uid) { load() }
@@ -92,7 +92,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
         if (prefill != null) {
             customerName=prefill.name; phone=prefill.phone; address=prefill.address
             editingId=""; productName=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"
-            depositMethod="cash"; remainingMethod="cash"; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+            depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
             onPrefillConsumed()
         }
     }
@@ -141,6 +141,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             }
             Text("Hình thức nhận tiền cọc",color=TextMuted,fontSize=11.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=depositMethod=="",onClick={depositMethod=""},label={Text("Chưa chọn")})
                 FilterChip(selected=depositMethod=="cash",onClick={depositMethod="cash"},label={Text("Tiền mặt")})
                 FilterChip(selected=depositMethod=="transfer",onClick={depositMethod="transfer"},label={Text("Chuyển khoản")})
             }
@@ -157,6 +158,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             if (remaining > 0) {
                 Text("Hình thức thu khoản còn lại",color=TextMuted,fontSize=11.sp)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected=remainingMethod=="",onClick={remainingMethod=""},label={Text("Chưa chọn")})
                     FilterChip(selected=remainingMethod=="cash",onClick={remainingMethod="cash"},label={Text("Tiền mặt")})
                     FilterChip(selected=remainingMethod=="transfer",onClick={remainingMethod="transfer"},label={Text("Chuyển khoản")})
                     FilterChip(selected=remainingMethod=="cod",onClick={remainingMethod="cod"},label={Text("COD")})
@@ -188,10 +190,16 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     order.put("totalPrice",total);order.put("depositAmount",dep);order.put("shippingFee",ship)
                     order.put("shippingPaidBy",shippingPaidBy);order.put("remainingAmount",remaining);order.put("warranty",warranty)
                     order.put("deliveryDate",deliveryDate);order.put("notes",notes)
-                    order.put("depositMethod",depositMethod)
-                    order.put("remainingMethod",remainingMethod)
+                    if (depositMethod.isBlank()) order.remove("depositMethod") else order.put("depositMethod",depositMethod)
+                    if (remainingMethod.isBlank()) order.remove("remainingMethod") else order.put("remainingMethod",remainingMethod)
                     fun putPaymentDetail(key:String, method:String, amount:Double) {
-                        if (amount <= 0.0) { order.remove(key); return }
+                        if (method.isBlank()) { order.remove(key); return }
+                        if (amount <= 0.0) {
+                            val previous=old?.optJSONObject(key)
+                            if (previous!=null) order.put(key,JSONObject(previous.toString()).put("amount",0.0))
+                            else order.remove(key)
+                            return
+                        }
                         val detail=JSONObject().put("method",if(method=="cod") "cash" else method).put("amount",amount)
                         if (method=="transfer") {
                             if (bankName.isNotBlank()) detail.put("bankName",bankName.trim())
@@ -248,8 +256,8 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                             val depositDetail=order.optJSONObject("paymentDeposit")
                             val remainingDetail=order.optJSONObject("paymentRemaining")
                             val shippingDetail=order.optJSONObject("shippingPayment")
-                            depositMethod=depositDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: order.optString("depositMethod","cash")
-                            remainingMethod=order.optString("remainingMethod",remainingDetail?.optString("method") ?: "cash").ifBlank{"cash"}
+                            depositMethod=depositDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: order.optString("depositMethod","")
+                            remainingMethod=order.optString("remainingMethod",remainingDetail?.optString("method") ?: "").ifBlank{remainingDetail?.optString("method") ?: ""}
                             bankName=depositDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: order.string("bankName")
                             bankCode=depositDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: order.string("bankId")
                             bankAccountNumber=depositDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountNumber")
