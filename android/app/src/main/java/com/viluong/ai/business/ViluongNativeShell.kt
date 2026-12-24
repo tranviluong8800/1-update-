@@ -96,7 +96,7 @@ internal val TextPrimary = Color(0xFF23354D)
 internal val TextMuted = Color(0xFF657A91)
 
 private const val NATIVE_WEB_TRANSLATE_DETECT_SCRIPT =
-    "(function(){try{var root=document.body||document.documentElement;if(!root)return false;var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return false;var lang=(document.documentElement.lang||'').toLowerCase();if(lang)return !/^vi(?:-|$)/i.test(lang);var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return latin>35&&vi<Math.max(2,latin*0.008)}catch(e){return false}})()"
+    "(function(){try{var url=location.href;var root=document.body||document.documentElement;if(!root)return JSON.stringify({url:url,foreign:false});var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return JSON.stringify({url:url,foreign:false});var lang=(document.documentElement.lang||'').toLowerCase();if(lang)return JSON.stringify({url:url,foreign:!/^vi(?:-|$)/i.test(lang)});var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return JSON.stringify({url:url,foreign:latin>35&&vi<Math.max(2,latin*0.008)})}catch(e){return JSON.stringify({url:location.href,foreign:false})}})()"
 
 private enum class VlMainTab(val title: String, val icon: ImageVector) {
     OVERVIEW("Tổng quan", Icons.Rounded.Dashboard),
@@ -289,7 +289,6 @@ private fun NativeWebScreen() {
         mutableStateOf(browserSettingsPrefs?.getBoolean("auto_translate_vi", false) ?: false)
     }
     var autoTranslateCheckId by remember { mutableStateOf(0) }
-    val currentPageUrlState by rememberUpdatedState(currentPageUrl)
     val autoTranslateEnabledState by rememberUpdatedState(autoTranslateVi)
     val translationBusyState by rememberUpdatedState(translationBusy)
     val pageTranslatedState by rememberUpdatedState(pageTranslated)
@@ -308,15 +307,16 @@ private fun NativeWebScreen() {
         if (expectedUrl.isBlank() || !(forceEnabled || autoTranslateEnabledState)
             || translationBusyState || pageTranslatedState) return
         val requestId = ++autoTranslateCheckId
-        browser.evaluatePageJavaScript(NATIVE_WEB_TRANSLATE_DETECT_SCRIPT) { detected ->
-            if (requestId != autoTranslateCheckId || detected != "true"
+        browser.evaluatePageJavaScript(NATIVE_WEB_TRANSLATE_DETECT_SCRIPT) { raw ->
+            val detected = try { JSONObject(raw).optBoolean("foreign", false) &&
+                JSONObject(raw).optString("url", "") == expectedUrl } catch (_: Throwable) { false }
+            if (requestId != autoTranslateCheckId || !detected
                 || !(forceEnabled || autoTranslateEnabledState)
-                || translationBusyState || pageTranslatedState
-                || currentPageUrlState != expectedUrl) return@evaluatePageJavaScript
+                || translationBusyState || pageTranslatedState) return@evaluatePageJavaScript
             translationBusy = true
             browserNotice = "Đang tự động dịch trang sang tiếng Việt…"
-            browser.translateNativeShellPage { message ->
-                if (requestId == autoTranslateCheckId && currentPageUrlState == expectedUrl) {
+            browser.translateNativeShellPage(expectedUrl) { message ->
+                if (requestId == autoTranslateCheckId) {
                     translationBusy = false
                     pageTranslated = message.startsWith("Đã dịch")
                     browserNotice = message
@@ -671,11 +671,9 @@ private fun NativeWebScreen() {
                                 translationBusy = false
                                 if (pageTranslated) {
                                     val expectedUrl = currentPageUrl
-                                    browser.restoreNativeShellPageTranslation { message ->
-                                        if (currentPageUrlState == expectedUrl) {
-                                            pageTranslated = false
-                                            browserNotice = message
-                                        }
+                                    browser.restoreNativeShellPageTranslation(expectedUrl) { message ->
+                                        pageTranslated = false
+                                        browserNotice = message
                                     }
                                 } else {
                                     browserNotice = "Đã tắt tự động dịch."
@@ -691,22 +689,18 @@ private fun NativeWebScreen() {
                                 browserNotice = "Đang xử lý bản dịch, vui lòng đợi."
                             } else if (pageTranslated) {
                                 val expectedUrl = currentPageUrl
-                                browser.restoreNativeShellPageTranslation { message ->
-                                    if (currentPageUrlState == expectedUrl) {
-                                        pageTranslated = false
-                                        browserNotice = message
-                                    }
+                                browser.restoreNativeShellPageTranslation(expectedUrl) { message ->
+                                    pageTranslated = false
+                                    browserNotice = message
                                 }
                             } else {
                                 translationBusy = true
                                 val expectedUrl = currentPageUrl
                                 browserNotice = "Đang dịch trang sang tiếng Việt…"
-                                browser.translateNativeShellPage { message ->
-                                    if (currentPageUrlState == expectedUrl) {
-                                        translationBusy = false
-                                        pageTranslated = message.startsWith("Đã dịch")
-                                        browserNotice = message
-                                    }
+                                browser.translateNativeShellPage(expectedUrl) { message ->
+                                    translationBusy = false
+                                    pageTranslated = message.startsWith("Đã dịch")
+                                    browserNotice = message
                                 }
                             }
                         }

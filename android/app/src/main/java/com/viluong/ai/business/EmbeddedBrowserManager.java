@@ -1431,12 +1431,22 @@ public final class EmbeddedBrowserManager {
             && expectedUrl.equals(webView.getUrl());
     }
 
-    /** Translate at most 20 visible text nodes; a navigation invalidates the whole operation. */
+    /** Translate the current page, optionally requiring a URL captured by the caller. */
     public void translateNativeShellPage(Consumer<String> callback) {
+        translateNativeShellPage(null, callback);
+    }
+
+    /** A stale UI request must never be redirected onto a newly navigated document. */
+    public void translateNativeShellPage(String requestedUrl, Consumer<String> callback) {
         mainHandler.post(() -> {
             final WebView activeView = webView;
             final long requestGeneration = nativeShellPageGeneration;
-            final String expectedUrl = activeView != null ? activeView.getUrl() : null;
+            final String actualUrl = activeView != null ? activeView.getUrl() : null;
+            if (requestedUrl != null && !requestedUrl.equals(actualUrl)) {
+                if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch của trang cũ.");
+                return;
+            }
+            final String expectedUrl = requestedUrl != null ? requestedUrl : actualUrl;
             if (activeView == null || !nativeShellBrowserActive || expectedUrl == null
                 || expectedUrl.trim().isEmpty() || "about:blank".equals(expectedUrl)) {
                 if (callback != null) callback.accept("Hãy mở trang web trước khi dịch.");
@@ -1518,9 +1528,18 @@ public final class EmbeddedBrowserManager {
     }
 
     public void restoreNativeShellPageTranslation(Consumer<String> callback) {
+        restoreNativeShellPageTranslation(null, callback);
+    }
+
+    public void restoreNativeShellPageTranslation(String requestedUrl, Consumer<String> callback) {
         mainHandler.post(() -> {
             final long requestGeneration = nativeShellPageGeneration;
-            final String expectedUrl = webView != null ? webView.getUrl() : null;
+            final String actualUrl = webView != null ? webView.getUrl() : null;
+            if (requestedUrl != null && !requestedUrl.equals(actualUrl)) {
+                if (callback != null) callback.accept("Trang đã điều hướng; không thể khôi phục bản dịch của trang cũ.");
+                return;
+            }
+            final String expectedUrl = requestedUrl != null ? requestedUrl : actualUrl;
             if (expectedUrl == null || expectedUrl.trim().isEmpty()) {
                 if (callback != null) callback.accept("Không có bản dịch cần khôi phục.");
                 return;
