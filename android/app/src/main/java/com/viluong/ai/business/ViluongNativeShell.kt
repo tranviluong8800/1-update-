@@ -819,7 +819,13 @@ private fun NativeWebScreen() {
         }
         if (act.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
             != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            act.requestEmbeddedBrowserPermissions(
+            val mainActivity = act as? MainActivity
+            if (mainActivity == null) {
+                voiceListening = false
+                browserNotice = "Không thể xin quyền micro trong màn hình hiện tại."
+                return
+            }
+            mainActivity.requestEmbeddedBrowserPermissions(
                 arrayOf(android.Manifest.permission.RECORD_AUDIO)
             ) { granted ->
                 if (session != voiceSession) return@requestEmbeddedBrowserPermissions
