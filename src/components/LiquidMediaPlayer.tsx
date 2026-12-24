@@ -312,7 +312,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       const nativeIndex = Math.max(0, nativeTracks.findIndex((item) => item.id === track.id));
       void nativeStartMusicPlayback({
         tracks: nativeTracks, startIndex: nativeIndex,
-        volume: audioTaskManager.getEffectiveMediaVolume() / 100,
+        // The Native service uses unity player gain; AudioTaskManager owns STREAM_MUSIC.
+        volume: 1,
       }).then((result) => {
         if (cancelled) return;
         if (!result.ok) _updateChannelTelemetry('music', {

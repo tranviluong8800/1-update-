@@ -220,7 +220,9 @@ public final class NativeMusicPlaybackService extends Service {
             try {
                 queue = new JSONArray(intent.getStringExtra("tracksJson"));
                 index = Math.max(0, Math.min(queue.length() - 1, intent.getIntExtra("startIndex", 0)));
-                volume = Math.max(0f, Math.min(1f, intent.getFloatExtra("volume", 1f)));
+                // STREAM_MUSIC is the single user-volume control on Android.
+                // Keep MediaPlayer gain at unity; Audio Focus ducking remains separate.
+                volume = 1f;
                 explicitlyStopped = false;
                 wantsPlay = true; error = ""; resumePositionMs = 0L;
                 saveState();
@@ -380,7 +382,9 @@ public final class NativeMusicPlaybackService extends Service {
             queue = new JSONArray(prefs.getString(KEY_QUEUE, "[]"));
             index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt(KEY_INDEX, 0)));
             resumePositionMs = Math.max(0L, prefs.getLong(KEY_POSITION, 0L));
-            volume = Math.max(0f, Math.min(1f, prefs.getFloat(KEY_VOLUME, 1f)));
+            // Migrate older saved software gain to unity. User volume is persisted
+            // by AudioTaskManager and applied to STREAM_MUSIC, not duplicated here.
+            volume = 1f;
             wantsPlay = prefs.getBoolean(KEY_WANTS_PLAY, false);
         } catch (Throwable e) {
             queue = new JSONArray(); index = 0; wantsPlay = false;
