@@ -205,3 +205,10 @@ Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục ph
 - Phát hiện SEC-INTENT-01 P1: MainActivity exported=true, nhận ACTION_ASSIST/ACTION_VOICE_COMMAND; đọc `vl_pending_voice_command` và chuyển qua Native bridge → App.tsx → TabAssistant.handleSend().
 - Source hiện không kiểm tra caller UID/package hoặc xác minh default assistant role trước khi nhận text command. Android docs xác nhận exported component có thể được app khác gọi; intent-filter không bảo vệ explicit intent.
 - Finding và test companion APK được ghi ở `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`. Chưa sửa MainActivity/bridge vì Giai đoạn 3 đang sở hữu các file này.
+
+
+### Kiểm toán quyền Android và side effects (25-12-2026)
+- Đã tạo `PERMISSION_SCOPE_AUDIT_2026-12-25.md`; xác minh các nhóm mic, notification listener, overlay, battery, location, contacts/call/SMS, camera, Bluetooth, packages và storage.
+- `contactsSms` alias nhóm READ_CONTACTS + CALL_PHONE + SEND_SMS; direct call chọn ACTION_CALL khi CALL_PHONE cấp. Native `sendSms()` có SmsManager nhưng chưa tìm thấy frontend call site trong App.tsx/TabAssistant/bridge wrapper đã kiểm tra.
+- Các VoiceInteraction/Recognition/NotificationListener/Quick Settings services exported có bind permission. MainActivity exported ACTION_ASSIST/VOICE_COMMAND chưa xác thực caller, xem SEC-INTENT-01.
+- Không sửa Manifest/permissions/bridge/MainActivity; phần này chờ Giai đoạn 3/5 bàn giao.

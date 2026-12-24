@@ -239,3 +239,49 @@ Nếu assistant đang bật và bridge sẵn sàng, chuỗi xử lý đưa text 
 - Test command có dấu nháy, unicode, chuỗi rất dài, command giả lập thao tác tài chính và delete; không được bỏ qua confirmation.
 
 **Trạng thái:** OPEN / P1 / cần phối hợp với owner MainActivity + voice bridge. Không sửa source trong Giai đoạn 6A.
+
+
+## 9. PERM-SCOPE-01 — Permission grouping và direct-call side effect
+
+**P1 / HIGH (kết hợp SEC-INTENT-01); P2 permission minimization — source confirmed**
+
+### Bằng chứng
+
+- Capacitor permission alias `contactsSms` nhóm ba quyền riêng biệt: `READ_CONTACTS`, `CALL_PHONE`, `SEND_SMS`. `isContactsAndSmsGrantedInternal()` chỉ trả true khi cả ba quyền đã được cấp; `requestContactsAndSmsPermissions()` yêu cầu cả ba trong cùng một request.
+- Alias `contactsWrite` là cặp `READ_CONTACTS` + `WRITE_CONTACTS`, tách riêng cho đồng bộ danh bạ.
+- `findAndCallContact()` tra số rồi gọi `dialPhoneNumberInternal()`. Hàm này chọn `ACTION_CALL` khi `CALL_PHONE` granted và fallback sang `ACTION_DIAL` nếu chưa có quyền.
+- `TabAssistant.handleSend()` gọi `nativeCallPhone()` khi lệnh cục bộ là `call_contact` và nguồn lệnh là voice; nhánh AI action `call_contact` cũng gọi nativeCallPhone.
+- `sendSms()` Native Plugin có thể gọi `SmsManager.sendTextMessage()` nếu `SEND_SMS` granted. Trong các frontend file đã kiểm tra (`App.tsx`, `TabAssistant.tsx`, `capacitorBridge.ts`), chưa tìm thấy call site tới method trực tiếp này; luồng SMS trợ lý đang dùng `nativeOpenSmsComposer()` để người dùng tự bấm Gửi.
+
+### Tác động
+
+- Nếu permission alias `contactsSms` được dùng, người dùng có thể phải cấp CALL_PHONE/SEND_SMS chỉ để mở chức năng danh bạ; cần tách quyền theo từng hành động và hỏi đúng lúc.
+- Kết hợp SEC-INTENT-01, một intent ngoài app giả mạo câu lệnh gọi có thể đi vào assistant pipeline; nếu CALL_PHONE được cấp, nhánh gọi dùng ACTION_CALL trực tiếp thay vì mở dialer xác nhận. Đây là tác động bảo mật thực tế cần ưu tiên kiểm thử.
+- Direct SMS method vẫn là capability có side effect, nhưng chưa xác nhận có frontend call site; không coi đây là đường khai thác đã được chứng minh.
+
+### Hành động đề xuất
+
+1. Tách quyền READ_CONTACTS / WRITE_CONTACTS / CALL_PHONE / SEND_SMS theo use case; không dùng một alias rộng nếu tính năng chỉ cần danh bạ.
+2. Yêu cầu explicit confirmation in-app trước ACTION_CALL khi command đi từ AI/Intent; không chỉ dựa vào raw voice extra.
+3. Chỉ giữ direct SmsManager capability nếu có use case cần thiết; buộc user confirmation per message, validate phone/length/encoding và có audit event; nếu không dùng thì loại khỏi bridge sau khi xác minh không có dependency.
+4. Phân biệt voice command do người dùng/system assistant phát ra với external app launch; RoleManager status được hiển thị trong UI hiện tại không tương đương xác thực caller trong MainActivity.
+5. Audit `QUERY_ALL_PACKAGES`: source dùng `getInstalledApplications()` để dựng danh sách app theo dõi/khởi chạy; cần giữ dữ liệu app list ở local, giải thích mục đích, giới hạn kết quả ở những app user chọn và kiểm tra yêu cầu chính sách phân phối.
+6. Kiểm tra permission photo/storage: Native picker đang dùng SAF URI grants cho nhiều ảnh/video; cần chứng minh quyền READ_MEDIA_IMAGES/legacy storage còn cần cho chức năng nào trước khi giữ hoặc bỏ.
+
+### Positive controls đã thấy
+
+- RECORD_AUDIO, CAMERA, Bluetooth, notification permission được kiểm tra/quản lý ở các method cụ thể.
+- Notification Listener service có `BIND_NOTIFICATION_LISTENER_SERVICE`.
+- VoiceInteraction/Session services có `BIND_VOICE_INTERACTION`; RecognitionService có `BIND_RECOGNITION_SERVICE`.
+- Quick Settings tiles có `BIND_QUICK_SETTINGS_TILE`.
+- MainActivity là exported public entrypoint duy nhất trong nhóm này chưa có permission gate; widgets/BootCompletedReceiver được export để phục vụ framework/system lifecycle.
+
+### Test bắt buộc
+
+- Companion APK giả mạo ACTION_VOICE_COMMAND với lệnh gọi điện: phải bị chặn trước khi xử lý.
+- User nói “Gọi cho X” thông qua hệ thống Assistant được chọn: giữ chức năng, nhưng xác nhận trước cuộc gọi.
+- Deny READ_CONTACTS nhưng grant CALL_PHONE; grant contacts but deny CALL_PHONE; grant SEND_SMS individually; verify UI still works per feature.
+- Verify SMS composer remains the default and SmsManager direct method has no unintended call path.
+- Test permission revocation while activity/service backgrounded; app must fail closed.
+
+**Trạng thái:** OPEN; phối hợp MainActivity/Bridge/TabAssistant owner (Giai đoạn 3/5). Không sửa code trong 6A.

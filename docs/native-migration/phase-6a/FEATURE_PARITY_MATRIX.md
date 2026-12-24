@@ -74,3 +74,12 @@ Xem bằng chứng, mức độ và test bắt buộc trong `SECURITY_BOUNDARY_A
 ## 7. Exported Intent security
 
 `MainActivity` được export để nhận ACTION_ASSIST/ACTION_VOICE_COMMAND; code hiện lấy extra `vl_pending_voice_command` rồi đẩy vào AI assistant handler mà chưa thấy xác minh caller/default-assistant identity. Xem SEC-INTENT-01 trong `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`; cần test companion APK, không thử trên tài khoản/dữ liệu thực.
+
+
+## 8. Permission scope
+
+- `contactsSms` alias gộp READ_CONTACTS/CALL_PHONE/SEND_SMS; cần tách just-in-time.
+- CALL_PHONE được dùng với ACTION_CALL trực tiếp khi permission có sẵn; kết hợp SEC-INTENT-01 tạo rủi ro gọi điện qua lệnh ngoài không xác thực.
+- Native `sendSms()` có direct SmsManager call nhưng chưa tìm thấy frontend call site trong các file TS đã kiểm tra; không kết luận đang được sử dụng.
+- Các VoiceInteraction, Recognition, NotificationListener và Quick Settings services exported có bind permission; MainActivity là ngoại lệ cần xác thực nguồn lệnh.
+Xem `PERMISSION_SCOPE_AUDIT_2026-12-25.md`.
