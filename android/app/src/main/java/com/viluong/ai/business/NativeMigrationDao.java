@@ -13,6 +13,7 @@ public interface NativeMigrationDao {
     @Query("SELECT * FROM native_staging_records WHERE uid = :uid ORDER BY recordKey ASC, chunkIndex ASC") List<NativeStagingRecordEntity> getStaging(String uid);
     @Insert(onConflict = OnConflictStrategy.REPLACE) void insertRecords(List<NativeRecordEntity> rows);
     @Query("SELECT * FROM native_records WHERE uid = :uid ORDER BY recordKey ASC") List<NativeRecordEntity> getRecords(String uid);
+    @Query("SELECT * FROM native_records WHERE uid = :uid AND recordKey = :recordKey LIMIT 1") NativeRecordEntity getRecordByKey(String uid, String recordKey);
     @Query("DELETE FROM native_records WHERE uid = :uid") void clearRecords(String uid);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) void insertOrders(List<NativeOrderEntity> rows);
