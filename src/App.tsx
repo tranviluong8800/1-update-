@@ -4851,7 +4851,7 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
-                aria-label={tab.label}
+                aria-label={tab.id === 'notifications' ? 'Đọc tin' : tab.label}
                 aria-current={active ? 'page' : undefined}
                 className={`vl-bottom-nav-item ${active ? 'is-active' : ''}`}
               >
