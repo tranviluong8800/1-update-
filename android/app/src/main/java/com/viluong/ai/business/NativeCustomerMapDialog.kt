@@ -64,6 +64,7 @@ internal fun NativeCustomerMapDialog(
             #steps{position:absolute;z-index:1000;left:10px;right:10px;bottom:10px;max-height:30%;overflow:auto;padding:8px 10px;background:#ffffffed;border:1px solid #cbd5e1;border-radius:12px;font-size:11px;color:#0f172a}
             #steps:empty{display:none}
             .step{padding:5px 0;border-bottom:1px solid #e2e8f0}
+            #usage{position:absolute;z-index:900;left:10px;right:10px;bottom:4px;font-size:9px;color:#475569;text-align:center;pointer-events:none}
           </style>
         </head>
         <body>
@@ -80,6 +81,7 @@ internal fun NativeCustomerMapDialog(
             </div>
           </div>
           <div id="steps"></div>
+          <div id="usage">Dữ liệu © OpenStreetMap · Chỉ dẫn định tuyến qua máy chủ OSRM cộng đồng; thời gian có thể thay đổi.</div>
           <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
           <script>
             const DESTINATION = new TextDecoder().decode(Uint8Array.from(atob("$destination64"), c => c.charCodeAt(0)));
@@ -88,15 +90,23 @@ internal fun NativeCustomerMapDialog(
             const SAVED_LON = Number("$originLon");
             const map = L.map('map', {zoomControl:true}).setView([10.7652,106.6036],12);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-              maxZoom:19, attribution:'© OpenStreetMap contributors'
+              maxZoom:19,
+              attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
             }).addTo(map);
             let origin = null, destination = null, routeLayer = null;
+            let lastServiceRequestAt = 0;
+            const waitForPublicService = async () => {
+              const waitMs = Math.max(0, 1100 - (Date.now() - lastServiceRequestAt));
+              if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+              lastServiceRequestAt = Date.now();
+            };
             let originMarker = null, destinationMarker = null, currentProfile = 'driving';
             const summary = document.getElementById('summary');
             const status = document.getElementById('status');
             const stepsBox = document.getElementById('steps');
 
             async function geocode(address) {
+              await waitForPublicService();
               const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=vn&accept-language=vi&q=' + encodeURIComponent(address);
               const response = await fetch(url, {headers:{'Accept':'application/json','Accept-Language':'vi'}, cache:'no-store'});
               if (!response.ok) throw new Error('Không tìm được địa chỉ: ' + address);
@@ -118,9 +128,16 @@ internal fun NativeCustomerMapDialog(
               status.textContent = 'Đang tính lộ trình OSRM...';
               stepsBox.innerHTML = '';
               try {
-                const url = 'https://router.project-osrm.org/route/v1/' + profile + '/' +
+                const routingServers = {
+                  driving: 'https://routing.openstreetmap.de/routed-car',
+                  cycling: 'https://routing.openstreetmap.de/routed-bike',
+                  walking: 'https://routing.openstreetmap.de/routed-foot'
+                };
+                const server = routingServers[profile] || routingServers.driving;
+                const url = server + '/route/v1/driving/' +
                   origin.lon + ',' + origin.lat + ';' + destination.lon + ',' + destination.lat +
                   '?overview=full&geometries=geojson&steps=true';
+                await waitForPublicService();
                 const response = await fetch(url,{headers:{'Accept':'application/json'}});
                 if (!response.ok) throw new Error('Máy chủ định tuyến chưa phản hồi.');
                 const data = await response.json();
@@ -234,6 +251,7 @@ internal fun NativeCustomerMapDialog(
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.loadsImagesAutomatically = true
+                            settings.userAgentString = settings.userAgentString + " VILUONG-BUSINESS/1.0 (OSM route map)"
                             webViewClient = WebViewClient()
                             webChromeClient = WebChromeClient()
                             webViewState.value = this
