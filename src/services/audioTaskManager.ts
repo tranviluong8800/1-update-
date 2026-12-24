@@ -802,13 +802,15 @@ class AudioTaskManager {
 
   notifyMediaPlaybackState(playing: boolean, byUser = false): void {
     this.mediaPlaying = playing;
-    if (byUser) {
-      if (!playing) {
-        this.userManuallyPaused = true;
-        this.pausedByInterrupt = false;
-      } else {
-        this.userManuallyPaused = false;
-      }
+    // Any observed real playback means a previous manual pause has ended,
+    // including a delayed Audio Focus resume. Only an explicit user pause
+    // should set the guard that prevents interruption auto-resume.
+    if (playing) this.userManuallyPaused = false;
+    if (byUser && !playing) {
+      this.userManuallyPaused = true;
+      this.pausedByInterrupt = false;
+    } else if (byUser && playing) {
+      this.pausedByInterrupt = false;
     }
     setGlobalSelfAudioState({ isMusicPlaying: playing });
     if (playing && this.isDucked()) {
