@@ -57,6 +57,9 @@ function clearLegacyGoogleAccessToken(): void {
 async function restoreNativeGoogleAccessToken(uid: string): Promise<string | null> {
   if (!Capacitor.isNativePlatform()) return getGoogleAccessToken();
 
+  // Clear the previous account's in-memory token while the new UID is checked.
+  cachedGoogleAccessToken = null;
+  cachedGoogleAccessTokenExpiry = 0;
   const nativeStored = await nativeGetGoogleDriveAccessToken();
   if (nativeStored?.valid && nativeStored.token && nativeStored.accountUid === uid) {
     cachedGoogleAccessToken = nativeStored.token;
