@@ -162,6 +162,11 @@ public final class NativeSalesRepository {
             customer.put("lastProduct", latest.optString("productName", ""));
             customer.put("lastOrderCode", latest.optString("orderCode", ""));
             customer.put("lastOrderDate", latest.optString("createdAt", ""));
+        } else {
+            // These fields are derived from orders; do not leave details from a deleted last order.
+            customer.put("lastProduct", "");
+            customer.put("lastOrderCode", "");
+            customer.put("lastOrderDate", "");
         }
     }
 

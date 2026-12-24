@@ -106,7 +106,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Inventory2,null,tint=GlassCyan)
-                Text("Chọn nhanh từ Kho (3)",color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(start=7.dp))
+                Text("Chọn nhanh từ Kho (${inventory.size})",color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(start=7.dp))
             }
             val quick = inventory
             quick.forEach { item ->
