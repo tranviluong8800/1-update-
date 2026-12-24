@@ -257,7 +257,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     try {
       const result = await syncCustomerToGoogleContacts(customer.name, customer.phone);
       setContactsSyncFeedback(result.message);
-      showFloatingToast(result.message, result.ok ? 'success' : 'error');
+      showFloatingToast({ severity: result.ok ? 'success' : 'error', title: 'Google Danh bạ', message: result.message });
     } finally {
       setContactsSyncBusy(false);
     }
