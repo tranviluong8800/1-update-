@@ -95,6 +95,9 @@ private val GlassViolet = Color(0xFF8B55E8)
 internal val TextPrimary = Color(0xFF23354D)
 internal val TextMuted = Color(0xFF657A91)
 
+private const val NATIVE_WEB_TRANSLATE_DETECT_SCRIPT =
+    "(function(){try{var root=document.body||document.documentElement;if(!root)return false;var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return false;var lang=(document.documentElement.lang||'').toLowerCase();if(lang)return !/^vi(?:-|$)/i.test(lang);var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return latin>35&&vi<Math.max(2,latin*0.008)}catch(e){return false}})()"
+
 private enum class VlMainTab(val title: String, val icon: ImageVector) {
     OVERVIEW("Tổng quan", Icons.Rounded.Dashboard),
     SALES("Bán hàng", Icons.Rounded.ShoppingBag),
@@ -282,6 +285,14 @@ private fun NativeWebScreen() {
     var adBlockEnabled by remember(activity) {
         mutableStateOf(browserSettingsPrefs?.getBoolean("ad_block_enabled", true) ?: true)
     }
+    var autoTranslateVi by remember(activity) {
+        mutableStateOf(browserSettingsPrefs?.getBoolean("auto_translate_vi", false) ?: false)
+    }
+    var autoTranslateCheckId by remember { mutableStateOf(0) }
+    val currentPageUrlState by rememberUpdatedState(currentPageUrl)
+    val autoTranslateEnabledState by rememberUpdatedState(autoTranslateVi)
+    val translationBusyState by rememberUpdatedState(translationBusy)
+    val pageTranslatedState by rememberUpdatedState(pageTranslated)
 
     BackHandler(enabled = true) {
         if (browser.exitFullscreenIfActive()) {
@@ -319,16 +330,24 @@ private fun NativeWebScreen() {
                 errorCode: Int, description: String, packageHint: String
             ) {
                 browserNotice = when (eventType) {
-                    "started" -> { pageTranslated = false; "" }
+                    "started" -> {
+                        autoTranslateCheckId++
+                        pageTranslated = false
+                        translationBusy = false
+                        ""
+                    }
                     "error", "ssl_error", "blocked_or_captcha", "login_required",
-                    "app_link", "download_started", "download_error" ->
+                    "app_link", "download_started", "download_error" -> {
+                        translationBusy = false
                         description.ifBlank { "Trình duyệt vừa nhận được một thông báo." }
+                    }
                     else -> browserNotice
                 }
                 if (eventType == "image_long_press" && url.startsWith("http")) {
                     selectedImageUrl = url
                 }
                 if (eventType == "finished" && url.startsWith("http")) {
+                    maybeAutoTranslatePage(url)
                     val entry = NativeBrowserHistoryEntry(title.ifBlank { url }, url)
                     val updatedHistory = (listOf(entry) + historyState.filterNot { it.url == url }).take(40)
                     history = updatedHistory
@@ -349,6 +368,27 @@ private fun NativeWebScreen() {
         onDispose {
             browser.clearNativeShellBrowserListener(listener)
             activity?.let { browser.detachFromNativeShellBrowser(it) }
+        }
+    }
+
+    fun maybeAutoTranslatePage(expectedUrl: String, forceEnabled: Boolean = false) {
+        if (expectedUrl.isBlank() || !(forceEnabled || autoTranslateEnabledState)
+            || translationBusyState || pageTranslatedState) return
+        val requestId = ++autoTranslateCheckId
+        browser.evaluatePageJavaScript(NATIVE_WEB_TRANSLATE_DETECT_SCRIPT) { detected ->
+            if (requestId != autoTranslateCheckId || detected != "true"
+                || !(forceEnabled || autoTranslateEnabledState)
+                || translationBusyState || pageTranslatedState
+                || currentPageUrlState != expectedUrl) return@evaluatePageJavaScript
+            translationBusy = true
+            browserNotice = "Đang tự động dịch trang sang tiếng Việt…"
+            browser.translateNativeShellPage { message ->
+                if (requestId == autoTranslateCheckId && currentPageUrlState == expectedUrl) {
+                    translationBusy = false
+                    pageTranslated = message.startsWith("Đã dịch")
+                    browserNotice = message
+                }
+            }
         }
     }
 
@@ -616,23 +656,57 @@ private fun NativeWebScreen() {
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text(if (autoTranslateVi) "Tắt tự động dịch sang tiếng Việt" else "Tự động dịch sang tiếng Việt") },
+                        onClick = {
+                            autoTranslateVi = !autoTranslateVi
+                            browserSettingsPrefs?.edit()?.putBoolean("auto_translate_vi", autoTranslateVi)?.apply()
+                            autoTranslateCheckId++
+                            settingsMenuOpen = false
+                            if (autoTranslateVi) {
+                                browser.cancelNativeShellPageTranslation()
+                                maybeAutoTranslatePage(currentPageUrl, true)
+                                browserNotice = "Đã bật tự động dịch cho các trang tiếp theo."
+                            } else {
+                                browser.cancelNativeShellPageTranslation()
+                                translationBusy = false
+                                if (pageTranslated) {
+                                    val expectedUrl = currentPageUrl
+                                    browser.restoreNativeShellPageTranslation { message ->
+                                        if (currentPageUrlState == expectedUrl) {
+                                            pageTranslated = false
+                                            browserNotice = message
+                                        }
+                                    }
+                                } else {
+                                    browserNotice = "Đã tắt tự động dịch."
+                                }
+                            }
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text(when { translationBusy -> "Đang dịch trang…"; pageTranslated -> "Khôi phục nội dung gốc"; else -> "Dịch trang sang tiếng Việt" }) },
                         onClick = {
                             settingsMenuOpen = false
                             if (translationBusy) {
                                 browserNotice = "Đang xử lý bản dịch, vui lòng đợi."
                             } else if (pageTranslated) {
+                                val expectedUrl = currentPageUrl
                                 browser.restoreNativeShellPageTranslation { message ->
-                                    pageTranslated = false
-                                    browserNotice = message
+                                    if (currentPageUrlState == expectedUrl) {
+                                        pageTranslated = false
+                                        browserNotice = message
+                                    }
                                 }
                             } else {
                                 translationBusy = true
+                                val expectedUrl = currentPageUrl
                                 browserNotice = "Đang dịch trang sang tiếng Việt…"
                                 browser.translateNativeShellPage { message ->
-                                    translationBusy = false
-                                    pageTranslated = message.startsWith("Đã dịch")
-                                    browserNotice = message
+                                    if (currentPageUrlState == expectedUrl) {
+                                        translationBusy = false
+                                        pageTranslated = message.startsWith("Đã dịch")
+                                        browserNotice = message
+                                    }
                                 }
                             }
                         }

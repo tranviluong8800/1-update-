@@ -1491,6 +1491,10 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    public void cancelNativeShellPageTranslation() {
+        mainHandler.post(() -> nativeShellPageGeneration++);
+    }
+
     public void restoreNativeShellPageTranslation(Consumer<String> callback) {
         mainHandler.post(() -> {
             final long requestGeneration = nativeShellPageGeneration;
