@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -28,6 +29,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
 import android.widget.FrameLayout;
@@ -35,6 +37,8 @@ import com.getcapacitor.JSObject;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -54,6 +58,9 @@ import org.json.JSONTokener;
 public final class EmbeddedBrowserManager {
     public interface NativeShellBrowserListener {
         void onBrowserStateChanged(String url, String title, int progress, boolean canGoBack, boolean canGoForward);
+
+        default void onBrowserEvent(String eventType, String url, String title, int progress,
+                                    int errorCode, String description, String packageHint) { }
     }
 
     private static final EmbeddedBrowserManager INSTANCE = new EmbeddedBrowserManager();
@@ -93,6 +100,7 @@ public final class EmbeddedBrowserManager {
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
     private volatile NativeShellBrowserListener nativeShellBrowserListener;
+    private final Map<String, Bundle> nativeShellTabStates = new HashMap<>();
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout fullscreenContainer;
@@ -297,7 +305,27 @@ public final class EmbeddedBrowserManager {
             payload.put("packageHint", hint);
         }
         ViLuongBridgePlugin.emitEmbeddedBrowserEvent(payload);
-        dispatchNativeShellBrowserState(url != null ? url : currentUrl, title != null ? title : currentTitle, progress);
+        String eventUrl = url != null ? url : currentUrl;
+        String eventTitle = title != null ? title : currentTitle;
+        dispatchNativeShellBrowserState(eventUrl, eventTitle, progress);
+        dispatchNativeShellBrowserEvent(eventType, eventUrl, eventTitle, progress, errorCode, description, hint);
+    }
+
+    private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
+                                                 int errorCode, String description, String packageHint) {
+        mainHandler.post(() -> {
+            NativeShellBrowserListener listener = nativeShellBrowserListener;
+            if (listener == null || !nativeShellBrowserActive) return;
+            try {
+                listener.onBrowserEvent(eventType == null ? "" : eventType,
+                    url == null ? "" : url, title == null ? "" : title,
+                    Math.max(0, Math.min(100, progress)), errorCode,
+                    description == null ? "" : description,
+                    packageHint == null ? "" : packageHint);
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Native browser event listener failed", error);
+            }
+        });
     }
 
     private void dispatchNativeShellBrowserState(String url, String title, int progress) {
@@ -1218,6 +1246,55 @@ public final class EmbeddedBrowserManager {
                     "Không thể mở trang web trong trình duyệt Native.", inferPackageHint(safeUrl));
             }
         });
+    }
+
+    /**
+     * Switch logical browser tabs while reusing the one hardened WebView.
+     * WebView history and page state are kept in memory per tab.
+     */
+    public void switchNativeShellTab(String currentTabId, String targetTabId, String fallbackUrl) {
+        if (targetTabId == null || targetTabId.trim().isEmpty()) return;
+        String safeUrl = normalizeSafeWebUrl(fallbackUrl);
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            try {
+                if (currentTabId != null && !currentTabId.trim().isEmpty()) {
+                    Bundle saved = new Bundle();
+                    WebBackForwardList snapshot = webView.saveState(saved);
+                    if (snapshot != null) nativeShellTabStates.put(currentTabId, saved);
+                }
+                Bundle target = nativeShellTabStates.get(targetTabId);
+                webView.stopLoading();
+                boolean restored = false;
+                if (target != null) {
+                    try {
+                        WebBackForwardList list = webView.restoreState(new Bundle(target));
+                        restored = list != null;
+                        if (restored && list.getCurrentItem() != null) {
+                            currentUrl = list.getCurrentItem().getUrl();
+                            currentTitle = list.getCurrentItem().getTitle();
+                        }
+                    } catch (Throwable restoreError) {
+                        android.util.Log.w("ViLuongWebView", "Could not restore browser tab state", restoreError);
+                    }
+                }
+                if (!restored && safeUrl != null) {
+                    currentUrl = safeUrl;
+                    currentTitle = "";
+                    applySiteWebSettings(webView, safeUrl);
+                    webView.loadUrl(safeUrl);
+                } else {
+                    dispatchNativeShellBrowserState(currentUrl, currentTitle, webView.getProgress());
+                }
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongWebView", "Could not switch Native Shell browser tab", error);
+            }
+        });
+    }
+
+    public void removeNativeShellTabState(String tabId) {
+        if (tabId == null || tabId.trim().isEmpty()) return;
+        mainHandler.post(() -> nativeShellTabStates.remove(tabId));
     }
 
     public void reloadFromNativeShell() {

@@ -310,12 +310,12 @@ private fun NativeWebScreen() {
                     Modifier.clip(RoundedCornerShape(10.dp))
                         .background(if (selected) Color(0xFF347FE0) else Color.White.copy(alpha = 0.76f))
                         .clickable {
+                            browser.switchNativeShellTab(activeTabId.toString(), tab.id.toString(), tab.url)
                             activeTabId = tab.id
                             address = tab.url
                             currentPageUrl = tab.url
                             pageTitle = tab.title
                             isEditingAddress = false
-                            browser.openFromNativeShell(tab.url)
                         }.padding(start = 10.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -326,18 +326,24 @@ private fun NativeWebScreen() {
                             if (tabs.size == 1) {
                                 val fresh = NativeBrowserTab(nextTabId, "Trang mới", "https://www.google.com/")
                                 nextTabId++
+                                browser.removeNativeShellTabState(activeTabId.toString())
+                                browser.switchNativeShellTab(activeTabId.toString(), fresh.id.toString(), fresh.url)
                                 tabs = listOf(fresh)
                                 activeTabId = fresh.id
                                 address = fresh.url
-                                browser.openFromNativeShell(fresh.url)
+                                currentPageUrl = fresh.url
+                                isEditingAddress = false
                             } else {
                                 val remaining = tabs.filterNot { it.id == tab.id }
+                                browser.removeNativeShellTabState(tab.id.toString())
                                 tabs = remaining
                                 if (selected) {
                                     val next = remaining.last()
+                                    browser.switchNativeShellTab(activeTabId.toString(), next.id.toString(), next.url)
                                     activeTabId = next.id
                                     address = next.url
-                                    browser.openFromNativeShell(next.url)
+                                    currentPageUrl = next.url
+                                    isEditingAddress = false
                                 }
                             }
                         })
@@ -350,12 +356,12 @@ private fun NativeWebScreen() {
                         if (tabs.size < 6) {
                             val fresh = NativeBrowserTab(nextTabId, "Tab mới", "https://www.google.com/")
                             nextTabId++
+                            browser.switchNativeShellTab(activeTabId.toString(), fresh.id.toString(), fresh.url)
                             tabs = tabs + fresh
                             activeTabId = fresh.id
                             address = fresh.url
                             currentPageUrl = fresh.url
                             isEditingAddress = false
-                            browser.openFromNativeShell(fresh.url)
                         } else {
                             browserNotice = "Đã đạt giới hạn 6 tab."
                         }
