@@ -2500,6 +2500,8 @@ export interface NativeMusicPlaybackSnapshot {
   index?: number;
   queueJson?: string;
   byUser?: boolean;
+  userPaused?: boolean;
+  explicitlyStopped?: boolean;
   stoppedTrackId?: string;
   error?: string;
 }
