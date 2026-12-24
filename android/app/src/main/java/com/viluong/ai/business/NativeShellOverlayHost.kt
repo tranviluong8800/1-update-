@@ -178,9 +178,67 @@ object NativeShellOverlayHost {
         )
     }
 
+    private fun syncNativeBrowserDataToLegacy(activity: MainActivity) {
+        try {
+            val historyPrefs = activity.getSharedPreferences("vl_native_web_history", android.content.Context.MODE_PRIVATE)
+            val bookmarkPrefs = activity.getSharedPreferences("vl_native_web_bookmarks", android.content.Context.MODE_PRIVATE)
+            val settings = activity.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
+            val sourceHistory = JSONArray(historyPrefs.getString("entries", "[]") ?: "[]")
+            val legacyHistory = JSONArray()
+            val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date())
+            for (index in 0 until minOf(sourceHistory.length(), 30)) {
+                val item = sourceHistory.optJSONObject(index) ?: continue
+                val url = item.optString("url", "")
+                if (!(url.startsWith("https://", true) || url.startsWith("http://", true))) continue
+                val title = item.optString("title", "").ifBlank { url }
+                legacyHistory.put(
+                    JSONObject()
+                        .put("id", "native-web-${index}-${url.hashCode()}")
+                        .put("query", title)
+                        .put("source", "web")
+                        .put("url", url)
+                        .put("title", title)
+                        .put("timestamp", timestamp)
+                )
+            }
+
+            val sourceBookmarks = JSONArray(bookmarkPrefs.getString("entries", "[]") ?: "[]")
+            val legacyBookmarks = JSONArray()
+            for (index in 0 until minOf(sourceBookmarks.length(), 100)) {
+                val item = sourceBookmarks.optJSONObject(index) ?: continue
+                val url = item.optString("url", "")
+                if (!(url.startsWith("https://", true) || url.startsWith("http://", true))) continue
+                val title = item.optString("title", "").ifBlank { url }
+                legacyBookmarks.put(
+                    JSONObject()
+                        .put("id", "native-saved-${index}-${url.hashCode()}")
+                        .put("title", title)
+                        .put("url", url)
+                )
+            }
+
+            val payload = JSONObject()
+                .put("history", legacyHistory)
+                .put("bookmarks", legacyBookmarks)
+                .put("desktopMode", settings.getBoolean("desktop_mode", false))
+                .put("adBlockEnabled", settings.getBoolean("ad_block_enabled", true))
+                .put("autoTranslate", settings.getBoolean("auto_translate_vi", false))
+            val appWebView = activity.getBridge()?.getWebView()
+            appWebView?.evaluateJavascript(
+                "(function(data){try{localStorage.setItem('vl_mini_browser_history_v1',JSON.stringify(data.history));localStorage.setItem('vl_web_saved_pages_v1',JSON.stringify(data.bookmarks));localStorage.setItem('vl_web_desktop_mode_v1',String(data.desktopMode));localStorage.setItem('vl_web_ad_block_enabled_v1',String(data.adBlockEnabled));localStorage.setItem('web_auto_translate_vi',String(data.autoTranslate));return 'synced'}catch(e){return 'error'}})($payload.toString())",
+                null
+            )
+        } catch (_: Throwable) {
+            // Keep Native Shell preferences intact when legacy WebView storage is unavailable.
+        }
+    }
+
     @JvmStatic
     fun hide(activity: MainActivity) {
         activity.runOnUiThread {
+            syncNativeBrowserDataToLegacy(activity)
             EmbeddedBrowserManager.getInstance().detachFromNativeShellBrowser(activity)
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
             val overlay = root.findViewWithTag<ComposeView>(OVERLAY_TAG)
