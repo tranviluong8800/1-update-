@@ -206,6 +206,30 @@ object NativeShellOverlayHost {
 
             val sourceBookmarks = JSONArray(bookmarkPrefs.getString("entries", "[]") ?: "[]")
             val legacyBookmarks = JSONArray()
+            val customPrefs = activity.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
+            val sourceCustom = JSONArray(customPrefs.getString("entries", "[]") ?: "[]")
+            val legacyCustom = JSONArray()
+            for (index in 0 until minOf(sourceCustom.length(), 40)) {
+                val item = sourceCustom.optJSONObject(index) ?: continue
+                val id = item.optString("id", "").trim()
+                val name = item.optString("name", "").trim()
+                val domain = item.optString("domain", "").trim()
+                val template = item.optString("searchUrlTemplate", "").trim()
+                val sample = (if (template.startsWith("https://", true)) template else "https://$template")
+                    .replace("{query}", "test")
+                val parsed = try { Uri.parse(sample) } catch (_: Throwable) { null }
+                if (id.isBlank() || name.length < 2 || parsed?.scheme != "https" || parsed.host.isNullOrBlank()) continue
+                legacyCustom.put(
+                    JSONObject()
+                        .put("id", id)
+                        .put("name", name)
+                        .put("domain", domain.ifBlank { parsed.host ?: "" })
+                        .put("searchUrlTemplate", template)
+                        .put("packageName", item.optString("packageName", ""))
+                        .put("enabled", item.optBoolean("enabled", true))
+                        .put("builtin", item.optBoolean("builtin", false))
+                )
+            }
             for (index in 0 until minOf(sourceBookmarks.length(), 100)) {
                 val item = sourceBookmarks.optJSONObject(index) ?: continue
                 val url = item.optString("url", "")
@@ -222,6 +246,7 @@ object NativeShellOverlayHost {
             val payload = JSONObject()
                 .put("history", legacyHistory)
                 .put("bookmarks", legacyBookmarks)
+                .put("customSources", legacyCustom)
                 .put("desktopMode", settings.getBoolean("desktop_mode", false))
                 .put("adBlockEnabled", settings.getBoolean("ad_block_enabled", true))
                 .put("autoTranslate", settings.getBoolean("auto_translate_vi", false))
@@ -263,8 +288,13 @@ object NativeShellOverlayHost {
                             data.bookmarks, read('vl_web_saved_pages_v1'), 100,
                             function(item) { return item.url ? 'url:' + item.url : ''; }
                         );
+                        var customSources = merge(
+                            data.customSources, read('vl_mini_browser_custom_sources_v1'), 40,
+                            function(item) { return item.id ? 'id:' + item.id : (item.domain ? 'domain:' + item.domain : ''); }
+                        );
                         localStorage.setItem('vl_mini_browser_history_v1', JSON.stringify(history));
                         localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(bookmarks));
+                        localStorage.setItem('vl_mini_browser_custom_sources_v1', JSON.stringify(customSources));
                         localStorage.setItem('vl_web_desktop_mode_v1', String(data.desktopMode));
                         localStorage.setItem('vl_web_ad_block_enabled_v1', String(data.adBlockEnabled));
                         localStorage.setItem('web_auto_translate_vi', String(data.autoTranslate));

@@ -117,6 +117,15 @@ private enum class VlSalesSection(val title: String) {
 private data class NativeBrowserTab(val id: Int, val title: String, val url: String)
 private data class NativeBrowserHistoryEntry(val title: String, val url: String)
 private data class NativeBrowserBookmark(val title: String, val url: String)
+private data class NativeBrowserCustomSource(
+    val id: String,
+    val name: String,
+    val domain: String,
+    val searchUrlTemplate: String,
+    val packageName: String,
+    val enabled: Boolean,
+    val builtin: Boolean
+)
 
 private fun splitNativeReaderText(raw: String, maxChars: Int = 420): List<String> {
     val normalized = raw.replace(Regex("\\s+"), " ").trim()
@@ -274,6 +283,32 @@ private fun NativeWebScreen() {
         } catch (_: Throwable) { }
         mutableStateOf(restored.toList())
     }
+    val customSourcePrefs = remember(activity) {
+        activity?.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
+    }
+    var customSources by remember(activity) {
+        val restored = mutableListOf<NativeBrowserCustomSource>()
+        try {
+            val array = JSONArray(customSourcePrefs?.getString("entries", "[]") ?: "[]")
+            for (index in 0 until minOf(array.length(), 40)) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.optString("id", "").trim()
+                val name = item.optString("name", "").trim()
+                val domain = item.optString("domain", "").trim()
+                val template = item.optString("searchUrlTemplate", "").trim()
+                val testUrl = (if (template.startsWith("https://", true)) template else "https://$template")
+                    .replace("{query}", "test")
+                val parsed = try { Uri.parse(testUrl) } catch (_: Throwable) { null }
+                if (id.isBlank() || name.length < 2 || domain.isBlank() || template.isBlank()
+                    || parsed?.scheme != "https" || parsed.host.isNullOrBlank()) continue
+                restored.add(NativeBrowserCustomSource(
+                    id, name, domain, template, item.optString("packageName", ""),
+                    item.optBoolean("enabled", true), item.optBoolean("builtin", false)
+                ))
+            }
+        } catch (_: Throwable) { }
+        mutableStateOf(restored.toList())
+    }
     val historyState by rememberUpdatedState(history)
     val tabsState by rememberUpdatedState(tabs)
     var historyMenuOpen by remember { mutableStateOf(false) }
@@ -281,6 +316,10 @@ private fun NativeWebScreen() {
     var bookmarksMenuOpen by remember { mutableStateOf(false) }
     var selectedImageUrl by remember { mutableStateOf("") }
     var pendingVideoUrl by remember { mutableStateOf("") }
+    var showCustomSourceDialog by remember { mutableStateOf(false) }
+    var newCustomSourceName by remember { mutableStateOf("") }
+    var newCustomSourceTemplate by remember { mutableStateOf("") }
+    var newCustomSourceError by remember { mutableStateOf("") }
     var readerOpen by remember { mutableStateOf(false) }
     var readerTitle by remember { mutableStateOf("") }
     var readerText by remember { mutableStateOf("") }
@@ -505,8 +544,32 @@ private fun NativeWebScreen() {
         return ""
     }
 
+    fun persistNativeCustomSources(items: List<NativeBrowserCustomSource>) {
+        try {
+            val array = JSONArray()
+            items.forEach { item ->
+                array.put(
+                    JSONObject()
+                        .put("id", item.id)
+                        .put("name", item.name)
+                        .put("domain", item.domain)
+                        .put("searchUrlTemplate", item.searchUrlTemplate)
+                        .put("packageName", item.packageName)
+                        .put("enabled", item.enabled)
+                        .put("builtin", item.builtin)
+                )
+            }
+            customSourcePrefs?.edit()?.putString("entries", array.toString())?.apply()
+        } catch (_: Throwable) { }
+    }
+
     fun sourceFromBrowserUrl(rawUrl: String): String {
         val host = try { Uri.parse(rawUrl).host?.lowercase().orEmpty() } catch (_: Throwable) { "" }
+        val custom = customSources.firstOrNull {
+            val domain = it.domain.lowercase()
+            it.enabled && (host == domain || host.endsWith(".$domain"))
+        }
+        if (custom != null) return custom.id
         return when {
             host.contains("shopee") -> "shopee"
             host.contains("tiktok") -> "tiktok"
@@ -548,7 +611,21 @@ private fun NativeWebScreen() {
             "sales" -> "sales"
             else -> ""
         }
-        val target = when (source) {
+        val customSource = customSources.firstOrNull { it.id == source && it.enabled }
+        val customTarget = customSource?.let { custom ->
+            val home = "https://${custom.domain}"
+            if (query.isBlank()) home
+            else if (custom.searchUrlTemplate.contains("{query}")) {
+                val rawTemplate = if (custom.searchUrlTemplate.startsWith("https://", true))
+                    custom.searchUrlTemplate else "https://${custom.searchUrlTemplate}"
+                rawTemplate.replace("{query}", filterEncoded)
+            } else {
+                val rawTemplate = if (custom.searchUrlTemplate.startsWith("https://", true))
+                    custom.searchUrlTemplate else "https://${custom.searchUrlTemplate}"
+                rawTemplate + (if (rawTemplate.contains("?")) "&" else "?") + "q=$filterEncoded"
+            }
+        }
+        val target = customTarget ?: when (source) {
             "shopee" -> {
                 if (query.isBlank()) "https://shopee.vn" else buildString {
                     append("https://shopee.vn/search?keyword=$encoded")
@@ -671,6 +748,41 @@ private fun NativeWebScreen() {
                         .padding(horizontal = 9.dp, vertical = 6.dp)
                 )
             }
+            customSources.filter { it.enabled && !it.builtin }.forEach { item ->
+                Row(
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                        .background(Color(0xFFEAF3FF))
+                        .padding(start = 8.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        item.name,
+                        color = TextPrimary,
+                        fontSize = 10.sp,
+                        modifier = Modifier.clickable { openSearchSource(item.id, item.name) }
+                            .padding(vertical = 3.dp)
+                    )
+                    Text(
+                        "×",
+                        color = Color(0xFFB84B5A),
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable {
+                            customSources = customSources.filterNot { it.id == item.id }
+                            persistNativeCustomSources(customSources)
+                        }.padding(start = 5.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Text(
+                "+ Nguồn",
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF7658D8))
+                    .clickable { showCustomSourceDialog = true; newCustomSourceError = "" }
+                    .padding(horizontal = 9.dp, vertical = 6.dp)
+            )
         }
 
         Row(
@@ -1203,6 +1315,87 @@ private fun NativeWebScreen() {
                         }.padding(horizontal = 10.dp, vertical = 6.dp))
                 Text(" ×", color = TextMuted, modifier = Modifier.clickable { selectedImageUrl = "" }.padding(start = 7.dp))
             }
+        }
+        if (showCustomSourceDialog) {
+            AlertDialog(
+                onDismissRequest = { showCustomSourceDialog = false },
+                title = { Text("Thêm website tìm kiếm") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        BasicTextField(
+                            value = newCustomSourceName,
+                            onValueChange = { newCustomSourceName = it.take(48) },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 13.sp),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFFF0F5FB)).padding(10.dp),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (newCustomSourceName.isBlank()) Text("Tên website", color = TextMuted, fontSize = 12.sp)
+                                    inner()
+                                }
+                            }
+                        )
+                        BasicTextField(
+                            value = newCustomSourceTemplate,
+                            onValueChange = { newCustomSourceTemplate = it.take(500) },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 11.sp),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFFF0F5FB)).padding(10.dp),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (newCustomSourceTemplate.isBlank()) Text(
+                                        "https://example.com/search?q={query}", color = TextMuted, fontSize = 11.sp
+                                    )
+                                    inner()
+                                }
+                            }
+                        )
+                        Text(
+                            "Dùng {query} ở vị trí từ khóa. Chỉ nhận website HTTPS.",
+                            color = TextMuted,
+                            fontSize = 10.sp
+                        )
+                        if (newCustomSourceError.isNotBlank()) {
+                            Text(newCustomSourceError, color = Color(0xFFB84B5A), fontSize = 10.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val name = newCustomSourceName.trim()
+                        val rawTemplate = newCustomSourceTemplate.trim()
+                        val template = if (rawTemplate.startsWith("https://", true))
+                            rawTemplate else "https://${rawTemplate.removePrefix("http://")}"
+                        val sampleUrl = template.replace("{query}", "test")
+                        val parsed = try { Uri.parse(sampleUrl) } catch (_: Throwable) { null }
+                        if (name.length < 2) {
+                            newCustomSourceError = "Tên website cần ít nhất 2 ký tự."
+                        } else if (parsed?.scheme != "https" || parsed.host.isNullOrBlank()) {
+                            newCustomSourceError = "Địa chỉ HTTPS không hợp lệ."
+                        } else {
+                            val source = NativeBrowserCustomSource(
+                                id = "custom:${System.currentTimeMillis().toString(36)}",
+                                name = name,
+                                domain = parsed.host ?: "",
+                                searchUrlTemplate = template,
+                                packageName = "",
+                                enabled = true,
+                                builtin = false
+                            )
+                            customSources = customSources + source
+                            persistNativeCustomSources(customSources)
+                            newCustomSourceName = ""
+                            newCustomSourceTemplate = ""
+                            showCustomSourceDialog = false
+                        }
+                    }) { Text("Lưu nguồn") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCustomSourceDialog = false }) { Text("Hủy") }
+                }
+            )
         }
         if (readerOpen) {
             AlertDialog(
