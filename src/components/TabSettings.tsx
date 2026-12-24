@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -130,6 +130,8 @@ import {
 import { osmGeocodeAddress, osmReverseGeocode } from '../utils/osmRouting';
 import { compressImageFileToDataUrl, formatVND, normalizeVietnameseAddress, normalizeVietnamesePersonName } from '../utils/format';
 import { HabitKey } from '../utils/habitEngine';
+import { getCurrentGoogleUser } from '../services/googleAuth';
+import { getNativeSnapshotStatus, NativeSnapshotResult } from '../services/nativeDataMigration';
 import {
   dispatchActionTtsEvent,
   downloadAndPlayVoicePersona,
@@ -220,6 +222,31 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   onRefreshAdaptiveVoiceDiagnostics,
 }) => {
   const [aiHealth, setAiHealth] = useState<LiveAiStatusSnapshot>(() => getLastLiveAiStatus());
+  const [nativeMigrationStatus, setNativeMigrationStatus] = useState<NativeSnapshotResult | null>(null);
+  const [nativeMigrationLoading, setNativeMigrationLoading] = useState(false);
+  const [nativeMigrationError, setNativeMigrationError] = useState('');
+
+  const refreshNativeMigrationStatus = useCallback(async (uid?: string) => {
+    const targetUid = uid || getCurrentGoogleUser()?.uid;
+    if (!targetUid || !isNativeAndroid()) {
+      setNativeMigrationStatus(null);
+      return;
+    }
+    setNativeMigrationLoading(true);
+    setNativeMigrationError('');
+    try {
+      const status = await getNativeSnapshotStatus(targetUid);
+      setNativeMigrationStatus(status);
+    } catch (error) {
+      setNativeMigrationError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setNativeMigrationLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isNativeAndroid()) void refreshNativeMigrationStatus();
+  }, [refreshNativeMigrationStatus]);
   const [exportingZip, setExportingZip] = useState(false);
   const [exportingStarterZip, setExportingStarterZip] = useState(false);
   const [showStructureViewer, setShowStructureViewer] = useState(false);
@@ -1695,8 +1722,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         onUpdateSettings={onUpdateSettings}
         onRestoreBackup={onRestoreBackup}
         onSpeakText={(t) => onSpeakText(t)}
-        onSignedInProfile={onSignedInProfile}
-        onSignedOutProfile={onSignedOutProfile}
+        onSignedInProfile={(profile) => {
+          onSignedInProfile?.(profile);
+          void refreshNativeMigrationStatus(profile.uid);
+        }}
+        onSignedOutProfile={() => {
+          onSignedOutProfile?.();
+          setNativeMigrationStatus(null);
+        }}
         onRunSmartBackupNow={onRunSmartBackupNow}
         onOpenRestoreModal={onOpenRestoreModal}
       />
@@ -3687,6 +3720,56 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               )}
             </div>
           </div>
+
+          {isNativeAndroid() && (
+            <div className="app-card-muted rounded-2xl border border-sky-300/40 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-extrabold">Kho dữ liệu Native · Room</p>
+                  <p className="text-[11px] app-text-muted">Kiểm tra bản sao dữ liệu theo UID Google, không cần ADB hoặc Logcat.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={nativeMigrationLoading}
+                  onClick={() => void refreshNativeMigrationStatus()}
+                  className="btn-glass-secondary min-h-[36px] px-3 text-[11px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${nativeMigrationLoading ? 'animate-spin' : ''}`} />
+                  {nativeMigrationLoading ? 'Đang kiểm tra...' : 'Kiểm tra Room'}
+                </button>
+              </div>
+              {nativeMigrationError ? (
+                <p className="text-xs font-semibold text-rose-600 dark:text-rose-300">{nativeMigrationError}</p>
+              ) : nativeMigrationStatus?.found ? (
+                <>
+                  <p className={`text-xs font-extrabold ${nativeMigrationStatus.verified ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}`}>
+                    {nativeMigrationStatus.verified ? 'Đã xác minh bản sao Native' : 'Có dữ liệu nhưng chưa xác minh'}
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      ['Tổng khóa', nativeMigrationStatus.count],
+                      ['Đơn hàng', nativeMigrationStatus.orderCount ?? 0],
+                      ['Khách hàng', nativeMigrationStatus.customerCount ?? 0],
+                      ['Kho hàng', nativeMigrationStatus.inventoryCount ?? 0],
+                    ].map(([label, value]) => (
+                      <div key={String(label)} className="rounded-xl border border-white/50 bg-white/35 dark:bg-slate-900/25 p-2">
+                        <p className="text-[10px] app-text-muted">{label}</p>
+                        <p className="text-base font-black tabular-nums">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] app-text-muted">
+                    Room schema v{nativeMigrationStatus.schemaVersion ?? 0}
+                    {nativeMigrationStatus.updatedAt ? ` · ${new Date(nativeMigrationStatus.updatedAt).toLocaleString('vi-VN')}` : ''}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs app-text-muted">
+                  {nativeMigrationLoading ? 'Đang đọc trạng thái...' : 'Chưa có bản sao Room cho tài khoản Google hiện tại.'}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {errorHistory.length === 0 ? (

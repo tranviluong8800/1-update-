@@ -118,6 +118,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             result.put("inventoryCount", state == null ? 0 : state.inventoryCount);
             result.put("checksum", state == null ? "" : state.checksum);
             result.put("verified", state != null && state.verified);
+            result.put("schemaVersion", state == null ? 0 : state.schemaVersion);
             result.put("updatedAt", state == null ? 0 : state.updatedAt);
             call.resolve(result);
         });

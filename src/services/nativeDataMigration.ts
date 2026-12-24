@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-interface NativeSnapshotResult {
+export interface NativeSnapshotResult {
   saved?: boolean;
   found?: boolean;
   count: number;
@@ -8,6 +8,7 @@ interface NativeSnapshotResult {
   customerCount?: number;
   inventoryCount?: number;
   verified?: boolean;
+  schemaVersion?: number;
   checksum?: string;
   updatedAt?: number;
   records?: Record<string, string>;
@@ -137,4 +138,13 @@ function parseArrayLength(raw: string | undefined, label: string): number {
     throw new Error(`Dữ liệu ${label} cũ không phải danh sách; đã dừng để bảo toàn dữ liệu.`);
   }
   return parsed.length;
+}
+
+/** Read the last verified native Room import status for the signed-in account. */
+export async function getNativeSnapshotStatus(uid: string): Promise<NativeSnapshotResult> {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Kho Room Native chỉ khả dụng trên Android.');
+  }
+  if (!uid) throw new Error('Thiếu UID Google để kiểm tra kho Room.');
+  return NativeDataMigration.getLegacySnapshotStatus({ uid });
 }
