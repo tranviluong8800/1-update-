@@ -1521,7 +1521,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         boolean bankSource = Pattern.compile(
                 "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|\\bmb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
-        ).matcher(normalizedSource + " " + normalizedMessage).matches();
+        ).matcher(normalizedSource).matches();
 
         if (!bankSource) {
             // Chat/SMS: only an explicit transfer/deposit/payment phrase qualifies.
