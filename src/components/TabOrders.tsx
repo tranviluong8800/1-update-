@@ -2012,7 +2012,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 <button type="button" onClick={() => window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName), '_blank', 'noopener,noreferrer')} className="btn-glass-secondary min-h-[42px] rounded-xl">Maps</button>
                 <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[42px] rounded-xl">In</button>
                 <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[42px] rounded-xl">Sửa</button>
-                <button type="button" onClick={(event) => { setSelectedOrderId(null); const el=document.querySelector(\`[data-order-card="true"][data-order-id="\${order.id}"]\`) as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[42px] rounded-xl">Xóa</button>
+                <button type="button" onClick={(event) => { setSelectedOrderId(null); const el=document.querySelector(`[data-order-card="true"][data-order-id="${order.id}"]`) as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[42px] rounded-xl">Xóa</button>
               </footer>
             </div>
           ))}
