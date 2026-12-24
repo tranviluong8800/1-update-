@@ -2525,7 +2525,7 @@ export async function nativeStartMusicPlayback(options: {
 }
 
 export async function nativeControlMusicPlayback(
-  action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume',
+  action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck',
   options: { positionMs?: number; volume?: number; byUser?: boolean } = {}
 ): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.controlNativeMusicPlayback) return false;
