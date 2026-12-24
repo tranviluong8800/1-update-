@@ -1860,8 +1860,8 @@ public class NotificationReaderService extends NotificationListenerService {
                 String.valueOf(profileId)
         );
 
-        // Ordinary notifications are read only. A verified machine-payment event
-        // gets a separate Assistant Work voice question, then a short reply session.
+        // Notification Reader only performs TTS. Assistant Work independently scans
+        // History and owns every create-order confirmation prompt.
         if (willSpeakNative) {
             AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
             coordinator.enqueueNotificationSpeech(
