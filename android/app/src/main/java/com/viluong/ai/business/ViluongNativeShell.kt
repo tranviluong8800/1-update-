@@ -509,7 +509,7 @@ private fun NativeWebScreen() {
                         text = { Text("Chế độ đọc trang") },
                         onClick = {
                             settingsMenuOpen = false
-                            val script = "(function(){try{var m=document.querySelector('article,[role=\\\"main\\\"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)});}catch(e){return JSON.stringify({title:document.title||'',text:''});}})()"
+                            val script = "(function(){try{var m=document.querySelector('article,[role=main],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)});}catch(e){return JSON.stringify({title:document.title||'',text:''});}})()"
                             browser.evaluatePageJavaScript(script) { raw ->
                                 try {
                                     val data = JSONObject(raw)
@@ -567,6 +567,28 @@ private fun NativeWebScreen() {
                         }
                     )
                 }
+                DropdownMenu(expanded = bookmarksMenuOpen, onDismissRequest = { bookmarksMenuOpen = false }) {
+                    if (bookmarks.isEmpty()) {
+                        DropdownMenuItem(text = { Text("Chưa có trang đã lưu") }, onClick = { bookmarksMenuOpen = false })
+                    } else {
+                        bookmarks.forEach { item ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                },
+                                onClick = {
+                                    bookmarksMenuOpen = false
+                                    address = item.url
+                                    isEditingAddress = false
+                                    browser.openFromNativeShell(item.url)
+                                }
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
             Text("${tabs.size}/6 tab", color = TextMuted, fontSize = 9.sp)
@@ -622,28 +644,6 @@ private fun NativeWebScreen() {
                     TextButton(onClick = { readerOpen = false }) { Text("Đóng") }
                 }
             )
-        }
-        DropdownMenu(expanded = bookmarksMenuOpen, onDismissRequest = { bookmarksMenuOpen = false }) {
-            if (bookmarks.isEmpty()) {
-                DropdownMenuItem(text = { Text("Chưa có trang đã lưu") }, onClick = { bookmarksMenuOpen = false })
-            } else {
-                bookmarks.forEach { item ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        },
-                        onClick = {
-                            bookmarksMenuOpen = false
-                            address = item.url
-                            isEditingAddress = false
-                            browser.openFromNativeShell(item.url)
-                        }
-                    )
-                }
-            }
         }
         AndroidView(
             factory = { viewContext ->
