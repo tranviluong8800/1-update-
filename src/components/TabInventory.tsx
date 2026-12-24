@@ -575,7 +575,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                   </div>
                 ) : (
                   <div className="flex h-28 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500">
-                    <Icon3D name="inventory" size={42}/>
+                    <Icon3D name="inventory" size={36}/>
                   </div>
                 )}
 
