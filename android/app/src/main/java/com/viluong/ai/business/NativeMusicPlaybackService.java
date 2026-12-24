@@ -297,6 +297,9 @@ public final class NativeMusicPlaybackService extends Service {
             applyPlayerGain();
             player.setOnPreparedListener(mp -> {
                 prepared = true;
+                // Apply any speech/Audio Focus duck after MediaPlayer enters
+                // Prepared state; an earlier Idle-state setVolume may be ignored.
+                applyPlayerGain();
                 if (resumePositionMs > 0L) {
                     try { mp.seekTo((int) Math.min(resumePositionMs, Math.max(0, mp.getDuration() - 1000))); }
                     catch (IllegalStateException ignored) {}
