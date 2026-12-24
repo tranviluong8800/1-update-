@@ -322,6 +322,7 @@ private fun NativeWebScreen() {
     var selectedImageUrl by remember { mutableStateOf("") }
     var pendingVideoUrl by remember { mutableStateOf("") }
     var showCustomSourceDialog by remember { mutableStateOf(false) }
+    var showCustomSourcesManagerDialog by remember { mutableStateOf(false) }
     var newCustomSourceName by remember { mutableStateOf("") }
     var newCustomSourceTemplate by remember { mutableStateOf("") }
     var newCustomSourceError by remember { mutableStateOf("") }
@@ -1331,6 +1332,21 @@ private fun NativeWebScreen() {
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Quản lý nguồn tìm kiếm (${customSources.size})") },
+                        onClick = {
+                            settingsMenuOpen = false
+                            showCustomSourcesManagerDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Thêm nguồn tìm kiếm") },
+                        onClick = {
+                            settingsMenuOpen = false
+                            showCustomSourceDialog = true
+                            newCustomSourceError = ""
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Chế độ đọc trang") },
                         onClick = {
                             settingsMenuOpen = false
@@ -1555,6 +1571,94 @@ private fun NativeWebScreen() {
                         }.padding(horizontal = 10.dp, vertical = 6.dp))
                 Text(" ×", color = TextMuted, modifier = Modifier.clickable { selectedImageUrl = "" }.padding(start = 7.dp))
             }
+        }
+        if (showCustomSourcesManagerDialog) {
+            AlertDialog(
+                onDismissRequest = { showCustomSourcesManagerDialog = false },
+                title = { Text("Quản lý nguồn tìm kiếm") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            "Bật/tắt từng nguồn. Nguồn mặc định không thể xóa; nguồn tự thêm có thể xóa.",
+                            color = TextMuted,
+                            fontSize = 10.sp
+                        )
+                        if (customSources.isEmpty()) {
+                            Text("Chưa có nguồn tìm kiếm tùy chỉnh.", color = TextMuted, fontSize = 11.sp)
+                        }
+                        customSources.forEach { source ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFEFF5FC)).padding(horizontal = 9.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        source.name,
+                                        color = TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        source.domain,
+                                        color = TextMuted,
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (source.builtin) {
+                                        Text("Nguồn mặc định", color = Color(0xFF347FE0), fontSize = 9.sp)
+                                    }
+                                }
+                                Text(
+                                    if (source.enabled) "Đang bật" else "Đang tắt",
+                                    color = if (source.enabled) Color(0xFF237D58) else TextMuted,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                                        .background(Color.White)
+                                        .clickable {
+                                            val updated = customSources.map {
+                                                if (it.id == source.id) it.copy(enabled = !it.enabled) else it
+                                            }
+                                            customSources = updated
+                                            persistNativeCustomSources(updated)
+                                        }.padding(horizontal = 7.dp, vertical = 6.dp)
+                                )
+                                if (!source.builtin) {
+                                    Text(
+                                        "Xóa",
+                                        color = Color(0xFFB84B5A),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable {
+                                            val updated = customSources.filterNot { it.id == source.id }
+                                            customSources = updated
+                                            persistNativeCustomSources(updated)
+                                        }.padding(horizontal = 4.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showCustomSourcesManagerDialog = false }) { Text("Đóng") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showCustomSourcesManagerDialog = false
+                        showCustomSourceDialog = true
+                        newCustomSourceError = ""
+                    }) { Text("Thêm nguồn") }
+                }
+            )
         }
         if (showCustomSourceDialog) {
             AlertDialog(
