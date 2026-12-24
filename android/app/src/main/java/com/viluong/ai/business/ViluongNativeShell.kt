@@ -3,6 +3,7 @@ package com.viluong.ai.business
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -249,8 +250,25 @@ private fun NativeWebScreen() {
     var readerOpen by remember { mutableStateOf(false) }
     var readerTitle by remember { mutableStateOf("") }
     var readerText by remember { mutableStateOf("") }
-    var desktopMode by remember { mutableStateOf(false) }
-    var adBlockEnabled by remember { mutableStateOf(true) }
+    val browserSettingsPrefs = remember(activity) {
+        activity?.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
+    }
+    var desktopMode by remember(activity) {
+        mutableStateOf(browserSettingsPrefs?.getBoolean("desktop_mode", false) ?: false)
+    }
+    var adBlockEnabled by remember(activity) {
+        mutableStateOf(browserSettingsPrefs?.getBoolean("ad_block_enabled", true) ?: true)
+    }
+
+    BackHandler(enabled = true) {
+        if (browser.exitFullscreenIfActive()) {
+            return@BackHandler
+        }
+        if (browser.goBackSyncState()) {
+            return@BackHandler
+        }
+        (activity as? MainActivity)?.let { NativeShellOverlayHost.hide(it) }
+    }
 
     DisposableEffect(activity, browser) {
         val listener = object : EmbeddedBrowserManager.NativeShellBrowserListener {
@@ -470,9 +488,23 @@ private fun NativeWebScreen() {
                         history.take(20).forEach { item ->
                             DropdownMenuItem(
                                 text = {
-                                    Column {
-                                        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Text("×", color = Color(0xFFB84B5A), modifier = Modifier.clickable {
+                                            val updated = history.filterNot { it.url == item.url }
+                                            history = updated
+                                            try {
+                                                val saved = JSONArray()
+                                                updated.forEach { entry ->
+                                                    saved.put(JSONObject().put("title", entry.title).put("url", entry.url))
+                                                }
+                                                historyPrefs?.edit()?.putString("entries", saved.toString())?.apply()
+                                            } catch (_: Throwable) { }
+                                            historyMenuOpen = false
+                                        }.padding(9.dp))
                                     }
                                 },
                                 onClick = {
@@ -600,15 +632,30 @@ private fun NativeWebScreen() {
                         bookmarks.forEach { item ->
                             DropdownMenuItem(
                                 text = {
-                                    Column {
-                                        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Text("×", color = Color(0xFFB84B5A), modifier = Modifier.clickable {
+                                            val updated = bookmarks.filterNot { it.url == item.url }
+                                            bookmarks = updated
+                                            try {
+                                                val saved = JSONArray()
+                                                updated.forEach { entry ->
+                                                    saved.put(JSONObject().put("title", entry.title).put("url", entry.url))
+                                                }
+                                                bookmarkPrefs?.edit()?.putString("entries", saved.toString())?.apply()
+                                            } catch (_: Throwable) { }
+                                            bookmarksMenuOpen = false
+                                        }.padding(9.dp))
                                     }
                                 },
                                 onClick = {
                                     bookmarksMenuOpen = false
                                     address = item.url
                                     isEditingAddress = false
+                                    tabs = tabs.map { tab -> if (tab.id == activeTabId) tab.copy(url = item.url, title = item.title) else tab }
                                     browser.openFromNativeShell(item.url)
                                 }
                             )

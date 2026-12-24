@@ -120,6 +120,8 @@ public final class EmbeddedBrowserManager {
     private FrameLayout fullscreenContainer;
     private String currentUrl = "";
     private String currentTitle = "";
+    // Invalidates queued translations as soon as the active document navigates.
+    private long nativeShellPageGeneration = 0L;
     private String defaultUserAgent = "";
     private boolean desktopMode = false;
     private volatile boolean adBlockEnabled = true;
@@ -529,6 +531,11 @@ public final class EmbeddedBrowserManager {
     public void setDesktopMode(boolean enabled) {
         mainHandler.post(() -> {
             desktopMode = enabled;
+            Activity activity = activityRef.get();
+            if (activity != null) {
+                activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
+                    .edit().putBoolean("desktop_mode", enabled).apply();
+            }
             if (webView != null) {
                 applyDesktopUserAgent(webView);
                 if (currentUrl != null && !currentUrl.isEmpty()) {
@@ -547,10 +554,13 @@ public final class EmbeddedBrowserManager {
         activityRef = new WeakReference<>(activity);
 
         try {
-            adBlockEnabled = activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
-                .getBoolean("ad_block_enabled", true);
+            android.content.SharedPreferences webPreferences =
+                activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE);
+            adBlockEnabled = webPreferences.getBoolean("ad_block_enabled", true);
+            desktopMode = webPreferences.getBoolean("desktop_mode", false);
         } catch (Throwable ignored) {
             adBlockEnabled = true;
+            desktopMode = false;
         }
 
         WebView wv = new WebView(activity) {
@@ -935,6 +945,7 @@ public final class EmbeddedBrowserManager {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (url != null && !"about:blank".equals(url)) {
+                    nativeShellPageGeneration++;
                     currentUrl = url;
                     currentTitle = "";
                     applySiteWebSettings(view, url);
@@ -1314,6 +1325,7 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
+                nativeShellPageGeneration++;
                 currentUrl = safeUrl;
                 applySiteWebSettings(webView, safeUrl);
                 webView.loadUrl(safeUrl);
@@ -1334,6 +1346,7 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
+                nativeShellPageGeneration++;
                 if (currentTabId != null && !currentTabId.trim().isEmpty()) {
                     Bundle saved = new Bundle();
                     WebBackForwardList snapshot = webView.saveState(saved);
@@ -1377,66 +1390,121 @@ public final class EmbeddedBrowserManager {
         "(function(){try{if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi',texts:[]});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text',texts:[]});var s=window.__vlTranslateState={nodes:[],texts:[],originals:new WeakMap(),stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())&&s.nodes.length<20){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var v=n.nodeValue||'';if(v.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(v))continue;s.nodes.push(n);s.texts.push(v.trim());s.originals.set(n,v)}return JSON.stringify({status:s.texts.length?'collected':'no_text',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})()";
 
     private static final String NATIVE_TRANSLATE_APPLY_SCRIPT =
-        "(function(values){try{var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing',done:0,failed:0});var done=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length;i++){var n=s.nodes[i],original=s.originals.get(n),value=values[i];if(!n||!n.isConnected||typeof original!=='string'||n.nodeValue!==original||typeof value!=='string'||!value.trim()){failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;done++}return JSON.stringify({status:done?'complete':'blocked',done:done,failed:failed,total:s.nodes.length})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})";
+        "(function(expectedUrl,values){try{if(location.href!==expectedUrl)return JSON.stringify({status:'stale',done:0,failed:0});var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing',done:0,failed:0});var done=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length;i++){var n=s.nodes[i],original=s.originals.get(n),value=values[i];if(!n||!n.isConnected||typeof original!=='string'||n.nodeValue!==original||typeof value!=='string'||!value.trim()){failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;done++}return JSON.stringify({status:done?'complete':'blocked',done:done,failed:failed,total:s.nodes.length})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})";
 
     private static final String NATIVE_TRANSLATE_RESTORE_SCRIPT =
-        "(function(){try{var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})()";
+        "(function(expectedUrl){try{if(location.href!==expectedUrl)return 'stale';var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})";
 
-    /** Translate the current WebView page with the same native Google translation path used by the legacy browser. */
+    private boolean isCurrentTranslationRequest(long generation, String expectedUrl) {
+        return webView != null
+            && nativeShellBrowserActive
+            && nativeShellPageGeneration == generation
+            && expectedUrl != null
+            && !expectedUrl.isEmpty()
+            && expectedUrl.equals(webView.getUrl());
+    }
+
+    /** Translate at most 20 visible text nodes; a navigation invalidates the whole operation. */
     public void translateNativeShellPage(Consumer<String> callback) {
-        evaluatePageJavaScript(NATIVE_TRANSLATE_COLLECT_SCRIPT, raw -> {
-            JSONObject collected;
-            try { collected = new JSONObject(raw == null ? "" : raw); }
-            catch (Throwable error) {
-                if (callback != null) callback.accept("Không đọc được nội dung trang để dịch.");
+        mainHandler.post(() -> {
+            final WebView activeView = webView;
+            final long requestGeneration = nativeShellPageGeneration;
+            final String expectedUrl = activeView != null ? activeView.getUrl() : null;
+            if (activeView == null || !nativeShellBrowserActive || expectedUrl == null
+                || expectedUrl.trim().isEmpty() || "about:blank".equals(expectedUrl)) {
+                if (callback != null) callback.accept("Hãy mở trang web trước khi dịch.");
                 return;
             }
-            String status = collected.optString("status", "");
-            JSONArray texts = collected.optJSONArray("texts");
-            if (!"collected".equals(status) || texts == null || texts.length() == 0) {
-                if (callback != null) callback.accept("Trang không có nội dung phù hợp để dịch hoặc đã là tiếng Việt.");
-                return;
-            }
-            List<String> source = new ArrayList<>();
-            for (int i = 0; i < texts.length() && i < 20; i++) {
-                String value = texts.optString(i, "");
-                if (!value.trim().isEmpty()) source.add(value);
-            }
-            nativeShellTranslationExecutor.execute(() -> {
-                JSONArray translated = new JSONArray();
-                int translatedCount = 0;
-                int failedCount = 0;
-                for (String value : source) {
-                    String result = ViLuongBridgePlugin.translateWebTextToVietnamese(value);
-                    translated.put(result);
-                    if (result != null && !result.trim().isEmpty()) translatedCount++;
-                    else failedCount++;
+            evaluatePageJavaScript(NATIVE_TRANSLATE_COLLECT_SCRIPT, raw -> {
+                if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                    if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch để tránh ghi nhầm nội dung.");
+                    return;
                 }
-                String applyScript = "(" + NATIVE_TRANSLATE_APPLY_SCRIPT + ")(" + translated.toString() + ")";
-                int finalTranslatedCount = translatedCount;
-                int finalFailedCount = failedCount;
-                evaluatePageJavaScript(applyScript, appliedRaw -> {
-                    try {
-                        JSONObject applied = new JSONObject(appliedRaw == null ? "" : appliedRaw);
-                        int done = applied.optInt("done", 0);
-                        int failed = applied.optInt("failed", finalFailedCount);
-                        if (callback != null) callback.accept(done > 0
-                            ? "Đã dịch " + done + " đoạn sang tiếng Việt" + (failed > 0 ? "; " + failed + " đoạn không dịch được." : ".")
-                            : "Không thể chèn bản dịch vào trang web.");
-                    } catch (Throwable error) {
-                        if (callback != null) callback.accept(finalTranslatedCount > 0
-                            ? "Đã dịch nội dung nhưng trang đã thay đổi, không thể áp dụng bản dịch."
-                            : "Máy chủ dịch không trả về nội dung.");
+                JSONObject collected;
+                try { collected = new JSONObject(raw == null ? "" : raw); }
+                catch (Throwable error) {
+                    if (callback != null) callback.accept("Không đọc được nội dung trang để dịch.");
+                    return;
+                }
+                String status = collected.optString("status", "");
+                JSONArray texts = collected.optJSONArray("texts");
+                if (!"collected".equals(status) || texts == null || texts.length() == 0) {
+                    if (callback != null) callback.accept("Trang không có nội dung phù hợp để dịch hoặc đã là tiếng Việt.");
+                    return;
+                }
+                List<String> source = new ArrayList<>();
+                for (int i = 0; i < texts.length() && i < 20; i++) {
+                    String value = texts.optString(i, "");
+                    if (!value.trim().isEmpty()) source.add(value);
+                }
+                nativeShellTranslationExecutor.execute(() -> {
+                    JSONArray translated = new JSONArray();
+                    int translatedCount = 0;
+                    int failedCount = 0;
+                    for (String value : source) {
+                        String result = ViLuongBridgePlugin.translateWebTextToVietnamese(value);
+                        if (result == null) result = "";
+                        translated.put(result);
+                        if (!result.trim().isEmpty()) translatedCount++;
+                        else failedCount++;
                     }
+                    final int finalTranslatedCount = translatedCount;
+                    final int finalFailedCount = failedCount;
+                    mainHandler.post(() -> {
+                        if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                            if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch để tránh ghi nhầm nội dung.");
+                            return;
+                        }
+                        String applyScript = "(" + NATIVE_TRANSLATE_APPLY_SCRIPT + ")("
+                            + JSONObject.quote(expectedUrl) + "," + translated.toString() + ")";
+                        evaluatePageJavaScript(applyScript, appliedRaw -> {
+                            if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                                if (callback != null) callback.accept("Trang đã thay đổi; bản dịch cũ không được áp dụng.");
+                                return;
+                            }
+                            try {
+                                JSONObject applied = new JSONObject(appliedRaw == null ? "" : appliedRaw);
+                                String applyStatus = applied.optString("status", "");
+                                int done = applied.optInt("done", 0);
+                                int failed = applied.optInt("failed", finalFailedCount);
+                                if ("stale".equals(applyStatus)) {
+                                    if (callback != null) callback.accept("Địa chỉ trang đã thay đổi; đã hủy bản dịch.");
+                                } else if (callback != null) {
+                                    callback.accept(done > 0
+                                        ? "Đã dịch " + done + " đoạn sang tiếng Việt" + (failed > 0 ? "; " + failed + " đoạn không dịch được." : ".")
+                                        : "Không thể chèn bản dịch vào trang web.");
+                                }
+                            } catch (Throwable error) {
+                                if (callback != null) callback.accept(finalTranslatedCount > 0
+                                    ? "Đã dịch nội dung nhưng trang đã thay đổi, không thể áp dụng bản dịch."
+                                    : "Máy chủ dịch không trả về nội dung.");
+                            }
+                        });
+                    });
                 });
             });
         });
     }
 
     public void restoreNativeShellPageTranslation(Consumer<String> callback) {
-        evaluatePageJavaScript(NATIVE_TRANSLATE_RESTORE_SCRIPT, result -> {
-            if (callback != null) callback.accept("restored".equals(result)
-                ? "Đã khôi phục nội dung gốc." : "Không có bản dịch cần khôi phục.");
+        mainHandler.post(() -> {
+            final long requestGeneration = nativeShellPageGeneration;
+            final String expectedUrl = webView != null ? webView.getUrl() : null;
+            if (expectedUrl == null || expectedUrl.trim().isEmpty()) {
+                if (callback != null) callback.accept("Không có bản dịch cần khôi phục.");
+                return;
+            }
+            String script = "(" + NATIVE_TRANSLATE_RESTORE_SCRIPT + ")(" + JSONObject.quote(expectedUrl) + ")";
+            evaluatePageJavaScript(script, result -> {
+                if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                    if (callback != null) callback.accept("Trang đã điều hướng; không áp dụng thao tác khôi phục của trang cũ.");
+                    return;
+                }
+                if (callback != null) callback.accept("restored".equals(result)
+                    ? "Đã khôi phục nội dung gốc." : "stale".equals(result)
+                        ? "Địa chỉ trang đã thay đổi; chưa thể khôi phục."
+                        : "Không có bản dịch cần khôi phục.");
+            });
         });
     }
 
@@ -1497,7 +1565,10 @@ public final class EmbeddedBrowserManager {
     public void reloadFromNativeShell() {
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;
-            try { webView.reload(); } catch (Throwable ignored) { }
+            try {
+                nativeShellPageGeneration++;
+                webView.reload();
+            } catch (Throwable ignored) { }
         });
     }
 
@@ -1567,6 +1638,7 @@ public final class EmbeddedBrowserManager {
             mainHandler.post(() -> {
                 try {
                     if (webView != null && webView.canGoBack()) {
+                        nativeShellPageGeneration++;
                         webView.goBack();
                     }
                 } catch (Throwable ignored) {
@@ -1580,6 +1652,7 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 if (webView != null && webView.canGoForward()) {
+                    nativeShellPageGeneration++;
                     webView.goForward();
                 }
             } catch (Throwable ignored) {
