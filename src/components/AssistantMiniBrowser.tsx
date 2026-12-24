@@ -2579,8 +2579,9 @@ export const AssistantMiniBrowser = forwardRef<
                       type="button"
                       onClick={() => {
                         setShowHistory(false);
-                        if (item.url && looksLikeDirectUrl(item.query)) {
-                          openPageInternally(item.url, item.title || item.query, item.source);
+                        const historyUrl = item.url ? looksLikeDirectUrl(item.url) : null;
+                        if (historyUrl) {
+                          openPageInternally(historyUrl, item.title || item.query, item.source);
                         } else {
                           runSearch(item.query, { source: item.source });
                         }
@@ -2989,7 +2990,11 @@ export const AssistantMiniBrowser = forwardRef<
                     <button
                       key={h.id}
                       type="button"
-                      onClick={() => runSearch(h.query, { source: h.source })}
+                      onClick={() => {
+                        const historyUrl = h.url ? looksLikeDirectUrl(h.url) : null;
+                        if (historyUrl) openPageInternally(historyUrl, h.title || h.query, h.source);
+                        else runSearch(h.query, { source: h.source });
+                      }}
                       className="px-2.5 py-1 rounded-xl bg-white/50 dark:bg-slate-900/45 border border-white/40 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Clock className="w-3 h-3 opacity-60" />
