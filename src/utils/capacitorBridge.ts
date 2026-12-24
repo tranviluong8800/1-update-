@@ -282,7 +282,7 @@ export interface ViLuongBridgePlugin {
     volume: number;
   }) => Promise<{ ok: boolean; service?: string; error?: string }>;
   controlNativeMusicPlayback?: (options: {
-    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume';
+    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
     positionMs?: number;
     volume?: number;
     byUser?: boolean;
