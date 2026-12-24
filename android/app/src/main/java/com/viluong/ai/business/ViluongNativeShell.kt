@@ -215,6 +215,7 @@ private fun NativeWebScreen() {
     val activity = LocalContext.current as? Activity
     val browser = remember { EmbeddedBrowserManager.getInstance() }
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var currentPageUrl by rememberSaveable { mutableStateOf("") }
     var isEditingAddress by remember { mutableStateOf(false) }
     val editingAddressState by rememberUpdatedState(isEditingAddress)
@@ -446,6 +447,9 @@ private fun NativeWebScreen() {
     fun openAddress(raw: String) {
         val clean = raw.trim()
         if (clean.isEmpty()) return
+        val isDirectUrl = clean.startsWith("http://", true) || clean.startsWith("https://", true)
+            || (clean.contains(".") && !clean.contains(" "))
+        searchQuery = if (isDirectUrl) "" else clean
         val target = if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) clean
             else if (clean.contains(".") && !clean.contains(" ")) "https://$clean"
             else "https://www.google.com/search?q=" + Uri.encode(clean)
@@ -455,6 +459,40 @@ private fun NativeWebScreen() {
         browserNotice = ""
         tabs = tabs.map { tab ->
             if (tab.id == activeTabId) tab.copy(url = target, title = target) else tab
+        }
+        browser.openFromNativeShell(target)
+    }
+
+    fun queryFromBrowserUrl(rawUrl: String): String {
+        val uri = try { Uri.parse(rawUrl) } catch (_: Throwable) { return "" }
+        for (key in arrayOf("q", "keyword", "search_query", "key")) {
+            val value = uri.getQueryParameter(key)?.trim()
+            if (!value.isNullOrEmpty()) return value
+        }
+        return ""
+    }
+
+    fun openSearchSource(source: String, label: String) {
+        val query = searchQuery.trim()
+        val encoded = Uri.encode(query)
+        val target = when (source) {
+            "shopee" -> if (query.isBlank()) "https://shopee.vn" else "https://shopee.vn/search?keyword=$encoded"
+            "tiktok" -> if (query.isBlank()) "https://www.tiktok.com/shop" else "https://www.tiktok.com/search/shop?q=$encoded"
+            "lazada" -> if (query.isBlank()) "https://www.lazada.vn" else "https://www.lazada.vn/catalog/?q=$encoded"
+            "tiki" -> if (query.isBlank()) "https://tiki.vn" else "https://tiki.vn/search?q=$encoded"
+            "sendo" -> if (query.isBlank()) "https://www.sendo.vn" else "https://www.sendo.vn/tim-kiem?q=$encoded"
+            "youtube" -> if (query.isBlank()) "https://m.youtube.com" else "https://m.youtube.com/results?search_query=$encoded"
+            "chotot" -> if (query.isBlank()) "https://www.chotot.com" else "https://www.chotot.com/mua-ban?q=$encoded"
+            "tgdd" -> if (query.isBlank()) "https://www.thegioididong.com" else "https://www.thegioididong.com/tim-kiem?key=$encoded"
+            "dmx" -> if (query.isBlank()) "https://www.dienmayxanh.com" else "https://www.dienmayxanh.com/tim-kiem?key=$encoded"
+            else -> if (query.isBlank()) "https://www.google.com" else "https://www.google.com/search?q=$encoded"
+        }
+        address = target
+        currentPageUrl = target
+        isEditingAddress = false
+        browserNotice = ""
+        tabs = tabs.map { tab ->
+            if (tab.id == activeTabId) tab.copy(url = target, title = if (query.isBlank()) label else "$label: $query") else tab
         }
         browser.openFromNativeShell(target)
     }
@@ -471,6 +509,7 @@ private fun NativeWebScreen() {
                 value = address,
                 onValueChange = {
                     address = it
+                    searchQuery = it
                     isEditingAddress = true
                 },
                 singleLine = true,
@@ -496,6 +535,36 @@ private fun NativeWebScreen() {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            listOf(
+                "Google" to "web",
+                "Shopee" to "shopee",
+                "TikTok Shop" to "tiktok",
+                "Lazada" to "lazada",
+                "Tiki" to "tiki",
+                "Sendo" to "sendo",
+                "YouTube" to "youtube",
+                "Chợ Tốt" to "chotot",
+                "TGDD" to "tgdd",
+                "Điện Máy Xanh" to "dmx"
+            ).forEach { (label, source) ->
+                Text(
+                    label,
+                    color = TextPrimary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.78f))
+                        .clickable { openSearchSource(source, label) }
+                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 5.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             tabs.forEach { tab ->
                 val selected = tab.id == activeTabId
                 Row(
@@ -505,6 +574,7 @@ private fun NativeWebScreen() {
                             if (tab.id != activeTabId) browser.switchNativeShellTab(activeTabId.toString(), tab.id.toString(), tab.url)
                             activeTabId = tab.id
                             address = tab.url
+                            searchQuery = queryFromBrowserUrl(tab.url)
                             currentPageUrl = tab.url
                             pageTitle = tab.title
                             isEditingAddress = false
@@ -523,6 +593,7 @@ private fun NativeWebScreen() {
                                 tabs = listOf(fresh)
                                 activeTabId = fresh.id
                                 address = fresh.url
+                                searchQuery = ""
                                 currentPageUrl = fresh.url
                                 isEditingAddress = false
                             } else {
@@ -539,6 +610,7 @@ private fun NativeWebScreen() {
                                     val next = remaining.last()
                                     activeTabId = next.id
                                     address = next.url
+                                    searchQuery = queryFromBrowserUrl(next.url)
                                     currentPageUrl = next.url
                                     isEditingAddress = false
                                 }
@@ -557,6 +629,7 @@ private fun NativeWebScreen() {
                             tabs = tabs + fresh
                             activeTabId = fresh.id
                             address = fresh.url
+                            searchQuery = ""
                             currentPageUrl = fresh.url
                             isEditingAddress = false
                         } else {
@@ -624,6 +697,7 @@ private fun NativeWebScreen() {
                                 onClick = {
                                     historyMenuOpen = false
                                     address = item.url
+                                    searchQuery = queryFromBrowserUrl(item.url)
                                     isEditingAddress = false
                                     tabs = tabs.map { tab -> if (tab.id == activeTabId) tab.copy(url = item.url, title = item.title) else tab }
                                     browser.openFromNativeShell(item.url)
@@ -802,6 +876,7 @@ private fun NativeWebScreen() {
                                 onClick = {
                                     bookmarksMenuOpen = false
                                     address = item.url
+                                    searchQuery = queryFromBrowserUrl(item.url)
                                     isEditingAddress = false
                                     tabs = tabs.map { tab -> if (tab.id == activeTabId) tab.copy(url = item.url, title = item.title) else tab }
                                     browser.openFromNativeShell(item.url)
