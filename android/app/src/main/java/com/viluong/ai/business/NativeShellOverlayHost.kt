@@ -70,9 +70,10 @@ object NativeShellOverlayHost {
             val historyPrefs = activity.getSharedPreferences("vl_native_web_history", android.content.Context.MODE_PRIVATE)
             val existingHistory = JSONArray(historyPrefs.getString("entries", "[]") ?: "[]")
             val importedHistory = payload.optJSONArray("history") ?: JSONArray()
+            val importedCustomSources = payload.optJSONArray("customSources") ?: JSONArray()
             historyPrefs.edit().putString(
                 "entries",
-                mergeEntries(existingHistory, importedHistory, 40).toString()
+                mergeEntries(existingHistory, importedHistory, 40, importedCustomSources).toString()
             ).apply()
 
             val bookmarkPrefs = activity.getSharedPreferences("vl_native_web_bookmarks", android.content.Context.MODE_PRIVATE)
@@ -188,9 +189,48 @@ object NativeShellOverlayHost {
         val packageName: String
     )
 
-    private fun mergeEntries(existing: JSONArray, imported: JSONArray, limit: Int): JSONArray {
+    private fun mergeEntries(
+        existing: JSONArray,
+        imported: JSONArray,
+        limit: Int,
+        customSources: JSONArray
+    ): JSONArray {
         val merged = JSONArray()
         val seen = HashSet<String>()
+
+        fun legacySearchUrl(source: String, query: String): String {
+            val encoded = Uri.encode(query)
+            if (source.startsWith("custom:")) {
+                for (index in 0 until customSources.length()) {
+                    val custom = customSources.optJSONObject(index) ?: continue
+                    if (custom.optString("id", "") != source) continue
+                    val template = custom.optString("searchUrlTemplate", "").trim()
+                    if (template.isBlank()) break
+                    val base = if (template.startsWith("https://", true)) template else "https://$template"
+                    val candidate = if (base.contains("{query}")) {
+                        base.replace("{query}", encoded)
+                    } else {
+                        base + (if (base.contains("?")) "&" else "?") + "q=$encoded"
+                    }
+                    val parsed = try { Uri.parse(candidate) } catch (_: Throwable) { null }
+                    if ("https".equals(parsed?.scheme, true) && !parsed?.host.isNullOrBlank()) return candidate
+                    break
+                }
+            }
+            return when (source) {
+                "shopee" -> "https://shopee.vn/search?keyword=$encoded"
+                "tiktok" -> "https://www.tiktok.com/search/shop?q=$encoded"
+                "lazada" -> "https://www.lazada.vn/catalog/?q=$encoded"
+                "tiki" -> "https://tiki.vn/search?q=$encoded"
+                "sendo" -> "https://www.sendo.vn/tim-kiem?q=$encoded"
+                "youtube" -> "https://m.youtube.com/results?search_query=$encoded"
+                "chotot" -> "https://www.chotot.com/mua-ban?q=$encoded"
+                "tgdd" -> "https://www.thegioididong.com/tim-kiem?key=$encoded"
+                "dmx" -> "https://www.dienmayxanh.com/tim-kiem?key=$encoded"
+                else -> "https://www.google.com/search?q=$encoded"
+            }
+        }
+
         fun append(source: JSONArray) {
             for (index in 0 until source.length()) {
                 if (merged.length() >= limit) break
@@ -199,13 +239,21 @@ object NativeShellOverlayHost {
                 val query = item.optString("query", "").trim()
                 if (!(url.startsWith("https://", true) || url.startsWith("http://", true))) {
                     if (query.isBlank()) continue
-                    url = "https://www.google.com/search?q=" + Uri.encode(query)
+                    url = if (query.startsWith("https://", true) || query.startsWith("http://", true)) {
+                        query
+                    } else {
+                        legacySearchUrl(item.optString("source", "web"), query)
+                    }
                 }
+                val parsed = try { Uri.parse(url) } catch (_: Throwable) { null }
+                if (!(("https".equals(parsed?.scheme, true) || "http".equals(parsed?.scheme, true))
+                    && !parsed?.host.isNullOrBlank())) continue
                 if (!seen.add(url)) continue
                 val title = item.optString("title", "").ifBlank { query.ifBlank { url } }
                 merged.put(JSONObject().put("title", title).put("url", url))
             }
         }
+
         append(existing)
         append(imported)
         return merged
