@@ -759,9 +759,15 @@ export async function nativeConsumePendingNativeShellTab(): Promise<string> {
   return ['orders', 'web', 'assistant', 'notifications', 'history', 'settings'].includes(tab) ? tab : '';
 }
 
-export async function nativeOpenNativeShell(uid: string): Promise<boolean> {
+export async function nativeOpenNativeShell(uid: string, records: {
+  vl_orders: unknown[]; vl_customers: unknown[]; vl_inventory: unknown[];
+}): Promise<boolean> {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !ViLuongBridge?.openNativeShell) return false;
+  // Publish the latest React lists before mounting Compose. Room stores the complete
+  // UID-scoped datasets, so deletions made in React are not resurrected in Native UI.
+  const synced = await nativeSyncBusinessRecordsToRoom(normalizedUid, records);
+  if (!synced) throw new Error('Không đồng bộ được dữ liệu bán hàng vào Room; Native Shell chưa được mở.');
   const result = await ViLuongBridge.openNativeShell({ uid: normalizedUid });
   return Boolean(result?.opened);
 }

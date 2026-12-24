@@ -177,9 +177,9 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     /**
-     * JS must pass the current localStorage arrays in records.vl_orders,
-     * records.vl_customers and records.vl_inventory. Room upserts by ID and
-     * never clears unrelated rows. The returned checksum/counts let JS verify.
+     * JS passes the complete current localStorage arrays for this UID. Replace
+     * only these three UID-scoped business datasets atomically so deletes stay
+     * consistent between React and Room. Other UIDs and unrelated records remain.
      */
     @PluginMethod
     public void syncLocalStorageToRoom(PluginCall call) {
@@ -206,8 +206,11 @@ public class NativeDataMigrationPlugin extends Plugin {
             rawRows.add(createRawRecord(uid, "vl_customers", customersJson));
             rawRows.add(createRawRecord(uid, "vl_inventory", inventoryJson));
             db.runInTransaction(() -> {
+                dao.clearOrders(uid);
                 dao.insertOrders(orders);
+                dao.clearCustomers(uid);
                 dao.insertCustomers(customers);
+                dao.clearInventory(uid);
                 dao.insertInventory(inventory);
                 dao.insertRecords(rawRows);
             });

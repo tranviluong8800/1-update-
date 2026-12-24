@@ -341,7 +341,8 @@ export default function App() {
   }, [activeTab, sessionTabRestored]);
 
   const [orders, setOrders] = useState<Order[]>(() => loadOrdersWithMigration().map((order) => ({ ...order, customerName: normalizeVietnamesePersonName(order.customerName || ''), address: normalizeVietnameseAddress(order.address || '') })));
-  const businessHydrationSkipRef = useRef(0);
+  const [businessHydrationReady, setBusinessHydrationReady] = useState(false);
+  const [businessHydrationError, setBusinessHydrationError] = useState('');
   const [customers, setCustomers] = useState<Customer[]>(() => loadCustomersWithMigration().map((customer) => ({ ...customer, name: normalizeVietnamesePersonName(customer.name || ''), address: normalizeVietnameseAddress(customer.address || '') })));
   const [inventory, setInventory] = useState<InventoryItem[]>(loadInventoryWithMigration);
   const [settings, setSettings] = useState<AppSettings>(() => {
@@ -924,6 +925,8 @@ export default function App() {
     const uid = String(googleProfile?.uid || '').trim();
     if (!appReady || !uid || !isNativeAndroid()) return;
     let cancelled = false;
+    setBusinessHydrationReady(false);
+    setBusinessHydrationError('');
     const mergeById = <T extends { id?: string }>(localRows: unknown, roomRows: unknown): T[] => {
       const merged = new Map<string, T>();
       const addRows = (value: unknown, prefix: 'local' | 'room') => {
@@ -945,19 +948,65 @@ export default function App() {
         const nextOrders = normalizeOrderRecords(mergeById<Order>(orders, rows?.vl_orders));
         const nextCustomers = normalizeCustomerRecords(mergeById<Customer>(customers, rows?.vl_customers));
         const nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(inventory, rows?.vl_inventory));
-        businessHydrationSkipRef.current = 3;
+        const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+          vl_orders: nextOrders,
+          vl_customers: nextCustomers,
+          vl_inventory: nextInventory,
+        });
+        if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
+        if (cancelled) return;
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
         saveStorageSafe('vl_inventory', nextInventory);
-        if (nextOrders.length || nextCustomers.length || nextInventory.length) {
-          await nativeSyncBusinessRecordsToRoom(uid, { vl_orders: nextOrders, vl_customers: nextCustomers, vl_inventory: nextInventory });
-        }
+        setBusinessHydrationReady(true);
+        setBusinessHydrationError('');
       } catch (error) {
-        console.warn('[VĨ LƯƠNG] Room business-data hydration skipped:', error);
+        if (!cancelled) {
+          setBusinessHydrationReady(false);
+          setBusinessHydrationError(error instanceof Error ? error.message : 'Không xác minh được dữ liệu Room Native.');
+          console.warn('[VĨ LƯƠNG] Room business-data hydration skipped:', error);
+        }
       }
     })();
     return () => { cancelled = true; };
+  }, [appReady, googleProfile?.uid]);
+
+  // Native Compose writes business records directly to Room. Refresh React state and
+  // localStorage after the overlay closes so legacy screens and Google Drive backups
+  // see the same current dataset, including native deletions.
+  useEffect(() => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!appReady || !uid || !isNativeAndroid()) return;
+    let disposed = false;
+    let refreshInFlight = false;
+    const refreshFromNativeRoom = async () => {
+      if (disposed || refreshInFlight) return;
+      refreshInFlight = true;
+      try {
+        const room = await nativeReadBusinessRecordsFromRoom(uid);
+        if (disposed) return;
+        if (!room?.records) throw new Error('Không đọc được dữ liệu Room sau khi đóng Native Shell.');
+        const nextOrders = normalizeOrderRecords(room.records.vl_orders);
+        const nextCustomers = normalizeCustomerRecords(room.records.vl_customers);
+        const nextInventory = normalizeInventoryRecords(room.records.vl_inventory);
+        setOrders(nextOrders);
+        setCustomers(nextCustomers);
+        setInventory(nextInventory);
+        saveStorageSafe('vl_orders', nextOrders);
+        saveStorageSafe('vl_customers', nextCustomers);
+        saveStorageSafe('vl_inventory', nextInventory);
+      } catch (error) {
+        if (!disposed) console.warn('[VĨ LƯƠNG] Không thể đồng bộ dữ liệu từ Native Room về React:', error);
+      } finally {
+        refreshInFlight = false;
+      }
+    };
+    window.addEventListener('vl:native-business-data-refresh', refreshFromNativeRoom);
+    return () => {
+      disposed = true;
+      window.removeEventListener('vl:native-business-data-refresh', refreshFromNativeRoom);
+    };
   }, [appReady, googleProfile?.uid]);
 
   useEffect(() => {
@@ -1010,7 +1059,6 @@ export default function App() {
   }, []);
 
   const persistBusinessArray = (key: 'vl_orders' | 'vl_customers' | 'vl_inventory', value: unknown[]) => {
-    if (businessHydrationSkipRef.current > 0) { businessHydrationSkipRef.current -= 1; return; }
     if (value.length === 0) {
       try {
         const existing = JSON.parse(localStorage.getItem(key) || '[]');
@@ -4307,12 +4355,16 @@ export default function App() {
             )}
 
             {googleProfile?.uid && isNativeAndroid() && (
-              <button type="button" onClick={() => {
-                void nativeOpenNativeShell(googleProfile.uid).then((opened) => {
+              <button type="button" disabled={!businessHydrationReady} title={businessHydrationError || (businessHydrationReady ? 'Mở giao diện Android Native' : 'Đang xác minh và đồng bộ dữ liệu bán hàng…')} onClick={() => {
+                void nativeOpenNativeShell(googleProfile.uid, {
+                  vl_orders: orders,
+                  vl_customers: customers,
+                  vl_inventory: inventory,
+                }).then((opened) => {
                   if (!opened) showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: 'Không mở được Native Shell. Kiểm tra phiên Firebase đang đăng nhập.' });
                 }).catch((error: unknown) => showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: error instanceof Error ? error.message : 'Không mở được Native Shell.' }));
-              }} className="btn-glass-secondary min-h-[38px] px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer">
-                Mở Native Shell
+              }} className="btn-glass-secondary min-h-[38px] px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                {businessHydrationReady ? 'Mở Native Shell' : businessHydrationError ? 'Dữ liệu chưa đồng bộ' : 'Đang đồng bộ…'}
               </button>
             )}
             <button

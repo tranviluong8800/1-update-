@@ -531,6 +531,16 @@ object NativeShellOverlayHost {
             // Always release browser suppression, even if the overlay was already
             // detached by Activity recreation or an earlier back-navigation path.
             EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(activity, false)
+            // The hidden React tree owns legacy sales screens and Google Drive backup.
+            // Refresh it from Room after Native CRUD so both layers stay in sync.
+            try {
+                activity.getBridge()?.getWebView()?.evaluateJavascript(
+                    "window.dispatchEvent(new Event('vl:native-business-data-refresh'));",
+                    null
+                )
+            } catch (_: Throwable) {
+                // A missing/destroyed WebView must not prevent the Native overlay from closing.
+            }
         }
     }
 }
