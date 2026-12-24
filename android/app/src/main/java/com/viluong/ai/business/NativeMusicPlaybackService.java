@@ -383,13 +383,24 @@ public final class NativeMusicPlaybackService extends Service {
         else if ("unduck".equals(action)) { appDucked = false; applyPlayerGain(); }
         else if ("stop".equals(action)) {
             explicitlyStopped = true;
-            wantsPlay = false; resumeOnFocusGain = false; releasePlayer();
-            clearSavedState();
+            wantsPlay = false;
+            resumeOnFocusGain = false;
+            releasePlayer();
+            queue = new JSONArray();
+            index = 0;
+            resumePositionMs = 0L;
+            error = "";
             abandonAudioFocus();
+            // Publish an explicit empty state before stopping so a lock-screen
+            // Stop command also clears the foreground app's stale music UI.
+            publish(byUser);
+            clearSavedState();
             if (mediaSession != null) {
                 try { mediaSession.setActive(false); } catch (Throwable ignored) {}
             }
-            stopForeground(true); stopSelf(); return;
+            stopForeground(true);
+            stopSelf();
+            return;
         }
         saveState();
         publish(byUser);
