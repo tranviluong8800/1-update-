@@ -304,6 +304,27 @@ private fun NativeWebScreen() {
         (activity as? MainActivity)?.let { NativeShellOverlayHost.hide(it) }
     }
 
+    fun maybeAutoTranslatePage(expectedUrl: String, forceEnabled: Boolean = false) {
+        if (expectedUrl.isBlank() || !(forceEnabled || autoTranslateEnabledState)
+            || translationBusyState || pageTranslatedState) return
+        val requestId = ++autoTranslateCheckId
+        browser.evaluatePageJavaScript(NATIVE_WEB_TRANSLATE_DETECT_SCRIPT) { detected ->
+            if (requestId != autoTranslateCheckId || detected != "true"
+                || !(forceEnabled || autoTranslateEnabledState)
+                || translationBusyState || pageTranslatedState
+                || currentPageUrlState != expectedUrl) return@evaluatePageJavaScript
+            translationBusy = true
+            browserNotice = "Đang tự động dịch trang sang tiếng Việt…"
+            browser.translateNativeShellPage { message ->
+                if (requestId == autoTranslateCheckId && currentPageUrlState == expectedUrl) {
+                    translationBusy = false
+                    pageTranslated = message.startsWith("Đã dịch")
+                    browserNotice = message
+                }
+            }
+        }
+    }
+
     DisposableEffect(activity, browser) {
         val listener = object : EmbeddedBrowserManager.NativeShellBrowserListener {
             override fun onBrowserStateChanged(
@@ -368,27 +389,6 @@ private fun NativeWebScreen() {
         onDispose {
             browser.clearNativeShellBrowserListener(listener)
             activity?.let { browser.detachFromNativeShellBrowser(it) }
-        }
-    }
-
-    fun maybeAutoTranslatePage(expectedUrl: String, forceEnabled: Boolean = false) {
-        if (expectedUrl.isBlank() || !(forceEnabled || autoTranslateEnabledState)
-            || translationBusyState || pageTranslatedState) return
-        val requestId = ++autoTranslateCheckId
-        browser.evaluatePageJavaScript(NATIVE_WEB_TRANSLATE_DETECT_SCRIPT) { detected ->
-            if (requestId != autoTranslateCheckId || detected != "true"
-                || !(forceEnabled || autoTranslateEnabledState)
-                || translationBusyState || pageTranslatedState
-                || currentPageUrlState != expectedUrl) return@evaluatePageJavaScript
-            translationBusy = true
-            browserNotice = "Đang tự động dịch trang sang tiếng Việt…"
-            browser.translateNativeShellPage { message ->
-                if (requestId == autoTranslateCheckId && currentPageUrlState == expectedUrl) {
-                    translationBusy = false
-                    pageTranslated = message.startsWith("Đã dịch")
-                    browserNotice = message
-                }
-            }
         }
     }
 
