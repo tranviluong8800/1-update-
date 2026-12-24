@@ -163,7 +163,9 @@ internal fun NativeCustomerMapDialog(
                 if (!destinationText) throw new Error('Khách hàng chưa có địa chỉ giao máy.');
                 origin = Number.isFinite(SAVED_LAT) && Number.isFinite(SAVED_LON)
                   ? {lat:SAVED_LAT,lon:SAVED_LON,label:shopText || 'Cửa hàng đã lưu'}
-                  : await geocode(shopText || 'Bình Tân, Thành phố Hồ Chí Minh, Việt Nam');
+                  : shopText
+                    ? await geocode(shopText)
+                    : {lat:10.7445,lon:106.6122,label:'Cửa hàng mặc định Bình Tân, TP.HCM'};
                 destination = await geocode(destinationText);
                 L.marker([origin.lat,origin.lon]).addTo(map).bindPopup('Cửa hàng: ' + origin.label);
                 L.marker([destination.lat,destination.lon]).addTo(map).bindPopup('Khách hàng: ' + destination.label);
