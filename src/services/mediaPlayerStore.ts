@@ -427,6 +427,22 @@ export function stopMusic(clearTrack = false): void {
   emitState();
 }
 
+/** Clear the music UI after an external Native MediaSession Stop without sending another stop command. */
+export function clearMusicStateFromNative(): void {
+  if (!state.music.currentTrack) return;
+  const wasMusicActive = state.activeChannel === 'music';
+  state = withProjection(
+    emptyChannel(),
+    state.video,
+    state.video.currentTrack ? 'video' : null,
+    'closed',
+    state.videoExpanded
+  );
+  setGlobalSelfAudioState({ isMusicPlaying: false, songTitle: '', songArtist: '' });
+  if (wasMusicActive) audioTaskManager.unregisterMediaController();
+  emitState();
+}
+
 /**
  * Stop Video immediately (without wiping Music) — called before starting Music.
  */
