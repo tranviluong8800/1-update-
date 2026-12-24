@@ -1702,35 +1702,10 @@ public class NotificationReaderService extends NotificationListenerService {
             );
         }
 
-        // Assistant Work may inspect a strict machine-payment event even when
-        // its source app is not selected for ordinary TTS reading.
-        // This never turns normal chat messages into order prompts.
-        boolean bankPaymentGroupEnabled = prefs.getBoolean(
-                KEY_PROACTIVE_BANK_TRANSFER_ENABLED,
-                true
-        );
-        boolean depositPaymentGroupEnabled = prefs.getBoolean(
-                KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED,
-                true
-        );
-        boolean isBankPaymentSource = isBankSourceNotification(appName, sender);
-        boolean paymentGroupEnabled = isBankPaymentSource
-                ? bankPaymentGroupEnabled
-                : depositPaymentGroupEnabled;
-        boolean strictMachinePayment = paymentGroupEnabled && isStrictMachinePaymentNotification(
-                appName,
-                sender,
-                message
-        );
-        boolean proactiveAssistantEnabled = prefs.getBoolean(
-                KEY_PROACTIVE_ASSISTANT_ENABLED,
-                true
-        );
-        boolean proactiveOnly = !matchesMode
-                && strictMachinePayment
-                && proactiveAssistantEnabled;
-
-        if (!matchesMode && !proactiveOnly) {
+        // Notification Reader is deliberately limited to reading notifications
+        // from the user's selected sources. Assistant Work has a separate History
+        // workflow and must never create an order prompt from this listener.
+        if (!matchesMode) {
             return;
         }
 
@@ -1857,52 +1832,16 @@ public class NotificationReaderService extends NotificationListenerService {
         // Independent Quick Settings notification-reader switch.
         boolean readerTileEnabled = isReaderEnabled(this);
 
-        // Assistant Work asks only about verified machine-payment events.
-        // When the app is foreground, App.tsx owns the prompt to prevent duplicate speech.
-        boolean proactiveVoiceEnabled = prefs.getBoolean(
-                KEY_PROACTIVE_VOICE_ENABLED,
-                true
-        );
-        boolean nativeProactivePrompt =
-                strictMachinePayment
-                        && proactiveAssistantEnabled
-                        && proactiveVoiceEnabled
-                        && !isInProactiveQuietHours(prefs)
-                        && !shouldSuppressSpeechForDnd(this)
-                        && !ViLuongBridgePlugin.isAppInForeground();
-
-        String normalizedPaymentText = stripAccentsLower(cleanMsg);
-        String paymentLabel = normalizedPaymentText.matches("(?s).*(coc|dat coc|tien coc).*")
-                ? "nhận tiền cọc mua máy"
-                : normalizedPaymentText.matches("(?s).*(thanh toan|tra no|cong no).*")
-                        ? "thanh toán tiền máy"
-                        : "chuyển khoản mua máy";
-        String nativeProactiveSpeech = nativeProactivePrompt
-                ? "Anh Lương ơi, có thông báo " + paymentLabel + " từ "
-                        + cleanApp + ". " + spoken
-                        + ". Anh có muốn tạo đơn máy không ạ?"
-                : spoken;
-
-        boolean deferVerifiedPaymentToWeb = strictMachinePayment
-                && ViLuongBridgePlugin.isAppInForeground();
-        boolean willSpeakNative =
-                nativeProactivePrompt
-                        || (
-                                !proactiveOnly
-                                        && !deferVerifiedPaymentToWeb
-                                        && globalTtsEnabled
-                                        && readerTileEnabled
-                                        && !shouldSuppressSpeechForDnd(this)
-                        );
+        // Notification Reader only speaks the selected notification text.
+        // It does not ask to create orders or launch the Assistant Work bubble.
+        boolean willSpeakNative = globalTtsEnabled
+                && readerTileEnabled
+                && !shouldSuppressSpeechForDnd(this);
 
         Log.i(
                 TAG,
-                "Notification Reader / Assistant Work route:"
-                        + " strictMachinePayment=" + strictMachinePayment
-                        + ", proactivePrompt=" + nativeProactivePrompt
-                        + ", proactiveEnabled=" + proactiveAssistantEnabled
-                        + ", proactiveVoiceEnabled=" + proactiveVoiceEnabled
-                        + ", globalTtsEnabled=" + globalTtsEnabled
+                "Notification Reader route:"
+                        + " globalTtsEnabled=" + globalTtsEnabled
                         + ", readerTileEnabled=" + readerTileEnabled
                         + ", willSpeakNative=" + willSpeakNative
         );
@@ -1925,35 +1864,10 @@ public class NotificationReaderService extends NotificationListenerService {
         // gets a separate Assistant Work voice question, then a short reply session.
         if (willSpeakNative) {
             AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
-            if (nativeProactivePrompt) {
-                coordinator.enqueueNotificationSpeech(
-                        nativeProactiveSpeech,
-                        coordinator.isReplayBatchActive(),
-                        () -> {
-                            if (ViLuongBridgePlugin.isAppInForeground()) return;
-                            Runnable openReplyMic = () -> {
-                                if (ViLuongBridgePlugin.isAppInForeground()) return;
-                                KeyguardManager keyguard = (KeyguardManager) getSystemService(
-                                        Context.KEYGUARD_SERVICE
-                                );
-                                boolean locked = keyguard != null && keyguard.isKeyguardLocked();
-                                FloatingBubbleService.startWakeSession(
-                                        this,
-                                        "",
-                                        locked,
-                                        "proactive_notification"
-                                );
-                            };
-                            if (mainHandler != null) mainHandler.postDelayed(openReplyMic, 350L);
-                            else openReplyMic.run();
-                        }
-                );
-            } else {
-                coordinator.enqueueNotificationSpeech(
-                        spoken,
-                        coordinator.isReplayBatchActive()
-                );
-            }
+            coordinator.enqueueNotificationSpeech(
+                    spoken,
+                    coordinator.isReplayBatchActive()
+            );
         } else if (globalTtsEnabled
                 && readerTileEnabled
                 && shouldSuppressSpeechForDnd(this)) {
@@ -1961,7 +1875,7 @@ public class NotificationReaderService extends NotificationListenerService {
                     TAG,
                     "Skipped notification TTS because Android Do Not Disturb is active and override toggle is OFF."
             );
-        } else if (!readerTileEnabled && !proactiveOnly) {
+        } else if (!readerTileEnabled ) {
             Log.i(
                     TAG,
                     "Skipped normal notification TTS because Quick Settings reader Tile is OFF."
