@@ -32,6 +32,7 @@ Chuẩn bị một cơ sở kiểm chứng độc lập để sau khi Giai đo�
 - Comment trong build file nêu rõ “existing Capacitor screens remain active during migration”.
 - `MainActivity.java` khai báo `extends BridgeActivity`, do đó launcher Activity vẫn dựa trên Capacitor bridge tại mốc tham chiếu.
 - Manifest có comment cho biết Compose shell chạy song song và MainActivity vẫn là launcher cho đến khi migration được xác minh.
+- Manifest khai báo `.NativeShellActivity` là `exported=false`; cần kiểm tra điều hướng thực tế, mức độ hoàn thiện và đường lui trước khi cân nhắc đổi launcher.
 - `package.json` vẫn có React, React DOM, Vite và nhiều gói Capacitor; đây là bằng chứng frontend Web/Capacitor còn tồn tại ở mốc này.
 
 **Kết luận kiểm toán:** Không được tuyên bố APK đã chuyển hoàn toàn sang Android Native ở mốc `eacd605`. Đây là trạng thái chuyển đổi song song: đã có nền Compose/Native, nhưng launcher vẫn là BridgeActivity và dependency Capacitor/Web vẫn còn. Giai đoạn 6 phải xác minh trạng thái mới nhất sau khi Giai đoạn 3/5 hoàn thành, không tự ý tháo Capacitor chỉ dựa trên mục tiêu dự án.
@@ -61,6 +62,8 @@ Các lớp đã xác nhận tồn tại tại đường dẫn:
 - `AiForegroundService.java`
 
 Sự tồn tại của các lớp không thay thế kiểm thử vòng đời, quyền runtime, độc quyền microphone, TTS, notification listener, media session và hành vi trên ROM HONOR.
+- Trong đoạn `MainActivity.java` đã đọc, cùng một log `Video fullscreen` xuất hiện hai lần liên tiếp với nội dung tương tự. Ghi nhận là điểm cần rà soát log trùng; chưa chỉnh mã vì file này có thể thuộc phạm vi thay đổi của các giai đoạn đang chạy.
+- Manifest hiện đặt `android:usesCleartextTraffic="true"`; cần rà soát `network_security_config` và các endpoint thực tế để xác định có cần cleartext hay không. Không tự tắt cờ này khi chưa kiểm tra tương thích.
 
 ## 3. Ma trận kiểm toán và nghiệm thu
 
@@ -120,6 +123,7 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Đã đọc `android/app/build.gradle`, `android/build.gradle`, `android/settings.gradle`, `android/variables.gradle`, `android/app/src/main/AndroidManifest.xml`, `MainActivity.java`, `ViLuongBridgePlugin.java`, `AudioCoordinator.java`, `AiForegroundService.java`, `package.json`.
 - Đã xác nhận ứng dụng ở mốc này vẫn là kiến trúc chuyển đổi song song, chưa thể kết luận Native hoàn toàn.
 - Đã tạo ma trận 16 nhóm kiểm toán/kiểm thử; các mục chưa có bằng chứng được giữ BLOCKED/IN_PROGRESS, không tự đánh dấu PASS.
+- Đã xác nhận Manifest có `NativeShellActivity` không exported, launcher vẫn là `MainActivity`; ghi nhận log fullscreen trùng cần rà soát và cấu hình cleartext cần kiểm tra theo endpoint.
 
 ### Việc tiếp theo
 - Lấy HEAD mới nhất của `fix/video-player` sau các commit đang chạy ở Giai đoạn 3/5.
