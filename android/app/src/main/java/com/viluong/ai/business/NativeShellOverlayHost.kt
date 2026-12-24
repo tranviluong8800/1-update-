@@ -154,8 +154,9 @@ object NativeShellOverlayHost {
                 )
             }
         }
-        append(existing)
+        // Import legacy changes first so a full Native history cannot hide newer entries.
         append(imported)
+        append(existing)
         val builtIns = arrayOf(
             NativeBrowserBuiltIn("custom:chotot", "Chợ Tốt", "www.chotot.com",
                 "https://www.chotot.com/mua-ban?q={query}", "com.chotot.vn"),
@@ -254,8 +255,9 @@ object NativeShellOverlayHost {
             }
         }
 
-        append(existing)
+        // Import legacy changes first so a full Native history cannot hide newer entries.
         append(imported)
+        append(existing)
         return merged
     }
 
