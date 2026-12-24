@@ -98,10 +98,15 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               const supported = VIDEO_PLAYBACK_RATES.filter((rate) => sourceRates.includes(rate));
               const rates = supported.includes(1) ? supported : [1];
               setAvailableVideoPlaybackRates(rates);
-              const initialRate = rates.includes(videoPlaybackRate) ? videoPlaybackRate : 1;
+              // Read the latest controls when the asynchronous YouTube iframe becomes ready.
+              // Volume and speed may have changed while the API/player was loading.
+              const latestPlaybackRate = configRef.current.videoPlaybackRate;
+              const initialRate = rates.includes(latestPlaybackRate) ? latestPlaybackRate : 1;
               setVideoPlaybackRate(initialRate);
               try { event.target.setPlaybackRate?.(initialRate); } catch { /* Source default. */ }
-              try { event.target.setVolume(isNativeAndroid() ? 100 : Math.max(0, Math.min(100, savedVolume))); if (videoMuted || savedVolume <= 0) event.target.mute?.(); else event.target.unMute?.(); } catch { /* Native volume is authoritative. */ }
+              // Re-apply the current single-source-of-truth volume after ready; the
+              // controller registration above happens before the iframe is ready.
+              applyVolume(audioTaskManager.getEffectiveMediaVolume());
               try {
                 const iframe = event.target.getIframe?.();
                 if (iframe) { iframe.style.width = '100%'; iframe.style.height = '100%'; iframe.style.position = 'absolute'; iframe.style.inset = '0'; iframe.style.border = '0'; }
