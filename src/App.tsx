@@ -926,9 +926,9 @@ export default function App() {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (cancelled) return;
         const rows = room?.records;
-        const nextOrders = mergeById(orders, Array.isArray(rows?.vl_orders) ? rows.vl_orders as Order[] : []);
-        const nextCustomers = mergeById(customers, Array.isArray(rows?.vl_customers) ? rows.vl_customers as Customer[] : []);
-        const nextInventory = mergeById(inventory, Array.isArray(rows?.vl_inventory) ? rows.vl_inventory as InventoryItem[] : []);
+        const nextOrders = mergeById(orders, Array.isArray(rows?.vl_orders) ? rows.vl_orders as unknown as Order[] : []);
+        const nextCustomers = mergeById(customers, Array.isArray(rows?.vl_customers) ? rows.vl_customers as unknown as Customer[] : []);
+        const nextInventory = mergeById(inventory, Array.isArray(rows?.vl_inventory) ? rows.vl_inventory as unknown as InventoryItem[] : []);
         businessHydrationSkipRef.current = 3;
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
