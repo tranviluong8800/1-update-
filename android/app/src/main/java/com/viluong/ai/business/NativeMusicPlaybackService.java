@@ -362,6 +362,12 @@ public final class NativeMusicPlaybackService extends Service {
                 );
             }
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if (hasAudioFocus) {
+                // A newly granted request supersedes any stale duck state from
+                // a previous transient focus loss; app speech ducking stays intact.
+                focusDucked = false;
+                applyPlayerGain();
+            }
             return hasAudioFocus;
         } catch (Throwable e) {
             Log.w(TAG, "Audio focus request failed", e);
