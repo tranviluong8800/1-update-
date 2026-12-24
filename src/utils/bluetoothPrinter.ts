@@ -303,6 +303,7 @@ export interface SavedBluetoothPrinter {
   address: string;
   source: 'capacitor' | 'web_bluetooth';
   signal?: number;
+  paired?: boolean;
   connectedAt: string;
 }
 
@@ -494,13 +495,19 @@ export async function scanNearbyPrinters(): Promise<{
         permissionDenied?: boolean;
         discoveryCompleted?: boolean;
       };
-      const mapped: SavedBluetoothPrinter[] = (res.devices || []).map((d, idx) => ({
+      const rawDevices = (res.devices || []) as Array<{
+        name?: string;
+        address?: string;
+        paired?: boolean;
+      }>;
+      const mapped: SavedBluetoothPrinter[] = rawDevices.map((d, idx) => ({
         id: d.address || `cap-${idx}`,
         name: d.name || 'Máy in Bluetooth ESC/POS',
         address: d.address || '',
         source: 'capacitor',
         // Signal is unknown for classic Bluetooth discovery; do not imply a measured RSSI.
-        signal: 0,
+        signal: undefined,
+        paired: d.paired,
         connectedAt: new Date().toISOString(),
       }));
       const scanError = res.error
