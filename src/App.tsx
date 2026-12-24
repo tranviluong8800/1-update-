@@ -3946,11 +3946,15 @@ export default function App() {
   };
 
 
-  const persistNativeShellActionResult = (action: string, payload: Record<string, unknown>) => {
+  const persistNativeShellActionResult = (
+    action: string,
+    payload: Record<string, unknown>,
+    requestId?: string,
+  ) => {
     try {
       localStorage.setItem('vl_native_settings_action_result', JSON.stringify({
         action,
-        payload,
+        payload: requestId ? { ...payload, requestId } : payload,
         updatedAt: String(Date.now()),
       }));
     } catch {
@@ -3995,9 +3999,11 @@ export default function App() {
     'notification:markAllRead': () => handleMarkAllNotificationsRead(),
     'customers:syncGoogleCalendar': (payload) => {
       if (!payload || typeof payload !== 'object') return;
+      const item = payload as { requestId?: unknown; orders?: unknown; allowPatchExisting?: unknown };
+      const requestId = String(item.requestId || '').trim();
+      if (!requestId) return;
       void (async () => {
         try {
-          const item = payload as { orders?: unknown; allowPatchExisting?: unknown };
           const incoming = Array.isArray(item.orders) ? item.orders : [];
           const orderRows = incoming.filter((candidate): candidate is Order =>
             candidate !== null &&
@@ -4032,7 +4038,7 @@ export default function App() {
               syncedCount: 0,
               needsConfirmCount: 0,
               message: 'Lịch giao máy và bảo hành của khách này đã được đồng bộ đầy đủ.',
-            });
+            }, requestId);
             return;
           }
 
@@ -4055,19 +4061,21 @@ export default function App() {
             syncedCount: batch.syncedCount,
             needsConfirmCount: batch.needsConfirmReminders.length,
             message,
-          });
+          }, requestId);
         } catch (error) {
           persistNativeShellActionResult('customers:syncGoogleCalendar', {
             ok: false,
             needsConfirmCount: 0,
             message: error instanceof Error ? error.message : 'Không đồng bộ được Google Calendar.',
-          });
+          }, requestId);
         }
       })();
     },
     'customers:syncGoogleContacts': (payload) => {
       if (!payload || typeof payload !== 'object') return;
-      const item = payload as { name?: unknown; phone?: unknown };
+      const item = payload as { requestId?: unknown; name?: unknown; phone?: unknown };
+      const requestId = String(item.requestId || '').trim();
+      if (!requestId) return;
       void syncCustomerToGoogleContacts(String(item.name || ''), String(item.phone || ''))
         .then((result) => {
           persistNativeShellActionResult('customers:syncGoogleContacts', {
@@ -4075,13 +4083,13 @@ export default function App() {
             created: result.created,
             alreadyExists: Boolean(result.alreadyExists),
             message: result.message,
-          });
+          }, requestId);
         })
         .catch((error) => {
           persistNativeShellActionResult('customers:syncGoogleContacts', {
             ok: false,
             message: error instanceof Error ? error.message : 'Không đồng bộ được Google Contacts.',
-          });
+          }, requestId);
         });
     },
     'settings:saveServiceKeys': (payload) => {

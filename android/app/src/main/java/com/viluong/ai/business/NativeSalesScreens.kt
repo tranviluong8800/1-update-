@@ -648,11 +648,11 @@ internal fun NativeCustomersScreen(
     var printStatus by remember{mutableStateOf("")}
     var googleContactsBusy by remember{mutableStateOf(false)}
     var googleContactsStatus by remember{mutableStateOf("")}
-    var lastGoogleContactsResultToken by remember{mutableStateOf("")}
+    var activeGoogleContactsRequestId by remember{mutableStateOf("")}
     var googleCalendarBusy by remember{mutableStateOf(false)}
     var googleCalendarStatus by remember{mutableStateOf("")}
     var googleCalendarNeedsConfirmCount by remember{mutableStateOf(0)}
-    var lastGoogleCalendarResultToken by remember{mutableStateOf("")}
+    var activeGoogleCalendarRequestId by remember{mutableStateOf("")}
 
     fun syncCustomerToGoogleContacts(customer: JSONObject) {
         if(googleContactsBusy) return
@@ -666,12 +666,18 @@ internal fun NativeCustomersScreen(
         }
         googleContactsBusy = true
         googleContactsStatus = "Đang kiểm tra và đồng bộ Google Contacts..."
+        val requestId=java.util.UUID.randomUUID().toString()
+        activeGoogleContactsRequestId=requestId
+        val payload=JSONObject()
+            .put("name",customer.string("name"))
+            .put("phone",customer.string("phone"))
+            .put("requestId",requestId)
         dispatchNativeWebEvent(
             activity,
             "vl-native-shell-action",
             JSONObject()
                 .put("action","customers:syncGoogleContacts")
-                .put("payload",JSONObject().put("name",customer.string("name")).put("phone",customer.string("phone")))
+                .put("payload",payload)
         )
     }
     fun syncCustomerCalendar(customerOrders: List<JSONObject>, allowPatchExisting: Boolean = false) {
@@ -690,9 +696,12 @@ internal fun NativeCustomersScreen(
             else "Đang đồng bộ lịch giao máy và bảo hành..."
         val orderArray=org.json.JSONArray()
         customerOrders.forEach { orderArray.put(JSONObject(it.toString())) }
+        val requestId=java.util.UUID.randomUUID().toString()
+        activeGoogleCalendarRequestId=requestId
         val payload=JSONObject()
             .put("orders",orderArray)
             .put("allowPatchExisting",allowPatchExisting)
+            .put("requestId",requestId)
         dispatchNativeWebEvent(
             activity,
             "vl-native-shell-action",
@@ -730,18 +739,24 @@ internal fun NativeCustomersScreen(
                     if(result!=null) {
                         val action=result.optString("action")
                         val payload=result.optJSONObject("payload")
-                        val token=result.optString("updatedAt","")
-                        if(action=="customers:syncGoogleContacts" && token.isNotBlank() && token!=lastGoogleContactsResultToken) {
-                            lastGoogleContactsResultToken=token
+                        val requestId=payload?.optString("requestId","").orEmpty()
+                        if(action=="customers:syncGoogleContacts" &&
+                            requestId.isNotBlank() &&
+                            requestId==activeGoogleContactsRequestId
+                        ) {
                             googleContactsStatus=payload?.optString("message","")
                                 ?: "Đã nhận phản hồi Google Contacts."
                             googleContactsBusy=false
-                        } else if(action=="customers:syncGoogleCalendar" && token.isNotBlank() && token!=lastGoogleCalendarResultToken) {
-                            lastGoogleCalendarResultToken=token
+                            activeGoogleContactsRequestId=""
+                        } else if(action=="customers:syncGoogleCalendar" &&
+                            requestId.isNotBlank() &&
+                            requestId==activeGoogleCalendarRequestId
+                        ) {
                             googleCalendarStatus=payload?.optString("message","")
                                 ?: "Đã nhận phản hồi Google Calendar."
                             googleCalendarNeedsConfirmCount=payload?.optInt("needsConfirmCount",0) ?: 0
                             googleCalendarBusy=false
+                            activeGoogleCalendarRequestId=""
                         }
                     }
                 }
@@ -749,22 +764,26 @@ internal fun NativeCustomersScreen(
             delay(650L)
         }
     }
-    LaunchedEffect(googleContactsBusy) {
-        if (googleContactsBusy) {
+    LaunchedEffect(activeGoogleContactsRequestId) {
+        val requestId=activeGoogleContactsRequestId
+        if(requestId.isNotBlank()) {
             delay(60_000L)
-            if (googleContactsBusy) {
-                googleContactsBusy = false
-                googleContactsStatus = "Hết thời gian chờ phản hồi Google Contacts. Kiểm tra kết nối rồi thử lại."
+            if(googleContactsBusy && activeGoogleContactsRequestId==requestId) {
+                googleContactsBusy=false
+                activeGoogleContactsRequestId=""
+                googleContactsStatus="Hết thời gian chờ phản hồi Google Contacts. Kiểm tra kết nối rồi thử lại."
             }
         }
     }
-    LaunchedEffect(googleCalendarBusy) {
-        if (googleCalendarBusy) {
+    LaunchedEffect(activeGoogleCalendarRequestId) {
+        val requestId=activeGoogleCalendarRequestId
+        if(requestId.isNotBlank()) {
             delay(60_000L)
-            if (googleCalendarBusy) {
-                googleCalendarBusy = false
-                googleCalendarStatus = "Hết thời gian chờ phản hồi Google Calendar. Kiểm tra kết nối rồi thử lại."
-                googleCalendarNeedsConfirmCount = 0
+            if(googleCalendarBusy && activeGoogleCalendarRequestId==requestId) {
+                googleCalendarBusy=false
+                activeGoogleCalendarRequestId=""
+                googleCalendarStatus="Hết thời gian chờ phản hồi Google Calendar. Kiểm tra kết nối rồi thử lại."
+                googleCalendarNeedsConfirmCount=0
             }
         }
     }
