@@ -2322,6 +2322,9 @@ export async function nativeStartMusicPlayback(options: {
 }): Promise<{ ok: boolean; error?: string }> {
   if (!isNativeAndroid() || !ViLuongBridge?.startNativeMusicPlayback) return { ok: false, error: 'Native player chỉ có trên Android.' };
   try {
+    // Serialize native playback ownership: release any previous MediaPlayer
+    // session before asking the service to prepare the next queue.
+    await nativeControlMusicPlayback('stop');
     const res = await ViLuongBridge.startNativeMusicPlayback({
       tracksJson: JSON.stringify(options.tracks),
       startIndex: options.startIndex,
