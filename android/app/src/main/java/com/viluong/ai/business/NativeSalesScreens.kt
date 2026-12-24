@@ -175,6 +175,11 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             OutlinedTextField(deliveryDate,{deliveryDate=it},label={Text("Ngày giao (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             Text("Bên trả phí ship",color=TextMuted,fontSize=11.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { FilterChip(selected=shippingPaidBy=="customer",onClick={shippingPaidBy="customer"},label={Text("Khách trả")}); FilterChip(selected=shippingPaidBy=="owner",onClick={shippingPaidBy="owner"},label={Text("Vĩ Lương trả")}) }
+            OutlinedTextField(warranty,{warranty=it},label={Text("Thời gian bảo hành")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            OutlinedTextField(notes,{notes=it},label={Text("Ghi chú")},modifier=Modifier.fillMaxWidth(),minLines=2)
+            val total=moneyValue(price)*((quantity.toIntOrNull()?:1).coerceAtLeast(1))
+            val dep=moneyValue(deposit)
+            val ship=moneyValue(shipping)
             if (ship > 0) {
                 Text("Hình thức thanh toán phí ship",color=TextMuted,fontSize=11.sp)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -183,11 +188,6 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     FilterChip(selected=shippingPaymentMethod=="transfer",onClick={shippingPaymentMethod="transfer"},label={Text("Chuyển khoản")})
                 }
             }
-            OutlinedTextField(warranty,{warranty=it},label={Text("Thời gian bảo hành")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-            OutlinedTextField(notes,{notes=it},label={Text("Ghi chú")},modifier=Modifier.fillMaxWidth(),minLines=2)
-            val total=moneyValue(price)*((quantity.toIntOrNull()?:1).coerceAtLeast(1))
-            val dep=moneyValue(deposit)
-            val ship=moneyValue(shipping)
             val remaining=(total+(if(shippingPaidBy=="customer") ship else 0.0)-dep).coerceAtLeast(0.0)
             Text("Thanh toán còn lại: ${moneyText(remaining)}",color=GlassCyan,fontWeight=FontWeight.Bold,fontSize=14.sp)
             if (remaining > 0) {
