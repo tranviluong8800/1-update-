@@ -499,6 +499,62 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    public void downloadDirectVideoFromNativeShell(String rawUrl) {
+        String safeUrl = normalizeSafeWebUrl(rawUrl);
+        mainHandler.post(() -> {
+            Activity activity = activityRef.get();
+            if (safeUrl == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                emitEvent("download_error", rawUrl, currentTitle, 100, -1,
+                    "Địa chỉ video không hợp lệ hoặc trình duyệt đã đóng.", null);
+                return;
+            }
+            try {
+                Uri uri = Uri.parse(safeUrl);
+                String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+                String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+                String lowerUrl = safeUrl.toLowerCase(Locale.ROOT);
+                if (host.equals("youtube.com") || host.endsWith(".youtube.com")
+                    || host.equals("youtu.be") || host.endsWith(".googlevideo.com")
+                    || path.endsWith(".m3u8") || path.endsWith(".mpd")
+                    || path.endsWith(".m4s") || path.endsWith(".ts")
+                    || lowerUrl.contains(".m3u8") || lowerUrl.contains(".mpd")
+                    || lowerUrl.contains("widevine") || lowerUrl.contains("playready")
+                    || lowerUrl.contains("fairplay")) {
+                    emitEvent("download_error", safeUrl, currentTitle, 100, -1,
+                        "Video dùng streaming phân mảnh hoặc DRM; không thể tải bằng DownloadManager.", null);
+                    return;
+                }
+                DownloadManager manager = (DownloadManager) activity.getSystemService(Activity.DOWNLOAD_SERVICE);
+                if (manager == null) throw new IllegalStateException("Android DownloadManager không khả dụng.");
+                String fileName = URLUtil.guessFileName(safeUrl, null, "video/mp4");
+                if (fileName == null || fileName.trim().isEmpty()) {
+                    fileName = "web-video-" + System.currentTimeMillis() + ".mp4";
+                }
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                if (!fileName.contains(".")) fileName += ".mp4";
+                DownloadManager.Request request = new DownloadManager.Request(uri);
+                request.setTitle(fileName);
+                request.setDescription("Đang tải video về Download/ViLuongAI");
+                request.setMimeType("video/mp4");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setAllowedOverMetered(true);
+                request.setAllowedOverRoaming(false);
+                String cookie = CookieManager.getInstance().getCookie(safeUrl);
+                if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
+                String userAgent = webView != null ? webView.getSettings().getUserAgentString() : System.getProperty("http.agent");
+                if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
+                if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
+                long downloadId = manager.enqueue(request);
+                emitEvent("download_started", safeUrl, fileName, 100, 0,
+                    "Đã đưa video vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
+            } catch (Throwable error) {
+                emitEvent("download_error", safeUrl, currentTitle, 100, -1,
+                    error.getMessage() != null ? error.getMessage() : "Không thể tải video từ trang web.", null);
+            }
+        });
+    }
+
     public void setAdBlockEnabled(boolean enabled) {
         mainHandler.post(() -> {
             adBlockEnabled = enabled;

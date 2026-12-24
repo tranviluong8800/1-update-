@@ -272,6 +272,7 @@ private fun NativeWebScreen() {
     var settingsMenuOpen by remember { mutableStateOf(false) }
     var bookmarksMenuOpen by remember { mutableStateOf(false) }
     var selectedImageUrl by remember { mutableStateOf("") }
+    var pendingVideoUrl by remember { mutableStateOf("") }
     var readerOpen by remember { mutableStateOf(false) }
     var readerTitle by remember { mutableStateOf("") }
     var readerText by remember { mutableStateOf("") }
@@ -360,6 +361,7 @@ private fun NativeWebScreen() {
                         translationBusy = false
                         pendingExternalPackage = ""
                         pendingExternalUrl = ""
+                        pendingVideoUrl = ""
                         ""
                     }
                     "error", "ssl_error", "blocked_or_captcha", "login_required",
@@ -848,6 +850,20 @@ private fun NativeWebScreen() {
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Tìm video đang phát") },
+                        onClick = {
+                            settingsMenuOpen = false
+                            browser.getCurrentVideoUrl { url ->
+                                if (url.isNotBlank()) {
+                                    pendingVideoUrl = url
+                                    browserNotice = "Đã tìm thấy nguồn video trực tiếp."
+                                } else {
+                                    browserNotice = "Không tìm thấy URL video trực tiếp. Nguồn có thể dùng iframe, blob hoặc streaming."
+                                }
+                            }
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Xóa lịch sử") },
                         onClick = {
                             history = emptyList()
@@ -943,6 +959,38 @@ private fun NativeWebScreen() {
                         pendingExternalPackage = ""
                     }.padding(vertical = 4.dp)
                 )
+            }
+        }
+        if (pendingVideoUrl.isNotBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFFE7F0FF))
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Nguồn video trực tiếp đã tìm thấy",
+                    color = TextPrimary,
+                    fontSize = 10.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "Tải xuống",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF347FE0))
+                        .clickable {
+                            browser.downloadDirectVideoFromNativeShell(pendingVideoUrl)
+                            pendingVideoUrl = ""
+                        }.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+                Text(" ×", color = TextMuted, modifier = Modifier.clickable {
+                    pendingVideoUrl = ""
+                }.padding(start = 7.dp))
             }
         }
         if (pageTitle.isNotBlank()) {
