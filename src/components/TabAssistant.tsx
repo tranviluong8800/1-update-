@@ -86,7 +86,6 @@ import {
   parseAssistantBrowserAction,
 } from '../utils/browserActionEngine';
 import { Icon3D } from './Icon3D';
-import { showCapsuleNotice } from '../services/toastBus';
 import { LiquidToggle } from './LiquidControls';
 import {
   AllApiKeysExhaustedError,
