@@ -3628,7 +3628,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   Lịch sử lỗi &amp; Chẩn đoán ({errorHistory.length})
                 </h2>
                 <p className="text-xs app-text-muted">
-                  Tự lưu mọi cảnh báo AI, lưu file, máy in bằng tiếng Việt để xem lại hoặc sao chép
+                  Ghi nhận lỗi JavaScript, Promise, React và cảnh báo/lỗi trong ứng dụng; lưu cục bộ để xem lại hoặc sao chép
                 </p>
               </div>
             </div>
