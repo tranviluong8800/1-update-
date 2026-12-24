@@ -487,6 +487,7 @@ public final class NativeMusicPlaybackService extends Service {
             : new Notification.Builder(this);
         JSONObject item = queue.optJSONObject(index);
         boolean playing = prepared && player != null && player.isPlaying();
+        boolean showPause = wantsPlay;
         String title = item != null ? item.optString("title", "Âm thanh nền Vĩ Lương Business") : "Âm thanh nền Vĩ Lương Business";
         String artist = item != null ? item.optString("artist", "Đang hoạt động") : "Dịch vụ phát âm thanh nền";
 
@@ -503,9 +504,9 @@ public final class NativeMusicPlaybackService extends Service {
                 android.R.drawable.ic_media_previous, "Bài trước", serviceAction(A_PREV, 7304)
             ).build())
             .addAction(new Notification.Action.Builder(
-                playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
-                playing ? "Tạm dừng" : "Phát",
-                serviceAction(playing ? A_PAUSE : A_PLAY, 7305)
+                showPause ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                showPause ? "Tạm dừng" : "Phát",
+                serviceAction(showPause ? A_PAUSE : A_PLAY, 7305)
             ).build())
             .addAction(new Notification.Action.Builder(
                 android.R.drawable.ic_media_next, "Bài tiếp", serviceAction(A_NEXT, 7306)
