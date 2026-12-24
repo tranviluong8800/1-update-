@@ -397,9 +397,12 @@ async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
       body: typeof init.body === 'string' ? init.body : '',
     });
 
-    if (nativeResponse) {
+    const nativePayloadLimitExceeded = Boolean(
+      nativeResponse?.status === 0 && /24\\s*MB|giới hạn.*24/i.test(nativeResponse.error || '')
+    );
+    if (nativeResponse && !nativePayloadLimitExceeded) {
       if (nativeResponse.status === 401) {
-        void saveGoogleAccessToken(null);
+        await saveGoogleAccessToken(null);
         throw new Error('AUTH_REQUIRED');
       }
       if (!nativeResponse.ok) {
@@ -421,6 +424,8 @@ async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
         throw new Error('Google Drive Native trả về dữ liệu JSON không hợp lệ.');
       }
     }
+    // For a payload beyond the Native bridge size cap, keep the previous
+    // WebView transport as a compatibility fallback; never discard a backup.
   }
 
   // Web and compatibility fallback: continue using the existing browser transport.
@@ -781,7 +786,10 @@ export async function fetchDriveBackupPayload(fileId: string): Promise<LocalData
       url,
       method: 'GET',
     });
-    if (nativeResponse) {
+    const nativePayloadLimitExceeded = Boolean(
+      nativeResponse?.status === 0 && /24\\s*MB|giới hạn.*24/i.test(nativeResponse.error || '')
+    );
+    if (nativeResponse && !nativePayloadLimitExceeded) {
       if (nativeResponse.status === 401) {
         await saveGoogleAccessToken(null);
         throw new Error('AUTH_REQUIRED');
@@ -794,6 +802,8 @@ export async function fetchDriveBackupPayload(fileId: string): Promise<LocalData
       }
       return parseBackupSnapshotText(nativeResponse.body || '');
     }
+    // Large backup download: fall through to the established browser transport
+    // instead of rejecting data that the old WebView implementation could handle.
   }
 
   // Browser fallback is retained for the web build and older compatible runtimes.
