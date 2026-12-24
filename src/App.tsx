@@ -134,6 +134,7 @@ import {
   LocalDatabaseSnapshot,
   runSmartBackup,
 } from './services/googleDriveSync';
+import { syncCustomerToGoogleContacts } from './services/googleContacts';
 import {
   getExpiringWarranties,
   removeOrderCalendarReminders,
@@ -3992,6 +3993,25 @@ export default function App() {
       if (payload && typeof payload === 'object') handleMarkNotificationRead(payload as NotificationItem);
     },
     'notification:markAllRead': () => handleMarkAllNotificationsRead(),
+    'customers:syncGoogleContacts': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { name?: unknown; phone?: unknown };
+      void syncCustomerToGoogleContacts(String(item.name || ''), String(item.phone || ''))
+        .then((result) => {
+          persistNativeShellActionResult('customers:syncGoogleContacts', {
+            ok: result.ok,
+            created: result.created,
+            alreadyExists: Boolean(result.alreadyExists),
+            message: result.message,
+          });
+        })
+        .catch((error) => {
+          persistNativeShellActionResult('customers:syncGoogleContacts', {
+            ok: false,
+            message: error instanceof Error ? error.message : 'Không đồng bộ được Google Contacts.',
+          });
+        });
+    },
     'settings:saveServiceKeys': (payload) => {
       if (!payload || typeof payload !== 'object') return;
       void saveServiceApiKeys(payload as Partial<ServiceApiKeys>).then((saved) => {
