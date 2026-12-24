@@ -523,7 +523,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       if (cmd.target !== 'music') return;
       const track = activeMusicTrackRef.current;
       if (cmd.type === 'stop') {
-        if (isNativeAndroid() && track?.audioPreviewUrl) void nativeControlMusicPlayback('stop');
         stopMusicEngines();
         return;
       }
