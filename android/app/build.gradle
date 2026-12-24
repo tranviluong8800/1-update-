@@ -1,5 +1,6 @@
 
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 android {
     namespace "com.viluong.ai.business"
@@ -9,16 +10,16 @@ android {
         applicationId "com.viluong.ai.business"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Keep application identity and version baseline unchanged.
         versionCode 5
         versionName "1.0.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [MAPS_API_KEY: System.getenv("MAPS_API_KEY") ?: ""]
-
         aaptOptions {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+
+    buildFeatures { compose true }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
@@ -39,9 +40,7 @@ android {
 
     buildTypes {
         release {
-            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
-                signingConfig signingConfigs.release
-            }
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -55,7 +54,17 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.media:media:$androidxMediaVersion"
-    // Room 2.x supports Java annotation processing; no Kotlin plugin change is required.
+
+    // Native Compose shell; existing Capacitor screens remain active during migration.
+    implementation platform('androidx.compose:compose-bom:2026.11.01')
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+
     implementation "androidx.room:room-runtime:2.8.5"
     annotationProcessor "androidx.room:room-compiler:2.8.5"
     implementation project(':capacitor-android')
@@ -83,9 +92,6 @@ try {
     logger.warn("[Google Services] Could not apply com.google.gms.google-services: ${e.message}")
 }
 
-// Fail early instead of producing an APK whose Google login appears installed but cannot
-// authenticate natively. The six VITE_FIREBASE_* web values do not generate Android OAuth
-// resources such as default_web_client_id; the real Firebase Android config is required.
 tasks.matching { it.name == 'preBuild' }.configureEach {
     doFirst {
         def servicesJSON = file('google-services.json')
@@ -96,34 +102,23 @@ tasks.matching { it.name == 'preBuild' }.configureEach {
                 "The six VITE_FIREBASE_* values are web config only. See FIREBASE_ANDROID_SETUP.md."
             )
         }
-
         def config
         try {
             config = new groovy.json.JsonSlurper().parse(servicesJSON)
         } catch (Exception e) {
             throw new GradleException("android/app/google-services.json is invalid JSON: ${e.message}")
         }
-
         def matchingClient = (config.client ?: []).find { client ->
             client?.client_info?.android_client_info?.package_name == 'com.viluong.ai.business'
         }
-
         if (matchingClient == null) {
-            throw new GradleException(
-                'google-services.json does not contain Android package com.viluong.ai.business. ' +
-                'Download the file for the correct Android app from Firebase Console.'
-            )
+            throw new GradleException('google-services.json does not contain Android package com.viluong.ai.business. Download the file for the correct Android app from Firebase Console.')
         }
-
         def hasWebClient = (matchingClient.oauth_client ?: []).any { oauth ->
             oauth?.client_type?.toString() == '3'
         }
-
         if (!hasWebClient) {
-            throw new GradleException(
-                'google-services.json is missing OAuth client_type=3 (Web client / default_web_client_id). ' +
-                'Enable Google Sign-In, add SHA-1/SHA-256 in Firebase Console, then download the file again.'
-            )
+            throw new GradleException('google-services.json is missing OAuth client_type=3 (Web client / default_web_client_id). Enable Google Sign-In, add SHA-1/SHA-256 in Firebase Console, then download the file again.')
         }
     }
 }

@@ -176,6 +176,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Parallel Compose shell; MainActivity remains the launcher until migration is verified. -->
+        <activity
+            android:name=".NativeShellActivity"
+            android:label="VĨ LƯƠNG BUSINESS · Native"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="false" />
         <!-- Android Default Digital Assistant (VoiceInteractionService + SessionService + RecognitionService) -->
         <service
             android:name=".ViLuongVoiceInteractionService"
