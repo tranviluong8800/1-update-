@@ -640,6 +640,10 @@ internal fun NativeCustomersScreen(
     var address by remember{mutableStateOf("")}
     var selectedCustomerId by remember{mutableStateOf("")}
     var pendingDeleteCustomerId by remember{mutableStateOf("")}
+    var mapCustomer by remember{mutableStateOf<JSONObject?>(null)}
+    var shopAddress by remember{mutableStateOf("")}
+    var shopLatitude by remember{mutableStateOf<Double?>(null)}
+    var shopLongitude by remember{mutableStateOf<Double?>(null)}
     var error by remember{mutableStateOf("")}
     var printStatus by remember{mutableStateOf("")}
     var googleContactsBusy by remember{mutableStateOf(false)}
@@ -705,6 +709,16 @@ internal fun NativeCustomersScreen(
     }
     LaunchedEffect(uid){load()}
     LaunchedEffect(activity) {
+        readNativeWebStorage(activity,"vl_settings") { raw ->
+            if(raw.isNotBlank()) {
+                val saved=runCatching { JSONObject(raw) }.getOrNull()
+                if(saved!=null) {
+                    shopAddress=saved.optString("shopAddress","")
+                    shopLatitude=saved.optDouble("shopLat",Double.NaN).takeIf { it.isFinite() }
+                    shopLongitude=saved.optDouble("shopLon",Double.NaN).takeIf { it.isFinite() }
+                }
+            }
+        }
         while(true) {
             readNativeWebStorage(activity,"vl_native_settings_action_result") { raw ->
                 if(raw.isNotBlank()) {
@@ -795,7 +809,7 @@ internal fun NativeCustomersScreen(
                     Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                         TextButton(onClick={openNativeCustomerDialer(context,customer.string("phone"))}) { Text("Gọi") }
                         TextButton(onClick={openNativeCustomerZalo(context,customer.string("phone"))}) { Text("Zalo") }
-                        TextButton(onClick={openNativeCustomerMap(context,customer.string("address"))},enabled=customer.string("address").isNotBlank()) { Text("Bản đồ") }
+                        TextButton(onClick={mapCustomer=customer},enabled=customer.string("address").isNotBlank()) { Text("Bản đồ") }
                         TextButton(onClick={
                             openNativeContactEditor(context,customer.string("name"),customer.string("phone"),customer.string("address"))
                         }) { Text("Lưu danh bạ") }
@@ -961,6 +975,17 @@ internal fun NativeCustomersScreen(
         }){Text("Lưu")}},
         dismissButton={TextButton(onClick={editing=null}){Text("Hủy")}}
     )
+
+    if(mapCustomer!=null) {
+        NativeCustomerMapDialog(
+            customerName=mapCustomer!!.string("name"),
+            destinationAddress=mapCustomer!!.string("address"),
+            shopAddress=shopAddress,
+            shopLatitude=shopLatitude,
+            shopLongitude=shopLongitude,
+            onDismiss={mapCustomer=null}
+        )
+    }
 
     if(pendingDeleteCustomerId.isNotBlank()) {
         val target=customers.firstOrNull { it.string("id")==pendingDeleteCustomerId }
