@@ -1,6 +1,7 @@
 import { CalendarReminderRecord, Order } from '../types/app';
 import { formatVND } from '../utils/format';
 import { getGoogleAccessToken } from './googleAuth';
+import { isNativeAndroid, nativeGoogleCalendarRequest } from '../utils/capacitorBridge';
 
 export const CALENDAR_REMINDERS_STORAGE_KEY = 'vl_calendar_reminders';
 
@@ -415,25 +416,47 @@ export async function syncReminderToGoogleCalendar(
     : 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 
   try {
-    const res = await fetch(endpoint, {
-      method: isPatch ? 'PATCH' : 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
+    let responseStatus = 0;
+    let responseBody = '';
 
-    if (res.status === 401 || res.status === 403) {
+    if (isNativeAndroid()) {
+      const nativeResponse = await nativeGoogleCalendarRequest({
+        url: endpoint,
+        method: isPatch ? 'PATCH' : 'POST',
+        contentType: 'application/json',
+        body: JSON.stringify(payload),
+      });
+      if (!nativeResponse) {
+        throw new Error('Không thể khởi tạo cầu nối Google Calendar Native.');
+      }
+      responseStatus = nativeResponse.status;
+      responseBody = nativeResponse.body || '';
+      if (responseStatus === 0 && nativeResponse.error) {
+        throw new Error(nativeResponse.error);
+      }
+    } else {
+      const response = await fetch(endpoint, {
+        method: isPatch ? 'PATCH' : 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      responseStatus = response.status;
+      responseBody = await response.text().catch(() => '');
+    }
+
+    if (responseStatus === 401 || responseStatus === 403) {
       return {
         ok: false,
         reason: 'AUTH_REQUIRED',
         expiryDisplay: reminder.targetDateDisplay,
-        message: 'Phiên Google Calendar đã hết hạn, vui lòng đăng nhập lại Google.',
+        message: 'Phiên Google Calendar đã hết hạn hoặc chưa được cấp quyền, vui lòng đăng nhập lại Google.',
       };
     }
 
-    if (!res.ok) {
+    if (responseStatus < 200 || responseStatus >= 300) {
       return {
         ok: false,
         reason: 'ERROR',
@@ -442,7 +465,7 @@ export async function syncReminderToGoogleCalendar(
       };
     }
 
-    const data = (await res.json()) as { id?: string; htmlLink?: string };
+    const data = JSON.parse(responseBody) as { id?: string; htmlLink?: string };
     return {
       ok: true,
       eventId: data.id || reminder.googleEventId,
