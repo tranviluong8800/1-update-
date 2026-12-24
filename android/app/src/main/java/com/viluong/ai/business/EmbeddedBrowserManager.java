@@ -635,12 +635,26 @@ public final class EmbeddedBrowserManager {
         if (webView != null && prev == activity && webView.getParent() != null) {
             return webView;
         }
+        final boolean activityChanged = prev != activity;
         // Activity replacement can destroy the old WebView before Compose onDispose
         // runs. Save the active navigation stack while the old instance still exists.
         if (webView != null && nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
             saveNativeShellTabStateInternal(nativeShellActiveTabId);
         }
         destroyInternal();
+        if (activityChanged) {
+            // The previous Activity's browser overlay bounds belong to its old view tree.
+            // Never reapply those coordinates/sizes to a replacement Activity.
+            nativeShellLegacyBoundsSaved = false;
+            nativeShellLegacyX = 0;
+            nativeShellLegacyY = 0;
+            nativeShellLegacyWidth = 0;
+            nativeShellLegacyHeight = 0;
+            boundX = 0;
+            boundY = 0;
+            boundWidth = 0;
+            boundHeight = 0;
+        }
         activityRef = new WeakReference<>(activity);
 
         try {
