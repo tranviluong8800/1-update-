@@ -2260,6 +2260,9 @@ public class ViLuongBridgePlugin extends Plugin {
             ret.put("value", Math.round(actual * 100f / max));
             ret.put("index", actual);
             ret.put("max", max);
+            if (stream == AudioManager.STREAM_MUSIC) {
+                emitSystemMediaVolumeChanged(getContext());
+            }
         } catch (Exception e) {
             ret.put("ok", false);
             ret.put("error", e.getMessage() != null ? e.getMessage() : "Không đổi được âm lượng hệ thống.");
