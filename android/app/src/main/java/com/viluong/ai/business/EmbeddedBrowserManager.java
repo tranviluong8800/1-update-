@@ -50,6 +50,8 @@ import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONTokener;
+import org.json.JSONObject;
+import org.json.JSONArray;
 
 /**
  * Manages a single hardened native Android WebView docked inside MainActivity's
@@ -1370,7 +1372,7 @@ public final class EmbeddedBrowserManager {
     }
 
     private static final String NATIVE_TRANSLATE_COLLECT_SCRIPT =
-        "(function(){try{if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi',texts:[]});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text',texts:[]});var s=window.__vlTranslateState={nodes:[],texts:[],originals:new WeakMap(),stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())&&s.nodes.length<80){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var v=n.nodeValue||'';if(v.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(v))continue;s.nodes.push(n);s.texts.push(v.trim());s.originals.set(n,v)}return JSON.stringify({status:s.texts.length?'collected':'no_text',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})()";
+        "(function(){try{if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi',texts:[]});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text',texts:[]});var s=window.__vlTranslateState={nodes:[],texts:[],originals:new WeakMap(),stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())&&s.nodes.length<20){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var v=n.nodeValue||'';if(v.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(v))continue;s.nodes.push(n);s.texts.push(v.trim());s.originals.set(n,v)}return JSON.stringify({status:s.texts.length?'collected':'no_text',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})()";
 
     private static final String NATIVE_TRANSLATE_APPLY_SCRIPT =
         "(function(values){try{var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing',done:0,failed:0});var done=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length;i++){var n=s.nodes[i],original=s.originals.get(n),value=values[i];if(!n||!n.isConnected||typeof original!=='string'||n.nodeValue!==original||typeof value!=='string'||!value.trim()){failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;done++}return JSON.stringify({status:done?'complete':'blocked',done:done,failed:failed,total:s.nodes.length})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})";
@@ -1394,7 +1396,7 @@ public final class EmbeddedBrowserManager {
                 return;
             }
             List<String> source = new ArrayList<>();
-            for (int i = 0; i < texts.length() && i < 80; i++) {
+            for (int i = 0; i < texts.length() && i < 20; i++) {
                 String value = texts.optString(i, "");
                 if (!value.trim().isEmpty()) source.add(value);
             }
