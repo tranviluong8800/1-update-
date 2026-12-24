@@ -1635,6 +1635,10 @@ public final class EmbeddedBrowserManager {
     private Bundle loadNativeShellTabStateFromDisk(String tabId) {
         File target = getNativeShellTabStateFile(tabId);
         if (target == null) return null;
+        // A newly created tab has no persisted snapshot yet; avoid treating that
+        // normal condition as a corrupt-state read or emitting a warning.
+        File backup = new File(target.getPath() + ".bak");
+        if (!target.exists() && !backup.exists()) return null;
         AtomicFile atomicFile = new AtomicFile(target);
         Parcel parcel = Parcel.obtain();
         try (FileInputStream input = atomicFile.openRead();
