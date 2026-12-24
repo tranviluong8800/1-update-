@@ -6327,7 +6327,6 @@ public class ViLuongBridgePlugin extends Plugin {
     public void syncWeatherWidgetApiKey(PluginCall call) {
         String key = call.getString("apiKey", "").trim();
         WidgetSecretStore.save(getContext(), key);
-        WeatherCalendarWidgetProvider.refreshAll(getContext());
         WeatherCalendarWidgetProvider.refreshWeather(getContext());
         JSObject ret = new JSObject();
         ret.put("ok", true);
