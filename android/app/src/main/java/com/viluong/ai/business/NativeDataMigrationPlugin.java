@@ -179,6 +179,9 @@ public class NativeDataMigrationPlugin extends Plugin {
         for (NativeStagingRecordEntity staged : staging) {
             if (!staged.recordKey.equals(activeKey)) {
                 if (activeKey != null) {
+                    if (nextChunk != expectedChunks) {
+                        throw new IllegalStateException("Thiếu chunk trước khi chuyển khóa dữ liệu: " + activeKey);
+                    }
                     addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest);
                 }
                 activeKey = staged.recordKey;
