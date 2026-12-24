@@ -221,6 +221,8 @@ private fun NativeWebScreen() {
     val editingAddressState by rememberUpdatedState(isEditingAddress)
     var pageTitle by rememberSaveable { mutableStateOf("") }
     var browserNotice by rememberSaveable { mutableStateOf("") }
+    var pendingExternalPackage by remember { mutableStateOf("") }
+    var pendingExternalUrl by remember { mutableStateOf("") }
     var pageTranslated by remember { mutableStateOf(false) }
     var translationBusy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0) }
@@ -356,6 +358,8 @@ private fun NativeWebScreen() {
                         autoTranslateCheckId++
                         pageTranslated = false
                         translationBusy = false
+                        pendingExternalPackage = ""
+                        pendingExternalUrl = ""
                         ""
                     }
                     "error", "ssl_error", "blocked_or_captcha", "login_required",
@@ -364,6 +368,11 @@ private fun NativeWebScreen() {
                         description.ifBlank { "Trình duyệt vừa nhận được một thông báo." }
                     }
                     else -> browserNotice
+                }
+                if ((eventType == "app_link" || eventType == "blocked_or_captcha" || eventType == "login_required")
+                    && url.startsWith("http")) {
+                    pendingExternalPackage = packageHint
+                    pendingExternalUrl = url
                 }
                 if (eventType == "image_long_press" && url.startsWith("http")) {
                     selectedImageUrl = url
@@ -904,6 +913,37 @@ private fun NativeWebScreen() {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp)
             )
+        }
+        if (pendingExternalUrl.isNotBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Mở ứng dụng chính thức / trình duyệt ngoài",
+                    color = Color(0xFF347FE0),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        val opened = EmbeddedBrowserManager.openOfficialAppOrWeb(
+                            activity, pendingExternalPackage, pendingExternalUrl
+                        )
+                        if (!opened) browserNotice = "Không tìm thấy ứng dụng phù hợp hoặc trình duyệt ngoài."
+                        pendingExternalUrl = ""
+                        pendingExternalPackage = ""
+                    }.padding(vertical = 4.dp)
+                )
+                Text(
+                    "Đóng",
+                    color = TextMuted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.clickable {
+                        pendingExternalUrl = ""
+                        pendingExternalPackage = ""
+                    }.padding(vertical = 4.dp)
+                )
+            }
         }
         if (pageTitle.isNotBlank()) {
             Text(pageTitle, color = TextMuted, fontSize = 10.sp, maxLines = 1,
