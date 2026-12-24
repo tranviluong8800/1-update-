@@ -2093,12 +2093,17 @@ public final class EmbeddedBrowserManager {
     }
 
     public void destroy() {
-        mainHandler.post(() -> {
+        Runnable cleanup = () -> {
             if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
                 saveNativeShellTabStateInternal(nativeShellActiveTabId);
             }
             destroyInternal();
-        });
+        };
+        // Activity.onDestroy runs on the main thread. Destroy synchronously there
+        // so a queued cleanup from the old Activity cannot destroy a new Activity's
+        // WebView after it has already been attached.
+        if (Looper.myLooper() == Looper.getMainLooper()) cleanup.run();
+        else mainHandler.post(cleanup);
     }
 
     private void destroyInternal() {
