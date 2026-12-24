@@ -713,7 +713,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
             <div className="app-card-muted p-4 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-extrabold">Cần bật Bluetooth để kết nối máy in</p>
+                  <p className="text-sm font-extrabold">{btPermissionGranted ? 'Cần bật Bluetooth để kết nối máy in' : 'Cần cấp quyền Bluetooth để quét máy in'}</p>
                   <p className="text-xs font-bold app-text-muted">
                     Trạng thái:{' '}
                     <span className={btEnabled ? 'text-emerald-600' : 'text-amber-600'}>
@@ -732,7 +732,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!btEnabled) {
+                    if (!btEnabled || !btPermissionGranted) {
                       handleToggleBluetooth();
                     } else {
                       setStep(2);
@@ -742,7 +742,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                   className="btn-glass-3d flex-1 min-h-[46px] px-4 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Icon3D name="bluetooth" size={28} />
-                  <span>{btEnabled ? 'Có — Quét máy in' : 'Có — Bật Bluetooth'}</span>
+                  <span>{!btPermissionGranted ? 'Có — Cấp quyền Bluetooth' : btEnabled ? 'Có — Quét máy in' : 'Có — Bật Bluetooth'}</span>
                 </button>
 
                 <button
