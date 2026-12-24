@@ -30,6 +30,21 @@ class NativeShellActivity : ComponentActivity() {
             context.startActivity(intent)
         }
     }
+    override fun onResume() {
+        super.onResume()
+        // Keep the shared assistant coordinator aware that the native shell is
+        // the foreground UI. Reuse the existing single mic/TTS owner; do not
+        // create or initialize a second audio engine here.
+        ViLuongBridgePlugin.setAppInForeground(true)
+        AudioCoordinator.getExistingInstance()?.setAppInForeground(true)
+    }
+
+    override fun onPause() {
+        ViLuongBridgePlugin.setAppInForeground(false)
+        AudioCoordinator.getExistingInstance()?.setAppInForeground(false)
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val firebaseUid = intent.getStringExtra(EXTRA_FIREBASE_UID)?.trim().orEmpty()
