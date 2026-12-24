@@ -105,10 +105,9 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                 itemsIndexed(notifications, key = { index, item ->
-                    item.optString("uniqueKey").takeIf { it.isNotBlank() }
-                        ?: ("notif-" + item.optString("notifId") + "-" + item.optLong("timestamp"))
-                            .takeIf { it != "notif-0-0" }
-                        ?: "notif-index-" + index
+                    val base = item.optString("uniqueKey").takeIf { it.isNotBlank() }
+                        ?: "notif-" + item.optString("notifId") + "-" + item.optLong("timestamp")
+                    base + "-" + index
                 }) { _, item ->
                     GlassPanel {
                         Text(item.optString("appName", item.optString("packageName", "Ứng dụng")), color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
