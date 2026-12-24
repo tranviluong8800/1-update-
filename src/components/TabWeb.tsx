@@ -229,7 +229,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setVideoNativeQualityMode(false);
       setVideoSeekDraft(null);
       setVideoBrightnessDraft(null);
-      setVideoMuted(false);
       if (videoFullscreenHideTimerRef.current !== null) {
         window.clearTimeout(videoFullscreenHideTimerRef.current);
         videoFullscreenHideTimerRef.current = null;
