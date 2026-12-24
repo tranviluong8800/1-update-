@@ -197,6 +197,8 @@ private fun NativeWebScreen() {
     val editingAddressState by rememberUpdatedState(isEditingAddress)
     var pageTitle by rememberSaveable { mutableStateOf("") }
     var browserNotice by rememberSaveable { mutableStateOf("") }
+    var pageTranslated by remember { mutableStateOf(false) }
+    var translationBusy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
@@ -274,7 +276,7 @@ private fun NativeWebScreen() {
                 errorCode: Int, description: String, packageHint: String
             ) {
                 browserNotice = when (eventType) {
-                    "started" -> ""
+                    "started" -> { pageTranslated = false; "" }
                     "error", "ssl_error", "blocked_or_captcha", "login_required",
                     "app_link", "download_started", "download_error" ->
                         description.ifBlank { "Trình duyệt vừa nhận được một thông báo." }
@@ -503,6 +505,28 @@ private fun NativeWebScreen() {
                             adBlockEnabled = !adBlockEnabled
                             browser.setAdBlockEnabled(adBlockEnabled)
                             settingsMenuOpen = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(when { translationBusy -> "Đang dịch trang…"; pageTranslated -> "Khôi phục nội dung gốc"; else -> "Dịch trang sang tiếng Việt" }) },
+                        onClick = {
+                            settingsMenuOpen = false
+                            if (translationBusy) {
+                                browserNotice = "Đang xử lý bản dịch, vui lòng đợi."
+                            } else if (pageTranslated) {
+                                browser.restoreNativeShellPageTranslation { message ->
+                                    pageTranslated = false
+                                    browserNotice = message
+                                }
+                            } else {
+                                translationBusy = true
+                                browserNotice = "Đang dịch trang sang tiếng Việt…"
+                                browser.translateNativeShellPage { message ->
+                                    translationBusy = false
+                                    pageTranslated = message.startsWith("Đã dịch")
+                                    browserNotice = message
+                                }
+                            }
                         }
                     )
                     DropdownMenuItem(

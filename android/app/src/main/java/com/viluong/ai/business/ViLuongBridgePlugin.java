@@ -6004,7 +6004,7 @@ public class ViLuongBridgePlugin extends Plugin {
      * Running the request natively avoids website CSP connect-src and browser
      * CORS restrictions that can silently block translation fetch() calls.
      */
-    private static String translateWebTextToVietnamese(String source) {
+    static String translateWebTextToVietnamese(String source) {
         if (source == null || source.trim().isEmpty() || source.length() > 4500) return "";
         HttpURLConnection connection = null;
         BufferedReader reader = null;
