@@ -217,7 +217,9 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             Button(onClick={
                 if(customerName.isBlank()||phone.isBlank()||productName.isBlank()||total<=0) { error="Vui lòng nhập khách hàng, SĐT, máy và giá bán."; return@Button }
                 if(!isValidNativeVietnamesePhone(phone)) { error="SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx."; return@Button }
-                if(deliveryDate.isNotBlank() && deliveryDate < currentOrderDate() && editingId.isEmpty()) { error="Ngày giao đã qua. Hãy chọn ngày hôm nay hoặc ngày tương lai."; return@Button }
+                val parsedDeliveryDate=runCatching { java.time.LocalDate.parse(deliveryDate) }.getOrNull()
+                if(parsedDeliveryDate==null) { error="Ngày giao không hợp lệ. Dùng định dạng YYYY-MM-DD."; return@Button }
+                if(parsedDeliveryDate.isBefore(java.time.LocalDate.now()) && editingId.isEmpty()) { error="Ngày giao đã qua. Hãy chọn ngày hôm nay hoặc ngày tương lai."; return@Button }
                 val expectedTotal=total+(if(shippingPaidBy=="customer") ship else 0.0)
                 if(dep>expectedTotal) { error="Tiền cọc không được lớn hơn tổng thanh toán."; return@Button }
                 if(inventoryId.isNotEmpty() && (inventory.firstOrNull{it.string("id")==inventoryId}?.optInt("stock",0) ?: 0) + (orders.firstOrNull{it.string("id")==editingId && it.string("inventoryId")==inventoryId}?.optInt("quantity",1) ?: 0) < (quantity.toIntOrNull()?:1)) { error="Số lượng tồn kho không đủ."; return@Button }
