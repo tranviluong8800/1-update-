@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -103,7 +104,12 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
             GlassPanel { Text("Chưa có thông báo được lưu trên thiết bị.", color = TextMuted, fontSize = 12.sp) }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-                items(notifications, key = { it.optString("uniqueKey", it.optString("notifId") + it.optLong("timestamp")) }) { item ->
+                itemsIndexed(notifications, key = { index, item ->
+                    item.optString("uniqueKey").takeIf { it.isNotBlank() }
+                        ?: ("notif-" + item.optString("notifId") + "-" + item.optLong("timestamp"))
+                            .takeIf { it != "notif-0-0" }
+                        ?: "notif-index-" + index
+                }) { _, item ->
                     GlassPanel {
                         Text(item.optString("appName", item.optString("packageName", "Ứng dụng")), color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         Text(item.optString("sender", "").ifBlank { "Thông báo" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
