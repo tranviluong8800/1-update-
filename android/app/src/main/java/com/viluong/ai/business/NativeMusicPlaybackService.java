@@ -57,6 +57,7 @@ public final class NativeMusicPlaybackService extends Service {
     private int lastAudioFocusRequestResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED;
     private boolean resumeOnFocusGain = false;
     private boolean explicitlyStopped = false;
+    private String lastStoppedTrackId = "";
     // Keep app-level speech ducking independent from Android Audio Focus ducking.
     private boolean appDucked = false;
     private boolean focusDucked = false;
@@ -385,6 +386,8 @@ public final class NativeMusicPlaybackService extends Service {
             explicitlyStopped = true;
             wantsPlay = false;
             resumeOnFocusGain = false;
+            JSONObject stoppedItem = queue.optJSONObject(index);
+            lastStoppedTrackId = stoppedItem != null ? stoppedItem.optString("id", "") : "";
             releasePlayer();
             queue = new JSONArray();
             index = 0;
@@ -543,6 +546,7 @@ public final class NativeMusicPlaybackService extends Service {
             out.put("index", index); out.put("queueJson", queue.toString()); out.put("error", error);
             out.put("hasAudioFocus", hasAudioFocus);
             out.put("byUser", byUser);
+            out.put("stoppedTrackId", byUser ? lastStoppedTrackId : "");
         } catch (Throwable ignored) {}
         return out;
     }
