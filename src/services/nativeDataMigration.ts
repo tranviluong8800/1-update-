@@ -4,6 +4,10 @@ interface NativeSnapshotResult {
   saved?: boolean;
   found?: boolean;
   count: number;
+  orderCount?: number;
+  customerCount?: number;
+  inventoryCount?: number;
+  verified?: boolean;
   checksum?: string;
   updatedAt?: number;
   records?: Record<string, string>;
@@ -64,8 +68,19 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
   }
 
   const saved = await NativeDataMigration.finishLegacySnapshot({ uid });
-  if (!saved.saved || saved.count !== Object.keys(records).length || !saved.checksum) {
-    throw new Error('Bản sao dữ liệu Native chưa được xác nhận đầy đủ.');
+  const expectedOrders = parseArrayLength(records.vl_orders, 'đơn hàng');
+  const expectedCustomers = parseArrayLength(records.vl_customers, 'khách hàng');
+  const expectedInventory = parseArrayLength(records.vl_inventory, 'hàng tồn kho');
+
+  if (
+    !saved.saved ||
+    saved.count !== Object.keys(records).length ||
+    saved.orderCount !== expectedOrders ||
+    saved.customerCount !== expectedCustomers ||
+    saved.inventoryCount !== expectedInventory ||
+    !saved.checksum
+  ) {
+    throw new Error('Số bản ghi tổng/đơn hàng/khách hàng/kho trong Room không khớp dữ liệu cũ.');
   }
 
   const restored = await NativeDataMigration.readLegacySnapshot({ uid });
@@ -78,4 +93,31 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
       throw new Error(`Dữ liệu Native không khớp tại khóa: ${key}`);
     }
   }
+
+  const status = await NativeDataMigration.getLegacySnapshotStatus({ uid });
+  if (
+    !status.found ||
+    !status.verified ||
+    status.count !== Object.keys(records).length ||
+    status.orderCount !== expectedOrders ||
+    status.customerCount !== expectedCustomers ||
+    status.inventoryCount !== expectedInventory ||
+    status.checksum !== saved.checksum
+  ) {
+    throw new Error('Room chưa xác nhận trạng thái di trú hoặc số lượng bảng nghiệp vụ.');
+  }
+}
+
+function parseArrayLength(raw: string | undefined, label: string): number {
+  if (raw === undefined || raw.trim() === '' || raw.trim() === 'null') return 0;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Dữ liệu ${label} cũ không phải JSON hợp lệ; đã dừng để không làm sai dữ liệu.`);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error(`Dữ liệu ${label} cũ không phải danh sách; đã dừng để bảo toàn dữ liệu.`);
+  }
+  return parsed.length;
 }

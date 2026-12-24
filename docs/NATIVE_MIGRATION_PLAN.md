@@ -60,3 +60,52 @@
 - Assistant speech-unlock guidance must have one app-wide presentation. Wake-word and recognition hints use the shared notification capsule rather than creating another assistant banner.
 - Preserve the single assistant floating entry point and do not merge business-critical confirmations (bank deposits, order read-back, calendar updates) into generic notices.
 
+
+
+## Giai đoạn 1 — kiểm kê và nền dữ liệu Native (đang thực hiện)
+
+### Kiểm kê storage đã xác định trong mã nguồn
+
+**Dữ liệu nghiệp vụ chính**
+- `vl_orders`: đơn hàng; có mã đơn, thông tin khách, sản phẩm, giá trị, tiền cọc, phí vận chuyển, các phương thức thanh toán, số còn lại, ngày giao, bảo hành, ghi chú và trạng thái.
+- `vl_customers`: khách hàng; có thông tin liên hệ, đơn gần nhất, tổng chi tiêu, công nợ và số đơn.
+- `vl_inventory`: kho; có tên, giá, số lượng, ảnh/video, năm sản xuất, bảo hành, tình trạng và ngày tạo.
+- `vl_settings`, `vl_saved_bank`, `vl_monitored_apps`, `vl_notifications`, `vl_notification_logs`, `vl_chat_messages`, `vl_pending_sync_orders`, `vl_weather_snapshot`.
+
+**Dữ liệu hỗ trợ tính năng**
+- `vl_learned_habits`, `vl_cleared_habit_keys`, `vl_calendar_reminders`, `vl_classification_config`.
+- `vl_api_key_manager_v1`, `vl_service_api_keys_v1`, `vl_media_volume_sot_v1`.
+- `vl_app_error_history_v1`, `vl_customer_inquiries_v1`, `vl_proactive_notifs_v1`.
+- `vl_local_backup_files`, `vl_order_draft`.
+- `vl_web_saved_pages_v1`, `vl_web_desktop_mode_v1`, `vl_web_ad_block_enabled_v1`, `web_auto_translate_vi`, `vl_assistant_bubble_pos_v1`.
+
+**Trạng thái phiên và định danh — không đưa vào dữ liệu nghiệp vụ Room**
+- Session: `vl_active_tab`, `vl_login_deferred_session` và bản nháp session.
+- Google/Firebase global: `vl_google_profile_v1`, `vl_google_access_token_v1`, `vl_google_token_expiry_v1`, `vl_firebase_web_config_v1`, Firebase internal keys, `__vl_active_user_scope_v1`, `__vl_legacy_user_data_migrated_v1`.
+- Các bản ghi user-scoped được phân vùng bằng UID Firebase theo tiền tố `__vl_user__<uid>__`; dữ liệu tài khoản khác không được nhập vào snapshot của UID đang đăng nhập.
+- API key và cấu hình dịch vụ vẫn là dữ liệu ứng dụng cần bảo toàn; payload được mã hóa AES-GCM bằng khóa Android Keystore khi lưu Room.
+
+### Phát hiện quan trọng về bản sao lưu hiện tại
+
+Hàm `collectLocalDatabase()` của Google Drive hiện đưa các nhóm chính như đơn hàng, khách hàng, kho, cài đặt, tài khoản ngân hàng, ứng dụng theo dõi, thông báo, chat, thói quen, lịch nhắc và cấu hình phân loại vào snapshot. Tuy nhiên, một số storage key tồn tại trong ứng dụng nhưng chưa nằm trong định dạng snapshot hiện tại, gồm nhật ký thông báo, pending sync, thời tiết, API key/service key, lịch sử lỗi, inquiry, proactive notifications, media volume, bản nháp đơn và dữ liệu trang Web đã lưu. Phải xử lý tương thích backup/restore ở giai đoạn Google Drive; không tự ý đổi định dạng backup hiện có trong giai đoạn 1.
+
+### Room schema đã thêm trên nhánh phát triển
+
+- `native_records`: bản sao đầy đủ theo cặp UID + storage key; giữ nguyên chuỗi JSON gốc để không làm mất trường ít dùng hoặc trường mới.
+- `native_orders`, `native_customers`, `native_inventory`: bảng có cột chỉ mục cho dữ liệu nghiệp vụ chính; mỗi hàng vẫn giữ payload JSON đầy đủ đã mã hóa.
+- `native_staging_records`: nhận dữ liệu theo lô; chưa đụng dữ liệu Room đã xác nhận cho đến khi hoàn tất.
+- `native_migration_state`: UID, phiên bản schema, tổng bản ghi, số đơn/khách/kho, checksum và trạng thái xác minh.
+- Payload được mã hóa AES-GCM bằng Android Keystore; Room chạy trên executor riêng, không chạy truy vấn DB trên UI thread.
+- Chuyển dữ liệu theo lô, xác minh checksum và so sánh lại toàn bộ key/value. Các bảng nghiệp vụ còn so sánh số lượng với ba danh sách cũ.
+- Dữ liệu WebView gốc không bị xóa. Launcher và nguồn dữ liệu đang dùng chưa được chuyển sang Room ở giai đoạn này.
+
+### Tiêu chí nghiệm thu giai đoạn 1
+
+1. Hoàn tất kiểm kê storage key và trường dữ liệu.
+2. Room compile thành công và database được tạo trên thiết bị.
+3. Nhập dữ liệu theo UID, không trộn tài khoản.
+4. So sánh chính xác tổng bản ghi và payload; số lượng đơn/khách/kho khớp.
+5. Thử dữ liệu rỗng, dữ liệu lớn, JSON hỏng và lỗi giữa chừng; dữ liệu gốc và snapshot Room đã xác nhận không bị ghi đè khi nhập thất bại.
+6. Có thể đọc lại snapshot Room và khớp checksum.
+
+**Trạng thái hiện tại:** kiểm kê mã nguồn đã thực hiện; Room schema và bộ nhập theo lô đã được thêm vào nhánh. Chưa đánh dấu giai đoạn 1 hoàn tất cho đến khi workflow Android build xanh và kiểm thử nhập/đọc/đối chiếu thực tế trên thiết bị. Không được gọi đây là Room source-of-truth cho đến khi các màn hình được chuyển ở giai đoạn sau.

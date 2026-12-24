@@ -1,367 +1,298 @@
 package com.viluong.ai.business;
 
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
 import android.util.Base64;
-
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-
+import org.json.JSONArray;
 import org.json.JSONException;
-
+import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
-import java.security.Key;
-import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-
-import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
-
-import android.content.ContentValues;
-import android.content.Context;
-import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
-import android.database.sqlite.SQLiteOpenHelper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "NativeDataMigration")
 public class NativeDataMigrationPlugin extends Plugin {
-    private static final String KEY_ALIAS = "viluong_native_data_v1";
-    private Vault vault;
+    private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
+    private NativeBusinessDatabase database;
 
-    private Vault vault() {
-        if (vault == null) vault = new Vault(getContext());
-        return vault;
+    private NativeBusinessDatabase database() {
+        if (database == null) database = NativeBusinessDatabase.getInstance(getContext().getApplicationContext());
+        return database;
+    }
+
+    private void runDatabaseTask(PluginCall call, DatabaseTask task) {
+        databaseExecutor.execute(() -> {
+            try { task.run(); }
+            catch (Exception error) { call.reject("Native Room database error: " + error.getMessage(), error); }
+        });
     }
 
     @PluginMethod
     public void saveLegacySnapshot(PluginCall call) {
-        String uid = call.getString("uid");
+        String uid = normalizedUid(call);
         JSObject records = call.getObject("records");
-        if (uid == null || uid.trim().isEmpty() || records == null) {
-            call.reject("Thiếu UID Google hoặc dữ liệu cần chuyển.");
-            return;
-        }
-        try {
-            JSObject result = vault().save(uid.trim(), records);
-            call.resolve(result);
-        } catch (Exception error) {
-            call.reject("Không thể lưu bản sao dữ liệu vào kho Native: " + error.getMessage(), error);
-        }
+        if (uid == null || records == null) { call.reject("Thiếu UID Google hoặc dữ liệu cần chuyển."); return; }
+        runDatabaseTask(call, () -> {
+            NativeMigrationDao dao = database().migrationDao();
+            dao.clearStaging(uid);
+            dao.insertStaging(toStagingRows(uid, records));
+            call.resolve(finishSnapshot(uid));
+        });
     }
 
     @PluginMethod
     public void beginLegacySnapshot(PluginCall call) {
-        String uid = call.getString("uid");
-        if (uid == null || uid.trim().isEmpty()) {
-            call.reject("Thiếu UID Google.");
-            return;
-        }
-        vault().begin(uid.trim());
-        JSObject result = new JSObject();
-        result.put("started", true);
-        call.resolve(result);
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> {
+            database().migrationDao().clearStaging(uid);
+            JSObject result = new JSObject();
+            result.put("started", true);
+            call.resolve(result);
+        });
     }
 
     @PluginMethod
     public void appendLegacySnapshot(PluginCall call) {
-        String uid = call.getString("uid");
+        String uid = normalizedUid(call);
         JSObject records = call.getObject("records");
-        if (uid == null || uid.trim().isEmpty() || records == null) {
-            call.reject("Thiếu UID Google hoặc lô dữ liệu.");
-            return;
-        }
-        try {
+        if (uid == null || records == null) { call.reject("Thiếu UID Google hoặc lô dữ liệu."); return; }
+        runDatabaseTask(call, () -> {
+            List<NativeStagingRecordEntity> rows = toStagingRows(uid, records);
+            database().migrationDao().insertStaging(rows);
             JSObject result = new JSObject();
-            result.put("appended", vault().append(uid.trim(), records));
+            result.put("appended", rows.size());
             call.resolve(result);
-        } catch (Exception error) {
-            call.reject("Không thể ghi lô dữ liệu Native: " + error.getMessage(), error);
-        }
+        });
     }
 
     @PluginMethod
     public void finishLegacySnapshot(PluginCall call) {
-        String uid = call.getString("uid");
-        if (uid == null || uid.trim().isEmpty()) {
-            call.reject("Thiếu UID Google.");
-            return;
-        }
-        try {
-            call.resolve(vault().finish(uid.trim()));
-        } catch (Exception error) {
-            call.reject("Không thể hoàn tất chuyển dữ liệu Native: " + error.getMessage(), error);
-        }
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> call.resolve(finishSnapshot(uid)));
     }
 
     @PluginMethod
     public void readLegacySnapshot(PluginCall call) {
-        String uid = call.getString("uid");
-        if (uid == null || uid.trim().isEmpty()) {
-            call.reject("Thiếu UID Google.");
-            return;
-        }
-        try {
-            JSObject result = vault().read(uid.trim());
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> {
+            List<NativeRecordEntity> rows = database().migrationDao().getRecords(uid);
+            JSObject records = new JSObject();
+            for (NativeRecordEntity row : rows) {
+                records.put(row.recordKey, NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext));
+            }
+            JSObject result = new JSObject();
+            result.put("records", records);
+            result.put("count", rows.size());
+            result.put("checksum", checksumFromRecords(records));
             call.resolve(result);
-        } catch (Exception error) {
-            call.reject("Không thể đọc dữ liệu Native: " + error.getMessage(), error);
-        }
+        });
     }
 
     @PluginMethod
     public void getLegacySnapshotStatus(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> {
+            NativeMigrationDao dao = database().migrationDao();
+            NativeMigrationStateEntity state = dao.getMigrationState(uid);
+            JSObject result = new JSObject();
+            result.put("found", state != null);
+            result.put("count", state == null ? 0 : state.recordCount);
+            result.put("orderCount", state == null ? 0 : state.orderCount);
+            result.put("customerCount", state == null ? 0 : state.customerCount);
+            result.put("inventoryCount", state == null ? 0 : state.inventoryCount);
+            result.put("checksum", state == null ? "" : state.checksum);
+            result.put("verified", state != null && state.verified);
+            result.put("updatedAt", state == null ? 0 : state.updatedAt);
+            call.resolve(result);
+        });
+    }
+
+    private String normalizedUid(PluginCall call) {
         String uid = call.getString("uid");
-        if (uid == null || uid.trim().isEmpty()) {
-            call.reject("Thiếu UID Google.");
-            return;
-        }
-        call.resolve(vault().status(uid.trim()));
+        return uid == null || uid.trim().isEmpty() ? null : uid.trim();
     }
 
-    private static final class Vault extends SQLiteOpenHelper {
-        private static final String DB_NAME = "viluong_native_vault.db";
-        private static final int DB_VERSION = 1;
-        private static final String RECORDS = "legacy_records";
-        private static final String STAGING = "legacy_records_staging";
-        private static final String META = "legacy_snapshot_meta";
+    private List<NativeStagingRecordEntity> toStagingRows(String uid, JSObject records) throws Exception {
+        List<NativeStagingRecordEntity> rows = new ArrayList<>();
+        Iterator<String> iterator = records.keys();
+        while (iterator.hasNext()) {
+            String key = iterator.next();
+            String[] encrypted = NativePayloadCipher.encrypt(records.optString(key, ""));
+            NativeStagingRecordEntity row = new NativeStagingRecordEntity();
+            row.uid = uid;
+            row.recordKey = key;
+            row.payloadIv = encrypted[0];
+            row.payloadCiphertext = encrypted[1];
+            rows.add(row);
+        }
+        return rows;
+    }
 
-        Vault(Context context) {
-            super(context, DB_NAME, null, DB_VERSION);
+    private JSObject finishSnapshot(String uid) throws Exception {
+        NativeBusinessDatabase db = database();
+        NativeMigrationDao dao = db.migrationDao();
+        List<NativeStagingRecordEntity> staging = dao.getStaging(uid);
+        Collections.sort(staging, (left, right) -> left.recordKey.compareTo(right.recordKey));
+
+        List<NativeRecordEntity> records = new ArrayList<>();
+        List<NativeOrderEntity> orders = new ArrayList<>();
+        List<NativeCustomerEntity> customers = new ArrayList<>();
+        List<NativeInventoryEntity> inventory = new ArrayList<>();
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+
+        for (NativeStagingRecordEntity staged : staging) {
+            String raw = NativePayloadCipher.decrypt(staged.payloadIv, staged.payloadCiphertext);
+            String[] encrypted = NativePayloadCipher.encrypt(raw);
+            NativeRecordEntity record = new NativeRecordEntity();
+            record.uid = uid;
+            record.recordKey = staged.recordKey;
+            record.payloadIv = encrypted[0];
+            record.payloadCiphertext = encrypted[1];
+            record.updatedAt = System.currentTimeMillis();
+            records.add(record);
+
+            digest.update(staged.recordKey.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(raw.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+
+            if ("vl_orders".equals(staged.recordKey)) parseOrders(uid, raw, orders);
+            else if ("vl_customers".equals(staged.recordKey)) parseCustomers(uid, raw, customers);
+            else if ("vl_inventory".equals(staged.recordKey)) parseInventory(uid, raw, inventory);
         }
 
-        @Override
-        public void onCreate(SQLiteDatabase db) {
-            db.execSQL("CREATE TABLE " + RECORDS + " (uid TEXT NOT NULL, record_key TEXT NOT NULL, iv TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(uid, record_key))");
-            db.execSQL("CREATE TABLE " + STAGING + " (uid TEXT NOT NULL, record_key TEXT NOT NULL, iv TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(uid, record_key))");
-            db.execSQL("CREATE TABLE " + META + " (uid TEXT PRIMARY KEY NOT NULL, record_count INTEGER NOT NULL, checksum TEXT NOT NULL, updated_at INTEGER NOT NULL)");
-        }
+        String checksum = toHex(digest.digest());
+        NativeMigrationStateEntity state = new NativeMigrationStateEntity();
+        state.uid = uid;
+        state.schemaVersion = 1;
+        state.recordCount = records.size();
+        state.orderCount = orders.size();
+        state.customerCount = customers.size();
+        state.inventoryCount = inventory.size();
+        state.checksum = checksum;
+        state.updatedAt = System.currentTimeMillis();
+        state.verified = true;
 
-        @Override
-        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-            // Versioned migrations are added here. Never drop the legacy snapshot implicitly.
-        }
+        db.runInTransaction(() -> {
+            dao.clearRecords(uid); dao.insertRecords(records);
+            dao.clearOrders(uid); dao.insertOrders(orders);
+            dao.clearCustomers(uid); dao.insertCustomers(customers);
+            dao.clearInventory(uid); dao.insertInventory(inventory);
+            dao.saveMigrationState(state);
+            dao.clearStaging(uid);
+        });
 
-        synchronized void begin(String uid) {
-            getWritableDatabase().delete(STAGING, "uid=?", new String[]{uid});
-        }
+        JSObject result = new JSObject();
+        result.put("saved", true);
+        result.put("count", records.size());
+        result.put("orderCount", orders.size());
+        result.put("customerCount", customers.size());
+        result.put("inventoryCount", inventory.size());
+        result.put("checksum", checksum);
+        result.put("updatedAt", state.updatedAt);
+        return result;
+    }
 
-        synchronized int append(String uid, JSObject records) throws Exception {
-            SQLiteDatabase db = getWritableDatabase();
-            db.beginTransaction();
-            int count = 0;
-            try {
-                Iterator<String> iterator = records.keys();
-                while (iterator.hasNext()) {
-                    String key = iterator.next();
-                    Encrypted encrypted = encrypt(records.optString(key, ""));
-                    ContentValues row = new ContentValues();
-                    row.put("uid", uid);
-                    row.put("record_key", key);
-                    row.put("iv", encrypted.iv);
-                    row.put("payload", encrypted.payload);
-                    db.insertWithOnConflict(STAGING, null, row, SQLiteDatabase.CONFLICT_REPLACE);
-                    count++;
-                }
-                db.setTransactionSuccessful();
-                return count;
-            } finally {
-                db.endTransaction();
-            }
-        }
-
-        synchronized JSObject finish(String uid) throws Exception {
-            SQLiteDatabase db = getWritableDatabase();
-            db.beginTransaction();
-            try {
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                int count = 0;
-                try (Cursor cursor = db.query(STAGING, new String[]{"record_key", "iv", "payload"}, "uid=?", new String[]{uid}, null, null, "record_key ASC")) {
-                    while (cursor.moveToNext()) {
-                        String key = cursor.getString(0);
-                        String value = decrypt(cursor.getString(1), cursor.getString(2));
-                        digest.update(key.getBytes(StandardCharsets.UTF_8));
-                        digest.update((byte) 0);
-                        digest.update(value.getBytes(StandardCharsets.UTF_8));
-                        digest.update((byte) 0);
-                        count++;
-                    }
-                }
-                String checksum = toHex(digest.digest());
-                db.delete(RECORDS, "uid=?", new String[]{uid});
-                db.execSQL("INSERT INTO " + RECORDS + " (uid, record_key, iv, payload) SELECT uid, record_key, iv, payload FROM " + STAGING + " WHERE uid=?", new Object[]{uid});
-                db.delete(STAGING, "uid=?", new String[]{uid});
-                ContentValues meta = new ContentValues();
-                meta.put("uid", uid);
-                meta.put("record_count", count);
-                meta.put("checksum", checksum);
-                meta.put("updated_at", System.currentTimeMillis());
-                db.insertWithOnConflict(META, null, meta, SQLiteDatabase.CONFLICT_REPLACE);
-                db.setTransactionSuccessful();
-
-                JSObject result = new JSObject();
-                result.put("saved", true);
-                result.put("count", count);
-                result.put("checksum", checksum);
-                result.put("updatedAt", System.currentTimeMillis());
-                return result;
-            } finally {
-                db.endTransaction();
-            }
-        }
-
-        synchronized JSObject save(String uid, JSObject records) throws Exception {
-            List<String> keys = new ArrayList<>();
-            Iterator<String> iterator = records.keys();
-            while (iterator.hasNext()) keys.add(iterator.next());
-            Collections.sort(keys);
-
-            SQLiteDatabase db = getWritableDatabase();
-            db.beginTransaction();
-            try {
-                db.delete(RECORDS, "uid=?", new String[]{uid});
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                for (String key : keys) {
-                    String value = records.optString(key, "");
-                    Encrypted encrypted = encrypt(value);
-                    ContentValues row = new ContentValues();
-                    row.put("uid", uid);
-                    row.put("record_key", key);
-                    row.put("iv", encrypted.iv);
-                    row.put("payload", encrypted.payload);
-                    db.insertOrThrow(RECORDS, null, row);
-                    digest.update(key.getBytes(StandardCharsets.UTF_8));
-                    digest.update((byte) 0);
-                    digest.update(value.getBytes(StandardCharsets.UTF_8));
-                    digest.update((byte) 0);
-                }
-                String checksum = toHex(digest.digest());
-                ContentValues meta = new ContentValues();
-                meta.put("uid", uid);
-                meta.put("record_count", keys.size());
-                meta.put("checksum", checksum);
-                meta.put("updated_at", System.currentTimeMillis());
-                db.insertWithOnConflict(META, null, meta, SQLiteDatabase.CONFLICT_REPLACE);
-                db.setTransactionSuccessful();
-
-                JSObject result = new JSObject();
-                result.put("saved", true);
-                result.put("count", keys.size());
-                result.put("checksum", checksum);
-                result.put("updatedAt", System.currentTimeMillis());
-                return result;
-            } finally {
-                db.endTransaction();
-            }
-        }
-
-        synchronized JSObject read(String uid) throws Exception {
-            JSObject records = new JSObject();
-            SQLiteDatabase db = getReadableDatabase();
-            try (Cursor cursor = db.query(RECORDS, new String[]{"record_key", "iv", "payload"}, "uid=?", new String[]{uid}, null, null, "record_key ASC")) {
-                while (cursor.moveToNext()) {
-                    String key = cursor.getString(0);
-                    String value = decrypt(cursor.getString(1), cursor.getString(2));
-                    records.put(key, value);
-                }
-            }
-            JSObject result = new JSObject();
-            result.put("records", records);
-            result.put("count", records.length());
-            result.put("checksum", checksum(records));
-            return result;
-        }
-
-        synchronized JSObject status(String uid) {
-            JSObject result = new JSObject();
-            try (Cursor cursor = getReadableDatabase().query(META, new String[]{"record_count", "checksum", "updated_at"}, "uid=?", new String[]{uid}, null, null, null)) {
-                if (cursor.moveToFirst()) {
-                    result.put("found", true);
-                    result.put("count", cursor.getInt(0));
-                    result.put("checksum", cursor.getString(1));
-                    result.put("updatedAt", cursor.getLong(2));
-                } else {
-                    result.put("found", false);
-                    result.put("count", 0);
-                }
-            }
-            return result;
-        }
-
-        private static String checksum(JSObject records) throws Exception {
-            List<String> keys = new ArrayList<>();
-            Iterator<String> iterator = records.keys();
-            while (iterator.hasNext()) keys.add(iterator.next());
-            Collections.sort(keys);
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (String key : keys) {
-                digest.update(key.getBytes(StandardCharsets.UTF_8));
-                digest.update((byte) 0);
-                digest.update(records.optString(key, "").getBytes(StandardCharsets.UTF_8));
-                digest.update((byte) 0);
-            }
-            return toHex(digest.digest());
-        }
-
-        private static Encrypted encrypt(String value) throws Exception {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
-            byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
-            return new Encrypted(
-                Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP),
-                Base64.encodeToString(encrypted, Base64.NO_WRAP)
-            );
-        }
-
-        private static String decrypt(String iv, String payload) throws Exception {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                getOrCreateKey(),
-                new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
-            );
-            return new String(cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)), StandardCharsets.UTF_8);
-        }
-
-        private static SecretKey getOrCreateKey() throws Exception {
-            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-            store.load(null);
-            Key existing = store.getKey(KEY_ALIAS, null);
-            if (existing instanceof SecretKey) return (SecretKey) existing;
-
-            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
-            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-             .setRandomizedEncryptionRequired(true)
-             .build());
-            return generator.generateKey();
-        }
-
-        private static String toHex(byte[] bytes) {
-            StringBuilder out = new StringBuilder(bytes.length * 2);
-            for (byte value : bytes) out.append(String.format(Locale.US, "%02x", value & 0xff));
-            return out.toString();
+    private void parseOrders(String uid, String json, List<NativeOrderEntity> output) throws Exception {
+        JSONArray array = parseArray(json);
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject value = array.getJSONObject(i);
+            NativeOrderEntity row = new NativeOrderEntity();
+            row.uid = uid; row.id = requiredId(value, i, "đơn hàng");
+            row.orderCode = value.optString("orderCode", "");
+            row.customerName = value.optString("customerName", "");
+            row.phone = value.optString("phone", "");
+            row.productName = value.optString("productName", "");
+            row.totalPrice = value.optDouble("totalPrice", 0);
+            row.depositAmount = value.optDouble("depositAmount", 0);
+            row.remainingAmount = value.optDouble("remainingAmount", 0);
+            row.status = value.optString("status", "");
+            row.deliveryDate = value.optString("deliveryDate", "");
+            row.createdAt = value.optString("createdAt", "");
+            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
+            output.add(row);
         }
     }
 
-    private static final class Encrypted {
-        final String iv;
-        final String payload;
-        Encrypted(String iv, String payload) {
-            this.iv = iv;
-            this.payload = payload;
+    private void parseCustomers(String uid, String json, List<NativeCustomerEntity> output) throws Exception {
+        JSONArray array = parseArray(json);
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject value = array.getJSONObject(i);
+            NativeCustomerEntity row = new NativeCustomerEntity();
+            row.uid = uid; row.id = requiredId(value, i, "khách hàng");
+            row.name = value.optString("name", "");
+            row.phone = value.optString("phone", "");
+            row.address = value.optString("address", "");
+            row.totalSpent = value.optDouble("totalSpent", 0);
+            row.totalDebt = value.optDouble("totalDebt", 0);
+            row.orderCount = value.optInt("orderCount", 0);
+            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
+            output.add(row);
         }
     }
+
+    private void parseInventory(String uid, String json, List<NativeInventoryEntity> output) throws Exception {
+        JSONArray array = parseArray(json);
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject value = array.getJSONObject(i);
+            NativeInventoryEntity row = new NativeInventoryEntity();
+            row.uid = uid; row.id = requiredId(value, i, "hàng kho");
+            row.name = value.optString("name", "");
+            row.price = value.optDouble("price", 0);
+            row.stock = value.optDouble("stock", 0);
+            row.createdAt = value.optString("createdAt", "");
+            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
+            output.add(row);
+        }
+    }
+
+    private JSONArray parseArray(String json) throws JSONException {
+        if (json == null || json.trim().isEmpty() || "null".equals(json.trim())) return new JSONArray();
+        return new JSONArray(json);
+    }
+
+    private String requiredId(JSONObject value, int index, String type) throws JSONException {
+        String id = value.optString("id", "").trim();
+        if (id.isEmpty()) throw new JSONException("Bản ghi " + type + " tại vị trí " + index + " không có ID.");
+        return id;
+    }
+
+    private String checksumFromRecords(JSObject records) throws Exception {
+        List<String> keys = new ArrayList<>();
+        Iterator<String> iterator = records.keys();
+        while (iterator.hasNext()) keys.add(iterator.next());
+        Collections.sort(keys);
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        for (String key : keys) {
+            digest.update(key.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(records.optString(key, "").getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+        }
+        return toHex(digest.digest());
+    }
+
+    private String toHex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) out.append(String.format(Locale.US, "%02x", value & 0xff));
+        return out.toString();
+    }
+
+    private interface DatabaseTask { void run() throws Exception; }
 }
