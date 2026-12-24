@@ -178,18 +178,41 @@ private fun NativeWebScreen() {
     val activity = LocalContext.current as? Activity
     val browser = remember { EmbeddedBrowserManager.getInstance() }
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
+    var currentPageUrl by rememberSaveable { mutableStateOf("") }
+    var isEditingAddress by remember { mutableStateOf(false) }
     var pageTitle by rememberSaveable { mutableStateOf("") }
+    var browserNotice by rememberSaveable { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
 
     DisposableEffect(activity, browser) {
-        val listener = EmbeddedBrowserManager.NativeShellBrowserListener { url, title, nextProgress, back, forward ->
-            if (url.isNotBlank() && url != "about:blank") address = url
-            pageTitle = title
-            progress = nextProgress
-            canGoBack = back
-            canGoForward = forward
+        val listener = object : EmbeddedBrowserManager.NativeShellBrowserListener {
+            override fun onBrowserStateChanged(
+                url: String, title: String, nextProgress: Int, back: Boolean, forward: Boolean
+            ) {
+                if (url.isNotBlank() && url != "about:blank" && url != currentPageUrl) {
+                    currentPageUrl = url
+                    if (!isEditingAddress) address = url
+                }
+                pageTitle = title
+                progress = nextProgress
+                canGoBack = back
+                canGoForward = forward
+            }
+
+            override fun onBrowserEvent(
+                eventType: String, url: String, title: String, eventProgress: Int,
+                errorCode: Int, description: String, packageHint: String
+            ) {
+                browserNotice = when (eventType) {
+                    "started" -> ""
+                    "error", "ssl_error", "blocked_or_captcha", "login_required",
+                    "app_link", "download_started", "download_error" ->
+                        description.ifBlank { "Trình duyệt vừa nhận được một thông báo." }
+                    else -> browserNotice
+                }
+            }
         }
         browser.setNativeShellBrowserListener(listener)
         onDispose {
@@ -208,7 +231,10 @@ private fun NativeWebScreen() {
         ) {
             BasicTextField(
                 value = address,
-                onValueChange = { address = it },
+                onValueChange = {
+                    address = it
+                    isEditingAddress = true
+                },
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 13.sp),
                 modifier = Modifier.weight(1f).padding(horizontal = 7.dp, vertical = 9.dp),
@@ -230,6 +256,8 @@ private fun NativeWebScreen() {
                                 else if (raw.contains(".") && !raw.contains(" ")) "https://$raw"
                                 else "https://www.google.com/search?q=" + Uri.encode(raw)
                             address = target
+                            isEditingAddress = false
+                            browserNotice = ""
                             browser.openFromNativeShell(target)
                         }
                     }.padding(horizontal = 14.dp, vertical = 9.dp)
@@ -266,6 +294,16 @@ private fun NativeWebScreen() {
             if (progress in 1..99) {
                 Box(Modifier.fillMaxWidth(progress / 100f).height(2.dp).background(Color(0xFF347FE0)))
             }
+        }
+        if (browserNotice.isNotBlank()) {
+            Text(
+                browserNotice,
+                color = Color(0xFF8A4A13),
+                fontSize = 10.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp)
+            )
         }
         if (pageTitle.isNotBlank()) {
             Text(pageTitle, color = TextMuted, fontSize = 10.sp, maxLines = 1,
