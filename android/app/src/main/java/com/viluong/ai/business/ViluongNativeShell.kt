@@ -169,6 +169,14 @@ internal fun ViluongNativeShell(firebaseUid: String) {
     var selectedSalesSection by rememberSaveable { mutableStateOf(VlSalesSection.CREATE) }
     var orderPrefill by remember { mutableStateOf<NativeCustomerPrefill?>(null) }
     val context = LocalContext.current
+    val activity = context as? Activity
+
+    // The parallel Compose shell sits above MainActivity. System Back must close
+    // the overlay instead of falling through to the hidden WebView/activity.
+    BackHandler(enabled = true) {
+        if (activity is MainActivity) NativeShellOverlayHost.hide(activity)
+        else activity?.finish()
+    }
 
     Box(
         modifier = Modifier.fillMaxSize().background(
@@ -473,7 +481,8 @@ private fun NativeWebScreen() {
         if (browser.goBackSyncState()) {
             return@BackHandler
         }
-        (activity as? MainActivity)?.let { NativeShellOverlayHost.hide(it) }
+        if (activity is MainActivity) NativeShellOverlayHost.hide(activity)
+        else activity?.finish()
     }
 
     fun maybeAutoTranslatePage(expectedUrl: String, forceEnabled: Boolean = false) {
