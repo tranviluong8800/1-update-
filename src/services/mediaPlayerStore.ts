@@ -428,8 +428,9 @@ export function stopMusic(clearTrack = false): void {
 }
 
 /** Clear the music UI after an external Native MediaSession Stop without sending another stop command. */
-export function clearMusicStateFromNative(): void {
+export function clearMusicStateFromNative(stoppedTrackId?: string): void {
   if (!state.music.currentTrack) return;
+  if (stoppedTrackId && state.music.currentTrack.id !== stoppedTrackId) return;
   beginMediaRequest();
   const wasMusicActive = state.activeChannel === 'music';
   state = withProjection(
