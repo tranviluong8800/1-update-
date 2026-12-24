@@ -634,7 +634,7 @@ public class ViLuongBridgePlugin extends Plugin {
             intent.putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid.trim());
             activity.startActivity(intent);
             JSObject result = new JSObject(); result.put("opened", true); call.resolve(result);
-        } catch (Throwable error) { call.reject("Không mở được Native Shell: " + error.getMessage(), error); }
+        } catch (Throwable error) { Log.e(TAG, "Could not open Native Shell", error); call.reject("Không mở được Native Shell: " + error.getMessage()); }
     }
 
     @PluginMethod
