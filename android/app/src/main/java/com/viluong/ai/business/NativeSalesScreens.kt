@@ -215,14 +215,9 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     // but always synchronize its amount with the edited shipping fee.
                     val oldShippingPayment=old?.optJSONObject("shippingPayment")
                     if (oldShippingPayment!=null && ship>0.0) {
-                        val shippingPayment=JSONObject(oldShippingPayment.toString()).put("amount",ship)
-                        if (shippingPayment.optString("method")=="transfer") {
-                            if (bankName.isNotBlank()) shippingPayment.put("bankName",bankName.trim())
-                            if (bankCode.isNotBlank()) shippingPayment.put("bankCode",bankCode.trim().lowercase(Locale.ROOT))
-                            if (bankAccountNumber.isNotBlank()) shippingPayment.put("accountNumber",bankAccountNumber.trim())
-                            if (bankAccountOwner.isNotBlank()) shippingPayment.put("accountName",bankAccountOwner.trim())
-                        }
-                        order.put("shippingPayment",shippingPayment)
+                        // Preserve the recorded shipping-payment method and bank metadata;
+                        // only its amount follows the edited shipping fee.
+                        order.put("shippingPayment",JSONObject(oldShippingPayment.toString()).put("amount",ship))
                     } else if (ship<=0.0) order.remove("shippingPayment")
                     val transferUsed=(depositMethod=="transfer" && dep>0.0) || (remainingMethod=="transfer" && remaining>0.0) || (oldShippingPayment?.optString("method")=="transfer" && ship>0.0)
                     if (transferUsed) {
