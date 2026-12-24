@@ -1,6 +1,6 @@
 import { Preferences } from '@capacitor/preferences';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
-import { getBridge, isNativeAndroid, nativeSetJsTtsSpeaking, nativeSetSystemVolume } from '../utils/capacitorBridge';
+import { getBridge, isNativeAndroid, nativeGetSystemVolume, nativeSetJsTtsSpeaking, nativeSetSystemVolume } from '../utils/capacitorBridge';
 
 export type AudioTaskState =
   | 'IDLE'
@@ -408,6 +408,19 @@ class AudioTaskManager {
     this.ensureNativeMediaVolumeListener();
     if (this.volumeHydrated) return this.savedMediaVolume;
     this.volumeHydrated = true;
+    if (isNativeAndroid()) {
+      // Android STREAM_MUSIC is the authoritative volume source. Hydrate the
+      // slider from the device so changes made outside the app are reflected.
+      const systemVolume = await nativeGetSystemVolume('media');
+      if (systemVolume?.ok && Number.isFinite(systemVolume.value)) {
+        this.savedMediaVolume = clampVolume(Number(systemVolume.value));
+        void this.persistMediaVolume(this.savedMediaVolume);
+        this.syncEffectiveVolumeToController();
+        this.notifyVolumeListeners();
+        this.emit();
+        return this.savedMediaVolume;
+      }
+    }
     try {
       const pref = await Preferences.get({ key: MEDIA_VOLUME_STORAGE_KEY });
       if (pref?.value !== null && pref?.value !== undefined && pref.value !== '') {
