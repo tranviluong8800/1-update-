@@ -30,6 +30,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.ValueCallback;
+import android.webkit.PermissionRequest;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
@@ -37,6 +38,8 @@ import android.widget.FrameLayout;
 import com.getcapacitor.JSObject;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -716,6 +719,54 @@ public final class EmbeddedBrowserManager {
         });
 
         wv.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                if (request == null) return;
+                Activity act = activityRef.get();
+                try {
+                    Uri origin = request.getOrigin();
+                    if (!(act instanceof MainActivity) || origin == null
+                        || !"https".equalsIgnoreCase(origin.getScheme()) || origin.getHost() == null) {
+                        request.deny();
+                        return;
+                    }
+                    List<String> androidPermissions = new ArrayList<>();
+                    List<String> webResources = new ArrayList<>();
+                    for (String resource : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+                            androidPermissions.add(Manifest.permission.CAMERA);
+                            webResources.add(resource);
+                        } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+                            androidPermissions.add(Manifest.permission.RECORD_AUDIO);
+                            webResources.add(resource);
+                        } else {
+                            request.deny();
+                            return;
+                        }
+                    }
+                    if (webResources.isEmpty()) {
+                        request.deny();
+                        return;
+                    }
+                    String[] permissionArray = androidPermissions.stream().distinct().toArray(String[]::new);
+                    String[] resourceArray = webResources.toArray(new String[0]);
+                    act.runOnUiThread(() -> ((MainActivity) act).requestEmbeddedBrowserPermissions(
+                        permissionArray,
+                        granted -> {
+                            try {
+                                if (granted) request.grant(resourceArray);
+                                else request.deny();
+                            } catch (Throwable permissionError) {
+                                android.util.Log.w("ViLuongWebView", "Website permission response failed", permissionError);
+                            }
+                        }
+                    ));
+                } catch (Throwable error) {
+                    try { request.deny(); } catch (Throwable ignored) { }
+                    android.util.Log.w("ViLuongWebView", "Website permission request rejected", error);
+                }
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
                                              FileChooserParams fileChooserParams) {

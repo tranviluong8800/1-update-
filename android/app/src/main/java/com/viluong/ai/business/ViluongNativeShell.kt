@@ -198,7 +198,23 @@ private fun NativeWebScreen() {
     var tabs by remember { mutableStateOf(listOf(NativeBrowserTab(1, "Trang mới", "https://www.google.com/"))) }
     var activeTabId by rememberSaveable { mutableStateOf(1) }
     var nextTabId by rememberSaveable { mutableStateOf(2) }
-    var history by remember { mutableStateOf(emptyList<NativeBrowserHistoryEntry>()) }
+    val historyPrefs = remember(activity) {
+        activity?.getSharedPreferences("vl_native_web_history", Activity.MODE_PRIVATE)
+    }
+    var history by remember(activity) {
+        val restored = mutableListOf<NativeBrowserHistoryEntry>()
+        try {
+            val array = JSONArray(historyPrefs?.getString("entries", "[]") ?: "[]")
+            for (index in 0 until minOf(array.length(), 40)) {
+                val item = array.optJSONObject(index) ?: continue
+                val url = item.optString("url", "")
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    restored.add(NativeBrowserHistoryEntry(item.optString("title", url), url))
+                }
+            }
+        } catch (_: Throwable) { }
+        mutableStateOf(restored.toList())
+    }
     var historyMenuOpen by remember { mutableStateOf(false) }
     var settingsMenuOpen by remember { mutableStateOf(false) }
     var desktopMode by remember { mutableStateOf(false) }
@@ -238,7 +254,15 @@ private fun NativeWebScreen() {
                 }
                 if (eventType == "finished" && url.startsWith("http")) {
                     val entry = NativeBrowserHistoryEntry(title.ifBlank { url }, url)
-                    history = (listOf(entry) + history.filterNot { it.url == url }).take(40)
+                    val updatedHistory = (listOf(entry) + history.filterNot { it.url == url }).take(40)
+                    history = updatedHistory
+                    try {
+                        val saved = JSONArray()
+                        updatedHistory.forEach { item ->
+                            saved.put(JSONObject().put("title", item.title).put("url", item.url))
+                        }
+                        historyPrefs?.edit()?.putString("entries", saved.toString())?.apply()
+                    } catch (_: Throwable) { }
                     tabs = tabs.map { tab ->
                         if (tab.id == activeTabIdState) tab.copy(url = url, title = entry.title) else tab
                     }
@@ -461,7 +485,11 @@ private fun NativeWebScreen() {
                     )
                     DropdownMenuItem(
                         text = { Text("Xóa lịch sử") },
-                        onClick = { history = emptyList(); settingsMenuOpen = false }
+                        onClick = {
+                            history = emptyList()
+                            historyPrefs?.edit()?.putString("entries", "[]")?.apply()
+                            settingsMenuOpen = false
+                        }
                     )
                 }
             }

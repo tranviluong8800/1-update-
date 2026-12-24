@@ -12,6 +12,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import java.util.function.Consumer;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
@@ -65,6 +66,8 @@ public class MainActivity extends BridgeActivity {
 
     private ActivityResultLauncher<Intent> embeddedBrowserFileChooserLauncher;
     private ValueCallback<Uri[]> pendingEmbeddedBrowserFileChooser;
+    private ActivityResultLauncher<String[]> embeddedBrowserPermissionLauncher;
+    private Consumer<Boolean> pendingEmbeddedBrowserPermissionCallback;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
@@ -787,6 +790,23 @@ public class MainActivity extends BridgeActivity {
             }
         );
 
+        embeddedBrowserPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestMultiplePermissions(),
+            result -> {
+                Consumer<Boolean> callback = pendingEmbeddedBrowserPermissionCallback;
+                pendingEmbeddedBrowserPermissionCallback = null;
+                boolean granted = result != null && !result.isEmpty();
+                if (granted) {
+                    for (Boolean value : result.values()) {
+                        if (!Boolean.TRUE.equals(value)) { granted = false; break; }
+                    }
+                }
+                if (callback != null) {
+                    try { callback.accept(granted); } catch (Throwable ignored) { }
+                }
+            }
+        );
+
         try {
             setVolumeControlStream(AudioManager.STREAM_MUSIC);
         } catch (Throwable error) {
@@ -947,10 +967,45 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Request only the camera/microphone permissions explicitly requested by an HTTPS page. */
+    public void requestEmbeddedBrowserPermissions(String[] permissions, Consumer<Boolean> callback) {
+        if (permissions == null || permissions.length == 0 || embeddedBrowserPermissionLauncher == null
+            || isFinishing() || isDestroyed()) {
+            if (callback != null) callback.accept(false);
+            return;
+        }
+        try {
+            boolean allGranted = true;
+            for (String permission : permissions) {
+                if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                    allGranted = false;
+                    break;
+                }
+            }
+            if (allGranted) {
+                if (callback != null) callback.accept(true);
+                return;
+            }
+            Consumer<Boolean> previous = pendingEmbeddedBrowserPermissionCallback;
+            pendingEmbeddedBrowserPermissionCallback = callback;
+            if (previous != null) previous.accept(false);
+            embeddedBrowserPermissionLauncher.launch(permissions);
+        } catch (Throwable error) {
+            pendingEmbeddedBrowserPermissionCallback = null;
+            if (callback != null) callback.accept(false);
+            android.util.Log.w("ViLuongMainActivity", "Could not request website permissions", error);
+        }
+    }
+
     @Override
     public void onDestroy() {
         ValueCallback<Uri[]> pendingFileCallback = pendingEmbeddedBrowserFileChooser;
         pendingEmbeddedBrowserFileChooser = null;
+        Consumer<Boolean> pendingPermissionCallback = pendingEmbeddedBrowserPermissionCallback;
+        pendingEmbeddedBrowserPermissionCallback = null;
+        if (pendingPermissionCallback != null) {
+            try { pendingPermissionCallback.accept(false); } catch (Throwable ignored) { }
+        }
         if (pendingFileCallback != null) {
             try { pendingFileCallback.onReceiveValue(null); } catch (Throwable ignored) { }
         }
