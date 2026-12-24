@@ -55,6 +55,9 @@ public final class NativeMusicPlaybackService extends Service {
     private boolean hasAudioFocus = false;
     private boolean resumeOnFocusGain = false;
     private boolean explicitlyStopped = false;
+    // Keep app-level speech ducking independent from Android Audio Focus ducking.
+    private boolean appDucked = false;
+    private boolean focusDucked = false;
     private long resumePositionMs = 0L;
     private final Handler progressHandler = new Handler(Looper.getMainLooper());
     private long lastPersistAtMs = 0L;
@@ -73,21 +76,25 @@ public final class NativeMusicPlaybackService extends Service {
     private final AudioManager.OnAudioFocusChangeListener focusChangeListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_GAIN) {
             hasAudioFocus = true;
-            if (player != null) player.setVolume(volume, volume);
+            focusDucked = false;
+            applyPlayerGain();
             if (resumeOnFocusGain && wantsPlay && prepared && player != null) {
                 resumeOnFocusGain = false;
                 try { player.start(); } catch (IllegalStateException ignored) {}
             }
             publish();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            if (player != null) player.setVolume(volume * 0.2f, volume * 0.2f);
+            focusDucked = true;
+            applyPlayerGain();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            focusDucked = false;
             resumeOnFocusGain = wantsPlay;
             if (player != null && player.isPlaying()) {
                 try { player.pause(); } catch (IllegalStateException ignored) {}
             }
             publish();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            focusDucked = false;
             hasAudioFocus = false;
             resumeOnFocusGain = false;
             wantsPlay = false;
@@ -261,7 +268,7 @@ public final class NativeMusicPlaybackService extends Service {
             player = new MediaPlayer();
             player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
-            player.setVolume(volume, volume);
+            applyPlayerGain();
             player.setOnPreparedListener(mp -> {
                 prepared = true;
                 if (resumePositionMs > 0L) {
@@ -302,7 +309,9 @@ public final class NativeMusicPlaybackService extends Service {
         else if ("next".equals(action)) { if (index + 1 < queue.length()) { index++; prepareCurrent(); } }
         else if ("previous".equals(action)) { if (index > 0) { index--; prepareCurrent(); } else if (prepared && player != null) player.seekTo(0); }
         else if ("seek".equals(action)) { if (prepared && player != null) player.seekTo((int)Math.max(0L, pos)); }
-        else if ("volume".equals(action)) { volume = Math.max(0f, Math.min(1f, vol)); if (player != null) player.setVolume(volume, volume); }
+        else if ("volume".equals(action)) { volume = Math.max(0f, Math.min(1f, vol)); applyPlayerGain(); }
+        else if ("duck".equals(action)) { appDucked = true; applyPlayerGain(); }
+        else if ("unduck".equals(action)) { appDucked = false; applyPlayerGain(); }
         else if ("stop".equals(action)) {
             explicitlyStopped = true;
             wantsPlay = false; resumeOnFocusGain = false; releasePlayer();
@@ -315,6 +324,12 @@ public final class NativeMusicPlaybackService extends Service {
         }
         saveState();
         publish();
+    }
+
+    private void applyPlayerGain() {
+        if (player == null) return;
+        float gain = volume * ((appDucked || focusDucked) ? 0.2f : 1f);
+        try { player.setVolume(gain, gain); } catch (IllegalStateException ignored) {}
     }
 
     private boolean requestAudioFocus() {
