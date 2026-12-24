@@ -113,6 +113,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
   const [transportTab, setTransportTab] = useState<'bluetooth' | 'wifi'>('bluetooth');
   const [step, setStep] = useState<PrintStep>(1);
   const [btEnabled, setBtEnabled] = useState(false);
+  const [btPermissionGranted, setBtPermissionGranted] = useState(true);
   const [btSupported, setBtSupported] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [devices, setDevices] = useState<SavedBluetoothPrinter[]>([]);
@@ -151,27 +152,35 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     checkBluetoothAvailability().then((info) => {
       setBtSupported(info.supported);
       setBtEnabled(info.enabled);
-      if (saved && info.enabled) {
+      const permissionGranted = info.permissionGranted !== false;
+      setBtPermissionGranted(permissionGranted);
+      if (saved && info.enabled && permissionGranted) {
         setConnectedPrinter(saved);
         setDevices([saved]);
         setStatusMsg(`Đã kết nối với ${saved.name} ✓`);
         setStep(3);
-      } else if (info.enabled) {
+      } else if (info.enabled && permissionGranted) {
         setConnectedPrinter(null);
         setDevices(saved ? [saved] : []);
         setStatusMsg('Bluetooth đang bật. Bấm quét để tìm máy in.');
         setStep(2);
       } else {
         setConnectedPrinter(null);
-        setDevices([]);
+        setDevices(saved ? [saved] : []);
         setStep(1);
         setStatusMsg(
-          info.requiresConnectPermission
-            ? 'Ứng dụng cần quyền Thiết bị ở gần (Bluetooth) để kiểm tra và bật Bluetooth.'
-            : 'Bluetooth đang tắt.'
+          !permissionGranted
+            ? 'Bluetooth đã bật hoặc sẵn sàng, nhưng ứng dụng cần quyền Thiết bị ở gần để quét và kết nối máy in.'
+            : info.requiresConnectPermission
+              ? 'Ứng dụng cần quyền Thiết bị ở gần (Bluetooth) để kiểm tra và bật Bluetooth.'
+              : 'Bluetooth đang tắt.'
         );
         if (speakPrompts !== false && transportTab === 'bluetooth') {
-          onSpeakAction('Anh chưa bật Bluetooth. Anh có muốn bật Bluetooth không?');
+          onSpeakAction(
+            !permissionGranted
+              ? 'Ứng dụng cần quyền Thiết bị ở gần để quét máy in. Anh có muốn cấp quyền không?'
+              : 'Anh chưa bật Bluetooth. Anh có muốn bật Bluetooth không?'
+          );
           autoListenTimer = window.setTimeout(() => {
             handleListenBtYesNo();
           }, 2600);
@@ -306,13 +315,24 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
 
   const handleToggleBluetooth = async () => {
     setErrorMsg('');
-    if (!btEnabled) {
-      setStatusMsg('Đang gửi yêu cầu bật Bluetooth hệ thống...');
+    if (!btEnabled || !btPermissionGranted) {
+      setStatusMsg(
+        btEnabled
+          ? 'Đang yêu cầu quyền Thiết bị ở gần để quét máy in...'
+          : 'Đang gửi yêu cầu bật Bluetooth hệ thống...'
+      );
       const res = await requestEnableSystemBluetooth();
+      if (res.permissionRequired) {
+        const reason = res.error || 'Hãy cấp quyền Thiết bị ở gần rồi quét lại.';
+        setStatusMsg('');
+        setErrorMsg(reason);
+        return;
+      }
       if (res.enabled) {
         setBtEnabled(true);
+        setBtPermissionGranted(true);
         setStep(2);
-        setStatusMsg('Bluetooth đã bật. Đang quét máy in...');
+        setStatusMsg('Bluetooth đã sẵn sàng. Đang quét máy in...');
         if (speakPrompts !== false) {
           onSpeakAction('Bluetooth đã bật, đang quét tìm máy in.');
         }
