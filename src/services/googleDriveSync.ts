@@ -398,7 +398,7 @@ async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
     });
 
     const nativePayloadLimitExceeded = Boolean(
-      nativeResponse?.status === 0 && /24\\s*MB|giới hạn.*24/i.test(nativeResponse.error || '')
+      nativeResponse?.status === 0 && /giới hạn.*24/i.test(nativeResponse.error || '')
     );
     if (nativeResponse && !nativePayloadLimitExceeded) {
       if (nativeResponse.status === 401) {
@@ -787,7 +787,7 @@ export async function fetchDriveBackupPayload(fileId: string): Promise<LocalData
       method: 'GET',
     });
     const nativePayloadLimitExceeded = Boolean(
-      nativeResponse?.status === 0 && /24\\s*MB|giới hạn.*24/i.test(nativeResponse.error || '')
+      nativeResponse?.status === 0 && /giới hạn.*24/i.test(nativeResponse.error || '')
     );
     if (nativeResponse && !nativePayloadLimitExceeded) {
       if (nativeResponse.status === 401) {
