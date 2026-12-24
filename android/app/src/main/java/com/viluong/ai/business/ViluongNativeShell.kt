@@ -991,11 +991,11 @@ private fun NativeWebScreen() {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
+                        "quần áo nam đẹp giá tốt",
                         "máy may công nghiệp cũ",
                         "máy ép nhiệt ngành giày",
                         "máy làm túi xách",
                         "phụ kiện ba lô túi xách",
-                        "máy cắt da công nghiệp",
                         "giày da nam"
                     ).forEach { query ->
                         Text(
