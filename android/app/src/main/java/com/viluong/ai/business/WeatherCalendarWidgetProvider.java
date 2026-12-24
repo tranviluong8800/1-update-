@@ -98,12 +98,16 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         refreshProvider(context, manager, HeroCenterWeatherWidgetProvider.class, 2);
         refreshProvider(context, manager, UltraClearWeatherWidgetProvider.class, 3);
         refreshProvider(context, manager, HorizonWeatherWidgetProvider.class, 4);
+        // Refresh the separate flip-clock widget once, not once per legacy provider.
+        refreshFlipClockWidgets(context);
     }
 
     private static void refreshProvider(Context context, AppWidgetManager manager,
                                         Class<? extends AppWidgetProvider> provider, int style) {
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
-        refreshStyle(context, manager, ids, style);
+        if (ids != null && ids.length > 0) {
+            refreshAll(context, manager, ids, Math.floorMod(style, STYLE_COUNT));
+        }
     }
 
     public static void refreshStyle(Context context, AppWidgetManager manager, int[] ids, int style) {
