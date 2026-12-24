@@ -1244,8 +1244,10 @@ private fun NativeWebScreen() {
                                 tabs = listOf(fresh)
                                 activeTabId = fresh.id
                                 address = fresh.url
+                                searchSource = "web"
                                 searchQuery = ""
                                 currentPageUrl = fresh.url
+                                pageTitle = fresh.title
                                 isEditingAddress = false
                             } else {
                                 val remaining = tabs.filterNot { it.id == tab.id }
@@ -1261,8 +1263,10 @@ private fun NativeWebScreen() {
                                     val next = remaining.last()
                                     activeTabId = next.id
                                     address = next.url
+                                    searchSource = sourceFromBrowserUrl(next.url)
                                     searchQuery = queryFromBrowserUrl(next.url)
                                     currentPageUrl = next.url
+                                    pageTitle = next.title
                                     isEditingAddress = false
                                 }
                             }
@@ -1280,8 +1284,10 @@ private fun NativeWebScreen() {
                             tabs = tabs + fresh
                             activeTabId = fresh.id
                             address = fresh.url
+                            searchSource = "web"
                             searchQuery = ""
                             currentPageUrl = fresh.url
+                            pageTitle = fresh.title
                             isEditingAddress = false
                         } else {
                             browserNotice = "Đã đạt giới hạn 6 tab."
