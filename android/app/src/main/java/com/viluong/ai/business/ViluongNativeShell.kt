@@ -189,7 +189,6 @@ private fun NativeWebScreen() {
     var currentPageUrl by rememberSaveable { mutableStateOf("") }
     var isEditingAddress by remember { mutableStateOf(false) }
     val editingAddressState by rememberUpdatedState(isEditingAddress)
-    val activeTabIdState by rememberUpdatedState(activeTabId)
     var pageTitle by rememberSaveable { mutableStateOf("") }
     var browserNotice by rememberSaveable { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
@@ -197,6 +196,7 @@ private fun NativeWebScreen() {
     var canGoForward by remember { mutableStateOf(false) }
     var tabs by remember { mutableStateOf(listOf(NativeBrowserTab(1, "Trang mới", "https://www.google.com/"))) }
     var activeTabId by rememberSaveable { mutableStateOf(1) }
+    val activeTabIdState by rememberUpdatedState(activeTabId)
     var nextTabId by rememberSaveable { mutableStateOf(2) }
     val historyPrefs = remember(activity) {
         activity?.getSharedPreferences("vl_native_web_history", Activity.MODE_PRIVATE)
