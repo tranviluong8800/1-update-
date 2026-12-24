@@ -7,6 +7,15 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.os.Handler
 import android.os.Looper
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -83,6 +92,115 @@ private fun openNativeContactEditor(context: Context, name: String, phone: Strin
     } catch (_: Throwable) {
     }
 }
+
+private class NativeCustomerPrintAdapter(
+    private val webView: WebView,
+    private val delegate: PrintDocumentAdapter
+) : PrintDocumentAdapter() {
+    override fun onLayout(
+        oldAttributes: PrintAttributes?,
+        newAttributes: PrintAttributes,
+        cancellationSignal: CancellationSignal,
+        callback: LayoutResultCallback,
+        extras: Bundle?
+    ) {
+        delegate.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras)
+    }
+
+    override fun onWrite(
+        pages: Array<out PageRange>,
+        destination: ParcelFileDescriptor,
+        cancellationSignal: CancellationSignal,
+        callback: WriteResultCallback
+    ) {
+        delegate.onWrite(pages, destination, cancellationSignal, callback)
+    }
+
+    override fun onFinish() {
+        try { delegate.onFinish() } finally {
+            try { webView.stopLoading(); webView.destroy() } catch (_: Throwable) { }
+        }
+    }
+}
+
+private fun nativeCustomerHtml(value: String): String = value
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
+    .replace("'", "&#39;")
+
+private fun printNativeCustomerProfile(context: Context, customer: JSONObject, orders: List<JSONObject>): Boolean {
+    return try {
+        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return false
+        val customerName = customer.string("name").ifBlank { "Khách hàng" }
+        val title = "Ho so khach hang - " + customerName.take(45)
+        val rows = orders.joinToString("") { order ->
+            val code = nativeCustomerHtml(order.string("orderCode"))
+            val product = nativeCustomerHtml(order.string("productName"))
+            val delivery = nativeCustomerHtml(order.string("deliveryDate"))
+            val total = nativeCustomerHtml(moneyText(order.number("totalPrice")))
+            val deposit = nativeCustomerHtml(moneyText(order.number("depositAmount")))
+            val remaining = nativeCustomerHtml(moneyText(order.number("remainingAmount")))
+            "<tr><td>$code</td><td>$product</td><td>$delivery</td><td>$total</td><td>$deposit</td><td>$remaining</td></tr>"
+        }.ifBlank { "<tr><td colspan=\"6\">Chưa có đơn hàng.</td></tr>" }
+        val html = """
+            <!doctype html><html lang="vi"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+              body{font-family:Arial,sans-serif;color:#172033;padding:24px;font-size:12px}
+              h1{font-size:21px;margin:0 0 6px} .muted{color:#52627a}
+              .summary{border:1px solid #cbd5e1;border-radius:8px;padding:12px;margin:14px 0}
+              table{width:100%;border-collapse:collapse;margin-top:10px}
+              th,td{border:1px solid #cbd5e1;padding:7px 5px;text-align:left;vertical-align:top}
+              th{background:#eaf2fb;font-size:10px}
+              h2{font-size:15px;margin:20px 0 6px}
+              @page{size:A4;margin:12mm}
+            </style></head><body>
+            <h1>HỒ SƠ KHÁCH HÀNG</h1><div class="muted">VĨ LƯƠNG BUSINESS</div>
+            <div class="summary">
+              <strong>${nativeCustomerHtml(customerName)}</strong><br>
+              Số điện thoại: ${nativeCustomerHtml(customer.string("phone"))}<br>
+              Địa chỉ: ${nativeCustomerHtml(customer.string("address"))}<br>
+              Tổng mua: ${nativeCustomerHtml(moneyText(customer.number("totalSpent")))}<br>
+              Công nợ: ${nativeCustomerHtml(moneyText(customer.number("totalDebt")))}<br>
+              Số đơn: ${customer.optInt("orderCount",0)}
+            </div>
+            <h2>LỊCH SỬ ĐƠN HÀNG</h2>
+            <table><thead><tr><th>Mã đơn</th><th>Sản phẩm / máy</th><th>Ngày giao</th><th>Tổng</th><th>Đã cọc</th><th>Còn nợ</th></tr></thead>
+            <tbody>$rows</tbody></table>
+            <p class="muted" style="margin-top:24px">In từ VĨ LƯƠNG BUSINESS</p>
+            </body></html>
+        """.trimIndent()
+        val webView = WebView(context)
+        webView.settings.javaScriptEnabled = false
+        webView.setBackgroundColor(android.graphics.Color.WHITE)
+        var submitted = false
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (submitted) return
+                submitted = true
+                try {
+                    val delegate = webView.createPrintDocumentAdapter(title)
+                    val adapter = NativeCustomerPrintAdapter(webView, delegate)
+                    val attributes = PrintAttributes.Builder()
+                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                        .setResolution(PrintAttributes.Resolution("vl_customer_profile", "Vĩ Lương 300 DPI", 300, 300))
+                        .setMinMargins(PrintAttributes.Margins(250, 250, 250, 250))
+                        .build()
+                    printManager.print(title, adapter, attributes)
+                } catch (_: Throwable) {
+                    try { webView.destroy() } catch (_: Throwable) { }
+                }
+            }
+        }
+        webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+        true
+    } catch (_: Throwable) {
+        false
+    }
+}
+
 private fun JSONObject.string(key: String): String = optString(key, "")
 private fun JSONObject.number(key: String): Double = optDouble(key, 0.0)
 
@@ -117,7 +235,13 @@ private fun compressNativeInventoryImage(context: Context, uri: Uri): String? {
 }
 
 @Composable
-internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill?, onPrefillConsumed: () -> Unit) {
+internal fun NativeCreateOrderScreen(
+    uid: String,
+    prefill: NativeCustomerPrefill?,
+    onPrefillConsumed: () -> Unit,
+    editOrderPrefill: JSONObject?,
+    onEditOrderPrefillConsumed: () -> Unit
+) {
     val context = LocalContext.current
     val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
     val executor = remember { NativeSalesRepository.sharedExecutor() }
@@ -127,6 +251,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var customers by remember { mutableStateOf(listOf<JSONObject>()) }
     var customerSearch by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf("") }
+    var editingSnapshot by remember { mutableStateOf<JSONObject?>(null) }
     var customerName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
@@ -167,12 +292,41 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
         }
     }
     fun clearForm() {
-        editingId=""; customerSearch=""; customerName=""; phone=""; address=""; productName=""; productImage=""; inventoryId=""
+        editingId=""; editingSnapshot=null; customerSearch=""; customerName=""; phone=""; address=""; productName=""; productImage=""; inventoryId=""
         price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate(); shippingPaidBy="customer"
         depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
         warranty=""; notes=""
     }
+    fun beginEditOrder(order: JSONObject) {
+        editingSnapshot = JSONObject(order.toString())
+        editingId=order.string("id")
+        customerName=order.string("customerName");phone=order.string("phone");address=order.string("address")
+        productName=order.string("productName");productImage=order.string("productImage");inventoryId=order.string("inventoryId")
+        price=(order.number("totalPrice") / order.optInt("quantity",1).coerceAtLeast(1)).toLong().toString()
+        quantity=order.optInt("quantity",1).toString();deposit=order.number("depositAmount").toLong().toString()
+        shipping=order.number("shippingFee").toLong().toString();deliveryDate=order.string("deliveryDate")
+        shippingPaidBy=order.optString("shippingPaidBy","customer")
+        val depositDetail=order.optJSONObject("paymentDeposit")
+        val remainingDetail=order.optJSONObject("paymentRemaining")
+        val shippingDetail=order.optJSONObject("shippingPayment")
+        depositMethod=depositDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: order.optString("depositMethod","")
+        remainingMethod=order.optString("remainingMethod",remainingDetail?.optString("method") ?: "").ifBlank{remainingDetail?.optString("method") ?: ""}
+        shippingPaymentMethod=shippingDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: ""
+        bankName=depositDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: order.string("bankName")
+        bankCode=depositDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: order.string("bankId")
+        bankAccountNumber=depositDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountNumber")
+        bankAccountOwner=depositDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountOwner")
+        warranty=order.string("warranty");notes=order.string("notes")
+    }
     LaunchedEffect(uid) { load() }
+    LaunchedEffect(editOrderPrefill) {
+        val order = editOrderPrefill
+        if (order != null) {
+            beginEditOrder(order)
+            customerSearch = ""
+            onEditOrderPrefillConsumed()
+        }
+    }
     LaunchedEffect(prefill) {
         if (prefill != null) {
             customerSearch=""
@@ -311,7 +465,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                 if(inventoryId.isNotEmpty() && (inventory.firstOrNull{it.string("id")==inventoryId}?.optInt("stock",0) ?: 0) + (orders.firstOrNull{it.string("id")==editingId && it.string("inventoryId")==inventoryId}?.optInt("quantity",1) ?: 0) < (quantity.toIntOrNull()?:1)) { error="Số lượng tồn kho không đủ."; return@Button }
                 busy=true; error=""
                 val id=editingId.ifEmpty{"ord-"+UUID.randomUUID().toString()}
-                val old=orders.firstOrNull{it.string("id")==id}
+                val old=orders.firstOrNull{it.string("id")==id} ?: editingSnapshot?.takeIf { it.string("id") == id }
                 val order=JSONObject(old?.toString() ?: "{}")
                 try {
                     order.put("id",id)
@@ -383,23 +537,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     Text("${order.string("productName")} · ${moneyText(order.number("totalPrice"))}",color=TextMuted,fontSize=11.sp)
                     Text("Đã cọc ${moneyText(order.number("depositAmount"))} · Còn ${moneyText(order.number("remainingAmount"))}",color=Color(0xFFB3261E),fontSize=11.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick={
-                            editingId=order.string("id");customerName=order.string("customerName");phone=order.string("phone");address=order.string("address")
-                            productName=order.string("productName");productImage=order.string("productImage");inventoryId=order.string("inventoryId");price=(order.number("totalPrice") / order.optInt("quantity",1).coerceAtLeast(1)).toLong().toString()
-                            quantity=order.optInt("quantity",1).toString();deposit=order.number("depositAmount").toLong().toString()
-                            shipping=order.number("shippingFee").toLong().toString();deliveryDate=order.string("deliveryDate");shippingPaidBy=order.optString("shippingPaidBy","customer")
-                            val depositDetail=order.optJSONObject("paymentDeposit")
-                            val remainingDetail=order.optJSONObject("paymentRemaining")
-                            val shippingDetail=order.optJSONObject("shippingPayment")
-                            depositMethod=depositDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: order.optString("depositMethod","")
-                            remainingMethod=order.optString("remainingMethod",remainingDetail?.optString("method") ?: "").ifBlank{remainingDetail?.optString("method") ?: ""}
-                            shippingPaymentMethod=shippingDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: ""
-                            bankName=depositDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: order.string("bankName")
-                            bankCode=depositDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: order.string("bankId")
-                            bankAccountNumber=depositDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountNumber")
-                            bankAccountOwner=depositDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountOwner")
-                            warranty=order.string("warranty");notes=order.string("notes")
-                        }) { Text("Sửa") }
+                        TextButton(onClick={beginEditOrder(order)}) { Text("Sửa") }
                         TextButton(onClick={executor.execute{try{repo.deleteOrder(uid,order.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được đơn."}}}}) { Text("Xóa",color=Color(0xFFB3261E)) }
                     }
                 }
@@ -409,29 +547,79 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
 }
 
 @Composable
-internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefill) -> Unit) {
-    val context=LocalContext.current; val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
-    val executor=remember{NativeSalesRepository.sharedExecutor()}; val main=remember{Handler(Looper.getMainLooper())}
-    var customers by remember{mutableStateOf(listOf<JSONObject>())}; var query by remember{mutableStateOf("")}
-    var editing by remember{mutableStateOf<JSONObject?>(null)}; var name by remember{mutableStateOf("")}; var phone by remember{mutableStateOf("")}; var address by remember{mutableStateOf("")}
+internal fun NativeCustomersScreen(
+    uid: String,
+    onSellMore: (NativeCustomerPrefill) -> Unit,
+    onEditOrder: (JSONObject) -> Unit
+) {
+    val context=LocalContext.current
+    val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
+    val executor=remember{NativeSalesRepository.sharedExecutor()}
+    val main=remember{Handler(Looper.getMainLooper())}
+    var customers by remember{mutableStateOf(listOf<JSONObject>())}
+    var orders by remember{mutableStateOf(listOf<JSONObject>())}
+    var query by remember{mutableStateOf("")}
+    var editing by remember{mutableStateOf<JSONObject?>(null)}
+    var name by remember{mutableStateOf("")}
+    var phone by remember{mutableStateOf("")}
+    var address by remember{mutableStateOf("")}
+    var selectedCustomerId by remember{mutableStateOf("")}
+    var pendingDeleteCustomerId by remember{mutableStateOf("")}
     var error by remember{mutableStateOf("")}
-    fun load(){executor.execute{try{val data=repo.customers(uid);main.post{customers=data}}catch(e:Exception){main.post{error=e.message?:"Không đọc được khách hàng."}}}}
+    var printStatus by remember{mutableStateOf("")}
+
+    fun load() {
+        executor.execute {
+            try {
+                val customerData=repo.customers(uid)
+                val orderData=repo.orders(uid)
+                main.post { customers=customerData;orders=orderData }
+            } catch(e:Exception) {
+                main.post { error=e.message ?: "Không đọc được khách hàng." }
+            }
+        }
+    }
     LaunchedEffect(uid){load()}
+
+    fun normalizedPhone(value:String):String = value.filter(Char::isDigit)
+    fun belongsToCustomer(order:JSONObject, customer:JSONObject):Boolean {
+        val orderId=order.string("customerId").trim()
+        val customerId=customer.string("id").trim()
+        if(orderId.isNotEmpty() && customerId.isNotEmpty()) return orderId==customerId
+        val orderPhone=normalizedPhone(order.string("phone"))
+        val knownPhones=mutableListOf(customer.string("phone"))
+        customer.optJSONArray("phoneAliases")?.let { aliases ->
+            for(index in 0 until aliases.length()) knownPhones.add(aliases.optString(index,""))
+        }
+        if(orderPhone.isNotEmpty()) return knownPhones.any { known ->
+            val digits=normalizedPhone(known)
+            digits.isNotEmpty() && (digits==orderPhone || (digits.length>=9 && orderPhone.length>=9 && digits.takeLast(9)==orderPhone.takeLast(9)))
+        }
+        return order.string("customerName").trim().equals(customer.string("name").trim(),true)
+    }
     val filtered=customers.filter { customer ->
-        customer.string("name").contains(query, true) ||
-            customer.string("phone").contains(query, true) ||
-            customer.string("lastProduct").contains(query, true) ||
+        customer.string("name").contains(query,true) ||
+            customer.string("phone").contains(query,true) ||
+            customer.string("lastProduct").contains(query,true) ||
             (customer.optJSONArray("phoneAliases")?.let { aliases ->
-                (0 until aliases.length()).any { index ->
-                    aliases.optString(index, "").contains(query, true)
-                }
+                (0 until aliases.length()).any { index -> aliases.optString(index,"").contains(query,true) }
             } ?: false)
     }
+    val selectedCustomer=customers.firstOrNull { it.string("id")==selectedCustomerId }
+    val selectedOrders=selectedCustomer?.let { customer ->
+        orders.filter { order -> belongsToCustomer(order,customer) }.sortedByDescending { it.string("createdAt") }
+    }.orEmpty()
+    val selectedDebt=selectedOrders.sumOf { it.number("remainingAmount").coerceAtLeast(0.0) }
+    val selectedSpent=if(selectedOrders.isEmpty()) selectedCustomer?.number("totalSpent") ?: 0.0
+        else selectedOrders.sumOf { it.number("totalPrice").coerceAtLeast(0.0) }
+
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
         GlassPanel {
             Text("Khách hàng tự động lưu (${customers.size})",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
             OutlinedTextField(query,{query=it},label={Text("Tìm tên, SĐT, máy...")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-            Button(onClick={editing=JSONObject();name="";phone="";address=""},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add,null);Text("Thêm khách hàng") }
+            Button(onClick={editing=JSONObject();name="";phone="";address="";error=""},modifier=Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Add,null);Text("Thêm khách hàng")
+            }
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.weight(1f)) {
             itemsIndexed(filtered,key={index,customer ->
@@ -446,7 +634,8 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
                     Text(customer.string("address"),color=TextMuted,fontSize=11.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         Button(onClick={onSellMore(NativeCustomerPrefill(customer.string("name"),customer.string("phone"),customer.string("address")))}) { Text("Bán thêm") }
-                        OutlinedButton(onClick={editing=customer;name=customer.string("name");phone=customer.string("phone");address=customer.string("address")}) { Text("Sửa") }
+                        OutlinedButton(onClick={editing=customer;name=customer.string("name");phone=customer.string("phone");address=customer.string("address");error=""}) { Text("Sửa") }
+                        TextButton(onClick={selectedCustomerId=customer.string("id");printStatus=""}) { Text("Chi tiết") }
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                         TextButton(onClick={openNativeCustomerDialer(context,customer.string("phone"))}) { Text("Gọi") }
@@ -456,7 +645,7 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
                             openNativeContactEditor(context,customer.string("name"),customer.string("phone"),customer.string("address"))
                         }) { Text("Lưu danh bạ") }
                     }
-                    TextButton(onClick={executor.execute{try{repo.deleteCustomer(uid,customer.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được khách hàng."}}}}) {
+                    TextButton(onClick={pendingDeleteCustomerId=customer.string("id")}) {
                         Text("Xóa khách hàng",color=Color(0xFFB3261E),fontSize=11.sp)
                     }
                 }
@@ -464,20 +653,118 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
         }
         if(error.isNotBlank()) Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
     }
-    if(editing!=null) AlertDialog(onDismissRequest={editing=null},title={Text(if(editing?.string("id").isNullOrBlank()) "Thêm khách hàng" else "Sửa khách hàng")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
-            OutlinedTextField(name,{name=it},label={Text("Tên khách hàng")},singleLine=true)
-            OutlinedTextField(phone,{phone=it},label={Text("Số điện thoại")},singleLine=true)
-            OutlinedTextField(address,{address=it},label={Text("Địa chỉ")},minLines=2)
-        }
-    },confirmButton={TextButton(onClick={
-        if(name.isBlank()||phone.isBlank()){error="Cần nhập tên và số điện thoại.";return@TextButton}
-        if(!isValidNativeVietnamesePhone(phone)){error="SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.";return@TextButton}
-        val row=JSONObject(editing?.toString()?:"{}")
-        try { if(row.optString("id").isBlank()) row.put("id","cus-"+UUID.randomUUID());row.put("name",name);row.put("phone",phone);row.put("address",address)
-            executor.execute{try{repo.saveCustomer(uid,row);main.post{editing=null;load()}}catch(e:Exception){main.post{error=e.message?:"Không lưu được khách hàng."}}}
-        }catch(e:Exception){error=e.message?:"Dữ liệu không hợp lệ."}
-    }){Text("Lưu")}},dismissButton={TextButton(onClick={editing=null}){Text("Hủy")}})
+
+    if(selectedCustomer!=null) AlertDialog(
+        onDismissRequest={selectedCustomerId="";printStatus=""},
+        title={Text("Hồ sơ khách hàng · ${selectedCustomer.string("name")}")},
+        text={
+            Column(
+                Modifier.fillMaxWidth().heightIn(max=520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(9.dp)
+            ) {
+                GlassPanel {
+                    Text(selectedCustomer.string("phone"),color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                    if(selectedCustomer.string("address").isNotBlank()) Text(selectedCustomer.string("address"),color=TextMuted,fontSize=11.sp)
+                    Text("Tổng mua: ${moneyText(selectedSpent)}",color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                    Text("Công nợ: ${moneyText(selectedDebt)}",color=if(selectedDebt>0) Color(0xFFB3261E) else TextMuted,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                    Text("${selectedOrders.size} đơn liên kết · Máy gần nhất: ${selectedCustomer.string("lastProduct")}",color=TextMuted,fontSize=11.sp)
+                }
+                Text("THAO TÁC KHÁCH HÀNG",color=GlassCyan,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    OutlinedButton(onClick={openNativeCustomerDialer(context,selectedCustomer.string("phone"))},modifier=Modifier.weight(1f)) { Text("Gọi") }
+                    OutlinedButton(onClick={openNativeCustomerZalo(context,selectedCustomer.string("phone"))},modifier=Modifier.weight(1f)) { Text("Zalo") }
+                    OutlinedButton(onClick={openNativeCustomerMap(context,selectedCustomer.string("address"))},enabled=selectedCustomer.string("address").isNotBlank(),modifier=Modifier.weight(1f)) { Text("Bản đồ") }
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    OutlinedButton(onClick={
+                        openNativeContactEditor(context,selectedCustomer.string("name"),selectedCustomer.string("phone"),selectedCustomer.string("address"))
+                    },modifier=Modifier.weight(1f)) { Text("Lưu danh bạ") }
+                    Button(onClick={
+                        printStatus=if(printNativeCustomerProfile(context,selectedCustomer,selectedOrders))
+                            "Đã mở hàng đợi in hồ sơ khách hàng." else "Không mở được Android Print Manager."
+                    },modifier=Modifier.weight(1f)) { Text("In hồ sơ") }
+                }
+                Button(onClick={
+                    selectedCustomerId=""
+                    onSellMore(NativeCustomerPrefill(selectedCustomer.string("name"),selectedCustomer.string("phone"),selectedCustomer.string("address")))
+                },modifier=Modifier.fillMaxWidth()) { Text("Bán thêm cho khách này") }
+                if(printStatus.isNotBlank()) Text(printStatus,color=GlassCyan,fontSize=11.sp)
+                Text("LỊCH SỬ ĐƠN HÀNG (${selectedOrders.size})",color=GlassCyan,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                if(selectedOrders.isEmpty()) {
+                    Text("Chưa có đơn hàng liên kết với hồ sơ này.",color=TextMuted,fontSize=11.sp)
+                } else {
+                    selectedOrders.forEach { order ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha=.56f)).padding(10.dp),
+                            verticalArrangement=Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("${order.string("orderCode")} · ${order.string("productName")}",color=TextPrimary,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                            Text("Ngày giao: ${order.string("deliveryDate")} · Số lượng: ${order.optInt("quantity",1)}",color=TextMuted,fontSize=10.sp)
+                            Text("Tổng: ${moneyText(order.number("totalPrice"))} · Đã cọc: ${moneyText(order.number("depositAmount"))}",color=TextPrimary,fontSize=11.sp)
+                            val debt=order.number("remainingAmount").coerceAtLeast(0.0)
+                            Text("Còn nợ: ${moneyText(debt)}",color=if(debt>0) Color(0xFFB3261E) else TextMuted,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick={
+                                    val snapshot=JSONObject(order.toString())
+                                    selectedCustomerId=""
+                                    onEditOrder(snapshot)
+                                }) { Text(if(debt>0) "Thu nợ / sửa" else "Sửa đơn") }
+                                TextButton(onClick={
+                                    selectedCustomerId=""
+                                    onSellMore(NativeCustomerPrefill(selectedCustomer.string("name"),selectedCustomer.string("phone"),selectedCustomer.string("address")))
+                                }) { Text("Bán thêm") }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton={TextButton(onClick={selectedCustomerId="";printStatus=""}){Text("Đóng")}}
+    )
+
+    if(editing!=null) AlertDialog(
+        onDismissRequest={editing=null},
+        title={Text(if(editing?.string("id").isNullOrBlank()) "Thêm khách hàng" else "Sửa khách hàng")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                OutlinedTextField(name,{name=it},label={Text("Tên khách hàng")},singleLine=true)
+                OutlinedTextField(phone,{phone=it},label={Text("Số điện thoại")},singleLine=true)
+                OutlinedTextField(address,{address=it},label={Text("Địa chỉ")},minLines=2)
+            }
+        },
+        confirmButton={TextButton(onClick={
+            if(name.isBlank()||phone.isBlank()){error="Cần nhập tên và số điện thoại.";return@TextButton}
+            if(!isValidNativeVietnamesePhone(phone)){error="SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.";return@TextButton}
+            val row=JSONObject(editing?.toString() ?: "{}")
+            try {
+                if(row.optString("id").isBlank()) row.put("id","cus-"+UUID.randomUUID())
+                row.put("name",name);row.put("phone",phone);row.put("address",address)
+                executor.execute {
+                    try { repo.saveCustomer(uid,row);main.post{editing=null;load()} }
+                    catch(e:Exception){main.post{error=e.message ?: "Không lưu được khách hàng."}}
+                }
+            } catch(e:Exception){error=e.message ?: "Dữ liệu không hợp lệ."}
+        }){Text("Lưu")}},
+        dismissButton={TextButton(onClick={editing=null}){Text("Hủy")}}
+    )
+
+    if(pendingDeleteCustomerId.isNotBlank()) {
+        val target=customers.firstOrNull { it.string("id")==pendingDeleteCustomerId }
+        if(target!=null) AlertDialog(
+            onDismissRequest={pendingDeleteCustomerId=""},
+            title={Text("Xóa hồ sơ khách hàng?")},
+            text={Text("Hồ sơ ${target.string("name")} sẽ bị xóa. Nếu khách còn đơn hàng liên kết, hệ thống sẽ giữ hồ sơ để bảo toàn lịch sử.")},
+            confirmButton={TextButton(onClick={
+                val id=pendingDeleteCustomerId
+                executor.execute {
+                    try { repo.deleteCustomer(uid,id);main.post{pendingDeleteCustomerId="";load()} }
+                    catch(e:Exception){main.post{pendingDeleteCustomerId="";error=e.message ?: "Không thể xóa hồ sơ khách hàng."}}
+                }
+            }){Text("Xác nhận xóa",color=Color(0xFFB3261E))}},
+            dismissButton={TextButton(onClick={pendingDeleteCustomerId=""}){Text("Hủy")}}
+        )
+    }
 }
 
 @Composable
