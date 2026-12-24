@@ -2503,38 +2503,51 @@ export interface NativeMusicPlaybackSnapshot {
   error?: string;
 }
 
+// Serialize Native Music start/stop/transport commands. A delayed previous
+// start must never overtake a newer track selection or a Stop command.
+let nativeMusicOperationQueue: Promise<void> = Promise.resolve();
+function runNativeMusicOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = nativeMusicOperationQueue.then(operation, operation);
+  nativeMusicOperationQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 export async function nativeStartMusicPlayback(options: {
   tracks: Array<{ id: string; title: string; artist: string; audioPreviewUrl: string; durationSec?: number }>;
   startIndex: number;
   volume: number;
 }): Promise<{ ok: boolean; error?: string }> {
-  if (!isNativeAndroid() || !ViLuongBridge?.startNativeMusicPlayback) return { ok: false, error: 'Native player chỉ có trên Android.' };
-  try {
-    // Serialize native playback ownership: release any previous MediaPlayer
-    // session before asking the service to prepare the next queue.
-    await nativeControlMusicPlayback('stop');
-    const res = await ViLuongBridge.startNativeMusicPlayback({
-      tracksJson: JSON.stringify(options.tracks),
-      startIndex: options.startIndex,
-      volume: options.volume,
-    });
-    return { ok: Boolean(res?.ok), error: res?.error };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được Native Music Player.' };
-  }
+  return runNativeMusicOperation(async () => {
+    if (!isNativeAndroid() || !ViLuongBridge?.startNativeMusicPlayback || !ViLuongBridge?.controlNativeMusicPlayback) {
+      return { ok: false, error: 'Native player chỉ có trên Android.' };
+    }
+    try {
+      await ViLuongBridge.controlNativeMusicPlayback({ action: 'stop' });
+      const res = await ViLuongBridge.startNativeMusicPlayback({
+        tracksJson: JSON.stringify(options.tracks),
+        startIndex: options.startIndex,
+        volume: options.volume,
+      });
+      return { ok: Boolean(res?.ok), error: res?.error };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được Native Music Player.' };
+    }
+  });
 }
 
 export async function nativeControlMusicPlayback(
   action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck',
   options: { positionMs?: number; volume?: number; byUser?: boolean } = {}
 ): Promise<boolean> {
-  if (!isNativeAndroid() || !ViLuongBridge?.controlNativeMusicPlayback) return false;
-  try {
-    const result = await ViLuongBridge.controlNativeMusicPlayback({ action, ...options });
-    return Boolean(result?.ok);
-  } catch {
-    return false;
-  }
+  return runNativeMusicOperation(async () => {
+    if (!isNativeAndroid() || !ViLuongBridge?.controlNativeMusicPlayback) return false;
+    try {
+      const result = await ViLuongBridge.controlNativeMusicPlayback({ action, ...options });
+      return Boolean(result?.ok);
+    } catch {
+      return false;
+    }
+  });
 }
 
 export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlaybackSnapshot | null> {
