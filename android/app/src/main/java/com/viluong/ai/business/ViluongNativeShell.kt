@@ -225,6 +225,8 @@ private fun NativeWebScreen() {
     var pendingExternalUrl by remember { mutableStateOf("") }
     var pageTranslated by remember { mutableStateOf(false) }
     var translationBusy by remember { mutableStateOf(false) }
+    var translationStateCheckId by remember { mutableStateOf(0) }
+    var lastTranslationStateUrl by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
@@ -348,6 +350,17 @@ private fun NativeWebScreen() {
                 progress = nextProgress
                 canGoBack = back
                 canGoForward = forward
+                if (url.isNotBlank() && url != "about:blank" && lastTranslationStateUrl != url) {
+                    lastTranslationStateUrl = url
+                    val checkId = ++translationStateCheckId
+                    browser.evaluatePageJavaScript(
+                        "(function(){try{return !!(window.__vlTranslateState && !window.__vlTranslateState.stopped)}catch(e){return false}})()"
+                    ) { raw ->
+                        if (checkId == translationStateCheckId && lastTranslationStateUrl == url) {
+                            pageTranslated = raw == "true"
+                        }
+                    }
+                }
             }
 
             override fun onBrowserEvent(
@@ -357,6 +370,8 @@ private fun NativeWebScreen() {
                 browserNotice = when (eventType) {
                     "started" -> {
                         autoTranslateCheckId++
+                        translationStateCheckId++
+                        lastTranslationStateUrl = ""
                         pageTranslated = false
                         translationBusy = false
                         pendingExternalPackage = ""
