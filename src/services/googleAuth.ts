@@ -280,10 +280,19 @@ export async function saveGoogleAccessToken(
   if (Capacitor.isNativePlatform()) {
     cachedGoogleAccessToken = token;
     cachedGoogleAccessTokenExpiry = expiry;
-    clearLegacyGoogleAccessToken();
     const saved = await nativeSaveGoogleDriveAccessToken(token, expiresInSeconds, accountUid);
-    if (!saved) {
-      console.error('[NativeGoogleDrive] Android Keystore could not persist the Google token.');
+    if (saved) {
+      clearLegacyGoogleAccessToken();
+    } else {
+      // Keep the previous compatible storage as a recovery path if the device
+      // cannot access Android Keystore. The next startup retries Native migration.
+      try {
+        localStorage.setItem(TOKEN_STORAGE_KEY, token);
+        localStorage.setItem(TOKEN_EXPIRY_KEY, String(expiry));
+      } catch {
+        // Runtime token remains available for this session.
+      }
+      console.error('[NativeGoogleDrive] Android Keystore could not persist the Google token; legacy fallback retained.');
     }
     return;
   }
@@ -513,7 +522,7 @@ export async function googleSignOut(): Promise<void> {
   } catch {
     // Ignore FirebaseAuthentication sign out error
   }
-  saveGoogleAccessToken(null);
+  await saveGoogleAccessToken(null);
   saveGoogleProfile(null);
   const scopeChanged = clearUserDataScope();
   if (scopeChanged && typeof window !== 'undefined') {
