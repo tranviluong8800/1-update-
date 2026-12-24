@@ -348,7 +348,8 @@ public class NativeDataMigrationPlugin extends Plugin {
             result.put("customerCount", state == null ? 0 : state.customerCount);
             result.put("inventoryCount", state == null ? 0 : state.inventoryCount);
             result.put("checksum", state == null ? "" : state.checksum);
-            result.put("verified", state != null && state.verified);
+            // A previous successful snapshot must not mask an incomplete newer import.
+            result.put("verified", state != null && state.verified && stagingCount == 0);
             result.put("stagingCount", stagingCount);
             result.put("hasPendingStaging", stagingCount > 0);
             result.put("schemaVersion", state == null ? 0 : state.schemaVersion);
