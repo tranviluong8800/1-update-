@@ -122,7 +122,7 @@ public class NativeGoogleDrivePlugin extends Plugin {
         String body = call.getString("body");
         if (body == null) body = "";
         if (!isAllowedDriveUrl(rawUrl)) {
-            call.reject("Native Google Drive chỉ cho phép HTTPS Google Drive API.");
+            call.reject("Native Google API chỉ cho phép HTTPS Google Drive và Calendar API đã allowlist.");
             return;
         }
         if (!(requestedMethod.equals("GET") || requestedMethod.equals("POST")
@@ -212,7 +212,9 @@ public class NativeGoogleDrivePlugin extends Plugin {
             return path.equals("/drive/v3/files")
                 || path.startsWith("/drive/v3/files/")
                 || path.equals("/upload/drive/v3/files")
-                || path.startsWith("/upload/drive/v3/files/");
+                || path.startsWith("/upload/drive/v3/files/")
+                || path.equals("/calendar/v3/calendars")
+                || path.startsWith("/calendar/v3/calendars/");
         } catch (Exception ignored) {
             return false;
         }
