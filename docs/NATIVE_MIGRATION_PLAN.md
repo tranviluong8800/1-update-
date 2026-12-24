@@ -117,3 +117,31 @@ Hàm `collectLocalDatabase()` của Google Drive hiện đưa các nhóm chính 
 6. Có thể đọc lại snapshot Room và khớp checksum.
 
 **Trạng thái hiện tại:** kiểm kê mã nguồn đã thực hiện; Room schema và bộ nhập theo lô đã được thêm vào nhánh. Chưa đánh dấu giai đoạn 1 hoàn tất cho đến khi workflow Android build xanh và kiểm thử nhập/đọc/đối chiếu thực tế trên thiết bị. Không được gọi đây là Room source-of-truth cho đến khi các màn hình được chuyển ở giai đoạn sau.
+
+
+## Giai đoạn 2 — nền tảng Google/Firebase/Drive Native (đang triển khai)
+
+### Những phần đã có trước giai đoạn này
+- Android đăng nhập và khôi phục Firebase Authentication bằng plugin Native `@capacitor-firebase/authentication`.
+- Android dùng Firebase Android config từ `android/app/google-services.json`; workflow kiểm tra đúng package `com.viluong.ai.business` và OAuth Web Client ID.
+- Phạm vi Google OAuth đã yêu cầu gồm `drive.file`, `calendar.events`, email và profile. Không tự thu hẹp các scope đang dùng.
+
+### Phần Native vừa bổ sung trên nhánh phát triển
+- Thêm `NativeGoogleDrivePlugin`, đăng ký trực tiếp trong `MainActivity` trước khi Capacitor tạo Bridge.
+- Access token Google Drive được mã hóa AES-GCM bằng khóa riêng trong Android Keystore; SharedPreferences chỉ giữ IV, ciphertext, thời điểm hết hạn và Firebase UID. Không ghi token thuần vào localStorage trong luồng Android mới.
+- Khi khôi phục phiên Firebase, ứng dụng chỉ nhận lại token Native nếu UID khớp. Bản token cũ trong WebView chỉ được chuyển một lần khi profile lưu cũ có cùng UID; nếu bridge chưa sẵn sàng, giữ bản cũ để luồng tương thích không bị mất token.
+- Các yêu cầu Drive Android qua Native `HttpURLConnection`, token được giải mã ở native layer và chỉ gửi tới HTTPS `www.googleapis.com` trên endpoint Drive v3 được allowlist. Web vẫn giữ transport fetch hiện tại.
+- PATCH dùng `X-HTTP-Method-Override: PATCH` vì Android `HttpURLConnection` không hỗ trợ PATCH nhất quán; đây là fallback được Google Drive API hướng dẫn. 
+- Giữ nguyên tên thư mục backup, tên file theo ngày, logic ghi đè cùng ngày, dọn backup cũ, cấu trúc JSON/CSV và logic khôi phục hiện có.
+- Giữ token trong bộ nhớ phiên để Google Calendar hiện tại vẫn chạy; Calendar REST chưa chuyển sang Native trong phần này.
+- Payload qua cầu nối Drive Native hiện giới hạn 24 MB mỗi request. File lớn hơn bị từ chối trước khi gửi, không xóa hay ghi đè backup cũ; cần triển khai resumable/chunked upload ở phần kế tiếp nếu dữ liệu thực tế vượt giới hạn.
+- Token OAuth hết hạn phải đăng nhập/cấp quyền lại; chưa có refresh-token flow tự động trong plugin hiện có.
+
+### Các phần còn lại của giai đoạn 2
+1. Hoàn thiện luồng cấp quyền lại khi access token hết hạn, giữ Firebase identity và thông báo rõ khi Drive cần xác thực lại.
+2. Chuyển Google Calendar REST sang Native hoặc xác định rõ phần nào cần giữ tương thích Web.
+3. Bổ sung trạng thái kết nối Google/Firebase/Drive trong Cài đặt: Firebase session, Drive token còn hạn, UID sở hữu token, lần request thành công gần nhất; tuyệt đối không hiển thị token.
+4. Kiểm thử trên thiết bị: đăng nhập, mở lại app, đổi tài khoản, đăng xuất, tạo/liệt kê/tải lên/ghi đè/tải xuống/xóa backup, token hết hạn, mất mạng và file lớn.
+5. Kiểm tra backup/restore bao gồm các key đã bỏ sót ở phần kiểm kê giai đoạn 1; không đổi schema file cũ hoặc bỏ trường dữ liệu.
+
+**Trạng thái:** nền tảng đăng nhập Firebase Native đã tồn tại; kho token an toàn và cầu nối Google Drive Native vừa được thêm vào nhánh. Chưa đánh dấu Giai đoạn 2 hoàn tất cho đến khi workflow Android xanh và các ca đăng nhập/Drive được kiểm thử trên thiết bị HONOR thật.
