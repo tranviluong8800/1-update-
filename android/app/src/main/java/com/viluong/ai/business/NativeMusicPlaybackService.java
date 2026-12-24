@@ -113,6 +113,7 @@ public final class NativeMusicPlaybackService extends Service {
                 MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
                     | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
             );
+            mediaSession.setPlaybackToLocal(AudioManager.STREAM_MUSIC);
             mediaSession.setCallback(new MediaSession.Callback() {
                 @Override public void onPlay() { handleControl("play", 0L, volume); }
                 @Override public void onPause() { handleControl("pause", 0L, volume); }
@@ -177,7 +178,7 @@ public final class NativeMusicPlaybackService extends Service {
             if (prepared && durationMs > 0L) actions |= PlaybackState.ACTION_SEEK_TO;
             int state = !error.isEmpty() ? PlaybackState.STATE_ERROR
                 : playing ? PlaybackState.STATE_PLAYING
-                : wantsPlay ? PlaybackState.STATE_BUFFERING
+                : !prepared && wantsPlay ? PlaybackState.STATE_BUFFERING
                 : PlaybackState.STATE_PAUSED;
             float speed = playing ? 1f : 0f;
             mediaSession.setPlaybackState(new PlaybackState.Builder()
