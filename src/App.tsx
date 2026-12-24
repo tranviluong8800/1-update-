@@ -4862,7 +4862,7 @@ export default function App() {
                     activeTint={active ? 'purple' : undefined}
                   />
                 </span>
-                <span className="vl-bottom-nav-label">{tab.label}</span>
+                <span className="vl-bottom-nav-label">{tab.id === 'notifications' ? 'Đọc tin' : tab.label}</span>
               </button>
             );
           })}
