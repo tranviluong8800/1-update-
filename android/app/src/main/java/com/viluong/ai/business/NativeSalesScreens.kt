@@ -129,7 +129,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                         (c.optJSONArray("phoneAliases")?.let { aliases ->
                             (0 until aliases.length()).any { index -> aliases.optString(index,"").contains(search,true) }
                         } ?: false)
-                }.take(if(search.isBlank()) 8 else 12)
+                }.let { matches -> if(search.isBlank()) matches.take(8) else matches }
                 Text(if(search.isBlank()) "Khách hàng đã lưu" else "Kết quả tìm khách ("+customerMatches.size+")", color=TextMuted, fontSize=11.sp)
                 if(customerMatches.isEmpty()) {
                     Text("Không tìm thấy khách cũ. Có thể nhập khách hàng mới.",color=TextMuted,fontSize=11.sp)
