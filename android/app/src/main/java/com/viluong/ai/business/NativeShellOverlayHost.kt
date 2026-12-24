@@ -398,9 +398,24 @@ object NativeShellOverlayHost {
                             add(existing);
                             return out;
                         }
-                        var history = Array.isArray(data.history) ? data.history : [];
-                        var bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks : [];
-                        var customSources = Array.isArray(data.customSources) ? data.customSources : [];
+                        var history = merge(
+                            Array.isArray(data.history) ? data.history : [],
+                            read('vl_mini_browser_history_v1'),
+                            30,
+                            function(item) { return item.url || ((item.source || 'web') + ':' + (item.query || '')); }
+                        );
+                        var bookmarks = merge(
+                            Array.isArray(data.bookmarks) ? data.bookmarks : [],
+                            read('vl_web_saved_pages_v1'),
+                            100,
+                            function(item) { return item.url || ''; }
+                        );
+                        var customSources = merge(
+                            Array.isArray(data.customSources) ? data.customSources : [],
+                            read('vl_mini_browser_custom_sources_v1'),
+                            40,
+                            function(item) { return item.id || ''; }
+                        );
                         localStorage.setItem('vl_mini_browser_history_v1', JSON.stringify(history));
                         localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(bookmarks));
                         localStorage.setItem('vl_mini_browser_custom_sources_v1', JSON.stringify(customSources));
