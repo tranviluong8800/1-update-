@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,8 @@ import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -63,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,6 +104,10 @@ private enum class VlSalesSection(val title: String) {
     CUSTOMERS("Khách hàng"),
     INVENTORY("Kho hàng")
 }
+
+private data class NativeBrowserTab(val id: Int, val title: String, val url: String)
+private data class NativeBrowserHistoryEntry(val title: String, val url: String)
+
 
 @Composable
 internal fun ViluongNativeTheme(content: @Composable () -> Unit) {
@@ -180,20 +188,35 @@ private fun NativeWebScreen() {
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
     var currentPageUrl by rememberSaveable { mutableStateOf("") }
     var isEditingAddress by remember { mutableStateOf(false) }
+    val editingAddressState by rememberUpdatedState(isEditingAddress)
     var pageTitle by rememberSaveable { mutableStateOf("") }
     var browserNotice by rememberSaveable { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
+    var tabs by remember { mutableStateOf(listOf(NativeBrowserTab(1, "Trang mới", "https://www.google.com/"))) }
+    var activeTabId by rememberSaveable { mutableStateOf(1) }
+    var nextTabId by rememberSaveable { mutableStateOf(2) }
+    var history by remember { mutableStateOf(emptyList<NativeBrowserHistoryEntry>()) }
+    var historyMenuOpen by remember { mutableStateOf(false) }
+    var settingsMenuOpen by remember { mutableStateOf(false) }
+    var desktopMode by remember { mutableStateOf(false) }
+    var adBlockEnabled by remember { mutableStateOf(true) }
 
     DisposableEffect(activity, browser) {
         val listener = object : EmbeddedBrowserManager.NativeShellBrowserListener {
             override fun onBrowserStateChanged(
                 url: String, title: String, nextProgress: Int, back: Boolean, forward: Boolean
             ) {
-                if (url.isNotBlank() && url != "about:blank" && url != currentPageUrl) {
+                if (url.isNotBlank() && url != "about:blank") {
                     currentPageUrl = url
-                    if (!isEditingAddress) address = url
+                    if (!editingAddressState) address = url
+                    tabs = tabs.map { tab ->
+                        if (tab.id == activeTabId) tab.copy(
+                            url = url,
+                            title = title.ifBlank { tab.title }
+                        ) else tab
+                    }
                 }
                 pageTitle = title
                 progress = nextProgress
@@ -212,6 +235,13 @@ private fun NativeWebScreen() {
                         description.ifBlank { "Trình duyệt vừa nhận được một thông báo." }
                     else -> browserNotice
                 }
+                if (eventType == "finished" && url.startsWith("http")) {
+                    val entry = NativeBrowserHistoryEntry(title.ifBlank { url }, url)
+                    history = (listOf(entry) + history.filterNot { it.url == url }).take(40)
+                    tabs = tabs.map { tab ->
+                        if (tab.id == activeTabId) tab.copy(url = url, title = entry.title) else tab
+                    }
+                }
             }
         }
         browser.setNativeShellBrowserListener(listener)
@@ -219,6 +249,22 @@ private fun NativeWebScreen() {
             browser.clearNativeShellBrowserListener(listener)
             activity?.let { browser.detachFromNativeShellBrowser(it) }
         }
+    }
+
+    fun openAddress(raw: String) {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return
+        val target = if (clean.startsWith("http://", true) || clean.startsWith("https://", true)) clean
+            else if (clean.contains(".") && !clean.contains(" ")) "https://$clean"
+            else "https://www.google.com/search?q=" + Uri.encode(clean)
+        address = target
+        currentPageUrl = target
+        isEditingAddress = false
+        browserNotice = ""
+        tabs = tabs.map { tab ->
+            if (tab.id == activeTabId) tab.copy(url = target, title = target) else tab
+        }
+        browser.openFromNativeShell(target)
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -249,23 +295,77 @@ private fun NativeWebScreen() {
                 "Mở", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(11.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF347FE0), Color(0xFF7658D8))))
-                    .clickable {
-                        val raw = address.trim()
-                        if (raw.isNotEmpty()) {
-                            val target = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw
-                                else if (raw.contains(".") && !raw.contains(" ")) "https://$raw"
-                                else "https://www.google.com/search?q=" + Uri.encode(raw)
-                            address = target
-                            isEditingAddress = false
-                            browserNotice = ""
-                            browser.openFromNativeShell(target)
-                        }
-                    }.padding(horizontal = 14.dp, vertical = 9.dp)
+                    .clickable { openAddress(address) }.padding(horizontal = 14.dp, vertical = 9.dp)
             )
         }
+
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 5.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab.id == activeTabId
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) Color(0xFF347FE0) else Color.White.copy(alpha = 0.76f))
+                        .clickable {
+                            activeTabId = tab.id
+                            address = tab.url
+                            currentPageUrl = tab.url
+                            pageTitle = tab.title
+                            isEditingAddress = false
+                            browser.openFromNativeShell(tab.url)
+                        }.padding(start = 10.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(tab.title.take(14), color = if (selected) Color.White else TextPrimary,
+                        fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(" ×", color = if (selected) Color.White else TextMuted, fontSize = 12.sp,
+                        modifier = Modifier.clickable {
+                            if (tabs.size == 1) {
+                                val fresh = NativeBrowserTab(nextTabId, "Trang mới", "https://www.google.com/")
+                                nextTabId++
+                                tabs = listOf(fresh)
+                                activeTabId = fresh.id
+                                address = fresh.url
+                                browser.openFromNativeShell(fresh.url)
+                            } else {
+                                val remaining = tabs.filterNot { it.id == tab.id }
+                                tabs = remaining
+                                if (selected) {
+                                    val next = remaining.last()
+                                    activeTabId = next.id
+                                    address = next.url
+                                    browser.openFromNativeShell(next.url)
+                                }
+                            }
+                        })
+                }
+            }
+            Text(
+                "+", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color(0xFF7658D8))
+                    .clickable {
+                        if (tabs.size < 6) {
+                            val fresh = NativeBrowserTab(nextTabId, "Tab mới", "https://www.google.com/")
+                            nextTabId++
+                            tabs = tabs + fresh
+                            activeTabId = fresh.id
+                            address = fresh.url
+                            currentPageUrl = fresh.url
+                            isEditingAddress = false
+                            browser.openFromNativeShell(fresh.url)
+                        } else {
+                            browserNotice = "Đã đạt giới hạn 6 tab."
+                        }
+                    }.padding(horizontal = 11.dp, vertical = 4.dp)
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf(
@@ -284,12 +384,70 @@ private fun NativeWebScreen() {
                                 "forward" -> browser.goForwardFromNativeShell()
                                 else -> browser.reloadFromNativeShell()
                             }
-                        }.padding(horizontal = 15.dp, vertical = 5.dp)
+                        }.padding(horizontal = 13.dp, vertical = 5.dp)
                 )
             }
+            Box {
+                Text("Lịch sử", color = TextPrimary, fontSize = 10.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.72f))
+                        .clickable { historyMenuOpen = true }.padding(horizontal = 9.dp, vertical = 9.dp))
+                DropdownMenu(expanded = historyMenuOpen, onDismissRequest = { historyMenuOpen = false }) {
+                    if (history.isEmpty()) {
+                        DropdownMenuItem(text = { Text("Chưa có lịch sử") }, onClick = { historyMenuOpen = false })
+                    } else {
+                        history.take(20).forEach { item ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                },
+                                onClick = {
+                                    historyMenuOpen = false
+                                    address = item.url
+                                    isEditingAddress = false
+                                    tabs = tabs.map { tab -> if (tab.id == activeTabId) tab.copy(url = item.url, title = item.title) else tab }
+                                    browser.openFromNativeShell(item.url)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            Box {
+                Text("⋮", color = TextPrimary, fontSize = 18.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(9.dp))
+                        .background(Color.White.copy(alpha = 0.72f))
+                        .clickable { settingsMenuOpen = true }.padding(horizontal = 12.dp, vertical = 5.dp))
+                DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (desktopMode) "Tắt giao diện máy tính" else "Bật giao diện máy tính") },
+                        onClick = {
+                            desktopMode = !desktopMode
+                            browser.setDesktopMode(desktopMode)
+                            settingsMenuOpen = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (adBlockEnabled) "Tắt chặn quảng cáo" else "Bật chặn quảng cáo") },
+                        onClick = {
+                            adBlockEnabled = !adBlockEnabled
+                            browser.setAdBlockEnabled(adBlockEnabled)
+                            settingsMenuOpen = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Xóa lịch sử") },
+                        onClick = { history = emptyList(); settingsMenuOpen = false }
+                    )
+                }
+            }
             Spacer(Modifier.weight(1f))
-            Text("Trình duyệt Native", color = TextMuted, fontSize = 10.sp)
+            Text("${tabs.size}/6 tab", color = TextMuted, fontSize = 9.sp)
         }
+
         Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x22347FE0))) {
             if (progress in 1..99) {
                 Box(Modifier.fillMaxWidth(progress / 100f).height(2.dp).background(Color(0xFF347FE0)))

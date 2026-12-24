@@ -54,9 +54,6 @@ import org.json.JSONTokener;
 public final class EmbeddedBrowserManager {
     public interface NativeShellBrowserListener {
         void onBrowserStateChanged(String url, String title, int progress, boolean canGoBack, boolean canGoForward);
-
-        default void onBrowserEvent(String eventType, String url, String title, int progress,
-                                    int errorCode, String description, String packageHint) { }
     }
 
     private static final EmbeddedBrowserManager INSTANCE = new EmbeddedBrowserManager();
@@ -300,27 +297,7 @@ public final class EmbeddedBrowserManager {
             payload.put("packageHint", hint);
         }
         ViLuongBridgePlugin.emitEmbeddedBrowserEvent(payload);
-        String eventUrl = url != null ? url : currentUrl;
-        String eventTitle = title != null ? title : currentTitle;
-        dispatchNativeShellBrowserState(eventUrl, eventTitle, progress);
-        dispatchNativeShellBrowserEvent(eventType, eventUrl, eventTitle, progress, errorCode, description, hint);
-    }
-
-    private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
-                                                 int errorCode, String description, String packageHint) {
-        mainHandler.post(() -> {
-            NativeShellBrowserListener listener = nativeShellBrowserListener;
-            if (listener == null || !nativeShellBrowserActive) return;
-            try {
-                listener.onBrowserEvent(eventType == null ? "" : eventType,
-                    url == null ? "" : url, title == null ? "" : title,
-                    Math.max(0, Math.min(100, progress)), errorCode,
-                    description == null ? "" : description,
-                    packageHint == null ? "" : packageHint);
-            } catch (Throwable error) {
-                android.util.Log.w("ViLuongWebView", "Native browser event listener failed", error);
-            }
-        });
+        dispatchNativeShellBrowserState(url != null ? url : currentUrl, title != null ? title : currentTitle, progress);
     }
 
     private void dispatchNativeShellBrowserState(String url, String title, int progress) {
