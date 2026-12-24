@@ -36,6 +36,7 @@ import {
   seekVideoTo,
   stopMusic,
   stopVideo,
+  pauseVideo,
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
   toggleVideoPlayPause,
@@ -213,6 +214,33 @@ export const TabWeb: React.FC<TabWebProps> = ({
       placeholder.remove();
     }
     videoPipPlaceholderRef.current = null;
+  }, []);
+
+  // The Native Shell covers this legacy React tree. Pause only the video channel
+  // and dismiss its floating/fullscreen controls so hidden video cannot keep playing.
+  // Music is intentionally untouched and may continue through the existing native service.
+  useEffect(() => {
+    const handleNativeShellOpen = () => {
+      pauseVideo(false);
+      setVideoPopupOpen(false);
+      setVideoPopupCollapsed(false);
+      setVideoFullscreen(false);
+      setUnifiedVideoFullscreen(false);
+      setVideoNativeQualityMode(false);
+      setVideoSeekDraft(null);
+      setVideoBrightnessDraft(null);
+      setVideoMuted(false);
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+      if (videoGestureFeedbackTimerRef.current !== null) {
+        window.clearTimeout(videoGestureFeedbackTimerRef.current);
+        videoGestureFeedbackTimerRef.current = null;
+      }
+    };
+    window.addEventListener('vl:native-shell-open', handleNativeShellOpen);
+    return () => window.removeEventListener('vl:native-shell-open', handleNativeShellOpen);
   }, []);
 
   useEffect(() => {
