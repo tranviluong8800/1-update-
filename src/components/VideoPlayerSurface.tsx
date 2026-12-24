@@ -2,7 +2,6 @@ import React, { forwardRef, useEffect, useRef } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import {
   nativeSetImmersiveVideoMode,
-  nativeSetMediaFullscreenActive,
   nativeSetVideoOrientation,
   nativeSetVideoScreenBrightness,
 } from '../utils/capacitorBridge';
@@ -21,6 +20,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
   ({ fullscreen, children, ...sectionProps }, forwardedRef) => {
     const localRef = useRef<HTMLElement | null>(null);
     const placeholderRef = useRef<Comment | null>(null);
+    const previousFullscreenRef = useRef(false);
 
     const setRef = (node: HTMLElement | null) => {
       localRef.current = node;
@@ -36,7 +36,6 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       document.body.classList.toggle('vl-video-fullscreen-active', fullscreen);
 
       if (fullscreen) {
-        void nativeSetMediaFullscreenActive(true);
         void nativeSetImmersiveVideoMode(true);
         void nativeSetVideoOrientation('landscape');
         if (node.parentNode !== document.body) {
@@ -46,10 +45,14 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
           document.body.appendChild(node);
         }
       } else {
-        void nativeSetMediaFullscreenActive(false);
-        void nativeSetImmersiveVideoMode(false);
-        void nativeSetVideoOrientation('auto');
-        void nativeSetVideoScreenBrightness(-1);
+        // Do not release another fullscreen owner's Android window state on
+        // the initial non-fullscreen mount. Only restore after this surface
+        // itself previously entered fullscreen.
+        if (previousFullscreenRef.current) {
+          void nativeSetImmersiveVideoMode(false);
+          void nativeSetVideoOrientation('auto');
+          void nativeSetVideoScreenBrightness(-1);
+        }
         const placeholder = placeholderRef.current;
         if (placeholder?.parentNode) {
           placeholder.parentNode.insertBefore(node, placeholder);
@@ -57,6 +60,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         }
         placeholderRef.current = null;
       }
+      previousFullscreenRef.current = fullscreen;
 
       return () => {
         document.documentElement.classList.remove('vl-video-fullscreen-active');
@@ -65,10 +69,10 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         // Native Shell. Always release Android's window/insets/orientation lease
         // from cleanup as well as from the normal fullscreen=false transition.
         if (fullscreen) {
-          void nativeSetMediaFullscreenActive(false);
           void nativeSetImmersiveVideoMode(false);
           void nativeSetVideoOrientation('auto');
           void nativeSetVideoScreenBrightness(-1);
+          previousFullscreenRef.current = false;
         }
         const placeholder = placeholderRef.current;
         if (placeholder?.parentNode && node.parentNode === document.body) {
