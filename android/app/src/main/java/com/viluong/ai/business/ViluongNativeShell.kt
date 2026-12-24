@@ -111,7 +111,8 @@ private enum class VlMainTab(val title: String, val icon: ImageVector) {
 private enum class VlSalesSection(val title: String) {
     CREATE("Tạo đơn"),
     CUSTOMERS("Khách hàng"),
-    INVENTORY("Kho hàng")
+    INVENTORY("Kho hàng"),
+    INVOICE("Hóa đơn")
 }
 
 private data class NativeBrowserTab(val id: Int, val title: String, val url: String)
@@ -199,7 +200,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                         onPrefillConsumed = { orderPrefill = null },
                         onSelect = { selectedSalesSection = it },
                         onSellMore = { orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE },
-                        onOpenInvoice = { NativeShellActivity.openMainAppTab(context, "orders") }
+                        onOpenInvoice = { selectedSalesSection = VlSalesSection.INVOICE }
                     )
                     VlMainTab.WEB -> NativeWebScreen()
                     VlMainTab.ASSISTANT -> NativeAssistantScreen(firebaseUid)
@@ -2113,6 +2114,7 @@ private fun SalesScreen(
                 VlSalesSection.CREATE -> NativeCreateOrderScreen(uid, prefill, onPrefillConsumed)
                 VlSalesSection.CUSTOMERS -> NativeCustomersScreen(uid, onSellMore)
                 VlSalesSection.INVENTORY -> NativeInventoryScreen(uid)
+                VlSalesSection.INVOICE -> NativeInvoiceScreen(uid)
             }
         }
     }

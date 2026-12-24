@@ -82,6 +82,8 @@ import {
   nativeScanWifiPrinters,
   nativeTestWifiPrinter,
   nativeSharePreMigrationDatabaseBackup,
+  nativePrintOverWifi,
+  nativePrintWithAndroidPrintManager,
 } from './utils/capacitorBridge';
 import {
   clearAllLearnedHabits,
@@ -180,6 +182,8 @@ import {
 } from './components/GoogleLoginRestoreModal';
 import { LockScreenPermissionsModal } from './components/LockScreenPermissionsModal';
 import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from './utils/businessDataNormalization';
+import { buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
+import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
 
 function pruneNotificationLogs(
   logs: NotificationLogEntry[],
@@ -4099,6 +4103,141 @@ export default function App() {
           message: error instanceof Error ? error.message : 'Không khôi phục được bản sao.',
         });
       }
+    },
+    'invoice:savePrintFields': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      try {
+        localStorage.setItem('vl_invoice_fields_v1', JSON.stringify(payload));
+        persistNativeShellActionResult('invoice:savePrintFields', { message: 'Đã lưu tùy chọn in.' });
+      } catch (error) {
+        persistNativeShellActionResult('invoice:savePrintFields', {
+          message: error instanceof Error ? error.message : 'Không lưu được tùy chọn in.',
+        });
+      }
+    },
+    'invoice:printWifi': (payload) => {
+      void (async () => {
+        try {
+          if (!payload || typeof payload !== 'object') throw new Error('Thiếu dữ liệu hóa đơn.');
+          const item = payload as { order?: unknown; options?: unknown; printer?: { ip?: unknown; port?: unknown } };
+          if (!item.order || typeof item.order !== 'object') throw new Error('Đơn hàng không hợp lệ.');
+          const order = item.order as Order;
+          const rawOptions = (item.options && typeof item.options === 'object' ? item.options : {}) as Partial<PrintOptionsConfig>;
+          const options: PrintOptionsConfig = {
+            paperSize: rawOptions.paperSize || '80mm',
+            customWidthMm: Number(rawOptions.customWidthMm) || 80,
+            copies: rawOptions.copies === 2 ? 2 : 1,
+            includeImage: Boolean(rawOptions.includeImage),
+            includeSignature: rawOptions.includeSignature !== false,
+            includeBankLogo: Boolean(rawOptions.includeBankLogo),
+            templateId: rawOptions.templateId || 'standard',
+            fields: {
+              showWarranty: rawOptions.fields?.showWarranty !== false,
+              showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
+              showDeposit: rawOptions.fields?.showDeposit !== false,
+              showRemaining: rawOptions.fields?.showRemaining !== false,
+              showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
+            },
+          };
+          const saved = loadStorage<AppSettings['defaultWifiPrinter']>('vl_saved_wifi_printer_v1', settings.defaultWifiPrinter || null);
+          const ip = String(item.printer?.ip || saved?.ip || '').trim();
+          const port = Number(item.printer?.port || saved?.port || 9100);
+          if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
+          const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
+          const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: 1 });
+          persistNativeShellActionResult('invoice:printWifi', {
+            message: result.printed ? `Đã gửi hóa đơn ${order.orderCode || ''} tới ${ip}:${port}.` : result.error || 'Máy in không nhận lệnh.',
+          });
+        } catch (error) {
+          persistNativeShellActionResult('invoice:printWifi', {
+            message: error instanceof Error ? error.message : 'Không in được qua Wi-Fi.',
+          });
+        }
+      })();
+    },
+    'invoice:printBluetooth': (payload) => {
+      void (async () => {
+        try {
+          if (!payload || typeof payload !== 'object') throw new Error('Thiếu dữ liệu hóa đơn.');
+          const item = payload as { order?: unknown; options?: unknown };
+          if (!item.order || typeof item.order !== 'object') throw new Error('Đơn hàng không hợp lệ.');
+          const order = item.order as Order;
+          const rawOptions = (item.options && typeof item.options === 'object' ? item.options : {}) as Partial<PrintOptionsConfig>;
+          const options: PrintOptionsConfig = {
+            paperSize: rawOptions.paperSize || '80mm',
+            customWidthMm: Number(rawOptions.customWidthMm) || 80,
+            copies: rawOptions.copies === 2 ? 2 : 1,
+            includeImage: Boolean(rawOptions.includeImage),
+            includeSignature: rawOptions.includeSignature !== false,
+            includeBankLogo: Boolean(rawOptions.includeBankLogo),
+            templateId: rawOptions.templateId || 'standard',
+            fields: {
+              showWarranty: rawOptions.fields?.showWarranty !== false,
+              showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
+              showDeposit: rawOptions.fields?.showDeposit !== false,
+              showRemaining: rawOptions.fields?.showRemaining !== false,
+              showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
+            },
+          };
+          const result = await printOrderViaBluetooth({
+            printer: getSavedBluetoothPrinter(),
+            order,
+            ownerName: settings.ownerName || 'Trần Vĩ Lương',
+            options,
+          });
+          persistNativeShellActionResult('invoice:printBluetooth', { message: result.message });
+        } catch (error) {
+          persistNativeShellActionResult('invoice:printBluetooth', {
+            message: error instanceof Error ? error.message : 'Không in được qua Bluetooth.',
+          });
+        }
+      })();
+    },
+    'invoice:printAndroid': (payload) => {
+      void (async () => {
+        try {
+          if (!payload || typeof payload !== 'object') throw new Error('Thiếu dữ liệu hóa đơn.');
+          const item = payload as { order?: unknown; options?: unknown };
+          if (!item.order || typeof item.order !== 'object') throw new Error('Đơn hàng không hợp lệ.');
+          const order = item.order as Order;
+          const rawOptions = (item.options && typeof item.options === 'object' ? item.options : {}) as Partial<PrintOptionsConfig>;
+          const options: PrintOptionsConfig = {
+            paperSize: rawOptions.paperSize || 'A4',
+            customWidthMm: Number(rawOptions.customWidthMm) || 80,
+            copies: rawOptions.copies === 2 ? 2 : 1,
+            includeImage: Boolean(rawOptions.includeImage),
+            includeSignature: rawOptions.includeSignature !== false,
+            includeBankLogo: Boolean(rawOptions.includeBankLogo),
+            templateId: rawOptions.templateId || 'standard',
+            fields: {
+              showWarranty: rawOptions.fields?.showWarranty !== false,
+              showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
+              showDeposit: rawOptions.fields?.showDeposit !== false,
+              showRemaining: rawOptions.fields?.showRemaining !== false,
+              showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
+            },
+          };
+          const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
+          const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${options.paperSize === 'A5' ? 'A5' : options.paperSize === 'A4' ? 'A4' : '80mm auto'};margin:8mm}body{font-family:Arial,sans-serif;color:#111}pre{white-space:pre-wrap;font:12pt/1.45 monospace}</style></head><body><pre>${lines.map(escapeHtml).join('\n')}</pre></body></html>`;
+          const result = await nativePrintWithAndroidPrintManager({
+            title: `Hóa đơn ${order.orderCode || order.id}`,
+            html,
+            paperSize: options.paperSize,
+            orientation: 'portrait',
+          });
+          persistNativeShellActionResult('invoice:printAndroid', {
+            message: result.started ? 'Đã mở Android Print Manager.' : result.error || 'Không mở được trình in Android.',
+          });
+        } catch (error) {
+          persistNativeShellActionResult('invoice:printAndroid', {
+            message: error instanceof Error ? error.message : 'Không in được qua Android Print Manager.',
+          });
+        }
+      })();
     },
   };
 
