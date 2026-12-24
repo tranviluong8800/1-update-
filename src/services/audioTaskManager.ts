@@ -836,17 +836,25 @@ class AudioTaskManager {
 
   private applyInterruptToMedia(mode: 'duck' | 'pause'): void {
     if (!this.controller) return;
-    this.syncEffectiveVolumeToController();
-    if (mode === 'pause' && this.controller.isPlaying() && !this.userManuallyPaused) {
-      this.pausedByInterrupt = true;
-      this.interruptPauseMode = 'pause';
-      try {
-        this.controller.pauseForInterrupt();
-      } catch {
-        // Ignore
+    if (mode === 'pause') {
+      this.syncEffectiveVolumeToController();
+      if (this.controller.isPlaying() && !this.userManuallyPaused) {
+        this.pausedByInterrupt = true;
+        this.interruptPauseMode = 'pause';
+        try {
+          this.controller.pauseForInterrupt();
+        } catch {
+          // Ignore
+        }
       }
-    } else if (mode === 'duck' && this.interruptPauseMode === 'none') {
+      return;
+    }
+    // Apply duck only on the transition into duck mode. Native player state
+    // notifications can arrive after every duck command; re-sending duck from
+    // each notification would create a feedback loop between JS and MediaSession.
+    if (this.interruptPauseMode === 'none') {
       this.interruptPauseMode = 'duck';
+      this.syncEffectiveVolumeToController();
     }
   }
 
