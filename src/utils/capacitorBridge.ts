@@ -2522,7 +2522,10 @@ export async function nativeStartMusicPlayback(options: {
       return { ok: false, error: 'Native player chỉ có trên Android.' };
     }
     try {
-      await ViLuongBridge.controlNativeMusicPlayback({ action: 'stop' });
+      const stopped = await ViLuongBridge.controlNativeMusicPlayback({ action: 'stop' });
+      if (!stopped?.ok) {
+        return { ok: false, error: stopped?.error || 'Không giải phóng được phiên phát nhạc trước.' };
+      }
       const res = await ViLuongBridge.startNativeMusicPlayback({
         tracksJson: JSON.stringify(options.tracks),
         startIndex: options.startIndex,
