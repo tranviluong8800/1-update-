@@ -86,6 +86,7 @@ import {
   parseAssistantBrowserAction,
 } from '../utils/browserActionEngine';
 import { Icon3D } from './Icon3D';
+import { showCapsuleNotice } from '../services/toastBus';
 import { LiquidToggle } from './LiquidControls';
 import {
   AllApiKeysExhaustedError,
@@ -425,8 +426,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     active: false,
     timer: null,
   });
-  const [wakeHintBanner, setWakeHintBanner] = useState<string | null>(null);
-
   isTabActiveRef.current = isTabActive;
   micPausedRef.current = micPaused;
   pocketPausedRef.current = pocketPaused;
@@ -707,7 +706,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const nextBoost = Math.max(-40, (settings.micSensitivityBoostPercent ?? 0) - 20);
         onUpdateSettings({ micSensitivityBoostPercent: nextBoost });
         const notice = 'Em nghe nhầm nhiều quá, em giảm độ nhạy xuống rồi anh';
-        setWakeHintBanner(notice);
+        showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: notice });
         if (settings.assistantReadAloud) onSpeakText(notice);
       }
     };
@@ -3231,7 +3230,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const boosted = Math.min(60, (settings.micSensitivityBoostPercent ?? 0) + 20);
           onUpdateSettings({ micSensitivityBoostPercent: boosted });
           const hint = 'Anh bấm giữ nút nguồn 2 giây hoặc lắc máy 2 cái để gọi em nhé.';
-          setWakeHintBanner(hint);
+          showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: hint });
           if (settings.assistantReadAloud) onSpeakText(hint);
         }
       }
@@ -3255,7 +3254,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (audioTaskManager.isAlertSpeaking()) {
         const alertErr = classifySpeechError({ alertProtected: true });
         audioTaskManager.recordSpeechError(alertErr);
-        setWakeHintBanner(alertErr.message);
+        showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: alertErr.message });
         return;
       }
     }
@@ -3346,7 +3345,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           audioTaskManager.setVoiceMicStage('SPEECH_RECOGNIZED');
           receivedSpeechThisSessionRef.current = true;
           missCountRef.current = 0;
-          setWakeHintBanner(null);
+          
           resetSilenceTimer();
         }
 
@@ -3377,7 +3376,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           classified.category === 'AUDIO_ERROR' ||
           classified.category === 'ALERT_TTS_PROTECTED'
         ) {
-          setWakeHintBanner(classified.message);
+          showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: classified.message });
         } else if (classified.category === 'PERMISSION_DENIED') {
           onReportAppError?.('mic_permission');
         }
@@ -3884,20 +3883,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Wake Word Miss / Sensitivity Adjustment Hint Bubble */}
-      {wakeHintBanner && (
-        <div className="app-card p-3 bg-violet-500/20 border border-violet-300/80 flex flex-wrap items-center justify-between gap-2 shadow-md">
-          <p className="text-xs font-extrabold">{wakeHintBanner}</p>
-          <button
-            type="button"
-            onClick={() => setWakeHintBanner(null)}
-            className="btn-glass-secondary px-2.5 py-1 text-[11px] font-bold cursor-pointer"
-          >
-            Đã hiểu
-          </button>
-        </div>
-      )}
 
       {/* 3D Animated Listening Center Stage */}
       {listening && (
