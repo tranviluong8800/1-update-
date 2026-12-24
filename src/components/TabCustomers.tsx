@@ -99,6 +99,15 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   const [search, setSearch] = useState('');
   const [customerColumns, setCustomerColumns] = useState<1 | 2 | 3>(1);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [mapTarget, setMapTarget] = useState<Customer | null>(null);
+  const [calendarTarget, setCalendarTarget] = useState<Customer | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<string>('');
+  const [confirmPatchPending, setConfirmPatchPending] = useState(false);
+  const [heldCustomerId, setHeldCustomerId] = useState<string | null>(null);
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
+  const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
+
   useEffect(() => {
     if (!selectedCustomerId) return;
     const previousBodyOverflow = document.body.style.overflow;
@@ -116,14 +125,6 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
       unregisterBack();
     };
   }, [selectedCustomerId]);
-  const [mapTarget, setMapTarget] = useState<Customer | null>(null);
-  const [calendarTarget, setCalendarTarget] = useState<Customer | null>(null);
-  const [syncBusy, setSyncBusy] = useState(false);
-  const [syncFeedback, setSyncFeedback] = useState<string>('');
-  const [confirmPatchPending, setConfirmPatchPending] = useState(false);
-  const [heldCustomerId, setHeldCustomerId] = useState<string | null>(null);
-  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
-  const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdStartRef = useRef<{ x: number; y: number } | null>(null);
 
