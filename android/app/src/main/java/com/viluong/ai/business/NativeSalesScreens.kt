@@ -331,7 +331,7 @@ internal fun NativeCreateOrderScreen(
         if (prefill != null) {
             customerSearch=""
             customerName=prefill.name; phone=prefill.phone; address=prefill.address
-            editingId=""; productName=""; productImage=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
+            editingId=""; editingSnapshot=null; productName=""; productImage=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
             depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
             onPrefillConsumed()
         }
@@ -609,7 +609,8 @@ internal fun NativeCustomersScreen(
     val selectedOrders=selectedCustomer?.let { customer ->
         orders.filter { order -> belongsToCustomer(order,customer) }.sortedByDescending { it.string("createdAt") }
     }.orEmpty()
-    val selectedDebt=selectedOrders.sumOf { it.number("remainingAmount").coerceAtLeast(0.0) }
+    val selectedDebt=if(selectedOrders.isEmpty()) selectedCustomer?.number("totalDebt")?.coerceAtLeast(0.0) ?: 0.0
+        else selectedOrders.sumOf { it.number("remainingAmount").coerceAtLeast(0.0) }
     val selectedSpent=if(selectedOrders.isEmpty()) selectedCustomer?.number("totalSpent") ?: 0.0
         else selectedOrders.sumOf { it.number("totalPrice").coerceAtLeast(0.0) }
 
