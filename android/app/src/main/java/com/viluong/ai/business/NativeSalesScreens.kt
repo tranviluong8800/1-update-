@@ -1,7 +1,14 @@
 package com.viluong.ai.business
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.clip
@@ -29,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,6 +53,36 @@ private fun currentOrderDate(): String = java.time.LocalDate.now().toString()
 private fun JSONObject.string(key: String): String = optString(key, "")
 private fun JSONObject.number(key: String): Double = optDouble(key, 0.0)
 
+private fun openNativeInventoryVideo(context: Context, videoUrl: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(Uri.parse(videoUrl), "video/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(intent)
+    } catch (_: Throwable) {
+    }
+}
+
+private fun compressNativeInventoryImage(context: Context, uri: Uri): String? {
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > 960 || bounds.outHeight / sampleSize > 960) sampleSize *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bitmap = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: return null
+        val output = ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output)
+        bitmap.recycle()
+        "data:image/jpeg;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+    } catch (_: Throwable) {
+        null
+    }
+}
+
 @Composable
 internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill?, onPrefillConsumed: () -> Unit) {
     val context = LocalContext.current
@@ -60,6 +98,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var productName by remember { mutableStateOf("") }
+    var productImage by remember { mutableStateOf("") }
     var inventoryId by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var deposit by remember { mutableStateOf("0") }
@@ -79,6 +118,13 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
+    val orderImagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val converted = uris.mapNotNull { uri -> compressNativeInventoryImage(context, uri) }
+        converted.firstOrNull()?.let { productImage = it }
+    }
+
     fun load() {
         executor.execute {
             try {
@@ -88,7 +134,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
         }
     }
     fun clearForm() {
-        editingId=""; customerSearch=""; customerName=""; phone=""; address=""; productName=""; inventoryId=""
+        editingId=""; customerSearch=""; customerName=""; phone=""; address=""; productName=""; productImage=""; inventoryId=""
         price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate(); shippingPaidBy="customer"
         depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
         warranty=""; notes=""
@@ -98,7 +144,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
         if (prefill != null) {
             customerSearch=""
             customerName=prefill.name; phone=prefill.phone; address=prefill.address
-            editingId=""; productName=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
+            editingId=""; productName=""; productImage=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
             depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
             onPrefillConsumed()
         }
@@ -151,18 +197,25 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             val quick = inventory
             quick.forEach { item ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if(inventoryId==item.string("id")) Color(0x337B65E8) else Color.White.copy(alpha=.55f)).clickable {
-                    inventoryId=item.string("id"); productName=item.string("name"); price=item.number("price").toLong().toString()
+                    inventoryId=item.string("id"); productName=item.string("name"); price=item.number("price").toLong().toString(); productImage=item.optJSONArray("imageUrls")?.optString(0)?.takeIf { it.isNotBlank() } ?: item.string("imageUrl")
                 }.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(item.string("name"),color=TextPrimary,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                         Text("Tồn: ${item.optInt("stock",0)} · ${moneyText(item.number("price"))}",color=TextMuted,fontSize=10.sp)
                     }
                     RadioButton(selected=inventoryId==item.string("id"),onClick={
-                        inventoryId=item.string("id");productName=item.string("name");price=item.number("price").toLong().toString()
+                        inventoryId=item.string("id");productName=item.string("name");price=item.number("price").toLong().toString();productImage=item.optJSONArray("imageUrls")?.optString(0)?.takeIf { it.isNotBlank() } ?: item.string("imageUrl")
                     })
                 }
             }
             OutlinedTextField(productName,{productName=it},label={Text("Sản phẩm / Máy")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { orderImagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f)) {
+                    Text(if (productImage.isBlank()) "Thêm ảnh máy" else "Đổi ảnh máy")
+                }
+                if (productImage.isNotBlank()) TextButton(onClick = { productImage = "" }) { Text("Bỏ ảnh") }
+            }
+            if (productImage.isNotBlank()) Text("Ảnh máy sẽ được gắn vào phiếu bán hàng.", color=TextMuted, fontSize=10.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(price,{price=it},label={Text("Giá bán")},modifier=Modifier.weight(1f),singleLine=true)
                 OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit)},label={Text("Số lượng")},modifier=Modifier.weight(1f),singleLine=true)
@@ -231,7 +284,11 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     order.put("id",id)
                     order.put("orderCode",old?.string("orderCode")?.takeIf{it.isNotBlank()} ?: "VL-"+SimpleDateFormat("yyMMdd-HHmmss",Locale.US).format(Date()))
                     order.put("customerName",customerName.trim());order.put("phone",phone.trim());order.put("address",address.trim())
-                    order.put("productName",productName.trim());order.put("inventoryId",inventoryId);order.put("quantity",(quantity.toIntOrNull()?:1).coerceAtLeast(1))
+                    val matchedCustomer = customers.firstOrNull { it.string("phone").filter(Char::isDigit) == phone.filter(Char::isDigit) }
+                    if (matchedCustomer != null) order.put("customerId", matchedCustomer.string("id"))
+                    order.put("productName",productName.trim())
+                    if (productImage.isNotBlank()) order.put("productImage",productImage) else order.remove("productImage")
+                    order.put("inventoryId",inventoryId);order.put("quantity",(quantity.toIntOrNull()?:1).coerceAtLeast(1))
                     order.put("totalPrice",total);order.put("depositAmount",dep);order.put("shippingFee",ship)
                     order.put("shippingPaidBy",shippingPaidBy);order.put("remainingAmount",remaining);order.put("warranty",warranty)
                     order.put("deliveryDate",deliveryDate);order.put("notes",notes)
@@ -295,7 +352,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick={
                             editingId=order.string("id");customerName=order.string("customerName");phone=order.string("phone");address=order.string("address")
-                            productName=order.string("productName");inventoryId=order.string("inventoryId");price=(order.number("totalPrice") / order.optInt("quantity",1).coerceAtLeast(1)).toLong().toString()
+                            productName=order.string("productName");productImage=order.string("productImage");inventoryId=order.string("inventoryId");price=(order.number("totalPrice") / order.optInt("quantity",1).coerceAtLeast(1)).toLong().toString()
                             quantity=order.optInt("quantity",1).toString();deposit=order.number("depositAmount").toLong().toString()
                             shipping=order.number("shippingFee").toLong().toString();deliveryDate=order.string("deliveryDate");shippingPaidBy=order.optString("shippingPaidBy","customer")
                             val depositDetail=order.optJSONObject("paymentDeposit")
@@ -385,7 +442,23 @@ internal fun NativeInventoryScreen(uid: String) {
     val context=LocalContext.current;val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
     val executor=remember{NativeSalesRepository.sharedExecutor()};val main=remember{Handler(Looper.getMainLooper())}
     var inventory by remember{mutableStateOf(listOf<JSONObject>())};var category by remember{mutableStateOf("Tất cả")}
-    var editing by remember{mutableStateOf<JSONObject?>(null)};var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var stock by remember{mutableStateOf("")};var condition by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
+    var editing by remember{mutableStateOf<JSONObject?>(null)};var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var stock by remember{mutableStateOf("")};var condition by remember{mutableStateOf("")}
+    var productionYear by remember{mutableStateOf("")};var warranty by remember{mutableStateOf("")}
+    var imageUrls by remember{mutableStateOf(emptyList<String>())};var videoUrl by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val converted = uris.mapNotNull { uri -> compressNativeInventoryImage(context, uri) }
+        if (converted.isNotEmpty()) imageUrls = (imageUrls + converted).distinct().take(8)
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
+            videoUrl = uri.toString()
+        }
+    }
+    fun resetInventoryForm() {
+        editing = JSONObject(); name = ""; price = ""; stock = "1"; condition = ""
+        productionYear = ""; warranty = ""; imageUrls = emptyList(); videoUrl = ""
+    }
     fun load(){executor.execute{try{val data=repo.inventory(uid);main.post{inventory=data}}catch(e:Exception){main.post{error=e.message?:"Không đọc được kho hàng."}}}}
     LaunchedEffect(uid){load()}
     fun categoryOf(item:JSONObject):String {
@@ -405,7 +478,7 @@ internal fun NativeInventoryScreen(uid: String) {
         GlassPanel {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Kho máy",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                Button(onClick={editing=JSONObject();name="";price="";stock="1";condition=""}){Text("+ Thêm máy")}
+                Button(onClick={resetInventoryForm()}){Text("+ Thêm máy")}
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 listOf("Tất cả","ba lô","giày da","chặt","dập","Khác").forEach { item -> FilterChip(selected=category==item,onClick={category=item},label={Text(item)}) }
@@ -421,8 +494,24 @@ internal fun NativeInventoryScreen(uid: String) {
                     Text(moneyText(item.number("price")),color=GlassCyan,fontSize=15.sp,fontWeight=FontWeight.Bold)
                     Text("Tồn kho: ${item.optInt("stock",0)} máy · ${categoryOf(item)}",color=TextMuted,fontSize=11.sp)
                     Text(item.string("condition"),color=TextMuted,fontSize=11.sp)
+                    if (item.string("productionYear").isNotBlank()) Text("Năm SX: " + item.string("productionYear"),color=TextMuted,fontSize=10.sp)
+                    if (item.string("warranty").isNotBlank()) Text("Bảo hành: " + item.string("warranty"),color=TextMuted,fontSize=10.sp)
+                    if ((item.optJSONArray("imageUrls")?.length() ?: if (item.string("imageUrl").isNotBlank()) 1 else 0) > 0) Text("Có ảnh máy",color=GlassCyan,fontSize=10.sp)
+                    if (item.string("videoUrl").isNotBlank()) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text("Có video giới thiệu",color=GlassCyan,fontSize=10.sp,modifier=Modifier.weight(1f))
+                            TextButton(onClick={openNativeInventoryVideo(context,item.string("videoUrl"))}) { Text("Phát") }
+                        }
+                    }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick={editing=item;name=item.string("name");price=item.number("price").toLong().toString();stock=item.optInt("stock",0).toString();condition=item.string("condition")}){Text("Sửa")}
+                        OutlinedButton(onClick={
+                            editing=item;name=item.string("name");price=item.number("price").toLong().toString()
+                            stock=item.optInt("stock",0).toString();condition=item.string("condition")
+                            productionYear=item.string("productionYear");warranty=item.string("warranty")
+                            imageUrls=item.optJSONArray("imageUrls")?.let { arr -> (0 until arr.length()).map { idx -> arr.optString(idx) }.filter { it.isNotBlank() } }
+                                ?: item.string("imageUrl").takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
+                            videoUrl=item.string("videoUrl")
+                        }){Text("Sửa")}
                         TextButton(onClick={executor.execute{try{repo.deleteInventory(uid,item.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được máy."}}}}){Text("Xóa",color=Color(0xFFB3261E))}
                     }
                 }
@@ -437,12 +526,38 @@ internal fun NativeInventoryScreen(uid: String) {
             OutlinedTextField(price,{price=it},label={Text("Giá bán")},singleLine=true)
             OutlinedTextField(stock,{stock=it.filter(Char::isDigit)},label={Text("Số lượng")},singleLine=true)
             OutlinedTextField(condition,{condition=it},label={Text("Tình trạng / Ghi chú")},minLines=2)
+            OutlinedTextField(productionYear,{productionYear=it.filter(Char::isDigit).take(4)},label={Text("Năm sản xuất")},singleLine=true)
+            OutlinedTextField(warranty,{warranty=it},label={Text("Thời gian bảo hành")},singleLine=true)
+            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                OutlinedButton(onClick={imagePicker.launch(arrayOf("image/*"))}, modifier=Modifier.weight(1f)) {
+                    Text("Thêm ảnh (${imageUrls.size}/8)")
+                }
+                TextButton(onClick={imageUrls=emptyList()}, enabled=imageUrls.isNotEmpty()) { Text("Xóa ảnh") }
+            }
+            if (imageUrls.isNotEmpty()) Text("${imageUrls.size} ảnh đã nén và lưu trong dữ liệu kho.",color=GlassCyan,fontSize=10.sp)
+            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                OutlinedButton(onClick={videoPicker.launch(arrayOf("video/*"))}, modifier=Modifier.weight(1f)) {
+                    Text(if(videoUrl.isBlank()) "Chọn video" else "Đổi video")
+                }
+                if(videoUrl.isNotBlank()) TextButton(onClick={videoUrl=""}) { Text("Bỏ") }
+            }
+            if(videoUrl.isNotBlank()) {
+                Text("Video đã liên kết với mục kho.",color=GlassCyan,fontSize=10.sp)
+                TextButton(onClick={openNativeInventoryVideo(context,videoUrl)}) { Text("Phát video") }
+            }
         }
     },confirmButton={TextButton(onClick={
         if(name.isBlank()||moneyValue(price)<=0){error="Cần nhập tên máy và giá bán.";return@TextButton}
         val row=JSONObject(editing?.toString()?:"{}")
         try { if(row.optString("id").isBlank()) {row.put("id","inv-"+UUID.randomUUID());row.put("createdAt",java.time.Instant.now().toString())}
             row.put("name",name);row.put("price",moneyValue(price));row.put("stock",stock.toIntOrNull()?:0);row.put("condition",condition)
+            row.put("productionYear",productionYear.trim())
+            row.put("warranty",warranty.trim())
+            val savedImages = org.json.JSONArray()
+            imageUrls.take(8).forEach { savedImages.put(it) }
+            row.put("imageUrls", savedImages)
+            if (imageUrls.isNotEmpty()) row.put("imageUrl", imageUrls.first()) else row.remove("imageUrl")
+            if (videoUrl.isNotBlank()) row.put("videoUrl", videoUrl) else row.remove("videoUrl")
             executor.execute{try{repo.saveInventory(uid,row);main.post{editing=null;load()}}catch(e:Exception){main.post{error=e.message?:"Không lưu được máy."}}}
         }catch(e:Exception){error=e.message?:"Dữ liệu không hợp lệ."}
     }){Text("Lưu")}},dismissButton={TextButton(onClick={editing=null}){Text("Hủy")}})

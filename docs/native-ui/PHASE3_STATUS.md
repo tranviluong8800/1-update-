@@ -9,6 +9,8 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Compose Native Shell với 7 mục điều hướng chính và điều hướng Bán hàng.
 - Tổng quan đọc các bản ghi đơn hàng, khách hàng và kho từ Room Native.
 - Bán hàng Native có màn tạo/sửa/xóa đơn, khách hàng và kho; repository giữ payload JSON đầy đủ theo UID trong Room.
+- Kho Native có thể thêm nhiều ảnh (nén JPEG, lưu `imageUrl/imageUrls`), liên kết video, năm sản xuất và bảo hành; nội dung JSON cũ được giữ lại khi sửa mục kho.
+- Đơn hàng Native giữ ảnh máy `productImage` và liên kết `customerId` khi khớp khách đã lưu.
 - Trợ lý AI Native dùng lại cầu nối câu lệnh, lịch sử hội thoại hiện tại và `AudioCoordinator`; không tạo bộ thu âm song song.
 - Đọc thông báo Native dùng `NotificationReaderService` và giữ công tắc độc lập với trợ lý giọng nói.
 - Lịch sử Native đọc snapshot Room, quản lý gợi ý chủ động, gửi các hành động nghiệp vụ về handler hiện có.
