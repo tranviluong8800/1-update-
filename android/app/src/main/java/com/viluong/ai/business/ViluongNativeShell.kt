@@ -783,7 +783,7 @@ private fun NativeWebScreen() {
                         modifier = Modifier.clickable {
                             customSources = customSources.filterNot { it.id == item.id }
                             persistNativeCustomSources(customSources)
-                        }.padding(start = 5.dp, vertical = 3.dp)
+                        }.padding(start = 5.dp, top = 3.dp, end = 0.dp, bottom = 3.dp)
                     )
                 }
             }
