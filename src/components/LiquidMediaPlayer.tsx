@@ -175,8 +175,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         if (!bridge) return;
         nativeMusicHandle = await bridge.addListener('nativeMusicState', (data: any) => {
           if (!data) return;
-          if (data.active === false && data.byUser) {
-            clearMusicStateFromNative();
+          if (data.active === false) {
+            if (data.byUser) clearMusicStateFromNative();
             return;
           }
           if (!getMediaPlayerState().music.currentTrack) return;
