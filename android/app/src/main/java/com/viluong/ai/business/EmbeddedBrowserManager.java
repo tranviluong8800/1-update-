@@ -940,7 +940,9 @@ public final class EmbeddedBrowserManager {
             lp.height = Math.max(1, boundHeight);
             webView.setLayoutParams(lp);
         }
-        if (mediaFullscreenSuppressed) {
+        if (mediaFullscreenSuppressed || nativeShellOverlaySuppressed) {
+            // Bounds updates can arrive from the covered React tree. Keep the
+            // single browser surface hidden for the entire Native Shell session.
             webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
@@ -1019,7 +1021,8 @@ public final class EmbeddedBrowserManager {
         customViewCallback = null;
         customView = null;
         if (webView != null) {
-            if (!mediaFullscreenSuppressed && isVisible && boundWidth >= 40 && boundHeight >= 40) {
+            if (!mediaFullscreenSuppressed && !nativeShellOverlaySuppressed
+                && isVisible && boundWidth >= 40 && boundHeight >= 40) {
                 webView.setVisibility(View.VISIBLE);
                 webView.bringToFront();
             } else {
