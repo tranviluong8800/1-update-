@@ -93,20 +93,20 @@ Trạng thái dùng thống nhất:
 | ID | Nhóm | Nội dung phải chứng minh | Bằng chứng nghiệm thu | Trạng thái ban đầu |
 |---|---|---|---|---|
 | A01 | Kiến trúc | Launcher và điều hướng chính thực sự Native; xác định mọi WebView/Bridge còn lại | Sơ đồ luồng, danh sách Activity/Fragment/Compose route, rà soát manifest và dependency | IN_PROGRESS |
-| A02 | Tính năng | Mỗi tab và nghiệp vụ cũ có màn hình/luồng Native tương đương | Feature parity matrix, ảnh/video test và kết quả thao tác | BLOCKED |
+| A02 | Tính năng | Mỗi tab và nghiệp vụ cũ có màn hình/luồng Native tương đương | Feature parity matrix, ảnh/video test và kết quả thao tác | IN_PROGRESS |
 | A03 | Dữ liệu | Xác định nguồn dữ liệu chuẩn; schema, DAO, transaction và migration đầy đủ | Danh sách DB/table/entity/DAO/version, migration test | IN_PROGRESS |
 | A04 | Bảo toàn dữ liệu | Nâng cấp APK không mất đơn hàng, khách hàng, kho, lịch sử, cấu hình | DB fixture bản sao, so sánh số bản ghi và checksum/đối chiếu dữ liệu | BLOCKED |
 | A05 | Đồng bộ | Firebase/Google Drive đăng nhập, upload, download, conflict, retry, offline | Log đã che bí mật, test hai thiết bị và phục hồi bản sao | BLOCKED |
-| A06 | AI | API key lưu an toàn, gọi AI online/offline theo thiết kế, lỗi mạng có xử lý | Test key hợp lệ/sai/thiếu, không rò key trong log hoặc APK | BLOCKED |
+| A06 | AI | API key lưu an toàn, gọi AI online/offline theo thiết kế, lỗi mạng có xử lý | Test key hợp lệ/sai/thiếu, không rò key trong log hoặc APK | IN_PROGRESS |
 | A07 | Microphone | Một engine mic hoạt động tại một thời điểm; wake/command handoff an toàn | Log trạng thái IDLE/WAKE/COMMAND, test tranh chấp mic | BLOCKED |
-| A08 | TTS/notification | Assistant và Notification Reader độc lập, đúng thứ tự, không đọc lặp | Test notification mẫu, queue TTS, nhạc đang phát | BLOCKED |
+| A08 | TTS/notification | Assistant và Notification Reader độc lập, đúng thứ tự, không đọc lặp | Test notification mẫu, queue TTS, nhạc đang phát | IN_PROGRESS |
 | A09 | Media | Nhạc/video/YouTube, nền, media session, volume, fullscreen, PiP | Test lifecycle, nút cứng, xoay màn hình, HONOR thực tế | BLOCKED |
-| A10 | Quyền Android | Xin/cấp/từ chối/thu hồi quyền và khôi phục sau reboot | Ma trận runtime permission theo Android API/ROM | BLOCKED |
+| A10 | Quyền Android | Xin/cấp/từ chối/thu hồi quyền và khôi phục sau reboot | Ma trận runtime permission theo Android API/ROM | IN_PROGRESS |
 | A11 | Ngoại vi | Bluetooth printer, camera, contacts, location, widget, quick settings | Test trên thiết bị thật và log hệ thống | BLOCKED |
-| A12 | UI/UX | Điều hướng, back, bàn phím, inset, xoay ngang, màn hình nhỏ/lớn | Bộ ảnh chuẩn và test thao tác từng màn hình | BLOCKED |
-| A13 | Hiệu năng | Khởi động, RAM, CPU, ANR, crash, rò rỉ Activity/Service | Startup trace, memory profile, crash/ANR logs | BLOCKED |
+| A12 | UI/UX | Điều hướng, back, bàn phím, inset, xoay ngang, màn hình nhỏ/lớn | Bộ ảnh chuẩn và test thao tác từng màn hình | NOT_STARTED |
+| A13 | Hiệu năng | Khởi động, RAM, CPU, ANR, crash, rò rỉ Activity/Service | Startup trace, memory profile, crash/ANR logs | NOT_STARTED |
 | A14 | Bảo mật | Secrets, exported components, backup policy, cleartext/network config | Manifest review, secret scan, cấu hình release review | IN_PROGRESS |
-| A15 | Release | Build reproducible, APK đúng package, chữ ký V2/V3 và cài nâng cấp | Workflow run, apksigner verify, install/update test | BLOCKED |
+| A15 | Release | Build reproducible, APK đúng package, chữ ký V2/V3 và cài nâng cấp | Workflow run, apksigner verify, install/update test | IN_PROGRESS |
 | A16 | Hồi quy | Không mất chức năng cũ và không phát sinh lỗi liên tab | Regression suite có kết quả và commit SHA tương ứng | BLOCKED |
 
 ## 4. Quy tắc phối hợp với Giai đoạn 3 và 5
@@ -182,6 +182,10 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Native Google Drive transport là positive control: HTTPS host/path allowlist và không auto-follow redirect.
 - Không sửa Manifest, network config, entity, backup plugin, vault hoặc token transport do nguy cơ xung đột Giai đoạn 3/5.
 
+### Bộ test nghiệm thu chuẩn hóa (25-12-2026)
+- Đã tạo ACCEPTANCE_TEST_PLAN_2026-12-25.md với 56 ca kiểm thử migration/data integrity, backup/restore, voice/intent, notifications, contacts/inventory, invoice/print, widgets, security và Release.
+- Tất cả ca được đánh dấu NOT RUN/BLOCKED trừ phần CI đã đạt; đây là kế hoạch chạy sau khi Giai đoạn 3/5 bàn giao, không phải kết quả test giả lập.
+
 ### Việc tiếp theo
 - Run #970 tại HEAD 89e973d đang in progress ở bước Release compile; run #971 tại commit tài liệu df0597f cũng đang in progress. Các bước type-check, Web build, Capacitor sync, 5 widget checks, wrapper và signing prep đều SUCCESS.
 - Test round-trip JSON backup/restore qua cả Native Settings và GoogleLoginRestoreModal; kiểm tra classification/clearedHabitKeys và A/B UID trên bản sao.
@@ -233,3 +237,18 @@ Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục ph
 - SEC-BOOT-01 P2 potential: BootCompletedReceiver exported=true, no receiver permission, accepts non-standard QUICKBOOT_POWERON and does not check caller. That branch may attempt to start AiForegroundService when background assistant/lockscreen or notification access preferences are active.
 - Not classified as a confirmed exploit: need test explicit broadcast from companion APK on HONOR and Android versions, including background FGS restrictions. Standard BOOT_COMPLETED/LOCKED_BOOT_COMPLETED/MY_PACKAGE_REPLACED are system-protected; WidgetActionReceiver remains exported=false.
 - Evidence/test matrix in SECURITY_BOUNDARY_AUDIT_2026-12-25.md and PERMISSION_SCOPE_AUDIT_2026-12-25.md. No source edits.
+
+
+### Trạng thái ma trận A01–A16 tại HEAD tài liệu 61ec471 (25-12-2026)
+
+- A01/A02/A03: static architecture, parity and Room inspection are in progress; Native UI exists but remains hybrid, not Native-only.
+- A04/A05: blocked pending backup/restore and multi-account/device integration tests on synthetic DB copies.
+- A06: security audit has confirmed plaintext API-key copies and plaintext vault fallback; secure-key migration is not verified.
+- A07/A08: Voice Stop/Cancel and Native Notification → Assistant Work separation remain open; no HONOR runtime test.
+- A09: media lifecycle and Phase 5 ownership; don't alter its source.
+- A10: permission source inventory documented; runtime grant/revoke test remains pending.
+- A11: printer, Bluetooth, contact and widgets require physical-device tests.
+- A12/A13: full layout/performance profiling has not been run in 6A.
+- A14: cleartext HTTP, Android Auto Backup, Keystore restore, exported assistant Intent and transient query logging findings are open.
+- A15: Release CI #970 at source commit 89e973d passed type-check, Web build, Capacitor sync, widget checks, signed Release, signature/package/version validation and artifact upload. Install/upgrade and HONOR tests are still pending.
+- A16: full regression remains blocked until Giai đoạn 3/5 hand off.
