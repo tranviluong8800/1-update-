@@ -288,6 +288,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
         return merged;
       });
       setStatusMsg(`Tìm thấy ${res.devices.length} thiết bị máy in Bluetooth.`);
+      if (res.error) setErrorMsg(res.error);
       if (speakPrompts) {
         onSpeakAction(
           `Đã tìm thấy máy in ${res.devices[0].name}, vui lòng bấm vào để kết nối`
