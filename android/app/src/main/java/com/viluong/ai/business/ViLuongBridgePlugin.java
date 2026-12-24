@@ -3228,8 +3228,11 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.resolve(ret);
                 return;
             }
-            boolean permGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+            boolean connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+            boolean scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+            boolean permGranted = connectGranted && scanGranted;
             boolean enabled = false;
             try {
                 enabled = adapter.isEnabled();
@@ -3264,7 +3267,8 @@ public class ViLuongBridgePlugin extends Plugin {
                 return;
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                && (getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                    || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED)) {
                 Activity activity = getActivity();
                 if (activity != null) {
                     ActivityCompat.requestPermissions(
