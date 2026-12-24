@@ -614,6 +614,21 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void consumePendingNativeShellTab(PluginCall call) {
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences("vl_native_shell_navigation", Context.MODE_PRIVATE);
+            String tab = prefs.getString("pending_tab", "");
+            if (tab == null) tab = "";
+            if (!tab.isEmpty()) prefs.edit().remove("pending_tab").commit();
+            JSObject result = new JSObject();
+            result.put("tab", tab);
+            call.resolve(result);
+        } catch (Throwable error) {
+            call.reject("Không đọc được yêu cầu chuyển màn hình Native Shell: " + error.getMessage(), error);
+        }
+    }
+
+    @PluginMethod
     public void openNativeShell(PluginCall call) {
         String uid = call.getString("uid");
         if (uid == null || uid.trim().isEmpty()) { call.reject("Không thể mở Native Shell khi chưa có UID Firebase đang đăng nhập."); return; }

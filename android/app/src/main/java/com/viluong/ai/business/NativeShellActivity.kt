@@ -1,5 +1,7 @@
 package com.viluong.ai.business
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -12,7 +14,22 @@ import androidx.core.view.WindowInsetsControllerCompat
  * MainActivity remains the launcher until every business screen is migrated and verified.
  */
 class NativeShellActivity : ComponentActivity() {
-    companion object { const val EXTRA_FIREBASE_UID = "com.viluong.ai.business.EXTRA_FIREBASE_UID" }
+    companion object {
+        const val EXTRA_FIREBASE_UID = "com.viluong.ai.business.EXTRA_FIREBASE_UID"
+        private const val NAV_PREFS = "vl_native_shell_navigation"
+        private const val NAV_KEY = "pending_tab"
+
+        fun openMainAppTab(context: Context, tab: String) {
+            val allowed = setOf("orders", "web", "assistant", "notifications", "history", "settings")
+            if (tab !in allowed) return
+            context.getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
+                .edit().putString(NAV_KEY, tab).commit()
+            val intent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            context.startActivity(intent)
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val firebaseUid = intent.getStringExtra(EXTRA_FIREBASE_UID)?.trim().orEmpty()

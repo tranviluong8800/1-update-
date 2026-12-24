@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +115,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
     var selectedTab by rememberSaveable { mutableStateOf(VlMainTab.OVERVIEW) }
     var selectedSalesSection by rememberSaveable { mutableStateOf(VlSalesSection.CREATE) }
     var orderPrefill by remember { mutableStateOf<NativeCustomerPrefill?>(null) }
+    val context = LocalContext.current
 
     Box(
         modifier = Modifier.fillMaxSize().background(
@@ -135,20 +137,30 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                         firebaseUid, selectedSalesSection, orderPrefill,
                         onPrefillConsumed = { orderPrefill = null },
                         onSelect = { selectedSalesSection = it },
-                        onSellMore = { orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE }
+                        onSellMore = { orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE },
+                        onOpenInvoice = { NativeShellActivity.openMainAppTab(context, "orders") }
                     )
-                    VlMainTab.WEB -> SimpleNativeScreen("Web", "Không gian trình duyệt Native")
-                    VlMainTab.ASSISTANT -> SimpleNativeScreen("Trợ lý AI", "Trợ lý công việc và điều khiển giọng nói")
-                    VlMainTab.NOTICES -> SimpleNativeScreen("Đọc tin", "Trung tâm đọc thông báo độc lập")
-                    VlMainTab.HISTORY -> SimpleNativeScreen("Lịch sử", "Lịch sử hoạt động và giao dịch")
-                    VlMainTab.SETTINGS -> SimpleNativeScreen("Cài đặt", "Cấu hình ứng dụng VĨ LƯƠNG BUSINESS")
+                    VlMainTab.WEB -> NativeShellActivity.openMainAppTab(context, "web")
+                    VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
+                    VlMainTab.NOTICES -> NativeShellActivity.openMainAppTab(context, "notifications")
+                    VlMainTab.HISTORY -> NativeShellActivity.openMainAppTab(context, "history")
+                    VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
                 }
             }
         }
         NativeBottomBar(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 7.dp),
             selectedTab
-        ) { selectedTab = it }
+        ) { tab ->
+            when (tab) {
+                VlMainTab.OVERVIEW, VlMainTab.SALES -> selectedTab = tab
+                VlMainTab.WEB -> NativeShellActivity.openMainAppTab(context, "web")
+                VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
+                VlMainTab.NOTICES -> NativeShellActivity.openMainAppTab(context, "notifications")
+                VlMainTab.HISTORY -> NativeShellActivity.openMainAppTab(context, "history")
+                VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
+            }
+        }
     }
 }
 
@@ -294,10 +306,15 @@ private fun SalesScreen(
     prefill: NativeCustomerPrefill?,
     onPrefillConsumed: () -> Unit,
     onSelect: (VlSalesSection) -> Unit,
-    onSellMore: (NativeCustomerPrefill) -> Unit
+    onSellMore: (NativeCustomerPrefill) -> Unit,
+    onOpenInvoice: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
-        Text("Bán hàng", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bán hàng", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Hóa đơn & máy in", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpenInvoice).padding(horizontal = 9.dp, vertical = 8.dp))
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 4.dp).clip(RoundedCornerShape(17.dp))
                 .background(Color.White.copy(alpha = 0.075f)).border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(17.dp)).padding(4.dp),

@@ -184,6 +184,7 @@ export interface NativeGoogleDrivePlugin {
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   openNativeShell?: (options: { uid: string }) => Promise<{ opened: boolean }>;
+  consumePendingNativeShellTab?: () => Promise<{ tab?: string }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
   exportLogcatToFile?: () => Promise<{ saved: boolean; fileName?: string; path?: string; lineCount?: number; bytes?: number; error?: string }>;
   syncWeatherWidgetApiKey?: (options: { apiKey: string }) => Promise<{ ok: boolean }>;
@@ -718,6 +719,13 @@ export function isNativeAndroid(): boolean {
 export interface NativeDataMigrationPlugin {
   syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string } }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
   syncRoomToLocalStorage: (options: { uid: string }) => Promise<{ records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> }; orderCount: number; customerCount: number; inventoryCount: number }>;
+}
+
+export async function nativeConsumePendingNativeShellTab(): Promise<string> {
+  if (!isNativeAndroid() || !ViLuongBridge?.consumePendingNativeShellTab) return '';
+  const result = await ViLuongBridge.consumePendingNativeShellTab();
+  const tab = String(result?.tab || '');
+  return ['orders', 'web', 'assistant', 'notifications', 'history', 'settings'].includes(tab) ? tab : '';
 }
 
 export async function nativeOpenNativeShell(uid: string): Promise<boolean> {

@@ -65,6 +65,7 @@ import {
   nativeGetBackgroundAssistantStatus,
   nativeNotifyWebUiReady,
   nativeOpenNativeShell,
+  nativeConsumePendingNativeShellTab,
   nativeReadBusinessRecordsFromRoom,
   nativeSyncBusinessRecordsToRoom,
   nativeGetCurrentGps,
@@ -979,6 +980,34 @@ export default function App() {
     }
     setSessionTabRestored(true);
   }, [appReady, sessionTabRestored]);
+
+  useEffect(() => {
+    let disposed = false;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+    const consumeRequestedTab = () => {
+      void nativeConsumePendingNativeShellTab().then((tab) => {
+        if (!disposed && tab) handleSelectTab(tab as TabId);
+      }).catch((error: unknown) => {
+        console.warn('[NativeShell] Không nhận được tab được yêu cầu:', error);
+      });
+    };
+    window.addEventListener('focus', consumeRequestedTab);
+    document.addEventListener('visibilitychange', consumeRequestedTab);
+    void CapacitorApp.addListener('appStateChange', (state) => {
+      if (state.isActive) consumeRequestedTab();
+    }).then((handle) => {
+      if (disposed) void handle.remove();
+      else appStateHandle = handle;
+    }).catch(() => {});
+    const initialCheck = window.setTimeout(consumeRequestedTab, 350);
+    return () => {
+      disposed = true;
+      window.clearTimeout(initialCheck);
+      window.removeEventListener('focus', consumeRequestedTab);
+      document.removeEventListener('visibilitychange', consumeRequestedTab);
+      if (appStateHandle) void appStateHandle.remove();
+    };
+  }, []);
 
   const persistBusinessArray = (key: 'vl_orders' | 'vl_customers' | 'vl_inventory', value: unknown[]) => {
     if (businessHydrationSkipRef.current > 0) { businessHydrationSkipRef.current -= 1; return; }
