@@ -49,6 +49,7 @@ public final class NativeMusicPlaybackService extends Service {
     private static final String KEY_POSITION = "position_ms";
     private static final String KEY_VOLUME = "volume";
     private static final String KEY_WANTS_PLAY = "wants_play";
+    private static final String KEY_IS_PLAYING = "is_playing";
     private static final String KEY_EXPLICITLY_STOPPED = "explicitly_stopped";
     private static final String KEY_USER_PAUSED = "user_paused";
     private static final String KEY_STOPPED_TRACK_ID = "stopped_track_id";
@@ -507,6 +508,7 @@ public final class NativeMusicPlaybackService extends Service {
                 .putLong(KEY_POSITION, position)
                 .putFloat(KEY_VOLUME, volume)
                 .putBoolean(KEY_WANTS_PLAY, wantsPlay)
+                .putBoolean(KEY_IS_PLAYING, prepared && player != null && player.isPlaying())
                 .putBoolean(KEY_EXPLICITLY_STOPPED, explicitlyStopped)
                 .putBoolean(KEY_USER_PAUSED, userPaused)
                 .putString(KEY_STOPPED_TRACK_ID, lastStoppedTrackId)
