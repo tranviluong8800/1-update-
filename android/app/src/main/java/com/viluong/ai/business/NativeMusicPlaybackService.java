@@ -92,6 +92,7 @@ public final class NativeMusicPlaybackService extends Service {
                 try {
                     player.start();
                     error = "";
+                    userPaused = false;
                 } catch (IllegalStateException startError) {
                     error = "Không thể tiếp tục phát sau khi nhận Audio Focus: " + startError.getMessage();
                 }
@@ -307,6 +308,7 @@ public final class NativeMusicPlaybackService extends Service {
                             resumeOnFocusGain = false;
                             error = "";
                             mp.start();
+                            userPaused = false;
                         } catch (IllegalStateException startError) {
                             error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
                             wantsPlay = false;
@@ -341,8 +343,7 @@ public final class NativeMusicPlaybackService extends Service {
     private void handle(String action, long pos) { handleControl(action, pos, volume, false); }
     private void handleControl(String action, long pos, float vol) { handleControl(action, pos, vol, false); }
     private void handleControl(String action, long pos, float vol, boolean byUser) {
-        if (byUser && "play".equals(action)) userPaused = false;
-        else if (byUser && "pause".equals(action)) userPaused = true;
+        if (byUser && "pause".equals(action)) userPaused = true;
         if ("play".equals(action)) {
             wantsPlay = true;
             if (prepared && player != null) {
@@ -351,6 +352,7 @@ public final class NativeMusicPlaybackService extends Service {
                         resumeOnFocusGain = false;
                         error = "";
                         player.start();
+                        userPaused = false;
                     } catch (IllegalStateException e) {
                         error = "Không thể tiếp tục phát: " + e.getMessage();
                     }
