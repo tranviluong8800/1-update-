@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -52,6 +53,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import android.app.Activity
+import android.widget.FrameLayout
+import android.net.Uri
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -141,7 +147,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                         onSellMore = { orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE },
                         onOpenInvoice = { NativeShellActivity.openMainAppTab(context, "orders") }
                     )
-                    VlMainTab.WEB -> NativeShellActivity.openMainAppTab(context, "web")
+                    VlMainTab.WEB -> NativeWebScreen()
                     VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
                     VlMainTab.NOTICES -> NativeNotificationScreen {
                         NativeShellActivity.openMainAppTab(context, "notifications")
@@ -159,11 +165,98 @@ internal fun ViluongNativeShell(firebaseUid: String) {
         ) { tab ->
             when (tab) {
                 VlMainTab.OVERVIEW, VlMainTab.SALES, VlMainTab.NOTICES, VlMainTab.HISTORY -> selectedTab = tab
-                VlMainTab.WEB -> NativeShellActivity.openMainAppTab(context, "web")
+                VlMainTab.WEB -> selectedTab = tab
                 VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
                 VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
             }
         }
+    }
+}
+
+@Composable
+private fun NativeWebScreen() {
+    val activity = LocalContext.current as? Activity
+    var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
+
+    DisposableEffect(activity) {
+        onDispose {
+            activity?.let { EmbeddedBrowserManager.getInstance().detachFromNativeShellBrowser(it) }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.84f))
+                .border(1.dp, Color.White, RoundedCornerShape(16.dp))
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BasicTextField(
+                value = address,
+                onValueChange = { address = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 13.sp),
+                modifier = Modifier.weight(1f).padding(horizontal = 7.dp, vertical = 9.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (address.isBlank()) Text("Nhập địa chỉ hoặc từ khóa tìm kiếm", color = TextMuted, fontSize = 12.sp)
+                        inner()
+                    }
+                }
+            )
+            Text(
+                "Mở", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(11.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF347FE0), Color(0xFF7658D8))))
+                    .clickable {
+                        val raw = address.trim()
+                        if (raw.isNotEmpty()) {
+                            val target = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw
+                                else if (raw.contains(".") && !raw.contains(" ")) "https://$raw"
+                                else "https://www.google.com/search?q=" + Uri.encode(raw)
+                            address = target
+                            EmbeddedBrowserManager.getInstance().openFromNativeShell(target)
+                        }
+                    }.padding(horizontal = 14.dp, vertical = 9.dp)
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("←" to "back", "→" to "forward", "↻" to "reload").forEach { (label, action) ->
+                Text(
+                    label, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.72f))
+                        .clickable {
+                            when (action) {
+                                "back" -> EmbeddedBrowserManager.getInstance().goBackSyncState()
+                                "forward" -> EmbeddedBrowserManager.getInstance().goForwardFromNativeShell()
+                                else -> EmbeddedBrowserManager.getInstance().reloadFromNativeShell()
+                            }
+                        }.padding(horizontal = 15.dp, vertical = 5.dp)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Trình duyệt Native", color = TextMuted, fontSize = 10.sp)
+        }
+        AndroidView(
+            factory = { viewContext ->
+                FrameLayout(viewContext).apply {
+                    setBackgroundColor(android.graphics.Color.WHITE)
+                    if (activity != null) EmbeddedBrowserManager.getInstance().attachToNativeShellBrowser(activity, this)
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(15.dp)),
+            update = { frame ->
+                if (frame.width > 0 && frame.height > 0) {
+                    EmbeddedBrowserManager.getInstance().updateNativeShellBrowserSize(frame.width, frame.height)
+                }
+            }
+        )
     }
 }
 

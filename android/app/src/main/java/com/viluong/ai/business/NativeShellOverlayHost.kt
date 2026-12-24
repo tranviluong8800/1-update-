@@ -58,6 +58,7 @@ object NativeShellOverlayHost {
     @JvmStatic
     fun hide(activity: MainActivity) {
         activity.runOnUiThread {
+            EmbeddedBrowserManager.getInstance().detachFromNativeShellBrowser(activity)
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
             val overlay = root.findViewWithTag<ComposeView>(OVERLAY_TAG)
             if (overlay != null) {

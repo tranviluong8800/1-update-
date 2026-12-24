@@ -102,6 +102,12 @@ public final class EmbeddedBrowserManager {
     // Preserve browser visibility while the parallel Native Compose shell covers the legacy UI.
     private boolean nativeShellOverlaySuppressed = false;
     private boolean nativeShellWasBrowserVisible = false;
+    private boolean nativeShellBrowserActive = false;
+    private boolean nativeShellLegacyBoundsSaved = false;
+    private int nativeShellLegacyX = 0;
+    private int nativeShellLegacyY = 0;
+    private int nativeShellLegacyWidth = 0;
+    private int nativeShellLegacyHeight = 0;
     private int boundX = 0;
     private int boundY = 0;
     private int boundWidth = 0;
@@ -162,6 +168,7 @@ public final class EmbeddedBrowserManager {
                         webView.setVisibility(View.GONE);
                     }
                 } else {
+                    nativeShellBrowserActive = false;
                     boolean restoreVisible = nativeShellWasBrowserVisible;
                     nativeShellWasBrowserVisible = false;
                     setVisibilityInternal(restoreVisible);
@@ -940,9 +947,9 @@ public final class EmbeddedBrowserManager {
             lp.height = Math.max(1, boundHeight);
             webView.setLayoutParams(lp);
         }
-        if (mediaFullscreenSuppressed || nativeShellOverlaySuppressed) {
-            // Bounds updates can arrive from the covered React tree. Keep the
-            // single browser surface hidden for the entire Native Shell session.
+        if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
+            // Bounds updates from the covered React tree cannot reveal the browser.
+            // Only the Native Shell's explicit host may display the same WebView.
             webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
@@ -1021,7 +1028,8 @@ public final class EmbeddedBrowserManager {
         customViewCallback = null;
         customView = null;
         if (webView != null) {
-            if (!mediaFullscreenSuppressed && !nativeShellOverlaySuppressed
+            if (!mediaFullscreenSuppressed
+                && (!nativeShellOverlaySuppressed || nativeShellBrowserActive)
                 && isVisible && boundWidth >= 40 && boundHeight >= 40) {
                 webView.setVisibility(View.VISIBLE);
                 webView.bringToFront();
@@ -1061,10 +1069,9 @@ public final class EmbeddedBrowserManager {
     private void setVisibilityInternal(boolean visible) {
         isVisible = visible;
         if (webView == null) return;
-        if (mediaFullscreenSuppressed || nativeShellOverlaySuppressed) {
-            // React may continue sending layout/visibility updates from the
-            // covered legacy tree. Never let those updates lift WebView above
-            // the Native Shell or the fullscreen video surface.
+        if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
+            // React may continue sending updates from the covered legacy tree.
+            // The browser is visible only when explicitly hosted by Native Shell.
             webView.setVisibility(View.GONE);
             return;
         }
@@ -1080,7 +1087,123 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /** Reparents the one existing hardened WebView into the Native Shell viewport. */
+    public void attachToNativeShellBrowser(Activity activity, FrameLayout container) {
+        if (activity == null || container == null) return;
+        mainHandler.post(() -> {
+            try {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                WebView view = ensureWebView(activity);
+                if (!nativeShellLegacyBoundsSaved) {
+                    nativeShellLegacyX = boundX;
+                    nativeShellLegacyY = boundY;
+                    nativeShellLegacyWidth = boundWidth;
+                    nativeShellLegacyHeight = boundHeight;
+                    nativeShellLegacyBoundsSaved = true;
+                }
+                ViewGroup parent = view.getParent() instanceof ViewGroup ? (ViewGroup) view.getParent() : null;
+                if (parent != null) parent.removeView(view);
+                nativeShellBrowserActive = true;
+                boundX = 0; boundY = 0;
+                boundWidth = Math.max(1, container.getWidth());
+                boundHeight = Math.max(1, container.getHeight());
+                container.removeAllViews();
+                container.addView(view, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ));
+                isVisible = true;
+                view.setVisibility(View.VISIBLE);
+                if (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl)) {
+                    currentUrl = "https://www.google.com/";
+                    applySiteWebSettings(view, currentUrl);
+                    view.loadUrl(currentUrl);
+                }
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongWebView", "Could not attach browser to Native Shell", error);
+            }
+        });
+    }
+
+    public void updateNativeShellBrowserSize(int width, int height) {
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            boundX = 0; boundY = 0;
+            boundWidth = Math.max(1, width);
+            boundHeight = Math.max(1, height);
+            ViewGroup.LayoutParams params = webView.getLayoutParams();
+            if (params != null && (params.width != ViewGroup.LayoutParams.MATCH_PARENT
+                || params.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
+                params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                params.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                webView.setLayoutParams(params);
+            }
+        });
+    }
+
+    /** Return the same WebView to MainActivity before the Compose overlay is removed. */
+    public void detachFromNativeShellBrowser(Activity activity) {
+        if (activity == null) return;
+        mainHandler.post(() -> {
+            try {
+                if (!nativeShellBrowserActive) return;
+                nativeShellBrowserActive = false;
+                ViewGroup root = activity.findViewById(android.R.id.content);
+                if (webView != null && root != null) {
+                    ViewGroup parent = webView.getParent() instanceof ViewGroup ? (ViewGroup) webView.getParent() : null;
+                    if (parent != null) parent.removeView(webView);
+                    boundX = nativeShellLegacyBoundsSaved ? nativeShellLegacyX : 0;
+                    boundY = nativeShellLegacyBoundsSaved ? nativeShellLegacyY : 0;
+                    boundWidth = nativeShellLegacyBoundsSaved ? nativeShellLegacyWidth : 0;
+                    boundHeight = nativeShellLegacyBoundsSaved ? nativeShellLegacyHeight : 0;
+                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        Math.max(1, boundWidth), Math.max(1, boundHeight)
+                    );
+                    params.leftMargin = Math.max(0, boundX);
+                    params.topMargin = Math.max(0, boundY);
+                    root.addView(webView, params);
+                    webView.setVisibility(View.GONE);
+                }
+                nativeShellLegacyBoundsSaved = false;
+                isVisible = false;
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Could not restore browser host", error);
+            }
+        });
+    }
+
+    public void openFromNativeShell(String rawUrl) {
+        String safeUrl = normalizeSafeWebUrl(rawUrl);
+        if (safeUrl == null) return;
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            try {
+                currentUrl = safeUrl;
+                applySiteWebSettings(webView, safeUrl);
+                webView.loadUrl(safeUrl);
+            } catch (Throwable error) {
+                emitEvent("error", safeUrl, currentTitle, 100, -1,
+                    "Không thể mở trang web trong trình duyệt Native.", inferPackageHint(safeUrl));
+            }
+        });
+    }
+
+    public void reloadFromNativeShell() {
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            try { webView.reload(); } catch (Throwable ignored) { }
+        });
+    }
+
+    public void goForwardFromNativeShell() {
+        mainHandler.post(() -> {
+            if (nativeShellBrowserActive && webView != null) {
+                try { if (webView.canGoForward()) webView.goForward(); } catch (Throwable ignored) { }
+            }
+        });
+    }
+
     public boolean open(Activity activity, String rawUrl, int x, int y, int width, int height) {
+        if (nativeShellBrowserActive) return false;
         String safeUrl = normalizeSafeWebUrl(rawUrl);
         if (activity == null || activity.isFinishing() || safeUrl == null) {
             return false;
@@ -1108,6 +1231,7 @@ public final class EmbeddedBrowserManager {
     public void setBounds(int x, int y, int width, int height, boolean visible) {
         mainHandler.post(() -> {
             try {
+                if (nativeShellBrowserActive) return;
                 applyBoundsInternal(x, y, width, height);
                 setVisibilityInternal(visible);
             } catch (Throwable ignored) {
@@ -1118,6 +1242,7 @@ public final class EmbeddedBrowserManager {
     public void setVisible(boolean visible) {
         mainHandler.post(() -> {
             try {
+                if (nativeShellBrowserActive) return;
                 setVisibilityInternal(visible);
             } catch (Throwable ignored) {
             }
@@ -1174,6 +1299,7 @@ public final class EmbeddedBrowserManager {
     public void close() {
         mainHandler.post(() -> {
             try {
+                if (nativeShellBrowserActive) return;
                 exitCustomViewInternal();
                 pauseMediaInWebViewInternal();
                 setVisibilityInternal(false);
