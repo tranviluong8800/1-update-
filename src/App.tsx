@@ -174,6 +174,7 @@ import {
   OnboardingRestoreStep,
 } from './components/GoogleLoginRestoreModal';
 import { LockScreenPermissionsModal } from './components/LockScreenPermissionsModal';
+import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from './utils/businessDataNormalization';
 
 function pruneNotificationLogs(
   logs: NotificationLogEntry[],
@@ -181,7 +182,8 @@ function pruneNotificationLogs(
 ): NotificationLogEntry[] {
   const validMonths: 1 | 2 | 3 | 6 | 12 = [1, 2, 3, 6, 12].includes(months) ? months : 3;
   const cutoff = Date.now() - (validMonths === 12 ? 365 : validMonths * 30) * 24 * 60 * 60 * 1000;
-  return logs.filter((entry) => !entry.timestampMs || entry.timestampMs >= cutoff).slice(0, 10000);
+  const safeLogs = Array.isArray(logs) ? logs : [];
+  return safeLogs.filter((entry) => entry && (!entry.timestampMs || entry.timestampMs >= cutoff)).slice(0, 10000);
 }
 
 function loadStorage<T>(key: string, fallback: T): T {
@@ -219,8 +221,9 @@ function loadInventoryWithMigration(): InventoryItem[] {
       return false;
     }
   })();
-  const saved = loadStorage<InventoryItem[]>('vl_inventory', DEFAULT_INVENTORY);
-  if (!Array.isArray(saved)) return DEFAULT_INVENTORY;
+  const rawSaved = loadStorage<InventoryItem[]>('vl_inventory', DEFAULT_INVENTORY);
+  if (!Array.isArray(rawSaved)) return normalizeInventoryRecords(DEFAULT_INVENTORY);
+  const saved = normalizeInventoryRecords(rawSaved);
   if (saved.length === 0) return hasSaved ? [] : DEFAULT_INVENTORY;
 
   let migratedCount = 0;
@@ -246,12 +249,13 @@ function loadInventoryWithMigration(): InventoryItem[] {
     if (inv4) next.push(inv4);
   }
 
-  return next;
+  return normalizeInventoryRecords(next);
 }
 
 function loadOrdersWithMigration(): Order[] {
-  const saved = loadStorage<Order[]>('vl_orders', DEFAULT_ORDERS);
-  if (!Array.isArray(saved)) return DEFAULT_ORDERS;
+  const rawSaved = loadStorage<Order[]>('vl_orders', DEFAULT_ORDERS);
+  if (!Array.isArray(rawSaved)) return normalizeOrderRecords(DEFAULT_ORDERS);
+  const saved = normalizeOrderRecords(rawSaved);
   return saved.map((o) => {
     if (
       o.id === 'ord-1' &&
@@ -268,8 +272,9 @@ function loadOrdersWithMigration(): Order[] {
 }
 
 function loadCustomersWithMigration(): Customer[] {
-  const saved = loadStorage<Customer[]>('vl_customers', DEFAULT_CUSTOMERS);
-  if (!Array.isArray(saved)) return DEFAULT_CUSTOMERS;
+  const rawSaved = loadStorage<Customer[]>('vl_customers', DEFAULT_CUSTOMERS);
+  if (!Array.isArray(rawSaved)) return normalizeCustomerRecords(DEFAULT_CUSTOMERS);
+  const saved = normalizeCustomerRecords(rawSaved);
   return saved.map((c) => {
     if (c.id === 'cus-1' && LEGACY_DEVICE_NAMES.has(c.lastProduct)) {
       return {
@@ -879,7 +884,7 @@ export default function App() {
     if (tabId !== prevTab) {
       // A movie launched from the Assistant owns a dedicated return path.
       if (!options?.assistantMovieSession) {
-        tabHistoryRef.current = [...tabHistoryRef.current.slice(-11), prevTab];
+        tabHistoryRef.current = [...safeArray<TabId>(tabHistoryRef.current).slice(-11), prevTab];
         try {
           window.history.pushState({ vlTab: tabId }, '');
         } catch {
@@ -915,10 +920,17 @@ export default function App() {
     const uid = String(googleProfile?.uid || '').trim();
     if (!appReady || !uid || !isNativeAndroid()) return;
     let cancelled = false;
-    const mergeById = <T extends { id?: string }>(localRows: T[], roomRows: T[]): T[] => {
+    const mergeById = <T extends { id?: string }>(localRows: unknown, roomRows: unknown): T[] => {
       const merged = new Map<string, T>();
-      localRows.forEach((row, index) => merged.set(String(row.id || `local-${index}`), row));
-      roomRows.forEach((row, index) => merged.set(String(row.id || `room-${index}`), row));
+      const addRows = (value: unknown, prefix: 'local' | 'room') => {
+        safeArray<unknown>(value).forEach((candidate, index) => {
+          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
+          const row = candidate as T;
+          merged.set(String(row.id || `${prefix}-${index}`), row);
+        });
+      };
+      addRows(localRows, 'local');
+      addRows(roomRows, 'room');
       return Array.from(merged.values());
     };
     void (async () => {
@@ -926,9 +938,9 @@ export default function App() {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (cancelled) return;
         const rows = room?.records;
-        const nextOrders = mergeById(orders, Array.isArray(rows?.vl_orders) ? rows.vl_orders as unknown as Order[] : []);
-        const nextCustomers = mergeById(customers, Array.isArray(rows?.vl_customers) ? rows.vl_customers as unknown as Customer[] : []);
-        const nextInventory = mergeById(inventory, Array.isArray(rows?.vl_inventory) ? rows.vl_inventory as unknown as InventoryItem[] : []);
+        const nextOrders = normalizeOrderRecords(mergeById<Order>(orders, rows?.vl_orders));
+        const nextCustomers = normalizeCustomerRecords(mergeById<Customer>(customers, rows?.vl_customers));
+        const nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(inventory, rows?.vl_inventory));
         businessHydrationSkipRef.current = 3;
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
@@ -1738,7 +1750,7 @@ export default function App() {
             }),
             logLine: r.logLine,
           }));
-        return [...additions, ...prev].slice(0, 60);
+        return [...additions, ...safeArray<NotificationLogEntry>(prev)].slice(0, 60);
       });
     });
 
@@ -1777,7 +1789,7 @@ export default function App() {
         if (sessionId > 0) {
           nativeAcknowledgeVoiceCommand(sessionId);
           setActiveNativeBubbleSession(sessionId);
-          nativeUpdateFloatingBubbleState('thinking', locked ? 'Đang xử lý lệnh...' : cmd.slice(0, 78), sessionId);
+          nativeUpdateFloatingBubbleState('thinking', locked ? 'Đang xử lý lệnh...' : String(cmd || '').slice(0, 78), sessionId);
         }
         setIsScreenLocked(locked);
 
@@ -2382,9 +2394,12 @@ export default function App() {
         }
   ) => {
     const full = data as Partial<LocalDatabaseSnapshot>;
-    if (Array.isArray(full.orders)) setOrders(full.orders);
-    if (Array.isArray(full.customers)) setCustomers(full.customers);
-    if (Array.isArray(full.inventory)) setInventory(full.inventory);
+    const restoredOrders = Array.isArray(full.orders) ? normalizeOrderRecords(full.orders) : null;
+    const restoredCustomers = Array.isArray(full.customers) ? normalizeCustomerRecords(full.customers) : null;
+    const restoredInventory = Array.isArray(full.inventory) ? normalizeInventoryRecords(full.inventory) : null;
+    if (restoredOrders) setOrders(restoredOrders);
+    if (restoredCustomers) setCustomers(restoredCustomers);
+    if (restoredInventory) setInventory(restoredInventory);
     if (full.settings) {
       setSettings((prev) => ({ ...prev, ...full.settings }));
       if (typeof full.settings.assistantVolume === 'number' && Number.isFinite(full.settings.assistantVolume)) {
@@ -2396,8 +2411,8 @@ export default function App() {
     if (Array.isArray(full.notifications)) setNotifications(full.notifications);
     if (Array.isArray(full.chatMessages)) setMessages(full.chatMessages);
 
-    const nextOrders = Array.isArray(full.orders) ? full.orders : orders;
-    const nextCustomers = Array.isArray(full.customers) ? full.customers : customers;
+    const nextOrders = restoredOrders ?? normalizeOrderRecords(orders);
+    const nextCustomers = restoredCustomers ?? normalizeCustomerRecords(customers);
     const baseReminders = Array.isArray(full.calendarReminders)
       ? full.calendarReminders
       : calendarRemindersRef.current;
@@ -3044,17 +3059,18 @@ export default function App() {
             : 'pending',
     };
 
-    setOrders((prev) => [newOrder, ...prev]);
+    setOrders((prev) => [newOrder, ...safeArray<Order>(prev)]);
 
     const cleanPhone = normalizeVNPhone(normalizedPayload.phone);
     setCustomers((prev) => {
-      const idx = prev.findIndex(
+      const currentCustomers = safeArray<Customer>(prev);
+      const idx = currentCustomers.findIndex(
         (c) =>
           (cleanPhone && normalizeVNPhone(c.phone) === cleanPhone) ||
           stripAccentsLower(c.name) === stripAccentsLower(normalizedPayload.customerName)
       );
       if (idx >= 0) {
-        const updated = [...prev];
+        const updated = [...currentCustomers];
         const existing = updated[idx];
         updated[idx] = {
           ...existing,
@@ -3082,12 +3098,12 @@ export default function App() {
           totalDebt: normalizedPayload.remainingAmount,
           orderCount: 1,
         },
-        ...prev,
+        ...currentCustomers,
       ];
     });
 
     setInventory((prev) =>
-      prev.map((item) => {
+      safeArray<InventoryItem>(prev).map((item) => {
         const iNorm = stripAccentsLower(item.name);
         const pNorm = stripAccentsLower(normalizedPayload.productName);
         if ((iNorm === pNorm || iNorm.includes(pNorm) || pNorm.includes(iNorm)) && item.stock > 0) {
@@ -3126,7 +3142,7 @@ export default function App() {
     payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
     opts?: { skipActionTts?: boolean }
   ): Order | null => {
-    const existing = orders.find((o) => o.id === orderId);
+    const existing = safeArray<Order>(orders).find((o) => o.id === orderId);
     if (!existing) return null;
 
     const normalizedPayload = {
@@ -3145,14 +3161,14 @@ export default function App() {
             : 'pending',
     };
 
-    setOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
+    setOrders((prev) => safeArray<Order>(prev).map((o) => (o.id === orderId ? updatedOrder : o)));
 
     const totalDelta = updatedOrder.totalPrice - existing.totalPrice;
     const debtDelta = updatedOrder.remainingAmount - existing.remainingAmount;
     const cleanPhone = normalizeVNPhone(updatedOrder.phone);
 
     setCustomers((prev) =>
-      prev.map((c) => {
+      safeArray<Customer>(prev).map((c) => {
         if (
           normalizeVNPhone(c.phone) === cleanPhone ||
           stripAccentsLower(c.name) === stripAccentsLower(updatedOrder.customerName)
@@ -3188,8 +3204,8 @@ export default function App() {
   };
 
   const handleDeleteOrder = (orderId: string) => {
-    const targetOrder = orders.find((o) => o.id === orderId);
-    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
+    setOrders((prev) => safeArray<Order>(prev).filter((o) => o.id !== orderId));
     setPendingSyncOrders((prev) => prev.filter((id) => id !== orderId));
     const nextReminders = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
     calendarRemindersRef.current = nextReminders;
@@ -3614,12 +3630,13 @@ export default function App() {
 
     if (displayName || cleanPhone) {
       setCustomers((prev) => {
-        const exists = prev.some(
+        const currentCustomers = safeArray<Customer>(prev);
+        const exists = currentCustomers.some(
           (c) =>
             (cleanPhone && normalizeVNPhone(c.phone) === cleanPhone) ||
             (displayName && stripAccentsLower(c.name) === stripAccentsLower(displayName))
         );
-        if (exists) return prev;
+        if (exists) return currentCustomers;
         const newCustomer: Customer = {
           id: `cust-pro-${Date.now()}`,
           name: displayName || `Khách ${cleanPhone}`,
@@ -3632,7 +3649,7 @@ export default function App() {
           totalDebt: 0,
           orderCount: 0,
         };
-        return [newCustomer, ...prev];
+        return [newCustomer, ...currentCustomers];
       });
     }
 
@@ -3867,7 +3884,7 @@ export default function App() {
       if (canVoiceNow) {
         const dispatchStatus = audioTaskManager.enqueueOrSpeakNotification({
           id: `${item.id}-proactive`,
-          signature: `proactive:${proactiveCandidate.fingerprint}`.slice(0, 140),
+          signature: `proactive:${String(proactiveCandidate.fingerprint || '')}`.slice(0, 140),
           text: proactiveCandidate.speechPrompt,
           speakFn: () => {
             speakVietnamese(proactiveCandidate.speechPrompt, {
@@ -3895,7 +3912,7 @@ export default function App() {
         deferReason,
         spokenAt,
       };
-      const nextList = [savedSuggestion, ...proactiveSuggestionsRef.current].slice(0, 120);
+      const nextList = [savedSuggestion, ...safeArray<ProactiveNotifSuggestion>(proactiveSuggestionsRef.current)].slice(0, 120);
       proactiveSuggestionsRef.current = nextList;
       setProactiveSuggestions(nextList);
       if (settingsRef.current.assistantEnabled && settingsRef.current.proactiveNotifVoiceEnabled !== false && !inQuiet) {
@@ -3972,7 +3989,7 @@ export default function App() {
 
     const queueNotificationSpeech = (speechText: string) => {
       if (!shouldSpeak || proactiveSpokenHandled) return;
-      const signature = stripAccentsLower(`${item.packageName || item.appName}|${item.sender}|${item.message}`).slice(
+      const signature = String(stripAccentsLower(`${item.packageName || item.appName}|${item.sender}|${item.message}`) || '').slice(
         0,
         140
       );
@@ -4414,12 +4431,12 @@ export default function App() {
         {visitedTabs.includes('inventory') && (
           <div className={activeTab === 'inventory' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'inventory'}>
             <TabInventory
-              inventory={inventory}
-              orders={orders}
+              inventory={normalizeInventoryRecords(inventory)}
+              orders={normalizeOrderRecords(orders)}
               onAddItem={(item) => {
                 setInventory((prev) => [
                   { ...item, id: `inv-${Date.now()}`, createdAt: new Date().toISOString() },
-                  ...prev,
+                  ...safeArray<InventoryItem>(prev),
                 ]);
                 dispatchActionTtsEvent('save', {
                   entity: 'kho máy',
@@ -4428,7 +4445,7 @@ export default function App() {
                 });
               }}
               onUpdateItem={(id, item) => {
-                setInventory((prev) => prev.map((entry) => entry.id === id ? { ...entry, ...item } : entry));
+                setInventory((prev) => safeArray<InventoryItem>(prev).map((entry) => entry.id === id ? { ...entry, ...item } : entry));
                 dispatchActionTtsEvent('save', {
                   entity: 'kho máy',
                   label: item.name,
@@ -4436,8 +4453,8 @@ export default function App() {
                 });
               }}
               onDeleteItem={(id) => {
-                const targetItem = inventory.find((i) => i.id === id);
-                setInventory((prev) => prev.filter((i) => i.id !== id));
+                const targetItem = safeArray<InventoryItem>(inventory).find((i) => i.id === id);
+                setInventory((prev) => safeArray<InventoryItem>(prev).filter((i) => i.id !== id));
                 dispatchActionTtsEvent('delete', {
                   entity: 'kho máy',
                   label: targetItem?.name,
@@ -4461,8 +4478,8 @@ export default function App() {
         {visitedTabs.includes('customers') && (
           <div className={activeTab === 'customers' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'customers'}>
             <TabCustomers
-            customers={customers}
-            orders={orders}
+            customers={normalizeCustomerRecords(customers)}
+            orders={normalizeOrderRecords(orders)}
             calendarReminders={calendarReminders}
             googleProfile={googleProfile}
             hasGoogleAccessToken={googleAccessReady && Boolean(getGoogleAccessToken())}
@@ -4482,7 +4499,7 @@ export default function App() {
             onEditOrder={(ord) => handleEditOrderFromList(ord)}
             onDeleteOrder={handleDeleteOrder}
             onDeleteCustomer={(customer) => {
-              setCustomers((prev) => prev.filter((item) => item.id !== customer.id));
+              setCustomers((prev) => safeArray<Customer>(prev).filter((item) => item.id !== customer.id));
               speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '. Lịch sử đơn hàng vẫn được giữ nguyên.');
             }}
             onSpeakAction={speakAction}
@@ -4675,7 +4692,7 @@ export default function App() {
               onClearTodayNotifications={() => {
                 const todayIso = new Date().toISOString().slice(0, 10);
                 setNotifications((prev) =>
-                  prev.filter((n) => n.timestamp.slice(0, 10) !== todayIso)
+                  safeArray<NotificationItem>(prev).filter((n) => String(n?.timestamp || '').slice(0, 10) !== todayIso)
                 );
               }}
               onReadSingleNotification={handleReadNotification}
@@ -5059,7 +5076,7 @@ export default function App() {
             {showExistingOrderPicker && (
               <div className="space-y-2 pt-2 border-t border-white/40 max-h-48 overflow-y-auto">
                 <p className="text-xs font-extrabold">Chọn đơn cũ để cộng tiền cọc:</p>
-                {orders.slice(0, 6).map((ord) => (
+                {safeArray<Order>(orders).slice(0, 6).map((ord) => (
                   <button
                     key={ord.id}
                     type="button"

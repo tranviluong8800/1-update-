@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { InventoryItem, Order } from '../types/app';
+import { normalizeInventoryRecords, normalizeOrderRecords, safeArray } from '../utils/businessDataNormalization';
 import { stripAccentsLower } from '../utils/assistantEngine';
 import { compressImageFileToDataUrl, formatMoneyInput, formatShortVND, formatVND, parseMoneyInput } from '../utils/format';
 import { Icon3D } from './Icon3D';
@@ -34,14 +35,16 @@ interface LearnedMachineTemplate {
 const DEFAULT_MACHINE_CONDITION = 'Máy mới 100%, mô tơ liền trục';
 
 export const TabInventory: React.FC<TabInventoryProps> = ({
-  inventory,
-  orders,
+  inventory: inventoryInput,
+  orders: ordersInput,
   onAddItem,
   onUpdateItem,
   onDeleteItem,
   onQuickCreateOrder,
   onSpeakAction,
 }) => {
+  const inventory = normalizeInventoryRecords(inventoryInput);
+  const orders = normalizeOrderRecords(ordersInput);
   const [name, setName] = useState('');
   const [priceDisplay, setPriceDisplay] = useState('0');
   const [stock, setStock] = useState('1');
@@ -157,8 +160,9 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     if (file.size > 25 * 1024 * 1024) throw new Error('Video vượt quá 25 MB. Vui lòng chọn video ngắn hơn.');
     const dataUrl = await readFileAsDataUrl(file);
     if (Capacitor.isNativePlatform()) {
-      const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80) || 'machine-video.mp4';
+      const safeDataUrl = String(dataUrl || '');
+      const base64 = safeDataUrl.slice(safeDataUrl.indexOf(',') + 1);
+      const safeName = String(file.name || '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80) || 'machine-video.mp4';
       const path = `inventory-media/${Date.now()}-${safeName}`;
       await Filesystem.writeFile({ path, data: base64, directory: Directory.Data, recursive: true });
       const saved = await Filesystem.getUri({ path, directory: Directory.Data });
@@ -176,7 +180,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     setMediaError('');
     try {
       const compressed = await Promise.all(files.map((file) => compressImageFileToDataUrl(file)));
-      setImageUrls((prev) => [...prev, ...compressed].slice(0, 8));
+      setImageUrls((prev) => [...safeArray<string>(prev), ...safeArray<string>(compressed)].slice(0, 8));
     } catch (error) {
       setMediaError(error instanceof Error ? error.message : 'Không thể tải ảnh.');
     } finally {
@@ -427,7 +431,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
           {imageUrls.length > 0 && (
             <div className="grid grid-cols-3 gap-2">
               {imageUrls.map((url, index) => (
-                <div key={`${index}-${url.slice(0, 20)}`} className="relative">
+                <div key={`${index}-${String(url ?? '').slice(0, 20)}`} className="relative">
                   <img src={url} alt={`Ảnh máy ${index + 1}`} className="w-full h-24 object-cover rounded-xl border border-white/60" />
                   <button type="button" onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== index))} aria-label={`Xóa ảnh ${index + 1}`} className="absolute top-1 right-1 rounded-full bg-slate-900/80 text-white w-6 h-6 text-xs">×</button>
                 </div>

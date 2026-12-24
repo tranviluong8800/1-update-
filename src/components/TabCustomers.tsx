@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarReminderRecord, Customer, GoogleUserProfile, Order } from '../types/app';
 import { stripAccentsLower } from '../utils/assistantEngine';
+import { normalizeCustomerRecords, normalizeOrderRecords, safeArray } from '../utils/businessDataNormalization';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { formatShortVND, formatVND, normalizeVNPhone } from '../utils/format';
 import { buildGoogleCalendarPrefillUrl } from '../services/googleCalendar';
@@ -78,9 +79,9 @@ const GoogleLogoSvg: React.FC = () => (
 );
 
 export const TabCustomers: React.FC<TabCustomersProps> = ({
-  customers,
-  orders,
-  calendarReminders,
+  customers: customersInput,
+  orders: ordersInput,
+  calendarReminders: calendarRemindersInput,
   googleProfile,
   hasGoogleAccessToken,
   shopAddress,
@@ -97,6 +98,9 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   onSignInAndSyncCustomer,
   onSyncSingleReminder,
 }) => {
+  const customers = normalizeCustomerRecords(customersInput);
+  const orders = normalizeOrderRecords(ordersInput);
+  const calendarReminders = safeArray<CalendarReminderRecord>(calendarRemindersInput);
   const [search, setSearch] = useState('');
   const [customerColumns, setCustomerColumns] = useState<1 | 2 | 3>(1);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);

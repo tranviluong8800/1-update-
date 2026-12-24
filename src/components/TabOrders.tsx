@@ -16,6 +16,7 @@ import {
   RemainingMethod,
 } from '../types/app';
 import { stripAccentsLower } from '../utils/assistantEngine';
+import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from '../utils/businessDataNormalization';
 import {
   compressImageFileToDataUrl,
   formatMoneyInput,
@@ -201,9 +202,9 @@ interface TabOrdersProps {
 }
 
 export const TabOrders: React.FC<TabOrdersProps> = ({
-  orders,
-  customers,
-  inventory,
+  orders: ordersInput,
+  customers: customersInput,
+  inventory: inventoryInput,
   savedBank,
   settings,
   learnedHabits,
@@ -221,6 +222,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   onReportAppError,
   onOpenShopSettings,
 }) => {
+  const orders = normalizeOrderRecords(ordersInput);
+  const customers = normalizeCustomerRecords(customersInput);
+  const inventory = normalizeInventoryRecords(inventoryInput);
   const initialDraftRef = useRef<Partial<OrderDraftState> | null>(undefined);
   if (initialDraftRef.current === undefined) {
     initialDraftRef.current = loadOrderDraft();
@@ -1468,7 +1472,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               {renderFieldErrorBubble('customerName')}
               {showNameSug && matchingCustomers.length > 0 && (
                 <div className="absolute z-20 left-0 right-0 top-full mt-1 app-card overflow-hidden">
-                  {matchingCustomers.slice(0, 4).map((c) => (
+                  {safeArray<Customer>(matchingCustomers).slice(0, 4).map((c) => (
                     <button
                       key={c.id}
                       type="button"
@@ -1556,7 +1560,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </div>
             {showAddressSug && uniqueAddresses.length > 0 && (
               <div className="absolute z-20 left-0 right-16 top-full mt-1 app-card overflow-hidden">
-                {uniqueAddresses.slice(0, 4).map((addr) => (
+                {safeArray<string>(uniqueAddresses).slice(0, 4).map((addr) => (
                   <button
                     key={addr}
                     type="button"
@@ -2139,7 +2143,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               {loadingContacts ? (
                 <p className="text-xs app-text-muted text-center py-4">Đang đọc danh bạ...</p>
               ) : (
-                deviceContacts
+                (Array.isArray(deviceContacts) ? deviceContacts : [])
+                  .filter((c) => Boolean(c && typeof c === 'object'))
                   .filter((c) => {
                     const q = stripAccentsLower(contactSearch);
                     if (!q) return true;
