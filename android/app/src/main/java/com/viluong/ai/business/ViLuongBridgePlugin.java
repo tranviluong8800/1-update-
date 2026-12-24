@@ -3232,7 +3232,10 @@ public class ViLuongBridgePlugin extends Plugin {
                 || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
             boolean scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
-            boolean permGranted = connectGranted && scanGranted;
+            boolean locationGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                || getContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || getContext().checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean permGranted = connectGranted && scanGranted && locationGranted;
             boolean enabled = false;
             try {
                 enabled = adapter.isEnabled();
@@ -3283,6 +3286,26 @@ public class ViLuongBridgePlugin extends Plugin {
                 ret.put("requested", false);
                 ret.put("permissionRequired", true);
                 ret.put("error", "Vui lòng cấp quyền Thiết bị ở gần (Bluetooth) rồi thử lại.");
+                call.resolve(ret);
+                return;
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                && getContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && getContext().checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                Activity activity = getActivity();
+                if (activity != null) {
+                    ActivityCompat.requestPermissions(
+                        activity,
+                        new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION },
+                        4103
+                    );
+                }
+                JSObject ret = new JSObject();
+                ret.put("supported", true);
+                ret.put("enabled", false);
+                ret.put("requested", false);
+                ret.put("permissionRequired", true);
+                ret.put("error", "Vui lòng cấp quyền Vị trí để Android tìm thiết bị Bluetooth ở gần.");
                 call.resolve(ret);
                 return;
             }
