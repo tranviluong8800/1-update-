@@ -162,6 +162,11 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Workflow #919 (commit `b64c70fa4d9e8a88e3af88c065dad7badb5c182a`) thất bại tại `NativeMusicPlaybackService.java:227` do unreachable statement `intent.putExtra("byUser", true)`. Lỗi thuộc file đang do Giai đoạn 5 sửa, không thuộc bản vá backup. Giai đoạn 5 sau đó đưa extra lên trước `return` trong commit `8c5dee5ca007d48b9ce2a5f30d9bacef9aa8cd4d`; run #934 của HEAD có tài liệu parity đang chạy để xác minh Release build lại.
 - Build web bundle, sync Capacitor và kiểm tra 5 widgets đã đạt trong run #919 trước bước Release compile; không đánh đồng với nghiệm thu Native-only.
 
+### Bảo mật API keys (25-12-2026)
+- Đã phát hiện bản sao API Key Manager được ghi vào localStorage và Capacitor Preferences dù có Native AES/GCM vault; service keys cũng ghi vào hai store này.
+- Native vault fallback ghi plaintext vào SharedPreferences khi AES-GCM thất bại nhưng vẫn trả saved=true/encrypted=false. Phân loại HIGH; chi tiết trong `DATA_COVERAGE_AUDIT.md`.
+- Chưa sửa bridge/settings vì các file liên quan có thể đang được Giai đoạn 3/5 xử lý; cần xử lý theo migration có read-back verify và không fallback plaintext.
+
 ### Việc tiếp theo
 - Chạy/đọc CI của commit 6A mới; không đánh dấu fix classification PASS trước khi build hoàn tất.
 - Thực hiện round-trip JSON backup/restore và kiểm thử A/B UID trên thiết bị/bản sao; chưa có harness kiểm thử tự động trong repo tại snapshot hiện tại.
