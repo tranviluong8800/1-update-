@@ -1871,10 +1871,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           </div>
                         </div>
                         <div className="saved-order-actions saved-order-actions-full saved-order-actions-slim mt-2 flex items-center gap-2" aria-label="Thao tác đơn hàng">
-                          <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }}><Icon3D name="phone" size={22}/><span>Gọi</span></button>
-                          <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }}><Icon3D name="zalo" size={22}/><span>Zalo</span></button>
-                          <button type="button" title="Maps" aria-label="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }}><Icon3D name="address" size={22}/><span>Maps</span></button>
-                          <button type="button" title="In phiếu" aria-label="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }}><Icon3D name="print" size={22}/><span>In</span></button>
+                          <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }}><Icon3D name="phone" size={28}/><span>Gọi</span></button>
+                          <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }}><Icon3D name="zalo" size={28}/><span>Zalo</span></button>
+                          <button type="button" title="Maps" aria-label="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }}><Icon3D name="address" size={28}/><span>Maps</span></button>
+                          <button type="button" title="In phiếu" aria-label="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }}><Icon3D name="print" size={28}/><span>In</span></button>
                           <details className="saved-order-more relative shrink-0">
                             <summary aria-label="Sửa hoặc xóa đơn" title="Thêm thao tác">···</summary>
                             <div className="saved-order-menu absolute bottom-full right-0 z-30 mb-2 grid min-w-[132px] gap-1 rounded-2xl border border-white/80 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-xl">
