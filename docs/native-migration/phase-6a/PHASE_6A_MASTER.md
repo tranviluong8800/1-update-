@@ -37,7 +37,20 @@ Chuẩn bị một cơ sở kiểm chứng độc lập để sau khi Giai đo�
 
 **Kết luận kiểm toán:** Không được tuyên bố APK đã chuyển hoàn toàn sang Android Native ở mốc `eacd605`. Đây là trạng thái chuyển đổi song song: đã có nền Compose/Native, nhưng launcher vẫn là BridgeActivity và dependency Capacitor/Web vẫn còn. Giai đoạn 6 phải xác minh trạng thái mới nhất sau khi Giai đoạn 3/5 hoàn thành, không tự ý tháo Capacitor chỉ dựa trên mục tiêu dự án.
 
-### 2.2 Runtime, SDK và Release
+### 2.2 Mức độ chuyển đổi từng màn hình Native
+
+Đã đọc thêm `NativeShellActivity.kt`, `NativeShellOverlayHost.kt`, `ViluongNativeShell.kt`, `NativeNotificationScreen.kt` và `NativeHistoryScreen.kt`:
+
+- `NativeShellActivity` mô tả rõ đây là Parallel Native UI entry point; kiểm tra Firebase UID trước khi hiển thị shell.
+- `NativeShellOverlayHost` gắn ComposeView lên content của `MainActivity`, đồng thời giữ một Capacitor bridge và WebView hiện hữu. Host còn đọc/ghi dữ liệu browser cũ qua `evaluateJavascript` và `localStorage`.
+- `ViluongNativeShell` có các nhánh Native cho Overview, Sales, Web, Notifications và History. Sales gọi các màn hình tạo đơn, khách hàng và kho; Overview đọc dữ liệu qua `NativeSalesRepository`/ `NativeBusinessDatabase`.
+- Trong luồng Compose đã đọc, tab Assistant và Settings chuyển về các tab của ứng dụng hiện hữu qua `NativeShellActivity.openMainAppTab`; một số hành động “mở đầy đủ” từ Notification/History cũng quay lại ứng dụng hiện hữu. Vì vậy chưa thể đánh dấu các tab này đã được thay thế hoàn toàn bằng Native.
+- `NativeWebScreen` dùng `EmbeddedBrowserManager`; đây là giao diện Native bao quanh chức năng trình duyệt, không có nghĩa nội dung web bên ngoài đã thành màn hình Native.
+- `NativeNotificationScreen` đọc quyền Notification Listener, trạng thái reader và danh sách thông báo native; `NativeHistoryScreen` đọc dữ liệu lịch sử qua DAO. Cần kiểm thử đầy đủ CRUD, phân trang, xóa, đồng bộ và điều hướng.
+
+**Kết luận bổ sung:** Đã có các màn hình Compose và một số luồng nghiệp vụ Native thực tế, nhưng đây là kiến trúc overlay song song trên MainActivity/Capacitor. Assistant/Settings và một số luồng đầy đủ vẫn quay về Web app. A01/A02 tiếp tục IN_PROGRESS/BLOCKED cho đến khi lập đủ feature parity theo từng thao tác và xác minh bàn giao Giai đoạn 3/5.
+
+### 2.3 Runtime, SDK và Release
 
 - `android/variables.gradle`: minSdk 26, compileSdk 37, targetSdk 37.
 - `android/build.gradle`: Android Gradle Plugin 9.4.1; Kotlin Compose plugin 2.5.0; có logic đồng bộ JVM target 21.
@@ -45,13 +58,13 @@ Chuẩn bị một cơ sở kiểm chứng độc lập để sau khi Giai đo�
 - Release signing config lấy thông tin từ các biến môi trường `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Không thay đổi các tên/logic này trong Giai đoạn 6A.
 - Build script kiểm tra `android/app/google-services.json`, JSON hợp lệ và Android package khớp `com.viluong.ai.business`; sáu biến `VITE_FIREBASE_*` không thay thế file Firebase Android.
 
-### 2.3 Dữ liệu
+### 2.4 Dữ liệu
 
 - `android/app/build.gradle` có dependency `androidx.room:room-runtime:2.8.5` và `room-compiler:2.8.5`.
 - Chỉ nhìn thấy dependency không chứng minh Room đã là nguồn dữ liệu chính, không chứng minh đã có đầy đủ Entity/DAO/Database/migration hoặc dữ liệu Web cũ đã được chuyển đổi.
 - Chưa xác minh đầy đủ schema, database đang dùng thực tế, backup/restore, tính toàn vẹn và khả năng đọc dữ liệu nâng cấp. Các nội dung này là việc bắt buộc của kiểm toán tiếp theo.
 
-### 2.4 Quyền và dịch vụ nền
+### 2.5 Quyền và dịch vụ nền
 
 Manifest có khai báo các nhóm quyền liên quan đến microphone, notification, foreground service, media playback, wake lock, boot, overlay, contacts, calls/SMS, location, Bluetooth/Wi-Fi, camera và storage/media. Khai báo quyền không đồng nghĩa quyền đã được cấp hoặc luồng sử dụng chạy đúng trên thiết bị thật.
 
@@ -124,6 +137,7 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Đã xác nhận ứng dụng ở mốc này vẫn là kiến trúc chuyển đổi song song, chưa thể kết luận Native hoàn toàn.
 - Đã tạo ma trận 16 nhóm kiểm toán/kiểm thử; các mục chưa có bằng chứng được giữ BLOCKED/IN_PROGRESS, không tự đánh dấu PASS.
 - Đã xác nhận Manifest có `NativeShellActivity` không exported, launcher vẫn là `MainActivity`; ghi nhận log fullscreen trùng cần rà soát và cấu hình cleartext cần kiểm tra theo endpoint.
+- Đã kiểm tra Compose shell: Overview/Sales/Web/Notifications/History có nhánh Native; Assistant/Settings và một số thao tác mở đầy đủ vẫn quay về tab Web hiện hữu. Overlay vẫn giữ Capacitor WebView/bridge.
 
 ### Việc tiếp theo
 - Lấy HEAD mới nhất của `fix/video-player` sau các commit đang chạy ở Giai đoạn 3/5.
