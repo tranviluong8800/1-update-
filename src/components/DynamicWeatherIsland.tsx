@@ -52,14 +52,15 @@ export const DynamicWeatherIsland: React.FC<DynamicWeatherIslandProps> = ({
   const mediaTrack = currentMedia?.currentTrack || null;
 
   // One camera capsule is the only compact notification surface. Priority: urgent app toast, media, then weather.
-  const mode = toast ? 'toast' : mediaTrack ? 'media' : hasWeather && weatherVisible ? 'weather' : null;
+  // Media playback is deliberately excluded: this capsule only shows notices and weather.
+  const mode: string | null = toast ? 'toast' : hasWeather && weatherVisible ? 'weather' : null;
 
   useEffect(() => {
-    if (!hasWeather || toast || mediaTrack) return;
+    if (!hasWeather || toast) return;
     setWeatherVisible(true);
     const timer = window.setTimeout(() => setWeatherVisible(false), 5000);
     return () => window.clearTimeout(timer);
-  }, [hasWeather, weather?.city, weather?.tempC, weather?.summary, hasStormAlert, stormBadge?.badgeText, toast?.id, mediaTrack?.id]);
+  }, [hasWeather, weather?.city, weather?.tempC, weather?.summary, hasStormAlert, stormBadge?.badgeText, toast?.id]);
 
   useEffect(() => {
     if (!mode) setExpanded(false);
