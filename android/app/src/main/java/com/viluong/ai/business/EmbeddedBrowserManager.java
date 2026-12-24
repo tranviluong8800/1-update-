@@ -1477,6 +1477,8 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 if (!nativeShellBrowserActive) return;
+                // Invalidate callbacks already queued by the outgoing Native Shell host.
+                nativeShellPageGeneration++;
                 // A hidden browser must not keep video/audio running behind another Native Shell tab.
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
                 pauseMediaInWebViewInternal();
@@ -2101,6 +2103,8 @@ public final class EmbeddedBrowserManager {
 
     private void destroyInternal() {
         try {
+            // No callback from the destroyed WebView may update a newly attached host.
+            nativeShellPageGeneration++;
             isVisible = false;
             // A destroyed Activity cannot continue owning the Native Shell overlay.
             // Keep tab snapshots/active ID for reattachment, but release stale host flags
