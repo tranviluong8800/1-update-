@@ -199,3 +199,9 @@ Yêu cầu tiếp tục:
 
 ---
 Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục phải cập nhật SHA tham chiếu, ngày kiểm tra, bằng chứng và trạng thái; không được coi trạng thái khởi tạo là kết quả nghiệm thu cuối cùng.
+
+
+### Exported assistant intent surface (25-12-2026)
+- Phát hiện SEC-INTENT-01 P1: MainActivity exported=true, nhận ACTION_ASSIST/ACTION_VOICE_COMMAND; đọc `vl_pending_voice_command` và chuyển qua Native bridge → App.tsx → TabAssistant.handleSend().
+- Source hiện không kiểm tra caller UID/package hoặc xác minh default assistant role trước khi nhận text command. Android docs xác nhận exported component có thể được app khác gọi; intent-filter không bảo vệ explicit intent.
+- Finding và test companion APK được ghi ở `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`. Chưa sửa MainActivity/bridge vì Giai đoạn 3 đang sở hữu các file này.

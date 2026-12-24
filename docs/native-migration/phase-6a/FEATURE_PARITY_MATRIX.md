@@ -69,3 +69,8 @@ Static review tại HEAD `06f95a9` phát hiện:
 - Native DB ZIP lưu trong external app files; Room có summary PII plaintext dù full JSON payload mã hóa.
 - Room ciphertext dựa Android Keystore; backup file không tự bảo đảm key có thể portable sang máy mới.
 Xem bằng chứng, mức độ và test bắt buộc trong `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`.
+
+
+## 7. Exported Intent security
+
+`MainActivity` được export để nhận ACTION_ASSIST/ACTION_VOICE_COMMAND; code hiện lấy extra `vl_pending_voice_command` rồi đẩy vào AI assistant handler mà chưa thấy xác minh caller/default-assistant identity. Xem SEC-INTENT-01 trong `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`; cần test companion APK, không thử trên tài khoản/dữ liệu thực.
