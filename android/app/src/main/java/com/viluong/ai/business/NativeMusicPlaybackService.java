@@ -9,6 +9,9 @@ import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.AudioFocusRequest;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.content.SharedPreferences;
 import android.media.MediaPlayer;
 import android.os.Build;
@@ -48,6 +51,7 @@ public final class NativeMusicPlaybackService extends Service {
     private static final String KEY_WANTS_PLAY = "wants_play";
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
+    private MediaSession mediaSession;
     private boolean hasAudioFocus = false;
     private boolean resumeOnFocusGain = false;
     private long resumePositionMs = 0L;
@@ -98,7 +102,101 @@ public final class NativeMusicPlaybackService extends Service {
         super.onCreate();
         createChannel();
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        createMediaSession();
         progressHandler.postDelayed(progressTicker, 1000L);
+    }
+
+    private void createMediaSession() {
+        try {
+            mediaSession = new MediaSession(this, "ViluongBusinessMusic");
+            mediaSession.setFlags(
+                MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+                    | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+            );
+            mediaSession.setCallback(new MediaSession.Callback() {
+                @Override public void onPlay() { handleControl("play", 0L, volume); }
+                @Override public void onPause() { handleControl("pause", 0L, volume); }
+                @Override public void onStop() { handleControl("stop", 0L, volume); }
+                @Override public void onSkipToNext() { handleControl("next", 0L, volume); }
+                @Override public void onSkipToPrevious() { handleControl("previous", 0L, volume); }
+                @Override public void onSeekTo(long position) { handleControl("seek", position, volume); }
+            }, progressHandler);
+            Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+            if (launch != null) {
+                PendingIntent content = PendingIntent.getActivity(
+                    this, 7303, launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
+                mediaSession.setSessionActivity(content);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not initialize Android MediaSession", error);
+            if (mediaSession != null) {
+                try { mediaSession.release(); } catch (Throwable ignored) {}
+                mediaSession = null;
+            }
+        }
+    }
+
+    private void updateMediaSession() {
+        if (mediaSession == null) return;
+        try {
+            JSONObject item = queue.optJSONObject(index);
+            if (item == null) {
+                mediaSession.setMetadata(new MediaMetadata.Builder().build());
+                mediaSession.setPlaybackState(new PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_STOPPED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                    .setActions(PlaybackState.ACTION_PLAY)
+                    .build());
+                mediaSession.setActive(false);
+                return;
+            }
+
+            long durationMs = item.optLong("durationMs", 0L);
+            long positionMs = Math.max(0L, resumePositionMs);
+            boolean playing = prepared && player != null && player.isPlaying();
+            if (prepared && player != null) {
+                try {
+                    positionMs = Math.max(0L, player.getCurrentPosition());
+                    durationMs = Math.max(0L, player.getDuration());
+                } catch (IllegalStateException ignored) {}
+            }
+
+            MediaMetadata.Builder metadata = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, item.optString("id", String.valueOf(index)))
+                .putString(MediaMetadata.METADATA_KEY_TITLE, item.optString("title", ""))
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, item.optString("artist", ""))
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, item.optString("album", "Vĩ Lương Business"));
+            if (durationMs > 0L) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+            mediaSession.setMetadata(metadata.build());
+
+            long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                | PlaybackState.ACTION_STOP | PlaybackState.ACTION_PLAY_PAUSE;
+            if (index > 0) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+            if (index + 1 < queue.length()) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+            if (prepared && durationMs > 0L) actions |= PlaybackState.ACTION_SEEK_TO;
+            int state = !error.isEmpty() ? PlaybackState.STATE_ERROR
+                : playing ? PlaybackState.STATE_PLAYING
+                : wantsPlay ? PlaybackState.STATE_BUFFERING
+                : PlaybackState.STATE_PAUSED;
+            float speed = playing ? 1f : 0f;
+            mediaSession.setPlaybackState(new PlaybackState.Builder()
+                .setActions(actions)
+                .setState(state, positionMs, speed)
+                .build());
+            mediaSession.setActive(true);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not update Android MediaSession", error);
+        }
+    }
+
+    private PendingIntent serviceAction(String action, int requestCode) {
+        Intent intent = new Intent(this, NativeMusicPlaybackService.class);
+        intent.setAction(action);
+        return PendingIntent.getService(
+            this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -197,6 +295,9 @@ public final class NativeMusicPlaybackService extends Service {
             wantsPlay = false; resumeOnFocusGain = false; releasePlayer();
             clearSavedState();
             abandonAudioFocus();
+            if (mediaSession != null) {
+                try { mediaSession.setActive(false); } catch (Throwable ignored) {}
+            }
             stopForeground(true); stopSelf(); return;
         }
         saveState();
@@ -307,16 +408,18 @@ public final class NativeMusicPlaybackService extends Service {
 
     private void publish() {
         JSONObject snap = snapshot();
+        updateMediaSession();
         try {
             JSONObject item = queue.optJSONObject(index);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null && item != null) nm.notify(NOTIFICATION_ID, buildNotification());
-        } catch (Throwable e) { Log.w(TAG, "Media session update failed", e); }
+        } catch (Throwable e) { Log.w(TAG, "Media notification update failed", e); }
         saveState();
         ViLuongBridgePlugin.emitNativeMusicState(snap);
     }
 
     private Notification buildNotification() {
+        updateMediaSession();
         Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
         PendingIntent content = launch != null
             ? PendingIntent.getActivity(this, 7303, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
@@ -324,17 +427,37 @@ public final class NativeMusicPlaybackService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL)
             : new Notification.Builder(this);
-        // Android requires a foreground-service notification for reliable background
-        // audio. Keep it generic (not CATEGORY_TRANSPORT / MediaStyle) and do not
-        // publish a MediaSession, so HONOR does not create a live-media capsule.
+        JSONObject item = queue.optJSONObject(index);
+        boolean playing = prepared && player != null && player.isPlaying();
+        String title = item != null ? item.optString("title", "Âm thanh nền Vĩ Lương Business") : "Âm thanh nền Vĩ Lương Business";
+        String artist = item != null ? item.optString("artist", "Đang hoạt động") : "Dịch vụ phát âm thanh nền";
+
         b.setSmallIcon(getApplicationInfo().icon)
-            .setContentTitle("Âm thanh nền Vĩ Lương Business")
-            .setContentText("Dịch vụ phát âm thanh nền đang hoạt động")
-            .setOngoing(true)
+            .setContentTitle(title)
+            .setContentText(artist)
+            .setSubText("Vĩ Lương Business")
+            .setOngoing(playing || wantsPlay)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .setVisibility(Notification.VISIBILITY_PRIVATE);
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_previous, "Bài trước", serviceAction(A_PREV, 7304)
+            ).build())
+            .addAction(new Notification.Action.Builder(
+                playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                playing ? "Tạm dừng" : "Phát",
+                serviceAction(playing ? A_PAUSE : A_PLAY, 7305)
+            ).build())
+            .addAction(new Notification.Action.Builder(
+                android.R.drawable.ic_media_next, "Bài tiếp", serviceAction(A_NEXT, 7306)
+            ).build());
+
+        if (mediaSession != null) {
+            b.setStyle(new Notification.MediaStyle()
+                .setMediaSession(mediaSession.getSessionToken())
+                .setShowActionsInCompactView(0, 1, 2));
+        }
         if (content != null) b.setContentIntent(content);
         return b.build();
     }
@@ -358,6 +481,13 @@ public final class NativeMusicPlaybackService extends Service {
         releasePlayer();
         abandonAudioFocus();
         progressHandler.removeCallbacks(progressTicker);
+        if (mediaSession != null) {
+            try {
+                mediaSession.setActive(false);
+                mediaSession.release();
+            } catch (Throwable ignored) {}
+            mediaSession = null;
+        }
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }
