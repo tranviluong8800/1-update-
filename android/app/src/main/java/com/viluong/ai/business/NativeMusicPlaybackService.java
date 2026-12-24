@@ -93,9 +93,12 @@ public final class NativeMusicPlaybackService extends Service {
             }
             publish();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            hasAudioFocus = false;
             focusDucked = true;
             applyPlayerGain();
+            publish();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            hasAudioFocus = false;
             focusDucked = false;
             resumeOnFocusGain = wantsPlay;
             if (player != null && player.isPlaying()) {
