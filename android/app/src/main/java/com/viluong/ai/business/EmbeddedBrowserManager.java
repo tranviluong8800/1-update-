@@ -1375,6 +1375,47 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /** Save an image selected by long-press using the current WebView cookies and referer. */
+    public void downloadImageFromNativeShell(String rawUrl) {
+        String safeUrl = normalizeSafeWebUrl(rawUrl);
+        mainHandler.post(() -> {
+            Activity activity = activityRef.get();
+            if (safeUrl == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                emitEvent("download_error", rawUrl, currentTitle, 100, -1, "Địa chỉ ảnh không hợp lệ hoặc trình duyệt đã đóng.", null);
+                return;
+            }
+            try {
+                DownloadManager manager = (DownloadManager) activity.getSystemService(Activity.DOWNLOAD_SERVICE);
+                if (manager == null) throw new IllegalStateException("Android DownloadManager không khả dụng.");
+                Uri uri = Uri.parse(safeUrl);
+                String fileName = URLUtil.guessFileName(safeUrl, null, "image/jpeg");
+                if (fileName == null || fileName.trim().isEmpty()) {
+                    fileName = "web-image-" + System.currentTimeMillis() + ".jpg";
+                }
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                DownloadManager.Request request = new DownloadManager.Request(uri);
+                request.setTitle(fileName);
+                request.setDescription("Đang lưu ảnh vào Download/ViLuongAI");
+                request.setMimeType("image/*");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setAllowedOverMetered(true);
+                request.setAllowedOverRoaming(false);
+                String cookie = CookieManager.getInstance().getCookie(safeUrl);
+                if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
+                String userAgent = webView != null ? webView.getSettings().getUserAgentString() : System.getProperty("http.agent");
+                if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
+                if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
+                long downloadId = manager.enqueue(request);
+                emitEvent("download_started", safeUrl, fileName, 100, 0,
+                    "Đã bắt đầu lưu ảnh. Mã tải: " + downloadId, null);
+            } catch (Throwable error) {
+                emitEvent("download_error", safeUrl, currentTitle, 100, -1,
+                    error.getMessage() != null ? error.getMessage() : "Không thể lưu ảnh từ trang web.", null);
+            }
+        });
+    }
+
     public void reloadFromNativeShell() {
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -52,6 +53,8 @@ import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.lightColorScheme
@@ -109,6 +112,7 @@ private enum class VlSalesSection(val title: String) {
 
 private data class NativeBrowserTab(val id: Int, val title: String, val url: String)
 private data class NativeBrowserHistoryEntry(val title: String, val url: String)
+private data class NativeBrowserBookmark(val title: String, val url: String)
 
 
 @Composable
@@ -217,8 +221,30 @@ private fun NativeWebScreen() {
         } catch (_: Throwable) { }
         mutableStateOf(restored.toList())
     }
+    val bookmarkPrefs = remember(activity) {
+        activity?.getSharedPreferences("vl_native_web_bookmarks", Activity.MODE_PRIVATE)
+    }
+    var bookmarks by remember(activity) {
+        val restored = mutableListOf<NativeBrowserBookmark>()
+        try {
+            val array = JSONArray(bookmarkPrefs?.getString("entries", "[]") ?: "[]")
+            for (index in 0 until minOf(array.length(), 60)) {
+                val item = array.optJSONObject(index) ?: continue
+                val url = item.optString("url", "")
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    restored.add(NativeBrowserBookmark(item.optString("title", url), url))
+                }
+            }
+        } catch (_: Throwable) { }
+        mutableStateOf(restored.toList())
+    }
     var historyMenuOpen by remember { mutableStateOf(false) }
     var settingsMenuOpen by remember { mutableStateOf(false) }
+    var bookmarksMenuOpen by remember { mutableStateOf(false) }
+    var selectedImageUrl by remember { mutableStateOf("") }
+    var readerOpen by remember { mutableStateOf(false) }
+    var readerTitle by remember { mutableStateOf("") }
+    var readerText by remember { mutableStateOf("") }
     var desktopMode by remember { mutableStateOf(false) }
     var adBlockEnabled by remember { mutableStateOf(true) }
 
@@ -253,6 +279,9 @@ private fun NativeWebScreen() {
                     "app_link", "download_started", "download_error" ->
                         description.ifBlank { "Trình duyệt vừa nhận được một thông báo." }
                     else -> browserNotice
+                }
+                if (eventType == "image_long_press" && url.startsWith("http")) {
+                    selectedImageUrl = url
                 }
                 if (eventType == "finished" && url.startsWith("http")) {
                     val entry = NativeBrowserHistoryEntry(title.ifBlank { url }, url)
@@ -477,6 +506,50 @@ private fun NativeWebScreen() {
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Chế độ đọc trang") },
+                        onClick = {
+                            settingsMenuOpen = false
+                            val script = "(function(){try{var m=document.querySelector('article,[role=\\\"main\\\"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)});}catch(e){return JSON.stringify({title:document.title||'',text:''});}})()"
+                            browser.evaluatePageJavaScript(script) { raw ->
+                                try {
+                                    val data = JSONObject(raw)
+                                    readerTitle = data.optString("title", pageTitle)
+                                    readerText = data.optString("text", "")
+                                    if (readerText.isBlank()) browserNotice = "Trang này không có nội dung văn bản để đọc."
+                                    else readerOpen = true
+                                } catch (_: Throwable) {
+                                    browserNotice = "Không trích xuất được nội dung trang."
+                                }
+                            }
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Lưu trang hiện tại") },
+                        onClick = {
+                            if (currentPageUrl.startsWith("http")) {
+                                val item = NativeBrowserBookmark(pageTitle.ifBlank { currentPageUrl }, currentPageUrl)
+                                val updated = (listOf(item) + bookmarks.filterNot { it.url == item.url }).take(60)
+                                bookmarks = updated
+                                try {
+                                    val saved = JSONArray()
+                                    updated.forEach { saved.put(JSONObject().put("title", it.title).put("url", it.url)) }
+                                    bookmarkPrefs?.edit()?.putString("entries", saved.toString())?.apply()
+                                } catch (_: Throwable) { }
+                                browserNotice = "Đã lưu trang vào mục yêu thích."
+                            } else {
+                                browserNotice = "Chưa có trang web để lưu."
+                            }
+                            settingsMenuOpen = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Trang đã lưu (${bookmarks.size})") },
+                        onClick = {
+                            bookmarksMenuOpen = true
+                            settingsMenuOpen = false
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Quản lý tải xuống") },
                         onClick = {
                             if (!browser.openDownloadsFromNativeShell()) {
@@ -517,6 +590,60 @@ private fun NativeWebScreen() {
         if (pageTitle.isNotBlank()) {
             Text(pageTitle, color = TextMuted, fontSize = 10.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp))
+        }
+        if (selectedImageUrl.isNotBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp)
+                    .clip(RoundedCornerShape(11.dp)).background(Color(0xFFFFF3D8))
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Đã chọn ảnh trên trang", color = TextPrimary, fontSize = 10.sp,
+                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Lưu ảnh", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF347FE0))
+                        .clickable {
+                            browser.downloadImageFromNativeShell(selectedImageUrl)
+                            selectedImageUrl = ""
+                        }.padding(horizontal = 10.dp, vertical = 6.dp))
+                Text(" ×", color = TextMuted, modifier = Modifier.clickable { selectedImageUrl = "" }.padding(start = 7.dp))
+            }
+        }
+        if (readerOpen) {
+            AlertDialog(
+                onDismissRequest = { readerOpen = false },
+                title = { Text(readerTitle.ifBlank { "Chế độ đọc" }) },
+                text = {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                        Text(readerText, color = TextPrimary, fontSize = 14.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { readerOpen = false }) { Text("Đóng") }
+                }
+            )
+        }
+        DropdownMenu(expanded = bookmarksMenuOpen, onDismissRequest = { bookmarksMenuOpen = false }) {
+            if (bookmarks.isEmpty()) {
+                DropdownMenuItem(text = { Text("Chưa có trang đã lưu") }, onClick = { bookmarksMenuOpen = false })
+            } else {
+                bookmarks.forEach { item ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.url, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        },
+                        onClick = {
+                            bookmarksMenuOpen = false
+                            address = item.url
+                            isEditingAddress = false
+                            browser.openFromNativeShell(item.url)
+                        }
+                    )
+                }
+            }
         }
         AndroidView(
             factory = { viewContext ->
