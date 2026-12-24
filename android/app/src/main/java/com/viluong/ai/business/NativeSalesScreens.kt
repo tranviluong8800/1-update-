@@ -193,7 +193,16 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
     var error by remember{mutableStateOf("")}
     fun load(){executor.execute{try{val data=repo.customers(uid);main.post{customers=data}}catch(e:Exception){main.post{error=e.message?:"Không đọc được khách hàng."}}}}
     LaunchedEffect(uid){load()}
-    val filtered=customers.filter{it.string("name").contains(query,true)||it.string("phone").contains(query,true)}
+    val filtered=customers.filter { customer ->
+        customer.string("name").contains(query, true) ||
+            customer.string("phone").contains(query, true) ||
+            customer.string("lastProduct").contains(query, true) ||
+            (customer.optJSONArray("phoneAliases")?.let { aliases ->
+                (0 until aliases.length()).any { index ->
+                    aliases.optString(index, "").contains(query, true)
+                }
+            } ?: false)
+    }
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
         GlassPanel {
             Text("Khách hàng tự động lưu (${customers.size})",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
