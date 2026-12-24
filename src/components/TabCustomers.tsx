@@ -5,6 +5,7 @@ import { stripAccentsLower } from '../utils/assistantEngine';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { formatShortVND, formatVND, normalizeVNPhone } from '../utils/format';
 import { buildGoogleCalendarPrefillUrl } from '../services/googleCalendar';
+import { syncCustomerToGoogleContacts } from '../services/googleContacts';
 import { nativeCallPhone, nativeOpenZalo } from '../utils/capacitorBridge';
 import { showFloatingToast } from '../services/toastBus';
 import { Icon3D } from './Icon3D';
@@ -102,6 +103,8 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   const [mapTarget, setMapTarget] = useState<Customer | null>(null);
   const [calendarTarget, setCalendarTarget] = useState<Customer | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [contactsSyncBusy, setContactsSyncBusy] = useState(false);
+  const [contactsSyncFeedback, setContactsSyncFeedback] = useState('');
   const [syncFeedback, setSyncFeedback] = useState<string>('');
   const [confirmPatchPending, setConfirmPatchPending] = useState(false);
   const [heldCustomerId, setHeldCustomerId] = useState<string | null>(null);
@@ -244,6 +247,19 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
       }
     } finally {
       setSyncBusy(false);
+    }
+  };
+
+  const handleSyncCustomerToGoogleContacts = async (customer: Customer) => {
+    if (contactsSyncBusy) return;
+    setContactsSyncBusy(true);
+    setContactsSyncFeedback('');
+    try {
+      const result = await syncCustomerToGoogleContacts(customer.name, customer.phone);
+      setContactsSyncFeedback(result.message);
+      showFloatingToast(result.message, result.ok ? 'success' : 'error');
+    } finally {
+      setContactsSyncBusy(false);
     }
   };
 
@@ -487,7 +503,9 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 <button type="button" disabled={!latestOrder || !onEditOrder} onClick={() => { if (latestOrder) { setSelectedCustomerId(null); onEditOrder?.(latestOrder); } }} className="btn-glass-secondary min-h-[44px] rounded-2xl disabled:opacity-40">Sửa đơn</button>
                 <button type="button" onClick={() => { setSelectedCustomerId(null); setMapTarget(customer); }} className="btn-glass-secondary min-h-[44px] rounded-2xl">Maps</button>
                 <button type="button" onClick={() => { setSelectedCustomerId(null); openCalendarModalForCustomer(customer); }} className="btn-glass-secondary min-h-[44px] rounded-2xl">Lịch Google</button>
+                <button type="button" disabled={contactsSyncBusy || !customer.phone} onClick={() => void handleSyncCustomerToGoogleContacts(customer)} className="btn-glass-secondary min-h-[44px] rounded-2xl disabled:opacity-50">{contactsSyncBusy ? 'Đang đồng bộ...' : 'Google Danh bạ'}</button>
                 <button type="button" onClick={() => onOrderForCustomer(customer)} className="btn-glass-3d min-h-[44px] rounded-2xl">Bán thêm</button>
+                {contactsSyncFeedback && <p className="col-span-2 text-xs app-text-muted">{contactsSyncFeedback}</p>}
               </div>
               {onDeleteCustomer && (
                 <div className="mt-3 border-t border-red-300/60 pt-3">
