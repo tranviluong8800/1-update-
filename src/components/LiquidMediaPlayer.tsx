@@ -183,7 +183,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             durationSec: Number(data.durationMs) > 0 ? Number(data.durationMs) / 1000 : active?.durationSec || null,
             errorMessage: data.error || null,
           });
-          audioTaskManager.notifyMediaPlaybackState(Boolean(data.playing), false);
+          audioTaskManager.notifyMediaPlaybackState(Boolean(data.playing), Boolean(data.byUser));
         });
       });
     }
