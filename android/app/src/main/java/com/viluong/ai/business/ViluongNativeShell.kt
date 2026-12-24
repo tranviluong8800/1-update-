@@ -132,7 +132,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                 label = "native-tab-content"
             ) { tab ->
                 when (tab) {
-                    VlMainTab.OVERVIEW -> OverviewScreen()
+                    VlMainTab.OVERVIEW -> OverviewScreen(firebaseUid)
                     VlMainTab.SALES -> SalesScreen(
                         firebaseUid, selectedSalesSection, orderPrefill,
                         onPrefillConsumed = { orderPrefill = null },
@@ -260,36 +260,51 @@ private fun RowScope.AssistantNavItem(selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun OverviewScreen() {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
-    ) {
-        Text("Tổng quan", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Xin chào, Trần Vĩ Lương", color = TextMuted, fontSize = 13.sp)
-        GlassPanel {
-            Text("TỔNG QUAN KINH DOANH", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            Text("Dữ liệu được kết nối từ hệ thống hiện tại", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text("Không tạo dữ liệu mẫu và không thay đổi dữ liệu đang lưu.", color = TextMuted, fontSize = 11.sp)
+private fun OverviewScreen(uid: String) {
+    val context = LocalContext.current
+    val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
+    val executor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    var orders by remember { mutableStateOf(listOf<org.json.JSONObject>()) }
+    var customers by remember { mutableStateOf(listOf<org.json.JSONObject>()) }
+    var inventory by remember { mutableStateOf(listOf<org.json.JSONObject>()) }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf("") }
+    LaunchedEffect(uid) {
+        executor.execute {
+            try {
+                val o = repo.orders(uid); val c = repo.customers(uid); val i = repo.inventory(uid)
+                main.post { orders=o; customers=c; inventory=i; loading=false; loadError="" }
+            } catch (e: Exception) { main.post { loading=false; loadError=e.message ?: "Không đọc được dữ liệu." } }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SummaryTile("Đơn hàng", "—", Icons.Rounded.ShoppingBag, Modifier.weight(1f))
-            SummaryTile("Khách hàng", "—", Icons.Rounded.Person, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SummaryTile("Kho hàng", "—", Icons.Rounded.Inventory2, Modifier.weight(1f))
-            SummaryTile("Công nợ", "—", Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f))
-        }
-        GlassPanel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.CalendarMonth, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
-                Text("Hoạt động gần đây", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+    }
+    val revenue = orders.sumOf { it.optDouble("totalPrice", 0.0) }
+    val debt = orders.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
+    val machines = inventory.sumOf { it.optInt("stock", 0).coerceAtLeast(0) }
+    val fmt = java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN"))
+    fun vnd(value: Double): String = fmt.format(value) + " đ"
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=17.dp, vertical=6.dp), verticalArrangement=Arrangement.spacedBy(13.dp)) {
+        Text("Tổng quan", color=TextPrimary, fontSize=26.sp, fontWeight=FontWeight.Bold)
+        Text("Xin chào, Trần Vĩ Lương", color=TextMuted, fontSize=13.sp)
+        if (loading) { GlassPanel { Text("Đang tải dữ liệu kinh doanh...", color=TextMuted, fontSize=12.sp) } }
+        else if (loadError.isNotBlank()) { GlassPanel { Text("Không thể tải dữ liệu", color=Color(0xFFB3261E), fontWeight=FontWeight.Bold); Text(loadError, color=TextMuted, fontSize=12.sp) } }
+        else {
+            GlassPanel { Text("DOANH THU ĐƠN HÀNG", color=GlassCyan, fontSize=10.sp, fontWeight=FontWeight.Bold); Text(vnd(revenue), color=TextPrimary, fontSize=24.sp, fontWeight=FontWeight.Bold); Text("Tổng giá trị đơn đã lưu · Native Room", color=TextMuted, fontSize=11.sp) }
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { SummaryTile("Đơn hàng", orders.size.toString(), Icons.Rounded.ShoppingBag, Modifier.weight(1f)); SummaryTile("Khách hàng", customers.size.toString(), Icons.Rounded.Person, Modifier.weight(1f)) }
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { SummaryTile("Kho hàng", machines.toString() + " máy", Icons.Rounded.Inventory2, Modifier.weight(1f)); SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) }
+            GlassPanel {
+                Text("Hoạt động gần đây", color=TextPrimary, fontSize=15.sp, fontWeight=FontWeight.SemiBold)
+                if (orders.isEmpty()) Text("Chưa có đơn hàng trong dữ liệu Native.", color=TextMuted, fontSize=11.sp)
+                else orders.sortedByDescending { it.optString("createdAt", "") }.take(5).forEach { order ->
+                    Column(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                        Text(order.optString("orderCode", "Chưa có mã") + " · " + order.optString("customerName", ""), color=TextPrimary, fontSize=12.sp, fontWeight=FontWeight.Bold)
+                        Text(order.optString("productName", "") + " · " + vnd(order.optDouble("totalPrice", 0.0)), color=TextMuted, fontSize=11.sp)
+                    }
+                }
             }
-            Text("Nhật ký và giao dịch sẽ hiển thị tại đây sau khi kết nối nguồn dữ liệu.", color = TextMuted, fontSize = 11.sp)
         }
     }
 }
-
 @Composable
 private fun SummaryTile(title: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
     GlassPanel(modifier) {
