@@ -50,6 +50,8 @@ public final class NativeMusicPlaybackService extends Service {
     private static final String KEY_VOLUME = "volume";
     private static final String KEY_WANTS_PLAY = "wants_play";
     private static final String KEY_EXPLICITLY_STOPPED = "explicitly_stopped";
+    private static final String KEY_USER_PAUSED = "user_paused";
+    private static final String KEY_STOPPED_TRACK_ID = "stopped_track_id";
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private MediaSession mediaSession;
@@ -58,6 +60,7 @@ public final class NativeMusicPlaybackService extends Service {
     private boolean resumeOnFocusGain = false;
     private boolean explicitlyStopped = false;
     private String lastStoppedTrackId = "";
+    private boolean userPaused = false;
     // Keep app-level speech ducking independent from Android Audio Focus ducking.
     private boolean appDucked = false;
     private boolean focusDucked = false;
@@ -249,6 +252,7 @@ public final class NativeMusicPlaybackService extends Service {
                 volume = 1f;
                 explicitlyStopped = false;
                 lastStoppedTrackId = "";
+                userPaused = false;
                 appDucked = false;
                 focusDucked = false;
                 wantsPlay = true; error = ""; resumePositionMs = 0L;
@@ -337,6 +341,8 @@ public final class NativeMusicPlaybackService extends Service {
     private void handle(String action, long pos) { handleControl(action, pos, volume, false); }
     private void handleControl(String action, long pos, float vol) { handleControl(action, pos, vol, false); }
     private void handleControl(String action, long pos, float vol, boolean byUser) {
+        if (byUser && "play".equals(action)) userPaused = false;
+        else if (byUser && "pause".equals(action)) userPaused = true;
         if ("play".equals(action)) {
             wantsPlay = true;
             if (prepared && player != null) {
@@ -385,6 +391,7 @@ public final class NativeMusicPlaybackService extends Service {
         else if ("unduck".equals(action)) { appDucked = false; applyPlayerGain(); }
         else if ("stop".equals(action)) {
             explicitlyStopped = true;
+            userPaused = false;
             wantsPlay = false;
             resumeOnFocusGain = false;
             JSONObject stoppedItem = queue.optJSONObject(index);
@@ -488,6 +495,8 @@ public final class NativeMusicPlaybackService extends Service {
                 .putFloat(KEY_VOLUME, volume)
                 .putBoolean(KEY_WANTS_PLAY, wantsPlay)
                 .putBoolean(KEY_EXPLICITLY_STOPPED, explicitlyStopped)
+                .putBoolean(KEY_USER_PAUSED, userPaused)
+                .putString(KEY_STOPPED_TRACK_ID, lastStoppedTrackId)
                 .apply();
         } catch (Throwable e) { Log.w(TAG, "Could not persist playback state", e); }
     }
@@ -496,9 +505,13 @@ public final class NativeMusicPlaybackService extends Service {
         try {
             SharedPreferences prefs = statePrefs();
             if (prefs.getBoolean(KEY_EXPLICITLY_STOPPED, false)) {
+                lastStoppedTrackId = prefs.getString(KEY_STOPPED_TRACK_ID, "");
+                userPaused = false;
                 queue = new JSONArray(); index = 0; resumePositionMs = 0L; wantsPlay = false;
                 return;
             }
+            userPaused = prefs.getBoolean(KEY_USER_PAUSED, false);
+            lastStoppedTrackId = prefs.getString(KEY_STOPPED_TRACK_ID, "");
             queue = new JSONArray(prefs.getString(KEY_QUEUE, "[]"));
             index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt(KEY_INDEX, 0)));
             resumePositionMs = Math.max(0L, prefs.getLong(KEY_POSITION, 0L));
@@ -519,6 +532,8 @@ public final class NativeMusicPlaybackService extends Service {
             // queue if the process is killed immediately after the user's Stop command.
             boolean saved = statePrefs().edit().clear()
                 .putBoolean(KEY_EXPLICITLY_STOPPED, true)
+                .putString(KEY_STOPPED_TRACK_ID, lastStoppedTrackId)
+                .putBoolean(KEY_USER_PAUSED, false)
                 .commit();
             if (!saved) Log.w(TAG, "Could not persist explicit stopped marker");
         } catch (Throwable error) { Log.w(TAG, "Could not clear saved playback state", error); }
