@@ -52,6 +52,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.UUID
 
+private val NativeAssistantViolet = Color(0xFF8B55E8)
+
 private data class NativeAssistantMessage(val id: String, val role: String, val text: String)
 private data class NativeApiKeySlotUi(
     val id: String,
@@ -232,7 +234,7 @@ internal fun NativeAssistantScreen(uid: String) {
                     Text("Trợ lý AI Vĩ Lương", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text(status, color = if (busy || listening) GlassCyan else TextMuted, fontSize = 11.sp)
                 }
-                Icon(if (listening) Icons.Rounded.Mic else Icons.Rounded.Key, null, tint = GlassViolet, modifier = Modifier.size(28.dp))
+                Icon(if (listening) Icons.Rounded.Mic else Icons.Rounded.Key, null, tint = NativeAssistantViolet, modifier = Modifier.size(28.dp))
             }
             if (listening && partialText.isNotBlank()) Text(partialText, color = TextPrimary, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -267,7 +269,7 @@ internal fun NativeAssistantScreen(uid: String) {
                         colors = CardDefaults.cardColors(containerColor = if (item.role == "user") Color(0xFFD9E9FF) else Color(0xFFE9F5FA))
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (item.role == "user") "Anh" else "Trợ lý AI", color = if (item.role == "user") Color(0xFF345B99) else GlassViolet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(if (item.role == "user") "Anh" else "Trợ lý AI", color = if (item.role == "user") Color(0xFF345B99) else NativeAssistantViolet, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Text(item.text, color = TextPrimary, fontSize = 13.sp)
                         }
                     }
@@ -447,7 +449,7 @@ internal fun NativeSettingsScreen(uid: String) {
 
         GlassPanel {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Key, null, tint = GlassViolet)
+                Icon(Icons.Rounded.Key, null, tint = NativeAssistantViolet)
                 Text("AI & API KEY (${apiSlots.size}/7)", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Text("API Key được lưu qua bộ quản lý hiện có và đồng bộ vào Android Secure Vault.", color = TextMuted, fontSize = 11.sp)
@@ -616,7 +618,7 @@ internal fun NativeSettingsScreen(uid: String) {
 
         GlassPanel {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Shield, null, tint = GlassViolet)
+                Icon(Icons.Rounded.Shield, null, tint = NativeAssistantViolet)
                 Text("HỆ THỐNG & CHẨN ĐOÁN", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Text("Micro: ${if (micGranted) "Đã cấp quyền" else "Chưa cấp quyền"}", color = if (micGranted) GlassCyan else Color(0xFFB3261E), fontSize = 11.sp)
