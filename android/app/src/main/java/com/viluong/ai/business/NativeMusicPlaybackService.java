@@ -54,6 +54,7 @@ public final class NativeMusicPlaybackService extends Service {
     private AudioFocusRequest audioFocusRequest;
     private MediaSession mediaSession;
     private boolean hasAudioFocus = false;
+    private int lastAudioFocusRequestResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED;
     private boolean resumeOnFocusGain = false;
     private boolean explicitlyStopped = false;
     // Keep app-level speech ducking independent from Android Audio Focus ducking.
@@ -302,9 +303,13 @@ public final class NativeMusicPlaybackService extends Service {
                             error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
                             wantsPlay = false;
                         }
-                    } else {
+                    } else if (lastAudioFocusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
                         resumeOnFocusGain = true;
-                        error = "Không nhận được Audio Focus từ Android; đang chờ quyền ưu tiên âm thanh.";
+                        error = "Đang chờ ứng dụng khác nhường quyền ưu tiên âm thanh.";
+                    } else {
+                        resumeOnFocusGain = false;
+                        wantsPlay = false;
+                        error = "Android không cấp Audio Focus; hãy thử phát lại.";
                     }
                 }
                 publish();
@@ -338,9 +343,13 @@ public final class NativeMusicPlaybackService extends Service {
                     } catch (IllegalStateException e) {
                         error = "Không thể tiếp tục phát: " + e.getMessage();
                     }
-                } else {
+                } else if (lastAudioFocusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
                     resumeOnFocusGain = true;
-                    error = "Âm thanh đang được ứng dụng khác ưu tiên; đang chờ Audio Focus.";
+                    error = "Đang chờ ứng dụng khác nhường quyền ưu tiên âm thanh.";
+                } else {
+                    resumeOnFocusGain = false;
+                    wantsPlay = false;
+                    error = "Android không cấp Audio Focus; hãy thử phát lại.";
                 }
             } else if (player == null) prepareCurrent();
         }
@@ -413,6 +422,7 @@ public final class NativeMusicPlaybackService extends Service {
                     focusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN
                 );
             }
+            lastAudioFocusRequestResult = result;
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
             if (hasAudioFocus) {
                 // A newly granted request supersedes any stale duck state from
