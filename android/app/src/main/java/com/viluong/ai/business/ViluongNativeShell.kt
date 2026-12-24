@@ -233,6 +233,7 @@ private fun NativeWebScreen() {
     var maxPriceInput by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf("relevance") }
     var mallOnly by rememberSaveable { mutableStateOf(false) }
+    var compareMode by rememberSaveable { mutableStateOf(false) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var currentPageUrl by rememberSaveable { mutableStateOf("") }
     var isEditingAddress by remember { mutableStateOf(false) }
@@ -1051,6 +1052,61 @@ private fun NativeWebScreen() {
                     .clickable { openSearchSource(searchSource, "Tìm kiếm") }
                     .padding(horizontal = 9.dp, vertical = 7.dp)
             )
+            Text(
+                if (compareMode) "Đóng so sánh" else "So sánh sàn",
+                color = if (compareMode) Color.White else TextPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .background(if (compareMode) Color(0xFFD79A2B) else Color.White.copy(alpha = 0.82f))
+                    .clickable { compareMode = !compareMode }
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            )
+        }
+
+        if (compareMode) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color(0x1AD79A2B)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    if (searchQuery.isBlank()) "Đối chiếu nhanh đa sàn"
+                    else "Đối chiếu nhanh đa sàn: “$searchQuery”",
+                    color = TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Mở trang tìm kiếm công khai chính thức của từng sàn để đối chiếu giá thật. Ứng dụng không tạo bảng giá giả hoặc khẳng định có API giá trực tiếp.",
+                    color = TextMuted,
+                    fontSize = 10.sp
+                )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "Shopee" to "shopee",
+                        "TikTok Shop" to "tiktok",
+                        "Lazada" to "lazada",
+                        "Tiki" to "tiki",
+                        "Sendo" to "sendo",
+                        "Chợ Tốt" to "chotot"
+                    ).forEach { (label, source) ->
+                        Text(
+                            label,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFD79A2B))
+                                .clickable { openSearchSource(source, label) }
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Row(
