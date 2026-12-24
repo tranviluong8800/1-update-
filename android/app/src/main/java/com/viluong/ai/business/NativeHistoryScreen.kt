@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -31,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.Executors
 
 private data class NativeHistoryRow(
@@ -130,21 +126,28 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
                 Text("Dữ liệu gốc không bị thay đổi.", color = TextMuted, fontSize = 11.sp)
             }
         } else {
-            if (missingSnapshot) {
-                GlassPanel {
-                    Text("Chưa có bản sao lịch sử trong Room Native.", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Text("Mở quản lý lịch sử đầy đủ để tiếp tục dùng dữ liệu hiện tại. Không tự xóa hay ghi đè dữ liệu cũ.", color = TextMuted, fontSize = 11.sp)
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (missingSnapshot) {
+                    item(key = "missing-snapshot") {
+                        GlassPanel {
+                            Text("Chưa có bản sao lịch sử trong Room Native.", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Mở quản lý lịch sử đầy đủ để tiếp tục dùng dữ liệu hiện tại. Không tự xóa hay ghi đè dữ liệu cũ.", color = TextMuted, fontSize = 11.sp)
+                        }
+                    }
                 }
-            }
-            Text("Nhật ký thông báo (${logs.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            if (logs.isEmpty()) Text("Chưa có nhật ký được chuyển sang Native.", color = TextMuted, fontSize = 12.sp)
-            else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(logs, key = { it.id }) { item ->
+                item(key = "logs-heading") {
+                    Text("Nhật ký thông báo (${logs.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                if (logs.isEmpty()) {
+                    item(key = "logs-empty") {
+                        Text("Chưa có nhật ký được chuyển sang Native.", color = TextMuted, fontSize = 12.sp)
+                    }
+                } else {
+                    items(logs, key = { "log-${it.id}" }) { item ->
                         GlassPanel {
                             Text(item.heading, color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             if (item.subheading.isNotBlank()) Text(item.subheading, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -156,15 +159,16 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
                         }
                     }
                 }
-            }
-            if (suggestions.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text("Gợi ý chủ động (${suggestions.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                suggestions.take(5).forEach { item ->
-                    GlassPanel {
-                        Text(item.heading, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(item.message, color = TextMuted, fontSize = 11.sp)
-                        Text("Trạng thái: ${item.subheading}", color = TextMuted, fontSize = 10.sp)
+                if (suggestions.isNotEmpty()) {
+                    item(key = "suggestions-heading") {
+                        Text("Gợi ý chủ động (${suggestions.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    items(suggestions.take(5), key = { "suggestion-${it.id}" }) { item ->
+                        GlassPanel {
+                            Text(item.heading, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(item.message, color = TextMuted, fontSize = 11.sp)
+                            Text("Trạng thái: ${item.subheading}", color = TextMuted, fontSize = 10.sp)
+                        }
                     }
                 }
             }
