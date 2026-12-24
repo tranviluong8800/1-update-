@@ -1334,20 +1334,33 @@ public final class EmbeddedBrowserManager {
 
     /** Backward-compatible entry point for callers without a persisted active tab URL. */
     public void attachToNativeShellBrowser(Activity activity, FrameLayout container) {
-        attachToNativeShellBrowser(activity, container, null);
+        attachToNativeShellBrowser(activity, container, null, null);
+    }
+
+    /** Backward-compatible entry point for callers that only know the active URL. */
+    public void attachToNativeShellBrowser(Activity activity, FrameLayout container, String fallbackUrl) {
+        attachToNativeShellBrowser(activity, container, null, fallbackUrl);
     }
 
     /**
      * Reparents the one existing hardened WebView into the Native Shell viewport.
-     * If the WebView had to be recreated, restore the selected tab's persisted URL
-     * instead of silently opening the default search page.
+     * When a new Activity requires a fresh WebView, restore the selected tab's saved
+     * WebBackForwardList before falling back to its persisted URL.
      */
-    public void attachToNativeShellBrowser(Activity activity, FrameLayout container, String fallbackUrl) {
+    public void attachToNativeShellBrowser(
+        Activity activity, FrameLayout container, String tabId, String fallbackUrl
+    ) {
         if (activity == null || container == null) return;
         final String safeFallbackUrl = normalizeSafeWebUrl(fallbackUrl);
+        final String safeTabId = tabId == null ? "" : tabId.trim();
         mainHandler.post(() -> {
             try {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
+                Activity previousActivity = activityRef.get();
+                WebView previousView = webView;
+                boolean needsStateRestore = previousView == null
+                    || previousActivity != activity
+                    || previousView.getParent() == null;
                 WebView view = ensureWebView(activity);
                 if (!nativeShellLegacyBoundsSaved) {
                     nativeShellLegacyX = boundX;
@@ -1368,12 +1381,33 @@ public final class EmbeddedBrowserManager {
                 ));
                 isVisible = true;
                 view.setVisibility(View.VISIBLE);
-                dispatchNativeShellBrowserState(currentUrl, currentTitle, view.getProgress());
-                if (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl)) {
+                boolean restored = false;
+                if (needsStateRestore && !safeTabId.isEmpty()) {
+                    Bundle savedState = nativeShellTabStates.get(safeTabId);
+                    if (savedState != null) {
+                        try {
+                            WebBackForwardList restoredList = view.restoreState(new Bundle(savedState));
+                            restored = restoredList != null && restoredList.getCurrentItem() != null;
+                            if (restored) {
+                                currentUrl = restoredList.getCurrentItem().getUrl();
+                                currentTitle = restoredList.getCurrentItem().getTitle();
+                                applySiteWebSettings(view, currentUrl);
+                            } else {
+                                nativeShellTabStates.remove(safeTabId);
+                            }
+                        } catch (Throwable restoreError) {
+                            nativeShellTabStates.remove(safeTabId);
+                            android.util.Log.w("ViLuongWebView", "Could not restore active tab after Activity recreation", restoreError);
+                        }
+                    }
+                }
+                if (!restored && (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl))) {
                     currentUrl = safeFallbackUrl != null ? safeFallbackUrl : "https://www.google.com/";
                     currentTitle = "";
                     applySiteWebSettings(view, currentUrl);
                     view.loadUrl(currentUrl);
+                } else {
+                    dispatchNativeShellBrowserState(currentUrl, currentTitle, view.getProgress());
                 }
             } catch (Throwable error) {
                 android.util.Log.e("ViLuongWebView", "Could not attach browser to Native Shell", error);
@@ -1494,6 +1528,22 @@ public final class EmbeddedBrowserManager {
                 }
             } catch (Throwable error) {
                 android.util.Log.e("ViLuongWebView", "Could not switch Native Shell browser tab", error);
+            }
+        });
+    }
+
+    /** Save the currently visible tab before its Compose host or Activity is destroyed. */
+    public void saveNativeShellTabState(String tabId) {
+        if (tabId == null || tabId.trim().isEmpty()) return;
+        final String safeTabId = tabId.trim();
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            try {
+                Bundle saved = new Bundle();
+                WebBackForwardList snapshot = webView.saveState(saved);
+                if (snapshot != null) nativeShellTabStates.put(safeTabId, saved);
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Could not save active Native Shell tab state", error);
             }
         });
     }
