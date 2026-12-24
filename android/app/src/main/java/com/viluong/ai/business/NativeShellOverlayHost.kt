@@ -19,13 +19,18 @@ object NativeShellOverlayHost {
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
             EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(true)
             val existing = root.findViewWithTag<ComposeView>(OVERLAY_TAG)
-            if (existing != null) {
+            if (existing != null && existing.contentDescription == firebaseUid) {
                 existing.visibility = View.VISIBLE
                 return@runOnUiThread
+            }
+            if (existing != null) {
+                root.removeView(existing)
+                existing.disposeComposition()
             }
 
             val overlay = ComposeView(activity).apply {
                 tag = OVERLAY_TAG
+                contentDescription = firebaseUid
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
                     ViluongNativeTheme {
@@ -49,6 +54,7 @@ object NativeShellOverlayHost {
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
             val overlay = root.findViewWithTag<ComposeView>(OVERLAY_TAG) ?: return@runOnUiThread
             root.removeView(overlay)
+            overlay.disposeComposition()
             EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(false)
         }
     }
