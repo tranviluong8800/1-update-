@@ -239,18 +239,16 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     if (remainingMethod.isBlank()) order.remove("remainingMethod") else order.put("remainingMethod",remainingMethod)
                     fun putPaymentDetail(key:String, method:String, amount:Double) {
                         if (method.isBlank()) { order.remove(key); return }
-                        if (amount <= 0.0) {
-                            val previous=old?.optJSONObject(key)
-                            if (previous!=null) order.put(key,JSONObject(previous.toString()).put("amount",0.0))
-                            else order.remove(key)
-                            return
-                        }
-                        val detail=JSONObject().put("method",if(method=="cod") "cash" else method).put("amount",amount)
+                        val previous=old?.optJSONObject(key)
+                        val detail=if(amount<=0.0 && previous!=null) JSONObject(previous.toString()) else JSONObject()
+                        detail.put("method",if(method=="cod") "cash" else method).put("amount",amount.coerceAtLeast(0.0))
                         if (method=="transfer") {
                             if (bankName.isNotBlank()) detail.put("bankName",bankName.trim())
                             if (bankCode.isNotBlank()) detail.put("bankCode",bankCode.trim().lowercase(Locale.ROOT))
                             if (bankAccountNumber.isNotBlank()) detail.put("accountNumber",bankAccountNumber.trim())
                             if (bankAccountOwner.isNotBlank()) detail.put("accountName",bankAccountOwner.trim())
+                        } else {
+                            detail.remove("bankName");detail.remove("bankCode");detail.remove("accountNumber");detail.remove("accountName")
                         }
                         order.put(key,detail)
                     }
