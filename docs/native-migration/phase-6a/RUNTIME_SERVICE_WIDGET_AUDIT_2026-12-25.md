@@ -2,7 +2,7 @@
 
 - Ngày: 2026-12-25 (UTC+7)
 - Repo: `tranviluong8800/1-update-` · Branch: `fix/video-player`
-- HEAD snapshot trước khi tạo audit: `966271167e46921bb7480df7cec7c0043378aeb3`
+- HEAD snapshot ban đầu: `966271167e46921bb7480df7cec7c0043378aeb3`\n- HEAD tái xác minh: `06f95a99a416232fe8f3f20737d027c79fe2e8ad`
 - Main đối chiếu: `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8`
 - Phạm vi: static source audit; không thay đổi mã nguồn nghiệp vụ.
 - Phối hợp: Giai đoạn 3/5 đang chạy. 6A chỉ đọc source và ghi hồ sơ độc lập, không sửa file code có thể đang thuộc hai giai đoạn kia.
@@ -188,3 +188,15 @@ Không mục runtime/HONOR nào được đánh dấu PASS chỉ bằng static s
 - Khi Giai đoạn 3/5 bàn giao, đối chiếu lại HEAD/diff rồi chuyển NOTIF-01, VOICE-01, WIDGET-01 tới đúng cụm phụ trách; sửa theo cụm và chạy Release.
 - Sau khi có APK, test trên HONOR: Default Digital Assistant, quyền mic/notification, DND, widget lifecycle, TTS và phát nhạc nền.
 - Không merge `main`; không thay package/signing/Firebase/Drive/API keys; không xuất ZIP.
+
+
+## 8. Tái xác minh tại HEAD 06f95a9 — 25-12-2026
+
+- Native Assistant/Settings Compose đã có; History/Notifications controls/actions được mở rộng; Invoice screen đã thêm; Sales mới bổ sung ảnh/video kho. Những cải tiến UI không tự đóng findings dịch vụ.
+- NOTIF-01: còn đúng; native service chỉ đọc/log/emit, App.tsx vẫn phân tích proactive cho `source=native`.
+- VOICE-01: còn đúng; RecognitionService onStopListening và onCancel cùng gọi stopCommandRecognition.
+- WIDGET-01: còn đúng; cancel routine chỉ count provider chính dù 5 provider phụ cũng gọi.
+- WIDGET-02: OPEN chờ runtime counter; không tự đánh dấu PASS từ workflow.
+- NOTIF-02: chờ test notification ID reuse và hai thông báo hợp lệ giống nhau.
+- CI #964 SUCCESS trên commit trước đó; run #965 tại HEAD 06f95a9 đang chạy. Không có test source tự động hoặc kiểm thử HONOR đã xác minh.
+- Không sửa App.tsx, NotificationReaderService, RecognitionService, AudioCoordinator hay widget providers trong lượt này.

@@ -156,11 +156,12 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Trạng thái fix classification: ĐÃ SỬA MÃ; CHỜ Build APK/CI xác nhận. Chưa có kiểm thử runtime restore trên thiết bị.
 
 ### Ma trận parity và CI mới nhất
-- Đã thêm `FEATURE_PARITY_MATRIX.md` để đối chiếu từng tab React với đường Native thực tế và tiêu chí PASS.
-- Các tab Assistant/Settings vẫn quay về React; Notifications/History mới Native một phần; các luồng hóa đơn/in còn quay về React; chưa đủ cơ sở tuyên bố đã Native hoàn toàn.
-- Repo hiện chưa có test source tự động `src/test`, `androidTest`, `__tests__`, `*.test.*`, `*.spec.*`.
-- Workflow #919 (commit `b64c70fa4d9e8a88e3af88c065dad7badb5c182a`) thất bại tại `NativeMusicPlaybackService.java:227` do unreachable statement `intent.putExtra("byUser", true)`. Lỗi thuộc file đang do Giai đoạn 5 sửa, không thuộc bản vá backup. Giai đoạn 5 sau đó đưa extra lên trước `return` trong commit `8c5dee5ca007d48b9ce2a5f30d9bacef9aa8cd4d`; run #934 của HEAD có tài liệu parity đang chạy để xác minh Release build lại.
-- Build web bundle, sync Capacitor và kiểm tra 5 widgets đã đạt trong run #919 trước bước Release compile; không đánh đồng với nghiệm thu Native-only.
+- Đã tạo/cập nhật `FEATURE_PARITY_MATRIX.md` theo HEAD `06f95a99a416232fe8f3f20737d027c79fe2e8ad`.
+- Native Compose hiện có Assistant, Settings, History, Notifications và Invoice. Commit `06f95a9` mở rộng Sales với nhiều ảnh/video kho, năm sản xuất, bảo hành và ảnh máy trong đơn; cần kiểm thử payload, URI permissions và round-trip.
+- Assistant/Settings không còn là Web fallback hoàn toàn; nhiều thao tác vẫn dùng WebView localStorage/event bridge và JS handlers, chưa phải Native-only.
+- Repo chưa có test source tự động `src/test`, `androidTest`, `__tests__`, `*.test.*`, `*.spec.*`.
+- Workflow #964 tại commit `9dbcd2a57e0dcaa3c8e69ac9b50c922c05428979` đã SUCCESS: Web type-check/build, Capacitor sync, 5 widget checks, signed Release APK, signature/certificate/package/version verification và artifact upload.
+- Artifact #964: `vi-luong-ai-business-release-apk`, ID `17797567836`, dung lượng 77,986,473 bytes; hết hạn 2027-01-23. Run #965 tại HEAD `06f95a9` đang chạy khi rà soát, chưa kết luận. CI xanh không thay thế test HONOR hoặc parity.
 
 ### Bảo mật API keys (25-12-2026)
 - Đã phát hiện bản sao API Key Manager được ghi vào localStorage và Capacitor Preferences dù có Native AES/GCM vault; service keys cũng ghi vào hai store này.
@@ -171,10 +172,14 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Đọc lại bản mới của `NativeDataMigrationPlugin.java` và `NativeMigrationDao.java`: ID duplicate vẫn chưa bị chặn trước insert; `@Insert(REPLACE)` có thể làm co dữ liệu trong khi migration state vẫn set `verified=true` theo input counts.
 - Phân loại CRITICAL DATA INTEGRITY; ghi bằng chứng và test bắt buộc trong `AUDIT_SNAPSHOT_f89e975.md`. Chưa sửa file lõi vì Giai đoạn 3 đang sở hữu migration/Room.
 
+### Restore Native Settings — phát hiện bổ sung
+- Native Settings import dùng `settings:restoreBackup` trong App.tsx, gọi `handleApplyFullRestoreSnapshot()` sau khi sync ba bảng Room. Handler hiện chưa restore `classification` và `clearedHabitKeys`; bản vá trong `overwriteLocalDatabase()` chỉ áp dụng GoogleLoginRestoreModal path. Chi tiết ở `DATA_COVERAGE_AUDIT.md`.
+- Chưa sửa App.tsx vì Giai đoạn 3 đang sở hữu luồng Native Settings/backup.
+
 ### Việc tiếp theo
-- Chạy/đọc CI của commit 6A mới; không đánh dấu fix classification PASS trước khi build hoàn tất.
-- Thực hiện round-trip JSON backup/restore và kiểm thử A/B UID trên thiết bị/bản sao; chưa có harness kiểm thử tự động trong repo tại snapshot hiện tại.
-- Lấy HEAD mới nhất của `fix/video-player` sau các commit đang chạy ở Giai đoạn 3/5.
+- Đọc kết quả run #965 tại HEAD 06f95a9; chưa kết luận trước khi Release và signature checks hoàn tất.
+- Test round-trip JSON backup/restore qua cả Native Settings và GoogleLoginRestoreModal; kiểm tra classification/clearedHabitKeys và A/B UID trên bản sao.
+- Đọc HEAD mới nhất sau commit Giai đoạn 3; chuyển findings đúng chủ sở hữu, không sửa đè file đang chạy.
 - Kiểm kê toàn bộ source tree và từng tab; không suy luận tính năng đã xong chỉ từ tên file hoặc dependency.
 - Đọc schema/migration và xác minh nguồn dữ liệu thực tế.
 - Bổ sung kết quả, file/đường dẫn và commit SHA cho từng mục trong ma trận.

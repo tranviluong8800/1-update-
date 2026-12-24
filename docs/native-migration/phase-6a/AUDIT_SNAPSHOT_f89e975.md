@@ -139,3 +139,30 @@ Trạng thái tổng: `6A ĐANG KIỂM TOÁN — CHƯA NGHIỆM THU`.
 6. Kiểm thử cùng ID nhưng thuộc UID khác: không xung đột do PK composite UID + ID.
 
 Trạng thái hiện tại: **OPEN / BLOCKED BY PHASE 3 OWNERSHIP**. Chuyển sang fix chỉ sau khi Giai đoạn 3 bàn giao hoặc xác nhận file không còn đang được sửa.
+
+
+## 9. Tái xác minh tại HEAD 06f95a9 — 25-12-2026
+
+HEAD: `06f95a99a416232fe8f3f20737d027c79fe2e8ad`. Commit mới kể từ CI #964 chỉ sửa `NativeSalesScreens.kt` và `docs/native-ui/PHASE3_STATUS.md`; các file NotificationReaderService, App.tsx, RecognitionService, AudioCoordinator, widget providers và NativeDataMigrationPlugin không đổi trong commit này.
+
+### Tác động của Native UI mới
+- Assistant/Settings Compose; History/Notifications Compose actions; Invoice Compose đã có. Native Inventory vừa thêm nhiều ảnh, video URI, năm sản xuất, bảo hành; đơn giữ productImage/customerId.
+- Assistant vẫn đọc chat từ WebView localStorage và gửi lệnh qua `emitNativeVoiceCommand`; nhiều Settings/history/invoice actions vẫn dispatch về App.tsx. Đây là Native UI trên kiến trúc hybrid, không phải Native-only.
+- Native inventory photo/video chưa có test URI persistence/reboot/backup restore; cần test trên HONOR.
+
+### NOTIF-01 — còn đúng
+Native NotificationReaderService chỉ log/đọc/emit event, nhưng App.tsx `handleIncomingNotification()` vẫn gọi `analyzeNotificationForProactivePrompt()` mà không có guard loại trừ `source === 'native'`. Event native vì vậy có thể tiếp tục khởi phát proactive prompt/voice suggestion trong JS. **CONFIRMED STATIC PATH / OPEN P1**.
+
+### VOICE-01 — còn đúng
+`ViLuongRecognitionService.onStopListening()` và `onCancel()` vẫn gọi `AudioCoordinator.stopCommandRecognition()`; chưa thấy tách StopListening khỏi Cancel. **OPEN P1**, cần xác minh callback trên HONOR.
+
+### WIDGET-01/02 — còn đúng/open
+`WeatherCalendarWidgetProvider.cancelWeatherRefreshIfNoWidgets()` vẫn chỉ đếm provider chính, trong khi 5 provider phụ cũng gọi hàm đó ở `onDisabled()`. **CONFIRMED P2**.
+Redraw trùng vẫn OPEN cho tới khi đo được số lần `updateAppWidget` thực tế; CI widget check không thay runtime trace.
+
+### CI/Runtime
+- Run #964 tại commit 9dbcd2a SUCCESS, signed Release, signature/package/version verify và artifact upload.
+- Run #965 tại HEAD 06f95a9 đang chạy khi audit được cập nhật; chưa kết luận.
+- Repo chưa có test source tự động và chưa có bằng chứng test HONOR ở lượt này.
+
+Phối hợp: không sửa App.tsx, NotificationReaderService, RecognitionService, AudioCoordinator, widget provider hay Room migration; tiếp tục chuyển finding cho Giai đoạn 3/5.

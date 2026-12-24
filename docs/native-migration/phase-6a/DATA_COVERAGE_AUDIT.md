@@ -121,3 +121,22 @@ Nguồn đã đối chiếu:
 4. Hỗ trợ migrate key cũ từ localStorage/Preferences sang vault, read-back verify, sau đó mới xóa bản plaintext cũ.
 5. Test app upgrade, đăng xuất/đăng nhập, restore backup, key rotation, Android Keystore unavailable/invalidated.
 6. Logs không chứa key value; UI status chỉ hiển thị metadata/masked values.
+
+
+## 9. Native Settings restore route — lỗi còn lại sau Compose confirmation
+
+Tại HEAD 06f95a9:
+1. `NativeAssistantSettingsScreens.kt` → `requestNativeBackupSnapshot()` đọc JSON từ WebView localStorage gồm `classification`; export sau đó thay Orders/Customers/Inventory bằng các hàng đọc trực tiếp từ Room.
+2. Import có hộp xác nhận, dispatch `settings:restoreBackup` về App.tsx.
+3. Handler `settings:restoreBackup` đọc Room hiện tại, sync ba bảng `orders/customers/inventory` vào Room với `replaceExisting=true`, gọi `handleApplyFullRestoreSnapshot(snapshot)`, rồi persist ba list vào localStorage.
+4. `handleApplyFullRestoreSnapshot()` hiện không cập nhật `classification`/`vl_classification_config` và không phục hồi `clearedHabitKeys`. Vì vậy bản vá trong `overwriteLocalDatabase()` chỉ áp dụng GoogleLoginRestoreModal path, không áp dụng Native Settings path.
+5. Handler giữ dữ liệu Room hiện có nếu một trong ba array business bị thiếu; đây là partial-restore behavior cần test rõ.
+
+**Trạng thái:** OPEN — không sửa `App.tsx` vì Giai đoạn 3 đang sở hữu luồng Native Settings/backup. Cần bàn giao để phục hồi classification/cleared keys, chốt optional/null semantics và chỉ báo thành công sau khi mọi bước hoàn tất.
+
+### Test bắt buộc
+- Export Native Settings rồi import custom classification; kiểm tra `loadClassificationConfig()`.
+- Export/import `clearedHabitKeys`; thói quen đã xóa không tự xuất hiện.
+- Restore partial backup chỉ có một/two arrays; xác minh chính sách merge.
+- Inject lỗi ở read Room/write Room/localStorage; UI không báo thành công giả.
+- Test bản cũ không có classification/cleared keys và giá trị null/empty.
