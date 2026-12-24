@@ -52,8 +52,12 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
             ? FloatingBubbleService.startWakeSession(ctx, prefilledQuery, locked, "system_assist")
             : 0L;
 
-        // If unlocked and overlay bubble is active over the user's current app, stay right there without forcing app switch.
-        if (locked || !hasOverlay || !FloatingBubbleService.isServiceActive()) {
+        // When unlocked and overlay permission exists, keep the user's current app visible.
+        // startWakeSession starts the overlay service asynchronously, so checking isServiceActive()
+        // immediately here races onCreate/onStartCommand and can incorrectly foreground MainActivity.
+        // If Android rejects the background service start, startWakeSession already posts a safe
+        // tap-to-open notification instead of stealing focus from the current app.
+        if (locked || !hasOverlay) {
             Intent wakeIntent = new Intent(ctx, MainActivity.class);
             wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
             wakeIntent.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED, !hasOverlay);
