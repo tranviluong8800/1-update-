@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { VIETNAMESE_BANKS } from '../data/banks';
 import { OWNER_IDENTITY } from '../data/defaults';
@@ -236,6 +237,25 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const [savedOrderColumns, setSavedOrderColumns] = useState<1 | 2 | 3>(1);
   const [orderSearch, setOrderSearch] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  // Keep order detail independent from the transformed/scrolling tab container.
+  // Also prevent the app's global tab-swipe gesture from competing with modal scrolling.
+  useEffect(() => {
+    if (!selectedOrderId) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const unregisterBack = registerBackModalHandler('orders-detail', () => {
+      setSelectedOrderId(null);
+      return true;
+    });
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      unregisterBack();
+    };
+  }, [selectedOrderId]);
   const [prefillNotice, setPrefillNotice] = useState<string>(
     initialDraft?.prefillNotice ?? ''
   );
@@ -1900,29 +1920,104 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
           )}
         </div>
 
-      {selectedOrderId && (
-        <div className="fixed inset-0 z-[120] overflow-y-auto overscroll-contain bg-slate-950/60 p-1.5 sm:p-3 backdrop-blur-md" role="dialog" aria-modal="true">
+      {selectedOrderId && createPortal(
+        <div
+          className="vl-order-detail-overlay fixed inset-0 z-[2147482500] flex items-center justify-center bg-slate-950/60 backdrop-blur-md"
+          style={{
+            paddingTop: 'max(10px, env(safe-area-inset-top))',
+            paddingRight: '10px',
+            paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
+            paddingLeft: '10px',
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết đơn hàng"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedOrderId(null);
+          }}
+          onTouchStart={(event) => event.stopPropagation()}
+          onTouchMove={(event) => event.stopPropagation()}
+          onTouchEnd={(event) => event.stopPropagation()}
+          onTouchCancel={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerMove={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onWheel={(event) => event.stopPropagation()}
+        >
           {orders.filter((order) => order.id === selectedOrderId).map((order) => (
-            <div key={order.id} className="mx-auto my-1.5 w-full max-w-[900px] min-h-0 rounded-[26px] sm:rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-2.5 sm:p-4 text-slate-900 shadow-2xl">
-              <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">CHI TIẾT ĐƠN HÀNG</p><h2 className="text-xl font-extrabold">#{order.orderCode}</h2></div><button type="button" onClick={() => setSelectedOrderId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
-              {order.productImage ? <img src={order.productImage} alt={order.productName} className="max-h-[28dvh] sm:max-h-[42vh] w-full rounded-[20px] sm:rounded-[26px] border-2 border-white object-contain bg-white/50"/> : <div className="flex h-48 items-center justify-center rounded-[26px] bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={48}/></div>}
-              <section className="mt-2.5 sm:mt-4 rounded-[20px] sm:rounded-[26px] border border-white bg-white/80 p-3 sm:p-4 shadow-lg">
-                <h3 className="text-xl font-extrabold">{order.customerName}</h3><p className="text-sm">{order.phone}</p><p className="mt-2 font-bold">{order.productName}</p><p className="mt-2 text-2xl font-extrabold text-blue-700">{formatVND(order.totalPrice)}</p>
-                <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl bg-blue-50 p-3"><small>Tiền cọc</small><p className="font-bold">{formatVND(order.depositAmount)}</p></div><div className="rounded-2xl bg-blue-50 p-3"><small>Còn phải thu</small><p className="font-bold">{formatVND(order.remainingAmount)}</p></div></div>
-                {order.remainingAmount > 0 && <p className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 font-extrabold text-red-700">CHƯA THANH TOÁN · NỢ {formatVND(order.remainingAmount)}</p>}
-                {order.address && <p className="mt-2 text-sm"><b>Địa chỉ:</b> {order.address}</p>}{order.deliveryDate && <p className="mt-1 text-sm"><b>Ngày giao:</b> {order.deliveryDate}</p>}{order.warranty && <p className="mt-1 text-sm"><b>Bảo hành:</b> {order.warranty}</p>}{order.notes && <p className="mt-1 text-sm"><b>Ghi chú:</b> {order.notes}</p>}
-              </section>
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                <button type="button" onClick={() => void nativeCallPhone(order.phone, order.customerName)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Gọi</button>
-                <button type="button" onClick={() => void nativeOpenZalo(order.phone)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Zalo</button>
-                <button type="button" onClick={() => window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName), '_blank', 'noopener,noreferrer')} className="btn-glass-secondary min-h-[46px] rounded-2xl">Maps</button>
-                <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[46px] rounded-2xl">In</button>
-                <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Sửa</button>
-                <button type="button" onClick={(event) => { setSelectedOrderId(null); const el=document.querySelector(`[data-order-card="true"][data-order-id="${order.id}"]`) as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[46px] rounded-2xl">Xóa</button>
+            <div
+              key={order.id}
+              className="vl-order-detail-panel mx-auto flex w-full max-w-[680px] min-h-0 flex-col overflow-hidden rounded-[24px] border border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 text-slate-900 shadow-2xl"
+              style={{ maxHeight: 'calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)))' }}
+            >
+              <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/80 bg-white/65 px-4 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold tracking-wider text-slate-500">CHI TIẾT ĐƠN HÀNG</p>
+                  <h2 className="truncate text-lg font-extrabold">#{order.orderCode}</h2>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Đóng chi tiết đơn"
+                  onClick={() => setSelectedOrderId(null)}
+                  className="btn-glass-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                >
+                  <X size={18} />
+                </button>
+              </header>
+
+              <div className="vl-order-detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5"
+                style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
+                {order.productImage ? (
+                  <img
+                    src={order.productImage}
+                    alt={order.productName}
+                    className="mx-auto block w-full rounded-2xl border border-white/90 bg-white/60 object-contain"
+                    style={{ height: 'clamp(112px, 19dvh, 220px)' }}
+                  />
+                ) : (
+                  <div className="flex h-28 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500">
+                    <Icon3D name="inventory" size={42}/>
+                  </div>
+                )}
+                <section className="mt-2.5 rounded-2xl border border-white bg-white/85 p-3 shadow-md">
+                  <h3 className="text-lg font-extrabold leading-tight">{order.customerName}</h3>
+                  <p className="text-sm text-slate-600">{order.phone}</p>
+                  <p className="mt-1.5 text-sm font-bold leading-snug">{order.productName}</p>
+                  <p className="mt-1.5 text-2xl font-extrabold text-blue-700">{formatVND(order.totalPrice)}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-blue-50 p-2.5">
+                      <small className="text-xs text-slate-600">Tiền cọc</small>
+                      <p className="font-bold">{formatVND(order.depositAmount)}</p>
+                    </div>
+                    <div className="rounded-xl bg-blue-50 p-2.5">
+                      <small className="text-xs text-slate-600">Còn phải thu</small>
+                      <p className="font-bold">{formatVND(order.remainingAmount)}</p>
+                    </div>
+                  </div>
+                  {order.remainingAmount > 0 && (
+                    <p className="mt-2 rounded-xl border border-red-300 bg-red-50 p-2.5 text-sm font-extrabold text-red-700">
+                      CHƯA THANH TOÁN · NỢ {formatVND(order.remainingAmount)}
+                    </p>
+                  )}
+                  {order.address && <p className="mt-2 break-words text-sm"><b>Địa chỉ:</b> {order.address}</p>}
+                  {order.deliveryDate && <p className="mt-1 text-sm"><b>Ngày giao:</b> {order.deliveryDate}</p>}
+                  {order.warranty && <p className="mt-1 text-sm"><b>Bảo hành:</b> {order.warranty}</p>}
+                  {order.notes && <p className="mt-1 break-words text-sm"><b>Ghi chú:</b> {order.notes}</p>}
+                </section>
               </div>
+
+              <footer className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/80 bg-white/75 p-2.5">
+                <button type="button" onClick={() => void nativeCallPhone(order.phone, order.customerName)} className="btn-glass-secondary min-h-[42px] rounded-xl">Gọi</button>
+                <button type="button" onClick={() => void nativeOpenZalo(order.phone)} className="btn-glass-secondary min-h-[42px] rounded-xl">Zalo</button>
+                <button type="button" onClick={() => window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName), '_blank', 'noopener,noreferrer')} className="btn-glass-secondary min-h-[42px] rounded-xl">Maps</button>
+                <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[42px] rounded-xl">In</button>
+                <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[42px] rounded-xl">Sửa</button>
+                <button type="button" onClick={(event) => { setSelectedOrderId(null); const el=document.querySelector(\`[data-order-card="true"][data-order-id="\${order.id}"]\`) as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[42px] rounded-xl">Xóa</button>
+              </footer>
             </div>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
       {/* Floating Long-Press Action Bubble (Sửa / Xóa đơn) */}
       <OrderActionBubble
