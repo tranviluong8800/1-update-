@@ -270,6 +270,9 @@ public class ViLuongBridgePlugin extends Plugin {
     protected void handleOnResume() {
         super.handleOnResume();
         try {
+            // Reconcile the in-app volume slider with STREAM_MUSIC after returning
+            // from another app or changing volume while Vĩ Lương was backgrounded.
+            emitSystemMediaVolumeChanged(getContext());
             QuickAssistantTileService.requestTileSync(getContext());
             NotificationReaderTileService.requestTileSync(getContext());
             AiForegroundService.reconcileBackgroundService(getContext(), "plugin_resume");
