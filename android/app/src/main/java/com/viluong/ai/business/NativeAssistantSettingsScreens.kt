@@ -76,7 +76,7 @@ private val nativeApiProviders = linkedMapOf(
     "custom" to ("Tùy chỉnh" to "gpt-4o-mini")
 )
 
-private fun readNativeWebStorage(activity: MainActivity?, key: String, callback: (String) -> Unit) {
+internal fun readNativeWebStorage(activity: MainActivity?, key: String, callback: (String) -> Unit) {
     if (activity == null || activity.isFinishing || activity.isDestroyed) { callback(""); return }
     val webView = activity.getBridge()?.getWebView()
     if (webView == null) { callback(""); return }
@@ -92,7 +92,7 @@ private fun readNativeWebStorage(activity: MainActivity?, key: String, callback:
     }
 }
 
-private fun dispatchNativeWebEvent(activity: MainActivity?, eventName: String, detail: JSONObject) {
+internal fun dispatchNativeWebEvent(activity: MainActivity?, eventName: String, detail: JSONObject) {
     if (activity == null || activity.isFinishing || activity.isDestroyed) return
     val webView = activity.getBridge()?.getWebView() ?: return
     val script = "window.dispatchEvent(new CustomEvent(" + JSONObject.quote(eventName) +

@@ -3923,6 +3923,55 @@ export default function App() {
     });
   };
 
+
+  const nativeShellActionHandlersRef = useRef<Record<string, (payload: unknown) => void>>({});
+  nativeShellActionHandlersRef.current = {
+    'history:clearAll': () => handleClearAllHistory(),
+    'history:replayLog': (payload) => {
+      if (payload && typeof payload === 'object') handleReplayHistoryLog(payload as NotificationLogEntry);
+    },
+    'history:createOrderFromSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') handleCreateOrderFromProactiveSuggestion(payload as ProactiveNotifSuggestion);
+    },
+    'history:saveReminderFromSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') handleSaveCustomerReminderFromSuggestion(payload as ProactiveNotifSuggestion);
+    },
+    'history:deferSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') {
+        const id = String((payload as { id?: unknown }).id || '');
+        if (id) handleDeferProactiveSuggestion(id);
+      }
+    },
+    'history:dismissSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') {
+        const id = String((payload as { id?: unknown }).id || '');
+        if (id) handleDismissProactiveSuggestion(id);
+      }
+    },
+    'history:replaySuggestion': (payload) => {
+      if (payload && typeof payload === 'object') handleReplayProactiveSuggestion(payload as ProactiveNotifSuggestion);
+    },
+    'history:clearSuggestions': () => handleClearProactiveSuggestions(),
+    'notification:read': (payload) => {
+      if (payload && typeof payload === 'object') handleReadNotification(payload as NotificationItem);
+    },
+    'notification:markRead': (payload) => {
+      if (payload && typeof payload === 'object') handleMarkNotificationRead(payload as NotificationItem);
+    },
+    'notification:markAllRead': () => handleMarkAllNotificationsRead(),
+  };
+
+  useEffect(() => {
+    const handleNativeShellAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ action?: string; payload?: unknown }>).detail;
+      const action = String(detail?.action || '');
+      if (!action) return;
+      nativeShellActionHandlersRef.current[action]?.(detail?.payload);
+    };
+    window.addEventListener('vl-native-shell-action', handleNativeShellAction);
+    return () => window.removeEventListener('vl-native-shell-action', handleNativeShellAction);
+  }, []);
+
   const handleIncomingNotification = (
     item: NotificationItem,
     opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string }

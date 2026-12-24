@@ -204,10 +204,10 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                     VlMainTab.WEB -> NativeWebScreen()
                     VlMainTab.ASSISTANT -> NativeAssistantScreen(firebaseUid)
                     VlMainTab.NOTICES -> NativeNotificationScreen {
-                        NativeShellActivity.openMainAppTab(context, "notifications")
+                        selectedTab = VlMainTab.SETTINGS
                     }
                     VlMainTab.HISTORY -> NativeHistoryScreen(firebaseUid) {
-                        NativeShellActivity.openMainAppTab(context, "history")
+                        selectedTab = VlMainTab.NOTICES
                     }
                     VlMainTab.SETTINGS -> NativeSettingsScreen(firebaseUid)
                 }

@@ -1,16 +1,13 @@
 package com.viluong.ai.business
 
 import android.content.Intent
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
@@ -25,14 +22,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import java.time.Instant
+
+private fun nativeNotificationItemForJs(item: JSONObject): JSONObject {
+    val timestamp = item.optLong("timestamp", item.optLong("postTime", System.currentTimeMillis()))
+        .takeIf { it > 0L } ?: System.currentTimeMillis()
+    val id = item.optString("uniqueKey").ifBlank {
+        item.optString("notifId").ifBlank { item.optString("packageName") + "-" + timestamp }
+    }
+    return JSONObject()
+        .put("id", id)
+        .put("profileId", item.optString("profileId", "0"))
+        .put("packageName", item.optString("packageName", ""))
+        .put("appName", item.optString("appName", "Ứng dụng"))
+        .put("sender", item.optString("sender", ""))
+        .put("message", item.optString("message", item.optString("logLine", "")))
+        .put("timestamp", Instant.ofEpochMilli(timestamp).toString())
+        .put("readAloud", false)
+}
 
 @Composable
-internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
+internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     val context = LocalContext.current
+    val activity = context as? MainActivity
     val lifecycle = (context as? ComponentActivity)?.lifecycle
     var accessGranted by remember { mutableStateOf(NotificationReaderService.isNotificationAccessGranted(context)) }
     var readerEnabled by remember { mutableStateOf(NotificationReaderService.isReaderEnabled(context)) }
     var notifications by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var query by remember { mutableStateOf("") }
 
     fun refresh() {
         accessGranted = NotificationReaderService.isNotificationAccessGranted(context)
@@ -40,9 +57,14 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
         notifications = NotificationReaderService.getStoredRecentNotifications(context)
     }
 
+    fun sendNotificationAction(action: String, item: JSONObject? = null) {
+        val detail = JSONObject().put("action", action)
+        if (item != null) detail.put("payload", nativeNotificationItemForJs(item))
+        dispatchNativeWebEvent(activity, "vl-native-shell-action", detail)
+    }
+
     LaunchedEffect(Unit) { refresh() }
 
-    // Refresh permission and reader state after returning from Android Settings.
     DisposableEffect(lifecycle) {
         if (lifecycle == null) {
             onDispose { }
@@ -53,6 +75,15 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
             lifecycle.addObserver(observer)
             onDispose { lifecycle.removeObserver(observer) }
         }
+    }
+
+    val filtered = notifications.filter { item ->
+        val term = query.trim()
+        term.isBlank() ||
+            item.optString("appName").contains(term, true) ||
+            item.optString("sender").contains(term, true) ||
+            item.optString("message").contains(term, true) ||
+            item.optString("packageName").contains(term, true)
     }
 
     Column(
@@ -70,11 +101,17 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Quyền đọc thông báo", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Text(if (accessGranted) "Đã cấp quyền hệ thống" else "Chưa cấp quyền Notification Listener", color = if (accessGranted) Color(0xFF16834A) else Color(0xFFB3261E), fontSize = 11.sp)
+                    Text(
+                        if (accessGranted) "Đã cấp quyền hệ thống" else "Chưa cấp quyền Notification Listener",
+                        color = if (accessGranted) Color(0xFF16834A) else Color(0xFFB3261E),
+                        fontSize = 11.sp
+                    )
                 }
                 if (!accessGranted) {
                     Button(onClick = {
-                        runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
                     }) { Text("Cấp quyền") }
                 }
             }
@@ -88,23 +125,46 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
                     checked = readerEnabled,
                     onCheckedChange = { enabled ->
                         NotificationReaderService.setReaderEnabled(context, enabled, "native_screen")
-                        readerEnabled = enabled
+                        readerEnabled = NotificationReaderService.isReaderEnabled(context)
                     }
                 )
             }
-            OutlinedButton(onClick = onOpenFullSettings, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.Settings, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Cài đặt đọc tin nâng cao")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { sendNotificationAction("notification:markAllRead") },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Đánh dấu tất cả đã đọc") }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Settings, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Cài đặt")
+                }
             }
         }
 
-        Text("Thông báo gần đây (${notifications.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        if (notifications.isEmpty()) {
-            GlassPanel { Text("Chưa có thông báo được lưu trên thiết bị.", color = TextMuted, fontSize = 12.sp) }
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tìm ứng dụng, người gửi, nội dung...") },
+            singleLine = true
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Thông báo gần đây (${notifications.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("${filtered.size} kết quả", color = TextMuted, fontSize = 10.sp)
+        }
+        if (filtered.isEmpty()) {
+            GlassPanel {
+                Text(
+                    if (notifications.isEmpty()) "Chưa có thông báo được lưu trên thiết bị." else "Không tìm thấy thông báo phù hợp.",
+                    color = TextMuted, fontSize = 12.sp
+                )
+            }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-                itemsIndexed(notifications, key = { index, item ->
+                itemsIndexed(filtered, key = { index, item ->
                     val base = item.optString("uniqueKey").takeIf { it.isNotBlank() }
                         ?: "notif-" + item.optString("notifId") + "-" + item.optLong("timestamp")
                     base + "-" + index
@@ -114,13 +174,12 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
                         Text(item.optString("sender", "").ifBlank { "Thông báo" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(item.optString("message", item.optString("logLine", "")), color = TextMuted, fontSize = 12.sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", item.optLong("timestamp")).toString(), color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                            TextButton(onClick = {
-                                val speech = item.optString("spokenText").ifBlank {
-                                    listOf(item.optString("appName"), item.optString("sender"), item.optString("message")).filter { it.isNotBlank() }.joinToString(". ")
-                                }
-                                NotificationReaderService.enqueueNotificationSpeech(context, speech, false)
-                            }) { Text("Đọc lại") }
+                            Text(
+                                android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", item.optLong("timestamp")).toString(),
+                                color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { sendNotificationAction("notification:read", item) }) { Text("Đọc lại") }
+                            TextButton(onClick = { sendNotificationAction("notification:markRead", item) }) { Text("Đã đọc") }
                         }
                     }
                 }
