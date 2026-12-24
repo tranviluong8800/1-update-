@@ -17,6 +17,7 @@ object NativeShellOverlayHost {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed || firebaseUid.isBlank()) return@runOnUiThread
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
+            EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(true)
             val existing = root.findViewWithTag<ComposeView>(OVERLAY_TAG)
             if (existing != null) {
                 existing.visibility = View.VISIBLE
@@ -48,6 +49,7 @@ object NativeShellOverlayHost {
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
             val overlay = root.findViewWithTag<ComposeView>(OVERLAY_TAG) ?: return@runOnUiThread
             root.removeView(overlay)
+            EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(false)
         }
     }
 }
