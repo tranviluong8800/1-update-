@@ -361,6 +361,7 @@ private fun NativeWebScreen() {
         } catch (_: Throwable) { }
         mutableStateOf(restored.toList())
     }
+    val customSourcesState by rememberUpdatedState(customSources)
     val historyState by rememberUpdatedState(history)
     val tabsState by rememberUpdatedState(tabs)
     var historyMenuOpen by remember { mutableStateOf(false) }
@@ -401,7 +402,7 @@ private fun NativeWebScreen() {
         val host = try { Uri.parse(rawUrl).host?.lowercase().orEmpty() } catch (_: Throwable) { "" }
         // Keep recognizing a saved custom source for an already-open page even
         // after the source is disabled for new searches.
-        val custom = customSources.firstOrNull {
+        val custom = customSourcesState.firstOrNull {
             val domain = it.domain.lowercase()
             host == domain || host.endsWith(".$domain")
         }
