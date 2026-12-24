@@ -54,6 +54,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,10 +72,10 @@ import androidx.compose.ui.unit.sp
 
 private val NightBlue = Color(0xFF102C55)
 private val DeepBlue = Color(0xFFF1FAFF)
-private val GlassCyan = Color(0xFF26AFC5)
+internal val GlassCyan = Color(0xFF26AFC5)
 private val GlassViolet = Color(0xFF8B55E8)
-private val TextPrimary = Color(0xFF23354D)
-private val TextMuted = Color(0xFF657A91)
+internal val TextPrimary = Color(0xFF23354D)
+internal val TextMuted = Color(0xFF657A91)
 
 private enum class VlMainTab(val title: String, val icon: ImageVector) {
     OVERVIEW("Tổng quan", Icons.Rounded.Dashboard),
@@ -339,7 +340,7 @@ private fun SimpleNativeScreen(title: String, subtitle: String) {
 }
 
 @Composable
-private fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.shadow(13.dp, RoundedCornerShape(21.dp)).clip(RoundedCornerShape(21.dp))
             .background(Brush.linearGradient(listOf(Color(0xCCF8FDFF), Color(0xA9E4F5FC), Color(0x9BCADCF7), Color(0xC7FFFFFF))))

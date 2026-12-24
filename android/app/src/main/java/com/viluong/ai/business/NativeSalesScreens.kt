@@ -173,7 +173,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick={
                             editingId=order.string("id");customerName=order.string("customerName");phone=order.string("phone");address=order.string("address")
-                            productName=order.string("productName");inventoryId=order.string("inventoryId");price=order.number("totalPrice").toLong().toString()
+                            productName=order.string("productName");inventoryId=order.string("inventoryId");price=(order.number("totalPrice") / order.optInt("quantity",1).coerceAtLeast(1)).toLong().toString()
                             quantity=order.optInt("quantity",1).toString();deposit=order.number("depositAmount").toLong().toString()
                             shipping=order.number("shippingFee").toLong().toString();deliveryDate=order.string("deliveryDate");shippingPaidBy=order.optString("shippingPaidBy","customer");warranty=order.string("warranty");notes=order.string("notes")
                         }) { Text("Sửa") }

@@ -53,6 +53,7 @@ public final class NativeSalesRepository {
         adjustStock(inventory, oldInventoryId, oldQuantity);
         adjustStock(inventory, inventoryId, -quantity);
         replace(orders, order);
+        if (previous != null) recalculateCustomer(customers, orders, previous);
         recalculateCustomer(customers, orders, order);
         persist(uid, orders, customers, inventory);
     }
