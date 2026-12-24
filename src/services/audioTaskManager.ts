@@ -369,7 +369,6 @@ class AudioTaskManager {
   private savedMediaVolume: number = readInitialMediaVolume();
   private volumeHydrated = false;
   private isDraggingVolume = false;
-  private lastNativeVolumeWriteAtMs = 0;
   private nativeVolumeListenerRegistration: { remove: () => Promise<void> } | null = null;
   private nativeVolumeListenerPending = false;
   private isListening = false;
@@ -469,8 +468,6 @@ class AudioTaskManager {
 
   endUserMediaVolumeDrag(): void {
     this.isDraggingVolume = false;
-    // Ignore a delayed native echo from the final slider write.
-    this.lastNativeVolumeWriteAtMs = Math.max(this.lastNativeVolumeWriteAtMs, Date.now());
   }
 
   private ensureNativeMediaVolumeListener(): void {
@@ -481,9 +478,9 @@ class AudioTaskManager {
     void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: unknown }) => {
       const raw = Number(payload?.value);
       if (!Number.isFinite(raw)) return;
-      const now = Date.now();
-      // Ignore slider/native write echoes while dragging and for 300ms after the last write.
-      if (this.isDraggingVolume || now - this.lastNativeVolumeWriteAtMs < 300) return;
+      // This event is emitted only after a physical hardware key or app resume.
+      // It is authoritative even if the slider was touched moments earlier.
+      if (this.isDraggingVolume) this.isDraggingVolume = false;
       const next = clampVolume(raw);
       if (Math.abs(next - this.savedMediaVolume) < 1) return;
       // Hardware keys are the source of this event: update state, but never write it back.
@@ -516,7 +513,6 @@ class AudioTaskManager {
     // This is the only app-side writer for Android STREAM_MUSIC. Native hardware
     // key events flow in through ensureNativeMediaVolumeListener without echo writes.
     if (isNativeAndroid()) {
-      this.lastNativeVolumeWriteAtMs = Date.now();
       void nativeSetSystemVolume('media', clamped);
     }
     this.syncEffectiveVolumeToController();
