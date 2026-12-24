@@ -3510,11 +3510,11 @@ public class ViLuongBridgePlugin extends Plugin {
             ), 16000L);
             try {
                 if (!adapter.startDiscovery()) {
-                    finishBluetoothPrinterScan(context, adapter, receiver, handler, completed, discovered, call,
+                    finishBluetoothPrinterScan(context, adapter, receiverRef[0], handler, completed, discovered, call,
                         "Android không khởi động được quá trình quét Bluetooth.");
                 }
             } catch (Throwable error) {
-                finishBluetoothPrinterScan(context, adapter, receiver, handler, completed, discovered, call,
+                finishBluetoothPrinterScan(context, adapter, receiverRef[0], handler, completed, discovered, call,
                     "Không thể quét Bluetooth: " + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
             }
         } catch (SecurityException error) {
