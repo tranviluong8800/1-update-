@@ -918,10 +918,7 @@ private fun NativeWebScreen() {
                 "Lazada" to "lazada",
                 "Tiki" to "tiki",
                 "Sendo" to "sendo",
-                "YouTube" to "youtube",
-                "Chợ Tốt" to "chotot",
-                "TGDD" to "tgdd",
-                "Điện Máy Xanh" to "dmx"
+                "YouTube" to "youtube"
             ).forEach { (label, source) ->
                 Text(
                     label,
@@ -934,7 +931,7 @@ private fun NativeWebScreen() {
                         .padding(horizontal = 9.dp, vertical = 6.dp)
                 )
             }
-            customSources.filter { it.enabled && !it.builtin }.forEach { item ->
+            customSources.filter { it.enabled }.forEach { item ->
                 Row(
                     modifier = Modifier.clip(RoundedCornerShape(9.dp))
                         .background(Color(0xFFEAF3FF))

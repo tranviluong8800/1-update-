@@ -155,8 +155,38 @@ object NativeShellOverlayHost {
         }
         append(existing)
         append(imported)
+        val builtIns = arrayOf(
+            NativeBrowserBuiltIn("custom:chotot", "Chợ Tốt", "www.chotot.com",
+                "https://www.chotot.com/mua-ban?q={query}", "com.chotot.vn"),
+            NativeBrowserBuiltIn("custom:tgdd", "Thế Giới Di Động", "www.thegioididong.com",
+                "https://www.thegioididong.com/tim-kiem?key={query}", ""),
+            NativeBrowserBuiltIn("custom:dmx", "Điện Máy Xanh", "www.dienmayxanh.com",
+                "https://www.dienmayxanh.com/tim-kiem?key={query}", "")
+        )
+        builtIns.forEach { source ->
+            if (merged.length() >= limit || seen.contains(source.id)) return@forEach
+            merged.put(
+                JSONObject()
+                    .put("id", source.id)
+                    .put("name", source.name)
+                    .put("domain", source.domain)
+                    .put("searchUrlTemplate", source.template)
+                    .put("packageName", source.packageName)
+                    .put("enabled", false)
+                    .put("builtin", true)
+            )
+            seen.add(source.id)
+        }
         return merged
     }
+
+    private data class NativeBrowserBuiltIn(
+        val id: String,
+        val name: String,
+        val domain: String,
+        val template: String,
+        val packageName: String
+    )
 
     private fun mergeEntries(existing: JSONArray, imported: JSONArray, limit: Int): JSONArray {
         val merged = JSONArray()
