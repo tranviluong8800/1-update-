@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.ContactsContract
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -50,6 +51,38 @@ private fun moneyValue(value: String): Double = value.replace(".", "").replace("
 private fun isValidNativeVietnamesePhone(value: String): Boolean =
     Regex("^(0\\d{9}|\\+84\\d{9}|84\\d{9})$").matches(value.trim().replace("\\s+".toRegex(), ""))
 private fun currentOrderDate(): String = java.time.LocalDate.now().toString()
+
+private fun openNativeCustomerDialer(context: Context, phone: String) {
+    val clean = phone.trim().filter { it.isDigit() || it == '+' }
+    if (clean.isBlank()) return
+    try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean"))) } catch (_: Throwable) { }
+}
+
+private fun openNativeCustomerZalo(context: Context, phone: String) {
+    val digits = phone.filter(Char::isDigit)
+    if (digits.isBlank()) return
+    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://zalo.me/$digits"))) } catch (_: Throwable) { }
+}
+
+private fun openNativeCustomerMap(context: Context, address: String) {
+    val clean = address.trim()
+    if (clean.isBlank()) return
+    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(clean)))) } catch (_: Throwable) { }
+}
+
+private fun openNativeContactEditor(context: Context, name: String, phone: String, address: String) {
+    try {
+        val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply {
+            putExtra(ContactsContract.Intents.Insert.NAME, name)
+            putExtra(ContactsContract.Intents.Insert.PHONE, phone)
+            putExtra(ContactsContract.Intents.Insert.PHONE_TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
+            putExtra(ContactsContract.Intents.Insert.POSTAL, address)
+            putExtra(ContactsContract.Intents.Insert.POSTAL_TYPE, ContactsContract.CommonDataKinds.StructuredPostal.TYPE_HOME)
+        }
+        context.startActivity(intent)
+    } catch (_: Throwable) {
+    }
+}
 private fun JSONObject.string(key: String): String = optString(key, "")
 private fun JSONObject.number(key: String): Double = optDouble(key, 0.0)
 
@@ -411,10 +444,20 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
                     Text("Còn nợ ${moneyText(customer.number("totalDebt"))}",color=Color(0xFFB3261E),fontSize=13.sp,fontWeight=FontWeight.Bold)
                     Text("${customer.optInt("orderCount",0)} đơn hàng · Máy gần nhất: ${customer.string("lastProduct")}",color=TextMuted,fontSize=11.sp)
                     Text(customer.string("address"),color=TextMuted,fontSize=11.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         Button(onClick={onSellMore(NativeCustomerPrefill(customer.string("name"),customer.string("phone"),customer.string("address")))}) { Text("Bán thêm") }
                         OutlinedButton(onClick={editing=customer;name=customer.string("name");phone=customer.string("phone");address=customer.string("address")}) { Text("Sửa") }
-                        TextButton(onClick={executor.execute{try{repo.deleteCustomer(uid,customer.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được khách hàng."}}}}) { Text("Xóa",color=Color(0xFFB3261E)) }
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                        TextButton(onClick={openNativeCustomerDialer(context,customer.string("phone"))}) { Text("Gọi") }
+                        TextButton(onClick={openNativeCustomerZalo(context,customer.string("phone"))}) { Text("Zalo") }
+                        TextButton(onClick={openNativeCustomerMap(context,customer.string("address"))},enabled=customer.string("address").isNotBlank()) { Text("Bản đồ") }
+                        TextButton(onClick={
+                            openNativeContactEditor(context,customer.string("name"),customer.string("phone"),customer.string("address"))
+                        }) { Text("Lưu danh bạ") }
+                    }
+                    TextButton(onClick={executor.execute{try{repo.deleteCustomer(uid,customer.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được khách hàng."}}}}) {
+                        Text("Xóa khách hàng",color=Color(0xFFB3261E),fontSize=11.sp)
                     }
                 }
             }
