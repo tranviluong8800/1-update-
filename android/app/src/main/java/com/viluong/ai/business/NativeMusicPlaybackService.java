@@ -231,6 +231,8 @@ public final class NativeMusicPlaybackService extends Service {
                 // Keep MediaPlayer gain at unity; Audio Focus ducking remains separate.
                 volume = 1f;
                 explicitlyStopped = false;
+                appDucked = false;
+                focusDucked = false;
                 wantsPlay = true; error = ""; resumePositionMs = 0L;
                 saveState();
                 startForeground(NOTIFICATION_ID, buildNotification());
@@ -345,7 +347,7 @@ public final class NativeMusicPlaybackService extends Service {
                         .build();
                     audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                         .setAudioAttributes(attrs)
-                        .setWillPauseWhenDucked(false)
+                        .setWillPauseWhenDucked(true)
                         .setOnAudioFocusChangeListener(focusChangeListener)
                         .build();
                 }
@@ -372,6 +374,8 @@ public final class NativeMusicPlaybackService extends Service {
             }
         } catch (Throwable ignored) {}
         hasAudioFocus = false;
+        focusDucked = false;
+        applyPlayerGain();
     }
 
     private SharedPreferences statePrefs() {
