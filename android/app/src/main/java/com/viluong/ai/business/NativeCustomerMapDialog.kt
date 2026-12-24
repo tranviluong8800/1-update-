@@ -95,12 +95,18 @@ internal fun NativeCustomerMapDialog(
             }).addTo(map);
             let origin = null, destination = null, routeLayer = null;
             let lastServiceRequestAt = 0;
-            const waitForPublicService = async () => {
-              const waitMs = Math.max(0, 1100 - (Date.now() - lastServiceRequestAt));
-              if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
-              lastServiceRequestAt = Date.now();
+            let publicServiceQueue = Promise.resolve();
+            const waitForPublicService = () => {
+              const nextRequest = publicServiceQueue.then(async () => {
+                const waitMs = Math.max(0, 1100 - (Date.now() - lastServiceRequestAt));
+                if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+                lastServiceRequestAt = Date.now();
+              });
+              publicServiceQueue = nextRequest.catch(() => {});
+              return nextRequest;
             };
             let originMarker = null, destinationMarker = null, currentProfile = 'driving';
+            let routeRequestSequence = 0;
             const summary = document.getElementById('summary');
             const status = document.getElementById('status');
             const stepsBox = document.getElementById('steps');
@@ -147,6 +153,7 @@ internal fun NativeCustomerMapDialog(
 
             async function calculate(profile) {
               if (!origin || !destination) return;
+              const requestSequence = ++routeRequestSequence;
               currentProfile = profile;
               status.textContent = 'Đang tính lộ trình OSRM...';
               stepsBox.innerHTML = '';
@@ -161,9 +168,11 @@ internal fun NativeCustomerMapDialog(
                   origin.lon + ',' + origin.lat + ';' + destination.lon + ',' + destination.lat +
                   '?overview=full&geometries=geojson&steps=true';
                 await waitForPublicService();
+                if (requestSequence !== routeRequestSequence) return;
                 const response = await fetch(url,{headers:{'Accept':'application/json'}});
                 if (!response.ok) throw new Error('Máy chủ định tuyến chưa phản hồi.');
                 const data = await response.json();
+                if (requestSequence !== routeRequestSequence) return;
                 const route = data.routes && data.routes[0];
                 if (!route || !route.geometry || !route.geometry.coordinates || route.geometry.coordinates.length < 2) {
                   throw new Error('Không tìm được tuyến đường phù hợp.');
@@ -194,6 +203,7 @@ internal fun NativeCustomerMapDialog(
                 });
                 fitRoute();
               } catch (error) {
+                if (requestSequence !== routeRequestSequence) return;
                 status.textContent = error instanceof Error ? error.message : 'Không lấy được lộ trình OSRM.';
                 summary.textContent = 'Chưa có lộ trình đường bộ thực tế.';
               }
