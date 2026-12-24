@@ -59,9 +59,13 @@ object NativeShellOverlayHost {
     fun hide(activity: MainActivity) {
         activity.runOnUiThread {
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
-            val overlay = root.findViewWithTag<ComposeView>(OVERLAY_TAG) ?: return@runOnUiThread
-            root.removeView(overlay)
-            overlay.disposeComposition()
+            val overlay = root.findViewWithTag<ComposeView>(OVERLAY_TAG)
+            if (overlay != null) {
+                root.removeView(overlay)
+                overlay.disposeComposition()
+            }
+            // Always release browser suppression, even if the overlay was already
+            // detached by Activity recreation or an earlier back-navigation path.
             EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(false)
         }
     }
