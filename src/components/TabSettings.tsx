@@ -3817,9 +3817,9 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               </div>
               {nativeMigrationError ? (
                 <p className="text-xs font-semibold text-rose-600 dark:text-rose-300">{nativeMigrationError}</p>
-              ) : nativeMigrationStatus?.found ? (
+              ) : (nativeMigrationStatus?.found || nativeMigrationStatus?.hasPendingStaging) ? (
                 <>
-                  <p className={`text-xs font-extrabold ${nativeMigrationStatus.verified ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}`}>
+                  <p className={`text-xs font-extrabold ${nativeMigrationStatus.hasPendingStaging ? 'text-amber-600 dark:text-amber-300' : nativeMigrationStatus.verified ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}`}>
                     {nativeMigrationStatus.hasPendingStaging ? 'Có dữ liệu chờ hoàn tất nhập' : nativeMigrationStatus.verified ? 'Đã xác minh bản sao Native' : 'Có dữ liệu nhưng chưa xác minh'}
                   </p>
                   {Boolean(nativeMigrationStatus.stagingCount) && (
