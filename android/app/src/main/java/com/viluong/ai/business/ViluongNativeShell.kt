@@ -250,10 +250,57 @@ private fun NativeWebScreen() {
     var progress by remember { mutableStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
-    var tabs by remember { mutableStateOf(listOf(NativeBrowserTab(1, "Trang mới", "https://www.google.com/"))) }
-    var activeTabId by rememberSaveable { mutableStateOf(1) }
+    val browserTabsPrefs = remember(activity) {
+        activity?.getSharedPreferences("vl_native_web_tabs", Activity.MODE_PRIVATE)
+    }
+    var tabs by remember(activity) {
+        val restored = mutableListOf<NativeBrowserTab>()
+        try {
+            val array = JSONArray(browserTabsPrefs?.getString("entries", "[]") ?: "[]")
+            for (index in 0 until minOf(array.length(), 6)) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.optInt("id", 0)
+                val title = item.optString("title", "").ifBlank { "Trang mới" }
+                val url = item.optString("url", "")
+                if (id > 0 && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    restored.add(NativeBrowserTab(id, title, url))
+                }
+            }
+        } catch (_: Throwable) { }
+        mutableStateOf(restored.distinctBy { it.id }.ifEmpty {
+            listOf(NativeBrowserTab(1, "Trang mới", "https://www.google.com/"))
+        })
+    }
+    var activeTabId by remember(activity) {
+        mutableStateOf(browserTabsPrefs?.getInt("active_tab_id", tabs.first().id)
+            ?.takeIf { saved -> tabs.any { it.id == saved } } ?: tabs.first().id)
+    }
     val activeTabIdState by rememberUpdatedState(activeTabId)
-    var nextTabId by rememberSaveable { mutableStateOf(2) }
+    var nextTabId by remember(activity) {
+        mutableStateOf(maxOf(
+            browserTabsPrefs?.getInt("next_tab_id", 2) ?: 2,
+            (tabs.maxOfOrNull { it.id } ?: 1) + 1
+        ))
+    }
+    LaunchedEffect(tabs, activeTabId, nextTabId, browserTabsPrefs) {
+        if (tabs.isEmpty()) {
+            tabs = listOf(NativeBrowserTab(1, "Trang mới", "https://www.google.com/"))
+            return@LaunchedEffect
+        }
+        val validActiveId = tabs.firstOrNull { it.id == activeTabId }?.id ?: tabs.first().id
+        if (validActiveId != activeTabId) activeTabId = validActiveId
+        try {
+            val saved = JSONArray()
+            tabs.take(6).forEach { tab ->
+                saved.put(JSONObject().put("id", tab.id).put("title", tab.title).put("url", tab.url))
+            }
+            browserTabsPrefs?.edit()
+                ?.putString("entries", saved.toString())
+                ?.putInt("active_tab_id", validActiveId)
+                ?.putInt("next_tab_id", maxOf(nextTabId, (tabs.maxOfOrNull { it.id } ?: 1) + 1))
+                ?.apply()
+        } catch (_: Throwable) { }
+    }
     val historyPrefs = remember(activity) {
         activity?.getSharedPreferences("vl_native_web_history", Activity.MODE_PRIVATE)
     }
@@ -371,6 +418,49 @@ private fun NativeWebScreen() {
         }
     }
 
+    fun queryFromBrowserUrl(rawUrl: String): String {
+        val uri = try { Uri.parse(rawUrl) } catch (_: Throwable) { return "" }
+        for (key in arrayOf("q", "keyword", "search_query", "key")) {
+            val value = uri.getQueryParameter(key)?.trim()
+            if (!value.isNullOrEmpty()) return value
+        }
+        val host = uri.host?.lowercase().orEmpty()
+        val custom = customSources.firstOrNull {
+            val domain = it.domain.lowercase()
+            it.enabled && (host == domain || host.endsWith(".$domain"))
+        }
+        if (custom != null) {
+            val template = custom.searchUrlTemplate
+            val queryKey = if (template.contains("{query}")) {
+                template.substringBefore("{query}")
+                    .substringAfterLast('&').substringAfterLast('?')
+                    .substringBefore('=').takeIf { it.isNotBlank() }
+            } else {
+                "q"
+            }
+            if (!queryKey.isNullOrBlank()) {
+                val value = uri.getQueryParameter(queryKey)?.trim()
+                if (!value.isNullOrEmpty()) return value
+            }
+            if (template.contains("{query}") && !template.substringBefore("{query}").contains("?")) {
+                val marker = "__vl_custom_query__"
+                val marked = template.replace("{query}", marker)
+                val prefix = marked.substringBefore(marker)
+                val suffix = marked.substringAfter(marker)
+                val current = rawUrl
+                if (current.startsWith(prefix) && current.endsWith(suffix) && current.length >= prefix.length + suffix.length) {
+                    val encoded = current.substring(prefix.length, current.length - suffix.length)
+                    try {
+                        val decoded = Uri.decode(encoded).trim()
+                        if (decoded.isNotEmpty()) return decoded
+                    } catch (_: Throwable) { }
+                }
+            }
+        }
+        return ""
+    }
+
+
     BackHandler(enabled = true) {
         if (browser.exitFullscreenIfActive()) {
             return@BackHandler
@@ -410,7 +500,11 @@ private fun NativeWebScreen() {
             ) {
                 if (url.isNotBlank() && url != "about:blank") {
                     currentPageUrl = url
-                    if (!editingAddressState) address = url
+                    if (!editingAddressState) {
+                        address = url
+                        searchSource = sourceFromBrowserUrl(url)
+                        searchQuery = queryFromBrowserUrl(url)
+                    }
                     tabs = tabsState.map { tab ->
                         if (tab.id == activeTabIdState) tab.copy(
                             url = url,
@@ -572,47 +666,6 @@ private fun NativeWebScreen() {
         browser.openFromNativeShell(target)
     }
 
-    fun queryFromBrowserUrl(rawUrl: String): String {
-        val uri = try { Uri.parse(rawUrl) } catch (_: Throwable) { return "" }
-        for (key in arrayOf("q", "keyword", "search_query", "key")) {
-            val value = uri.getQueryParameter(key)?.trim()
-            if (!value.isNullOrEmpty()) return value
-        }
-        val host = uri.host?.lowercase().orEmpty()
-        val custom = customSources.firstOrNull {
-            val domain = it.domain.lowercase()
-            it.enabled && (host == domain || host.endsWith(".$domain"))
-        }
-        if (custom != null) {
-            val template = custom.searchUrlTemplate
-            val queryKey = if (template.contains("{query}")) {
-                template.substringBefore("{query}")
-                    .substringAfterLast('&').substringAfterLast('?')
-                    .substringBefore('=').takeIf { it.isNotBlank() }
-            } else {
-                "q"
-            }
-            if (!queryKey.isNullOrBlank()) {
-                val value = uri.getQueryParameter(queryKey)?.trim()
-                if (!value.isNullOrEmpty()) return value
-            }
-            if (template.contains("{query}") && !template.substringBefore("{query}").contains("?")) {
-                val marker = "__vl_custom_query__"
-                val marked = template.replace("{query}", marker)
-                val prefix = marked.substringBefore(marker)
-                val suffix = marked.substringAfter(marker)
-                val current = rawUrl
-                if (current.startsWith(prefix) && current.endsWith(suffix) && current.length >= prefix.length + suffix.length) {
-                    val encoded = current.substring(prefix.length, current.length - suffix.length)
-                    try {
-                        val decoded = Uri.decode(encoded).trim()
-                        if (decoded.isNotEmpty()) return decoded
-                    } catch (_: Throwable) { }
-                }
-            }
-        }
-        return ""
-    }
 
     fun persistNativeCustomSources(items: List<NativeBrowserCustomSource>) {
         try {
