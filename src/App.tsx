@@ -4838,7 +4838,7 @@ export default function App() {
                 >
                   <span className="vl-bottom-nav-orb-wrap">
                     <span className="vl-bottom-nav-orb">
-                      <Icon3D name="assistant" size={38} activeTint="purple" />
+                      <Icon3D name="assistant" size={36} activeTint="purple" />
                     </span>
                   </span>
                   <span className="vl-bottom-nav-label vl-bottom-nav-center-label">Trợ lý AI</span>
