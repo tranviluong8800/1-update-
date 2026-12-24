@@ -33,7 +33,6 @@ const SCOPES = [
 let cachedCurrentProfile: GoogleUserProfile | null = null;
 let cachedGoogleAccessToken: string | null = null;
 let cachedGoogleAccessTokenExpiry = 0;
-let cachedGoogleAccessTokenUid = '';
 
 function readLegacyGoogleAccessToken(): { token: string; expiry: number } | null {
   try {
@@ -62,13 +61,12 @@ async function restoreNativeGoogleAccessToken(uid: string): Promise<string | nul
   if (nativeStored?.valid && nativeStored.token && nativeStored.accountUid === uid) {
     cachedGoogleAccessToken = nativeStored.token;
     cachedGoogleAccessTokenExpiry = nativeStored.expiresAt;
-    cachedGoogleAccessTokenUid = uid;
     clearLegacyGoogleAccessToken();
     return nativeStored.token;
   }
 
-  // One-time migration from the legacy WebView token is permitted only when the
-  // saved Google profile belongs to this same Firebase UID.
+  // One-time migration is allowed only when the saved Google profile belongs to
+  // the same Firebase UID. Never move a previous account's token into this account.
   const legacyProfile = getStoredGoogleProfile();
   const legacyToken = readLegacyGoogleAccessToken();
   if (legacyProfile?.uid === uid && legacyToken) {
@@ -77,10 +75,18 @@ async function restoreNativeGoogleAccessToken(uid: string): Promise<string | nul
     if (saved) {
       cachedGoogleAccessToken = legacyToken.token;
       cachedGoogleAccessTokenExpiry = legacyToken.expiry;
-      cachedGoogleAccessTokenUid = uid;
       clearLegacyGoogleAccessToken();
       return legacyToken.token;
     }
+
+    // If the Keystore bridge is unavailable, keep the old token in memory and
+    // retain the legacy copy so the existing browser transport can still work.
+    if (nativeStored?.accountUid && nativeStored.accountUid !== uid) {
+      await nativeClearGoogleDriveAccessToken();
+    }
+    cachedGoogleAccessToken = legacyToken.token;
+    cachedGoogleAccessTokenExpiry = legacyToken.expiry;
+    return legacyToken.token;
   }
 
   if (nativeStored?.accountUid && nativeStored.accountUid !== uid) {
@@ -89,7 +95,6 @@ async function restoreNativeGoogleAccessToken(uid: string): Promise<string | nul
   clearLegacyGoogleAccessToken();
   cachedGoogleAccessToken = null;
   cachedGoogleAccessTokenExpiry = 0;
-  cachedGoogleAccessTokenUid = '';
   return null;
 }
 
@@ -273,7 +278,6 @@ export async function saveGoogleAccessToken(
   if (Capacitor.isNativePlatform()) {
     cachedGoogleAccessToken = token;
     cachedGoogleAccessTokenExpiry = expiry;
-    cachedGoogleAccessTokenUid = accountUid;
     clearLegacyGoogleAccessToken();
     const saved = await nativeSaveGoogleDriveAccessToken(token, expiresInSeconds, accountUid);
     if (!saved) {
