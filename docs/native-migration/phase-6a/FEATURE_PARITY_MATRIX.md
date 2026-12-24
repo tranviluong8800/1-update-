@@ -1,0 +1,61 @@
+# Giai đoạn 6A — Ma trận đối chiếu tính năng Web và Native
+
+- Repo: `tranviluong8800/1-update-`
+- Nhánh: `fix/video-player`
+- Ngày rà soát: 2026-12-25 (UTC+7)
+- Mục tiêu: ghi nhận đường đi thực tế theo từng tab; không đánh dấu Native chỉ vì có service/plugin.
+
+## Kết luận kiến trúc
+
+`MainActivity` vẫn là launcher và kế thừa `BridgeActivity`. `NativeShellOverlayHost` gắn ComposeView lên content của MainActivity, giữ một Capacitor bridge và WebView hiện hữu. Đây là kiến trúc Native UI chạy song song với Capacitor, chưa phải APK thuần Native độc lập.
+
+## Ma trận đối chiếu
+
+| Tab/nhóm | Phần Native đã xác minh | Phần chưa Native hoặc chưa đủ bằng chứng | Trạng thái |
+|---|---|---|---|
+| Tổng quan | `OverviewScreen` đọc Room qua `NativeSalesRepository`; doanh thu, số đơn, khách, tồn kho, công nợ, 5 đơn gần nhất | React `TabOverview` còn thời tiết, nhật ký thông báo, xem/sửa/xóa đơn, kích hoạt trợ lý và luồng dashboard khác | PARTIAL |
+| Đơn hàng | `NativeCreateOrderScreen` có tạo/sửa/xóa; repository cập nhật đơn/khách/kho trong Room transaction | Cần so sánh tất cả field React: địa chỉ, hình ảnh, bảo hành, nhiều khoản thanh toán, phí ship, lịch giao, chi tiết ngân hàng, file ảnh/video và lịch sử | PARTIAL |
+| Khách hàng | `NativeCustomersScreen` có thêm/sửa/xóa và “Bán thêm” để tạo prefill đơn | React `TabCustomers` còn liên hệ/định vị, lịch nhắc, đồng bộ contacts, bộ lọc và thao tác quản lý sâu | PARTIAL |
+| Kho hàng | `NativeInventoryScreen` có thêm/sửa/xóa và lọc danh mục cơ bản | React `TabInventory` có ảnh, nhiều ảnh, video, năm sản xuất, bảo hành, tình trạng, gắn máy vào đơn; phải kiểm tra đủ field và payload | PARTIAL |
+| Trợ lý AI | Native services tồn tại: AudioCoordinator, AiForegroundService, recognition/voice interaction, bridge, floating bubble | Nhánh `VlMainTab.ASSISTANT` gọi về tab Assistant React; chưa có Compose assistant UI thay thế TabAssistant | WEB FALLBACK |
+| Web | `NativeWebScreen` dùng Compose và `EmbeddedBrowserManager`, quản lý tab/URL/history/bookmark | Nội dung website vẫn chạy trong browser/WebView; không dùng nó làm bằng chứng cho các tab nghiệp vụ khác đã Native | NATIVE SHELL + WEB CONTENT |
+| Đọc thông báo | `NativeNotificationScreen` có quyền Notification Listener, công tắc độc lập, thông báo gần đây và TTS replay | Nút cài đặt nâng cao quay về React; kiểm tra mark-read, quản lý app, lọc và chính sách nâng cao còn thiếu | PARTIAL + WEB FALLBACK |
+| Lịch sử | `NativeHistoryScreen` đọc notification logs và proactive suggestions từ Room | Nút quản lý đầy đủ quay về React History; xóa, retention, replay, dismiss/defer chưa được chứng minh trên Native | PARTIAL + WEB FALLBACK |
+| Cài đặt | Có item trong thanh điều hướng Native | `VlMainTab.SETTINGS` gọi `openMainAppTab("settings")`; chưa có Settings Compose thay thế TabSettings | WEB FALLBACK |
+| Hóa đơn/in | Có native bridge/plugin/dịch vụ ngoại vi | Nút “Hóa đơn & máy in” từ Native Sales quay về Orders React; preview/template/export/PDF/Bluetooth/Wi-Fi chưa parity | WEB FALLBACK |
+| Google Drive/khôi phục | Có `NativeGoogleDrivePlugin`, token Google Drive lưu mã hóa native | UI backup/restore vẫn ở React; snapshot Drive chỉ gồm trường chọn lọc. Xem `DATA_COVERAGE_AUDIT.md` | WEB UI + NATIVE TRANSPORT |
+| Quick Settings/widgets | Manifest có tile/service và 5 widget provider; CI có bước kiểm tra 5 widgets | Cần test thao tác thực trên HONOR: add/remove/update/click/reboot; khai báo/CI không thay test thiết bị | DEVICE TEST REQUIRED |
+| API keys | Có API-key manager và store dịch vụ ở frontend; token Drive có mã hóa native | Chưa chứng minh API secrets được lưu hoàn toàn trong Keystore, không xuất ra backup/log và có quy trình re-auth phù hợp | OPEN SECURITY AUDIT |
+
+## Test tối thiểu trước nghiệm thu
+
+### Sales — chỉ dùng DB bản sao
+- Tạo đơn với khách mới/đã có/không gắn khách; các phương thức cọc và thanh toán còn lại.
+- Sửa từng field, đổi khách/số điện thoại, đổi mặt hàng/số lượng, phí ship/người trả ship, COD, ngày giao.
+- Xóa đơn: kiểm tra hoàn tồn kho, công nợ, thống kê khách.
+- Thêm/sửa/xóa khách; đổi điện thoại; bán thêm từ khách.
+- Thêm/sửa/xóa hàng kho; ảnh/video/giá/tồn kho/bảo hành/năm sản xuất/tình trạng.
+- So sánh JSON payload đầy đủ trước/sau với React, không chỉ so sánh các cột summary.
+
+### AI/notification/history
+- Độc quyền microphone; chuyển WAKE → COMMAND; TTS trong khi nhạc phát; không chạy hai mic engine.
+- Notification Reader chỉ đọc; Assistant Work mới xử lý gợi ý tạo đơn.
+- Cấp/thu hồi Notification Listener; test thông báo ngân hàng/Zalo/Messenger, replay, mark-read, retention và clear history.
+- Mở màn hình quản lý Web từ Native rồi Back: trở lại đúng tab, đúng state, không khởi tạo trùng service.
+
+### Settings/Drive/invoice/browser/device
+- Settings: API key, voice, backup schedule, permission wizard, printer, invoice template, shop location, maps, calendar.
+- Drive: test Native transport và WebView fallback; field optional/null; không upload secret.
+- Invoice/print: preview, PDF/JPG, Bluetooth/Wi-Fi, template, logo/chữ ký và tiếng Việt.
+- Browser: tab restore, bookmark, custom source, file chooser, download, fullscreen và media lifecycle.
+- HONOR: test tile/widget thực, assistant/notification tile phải độc lập.
+
+## Điều kiện PASS
+
+1. Mỗi thao tác React có Native tương ứng, hoặc xác định rõ đó là nội dung website/browser được giữ có chủ đích.
+2. Dữ liệu đầu vào/đầu ra đầy đủ, không mất field, không đổi owner UID.
+3. Back/resume/rotate/process death/reopen không làm mất trạng thái.
+4. Có test result, commit SHA, thiết bị và Android API level.
+5. Không gỡ đường lui, không xóa Web UI cũ trước khi nghiệm thu.
+
+**Không dùng build xanh hoặc tên class Native để thay bằng chứng feature parity.** Tại HEAD được rà soát, repository chưa có test source tự động `src/test`, `androidTest`, `__tests__`, `*.test.*` hay `*.spec.*`. Workflow Release hiện vẫn build Web bundle và sync Capacitor; nó chứng minh pipeline hybrid build được, không chứng minh APK Native-only.
