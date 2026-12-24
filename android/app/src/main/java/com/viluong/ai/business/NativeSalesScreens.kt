@@ -372,6 +372,7 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
         }
     },confirmButton={TextButton(onClick={
         if(name.isBlank()||phone.isBlank()){error="Cần nhập tên và số điện thoại.";return@TextButton}
+        if(!isValidNativeVietnamesePhone(phone)){error="SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.";return@TextButton}
         val row=JSONObject(editing?.toString()?:"{}")
         try { if(row.optString("id").isBlank()) row.put("id","cus-"+UUID.randomUUID());row.put("name",name);row.put("phone",phone);row.put("address",address)
             executor.execute{try{repo.saveCustomer(uid,row);main.post{editing=null;load()}}catch(e:Exception){main.post{error=e.message?:"Không lưu được khách hàng."}}}
