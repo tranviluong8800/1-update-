@@ -43,3 +43,12 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Không chuyển launcher từ MainActivity trong giai đoạn song song.
 - Build xanh và kiểm tra widget trong CI không thay thế được kiểm thử thao tác trên thiết bị thật.
 - **Giai đoạn 3 vẫn đang thực hiện; chưa được tuyên bố hoàn tất.**
+
+
+## Cập nhật Khách hàng Native — 25-12-2026
+
+- Hồ sơ Native hiển thị thông tin liên hệ, tổng mua, công nợ và lịch sử đơn theo `customerId`/số điện thoại/phoneAliases; đơn có thể mở lại form hiện có để thu nợ hoặc sửa, không tạo luồng lưu đơn thứ hai.
+- Có in hồ sơ A4 qua Android Print Manager; WebView in được dọn khi PrintDocumentAdapter hoàn tất.
+- Từng đơn hỗ trợ mở system Calendar insert để người dùng xác nhận lịch giao máy và ngày hết hạn bảo hành; parsing ngày hỗ trợ định dạng ISO, DD/MM/YYYY, DD/MM và thời hạn năm/tháng/tuần/ngày, mặc định 12 tháng khi trường bảo hành có nội dung không phải ngày/thời hạn.
+- Google Contacts dùng lại dịch vụ People API hiện có và token OAuth/Android Keystore; kiểm tra trùng số trước khi tạo, giữ nguyên contact có sẵn. Không thêm DB schema hoặc quyền Contacts mới.
+- Chỉ CI xác nhận compile/Release; chưa kiểm thử thao tác thực tế trên HONOR. Google Calendar vẫn là system insert thủ công, chưa phải sync trực tiếp; bản đồ Native hiện mở geo URI, chưa có full OSM route UI.
