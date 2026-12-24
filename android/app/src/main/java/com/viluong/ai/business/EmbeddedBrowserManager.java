@@ -1038,6 +1038,8 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (view != webView || url == null || "about:blank".equals(url)
+                    || !isCurrentNativeShellDocument(url)) return;
                 if (url != null && !"about:blank".equals(url)) {
                     nativeShellPageGeneration++;
                     currentUrl = url;
@@ -1132,6 +1134,7 @@ public final class EmbeddedBrowserManager {
                     handler.cancel();
                 }
                 String failingUrl = error != null && error.getUrl() != null ? error.getUrl() : currentUrl;
+                if (!isCurrentNativeShellDocument(failingUrl)) return;
                 if (!nativeShellBrowserActive) setVisibilityInternal(false);
                 emitEvent(
                     "ssl_error",
