@@ -4072,13 +4072,33 @@ export default function App() {
       });
     },
     'settings:smartBackup': () => {
-      void handleRunSmartBackup(true).then(() => {
-        persistNativeShellActionResult('settings:smartBackup', { message: 'Đã hoàn tất yêu cầu sao lưu; kiểm tra trạng thái Google Drive trong ứng dụng.' });
-      }).catch((error) => {
-        persistNativeShellActionResult('settings:smartBackup', {
-          message: error instanceof Error ? error.message : 'Sao lưu thất bại.',
-        });
-      });
+      void (async () => {
+        try {
+          if (isNativeAndroid()) {
+            const uid = String(googleProfile?.uid || '').trim();
+            if (!uid) throw new Error('Không có UID Firebase để sao lưu dữ liệu Native.');
+            const room = await nativeReadBusinessRecordsFromRoom(uid);
+            if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
+            const nextOrders = normalizeOrderRecords(room.records.vl_orders);
+            const nextCustomers = normalizeCustomerRecords(room.records.vl_customers);
+            const nextInventory = normalizeInventoryRecords(room.records.vl_inventory);
+            setOrders(nextOrders);
+            setCustomers(nextCustomers);
+            setInventory(nextInventory);
+            saveStorageSafe('vl_orders', nextOrders);
+            saveStorageSafe('vl_customers', nextCustomers);
+            saveStorageSafe('vl_inventory', nextInventory);
+          }
+          await handleRunSmartBackup(true);
+          persistNativeShellActionResult('settings:smartBackup', {
+            message: 'Đã hoàn tất sao lưu từ dữ liệu kinh doanh hiện tại. Kiểm tra thông tin đồng bộ Google Drive.',
+          });
+        } catch (error) {
+          persistNativeShellActionResult('settings:smartBackup', {
+            message: error instanceof Error ? error.message : 'Sao lưu thất bại.',
+          });
+        }
+      })();
     },
     'settings:shareNativeDbBackup': () => {
       void nativeSharePreMigrationDatabaseBackup().then((result) => {
@@ -4095,14 +4115,48 @@ export default function App() {
     },
     'settings:restoreBackup': (payload) => {
       if (!payload || typeof payload !== 'object') return;
-      try {
-        handleApplyFullRestoreSnapshot(payload as LocalDatabaseSnapshot);
-        persistNativeShellActionResult('settings:restoreBackup', { message: 'Đã khôi phục dữ liệu bằng bộ quản lý hiện tại.' });
-      } catch (error) {
-        persistNativeShellActionResult('settings:restoreBackup', {
-          message: error instanceof Error ? error.message : 'Không khôi phục được bản sao.',
-        });
-      }
+      void (async () => {
+        try {
+          const snapshot = payload as Partial<LocalDatabaseSnapshot>;
+          let roomOrders: unknown = orders;
+          let roomCustomers: unknown = customers;
+          let roomInventory: unknown = inventory;
+          const uid = String(googleProfile?.uid || '').trim();
+          if (isNativeAndroid()) {
+            if (!uid) throw new Error('Không có UID Firebase để khôi phục dữ liệu Native.');
+            const room = await nativeReadBusinessRecordsFromRoom(uid);
+            if (!room?.records) throw new Error('Không đọc được dữ liệu Room trước khi khôi phục.');
+            roomOrders = room.records.vl_orders;
+            roomCustomers = room.records.vl_customers;
+            roomInventory = room.records.vl_inventory;
+          }
+          const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders) ? snapshot.orders : roomOrders);
+          const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers) ? snapshot.customers : roomCustomers);
+          const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory) ? snapshot.inventory : roomInventory);
+          if (isNativeAndroid()) {
+            const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+              vl_orders: nextOrders,
+              vl_customers: nextCustomers,
+              vl_inventory: nextInventory,
+            }, true);
+            if (!synced) throw new Error('Không thể đồng bộ dữ liệu khôi phục vào Room Native.');
+          }
+          handleApplyFullRestoreSnapshot(snapshot as LocalDatabaseSnapshot);
+          setOrders(nextOrders);
+          setCustomers(nextCustomers);
+          setInventory(nextInventory);
+          saveStorageSafe('vl_orders', nextOrders);
+          saveStorageSafe('vl_customers', nextCustomers);
+          saveStorageSafe('vl_inventory', nextInventory);
+          persistNativeShellActionResult('settings:restoreBackup', {
+            message: 'Đã khôi phục và đồng bộ các danh sách đơn hàng, khách hàng, kho vào Room Native.',
+          });
+        } catch (error) {
+          persistNativeShellActionResult('settings:restoreBackup', {
+            message: error instanceof Error ? error.message : 'Không khôi phục được bản sao.',
+          });
+        }
+      })();
     },
     'invoice:savePrintFields': (payload) => {
       if (!payload || typeof payload !== 'object') return;

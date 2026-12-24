@@ -347,6 +347,10 @@ internal fun NativeAssistantScreen(uid: String) {
 internal fun NativeSettingsScreen(uid: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? MainActivity
+    val backupRepository = remember(context) { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
+    val backupExecutor = remember { NativeSalesRepository.sharedExecutor() }
+    val backupMainHandler = remember { Handler(Looper.getMainLooper()) }
+    var pendingRestoreJson by remember { mutableStateOf<JSONObject?>(null) }
     var businessName by remember { mutableStateOf("") }
     var ownerName by remember { mutableStateOf("") }
     var ownerPhone by remember { mutableStateOf("") }
@@ -437,12 +441,12 @@ internal fun NativeSettingsScreen(uid: String) {
                 if (!snapshot.has("orders") && !snapshot.has("customers") && !snapshot.has("inventory")) {
                     throw IllegalArgumentException("Tệp không có cấu trúc bản sao VĨ LƯƠNG BUSINESS.")
                 }
-                dispatchNativeWebEvent(
-                    activity,
-                    "vl-native-shell-action",
-                    JSONObject().put("action", "settings:restoreBackup").put("payload", snapshot)
-                )
-                backupStatus = "Đã gửi dữ liệu khôi phục vào bộ quản lý dữ liệu hiện tại."
+                val hasAtLeastOneArray = listOf("orders", "customers", "inventory").any { key ->
+                    snapshot.opt(key) is JSONArray
+                }
+                if (!hasAtLeastOneArray) throw IllegalArgumentException("Tệp không chứa danh sách dữ liệu hợp lệ.")
+                pendingRestoreJson = snapshot
+                backupStatus = "Đã đọc bản sao. Kiểm tra nội dung rồi xác nhận khôi phục."
             } catch (failure: Exception) {
                 backupStatus = failure.message ?: "Tệp sao lưu không hợp lệ."
             }
@@ -609,13 +613,43 @@ internal fun NativeSettingsScreen(uid: String) {
     }
 
     fun exportJsonBackup() {
-        backupStatus = "Đang lấy dữ liệu từ kho ứng dụng..."
+        backupStatus = "Đang lấy dữ liệu từ kho ứng dụng và đối chiếu Room Native..."
         requestNativeBackupSnapshot(activity) { json ->
             if (json.isBlank()) {
                 backupStatus = "Không lấy được dữ liệu từ kho ứng dụng."
             } else {
-                pendingBackupJson = json
-                createBackupLauncher.launch("vi-luong-backup-${java.time.LocalDate.now()}.json")
+                val snapshot = try { JSONObject(json) } catch (failure: Exception) {
+                    backupStatus = failure.message ?: "Snapshot sao lưu không hợp lệ."
+                    return@requestNativeBackupSnapshot
+                }
+                backupExecutor.execute {
+                    try {
+                        val roomOrders = backupRepository.orders(uid)
+                        val roomCustomers = backupRepository.customers(uid)
+                        val roomInventory = backupRepository.inventory(uid)
+                        backupMainHandler.post {
+                            try {
+                                fun toJsonArray(rows: List<JSONObject>): JSONArray {
+                                    val array = JSONArray()
+                                    rows.forEach { row -> array.put(JSONObject(row.toString())) }
+                                    return array
+                                }
+                                snapshot.put("orders", toJsonArray(roomOrders))
+                                snapshot.put("customers", toJsonArray(roomCustomers))
+                                snapshot.put("inventory", toJsonArray(roomInventory))
+                                pendingBackupJson = snapshot.toString()
+                                createBackupLauncher.launch("vi-luong-backup-${java.time.LocalDate.now()}.json")
+                                backupStatus = "Đã lấy dữ liệu đơn hàng, khách và kho từ Room Native."
+                            } catch (failure: Exception) {
+                                backupStatus = failure.message ?: "Không ghép được dữ liệu Room vào bản sao."
+                            }
+                        }
+                    } catch (failure: Exception) {
+                        backupMainHandler.post {
+                            backupStatus = failure.message ?: "Không đọc được dữ liệu kinh doanh từ Room."
+                        }
+                    }
+                }
             }
         }
     }
@@ -991,5 +1025,35 @@ internal fun NativeSettingsScreen(uid: String) {
                 Text("HONOR / MagicOS: cho phép tự khởi chạy và chạy nền trong Quản lý pin.", color = TextMuted, fontSize = 11.sp)
             }
         }
+    }
+    pendingRestoreJson?.let { snapshot ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            title = { Text("Xác nhận khôi phục dữ liệu?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Tệp sẽ thay thế các danh sách có trong bản sao. Dữ liệu bị thay thế sẽ không tự khôi phục được.")
+                    Text("Đơn hàng: ${snapshot.optJSONArray("orders")?.length() ?: "Không có"}", color = TextMuted, fontSize = 12.sp)
+                    Text("Khách hàng: ${snapshot.optJSONArray("customers")?.length() ?: "Không có"}", color = TextMuted, fontSize = 12.sp)
+                    Text("Kho hàng: ${snapshot.optJSONArray("inventory")?.length() ?: "Không có"}", color = TextMuted, fontSize = 12.sp)
+                    Text("API Key không được nhập từ tệp JSON này.", color = TextMuted, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val restoreSnapshot = JSONObject(snapshot.toString())
+                    pendingRestoreJson = null
+                    dispatchNativeWebEvent(
+                        activity,
+                        "vl-native-shell-action",
+                        JSONObject().put("action", "settings:restoreBackup").put("payload", restoreSnapshot)
+                    )
+                    backupStatus = "Đã gửi yêu cầu khôi phục. Đang xác minh Room Native..."
+                }) { Text("Khôi phục", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreJson = null }) { Text("Hủy") }
+            }
+        )
     }
 }

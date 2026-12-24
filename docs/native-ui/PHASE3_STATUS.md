@@ -1,27 +1,43 @@
 # Giai đoạn 3 — Native UI song song
 
 ## Mục tiêu
-Dựng nền giao diện Android Native bằng Kotlin + Jetpack Compose theo phong cách Liquid Glass, giữ ứng dụng hiện tại hoạt động cho đến khi từng màn hình và nghiệp vụ được chuyển đổi, nối dữ liệu và kiểm thử.
 
-## Đợt nền tảng đầu tiên
-- Thêm Compose compiler plugin Kotlin 2.5.0; Compose 1.12.0 dùng API 37.0, phù hợp compileSdk 37 và không cần đổi SDK.
-- Thêm Compose BOM 2026.08.00, Material 3 và Activity Compose.
-- Tạo NativeShellActivity không exported, không phải launcher.
-- Giữ MainActivity hiện tại làm launcher; không thay WebView, Firebase, Drive, Room, dịch vụ giọng nói, thông báo, media hay in ấn.
-- Tạo khung 7 tab và 3 phân mục Bán hàng có thể chuyển đổi trong shell thử nghiệm.
-- Thiết kế kính xanh dương/xanh ngọc/tím, viền sáng, nền gradient và thanh điều hướng trung tâm nổi bật.
+Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Glass, chạy song song với ứng dụng hiện tại. Không chuyển launcher và không xóa WebView cho đến khi từng phân hệ đã đạt tương đương chức năng, dữ liệu và kiểm thử thực tế.
 
-## Chưa hoàn thành
-- Shell chưa nối với Room/localStorage/Firebase/Google Drive.
-- Các thao tác tạo/sửa/xóa đơn, khách hàng và kho chưa nối nghiệp vụ hiện tại.
-- Các tab Web, Trợ lý AI, Đọc tin, Lịch sử và Cài đặt chưa chuyển chức năng.
-- Chưa chuyển Native shell thành launcher.
-- Chưa xác nhận hiển thị/thao tác thực tế trên thiết bị HONOR.
-- Chưa xác nhận build Release APK hoặc chữ ký V2 cho commit của đợt này.
+## Đã có trên nhánh `fix/video-player`
 
-## Quy tắc bất biến
-- Chỉ thay đổi nhánh fix/video-player.
-- Giữ package com.viluong.ai.business, versionCode/versionName, cấu hình ký Release và dịch vụ native hiện có.
-- Không xóa hoặc thay thế MainActivity trong giai đoạn chạy song song.
-- Không chạy migration dữ liệu mới chỉ để dựng giao diện.
-- Không tuyên bố giai đoạn 3 hoàn tất cho đến khi tất cả màn hình, hành vi, dữ liệu và tích hợp được kiểm thử.
+- Compose Native Shell với 7 mục điều hướng chính và điều hướng Bán hàng.
+- Tổng quan đọc các bản ghi đơn hàng, khách hàng và kho từ Room Native.
+- Bán hàng Native có màn tạo/sửa/xóa đơn, khách hàng và kho; repository giữ payload JSON đầy đủ theo UID trong Room.
+- Trợ lý AI Native dùng lại cầu nối câu lệnh, lịch sử hội thoại hiện tại và `AudioCoordinator`; không tạo bộ thu âm song song.
+- Đọc thông báo Native dùng `NotificationReaderService` và giữ công tắc độc lập với trợ lý giọng nói.
+- Lịch sử Native đọc snapshot Room, quản lý gợi ý chủ động, gửi các hành động nghiệp vụ về handler hiện có.
+- Cài đặt Native có thông tin cửa hàng, AI API Key 7 khe, khóa dịch vụ phụ trợ, cấu hình giọng nói, quyền đọc thông báo, lựa chọn 20 mẫu hóa đơn, cấu hình máy in Wi-Fi, sao lưu/khôi phục JSON và Google Drive.
+- Hóa đơn Native chọn đơn từ Room, xem trước, chọn mẫu/khổ giấy/các trường in và gửi lệnh qua Bluetooth, Wi-Fi RAW TCP hoặc Android Print Manager.
+- Native Shell vẫn là lớp giao diện song song; MainActivity/launcher hiện có không bị thay thế.
+
+## Kiểm tra build gần nhất
+
+- Release #958, #959, #962 và #963: SUCCESS.
+- Release #963 trên commit `9a9e6f4c3d81d1787a3d75081fd662f6f73b5996`: TypeScript, frontend bundle, đồng bộ Android, kiểm tra 5 widget HONOR, Gradle Release, xác minh chữ ký APK V2 và tải artifact đều thành công.
+- APK kiểm tra đúng package `com.viluong.ai.business`, versionCode `5`, versionName `1.0.3`.
+- SHA-256 chứng thư V2: `7dc10fffdb41ba180599a7865f6e904678fc2a52ee5cc7a0155faea059b1e60e`.
+
+## Các phần còn phải hoàn thiện trước khi nghiệm thu
+
+- Đối chiếu nghiệp vụ đơn hàng Native với React: các phương thức thanh toán, tài khoản ngân hàng, vận chuyển/COD, công nợ, tồn kho theo đơn, ảnh/video và toàn bộ trường dữ liệu. Chưa coi màn tạo đơn hiện tại là tương đương hoàn toàn.
+- Đối chiếu kho Native với React: ảnh/video, năm sản xuất, bảo hành, phân loại và ghi chú; bảo đảm cập nhật/xóa không làm mất trường JSON chưa hiển thị trong form.
+- Kiểm tra đồng bộ Room ↔ localStorage ↔ Google Drive sau các thay đổi tạo/sửa/xóa từ Native.
+- Kiểm tra bản sao JSON/Google Drive khi Room là nguồn dữ liệu mới nhất; xác nhận nhập bản sao cập nhật đồng thời Room và UI cũ.
+- Bổ sung và kiểm tra các nghiệp vụ cài đặt còn lại, trạng thái dịch vụ, quyền nền, in và backup trên thiết bị.
+- Hoàn tất ma trận parity cho từng tab, modal, quyền, notification, widget, media và tác vụ nền.
+- Kiểm thử cài mới/nâng cấp, dữ liệu thật và vòng đời hoạt động trên thiết bị HONOR/MagicOS.
+
+## Cổng nghiệm thu và giới hạn
+
+- Chỉ thay đổi nhánh `fix/video-player`; không sửa hoặc merge `main`.
+- Giữ package, version, cấu hình Release V2 signing, Firebase, Google Drive, API Key, dữ liệu và các dịch vụ Android hiện có.
+- Không tạo Room schema/migration mới chỉ để hoàn thiện giao diện; không tự xóa dữ liệu cũ.
+- Không chuyển launcher từ MainActivity trong giai đoạn song song.
+- Build xanh và kiểm tra widget trong CI không thay thế được kiểm thử thao tác trên thiết bị thật.
+- **Giai đoạn 3 vẫn đang thực hiện; chưa được tuyên bố hoàn tất.**
