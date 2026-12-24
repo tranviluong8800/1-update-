@@ -7,6 +7,11 @@ import android.content.res.Configuration;
 import android.app.SearchManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
@@ -57,6 +62,9 @@ public class MainActivity extends BridgeActivity {
     private int savedContentPaddingTop = -1;
     private int savedContentPaddingRight = -1;
     private int savedContentPaddingBottom = -1;
+
+    private ActivityResultLauncher<Intent> embeddedBrowserFileChooserLauncher;
+    private ValueCallback<Uri[]> pendingEmbeddedBrowserFileChooser;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
@@ -766,6 +774,19 @@ public class MainActivity extends BridgeActivity {
 
         super.onCreate(savedInstanceState);
 
+        embeddedBrowserFileChooserLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                ValueCallback<Uri[]> callback = pendingEmbeddedBrowserFileChooser;
+                pendingEmbeddedBrowserFileChooser = null;
+                if (callback == null) return;
+                Uri[] selected = result.getResultCode() == android.app.Activity.RESULT_OK
+                    ? WebChromeClient.FileChooserParams.parseResult(result.getResultCode(), result.getData())
+                    : null;
+                try { callback.onReceiveValue(selected); } catch (Throwable ignored) { }
+            }
+        );
+
         try {
             setVolumeControlStream(AudioManager.STREAM_MUSIC);
         } catch (Throwable error) {
@@ -899,8 +920,40 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
     }
 
+    /** Launch Android's system document/photo picker for a website file input. */
+    public boolean launchEmbeddedBrowserFileChooser(
+        ValueCallback<Uri[]> callback,
+        WebChromeClient.FileChooserParams params
+    ) {
+        if (callback == null) return false;
+        try {
+            if (embeddedBrowserFileChooserLauncher == null || isFinishing() || isDestroyed()) {
+                callback.onReceiveValue(null);
+                return false;
+            }
+            ValueCallback<Uri[]> previous = pendingEmbeddedBrowserFileChooser;
+            pendingEmbeddedBrowserFileChooser = callback;
+            if (previous != null) previous.onReceiveValue(null);
+            Intent intent = params != null
+                ? params.createIntent()
+                : new Intent(Intent.ACTION_GET_CONTENT).setType("*/*");
+            embeddedBrowserFileChooserLauncher.launch(intent);
+            return true;
+        } catch (Throwable error) {
+            pendingEmbeddedBrowserFileChooser = null;
+            try { callback.onReceiveValue(null); } catch (Throwable ignored) { }
+            android.util.Log.w("ViLuongMainActivity", "Could not open website file picker", error);
+            return false;
+        }
+    }
+
     @Override
     public void onDestroy() {
+        ValueCallback<Uri[]> pendingFileCallback = pendingEmbeddedBrowserFileChooser;
+        pendingEmbeddedBrowserFileChooser = null;
+        if (pendingFileCallback != null) {
+            try { pendingFileCallback.onReceiveValue(null); } catch (Throwable ignored) { }
+        }
         activityResumed = false;
         uiHandler.removeCallbacksAndMessages(null);
         AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();

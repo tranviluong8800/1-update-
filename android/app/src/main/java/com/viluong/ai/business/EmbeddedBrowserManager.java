@@ -29,6 +29,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
@@ -716,6 +717,17 @@ public final class EmbeddedBrowserManager {
 
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
+                                             FileChooserParams fileChooserParams) {
+                Activity act = activityRef.get();
+                if (act instanceof MainActivity) {
+                    return ((MainActivity) act).launchEmbeddedBrowserFileChooser(filePathCallback, fileChooserParams);
+                }
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                return false;
+            }
+
+            @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 emitEvent("progress", view.getUrl(), view.getTitle(), newProgress, 0, null, null);
             }
@@ -1208,6 +1220,7 @@ public final class EmbeddedBrowserManager {
             try {
                 if (!nativeShellBrowserActive) return;
                 nativeShellBrowserActive = false;
+                nativeShellTabStates.clear();
                 ViewGroup root = activity.findViewById(android.R.id.content);
                 if (webView != null && root != null) {
                     ViewGroup parent = webView.getParent() instanceof ViewGroup ? (ViewGroup) webView.getParent() : null;
