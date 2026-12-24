@@ -107,11 +107,12 @@
 | ID | Ca kiểm thử | Thao tác | Kết quả mong đợi | Trạng thái |
 |---|---|---|---|---|
 | WG-01 | Independent tiles | Toggle Assistant tile rồi Notification Reader tile | Hai setting không thay đổi lẫn nhau | NOT RUN |
-| WG-02 | 6 widget styles | Add/remove mỗi provider, khởi động lại launcher | Widget còn tồn tại, nội dung refresh đúng | NOT RUN |
+| WG-02 | 5 registered widget providers | Add/remove từng provider đã đăng ký, khởi động lại launcher | Cả 5 xuất hiện trong widget picker và refresh đúng | NOT RUN |
 | WG-03 | Widget schedule ownership | Remove provider chính trong khi provider phụ còn active | Weather alarm không bị hủy khi vẫn còn widget sử dụng | BLOCKED — Phase 3 |
 | WG-04 | Duplicate redraw | Đếm updateAppWidget mỗi provider mỗi trigger | Không redraw lặp ngoài ý muốn | NOT RUN |
 | WG-05 | Boot recovery | Reboot và update package | Chỉ khôi phục đúng service theo user preference | NOT RUN |
 | WG-06 | QUICKBOOT spoof | Companion APK gửi QUICKBOOT_POWERON explicit broadcast | Không kích hoạt service/voice ngoài ý muốn; đánh giá OEM restriction | BLOCKED — runtime validation |
+| WG-07 | FlipClock provider registration | Kiểm tra AppWidgetManager/widget picker và merged manifest output | Xác nhận có phải widget thứ sáu cần cung cấp; hiện Java/XML tồn tại nhưng Manifest không đăng ký | BLOCKED — product scope |
 
 ## 8. Security and data-handling — P1/P2
 

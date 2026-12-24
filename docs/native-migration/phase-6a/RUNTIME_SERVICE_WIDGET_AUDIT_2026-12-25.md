@@ -13,8 +13,8 @@
 |---|---:|---|---|
 | NOTIF-01 | P1 | CONFIRMED | Notification từ Android vẫn chạy bộ phân tích prompt tạo đơn trong App.tsx dù đã đánh dấu source=native. |
 | VOICE-01 | P1 | CONFIRMED STATIC PATH | onStopListening hủy command recognizer và invalidate session, có thể làm mất transcript của phiên vừa stop. |
-| WIDGET-01 | P2 | CONFIRMED | Hủy lịch weather chỉ kiểm tra provider chính, bỏ qua năm provider widget còn lại. |
-| WIDGET-02 | P3 | CONFIRMED | Các provider widget phụ redraw trùng trong một lượt onUpdate. |
+| WIDGET-01 | P2 | CONFIRMED | Hủy lịch weather chỉ đếm provider chính, bỏ qua bốn provider phụ đã đăng ký trong Manifest. |
+| WIDGET-02 | P3 | CONFIRMED STATIC PATH | Mỗi provider onUpdate gọi refreshWeather toàn cục, làm refresh lại tất cả provider đã đăng ký; cần đo số lần redraw thực tế. |
 | NOTIF-02 | P3 | TEST REQUIRED | Native và JS đều dedupe trong cửa sổ 3 giây; cần test notification hợp lệ giống hệt liên tiếp. |
 | VOICE-02 | P2 | REVIEW REQUIRED | Lệnh stop/cancel của RecognitionService tác động recognizer toàn cục, chưa gắn request ownership. |
 
@@ -109,16 +109,17 @@ Tài liệu Android:
 
 ### Bằng chứng
 
-`WeatherCalendarWidgetProvider.cancelWeatherRefreshIfNoWidgets()` chỉ đếm instance của `WeatherCalendarWidgetProvider.class`. Trong khi `onDisabled()` của cả sáu provider cùng gọi hàm này:
+`WeatherCalendarWidgetProvider.cancelWeatherRefreshIfNoWidgets()` chỉ đếm instance của `WeatherCalendarWidgetProvider.class`. Trong Manifest chỉ có năm AppWidgetProvider được đăng ký; cả năm onDisabled đều gọi hàm này:
 
 1. `WeatherCalendarWidgetProvider`
 2. `SplitGlassWeatherWidgetProvider`
 3. `HeroCenterWeatherWidgetProvider`
 4. `UltraClearWeatherWidgetProvider`
 5. `HorizonWeatherWidgetProvider`
-6. `FlipClockWeatherWidgetProvider`
 
-Nếu widget chính đã bị gỡ nhưng vẫn còn một loại phụ, callback `onDisabled()` của loại phụ vẫn thấy `legacyCount == 0` và hủy PendingIntent định kỳ.
+`FlipClockWeatherWidgetProvider` có Java class và XML metadata nhưng không có receiver entry trong Manifest nên Android không đăng ký nó như một widget provider; không tính nó vào danh sách onDisabled thực tế.
+
+Nếu widget WeatherCalendar chính đã bị gỡ nhưng vẫn còn một trong bốn provider phụ, callback onDisabled của provider phụ vẫn thấy legacyCount == 0 và hủy PendingIntent định kỳ.
 
 ### Tác động
 
@@ -126,18 +127,18 @@ Widget khác còn trên màn hình chính có thể ngừng nhận refresh đị
 
 ### Hướng xử lý khi bàn giao
 
-Trước khi hủy alarm, cộng tổng instance của cả sáu provider; chỉ hủy khi tổng bằng 0. Giữ nguyên action, request code và cơ chế PendingIntent.
+Trước khi hủy alarm, cộng tổng instance của cả năm provider đã đăng ký; chỉ hủy khi tổng bằng 0. Giữ nguyên action, request code và cơ chế PendingIntent.
 
 ### Test bắt buộc
 
-- Tạo một instance mỗi loại; gỡ widget chính và từng loại phụ; alarm vẫn còn khi còn bất kỳ widget nào.
-- Gỡ instance cuối cùng ở bất kỳ loại nào; alarm mới được hủy.
+- Tạo instance cho cả năm provider đã đăng ký; gỡ WeatherCalendar chính khi provider phụ còn instance; alarm vẫn phải còn.
+- Gỡ instance cuối cùng ở bất kỳ trong năm provider đã đăng ký; alarm mới được hủy.
 - Thêm lại widget; lịch định kỳ được đăng ký lại.
 
 ### Điểm tham chiếu
 
 - `WeatherCalendarWidgetProvider.java` — `cancelWeatherRefreshIfNoWidgets()`.
-- Năm provider phụ và FlipClock — `onDisabled()`.
+- Bốn provider phụ đã đăng ký — `onDisabled()`. FlipClock class không được đăng ký trong Manifest.
 
 ---
 
@@ -145,11 +146,11 @@ Trước khi hủy alarm, cộng tổng instance của cả sáu provider; chỉ
 
 **P3 · Đã xác nhận bằng source flow**
 
-- `SplitGlass`, `HeroCenter`, `UltraClear`, `Horizon` gọi `refreshStyle(...)`, sau đó gọi thêm `refreshWeather(context)`.
-- `refreshWeather()` → `refreshWeatherAsync()` → `refreshAll(context)`, tức redraw toàn bộ provider và FlipClock.
-- `FlipClockWeatherWidgetProvider.onUpdate()` gọi `refreshFlipClockWidgets()` riêng, rồi gọi `refreshWeather()`, khiến FlipClock được cập nhật thêm lần nữa.
+- Cả bốn provider phụ SplitGlass, HeroCenter, UltraClear và Horizon đều gọi `refreshWeather(context)` trong onUpdate; WeatherCalendar provider cũng gọi refreshWeatherAsync(context).
+- `refreshWeather()` → `refreshWeatherAsync()` → `refreshAll(context)`, tức mỗi callback provider redraw tất cả instance của năm provider đã đăng ký.
+- Nếu Android gửi callback APPWIDGET_UPDATE riêng cho từng provider trong cùng một chu kỳ, mỗi callback lại refresh toàn bộ nhóm; đây là đường redraw dư thừa cần đo runtime. FlipClock class chưa được đăng ký nên onUpdate của nó không được Android gọi.
 
-**Tác động:** broadcast update của widget phụ render lại toàn bộ widget family; widget gọi update có thể bị render trùng.
+**Tác động:** callback của bất kỳ provider nào cũng render lại toàn bộ widget family; nhiều callback trong một chu kỳ có thể lặp cùng một số updateAppWidget. Chưa có runtime counter để định lượng.
 
 **Hướng xử lý:** mỗi onUpdate chỉ chọn một đường refresh toàn cục hoặc refresh đúng provider/ID. Không gọi đồng thời refresh riêng và refresh toàn bộ trong cùng lượt.
 
@@ -174,7 +175,7 @@ Hai lớp gần giống nhưng không hoàn toàn cùng key. Cần test ứng d�
 |---|---|---|
 | A07 — Mic ownership/recognition | FAIL tại system RecognitionService stop path | Tách stop/cancel, kiểm tra một engine và callback ownership |
 | A08 — Notification Reader/TTS | FAIL tại ranh giới Reader ↔ Assistant Work | Native event chỉ log/đọc; Assistant Work xử lý History riêng |
-| A11 — Widget/Quick Settings | FAIL tại alarm lifecycle; redraw có dư thừa | Test đủ 6 provider và giữ alarm khi còn widget |
+| A11 — Widget/Quick Settings | FAIL tại alarm lifecycle; redraw có dư thừa; FlipClock chưa đăng ký | Test đủ 5 provider đã đăng ký, quyết định scope FlipClock, giữ alarm khi còn widget |
 | A10 — Runtime permissions/services | BLOCKED | Test cấp/từ chối/thu hồi quyền và reboot trên HONOR |
 | A13 — Performance | IN_PROGRESS | Đo redraw, startup, ANR/CPU/RAM trên thiết bị |
 | A16 — Regression | BLOCKED | Chạy regression sau khi Giai đoạn 3/5 bàn giao |
@@ -200,3 +201,13 @@ Không mục runtime/HONOR nào được đánh dấu PASS chỉ bằng static s
 - NOTIF-02: chờ test notification ID reuse và hai thông báo hợp lệ giống nhau.
 - CI #964 SUCCESS trên commit trước đó; run #965 tại HEAD 06f95a9 đang chạy. Không có test source tự động hoặc kiểm thử HONOR đã xác minh.
 - Không sửa App.tsx, NotificationReaderService, RecognitionService, AudioCoordinator hay widget providers trong lượt này.
+
+
+## 9. Tái kiểm tra manifest/widget inventory tại HEAD 4d47150 — 25-12-2026
+
+- Toàn bộ repository tree chỉ có một AndroidManifest.xml trong source app: android/app/src/main/AndroidManifest.xml.
+- Manifest khai báo đúng năm widget receivers: WeatherCalendarWidgetProvider, SplitGlassWeatherWidgetProvider, HeroCenterWeatherWidgetProvider, UltraClearWeatherWidgetProvider và HorizonWeatherWidgetProvider.
+- FlipClockWeatherWidgetProvider.java cùng flip_clock_weather_widget_info.xml/layout/preview tồn tại nhưng không có receiver entry hoặc metadata reference trong Manifest. Android AppWidget docs yêu cầu khai báo AppWidgetProvider subclass trong Manifest với APPWIDGET_UPDATE intent-filter và provider metadata; do đó FlipClock hiện không xuất hiện như provider độc lập.
+- BootCompletedReceiver gọi getAppWidgetIds(FlipClockWeatherWidgetProvider.class), nhưng vì không đăng ký, danh sách ID sẽ rỗng; refreshFlipClockWidgets() cũng return sớm. Không tính FlipClock là widget thứ sáu đang hoạt động.
+- WIDGET-03: ORPHANED IMPLEMENTATION / P2 / SCOPE DECISION. Nếu FlipClock là sản phẩm cần cung cấp thì thiếu manifest registration; nếu không còn là yêu cầu thì class/XML/layout là code mồ côi cần chủ sở hữu quyết định. Không tự thêm Manifest entry trong 6A.
+- WIDGET-01 chỉ xét năm provider thật đã đăng ký; WIDGET-02 là duplicate global refresh static path, cần đếm updateAppWidget trên HONOR để biết mức độ thực tế.

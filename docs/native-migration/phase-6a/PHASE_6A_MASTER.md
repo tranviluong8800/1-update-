@@ -183,7 +183,7 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Không sửa Manifest, network config, entity, backup plugin, vault hoặc token transport do nguy cơ xung đột Giai đoạn 3/5.
 
 ### Bộ test nghiệm thu chuẩn hóa (25-12-2026)
-- Đã tạo ACCEPTANCE_TEST_PLAN_2026-12-25.md với 69 ca kiểm thử migration/data integrity, backup/restore, voice/intent, notifications, contacts/inventory, invoice/print, widgets, security và Release.
+- Đã tạo ACCEPTANCE_TEST_PLAN_2026-12-25.md với 70 ca kiểm thử migration/data integrity, backup/restore, voice/intent, notifications, contacts/inventory, invoice/print, widgets, security và Release.
 - Tất cả ca được đánh dấu NOT RUN/BLOCKED trừ phần CI đã đạt; đây là kế hoạch chạy sau khi Giai đoạn 3/5 bàn giao, không phải kết quả test giả lập.
 
 ### Việc tiếp theo
@@ -252,3 +252,10 @@ Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục ph
 - A14: cleartext HTTP, Android Auto Backup, Keystore restore, exported assistant Intent and transient query logging findings are open.
 - A15: Release CI #970 at source commit 89e973d passed type-check, Web build, Capacitor sync, widget checks, signed Release, signature/package/version validation and artifact upload. Install/upgrade and HONOR tests are still pending.
 - A16: full regression remains blocked until Giai đoạn 3/5 hand off.
+
+
+### Widget inventory correction (25-12-2026)
+- Manifest chỉ đăng ký năm AppWidgetProvider thực tế; FlipClockWeatherWidgetProvider.java và flip_clock_weather_widget_info.xml tồn tại nhưng không có receiver entry. Đã sửa runtime audit và acceptance plan để không tính FlipClock là widget thứ sáu đang hoạt động.
+- WIDGET-01: năm provider thật cùng gọi cancel, routine chỉ đếm provider WeatherCalendar; gỡ provider chính có thể hủy alarm khi bốn provider phụ vẫn còn.
+- WIDGET-02: mỗi provider onUpdate gọi refreshWeather toàn cục, refreshAll cập nhật mọi provider đã đăng ký; runtime counter vẫn cần thiết.
+- WIDGET-03 P2: FlipClock implementation chưa register; cần product decision, không tự thêm Manifest trong 6A.

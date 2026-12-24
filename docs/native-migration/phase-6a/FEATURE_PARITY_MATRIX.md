@@ -95,3 +95,8 @@ Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e bổ sung:
 - Xóa khách tách thành nút riêng.
 
 Đây là đường thao tác an toàn hơn direct call/direct contacts write từ màn hình khách hàng. Nó không đóng SEC-INTENT-01 vì external assistant intent vẫn có đường khác vào TabAssistant/bridge. Cần test quay lại app sau khi đóng system contact editor, số điện thoại thiếu/sai và không có app xử lý Zalo/Maps.
+
+
+## 10. Widget provider registration check
+
+Manifest hiện đăng ký năm widget provider: WeatherCalendar, SplitGlass, HeroCenter, UltraClear và Horizon. FlipClockWeatherWidgetProvider.java cùng XML metadata tồn tại nhưng không có receiver entry trong Manifest nên không phải widget độc lập có thể bind từ launcher tại HEAD 4d47150. Nếu sản phẩm muốn có FlipClock làm widget thứ sáu, cần quyết định và thêm đăng ký sau khi chủ sở hữu Giai đoạn 3/5 bàn giao; nếu không, đánh dấu class/resource này là legacy/orphan. Android yêu cầu provider subclass được đăng ký trong Manifest với APPWIDGET_UPDATE filter và provider metadata.
