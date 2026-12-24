@@ -27,14 +27,23 @@ const SCOPES = [
 
 let cachedCurrentProfile: GoogleUserProfile | null = null;
 
-function activateAccountScope(uid: string): void {
+async function activateAccountScope(uid: string): Promise<void> {
   const changed = activateUserDataScope(uid);
-  // First migration milestone: make a verified, encrypted native copy while preserving WebView data.
-  void snapshotLegacyStorageToNative(uid).catch((error) => {
+  // On first account switch, wait for the snapshot before reloading the WebView;
+  // otherwise the page reload can interrupt the multi-batch Room import.
+  const snapshot = snapshotLegacyStorageToNative(uid).catch((error) => {
     console.error('[NativeDataMigration] Snapshot/verification failed:', error);
   });
-  if (changed && typeof window !== 'undefined') {
-    window.setTimeout(() => window.location.reload(), 0);
+
+  if (changed) {
+    await snapshot;
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => window.location.reload(), 0);
+    }
+  } else {
+    // Existing accounts keep the UI startup path unblocked while refreshing
+    // the Room mirror in the background.
+    void snapshot;
   }
 }
 
@@ -119,7 +128,7 @@ export function initGoogleAuth(
       if (cancelled) return;
       if (current?.user) {
         const profile = toProfile(current.user);
-        activateAccountScope(profile.uid);
+        await activateAccountScope(profile.uid);
         saveGoogleProfile(profile);
         onUser(profile, getGoogleAccessToken());
       }
@@ -342,7 +351,7 @@ async function signInNativeAndroid(): Promise<{
   }
 
   const profile = toProfile(nativeUser);
-  activateAccountScope(profile.uid);
+  await activateAccountScope(profile.uid);
   saveGoogleProfile(profile);
   if (!accessToken) {
     // Keep the Firebase identity, but do not pretend that Drive is connected.
@@ -391,7 +400,7 @@ export async function googleSignIn(): Promise<{
       throw new Error('Không nhận được thông tin người dùng sau khi đăng nhập Google.');
     }
     const profile = toProfile(result.user);
-    activateAccountScope(profile.uid);
+    await activateAccountScope(profile.uid);
     saveGoogleProfile(profile);
     return { user: profile, profile, accessToken };
   } catch (err: unknown) {
