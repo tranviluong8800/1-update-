@@ -143,7 +143,7 @@ internal fun requestNativeBackupSnapshot(activity: MainActivity?, callback: (Str
         try {
             webView.evaluateJavascript(script) { encoded ->
                 val value = try {
-                    val value = try { JSONTokener(encoded ?: "\"\"").nextValue() as? String ?: "" }
+                    JSONTokener(encoded ?: "\"\\"").nextValue() as? String ?: ""
                 } catch (_: Throwable) { "" }
                 callback(value)
             }
