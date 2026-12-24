@@ -1162,3 +1162,71 @@ html.vl-video-fullscreen-active .app-canvas::before,
 body.vl-video-fullscreen-active .app-canvas::before {
   display: none !important;
 }
+
+
+/* VĨ LƯƠNG BUSINESS — Liquid Glass Settings Hub */
+.settings-screen {
+  scroll-padding-top: 18px;
+}
+.settings-screen [id^="settings-"] {
+  scroll-margin-top: 18px;
+}
+.settings-screen .settings-hub {
+  isolation: isolate;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(125, 211, 252, 0.25), transparent 52%),
+    radial-gradient(110% 130% at 100% 0%, rgba(196, 181, 253, 0.28), transparent 50%),
+    linear-gradient(135deg, rgba(255,255,255,0.66), rgba(226,232,255,0.30) 48%, rgba(219,234,254,0.42));
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  backdrop-filter: blur(28px) saturate(1.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.88), 0 18px 44px rgba(45, 55, 110, 0.10);
+}
+.settings-screen .settings-category-tile {
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(22px) saturate(1.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82), 0 8px 22px rgba(45,55,110,0.08);
+}
+.settings-screen .settings-category-tile:focus-visible {
+  outline: 3px solid rgba(99,102,241,0.55);
+  outline-offset: 3px;
+}
+.settings-screen .settings-glass-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.64);
+  background:
+    linear-gradient(145deg, rgba(255,255,255,0.66), rgba(255,255,255,0.24) 54%, rgba(191,219,254,0.18));
+  -webkit-backdrop-filter: blur(24px) saturate(1.42);
+  backdrop-filter: blur(24px) saturate(1.42);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82), 0 14px 34px rgba(30,41,90,0.08);
+}
+.settings-screen .settings-glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent);
+  pointer-events: none;
+}
+.dark .settings-screen .settings-hub {
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(56,189,248,0.18), transparent 52%),
+    radial-gradient(110% 130% at 100% 0%, rgba(139,92,246,0.22), transparent 50%),
+    linear-gradient(135deg, rgba(30,41,75,0.78), rgba(15,23,42,0.72) 55%, rgba(30,41,75,0.62));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 44px rgba(0,0,0,0.22);
+}
+.dark .settings-screen .settings-category-tile {
+  border-color: rgba(255,255,255,0.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 10px 26px rgba(0,0,0,0.18);
+}
+.dark .settings-screen .settings-glass-card {
+  border-color: rgba(255,255,255,0.18);
+  background: linear-gradient(145deg, rgba(30,41,75,0.72), rgba(15,23,42,0.58) 58%, rgba(49,46,129,0.24));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 14px 34px rgba(0,0,0,0.18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-screen .settings-category-tile {
+    transition: none;
+  }
+}
