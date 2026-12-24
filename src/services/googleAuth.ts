@@ -269,7 +269,6 @@ export async function saveGoogleAccessToken(
   if (!token) {
     cachedGoogleAccessToken = null;
     cachedGoogleAccessTokenExpiry = 0;
-    cachedGoogleAccessTokenUid = '';
     clearLegacyGoogleAccessToken();
     if (Capacitor.isNativePlatform()) {
       await nativeClearGoogleDriveAccessToken();
