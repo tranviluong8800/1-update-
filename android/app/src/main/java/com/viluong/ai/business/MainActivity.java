@@ -753,6 +753,7 @@ public class MainActivity extends BridgeActivity {
         try {
             registerPlugin(ViLuongBridgePlugin.class);
             registerPlugin(NativeDataMigrationPlugin.class);
+            registerPlugin(NativeGoogleDrivePlugin.class);
             registerOptionalPluginByName("com.capacitorjs.plugins.filesystem.FilesystemPlugin");
             registerOptionalPluginByName("io.capawesome.capacitorjs.plugins.firebase.authentication.FirebaseAuthenticationPlugin");
         } catch (Throwable error) {
