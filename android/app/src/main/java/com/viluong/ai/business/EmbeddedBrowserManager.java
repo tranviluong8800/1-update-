@@ -1625,7 +1625,12 @@ public final class EmbeddedBrowserManager {
     public void goForwardFromNativeShell() {
         mainHandler.post(() -> {
             if (nativeShellBrowserActive && webView != null) {
-                try { if (webView.canGoForward()) webView.goForward(); } catch (Throwable ignored) { }
+                try {
+                    if (webView.canGoForward()) {
+                        nativeShellPageGeneration++;
+                        webView.goForward();
+                    }
+                } catch (Throwable ignored) { }
             }
         });
     }
