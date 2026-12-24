@@ -60,6 +60,50 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void beginLegacySnapshot(PluginCall call) {
+        String uid = call.getString("uid");
+        if (uid == null || uid.trim().isEmpty()) {
+            call.reject("Thiếu UID Google.");
+            return;
+        }
+        vault().begin(uid.trim());
+        JSObject result = new JSObject();
+        result.put("started", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void appendLegacySnapshot(PluginCall call) {
+        String uid = call.getString("uid");
+        JSObject records = call.getObject("records");
+        if (uid == null || uid.trim().isEmpty() || records == null) {
+            call.reject("Thiếu UID Google hoặc lô dữ liệu.");
+            return;
+        }
+        try {
+            JSObject result = new JSObject();
+            result.put("appended", vault().append(uid.trim(), records));
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Không thể ghi lô dữ liệu Native: " + error.getMessage(), error);
+        }
+    }
+
+    @PluginMethod
+    public void finishLegacySnapshot(PluginCall call) {
+        String uid = call.getString("uid");
+        if (uid == null || uid.trim().isEmpty()) {
+            call.reject("Thiếu UID Google.");
+            return;
+        }
+        try {
+            call.resolve(vault().finish(uid.trim()));
+        } catch (Exception error) {
+            call.reject("Không thể hoàn tất chuyển dữ liệu Native: " + error.getMessage(), error);
+        }
+    }
+
+    @PluginMethod
     public void readLegacySnapshot(PluginCall call) {
         String uid = call.getString("uid");
         if (uid == null || uid.trim().isEmpty()) {
@@ -88,6 +132,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         private static final String DB_NAME = "viluong_native_vault.db";
         private static final int DB_VERSION = 1;
         private static final String RECORDS = "legacy_records";
+        private static final String STAGING = "legacy_records_staging";
         private static final String META = "legacy_snapshot_meta";
 
         Vault(Context context) {
@@ -97,12 +142,81 @@ public class NativeDataMigrationPlugin extends Plugin {
         @Override
         public void onCreate(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE " + RECORDS + " (uid TEXT NOT NULL, record_key TEXT NOT NULL, iv TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(uid, record_key))");
+            db.execSQL("CREATE TABLE " + STAGING + " (uid TEXT NOT NULL, record_key TEXT NOT NULL, iv TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(uid, record_key))");
             db.execSQL("CREATE TABLE " + META + " (uid TEXT PRIMARY KEY NOT NULL, record_count INTEGER NOT NULL, checksum TEXT NOT NULL, updated_at INTEGER NOT NULL)");
         }
 
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
             // Versioned migrations are added here. Never drop the legacy snapshot implicitly.
+        }
+
+        synchronized void begin(String uid) {
+            getWritableDatabase().delete(STAGING, "uid=?", new String[]{uid});
+        }
+
+        synchronized int append(String uid, JSObject records) throws Exception {
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            int count = 0;
+            try {
+                Iterator<String> iterator = records.keys();
+                while (iterator.hasNext()) {
+                    String key = iterator.next();
+                    Encrypted encrypted = encrypt(records.optString(key, ""));
+                    ContentValues row = new ContentValues();
+                    row.put("uid", uid);
+                    row.put("record_key", key);
+                    row.put("iv", encrypted.iv);
+                    row.put("payload", encrypted.payload);
+                    db.insertWithOnConflict(STAGING, null, row, SQLiteDatabase.CONFLICT_REPLACE);
+                    count++;
+                }
+                db.setTransactionSuccessful();
+                return count;
+            } finally {
+                db.endTransaction();
+            }
+        }
+
+        synchronized JSObject finish(String uid) throws Exception {
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                int count = 0;
+                try (Cursor cursor = db.query(STAGING, new String[]{"record_key", "iv", "payload"}, "uid=?", new String[]{uid}, null, null, "record_key ASC")) {
+                    while (cursor.moveToNext()) {
+                        String key = cursor.getString(0);
+                        String value = decrypt(cursor.getString(1), cursor.getString(2));
+                        digest.update(key.getBytes(StandardCharsets.UTF_8));
+                        digest.update((byte) 0);
+                        digest.update(value.getBytes(StandardCharsets.UTF_8));
+                        digest.update((byte) 0);
+                        count++;
+                    }
+                }
+                String checksum = toHex(digest.digest());
+                db.delete(RECORDS, "uid=?", new String[]{uid});
+                db.execSQL("INSERT INTO " + RECORDS + " (uid, record_key, iv, payload) SELECT uid, record_key, iv, payload FROM " + STAGING + " WHERE uid=?", new Object[]{uid});
+                db.delete(STAGING, "uid=?", new String[]{uid});
+                ContentValues meta = new ContentValues();
+                meta.put("uid", uid);
+                meta.put("record_count", count);
+                meta.put("checksum", checksum);
+                meta.put("updated_at", System.currentTimeMillis());
+                db.insertWithOnConflict(META, null, meta, SQLiteDatabase.CONFLICT_REPLACE);
+                db.setTransactionSuccessful();
+
+                JSObject result = new JSObject();
+                result.put("saved", true);
+                result.put("count", count);
+                result.put("checksum", checksum);
+                result.put("updatedAt", System.currentTimeMillis());
+                return result;
+            } finally {
+                db.endTransaction();
+            }
         }
 
         synchronized JSObject save(String uid, JSObject records) throws Exception {
