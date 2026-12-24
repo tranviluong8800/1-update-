@@ -81,7 +81,7 @@ object NativeShellOverlayHost {
             val importedBookmarks = payload.optJSONArray("bookmarks") ?: JSONArray()
             bookmarkPrefs.edit().putString(
                 "entries",
-                mergeEntries(existingBookmarks, importedBookmarks, 100).toString()
+                mergeEntries(existingBookmarks, importedBookmarks, 100, JSONArray()).toString()
             ).apply()
 
             val customPrefs = activity.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
