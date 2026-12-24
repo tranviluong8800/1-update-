@@ -1488,6 +1488,71 @@ public class NotificationReaderService extends NotificationListenerService {
     }
 
     // ---------------------------------------------------------------------
+    // STRICT MACHINE PAYMENT DETECTION (ASSISTANT WORK ONLY)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Notification Reader itself never asks to create an order.
+     * This classifier is used only by Assistant Work and requires both
+     * machine context and a real money-movement signal.
+     */
+    private boolean isStrictMachinePaymentNotification(
+            String appName,
+            String sender,
+            String message
+    ) {
+        String rawMessage = message == null ? "" : message;
+        String normalized = stripAccentsLower(
+                (appName == null ? "" : appName) + " "
+                        + (sender == null ? "" : sender) + " "
+                        + rawMessage
+        );
+
+        boolean hasMachineContext = Pattern.compile(
+                "(?s).*\\bmay\\b.*"
+        ).matcher(normalized).matches();
+
+        if (!hasMachineContext) {
+            return false;
+        }
+
+        boolean hasExplicitPaymentAction = Pattern.compile(
+                "(?s).*(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|nhan duoc|ghi co|bao co|tien vao|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no|bien dong so du).*"
+        ).matcher(normalized).matches();
+
+        boolean bankSource = Pattern.compile(
+                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
+        ).matcher(normalized).matches();
+
+        if (!bankSource) {
+            // For Zalo/Messenger/SMS, demand an explicit transfer/deposit/payment phrase.
+            return hasExplicitPaymentAction;
+        }
+
+        boolean hasAmount = Pattern.compile(
+                "(\\d{1,3}(?:[.,]\\d{3})+|\\d{5,})"
+        ).matcher(rawMessage).find();
+
+        boolean hasIncomingMoneySignal = Pattern.compile(
+                "(\\+\\s*\\d|ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)"
+        ).matcher(normalized).find();
+
+        boolean hasPositiveCreditAmount = Pattern.compile(
+                "\\+\\s*\\d"
+        ).matcher(rawMessage).find();
+
+        // A bank credit may use a short memo such as "MAY MAY 1K" without
+        // repeating "chuyển khoản". In that case the positive credit + machine
+        // memo is sufficient; generic credits without machine memo are rejected.
+        return hasAmount
+                && hasIncomingMoneySignal
+                && (hasExplicitPaymentAction || hasPositiveCreditAmount)
+                && !Pattern.compile(
+                        "(?s).*(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu|thanh toan the).*"
+                ).matcher(normalized).matches();
+    }
+
+    // ---------------------------------------------------------------------
     // MAIN NOTIFICATION CALLBACK
     // ---------------------------------------------------------------------
 
@@ -1611,9 +1676,23 @@ public class NotificationReaderService extends NotificationListenerService {
             );
         }
 
-        // Notification Reader only handles apps selected for reading.
-        // Assistant Work performs its own keyword analysis from the History event stream.
-        if (!matchesMode) {
+        // Assistant Work may inspect a strict machine-payment event even when
+        // its source app is not selected for ordinary TTS reading.
+        // This never turns normal chat messages into order prompts.
+        boolean strictMachinePayment = isStrictMachinePaymentNotification(
+                appName,
+                sender,
+                message
+        );
+        boolean proactiveAssistantEnabled = prefs.getBoolean(
+                KEY_PROACTIVE_ASSISTANT_ENABLED,
+                true
+        );
+        boolean proactiveOnly = !matchesMode
+                && strictMachinePayment
+                && proactiveAssistantEnabled;
+
+        if (!matchesMode && !proactiveOnly) {
             return;
         }
 
@@ -1740,17 +1819,52 @@ public class NotificationReaderService extends NotificationListenerService {
         // Independent Quick Settings notification-reader switch.
         boolean readerTileEnabled = isReaderEnabled(this);
 
-        // Notification Reader has one responsibility: read selected notifications.
-        // It must never ask to create an order or start a proactive reply microphone.
+        // Assistant Work asks only about verified machine-payment events.
+        // When the app is foreground, App.tsx owns the prompt to prevent duplicate speech.
+        boolean proactiveVoiceEnabled = prefs.getBoolean(
+                KEY_PROACTIVE_VOICE_ENABLED,
+                true
+        );
+        boolean nativeProactivePrompt =
+                strictMachinePayment
+                        && proactiveAssistantEnabled
+                        && proactiveVoiceEnabled
+                        && !isInProactiveQuietHours(prefs)
+                        && !shouldSuppressSpeechForDnd(this)
+                        && !ViLuongBridgePlugin.isAppInForeground();
+
+        String normalizedPaymentText = stripAccentsLower(cleanMsg);
+        String paymentLabel = normalizedPaymentText.matches("(?s).*(coc|dat coc|tien coc).*")
+                ? "nhận tiền cọc mua máy"
+                : normalizedPaymentText.matches("(?s).*(thanh toan|tra no|cong no).*")
+                        ? "thanh toán tiền máy"
+                        : "chuyển khoản mua máy";
+        String nativeProactiveSpeech = nativeProactivePrompt
+                ? "Anh Lương ơi, có thông báo " + paymentLabel + " từ "
+                        + cleanApp + ". " + spoken
+                        + ". Anh có muốn tạo đơn máy không ạ?"
+                : spoken;
+
+        boolean deferVerifiedPaymentToWeb = strictMachinePayment
+                && ViLuongBridgePlugin.isAppInForeground();
         boolean willSpeakNative =
-                globalTtsEnabled
-                        && readerTileEnabled
-                        && !shouldSuppressSpeechForDnd(this);
+                nativeProactivePrompt
+                        || (
+                                !proactiveOnly
+                                        && !deferVerifiedPaymentToWeb
+                                        && globalTtsEnabled
+                                        && readerTileEnabled
+                                        && !shouldSuppressSpeechForDnd(this)
+                        );
 
         Log.i(
                 TAG,
-                "Notification Reader TTS route:"
-                        + " globalTtsEnabled=" + globalTtsEnabled
+                "Notification Reader / Assistant Work route:"
+                        + " strictMachinePayment=" + strictMachinePayment
+                        + ", proactivePrompt=" + nativeProactivePrompt
+                        + ", proactiveEnabled=" + proactiveAssistantEnabled
+                        + ", proactiveVoiceEnabled=" + proactiveVoiceEnabled
+                        + ", globalTtsEnabled=" + globalTtsEnabled
                         + ", readerTileEnabled=" + readerTileEnabled
                         + ", willSpeakNative=" + willSpeakNative
         );
@@ -1769,13 +1883,39 @@ public class NotificationReaderService extends NotificationListenerService {
                 String.valueOf(profileId)
         );
 
-        // Read only. No proactive order prompt, heads-up card, or reply-mic launch here.
+        // Ordinary notifications are read only. A verified machine-payment event
+        // gets a separate Assistant Work voice question, then a short reply session.
         if (willSpeakNative) {
             AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
-            coordinator.enqueueNotificationSpeech(
-                    spoken,
-                    coordinator.isReplayBatchActive()
-            );
+            if (nativeProactivePrompt) {
+                coordinator.enqueueNotificationSpeech(
+                        nativeProactiveSpeech,
+                        coordinator.isReplayBatchActive(),
+                        () -> {
+                            if (ViLuongBridgePlugin.isAppInForeground()) return;
+                            Runnable openReplyMic = () -> {
+                                if (ViLuongBridgePlugin.isAppInForeground()) return;
+                                KeyguardManager keyguard = (KeyguardManager) getSystemService(
+                                        Context.KEYGUARD_SERVICE
+                                );
+                                boolean locked = keyguard != null && keyguard.isKeyguardLocked();
+                                FloatingBubbleService.startWakeSession(
+                                        this,
+                                        "",
+                                        locked,
+                                        "proactive_notification"
+                                );
+                            };
+                            if (mainHandler != null) mainHandler.postDelayed(openReplyMic, 350L);
+                            else openReplyMic.run();
+                        }
+                );
+            } else {
+                coordinator.enqueueNotificationSpeech(
+                        spoken,
+                        coordinator.isReplayBatchActive()
+                );
+            }
         } else if (globalTtsEnabled
                 && readerTileEnabled
                 && shouldSuppressSpeechForDnd(this)) {
@@ -1783,7 +1923,7 @@ public class NotificationReaderService extends NotificationListenerService {
                     TAG,
                     "Skipped notification TTS because Android Do Not Disturb is active and override toggle is OFF."
             );
-        } else if (!readerTileEnabled) {
+        } else if (!readerTileEnabled && !proactiveOnly) {
             Log.i(
                     TAG,
                     "Skipped normal notification TTS because Quick Settings reader Tile is OFF."
