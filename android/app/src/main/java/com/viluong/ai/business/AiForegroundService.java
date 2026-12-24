@@ -49,7 +49,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static final String PREFS_NAME = "vl_wake_service_prefs";
     private static final String KEY_ASSISTANT_ENABLED = "assistant_master_enabled";
     private static final String KEY_LOCK_ENABLED = "lock_screen_assistant_enabled";
-    private static final String KEY_WAKE_WORD_ENABLED = "wake_word_master_enabled";
+    private static final String KEY_WAKE_WORD_ENABLED = "assistant_enabled";
+    // Preserve the previous key while existing installs migrate to assistant_enabled.
+    private static final String KEY_WAKE_WORD_ENABLED_LEGACY = "wake_word_master_enabled";
     private static final String KEY_MIC_PAUSED = "assistant_mic_manually_paused";
     private static final String KEY_TING_SOUND_ENABLED = "ting_sound_enabled";
     private static final String KEY_POCKET_DETECTION_ENABLED = "pocket_detection_enabled";
@@ -262,7 +264,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
             }
             assistantMasterEnabled = prefs.getBoolean(KEY_ASSISTANT_ENABLED, true);
             lockScreenAssistantEnabled = prefs.getBoolean(KEY_LOCK_ENABLED, true);
-            wakeWordMasterEnabled = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, lockScreenAssistantEnabled);
+            wakeWordMasterEnabled = prefs.getBoolean(
+                KEY_WAKE_WORD_ENABLED,
+                prefs.getBoolean(KEY_WAKE_WORD_ENABLED_LEGACY, lockScreenAssistantEnabled)
+            );
             micManuallyPaused = prefs.getBoolean(KEY_MIC_PAUSED, false);
             tingSoundEnabled = prefs.getBoolean(KEY_TING_SOUND_ENABLED, true);
             pocketDetectionEnabled = prefs.getBoolean(KEY_POCKET_DETECTION_ENABLED, false);
@@ -393,6 +398,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     .putBoolean(KEY_ASSISTANT_ENABLED, assistantMasterEnabled)
                     .putBoolean(KEY_LOCK_ENABLED, lockScreenAssistantEnabled)
                     .putBoolean(KEY_WAKE_WORD_ENABLED, wakeWordMasterEnabled)
+                    .putBoolean(KEY_WAKE_WORD_ENABLED_LEGACY, wakeWordMasterEnabled)
                     .putBoolean(KEY_MIC_PAUSED, micManuallyPaused)
                     .putBoolean(KEY_TING_SOUND_ENABLED, tingSoundEnabled)
                     .putBoolean(KEY_POCKET_DETECTION_ENABLED, pocketDetectionEnabled)
