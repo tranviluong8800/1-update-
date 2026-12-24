@@ -945,15 +945,17 @@ private fun NativeWebScreen() {
                         modifier = Modifier.clickable { openSearchSource(item.id, item.name) }
                             .padding(vertical = 3.dp)
                     )
-                    Text(
-                        "×",
-                        color = Color(0xFFB84B5A),
-                        fontSize = 11.sp,
-                        modifier = Modifier.clickable {
-                            customSources = customSources.filterNot { it.id == item.id }
-                            persistNativeCustomSources(customSources)
-                        }.padding(start = 5.dp, top = 3.dp, end = 0.dp, bottom = 3.dp)
-                    )
+                    if (!item.builtin) {
+                        Text(
+                            "×",
+                            color = Color(0xFFB84B5A),
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable {
+                                customSources = customSources.filterNot { it.id == item.id }
+                                persistNativeCustomSources(customSources)
+                            }.padding(start = 5.dp, top = 3.dp, end = 0.dp, bottom = 3.dp)
+                        )
+                    }
                 }
             }
             Text(
