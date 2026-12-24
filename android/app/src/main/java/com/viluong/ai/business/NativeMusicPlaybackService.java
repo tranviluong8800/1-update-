@@ -275,6 +275,13 @@ public final class NativeMusicPlaybackService extends Service {
             else if (A_NEXT.equals(action)) ctl = "next";
             else if (A_PREV.equals(action)) ctl = "previous";
             else if (A_STOP.equals(action)) ctl = "stop";
+            if (queue.length() == 0 && !"stop".equals(ctl)) {
+                // Ignore stale transport/duck commands after an explicit Stop.
+                // In particular, never leave an empty service running after
+                // startForegroundService() without promoting it to foreground.
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             handleControl(ctl, intent.getLongExtra("positionMs", 0L),
                 intent.getFloatExtra("volume", volume), intent.getBooleanExtra("byUser", false));
         }
