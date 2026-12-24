@@ -1,5 +1,7 @@
 package com.viluong.ai.business
 
+import android.content.Intent
+import android.net.Uri
 import android.util.Base64
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -90,6 +92,7 @@ internal fun NativeCustomerMapDialog(
               maxZoom:19, attribution:'© OpenStreetMap contributors'
             }).addTo(map);
             let origin = null, destination = null, routeLayer = null;
+            let originMarker = null, destinationMarker = null, currentProfile = 'driving';
             const summary = document.getElementById('summary');
             const status = document.getElementById('status');
             const stepsBox = document.getElementById('steps');
@@ -112,6 +115,7 @@ internal fun NativeCustomerMapDialog(
 
             async function calculate(profile) {
               if (!origin || !destination) return;
+              currentProfile = profile;
               status.textContent = 'Đang tính lộ trình OSRM...';
               stepsBox.innerHTML = '';
               try {
@@ -167,8 +171,19 @@ internal fun NativeCustomerMapDialog(
                     ? await geocode(shopText)
                     : {lat:10.7445,lon:106.6122,label:'Cửa hàng mặc định Bình Tân, TP.HCM'};
                 destination = await geocode(destinationText);
-                L.marker([origin.lat,origin.lon]).addTo(map).bindPopup('Cửa hàng: ' + origin.label);
-                L.marker([destination.lat,destination.lon]).addTo(map).bindPopup('Khách hàng: ' + destination.label);
+                originMarker = L.marker([origin.lat,origin.lon]).addTo(map).bindPopup('Cửa hàng: ' + origin.label);
+                destinationMarker = L.marker([destination.lat,destination.lon]).addTo(map).bindPopup('Khách hàng: ' + destination.label);
+                map.on('click', async function(event) {
+                  destination = {
+                    lat:event.latlng.lat,
+                    lon:event.latlng.lng,
+                    label:'Điểm giao đã ghim thủ công'
+                  };
+                  if(destinationMarker) map.removeLayer(destinationMarker);
+                  destinationMarker = L.marker([destination.lat,destination.lon]).addTo(map)
+                    .bindPopup('Điểm giao đã ghim thủ công');
+                  await calculate(currentProfile);
+                });
                 map.fitBounds([[origin.lat,origin.lon],[destination.lat,destination.lon]],{padding:[36,36],maxZoom:15});
                 await calculate('driving');
               } catch (error) {
@@ -200,6 +215,15 @@ internal fun NativeCustomerMapDialog(
                         Text("Bản đồ giao máy", style = MaterialTheme.typography.titleMedium)
                         Text(customerName, style = MaterialTheme.typography.bodySmall)
                     }
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(destinationAddress)))
+                                )
+                            } catch (_: Throwable) { }
+                        }
+                    ) { Text("Mở ngoài") }
                     IconButton(onClick = onDismiss) {
                         Text("×", style = MaterialTheme.typography.headlineSmall)
                     }
@@ -229,7 +253,6 @@ internal fun NativeCustomerMapDialog(
                 webViewState.value?.loadUrl("about:blank")
                 webViewState.value?.destroy()
             } catch (_: Throwable) { }
-            webViewState.value = null
         }
     }
 }
