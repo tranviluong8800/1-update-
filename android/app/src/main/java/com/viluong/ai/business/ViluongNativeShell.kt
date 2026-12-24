@@ -143,7 +143,9 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                     )
                     VlMainTab.WEB -> NativeShellActivity.openMainAppTab(context, "web")
                     VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
-                    VlMainTab.NOTICES -> NativeShellActivity.openMainAppTab(context, "notifications")
+                    VlMainTab.NOTICES -> NativeNotificationScreen {
+                        NativeShellActivity.openMainAppTab(context, "notifications")
+                    }
                     VlMainTab.HISTORY -> NativeShellActivity.openMainAppTab(context, "history")
                     VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
                 }
@@ -154,10 +156,9 @@ internal fun ViluongNativeShell(firebaseUid: String) {
             selectedTab
         ) { tab ->
             when (tab) {
-                VlMainTab.OVERVIEW, VlMainTab.SALES -> selectedTab = tab
+                VlMainTab.OVERVIEW, VlMainTab.SALES, VlMainTab.NOTICES -> selectedTab = tab
                 VlMainTab.WEB -> NativeShellActivity.openMainAppTab(context, "web")
                 VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
-                VlMainTab.NOTICES -> NativeShellActivity.openMainAppTab(context, "notifications")
                 VlMainTab.HISTORY -> NativeShellActivity.openMainAppTab(context, "history")
                 VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
             }
