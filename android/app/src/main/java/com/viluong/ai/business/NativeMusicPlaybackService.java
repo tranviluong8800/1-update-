@@ -389,8 +389,16 @@ public final class NativeMusicPlaybackService extends Service {
         }
         else if ("seek".equals(action)) { if (prepared && player != null) player.seekTo((int)Math.max(0L, pos)); }
         else if ("volume".equals(action)) { volume = Math.max(0f, Math.min(1f, vol)); applyPlayerGain(); }
-        else if ("duck".equals(action)) { appDucked = true; applyPlayerGain(); }
-        else if ("unduck".equals(action)) { appDucked = false; applyPlayerGain(); }
+        else if ("duck".equals(action)) {
+            appDucked = true;
+            if (player == null && queue.length() > 0) prepareCurrent();
+            else applyPlayerGain();
+        }
+        else if ("unduck".equals(action)) {
+            appDucked = false;
+            if (player == null && queue.length() > 0) prepareCurrent();
+            else applyPlayerGain();
+        }
         else if ("stop".equals(action)) {
             explicitlyStopped = true;
             userPaused = false;
