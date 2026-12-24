@@ -254,7 +254,12 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     }
                     putPaymentDetail("paymentDeposit",depositMethod,dep)
                     putPaymentDetail("paymentRemaining",remainingMethod,remaining)
-                    putPaymentDetail("shippingPayment",shippingPaymentMethod,ship)
+                    if (ship<=0.0) {
+                        order.remove("shippingPayment")
+                        shippingPaymentMethod=""
+                    } else {
+                        putPaymentDetail("shippingPayment",shippingPaymentMethod,ship)
+                    }
                     val transferUsed=order.optJSONObject("paymentDeposit")?.optString("method")=="transfer" ||
                         order.optJSONObject("paymentRemaining")?.optString("method")=="transfer" ||
                         order.optJSONObject("shippingPayment")?.optString("method")=="transfer"
