@@ -36,7 +36,7 @@ import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { TabId } from '../types/app';
-import { isNativeAndroid, nativeStartMusicPlayback, nativeControlMusicPlayback } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeStartMusicPlayback, nativeControlMusicPlayback, nativeGetMusicPlaybackState } from '../utils/capacitorBridge';
 
 export interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -194,6 +194,26 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
           audioTaskManager.notifyMediaPlaybackState(Boolean(data.playing), Boolean(data.byUser));
         });
+        const initialNativeState = await nativeGetMusicPlaybackState();
+        if (initialNativeState?.explicitlyStopped) {
+          nativeMusicReadyRef.current = false;
+          clearMusicStateFromNative(initialNativeState.stoppedTrackId);
+          return;
+        }
+        const currentTrack = getMediaPlayerState().music.currentTrack;
+        if (initialNativeState?.active && currentTrack && initialNativeState.trackId === currentTrack.id) {
+          _updateChannelTelemetry('music', {
+            isPlaying: Boolean(initialNativeState.playing),
+            isLoading: false,
+            currentTimeSec: Math.max(0, Number(initialNativeState.positionMs || 0) / 1000),
+            durationSec: currentTrack.durationSec || null,
+            errorMessage: initialNativeState.error || null,
+          });
+          audioTaskManager.notifyMediaPlaybackState(
+            Boolean(initialNativeState.playing),
+            Boolean(initialNativeState.userPaused)
+          );
+        }
       });
     }
     return () => {
