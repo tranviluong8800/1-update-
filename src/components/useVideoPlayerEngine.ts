@@ -45,14 +45,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     const effectiveVolume = Number.isFinite(effectiveMediaVolume)
       ? Math.max(0, Math.min(100, effectiveMediaVolume))
       : 0;
-    const savedVolume = Math.max(0, Math.min(100, configRef.current.savedVolume));
     // STREAM_MUSIC remains the only user-volume control on Android. Apply only
     // the temporary speech duck as YouTube's internal gain, just like the
-    // Native MediaPlayer path; this avoids both ignoring ducking and double
-    // applying the user's saved volume.
-    const androidTransientGain = savedVolume > 0
-      ? Math.max(0, Math.min(100, Math.round((effectiveVolume / savedVolume) * 100)))
-      : 0;
+    // Native MediaPlayer path; use the manager's live duck state rather than
+    // React's possibly one-render-old saved-volume snapshot.
+    const androidTransientGain = audioTaskManager.isDucked() ? 20 : 100;
     try {
       player.setVolume(isNativeAndroid() ? androidTransientGain : effectiveVolume);
       if (configRef.current.videoMuted || effectiveVolume <= 0) player.mute?.();
