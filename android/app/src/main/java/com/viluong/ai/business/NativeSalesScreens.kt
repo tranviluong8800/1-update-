@@ -645,6 +645,10 @@ internal fun NativeCustomersScreen(
     var googleContactsBusy by remember{mutableStateOf(false)}
     var googleContactsStatus by remember{mutableStateOf("")}
     var lastGoogleContactsResultToken by remember{mutableStateOf("")}
+    var googleCalendarBusy by remember{mutableStateOf(false)}
+    var googleCalendarStatus by remember{mutableStateOf("")}
+    var googleCalendarNeedsConfirmCount by remember{mutableStateOf(0)}
+    var lastGoogleCalendarResultToken by remember{mutableStateOf("")}
 
     fun syncCustomerToGoogleContacts(customer: JSONObject) {
         if(googleContactsBusy) return
@@ -660,6 +664,31 @@ internal fun NativeCustomersScreen(
             JSONObject()
                 .put("action","customers:syncGoogleContacts")
                 .put("payload",JSONObject().put("name",customer.string("name")).put("phone",customer.string("phone")))
+        )
+    }
+    fun syncCustomerCalendar(customerOrders: List<JSONObject>, allowPatchExisting: Boolean = false) {
+        if(googleCalendarBusy || googleContactsBusy) return
+        if(customerOrders.isEmpty()) {
+            googleCalendarStatus = "Khách hàng chưa có đơn để đồng bộ lịch."
+            googleCalendarNeedsConfirmCount = 0
+            return
+        }
+        if(activity==null) {
+            googleCalendarStatus = "Không kết nối được ứng dụng chính để đồng bộ Google Calendar."
+            return
+        }
+        googleCalendarBusy = true
+        googleCalendarStatus = if(allowPatchExisting) "Đang cập nhật các sự kiện đã xác nhận..."
+            else "Đang đồng bộ lịch giao máy và bảo hành..."
+        val orderArray=org.json.JSONArray()
+        customerOrders.forEach { orderArray.put(JSONObject(it.toString())) }
+        val payload=JSONObject()
+            .put("orders",orderArray)
+            .put("allowPatchExisting",allowPatchExisting)
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-shell-action",
+            JSONObject().put("action","customers:syncGoogleCalendar").put("payload",payload)
         )
     }
 
@@ -680,13 +709,21 @@ internal fun NativeCustomersScreen(
             readNativeWebStorage(activity,"vl_native_settings_action_result") { raw ->
                 if(raw.isNotBlank()) {
                     val result=runCatching { JSONObject(raw) }.getOrNull()
-                    if(result!=null && result.optString("action")=="customers:syncGoogleContacts") {
+                    if(result!=null) {
+                        val action=result.optString("action")
+                        val payload=result.optJSONObject("payload")
                         val token=result.optString("updatedAt","")
-                        if(token.isNotBlank() && token!=lastGoogleContactsResultToken) {
+                        if(action=="customers:syncGoogleContacts" && token.isNotBlank() && token!=lastGoogleContactsResultToken) {
                             lastGoogleContactsResultToken=token
-                            googleContactsStatus=result.optJSONObject("payload")?.optString("message","")
+                            googleContactsStatus=payload?.optString("message","")
                                 ?: "Đã nhận phản hồi Google Contacts."
                             googleContactsBusy=false
+                        } else if(action=="customers:syncGoogleCalendar" && token.isNotBlank() && token!=lastGoogleCalendarResultToken) {
+                            lastGoogleCalendarResultToken=token
+                            googleCalendarStatus=payload?.optString("message","")
+                                ?: "Đã nhận phản hồi Google Calendar."
+                            googleCalendarNeedsConfirmCount=payload?.optInt("needsConfirmCount",0) ?: 0
+                            googleCalendarBusy=false
                         }
                     }
                 }
@@ -750,7 +787,10 @@ internal fun NativeCustomersScreen(
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         Button(onClick={onSellMore(NativeCustomerPrefill(customer.string("name"),customer.string("phone"),customer.string("address")))}) { Text("Bán thêm") }
                         OutlinedButton(onClick={editing=customer;name=customer.string("name");phone=customer.string("phone");address=customer.string("address");error=""}) { Text("Sửa") }
-                        TextButton(onClick={selectedCustomerId=customer.string("id");printStatus=""}) { Text("Chi tiết") }
+                        TextButton(onClick={
+                            selectedCustomerId=customer.string("id");printStatus=""
+                            googleContactsStatus="";googleCalendarStatus="";googleCalendarNeedsConfirmCount=0
+                        }) { Text("Chi tiết") }
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                         TextButton(onClick={openNativeCustomerDialer(context,customer.string("phone"))}) { Text("Gọi") }
@@ -796,10 +836,23 @@ internal fun NativeCustomersScreen(
                     },modifier=Modifier.weight(1f)) { Text("Lưu vào máy") }
                     OutlinedButton(
                         onClick={syncCustomerToGoogleContacts(selectedCustomer)},
-                        enabled=!googleContactsBusy && selectedCustomer.string("phone").isNotBlank(),
+                        enabled=!googleContactsBusy && !googleCalendarBusy && selectedCustomer.string("phone").isNotBlank(),
                         modifier=Modifier.weight(1f)
                     ) { Text(if(googleContactsBusy) "Đang đồng bộ..." else "Google Contacts") }
                 }
+                Button(
+                    onClick={syncCustomerCalendar(selectedOrders,false)},
+                    enabled=!googleCalendarBusy && !googleContactsBusy && selectedOrders.isNotEmpty(),
+                    modifier=Modifier.fillMaxWidth()
+                ) { Text(if(googleCalendarBusy) "Đang đồng bộ..." else "Đồng bộ Google Lịch") }
+                if(googleCalendarNeedsConfirmCount>0) {
+                    OutlinedButton(
+                        onClick={syncCustomerCalendar(selectedOrders,true)},
+                        enabled=!googleCalendarBusy && !googleContactsBusy,
+                        modifier=Modifier.fillMaxWidth()
+                    ) { Text("Xác nhận cập nhật $googleCalendarNeedsConfirmCount sự kiện cũ") }
+                }
+                if(googleCalendarStatus.isNotBlank()) Text(googleCalendarStatus,color=GlassCyan,fontSize=11.sp)
                 Button(onClick={
                     val printable=JSONObject(selectedCustomer.toString())
                         .put("totalSpent",selectedSpent)
