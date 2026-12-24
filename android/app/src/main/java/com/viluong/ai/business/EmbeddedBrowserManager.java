@@ -139,6 +139,7 @@ public final class EmbeddedBrowserManager {
     private boolean nativeShellWasBrowserVisible = false;
     private boolean nativeShellBrowserActive = false;
     private String nativeShellActiveTabId = "";
+    private WeakReference<FrameLayout> nativeShellBrowserContainerRef = new WeakReference<>(null);
     private boolean nativeShellLegacyBoundsSaved = false;
     private int nativeShellLegacyX = 0;
     private int nativeShellLegacyY = 0;
@@ -1417,6 +1418,7 @@ public final class EmbeddedBrowserManager {
                 container.addView(view, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 ));
+                nativeShellBrowserContainerRef = new WeakReference<>(container);
                 isVisible = true;
                 view.setVisibility(View.VISIBLE);
                 boolean restored = false;
@@ -1455,42 +1457,62 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    /** Backward-compatible size update for callers without an explicit host identity. */
     public void updateNativeShellBrowserSize(int width, int height) {
+        mainHandler.post(() -> updateNativeShellBrowserSizeInternal(width, height));
+    }
+
+    /** Ignore delayed layout updates from an AndroidView that no longer owns the WebView. */
+    public void updateNativeShellBrowserSize(FrameLayout host, int width, int height) {
+        if (host == null) return;
         mainHandler.post(() -> {
-            if (!nativeShellBrowserActive || webView == null) return;
-            boundX = 0; boundY = 0;
-            boundWidth = Math.max(1, width);
-            boundHeight = Math.max(1, height);
-            ViewGroup.LayoutParams params = webView.getLayoutParams();
-            if (params != null && (params.width != ViewGroup.LayoutParams.MATCH_PARENT
-                || params.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
-                params.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                params.height = ViewGroup.LayoutParams.MATCH_PARENT;
-                webView.setLayoutParams(params);
-            }
+            if (nativeShellBrowserContainerRef.get() != host) return;
+            updateNativeShellBrowserSizeInternal(width, height);
         });
+    }
+
+    private void updateNativeShellBrowserSizeInternal(int width, int height) {
+        if (!nativeShellBrowserActive || webView == null) return;
+        boundX = 0; boundY = 0;
+        boundWidth = Math.max(1, width);
+        boundHeight = Math.max(1, height);
+        ViewGroup.LayoutParams params = webView.getLayoutParams();
+        if (params != null && (params.width != ViewGroup.LayoutParams.MATCH_PARENT
+            || params.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
+            params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            webView.setLayoutParams(params);
+        }
     }
 
     /** Return the same WebView to MainActivity before the Compose overlay is removed. */
     public void detachFromNativeShellBrowser(Activity activity) {
+        detachFromNativeShellBrowserInternal(activity, null, false);
+    }
+
+    /** Detach only when the disposing Compose screen still owns the active WebView host. */
+    public void detachFromNativeShellBrowser(Activity activity, FrameLayout expectedHost) {
+        if (expectedHost == null) return;
+        detachFromNativeShellBrowserInternal(activity, expectedHost, true);
+    }
+
+    private void detachFromNativeShellBrowserInternal(
+        Activity activity, FrameLayout expectedHost, boolean requireHostMatch
+    ) {
         if (activity == null) return;
         mainHandler.post(() -> {
             try {
                 if (!nativeShellBrowserActive) return;
-                // Invalidate callbacks already queued by the outgoing Native Shell host.
+                if (requireHostMatch && nativeShellBrowserContainerRef.get() != expectedHost) return;
+                // Invalidate callbacks from the outgoing host before another host can attach.
                 nativeShellPageGeneration++;
-                // A hidden browser must not keep video/audio running behind another Native Shell tab.
                 if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
                 pauseMediaInWebViewInternal();
-                // Overlay hide detaches the browser before Compose onDispose is guaranteed
-                // to run; capture the active tab here while the WebView is still available.
                 if (!nativeShellActiveTabId.isEmpty()) {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
                 nativeShellBrowserActive = false;
-                // Keep per-tab WebBackForwardList snapshots when the Compose screen is
-                // temporarily removed (for example, when switching Native Shell tabs).
-                // The same singleton WebView is reattached when the browser screen returns.
+                nativeShellBrowserContainerRef = new WeakReference<>(null);
                 ViewGroup root = activity.findViewById(android.R.id.content);
                 if (webView != null && root != null) {
                     ViewGroup parent = webView.getParent() instanceof ViewGroup ? (ViewGroup) webView.getParent() : null;
@@ -1702,6 +1724,18 @@ public final class EmbeddedBrowserManager {
         final String safeTabId = tabId.trim();
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;
+            nativeShellActiveTabId = safeTabId;
+            saveNativeShellTabStateInternal(safeTabId);
+        });
+    }
+
+    /** Save only when the caller still owns the visible AndroidView host. */
+    public void saveNativeShellTabState(String tabId, FrameLayout expectedHost) {
+        if (tabId == null || tabId.trim().isEmpty() || expectedHost == null) return;
+        final String safeTabId = tabId.trim();
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null
+                || nativeShellBrowserContainerRef.get() != expectedHost) return;
             nativeShellActiveTabId = safeTabId;
             saveNativeShellTabStateInternal(safeTabId);
         });
@@ -2115,6 +2149,7 @@ public final class EmbeddedBrowserManager {
             // Keep tab snapshots/active ID for reattachment, but release stale host flags
             // so the replacement Activity can use the legacy browser until Native Shell opens.
             nativeShellBrowserActive = false;
+            nativeShellBrowserContainerRef = new WeakReference<>(null);
             nativeShellOverlaySuppressed = false;
             nativeShellWasBrowserVisible = false;
             mediaFullscreenSuppressed = false;

@@ -223,6 +223,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
 private fun NativeWebScreen() {
     val activity = LocalContext.current as? Activity
     val browser = remember { EmbeddedBrowserManager.getInstance() }
+    var browserHostFrame by remember(activity) { mutableStateOf<FrameLayout?>(null) }
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchSource by rememberSaveable { mutableStateOf("web") }
@@ -597,8 +598,11 @@ private fun NativeWebScreen() {
             }
             // Preserve the active tab's full WebBackForwardList before the
             // Compose host is removed or the Activity is recreated.
-            browser.saveNativeShellTabState(activeTabIdState.toString())
-            activity?.let { browser.detachFromNativeShellBrowser(it) }
+            val disposingHost = browserHostFrame
+            if (disposingHost != null) {
+                browser.saveNativeShellTabState(activeTabIdState.toString(), disposingHost)
+                activity?.let { browser.detachFromNativeShellBrowser(it, disposingHost) }
+            }
         }
     }
 
@@ -1891,6 +1895,7 @@ private fun NativeWebScreen() {
         AndroidView(
             factory = { viewContext ->
                 FrameLayout(viewContext).apply {
+                    browserHostFrame = this
                     setBackgroundColor(android.graphics.Color.WHITE)
                     if (activity != null) {
                         val activeTab = tabs.firstOrNull { it.id == activeTabId }
@@ -1902,7 +1907,9 @@ private fun NativeWebScreen() {
             },
             modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(15.dp)),
             update = { frame ->
-                if (frame.width > 0 && frame.height > 0) browser.updateNativeShellBrowserSize(frame.width, frame.height)
+                if (frame.width > 0 && frame.height > 0) {
+                    browser.updateNativeShellBrowserSize(frame, frame.width, frame.height)
+                }
             }
         )
     }
