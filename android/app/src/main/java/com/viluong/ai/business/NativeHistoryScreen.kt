@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var missingSnapshot by remember { mutableStateOf(false) }
+    var showAllSuggestions by remember { mutableStateOf(false) }
 
     LaunchedEffect(uid) {
         loading = true
@@ -67,11 +69,14 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
                     val item = logArray.optJSONObject(index) ?: continue
                     parsedLogs.add(
                         NativeHistoryRow(
-                            id = item.optString("id", index.toString()),
+                            id = item.optString("id").trim().ifBlank {
+                                "log-" + index + "-" + item.optLong("timestampMs", item.optLong("timestamp", 0L))
+                            },
                             heading = item.optString("appName", "Thông báo"),
                             subheading = item.optString("sender", item.optString("packageName", "")),
                             message = item.optString("content", item.optString("message", item.optString("logLine", ""))),
-                            timestamp = item.optLong("timestampMs", item.optLong("timestamp", 0L))
+                            timestamp = item.optLong("timestampMs", 0L).takeIf { it > 0L }
+                                ?: item.optLong("timestamp", 0L)
                         )
                     )
                 }
@@ -80,11 +85,14 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
                     val item = suggestionArray.optJSONObject(index) ?: continue
                     parsedSuggestions.add(
                         NativeHistoryRow(
-                            id = item.optString("id", index.toString()),
+                            id = item.optString("id").trim().ifBlank {
+                                "suggestion-" + index + "-" + item.optLong("timestampMs", item.optLong("timestamp", 0L))
+                            },
                             heading = item.optString("shortSummary", item.optString("appName", "Gợi ý trợ lý")),
                             subheading = item.optString("status", "pending"),
                             message = item.optString("rawMessage", item.optString("speechPrompt", "")),
-                            timestamp = item.optLong("timestampMs", 0L)
+                            timestamp = item.optLong("timestampMs", 0L).takeIf { it > 0L }
+                                ?: item.optLong("timestamp", 0L)
                         )
                     )
                 }
@@ -162,11 +170,18 @@ internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
                     item(key = "suggestions-heading") {
                         Text("Gợi ý chủ động (${suggestions.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
-                    items(suggestions.take(5), key = { "suggestion-${it.id}" }) { item ->
+                    items(if (showAllSuggestions) suggestions else suggestions.take(5), key = { "suggestion-${it.id}" }) { item ->
                         GlassPanel {
                             Text(item.heading, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Text(item.message, color = TextMuted, fontSize = 11.sp)
                             Text("Trạng thái: ${item.subheading}", color = TextMuted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                if (suggestions.size > 5) {
+                    item(key = "suggestions-expand") {
+                        TextButton(onClick = { showAllSuggestions = !showAllSuggestions }) {
+                            Text(if (showAllSuggestions) "Thu gọn gợi ý" else "Xem tất cả " + suggestions.size + " gợi ý")
                         }
                     }
                 }
