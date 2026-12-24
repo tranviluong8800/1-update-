@@ -403,6 +403,9 @@ public class NativeDataMigrationPlugin extends Plugin {
         NativeBusinessDatabase db = database();
         NativeMigrationDao dao = db.migrationDao();
         List<NativeStagingRecordEntity> staging = dao.getStaging(uid);
+        if (staging.isEmpty()) {
+            throw new IllegalStateException("Không có dữ liệu staging để hoàn tất snapshot; giữ nguyên dữ liệu Room hiện có.");
+        }
         Collections.sort(staging, (left, right) -> left.recordKey.compareTo(right.recordKey));
 
         List<NativeRecordEntity> records = new ArrayList<>();
