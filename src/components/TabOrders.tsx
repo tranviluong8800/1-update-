@@ -1976,7 +1976,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                   />
                 ) : (
                   <div className="flex h-28 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500">
-                    <Icon3D name="inventory" size={42}/>
+                    <Icon3D name="inventory" size={36}/>
                   </div>
                 )}
                 <section className="mt-2.5 rounded-2xl border border-white bg-white/85 p-3 shadow-md">
