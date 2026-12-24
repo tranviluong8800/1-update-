@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.CalendarContract
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -92,6 +93,78 @@ private fun openNativeContactEditor(context: Context, name: String, phone: Strin
     } catch (_: Throwable) {
     }
 }
+
+private fun nativeCustomerCalendarDate(raw: String): java.time.LocalDate? {
+    val value = raw.trim()
+    val iso = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(value)
+    if (iso != null) return runCatching {
+        java.time.LocalDate.of(iso.groupValues[1].toInt(), iso.groupValues[2].toInt(), iso.groupValues[3].toInt())
+    }.getOrNull()
+    val dmy = Regex("^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})$").find(value)
+    if (dmy != null) return runCatching {
+        java.time.LocalDate.of(dmy.groupValues[3].toInt(), dmy.groupValues[2].toInt(), dmy.groupValues[1].toInt())
+    }.getOrNull()
+    return runCatching {
+        java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    }.getOrNull()
+}
+
+private fun nativeCustomerWarrantyDate(order: JSONObject): java.time.LocalDate? {
+    val base = nativeCustomerCalendarDate(order.string("deliveryDate").ifBlank { order.string("createdAt") }) ?: return null
+    val raw = order.string("warranty").ifBlank { order.string("notes") }.trim()
+    val lower = raw.lowercase(java.util.Locale.ROOT)
+    if (raw.isBlank() && !order.string("notes").contains("bảo hành",true)) return null
+
+    val ymd = Regex("(\\d{4})[/-](\\d{1,2})[/-](\\d{1,2})").find(raw)
+    if (ymd != null) return runCatching {
+        java.time.LocalDate.of(ymd.groupValues[1].toInt(),ymd.groupValues[2].toInt(),ymd.groupValues[3].toInt())
+    }.getOrNull()
+    val dmy = Regex("(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})").find(raw)
+    if (dmy != null) return runCatching {
+        java.time.LocalDate.of(dmy.groupValues[3].toInt(),dmy.groupValues[2].toInt(),dmy.groupValues[1].toInt())
+    }.getOrNull()
+    val dm = Regex("(?:^|\\s)(\\d{1,2})[/-](\\d{1,2})(?:\\s|$)").find(raw)
+    if (dm != null) {
+        val day=dm.groupValues[1].toInt()
+        val month=dm.groupValues[2].toInt()
+        val candidate=runCatching { java.time.LocalDate.of(base.year,month,day) }.getOrNull() ?: return null
+        return if(candidate.isBefore(base)) runCatching { candidate.plusYears(1) }.getOrNull() else candidate
+    }
+    Regex("(\\d+)\\s*năm").find(lower)?.let { return runCatching { base.plusYears(it.groupValues[1].toLong()) }.getOrNull() }
+    Regex("(\\d+)\\s*tháng").find(lower)?.let { return runCatching { base.plusMonths(it.groupValues[1].toLong()) }.getOrNull() }
+    Regex("(\\d+)\\s*tuần").find(lower)?.let { return runCatching { base.plusWeeks(it.groupValues[1].toLong()) }.getOrNull() }
+    Regex("(\\d+)\\s*ngày").find(lower)?.let { return runCatching { base.plusDays(it.groupValues[1].toLong()) }.getOrNull() }
+    return runCatching { base.plusMonths(12) }.getOrNull()
+}
+
+private fun openNativeCustomerCalendarEvent(
+    context: Context,
+    title: String,
+    description: String,
+    location: String,
+    date: java.time.LocalDate,
+    hour: Int,
+    minute: Int,
+    durationMinutes: Int
+): Boolean {
+    return try {
+        val zone = java.time.ZoneId.systemDefault()
+        val start = date.atTime(hour,minute).atZone(zone).toInstant().toEpochMilli()
+        val end = date.atTime(hour,minute).plusMinutes(durationMinutes.toLong()).atZone(zone).toInstant().toEpochMilli()
+        val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).apply {
+            putExtra(CalendarContract.Events.TITLE,title)
+            putExtra(CalendarContract.Events.DESCRIPTION,description)
+            putExtra(CalendarContract.Events.EVENT_LOCATION,location)
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,start)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME,end)
+        }
+        context.startActivity(intent)
+        true
+    } catch (_: Throwable) {
+        false
+    }
+}
+
 
 private class NativeCustomerPrintAdapter(
     private val webView: WebView,
@@ -715,6 +788,41 @@ internal fun NativeCustomersScreen(
                                     selectedCustomerId=""
                                     onSellMore(NativeCustomerPrefill(selectedCustomer.string("name"),selectedCustomer.string("phone"),selectedCustomer.string("address")))
                                 }) { Text("Bán thêm") }
+                            }
+                            val deliveryDate = nativeCustomerCalendarDate(order.string("deliveryDate").ifBlank { order.string("createdAt") })
+                            if(deliveryDate!=null) {
+                                TextButton(onClick={
+                                    val title="Giao máy - ${order.string("customerName")} - ${order.string("productName")} (#${order.string("orderCode")})"
+                                    val description=listOf(
+                                        "Mã đơn: #${order.string("orderCode")}",
+                                        "Khách hàng: ${order.string("customerName")} (${order.string("phone")})",
+                                        order.string("address").takeIf { it.isNotBlank() }?.let { "Địa chỉ giao: $it" }.orEmpty(),
+                                        "Máy: ${order.string("productName")}",
+                                        "Tổng đơn: ${moneyText(order.number("totalPrice"))}",
+                                        "Còn nợ: ${moneyText(order.number("remainingAmount"))}",
+                                        order.string("warranty").takeIf { it.isNotBlank() }?.let { "Bảo hành: $it" }.orEmpty(),
+                                        order.string("notes")
+                                    ).filter { it.isNotBlank() }.joinToString("\\n")
+                                    printStatus=if(openNativeCustomerCalendarEvent(context,title,description,order.string("address"),deliveryDate,8,30,30))
+                                        "Đã mở Lịch để xác nhận sự kiện giao máy." else "Không mở được ứng dụng Lịch."
+                                }) { Text("Thêm lịch giao máy") }
+                            }
+                            val warrantyDate=nativeCustomerWarrantyDate(order)
+                            if(warrantyDate!=null) {
+                                TextButton(onClick={
+                                    val formatted=warrantyDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                                    val title="Bảo hành - ${order.string("customerName")} - ${order.string("productName")} - $formatted"
+                                    val description=listOf(
+                                        "Mã đơn: #${order.string("orderCode")}",
+                                        "Khách hàng: ${order.string("customerName")} (${order.string("phone")})",
+                                        "Máy: ${order.string("productName")}",
+                                        "Thông tin bảo hành: ${order.string("warranty")}",
+                                        "Ngày giao máy: ${order.string("deliveryDate")}",
+                                        order.string("notes")
+                                    ).filter { it.isNotBlank() }.joinToString("\\n")
+                                    printStatus=if(openNativeCustomerCalendarEvent(context,title,description,order.string("address"),warrantyDate,9,0,30))
+                                        "Đã mở Lịch để xác nhận sự kiện bảo hành." else "Không mở được ứng dụng Lịch."
+                                }) { Text("Thêm lịch bảo hành") }
                             }
                         }
                     }
