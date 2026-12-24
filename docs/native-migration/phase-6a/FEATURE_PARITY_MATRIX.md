@@ -15,7 +15,7 @@
 |---|---|---|---|
 | Tổng quan | `OverviewScreen` đọc Room qua `NativeSalesRepository`; doanh thu, số đơn, khách, tồn kho, công nợ, 5 đơn gần nhất | React `TabOverview` còn thời tiết, nhật ký thông báo, xem/sửa/xóa đơn, kích hoạt trợ lý và luồng dashboard khác | PARTIAL |
 | Đơn hàng | `NativeCreateOrderScreen` có tạo/sửa/xóa; repository cập nhật đơn/khách/kho trong Room transaction | Cần so sánh tất cả field React: địa chỉ, hình ảnh, bảo hành, nhiều khoản thanh toán, phí ship, lịch giao, chi tiết ngân hàng, file ảnh/video và lịch sử | PARTIAL |
-| Khách hàng | `NativeCustomersScreen` có thêm/sửa/xóa và “Bán thêm” để tạo prefill đơn | React `TabCustomers` còn liên hệ/định vị, lịch nhắc, đồng bộ contacts, bộ lọc và thao tác quản lý sâu | PARTIAL |
+| Khách hàng | `NativeCustomersScreen` thêm/sửa/xóa, tìm và “Bán thêm”; commit 89e973d thêm Gọi (ACTION_DIAL), Zalo, bản đồ (geo:) và mở system contact editor (ACTION_INSERT) | Lịch nhắc, Google Contacts sync, state sau khi quay lại từ system activity và các luồng phụ thuộc App/Google vẫn cần test; ACTION_INSERT để người dùng hoàn tất lưu, không phải app tự ghi danh bạ | PARTIAL — vừa mở rộng |
 | Kho hàng | `NativeInventoryScreen` có thêm/sửa/xóa và lọc danh mục cơ bản | React `TabInventory` có ảnh, nhiều ảnh, video, năm sản xuất, bảo hành, tình trạng, gắn máy vào đơn; phải kiểm tra đủ field và payload | PARTIAL |
 | Trợ lý AI | Native services tồn tại: AudioCoordinator, AiForegroundService, recognition/voice interaction, bridge, floating bubble | Nhánh `VlMainTab.ASSISTANT` gọi về tab Assistant React; chưa có Compose assistant UI thay thế TabAssistant | WEB FALLBACK |
 | Web | `NativeWebScreen` dùng Compose và `EmbeddedBrowserManager`, quản lý tab/URL/history/bookmark | Nội dung website vẫn chạy trong browser/WebView; không dùng nó làm bằng chứng cho các tab nghiệp vụ khác đã Native | NATIVE SHELL + WEB CONTENT |
@@ -83,3 +83,15 @@ Xem bằng chứng, mức độ và test bắt buộc trong `SECURITY_BOUNDARY_A
 - Native `sendSms()` có direct SmsManager call nhưng chưa tìm thấy frontend call site trong các file TS đã kiểm tra; không kết luận đang được sử dụng.
 - Các VoiceInteraction, Recognition, NotificationListener và Quick Settings services exported có bind permission; MainActivity là ngoại lệ cần xác thực nguồn lệnh.
 Xem `PERMISSION_SCOPE_AUDIT_2026-12-25.md`.
+
+
+## 9. Native customer contact actions — HEAD 89e973d
+
+Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e bổ sung:
+- Gọi: mở system dialer bằng ACTION_DIAL; người dùng tự bấm Gọi.
+- Zalo: mở URL zalo.me theo số điện thoại.
+- Bản đồ: mở geo search theo địa chỉ.
+- Lưu danh bạ: mở system contact editor bằng ACTION_INSERT; người dùng hoàn tất lưu trong UI hệ thống.
+- Xóa khách tách thành nút riêng.
+
+Đây là đường thao tác an toàn hơn direct call/direct contacts write từ màn hình khách hàng. Nó không đóng SEC-INTENT-01 vì external assistant intent vẫn có đường khác vào TabAssistant/bridge. Cần test quay lại app sau khi đóng system contact editor, số điện thoại thiếu/sai và không có app xử lý Zalo/Maps.

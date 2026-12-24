@@ -155,3 +155,8 @@ Android Manifest hiện đặt `android:allowBackup=true`; không khai báo `ful
 - Room payload dùng Android Keystore. Backup/restore ciphertext sang installation/device khác có thể không giải mã được nếu key alias gốc không còn; cần test restore có read-back decrypt verify.
 
 Không thay đổi Manifest/rules/DB trong lượt này. Cần chốt chính sách cloud backup và device-transfer riêng, tránh backup trùng raw DB ZIP, và chỉ báo restore thành công sau kiểm tra decrypt.
+
+
+## 12. Media pending-unlock data — transient and log coverage
+
+ViLuongBridgePlugin.queueYouTubeUntilUnlock() stores the user's media query, video ID, fallback URL and timestamp in SharedPreferences vl_pending_media_unlock, and logs the complete query via Logcat. It is transient state, not a business record. It needs an expiry/clear policy, log redaction and exclusion from cloud Auto Backup unless the product owner decides otherwise. See SEC-LOG-01 in SECURITY_BOUNDARY_AUDIT_2026-12-25.md.

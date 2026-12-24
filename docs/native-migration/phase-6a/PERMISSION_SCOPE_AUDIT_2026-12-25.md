@@ -75,3 +75,13 @@ Các service exported quan trọng có manifest permission bảo vệ:
 - ContactsSms alias scope: OPEN P2.
 - Direct SmsManager call path: OPEN P2 (method exists; frontend call site not found in inspected TS files).
 - Không sửa code để tránh xung đột Giai đoạn 3/5.
+
+
+## 8. Cập nhật Native Customer screen tại HEAD 89e973d
+
+Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
+- Gọi dùng ACTION_DIAL: không yêu cầu CALL_PHONE và không tự khởi phát cuộc gọi từ màn hình Native Customers.
+- Lưu danh bạ dùng ACTION_INSERT: mở system contact editor, người dùng xác nhận và hoàn tất lưu; helper này không tự ghi ContactsProvider.
+- Zalo và bản đồ dùng ACTION_VIEW/URI.
+
+Đây là cách giảm quyền cho luồng khách hàng Native. Không suy ra CALL_PHONE/SEND_SMS có thể bỏ khỏi toàn app: TabAssistant/Bridge vẫn có direct call capability ở các luồng khác. Test Native Customer Screen khi CALL_PHONE/WRITE_CONTACTS bị từ chối và xác minh state khi quay lại từ system activity.

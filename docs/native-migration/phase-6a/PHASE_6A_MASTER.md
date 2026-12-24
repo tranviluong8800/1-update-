@@ -183,7 +183,7 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Không sửa Manifest, network config, entity, backup plugin, vault hoặc token transport do nguy cơ xung đột Giai đoạn 3/5.
 
 ### Việc tiếp theo
-- Đọc kết quả run #965 tại HEAD 06f95a9; chưa kết luận trước khi Release và signature checks hoàn tất.
+- Theo dõi run #970 tại HEAD 89e973d; chưa kết luận trước khi Release và signature checks hoàn tất.
 - Test round-trip JSON backup/restore qua cả Native Settings và GoogleLoginRestoreModal; kiểm tra classification/clearedHabitKeys và A/B UID trên bản sao.
 - Đọc HEAD mới nhất sau commit Giai đoạn 3; chuyển findings đúng chủ sở hữu, không sửa đè file đang chạy.
 - Kiểm kê toàn bộ source tree và từng tab; không suy luận tính năng đã xong chỉ từ tên file hoặc dependency.
@@ -212,3 +212,11 @@ Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục ph
 - `contactsSms` alias nhóm READ_CONTACTS + CALL_PHONE + SEND_SMS; direct call chọn ACTION_CALL khi CALL_PHONE cấp. Native `sendSms()` có SmsManager nhưng chưa tìm thấy frontend call site trong App.tsx/TabAssistant/bridge wrapper đã kiểm tra.
 - Các VoiceInteraction/Recognition/NotificationListener/Quick Settings services exported có bind permission. MainActivity exported ACTION_ASSIST/VOICE_COMMAND chưa xác thực caller, xem SEC-INTENT-01.
 - Không sửa Manifest/permissions/bridge/MainActivity; phần này chờ Giai đoạn 3/5 bàn giao.
+
+
+### Cập nhật sau commit Giai đoạn 3 — 89e973d (25-12-2026)
+- NativeSalesScreens.kt thêm thao tác khách hàng: Gọi qua ACTION_DIAL, Zalo, bản đồ và mở system Contact Editor ACTION_INSERT; đây là action do người dùng hoàn tất, không phải app tự ghi danh bạ.
+- Đã cập nhật FEATURE_PARITY_MATRIX.md và PERMISSION_SCOPE_AUDIT_2026-12-25.md; cần test behavior khi CALL_PHONE/WRITE_CONTACTS denied và quay lại từ app hệ thống.
+- Đã ghi SEC-LOG-01 P2: queueYouTubeUntilUnlock() lưu media query trong vl_pending_media_unlock SharedPreferences và Logcat; cần redaction/expiry/exclusion policy.
+- HEAD đối chiếu mới: 89e973dbd2e57de84f4b5f3661203c3a3693ce1e; run #970 còn in progress khi cập nhật. Không sửa source Giai đoạn 3.
+

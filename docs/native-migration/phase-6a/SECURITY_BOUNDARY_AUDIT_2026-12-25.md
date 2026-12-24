@@ -285,3 +285,25 @@ Nếu assistant đang bật và bridge sẵn sàng, chuỗi xử lý đưa text 
 - Test permission revocation while activity/service backgrounded; app must fail closed.
 
 **Trạng thái:** OPEN; phối hợp MainActivity/Bridge/TabAssistant owner (Giai đoạn 3/5). Không sửa code trong 6A.
+
+
+## 11. SEC-LOG-01 — Media query bị ghi vào Logcat và SharedPreferences
+
+**P2 / PRIVACY — source confirmed**
+
+### Bằng chứng
+- ViLuongBridgePlugin.queueYouTubeUntilUnlock() ghi safeQuery, video ID, fallback URL và timestamp vào SharedPreferences vl_pending_media_unlock.
+- Cùng method ghi toàn bộ safeQuery trong Log.w với nhãn LOCKED_MEDIA_DEFERRED.
+- Android Auto Backup mặc định bao gồm SharedPreferences khi không có rule loại trừ; xem SEC-BACKUP-01.
+- Trong các Native service đã rà soát, chưa thấy raw notification body, API key hoặc voice transcript trong Logcat. NotificationReaderService chỉ log package/id/reason khi nội dung trống/redacted; NativeDataMigrationPlugin, NativeGoogleDrivePlugin và NativeSalesRepository không có log calls trong các file đã kiểm tra.
+
+### Tác động
+Media query có thể chứa nội dung tìm kiếm riêng tư. Logcat có thể được thu thập trong quá trình chẩn đoán; SharedPreferences transient có thể đi vào Android Auto Backup. Chưa có bằng chứng query này chứa token, nhưng vẫn là user-intent text cần sanitize.
+
+### Hành động đề xuất
+1. Thay full query trong Logcat bằng metadata như độ dài, source enum và status.
+2. Xem vl_pending_media_unlock là state tạm/device-only; clear sau launch/cancel và expire sau thời hạn hợp lý.
+3. Không log fallback URL có query parameters hoặc user identifiers.
+4. Exclude transient preferences khỏi cloud Auto Backup theo policy sau khi test restore.
+
+**Trạng thái:** OPEN / P2. Không sửa ViLuongBridgePlugin trong 6A vì Giai đoạn 3/5 đang sở hữu bridge.
