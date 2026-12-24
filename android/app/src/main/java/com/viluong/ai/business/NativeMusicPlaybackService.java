@@ -84,7 +84,12 @@ public final class NativeMusicPlaybackService extends Service {
             applyPlayerGain();
             if (resumeOnFocusGain && wantsPlay && prepared && player != null) {
                 resumeOnFocusGain = false;
-                try { player.start(); } catch (IllegalStateException ignored) {}
+                try {
+                    player.start();
+                    error = "";
+                } catch (IllegalStateException startError) {
+                    error = "Không thể tiếp tục phát sau khi nhận Audio Focus: " + startError.getMessage();
+                }
             }
             publish();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
@@ -288,13 +293,15 @@ public final class NativeMusicPlaybackService extends Service {
                     if (requestAudioFocus()) {
                         try {
                             resumeOnFocusGain = false;
+                            error = "";
                             mp.start();
                         } catch (IllegalStateException startError) {
                             error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
                             wantsPlay = false;
                         }
                     } else {
-                        error = "Không nhận được Audio Focus từ Android; hãy thử phát lại.";
+                        resumeOnFocusGain = true;
+                        error = "Không nhận được Audio Focus từ Android; đang chờ quyền ưu tiên âm thanh.";
                     }
                 }
                 publish();
@@ -312,8 +319,17 @@ public final class NativeMusicPlaybackService extends Service {
             wantsPlay = true;
             if (prepared && player != null) {
                 if (requestAudioFocus()) {
-                    try { player.start(); } catch (IllegalStateException e) { error = "Không thể tiếp tục phát: " + e.getMessage(); }
-                } else error = "Âm thanh đang được ứng dụng khác ưu tiên.";
+                    try {
+                        resumeOnFocusGain = false;
+                        error = "";
+                        player.start();
+                    } catch (IllegalStateException e) {
+                        error = "Không thể tiếp tục phát: " + e.getMessage();
+                    }
+                } else {
+                    resumeOnFocusGain = true;
+                    error = "Âm thanh đang được ứng dụng khác ưu tiên; đang chờ Audio Focus.";
+                }
             } else if (player == null) prepareCurrent();
         }
         else if ("pause".equals(action)) {
