@@ -98,3 +98,26 @@ Không đổi tên khóa, không đổi cấu trúc JSON, không thay API, khôn
 - Classification restore: mã đã vá, CI/runtime chưa xác nhận.
 - UID snapshot scoping: cơ chế ánh xạ đúng theo static source review; còn cần test runtime đổi tài khoản và race với snapshot nền.
 - Tổng thể: **OPEN — chưa nghiệm thu**.
+
+
+## 8. Bảo mật API keys — phát hiện bổ sung 25-12-2026
+
+Nguồn đã đối chiếu:
+- `src/services/apiKeyManager.ts`: `saveApiKeyManagerConfig()` ghi serialized API-key config vào `localStorage`, đồng thời gọi `Preferences.set()` và `bridge.saveSecureApiKeys()`.
+- `initApiKeyManagerVault()` đọc native secure vault, nhưng sau khi đọc vẫn ghi dữ liệu khôi phục về localStorage và đôi khi Preferences.
+- `src/services/serviceKeys.ts`: `saveServiceApiKeys()` ghi `vl_service_api_keys_v1` vào localStorage và Capacitor Preferences; các service keys khác Gemini chưa có call trực tiếp tới Native Keystore vault.
+- `ViLuongBridgePlugin.saveSecureApiKeys()`: dùng AES/GCM/NoPadding với khóa AndroidKeyStore; tuy nhiên khi mã hóa phát sinh exception, code fallback ghi plaintext payload vào SharedPreferences và trả `saved=true, encrypted=false`.
+
+**Đánh giá:** có lớp vault AES-GCM native, nhưng không thể kết luận API secrets được lưu an toàn chỉ vì có vault. Các bản sao trong localStorage/Preferences vẫn có thể tồn tại ở dạng plaintext; service API keys còn chưa được chuyển qua vault chuyên biệt. Nhánh fallback plaintext trong native vault làm giảm bảo đảm khi Keystore lỗi.
+
+**Mức độ:** HIGH — cần xử lý trước khi kết luận bảo mật hoàn tất.
+
+**Ràng buộc sửa:** chưa chỉnh `apiKeyManager.ts`, `serviceKeys.ts`, `capacitorBridge.ts` hay `ViLuongBridgePlugin.java` trong lúc Giai đoạn 3/5 có thể chạm settings/bridge. Bản vá cần được thực hiện trong một lượt có kiểm kê migration tương thích, không xóa key cũ trước khi xác nhận secure-vault save + read-back thành công.
+
+**Tiêu chí đóng:**
+1. Mọi provider/service key được ghi vào Android Keystore-backed encrypted vault trước khi xác nhận save thành công.
+2. Không ghi plaintext API keys vào localStorage/Preferences hoặc backup Drive.
+3. Nếu encryption/vault unavailable: báo lỗi rõ ràng, không fallback âm thầm về plaintext.
+4. Hỗ trợ migrate key cũ từ localStorage/Preferences sang vault, read-back verify, sau đó mới xóa bản plaintext cũ.
+5. Test app upgrade, đăng xuất/đăng nhập, restore backup, key rotation, Android Keystore unavailable/invalidated.
+6. Logs không chứa key value; UI status chỉ hiển thị metadata/masked values.
