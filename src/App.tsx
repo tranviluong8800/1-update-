@@ -1875,6 +1875,7 @@ export default function App() {
             readAloud: true,
           },
           {
+            source: 'native',
             skipJsTts: Boolean(payload?.spokenByNative),
             logLine: typeof payload?.logLine === 'string' ? payload.logLine : undefined,
           }
@@ -3749,16 +3750,21 @@ export default function App() {
 
   const handleIncomingNotification = (
     item: NotificationItem,
-    opts?: { skipJsTts?: boolean; logLine?: string }
+    opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string }
   ) => {
+    const fromSystemStatusBar = opts?.source === 'native';
+    // Keep a searchable event log for History/Assistant Work, but never mirror
+    // Android status-bar notifications into the app's own toast capsule/inbox.
     upsertNotificationHistoryLog(item, { logLine: opts?.logLine });
-    const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
-    showCapsuleNotice({
-      severity: 'info',
-      title: item.appName || 'Thông báo mới',
-      message: capsuleMessage || 'Có thông báo mới.',
-      details: capsuleMessage || 'Có thông báo mới.',
-    });
+    if (!fromSystemStatusBar) {
+      const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
+      showCapsuleNotice({
+        severity: 'info',
+        title: item.appName || 'Thông báo mới',
+        message: capsuleMessage || 'Có thông báo mới.',
+        details: capsuleMessage || 'Có thông báo mới.',
+      });
+    }
 
     const proactiveCandidate = analyzeNotificationForProactivePrompt(
       item,
@@ -3830,7 +3836,7 @@ export default function App() {
       if (settingsRef.current.assistantEnabled && settingsRef.current.proactiveNotifVoiceEnabled !== false && !inQuiet) {
         setActiveProactiveVoiceSuggestion(savedSuggestion);
       }
-      if (!inQuiet) {
+      if (!inQuiet && !fromSystemStatusBar) {
         setActiveProactiveBanner(savedSuggestion);
         showCapsuleNotice({
           severity: 'info',
@@ -3918,11 +3924,13 @@ export default function App() {
       });
     };
 
-    if (settings.autoOrderFromBankEnabled !== false) {
+    if (!fromSystemStatusBar && settings.autoOrderFromBankEnabled !== false) {
       const parsed = parseIncomingTransferNotification(item, customers);
       if (parsed) {
-        setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
-        setIncomingTransferAlert(parsed);
+        if (!fromSystemStatusBar) {
+          setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
+          setIncomingTransferAlert(parsed);
+        }
         setShowExistingOrderPicker(false);
         const amountSpeech = formatVNMoneySpeech(parsed.amount);
         queueNotificationSpeech(
@@ -3934,7 +3942,9 @@ export default function App() {
       }
     }
 
-    setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
+    if (!fromSystemStatusBar) {
+      setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
+    }
     const inquiry = detectCustomerInquiry({
       sender: item.sender,
       message: item.message,
