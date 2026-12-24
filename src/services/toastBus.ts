@@ -61,28 +61,14 @@ let errorHistoryPersistScheduled = false;
 function persistErrorHistory(): void {
   const snapshot = [...errorHistory];
   try {
-    window.setTimeout(() => {
-      try { localStorage.setItem(ERROR_HISTORY_STORAGE_KEY, JSON.stringify([...errorHistory])); }
-      catch { /* Keep the in-memory ring buffer if storage is unavailable. */ }
-    }, 0);
-  } catch { /* Scheduling failure must not interrupt error handling. */ }
-
-  if (errorHistoryPersistScheduled) return;
-  errorHistoryPersistScheduled = true;
-  try {
-    window.setTimeout(() => {
-      errorHistoryPersistScheduled = false;
-      const latest = [...errorHistory];
-      errorHistoryListeners.forEach((cb) => {
-        try { cb(latest); } catch { /* Isolate diagnostics subscribers. */ }
-      });
-    }, 0);
+    // Persist immediately: a WebView process exit must not discard a queued write.
+    localStorage.setItem(ERROR_HISTORY_STORAGE_KEY, JSON.stringify(snapshot));
   } catch {
-    errorHistoryPersistScheduled = false;
-    errorHistoryListeners.forEach((cb) => {
-      try { cb(snapshot); } catch { /* Isolated subscriber failure. */ }
-    });
+    // Keep the in-memory ring buffer if storage is unavailable.
   }
+  errorHistoryListeners.forEach((cb) => {
+    try { cb(snapshot); } catch { /* Isolate diagnostics subscribers. */ }
+  });
 }
 
 export function recordErrorHistory(input: {
