@@ -1488,377 +1488,6 @@ public class NotificationReaderService extends NotificationListenerService {
     }
 
     // ---------------------------------------------------------------------
-    // WORK / CUSTOMER NOTIFICATION DETECTION
-    // ---------------------------------------------------------------------
-
-    private boolean isWorkOrCustomerNotification(
-            String appName,
-            String sender,
-            String message
-    ) {
-
-        String text = (
-                (appName == null ? "" : appName)
-                        + " "
-                        + (sender == null ? "" : sender)
-                        + " "
-                        + (message == null ? "" : message)
-        ).toLowerCase(Locale.ROOT);
-
-        String normalized = java.text.Normalizer.normalize(
-                text,
-                java.text.Normalizer.Form.NFD
-        )
-                .replaceAll("\\p{M}+", "")
-                .replace('đ', 'd');
-
-        String[] keywords = new String[]{
-                "chuyen khoan",
-                "da chuyen",
-                "nhan tien",
-                "tien coc",
-                "dat coc",
-                "coc may",
-                "thanh toan",
-                "bao gia",
-                "don hang",
-                "giao may",
-                "sua chua",
-                "bao hanh",
-                "khach hang",
-                "hoi mua",
-                "mua may",
-                "may may",
-                "may chat",
-                "tui xach",
-                "ba lo",
-                "giay dep",
-                "xac nhan don",
-                "cong no"
-        };
-
-        for (String keyword : keywords) {
-
-            if (normalized.contains(keyword)) {
-                return true;
-            }
-        }
-
-        String app = appName == null
-                ? ""
-                : appName.toLowerCase(Locale.ROOT);
-
-        boolean chatApp =
-                app.contains("zalo")
-                        || app.contains("messenger")
-                        || app.contains("facebook")
-                        || app.contains("telegram")
-                        || app.contains("whatsapp")
-                        || app.contains("viber");
-
-        if (chatApp
-                && sender != null
-                && !sender.trim().isEmpty()
-                && message != null
-                && message.trim().length() >= 6) {
-
-            return true;
-        }
-
-        boolean bankApp =
-                app.contains("acb")
-                        || app.contains("mb bank")
-                        || app.contains("vietcombank")
-                        || app.contains("vietinbank")
-                        || app.contains("bidv")
-                        || app.contains("techcombank")
-                        || app.contains("sacombank")
-                        || app.contains("vpbank")
-                        || app.contains("agribank")
-                        || app.contains("tpbank")
-                        || app.contains("hdbank")
-                        || app.contains("vib")
-                        || app.contains("ocb")
-                        || app.contains("msb")
-                        || app.contains("shb")
-                        || app.contains("seabank")
-                        || app.contains("momo")
-                        || app.contains("zalopay")
-                        || app.contains("viettel money");
-
-        return bankApp
-                && message != null
-                && message.matches("(?s).*\\d.*");
-    }
-
-    // ---------------------------------------------------------------------
-    // PROACTIVE WORK HEADS-UP NOTIFICATION
-    // ---------------------------------------------------------------------
-
-    private void postProactiveWorkHeadsUp(
-            String appName,
-            String sender,
-            String message,
-            String packageName,
-            int notificationId,
-            long postTime
-    ) {
-
-        if (ViLuongBridgePlugin.isAppInForeground()) {
-            return;
-        }
-
-        SharedPreferences prefs = getSharedPreferences(
-                PREFS_NAME,
-                Context.MODE_PRIVATE
-        );
-
-        if (!prefs.getBoolean(
-                KEY_PROACTIVE_ASSISTANT_ENABLED,
-                true
-        )) {
-            return;
-        }
-
-        if (!isWorkOrCustomerNotification(
-                appName,
-                sender,
-                message
-        )) {
-            return;
-        }
-
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(
-                        Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED) {
-
-            return;
-        }
-
-        try {
-
-            NotificationManager manager =
-                    (NotificationManager) getSystemService(
-                            Context.NOTIFICATION_SERVICE
-                    );
-
-            if (manager == null) {
-                return;
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    && manager.getNotificationChannel(
-                            PROACTIVE_CHANNEL_ID
-                    ) == null) {
-
-                NotificationChannel channel =
-                        new NotificationChannel(
-                                PROACTIVE_CHANNEL_ID,
-                                "Trợ lý công việc Vĩ Lương",
-                                NotificationManager.IMPORTANCE_HIGH
-                        );
-
-                channel.setDescription(
-                        "Thông báo công việc và khách hàng cần xử lý ngay"
-                );
-
-                channel.setShowBadge(true);
-
-                manager.createNotificationChannel(channel);
-            }
-
-            String cleanSender = sender == null
-                    ? ""
-                    : sender.trim();
-
-            String body = (
-                    !cleanSender.isEmpty()
-                            && !"Thông báo".equals(cleanSender)
-                            && !cleanSender.equalsIgnoreCase(appName)
-            )
-                    ? cleanSender + ": " + message
-                    : message;
-
-            String createCommand = (
-                    "tạo đơn "
-                            + (
-                                    cleanSender.isEmpty()
-                                            ? ""
-                                            : cleanSender + " "
-                            )
-                            + message
-            ).trim();
-
-            String historyCommand =
-                    "mở tab Lịch sử thông báo";
-
-            int baseCode = Math.abs(
-                    (
-                            packageName
-                                    + "|"
-                                    + notificationId
-                                    + "|"
-                                    + postTime
-                    ).hashCode()
-            );
-
-            Intent createIntent = new Intent(
-                    this,
-                    MainActivity.class
-            );
-
-            createIntent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            | Intent.FLAG_ACTIVITY_SINGLE_TOP
-            );
-
-            createIntent.putExtra(
-                    MainActivity.EXTRA_PENDING_VOICE_COMMAND,
-                    createCommand
-            );
-
-            createIntent.putExtra(
-                    MainActivity.EXTRA_SKIP_AUTO_LISTEN,
-                    true
-            );
-
-            createIntent.putExtra(
-                    MainActivity.EXTRA_ASSISTANT_TRIGGER,
-                    "proactive_notification_create"
-            );
-
-            PendingIntent createPending =
-                    PendingIntent.getActivity(
-                            this,
-                            baseCode,
-                            createIntent,
-                            PendingIntent.FLAG_UPDATE_CURRENT
-                                    | PendingIntent.FLAG_IMMUTABLE
-                    );
-
-            Intent historyIntent = new Intent(
-                    this,
-                    MainActivity.class
-            );
-
-            historyIntent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            | Intent.FLAG_ACTIVITY_SINGLE_TOP
-            );
-
-            historyIntent.putExtra(
-                    MainActivity.EXTRA_PENDING_VOICE_COMMAND,
-                    historyCommand
-            );
-
-            historyIntent.putExtra(
-                    MainActivity.EXTRA_SKIP_AUTO_LISTEN,
-                    true
-            );
-
-            historyIntent.putExtra(
-                    MainActivity.EXTRA_ASSISTANT_TRIGGER,
-                    "proactive_notification_history"
-            );
-
-            PendingIntent historyPending =
-                    PendingIntent.getActivity(
-                            this,
-                            baseCode + 1,
-                            historyIntent,
-                            PendingIntent.FLAG_UPDATE_CURRENT
-                                    | PendingIntent.FLAG_IMMUTABLE
-                    );
-
-            Notification.Builder builder =
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                            ? new Notification.Builder(
-                                    this,
-                                    PROACTIVE_CHANNEL_ID
-                            )
-                            : new Notification.Builder(this)
-                                    .setPriority(Notification.PRIORITY_HIGH);
-
-            builder.setSmallIcon(
-                            android.R.drawable.ic_dialog_info
-                    )
-
-                    .setContentTitle(
-                            "VĨ LƯƠNG · Có thông báo công việc"
-                    )
-
-                    .setContentText(
-                            body.length() > 120
-                                    ? body.substring(0, 117) + "…"
-                                    : body
-                    )
-
-                    .setStyle(
-                            new Notification.BigTextStyle()
-                                    .bigText(body)
-                    )
-
-                    .setWhen(postTime)
-
-                    .setShowWhen(true)
-
-                    .setCategory(Notification.CATEGORY_MESSAGE)
-
-                    .setVisibility(Notification.VISIBILITY_PRIVATE)
-
-                    .setAutoCancel(true)
-
-                    .setOnlyAlertOnce(true)
-
-                    .setContentIntent(historyPending);
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-
-                builder.addAction(
-                        new Notification.Action.Builder(
-                                Icon.createWithResource(
-                                        this,
-                                        android.R.drawable.ic_menu_add
-                                ),
-                                "Tạo đơn",
-                                createPending
-                        ).build()
-                );
-
-                builder.addAction(
-                        new Notification.Action.Builder(
-                                Icon.createWithResource(
-                                        this,
-                                        android.R.drawable.ic_menu_save
-                                ),
-                                "Lưu lịch sử",
-                                historyPending
-                        ).build()
-                );
-            }
-
-            int id = 0x56000000 ^ baseCode;
-
-            manager.notify(
-                    id,
-                    builder.build()
-            );
-
-        } catch (Exception error) {
-
-            Log.w(
-                    TAG,
-                    "Không thể hiện heads-up gợi ý công việc: "
-                            + error.getMessage(),
-                    error
-            );
-        }
-    }
-
-    // ---------------------------------------------------------------------
     // MAIN NOTIFICATION CALLBACK
     // ---------------------------------------------------------------------
 
@@ -1982,15 +1611,9 @@ public class NotificationReaderService extends NotificationListenerService {
             );
         }
 
-        boolean proactiveOnly =
-                !matchesMode
-                        && isWorkOrCustomerNotification(
-                                appName,
-                                sender,
-                                message
-                        );
-
-        if (!matchesMode && !proactiveOnly) {
+        // Notification Reader only handles apps selected for reading.
+        // Assistant Work performs its own keyword analysis from the History event stream.
+        if (!matchesMode) {
             return;
         }
 
@@ -2032,21 +1655,6 @@ public class NotificationReaderService extends NotificationListenerService {
                     DEDUPE_WINDOW_MS
             );
         }
-
-        // Proactive work/customer alerts are independent from
-        // the normal notification-reader Tile.
-        long proactivePostTime = sbn.getPostTime() > 0
-                ? sbn.getPostTime()
-                : now;
-
-        postProactiveWorkHeadsUp(
-                appName,
-                sender,
-                message,
-                pkg,
-                sbn.getId(),
-                proactivePostTime
-        );
 
         // Keep foreground service alive.
         ensureForegroundServiceAlive(this);
@@ -2132,60 +1740,17 @@ public class NotificationReaderService extends NotificationListenerService {
         // Independent Quick Settings notification-reader switch.
         boolean readerTileEnabled = isReaderEnabled(this);
 
-        boolean proactiveWork = isWorkOrCustomerNotification(
-                cleanApp,
-                cleanSender,
-                cleanMsg
-        );
-
-        boolean proactiveAssistantEnabled = prefs.getBoolean(
-                KEY_PROACTIVE_ASSISTANT_ENABLED,
-                true
-        );
-
-        boolean proactiveVoiceEnabled = prefs.getBoolean(
-                KEY_PROACTIVE_VOICE_ENABLED,
-                true
-        );
-
-        boolean nativeProactivePrompt =
-                proactiveWork
-                        && proactiveAssistantEnabled
-                        && proactiveVoiceEnabled
-                        && !isInProactiveQuietHours(prefs)
-                        && !shouldSuppressSpeechForDnd(this);
-
-        String nativeSpeechText = nativeProactivePrompt
-                ? (
-                        "Anh Lương, có thông báo công việc mới từ "
-                                + cleanApp
-                                + ". "
-                                + spoken
-                                + ". Anh có muốn tạo đơn không ạ?"
-                )
-                : spoken;
-
-        boolean suppressRegularReadForProactive =
-                proactiveWork && proactiveAssistantEnabled;
-
-        // The reader Tile controls normal notification reading.
-        // Proactive assistant voice remains an independent feature.
+        // Notification Reader has one responsibility: read selected notifications.
+        // It must never ask to create an order or start a proactive reply microphone.
         boolean willSpeakNative =
-                nativeProactivePrompt
-                        || (
-                                !proactiveOnly
-                                        && !suppressRegularReadForProactive
-                                        && globalTtsEnabled
-                                        && readerTileEnabled
-                                        && !shouldSuppressSpeechForDnd(this)
-                        );
+                globalTtsEnabled
+                        && readerTileEnabled
+                        && !shouldSuppressSpeechForDnd(this);
 
         Log.i(
                 TAG,
-                "Notification TTS route:"
-                        + " proactive=" + proactiveWork
-                        + ", nativePrompt=" + nativeProactivePrompt
-                        + ", globalTtsEnabled=" + globalTtsEnabled
+                "Notification Reader TTS route:"
+                        + " globalTtsEnabled=" + globalTtsEnabled
                         + ", readerTileEnabled=" + readerTileEnabled
                         + ", willSpeakNative=" + willSpeakNative
         );
@@ -2204,75 +1769,21 @@ public class NotificationReaderService extends NotificationListenerService {
                 String.valueOf(profileId)
         );
 
-        // Route speech through AudioCoordinator FIFO queue.
+        // Read only. No proactive order prompt, heads-up card, or reply-mic launch here.
         if (willSpeakNative) {
-
-            AudioCoordinator coordinator =
-                    AudioCoordinator.getInstance(this);
-
-            if (nativeProactivePrompt) {
-
-                coordinator.enqueueNotificationSpeech(
-                        nativeSpeechText,
-                        coordinator.isReplayBatchActive(),
-                        () -> {
-
-                            Runnable openReplyMic = () -> {
-
-                                if (ViLuongBridgePlugin.isAppInForeground()) {
-                                    return;
-                                }
-
-                                KeyguardManager keyguard =
-                                        (KeyguardManager) getSystemService(
-                                                Context.KEYGUARD_SERVICE
-                                        );
-
-                                boolean locked =
-                                        keyguard != null
-                                                && keyguard.isKeyguardLocked();
-
-                                FloatingBubbleService.startWakeSession(
-                                        this,
-                                        "",
-                                        locked,
-                                        "proactive_notification"
-                                );
-                            };
-
-                            if (mainHandler != null) {
-
-                                mainHandler.postDelayed(
-                                        openReplyMic,
-                                        350L
-                                );
-
-                            } else {
-
-                                openReplyMic.run();
-                            }
-                        }
-                );
-
-            } else {
-
-                coordinator.enqueueNotificationSpeech(
-                        nativeSpeechText,
-                        coordinator.isReplayBatchActive()
-                );
-            }
-
+            AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
+            coordinator.enqueueNotificationSpeech(
+                    spoken,
+                    coordinator.isReplayBatchActive()
+            );
         } else if (globalTtsEnabled
                 && readerTileEnabled
                 && shouldSuppressSpeechForDnd(this)) {
-
             Log.i(
                     TAG,
                     "Skipped notification TTS because Android Do Not Disturb is active and override toggle is OFF."
             );
-
         } else if (!readerTileEnabled) {
-
             Log.i(
                     TAG,
                     "Skipped normal notification TTS because Quick Settings reader Tile is OFF."
