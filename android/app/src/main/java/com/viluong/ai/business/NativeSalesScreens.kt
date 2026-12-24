@@ -62,6 +62,12 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var quantity by remember { mutableStateOf("1") }
     var deliveryDate by remember { mutableStateOf("") }
     var shippingPaidBy by remember { mutableStateOf("customer") }
+    var depositMethod by remember { mutableStateOf("cash") }
+    var remainingMethod by remember { mutableStateOf("cash") }
+    var bankName by remember { mutableStateOf("") }
+    var bankCode by remember { mutableStateOf("") }
+    var bankAccountNumber by remember { mutableStateOf("") }
+    var bankAccountOwner by remember { mutableStateOf("") }
     var warranty by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -77,13 +83,16 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     }
     fun clearForm() {
         editingId=""; customerName=""; phone=""; address=""; productName=""; inventoryId=""
-        price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=""; shippingPaidBy="customer"; warranty=""; notes=""
+        price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=""; shippingPaidBy="customer"
+        depositMethod="cash"; remainingMethod="cash"; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+        warranty=""; notes=""
     }
     LaunchedEffect(uid) { load() }
     LaunchedEffect(prefill) {
         if (prefill != null) {
             customerName=prefill.name; phone=prefill.phone; address=prefill.address
             editingId=""; productName=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"
+            depositMethod="cash"; remainingMethod="cash"; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
             onPrefillConsumed()
         }
     }
@@ -130,6 +139,11 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                 OutlinedTextField(deposit,{deposit=it},label={Text("Tiền cọc")},modifier=Modifier.weight(1f),singleLine=true)
                 OutlinedTextField(shipping,{shipping=it},label={Text("Phí ship")},modifier=Modifier.weight(1f),singleLine=true)
             }
+            Text("Hình thức nhận tiền cọc",color=TextMuted,fontSize=11.sp)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=depositMethod=="cash",onClick={depositMethod="cash"},label={Text("Tiền mặt")})
+                FilterChip(selected=depositMethod=="transfer",onClick={depositMethod="transfer"},label={Text("Chuyển khoản")})
+            }
             OutlinedTextField(deliveryDate,{deliveryDate=it},label={Text("Ngày giao (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             Text("Bên trả phí ship",color=TextMuted,fontSize=11.sp)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { FilterChip(selected=shippingPaidBy=="customer",onClick={shippingPaidBy="customer"},label={Text("Khách trả")}); FilterChip(selected=shippingPaidBy=="owner",onClick={shippingPaidBy="owner"},label={Text("Vĩ Lương trả")}) }
@@ -140,8 +154,27 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             val ship=moneyValue(shipping)
             val remaining=(total+(if(shippingPaidBy=="customer") ship else 0.0)-dep).coerceAtLeast(0.0)
             Text("Thanh toán còn lại: ${moneyText(remaining)}",color=GlassCyan,fontWeight=FontWeight.Bold,fontSize=14.sp)
+            if (remaining > 0) {
+                Text("Hình thức thu khoản còn lại",color=TextMuted,fontSize=11.sp)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected=remainingMethod=="cash",onClick={remainingMethod="cash"},label={Text("Tiền mặt")})
+                    FilterChip(selected=remainingMethod=="transfer",onClick={remainingMethod="transfer"},label={Text("Chuyển khoản")})
+                    FilterChip(selected=remainingMethod=="cod",onClick={remainingMethod="cod"},label={Text("COD")})
+                }
+            }
+            if ((depositMethod=="transfer" && dep > 0) || (remainingMethod=="transfer" && remaining > 0)) {
+                Text("Thông tin tài khoản nhận chuyển khoản",color=TextMuted,fontSize=11.sp)
+                OutlinedTextField(bankName,{bankName=it},label={Text("Ngân hàng")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(bankCode,{bankCode=it},label={Text("Mã ngân hàng")},modifier=Modifier.weight(1f),singleLine=true)
+                    OutlinedTextField(bankAccountNumber,{bankAccountNumber=it.filter(Char::isDigit)},label={Text("Số tài khoản")},modifier=Modifier.weight(1f),singleLine=true)
+                }
+                OutlinedTextField(bankAccountOwner,{bankAccountOwner=it},label={Text("Chủ tài khoản")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            }
             Button(onClick={
                 if(customerName.isBlank()||phone.isBlank()||productName.isBlank()||total<=0) { error="Vui lòng nhập khách hàng, SĐT, máy và giá bán."; return@Button }
+                val expectedTotal=total+(if(shippingPaidBy=="customer") ship else 0.0)
+                if(dep>expectedTotal) { error="Tiền cọc không được lớn hơn tổng thanh toán."; return@Button }
                 if(inventoryId.isNotEmpty() && (inventory.firstOrNull{it.string("id")==inventoryId}?.optInt("stock",0) ?: 0) + (orders.firstOrNull{it.string("id")==editingId && it.string("inventoryId")==inventoryId}?.optInt("quantity",1) ?: 0) < (quantity.toIntOrNull()?:1)) { error="Số lượng tồn kho không đủ."; return@Button }
                 busy=true; error=""
                 val id=editingId.ifEmpty{"ord-"+UUID.randomUUID().toString()}
@@ -155,6 +188,43 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                     order.put("totalPrice",total);order.put("depositAmount",dep);order.put("shippingFee",ship)
                     order.put("shippingPaidBy",shippingPaidBy);order.put("remainingAmount",remaining);order.put("warranty",warranty)
                     order.put("deliveryDate",deliveryDate);order.put("notes",notes)
+                    order.put("depositMethod",depositMethod)
+                    order.put("remainingMethod",remainingMethod)
+                    fun putPaymentDetail(key:String, method:String, amount:Double) {
+                        if (amount <= 0.0) { order.remove(key); return }
+                        val detail=JSONObject().put("method",if(method=="cod") "cash" else method).put("amount",amount)
+                        if (method=="transfer") {
+                            if (bankName.isNotBlank()) detail.put("bankName",bankName.trim())
+                            if (bankCode.isNotBlank()) detail.put("bankCode",bankCode.trim().lowercase(Locale.ROOT))
+                            if (bankAccountNumber.isNotBlank()) detail.put("accountNumber",bankAccountNumber.trim())
+                            if (bankAccountOwner.isNotBlank()) detail.put("accountName",bankAccountOwner.trim())
+                        }
+                        order.put(key,detail)
+                    }
+                    putPaymentDetail("paymentDeposit",depositMethod,dep)
+                    putPaymentDetail("paymentRemaining",remainingMethod,remaining)
+                    // Keep the previously selected shipping-payment method and its metadata,
+                    // but always synchronize its amount with the edited shipping fee.
+                    val oldShippingPayment=old?.optJSONObject("shippingPayment")
+                    if (oldShippingPayment!=null && ship>0.0) {
+                        val shippingPayment=JSONObject(oldShippingPayment.toString()).put("amount",ship)
+                        if (shippingPayment.optString("method")=="transfer") {
+                            if (bankName.isNotBlank()) shippingPayment.put("bankName",bankName.trim())
+                            if (bankCode.isNotBlank()) shippingPayment.put("bankCode",bankCode.trim().lowercase(Locale.ROOT))
+                            if (bankAccountNumber.isNotBlank()) shippingPayment.put("accountNumber",bankAccountNumber.trim())
+                            if (bankAccountOwner.isNotBlank()) shippingPayment.put("accountName",bankAccountOwner.trim())
+                        }
+                        order.put("shippingPayment",shippingPayment)
+                    } else if (ship<=0.0) order.remove("shippingPayment")
+                    val transferUsed=(depositMethod=="transfer" && dep>0.0) || (remainingMethod=="transfer" && remaining>0.0) || (oldShippingPayment?.optString("method")=="transfer" && ship>0.0)
+                    if (transferUsed) {
+                        if (bankName.isNotBlank()) order.put("bankName",bankName.trim())
+                        if (bankCode.isNotBlank()) order.put("bankId",bankCode.trim().lowercase(Locale.ROOT))
+                        if (bankAccountNumber.isNotBlank()) order.put("bankAccountNumber",bankAccountNumber.trim())
+                        if (bankAccountOwner.isNotBlank()) order.put("bankAccountOwner",bankAccountOwner.trim())
+                    } else {
+                        order.remove("bankName");order.remove("bankId");order.remove("bankAccountNumber");order.remove("bankAccountOwner")
+                    }
                     order.put("createdAt",old?.string("createdAt")?.takeIf{it.isNotBlank()} ?: java.time.Instant.now().toString())
                     order.put("status",if(remaining<=0) "paid" else if(dep>0) "partial" else "pending")
                     executor.execute { try { repo.saveOrder(uid,order); main.post { busy=false;clearForm();load() } } catch(e:Exception) { main.post { busy=false;error=e.message ?: "Không lưu được đơn." } } }
@@ -174,7 +244,17 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                             editingId=order.string("id");customerName=order.string("customerName");phone=order.string("phone");address=order.string("address")
                             productName=order.string("productName");inventoryId=order.string("inventoryId");price=(order.number("totalPrice") / order.optInt("quantity",1).coerceAtLeast(1)).toLong().toString()
                             quantity=order.optInt("quantity",1).toString();deposit=order.number("depositAmount").toLong().toString()
-                            shipping=order.number("shippingFee").toLong().toString();deliveryDate=order.string("deliveryDate");shippingPaidBy=order.optString("shippingPaidBy","customer");warranty=order.string("warranty");notes=order.string("notes")
+                            shipping=order.number("shippingFee").toLong().toString();deliveryDate=order.string("deliveryDate");shippingPaidBy=order.optString("shippingPaidBy","customer")
+                            val depositDetail=order.optJSONObject("paymentDeposit")
+                            val remainingDetail=order.optJSONObject("paymentRemaining")
+                            val shippingDetail=order.optJSONObject("shippingPayment")
+                            depositMethod=depositDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: order.optString("depositMethod","cash")
+                            remainingMethod=order.optString("remainingMethod",remainingDetail?.optString("method") ?: "cash").ifBlank{"cash"}
+                            bankName=depositDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: order.string("bankName")
+                            bankCode=depositDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: order.string("bankId")
+                            bankAccountNumber=depositDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountNumber")
+                            bankAccountOwner=depositDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountOwner")
+                            warranty=order.string("warranty");notes=order.string("notes")
                         }) { Text("Sửa") }
                         TextButton(onClick={executor.execute{try{repo.deleteOrder(uid,order.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được đơn."}}}}) { Text("Xóa",color=Color(0xFFB3261E)) }
                     }
