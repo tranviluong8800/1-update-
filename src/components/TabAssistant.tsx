@@ -393,14 +393,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const [voiceRuntime, setVoiceRuntime] = useState<VoiceRuntimeState>(() =>
     getVoiceRuntimeState()
   );
-  const [speechBannerDismissed, setSpeechBannerDismissed] = useState(false);
-
-  useEffect(() => {
-    if (!voiceRuntime.speechBlocked) {
-      setSpeechBannerDismissed(false);
-    }
-  }, [voiceRuntime.speechBlocked]);
-
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inFlightSendKeyRef = useRef<string | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
@@ -3909,48 +3901,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
       {/* Autoplay-blocked Speech Unlock Bubble */}
       {voiceRuntime.speechBlocked && !speechBannerDismissed && (
-        <div className="app-card p-3.5 bg-amber-400/25 border-2 border-amber-300/90 flex flex-wrap items-center justify-between gap-2.5 shadow-lg">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Icon3D name="speaker" size={28} />
-            <p className="text-xs font-extrabold">
-              Anh bấm vào màn hình 1 cái để em nói được nhé
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              data-voice-unlock-btn="true"
-              onClick={() => {
-                onUpdateSettings({ assistantEnabled: true, assistantReadAloud: true });
-                setSpeakingGlow(true);
-                unlockAudioForSpeech({
-                  speakPending: Boolean(voiceRuntime.pendingBlockedText),
-                  speakTestPhrase: !voiceRuntime.pendingBlockedText,
-                  volume: settings.assistantVolume,
-                  persona: settings.voicePersona,
-                });
-                window.setTimeout(() => setSpeakingGlow(false), 3200);
-              }}
-              className="btn-glass-3d min-h-[36px] px-3 text-xs font-extrabold cursor-pointer shrink-0"
-            >
-              Bấm để bật tiếng
-            </button>
-            <button
-              type="button"
-              onClick={() => setSpeechBannerDismissed(true)}
-              aria-label="Đóng thông báo bật tiếng"
-              className="w-8 h-8 rounded-full bg-white/45 hover:bg-white/75 dark:bg-slate-800/60 flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 3D Animated Listening Center Stage */}
-      {listening && (
-        <div className="app-card p-6 text-center space-y-4 overflow-hidden relative">
-          <div className="relative mx-auto w-44 h-44 flex items-center justify-center">
+        <div className="app-card p-3.5 bg-amber-400/25 border-2 border-amber-300/90 flex flex-wrap ites-center justify-center">
             <span
               className="absolute inset-0 rounded-full border-2 border-purple-400/50 animate-ping"
               style={{ animationDuration: '1.6s' }}
