@@ -38,6 +38,9 @@ internal data class NativeCustomerPrefill(val name: String, val phone: String, v
 
 private fun moneyText(value: Double): String = NumberFormat.getNumberInstance(Locale("vi", "VN")).format(value) + " đ"
 private fun moneyValue(value: String): Double = value.replace(".", "").replace(",", "").replace("[^0-9]".toRegex(), "").toDoubleOrNull() ?: 0.0
+private fun isValidNativeVietnamesePhone(value: String): Boolean =
+    Regex("^(0\\d{9}|\\+84\\d{9}|84\\d{9})$").matches(value.trim().replace("\\s+".toRegex(), ""))
+private fun currentOrderDate(): String = java.time.Instant.now().toString().take(10)
 private fun JSONObject.string(key: String): String = optString(key, "")
 private fun JSONObject.number(key: String): Double = optDouble(key, 0.0)
 
@@ -61,7 +64,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var deposit by remember { mutableStateOf("0") }
     var shipping by remember { mutableStateOf("0") }
     var quantity by remember { mutableStateOf("1") }
-    var deliveryDate by remember { mutableStateOf("") }
+    var deliveryDate by remember { mutableStateOf(currentOrderDate()) }
     var shippingPaidBy by remember { mutableStateOf("customer") }
     var depositMethod by remember { mutableStateOf("") }
     var remainingMethod by remember { mutableStateOf("") }
@@ -84,7 +87,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     }
     fun clearForm() {
         editingId=""; customerSearch=""; customerName=""; phone=""; address=""; productName=""; inventoryId=""
-        price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=""; shippingPaidBy="customer"
+        price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate(); shippingPaidBy="customer"
         depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
         warranty=""; notes=""
     }
@@ -93,7 +96,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
         if (prefill != null) {
             customerSearch=""
             customerName=prefill.name; phone=prefill.phone; address=prefill.address
-            editingId=""; productName=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"
+            editingId=""; productName=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
             depositMethod=""; remainingMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
             onPrefillConsumed()
         }
@@ -197,6 +200,8 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             }
             Button(onClick={
                 if(customerName.isBlank()||phone.isBlank()||productName.isBlank()||total<=0) { error="Vui lòng nhập khách hàng, SĐT, máy và giá bán."; return@Button }
+                if(!isValidNativeVietnamesePhone(phone)) { error="SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx."; return@Button }
+                if(deliveryDate.isNotBlank() && deliveryDate < currentOrderDate() && editingId.isEmpty()) { error="Ngày giao đã qua. Hãy chọn ngày hôm nay hoặc ngày tương lai."; return@Button }
                 val expectedTotal=total+(if(shippingPaidBy=="customer") ship else 0.0)
                 if(dep>expectedTotal) { error="Tiền cọc không được lớn hơn tổng thanh toán."; return@Button }
                 if(inventoryId.isNotEmpty() && (inventory.firstOrNull{it.string("id")==inventoryId}?.optInt("stock",0) ?: 0) + (orders.firstOrNull{it.string("id")==editingId && it.string("inventoryId")==inventoryId}?.optInt("quantity",1) ?: 0) < (quantity.toIntOrNull()?:1)) { error="Số lượng tồn kho không đủ."; return@Button }
