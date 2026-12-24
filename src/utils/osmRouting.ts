@@ -63,6 +63,19 @@ const OSM_CACHE_KEY = 'vl_osm_public_cache_v1';
 const OSM_CACHE_MAX_ITEMS = 16;
 interface OsmCacheEntry { key: string; savedAt: number; value: unknown }
 
+let lastOsmServiceRequestAt = 0;
+let osmServiceRequestQueue: Promise<void> = Promise.resolve();
+
+async function waitForOsmServiceRequest(): Promise<void> {
+  const scheduled = osmServiceRequestQueue.then(async () => {
+    const waitMs = Math.max(0, 1100 - (Date.now() - lastOsmServiceRequestAt));
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    lastOsmServiceRequestAt = Date.now();
+  });
+  osmServiceRequestQueue = scheduled.catch(() => {});
+  await scheduled;
+}
+
 function readOsmCache<T>(key: string, ttlMs: number): T | null {
   try {
     const raw = localStorage.getItem(OSM_CACHE_KEY);
@@ -196,6 +209,7 @@ export async function osmReverseGeocode(lat: number, lon: number): Promise<strin
 
   try {
     const revUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=vi`;
+    await waitForOsmServiceRequest();
     const resp = await fetch(revUrl, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(7500),
@@ -246,12 +260,14 @@ export async function osmGeocodeAddress(address: string): Promise<GeocodedPoint 
           fallback?: boolean;
         };
         if (data.ok && typeof data.lat === 'number' && typeof data.lon === 'number' && !data.fallback) {
-          return {
+          const point = {
             lat: data.lat,
             lon: data.lon,
             label: data.displayName || clean,
             approximate: Boolean(data.approximate),
           };
+          writeOsmCache(cacheKey, point);
+          return point;
         }
       }
     } catch {
@@ -267,6 +283,7 @@ export async function osmGeocodeAddress(address: string): Promise<GeocodedPoint 
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=vn&accept-language=vi&q=${encodeURIComponent(
         candidate
       )}`;
+      await waitForOsmServiceRequest();
       const resp = await fetch(url, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(6500),
@@ -282,12 +299,14 @@ export async function osmGeocodeAddress(address: string): Promise<GeocodedPoint 
         const lat = Number(hit.lat);
         const lon = Number(hit.lon);
         if (Number.isFinite(lat) && Number.isFinite(lon)) {
-          return {
+          const point = {
             lat,
             lon,
             label: i === 0 ? clean : hit.display_name || clean,
             approximate: i > 0,
           };
+          writeOsmCache(cacheKey, point);
+          return point;
         }
       }
     } catch {
@@ -354,7 +373,14 @@ export async function osmCalculateRoute(
 
   // Direct public OSRM API call (works inside Capacitor Android APK without local Node server)
   try {
-    const osrmUrl = `https://router.project-osrm.org/route/v1/${osrmProfile}/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson&steps=true`;
+    const routingServer =
+      profile === 'bike'
+        ? 'https://routing.openstreetmap.de/routed-bike'
+        : profile === 'foot'
+          ? 'https://routing.openstreetmap.de/routed-foot'
+          : 'https://routing.openstreetmap.de/routed-car';
+    const osrmUrl = `${routingServer}/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson&steps=true`;
+    await waitForOsmServiceRequest();
     const resp = await fetch(osrmUrl, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(8000),
