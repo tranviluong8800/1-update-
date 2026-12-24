@@ -1,0 +1,136 @@
+# VĨ LƯƠNG BUSINESS — Giai đoạn 6A
+## Hồ sơ điều phối, kiểm toán kiến trúc và chuẩn bị nghiệm thu Native
+
+- Repository: `tranviluong8800/1-update-`
+- Nhánh làm việc: `fix/video-player`
+- Mốc mã nguồn đã kiểm tra: `eacd605e749d3a3aa79831fce05d3d579747eb44`
+- Commit tham chiếu: “Use STREAM_MUSIC as the single native music volume stage”
+- Phạm vi tài liệu: Giai đoạn 6A — kiểm toán/chuẩn bị tích hợp; KHÔNG thay thế Giai đoạn 3 hoặc 5.
+- Trạng thái: ĐANG THỰC HIỆN. Đây là hồ sơ nền ban đầu, không phải chứng nhận ứng dụng đã Native hoàn toàn hoặc đã nghiệm thu.
+
+> Quy tắc an toàn: chỉ làm trên `fix/video-player`; không sửa `main`; không merge; không thay package, cấu hình ký Release, Firebase, Drive, API keys hoặc dữ liệu; không xóa/giả lập/giảm chức năng; không xuất ZIP nếu chưa được cho phép. Trong lúc Giai đoạn 3/5 còn hoạt động, Giai đoạn 6A ưu tiên kiểm toán và tài liệu; không chỉnh các file mã nguồn đang được hai giai đoạn kia xử lý.
+
+## 1. Mục tiêu Giai đoạn 6A
+
+Chuẩn bị một cơ sở kiểm chứng độc lập để sau khi Giai đoạn 3 và 5 bàn giao, có thể tích hợp và nghiệm thu toàn bộ ứng dụng mà không phải rà soát lại từ đầu.
+
+Đầu ra bắt buộc:
+1. Kiểm kê kiến trúc hiện tại và mức độ phụ thuộc Web/Capacitor.
+2. Ma trận đối chiếu tính năng cũ với màn hình/dịch vụ Native tương ứng.
+3. Kiểm tra ranh giới dữ liệu, nguồn dữ liệu chuẩn, migration và đồng bộ.
+4. Ma trận kiểm thử nghiệp vụ, dịch vụ nền, quyền Android, hiệu năng và Release.
+5. Danh sách rủi ro, phụ thuộc, lỗi chặn và bằng chứng cần thu thập.
+6. Nhật ký tiến độ và bàn giao để chat khác tiếp tục được.
+
+## 2. Bằng chứng đã kiểm tra ở mốc tham chiếu
+
+### 2.1 Android application và kiến trúc UI
+
+- `android/app/build.gradle` khai báo namespace và applicationId là `com.viluong.ai.business`.
+- Module Android có cấu hình Compose: Compose BOM, Activity Compose, Compose UI và Material 3.
+- Cùng file build vẫn khai báo `implementation project(':capacitor-android')` và `apply from: 'capacitor.build.gradle'`.
+- Comment trong build file nêu rõ “existing Capacitor screens remain active during migration”.
+- `MainActivity.java` khai báo `extends BridgeActivity`, do đó launcher Activity vẫn dựa trên Capacitor bridge tại mốc tham chiếu.
+- Manifest có comment cho biết Compose shell chạy song song và MainActivity vẫn là launcher cho đến khi migration được xác minh.
+- `package.json` vẫn có React, React DOM, Vite và nhiều gói Capacitor; đây là bằng chứng frontend Web/Capacitor còn tồn tại ở mốc này.
+
+**Kết luận kiểm toán:** Không được tuyên bố APK đã chuyển hoàn toàn sang Android Native ở mốc `eacd605`. Đây là trạng thái chuyển đổi song song: đã có nền Compose/Native, nhưng launcher vẫn là BridgeActivity và dependency Capacitor/Web vẫn còn. Giai đoạn 6 phải xác minh trạng thái mới nhất sau khi Giai đoạn 3/5 hoàn thành, không tự ý tháo Capacitor chỉ dựa trên mục tiêu dự án.
+
+### 2.2 Runtime, SDK và Release
+
+- `android/variables.gradle`: minSdk 26, compileSdk 37, targetSdk 37.
+- `android/build.gradle`: Android Gradle Plugin 9.4.1; Kotlin Compose plugin 2.5.0; có logic đồng bộ JVM target 21.
+- `android/app/build.gradle`: Java source/target compatibility 21; Release minify đang tắt.
+- Release signing config lấy thông tin từ các biến môi trường `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Không thay đổi các tên/logic này trong Giai đoạn 6A.
+- Build script kiểm tra `android/app/google-services.json`, JSON hợp lệ và Android package khớp `com.viluong.ai.business`; sáu biến `VITE_FIREBASE_*` không thay thế file Firebase Android.
+
+### 2.3 Dữ liệu
+
+- `android/app/build.gradle` có dependency `androidx.room:room-runtime:2.8.5` và `room-compiler:2.8.5`.
+- Chỉ nhìn thấy dependency không chứng minh Room đã là nguồn dữ liệu chính, không chứng minh đã có đầy đủ Entity/DAO/Database/migration hoặc dữ liệu Web cũ đã được chuyển đổi.
+- Chưa xác minh đầy đủ schema, database đang dùng thực tế, backup/restore, tính toàn vẹn và khả năng đọc dữ liệu nâng cấp. Các nội dung này là việc bắt buộc của kiểm toán tiếp theo.
+
+### 2.4 Quyền và dịch vụ nền
+
+Manifest có khai báo các nhóm quyền liên quan đến microphone, notification, foreground service, media playback, wake lock, boot, overlay, contacts, calls/SMS, location, Bluetooth/Wi-Fi, camera và storage/media. Khai báo quyền không đồng nghĩa quyền đã được cấp hoặc luồng sử dụng chạy đúng trên thiết bị thật.
+
+Các lớp đã xác nhận tồn tại tại đường dẫn:
+- `MainActivity.java`
+- `ViLuongBridgePlugin.java`
+- `AudioCoordinator.java`
+- `AiForegroundService.java`
+
+Sự tồn tại của các lớp không thay thế kiểm thử vòng đời, quyền runtime, độc quyền microphone, TTS, notification listener, media session và hành vi trên ROM HONOR.
+
+## 3. Ma trận kiểm toán và nghiệm thu
+
+Trạng thái dùng thống nhất:
+- `NOT_STARTED`: chưa kiểm tra.
+- `IN_PROGRESS`: đang kiểm tra.
+- `PASS`: có bằng chứng kiểm thử đạt.
+- `FAIL`: có lỗi tái hiện.
+- `BLOCKED`: chờ Giai đoạn 3/5, thông tin hoặc thiết bị.
+- `NOT_APPLICABLE`: có lý do xác đáng.
+
+| ID | Nhóm | Nội dung phải chứng minh | Bằng chứng nghiệm thu | Trạng thái ban đầu |
+|---|---|---|---|---|
+| A01 | Kiến trúc | Launcher và điều hướng chính thực sự Native; xác định mọi WebView/Bridge còn lại | Sơ đồ luồng, danh sách Activity/Fragment/Compose route, rà soát manifest và dependency | IN_PROGRESS |
+| A02 | Tính năng | Mỗi tab và nghiệp vụ cũ có màn hình/luồng Native tương đương | Feature parity matrix, ảnh/video test và kết quả thao tác | BLOCKED |
+| A03 | Dữ liệu | Xác định nguồn dữ liệu chuẩn; schema, DAO, transaction và migration đầy đủ | Danh sách DB/table/entity/DAO/version, migration test | IN_PROGRESS |
+| A04 | Bảo toàn dữ liệu | Nâng cấp APK không mất đơn hàng, khách hàng, kho, lịch sử, cấu hình | DB fixture bản sao, so sánh số bản ghi và checksum/đối chiếu dữ liệu | BLOCKED |
+| A05 | Đồng bộ | Firebase/Google Drive đăng nhập, upload, download, conflict, retry, offline | Log đã che bí mật, test hai thiết bị và phục hồi bản sao | BLOCKED |
+| A06 | AI | API key lưu an toàn, gọi AI online/offline theo thiết kế, lỗi mạng có xử lý | Test key hợp lệ/sai/thiếu, không rò key trong log hoặc APK | BLOCKED |
+| A07 | Microphone | Một engine mic hoạt động tại một thời điểm; wake/command handoff an toàn | Log trạng thái IDLE/WAKE/COMMAND, test tranh chấp mic | BLOCKED |
+| A08 | TTS/notification | Assistant và Notification Reader độc lập, đúng thứ tự, không đọc lặp | Test notification mẫu, queue TTS, nhạc đang phát | BLOCKED |
+| A09 | Media | Nhạc/video/YouTube, nền, media session, volume, fullscreen, PiP | Test lifecycle, nút cứng, xoay màn hình, HONOR thực tế | BLOCKED |
+| A10 | Quyền Android | Xin/cấp/từ chối/thu hồi quyền và khôi phục sau reboot | Ma trận runtime permission theo Android API/ROM | BLOCKED |
+| A11 | Ngoại vi | Bluetooth printer, camera, contacts, location, widget, quick settings | Test trên thiết bị thật và log hệ thống | BLOCKED |
+| A12 | UI/UX | Điều hướng, back, bàn phím, inset, xoay ngang, màn hình nhỏ/lớn | Bộ ảnh chuẩn và test thao tác từng màn hình | BLOCKED |
+| A13 | Hiệu năng | Khởi động, RAM, CPU, ANR, crash, rò rỉ Activity/Service | Startup trace, memory profile, crash/ANR logs | BLOCKED |
+| A14 | Bảo mật | Secrets, exported components, backup policy, cleartext/network config | Manifest review, secret scan, cấu hình release review | IN_PROGRESS |
+| A15 | Release | Build reproducible, APK đúng package, chữ ký V2/V3 và cài nâng cấp | Workflow run, apksigner verify, install/update test | BLOCKED |
+| A16 | Hồi quy | Không mất chức năng cũ và không phát sinh lỗi liên tab | Regression suite có kết quả và commit SHA tương ứng | BLOCKED |
+
+## 4. Quy tắc phối hợp với Giai đoạn 3 và 5
+
+1. Không sửa cùng một file nguồn mà Giai đoạn 3 hoặc 5 đang sửa.
+2. Không rebase, force-push, reset, cherry-pick hoặc di chuyển branch ref trong lúc chưa đối chiếu HEAD mới nhất.
+3. Không commit mã nguồn nghiệp vụ trong hồ sơ 6A nếu chưa xác định rõ chủ sở hữu thay đổi.
+4. Tài liệu và ma trận kiểm thử là đầu ra độc lập; khi phát hiện lỗi, ghi issue kèm đường dẫn, bằng chứng, mức độ và nhóm phụ trách trước khi sửa.
+5. Khi một giai đoạn cập nhật, kiểm tra lại SHA và diff mới nhất trước khi đánh giá; không dùng snapshot cũ để kết luận.
+6. Mọi kiểm thử dữ liệu phá hủy phải chạy trên bản sao DB; không thao tác DB gốc.
+7. Không merge vào `main`, không đổi package, không thay cấu hình ký Release và không xuất ZIP.
+
+## 5. Thứ tự thực hiện 6A
+
+- 6A.1: Chốt snapshot commit và kiểm kê cấu trúc module Native/Web.
+- 6A.2: Lập feature parity matrix theo từng tab và nghiệp vụ.
+- 6A.3: Kiểm toán DB, migration, backup/restore và đồng bộ.
+- 6A.4: Kiểm toán Firebase, Google Drive, AI/API key và bảo mật.
+- 6A.5: Kiểm toán service, microphone, TTS, notification, media và quyền.
+- 6A.6: Chuẩn hóa test cases, dữ liệu kiểm thử và tiêu chí pass/fail.
+- 6A.7: Đối chiếu các thay đổi mới nhất từ Giai đoạn 3/5; cập nhật hồ sơ bàn giao.
+
+Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Giai đoạn 3 và 5 đã bàn giao các thay đổi và bằng chứng cần thiết.
+
+## 6. Nhật ký tiến độ
+
+### Khởi tạo hồ sơ
+- Đã xác minh được commit tham chiếu `eacd605e749d3a3aa79831fce05d3d579747eb44`.
+- Đã đọc `android/app/build.gradle`, `android/build.gradle`, `android/settings.gradle`, `android/variables.gradle`, `android/app/src/main/AndroidManifest.xml`, `MainActivity.java`, `ViLuongBridgePlugin.java`, `AudioCoordinator.java`, `AiForegroundService.java`, `package.json`.
+- Đã xác nhận ứng dụng ở mốc này vẫn là kiến trúc chuyển đổi song song, chưa thể kết luận Native hoàn toàn.
+- Đã tạo ma trận 16 nhóm kiểm toán/kiểm thử; các mục chưa có bằng chứng được giữ BLOCKED/IN_PROGRESS, không tự đánh dấu PASS.
+
+### Việc tiếp theo
+- Lấy HEAD mới nhất của `fix/video-player` sau các commit đang chạy ở Giai đoạn 3/5.
+- Kiểm kê toàn bộ source tree và từng tab; không suy luận tính năng đã xong chỉ từ tên file hoặc dependency.
+- Đọc schema/migration và xác minh nguồn dữ liệu thực tế.
+- Bổ sung kết quả, file/đường dẫn và commit SHA cho từng mục trong ma trận.
+
+## 7. Mẫu bàn giao cho chat mới
+
+Yêu cầu tiếp tục:
+“Tiếp tục Giai đoạn 6A VĨ LƯƠNG BUSINESS từ `docs/native-migration/phase-6a/PHASE_6A_MASTER.md` trên repo `tranviluong8800/1-update-`, nhánh `fix/video-player`. Đọc HEAD và diff mới nhất trước; giữ nguyên main; không merge; không thay package/cấu hình ký/Firebase/Drive/API key/dữ liệu; không xuất ZIP. Cập nhật tiến độ và bằng chứng vào chính hồ sơ này, không làm lại các mục đã PASS nếu bằng chứng và commit vẫn còn hiệu lực.”
+
+---
+Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục phải cập nhật SHA tham chiếu, ngày kiểm tra, bằng chứng và trạng thái; không được coi trạng thái khởi tạo là kết quả nghiệm thu cuối cùng.
