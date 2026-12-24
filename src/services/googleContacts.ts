@@ -22,7 +22,7 @@ interface PeopleSearchResponse {
 }
 
 function normalizePhone(value: string): string {
-  let digits = String(value || '').replace(/\\D/g, '');
+  let digits = String(value || '').replace(/\D/g, '');
   if (digits.startsWith('0084')) digits = '0' + digits.slice(4);
   else if (digits.startsWith('84') && digits.length >= 10) digits = '0' + digits.slice(2);
   return digits;
