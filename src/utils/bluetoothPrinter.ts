@@ -489,16 +489,30 @@ export async function scanNearbyPrinters(): Promise<{
   const bridge = getBridge();
   if (bridge) {
     try {
-      const res = await bridge.scanBluetoothPrinters();
+      const res = await bridge.scanBluetoothPrinters() as Awaited<ReturnType<typeof bridge.scanBluetoothPrinters>> & {
+        error?: string;
+        permissionDenied?: boolean;
+        discoveryCompleted?: boolean;
+      };
       const mapped: SavedBluetoothPrinter[] = (res.devices || []).map((d, idx) => ({
         id: d.address || `cap-${idx}`,
         name: d.name || 'Máy in Bluetooth ESC/POS',
         address: d.address || '',
         source: 'capacitor',
-        signal: 92 - idx * 4,
+        // Signal is unknown for classic Bluetooth discovery; do not imply a measured RSSI.
+        signal: 0,
         connectedAt: new Date().toISOString(),
       }));
-      return { devices: mapped, usedWebBluetoothPicker: false };
+      const scanError = res.error
+        || (res.permissionDenied ? 'Chưa cấp đủ quyền Bluetooth để quét thiết bị.' : '')
+        || (mapped.length === 0 && res.discoveryCompleted
+          ? 'Không tìm thấy máy in Bluetooth ở gần. Hãy bật máy in và chế độ ghép đôi rồi quét lại.'
+          : '');
+      return {
+        devices: mapped,
+        usedWebBluetoothPicker: false,
+        ...(scanError ? { error: scanError } : {}),
+      };
     } catch (err) {
       return {
         devices: [],
