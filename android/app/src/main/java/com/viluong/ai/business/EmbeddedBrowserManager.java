@@ -1502,7 +1502,7 @@ public final class EmbeddedBrowserManager {
         if (activity == null) return;
         mainHandler.post(() -> {
             try {
-                if (!nativeShellBrowserActive) return;
+                if (activityRef.get() != activity || !nativeShellBrowserActive) return;
                 if (requireHostMatch && nativeShellBrowserContainerRef.get() != expectedHost) return;
                 // Invalidate callbacks from the outgoing host before another host can attach.
                 nativeShellPageGeneration++;
@@ -2126,8 +2126,15 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    /** Backward-compatible destroy entry point for callers without an Activity owner. */
     public void destroy() {
+        destroy(null);
+    }
+
+    /** Destroy only the WebView that still belongs to the Activity being torn down. */
+    public void destroy(Activity expectedActivity) {
         Runnable cleanup = () -> {
+            if (expectedActivity != null && activityRef.get() != expectedActivity) return;
             if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
                 saveNativeShellTabStateInternal(nativeShellActiveTabId);
             }

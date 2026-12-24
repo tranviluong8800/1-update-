@@ -1031,7 +1031,7 @@ public class MainActivity extends BridgeActivity {
             existingCoordinator.onMainActivityDestroy();
         }
         try {
-            EmbeddedBrowserManager.getInstance().destroy();
+            EmbeddedBrowserManager.getInstance().destroy(this);
         } catch (Exception ignored) {
         }
         super.onDestroy();
