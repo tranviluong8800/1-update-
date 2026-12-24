@@ -1306,9 +1306,19 @@ public final class EmbeddedBrowserManager {
         }
     }
 
-    /** Reparents the one existing hardened WebView into the Native Shell viewport. */
+    /** Backward-compatible entry point for callers without a persisted active tab URL. */
     public void attachToNativeShellBrowser(Activity activity, FrameLayout container) {
+        attachToNativeShellBrowser(activity, container, null);
+    }
+
+    /**
+     * Reparents the one existing hardened WebView into the Native Shell viewport.
+     * If the WebView had to be recreated, restore the selected tab's persisted URL
+     * instead of silently opening the default search page.
+     */
+    public void attachToNativeShellBrowser(Activity activity, FrameLayout container, String fallbackUrl) {
         if (activity == null || container == null) return;
+        final String safeFallbackUrl = normalizeSafeWebUrl(fallbackUrl);
         mainHandler.post(() -> {
             try {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -1334,7 +1344,8 @@ public final class EmbeddedBrowserManager {
                 view.setVisibility(View.VISIBLE);
                 dispatchNativeShellBrowserState(currentUrl, currentTitle, view.getProgress());
                 if (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl)) {
-                    currentUrl = "https://www.google.com/";
+                    currentUrl = safeFallbackUrl != null ? safeFallbackUrl : "https://www.google.com/";
+                    currentTitle = "";
                     applySiteWebSettings(view, currentUrl);
                     view.loadUrl(currentUrl);
                 }
