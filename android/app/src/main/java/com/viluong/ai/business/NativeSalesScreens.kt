@@ -660,6 +660,10 @@ internal fun NativeCustomersScreen(
             googleContactsStatus = "Khách hàng chưa có số điện thoại."
             return
         }
+        if(activity == null || activity.isFinishing || activity.isDestroyed || activity.getBridge()?.getWebView() == null) {
+            googleContactsStatus = "Không kết nối được ứng dụng chính để đồng bộ Google Contacts."
+            return
+        }
         googleContactsBusy = true
         googleContactsStatus = "Đang kiểm tra và đồng bộ Google Contacts..."
         dispatchNativeWebEvent(
@@ -677,7 +681,7 @@ internal fun NativeCustomersScreen(
             googleCalendarNeedsConfirmCount = 0
             return
         }
-        if(activity==null) {
+        if(activity==null || activity.isFinishing || activity.isDestroyed || activity.getBridge()?.getWebView() == null) {
             googleCalendarStatus = "Không kết nối được ứng dụng chính để đồng bộ Google Calendar."
             return
         }
