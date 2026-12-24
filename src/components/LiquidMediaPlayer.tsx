@@ -208,6 +208,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   }, [playerState.musicViewMode]);
 
   const stopMusicEngines = () => {
+    musicPauseRequestedByInterruptRef.current = false;
     const nativeSessionMayExist = nativeMusicReadyRef.current || nativeMusicStartPendingCountRef.current > 0;
     nativeMusicReadyRef.current = false;
     if (nativeSessionMayExist) void nativeControlMusicPlayback('stop');
