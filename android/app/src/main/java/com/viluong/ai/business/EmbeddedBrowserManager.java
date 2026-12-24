@@ -636,8 +636,27 @@ public final class EmbeddedBrowserManager {
                     || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
                     String imageUrl = hit.getExtra();
                     if (imageUrl != null && (imageUrl.startsWith("https://") || imageUrl.startsWith("http://"))) {
-                        emitEvent("image_long_press", imageUrl, currentTitle, 100, 0,
-                            "Đã chọn ảnh trên trang web.", null);
+                        final String pageUrlAtPress = wv.getUrl();
+                        final long generationAtPress = nativeShellPageGeneration;
+                        String resolveScript = "(" + NATIVE_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT + ")("
+                            + JSONObject.quote(imageUrl) + ")";
+                        wv.evaluateJavascript(resolveScript, raw -> {
+                            if (webView != wv || generationAtPress != nativeShellPageGeneration
+                                || !java.util.Objects.equals(pageUrlAtPress, wv.getUrl())) return;
+                            String bestUrl = imageUrl;
+                            try {
+                                Object parsed = new JSONTokener(raw == null ? "null" : raw).nextValue();
+                                if (parsed instanceof String) {
+                                    String candidate = (String) parsed;
+                                    if (candidate.startsWith("https://") || candidate.startsWith("http://")) {
+                                        bestUrl = candidate;
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            emitEvent("image_long_press", bestUrl, currentTitle, 100, 0,
+                                "Đã chọn ảnh độ phân giải cao nhất trên trang web.", null);
+                        });
                         return true;
                     }
                 }
@@ -1390,6 +1409,9 @@ public final class EmbeddedBrowserManager {
         if (tabId == null || tabId.trim().isEmpty()) return;
         mainHandler.post(() -> nativeShellTabStates.remove(tabId));
     }
+
+    private static final String NATIVE_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT =
+        "(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src'].forEach(function(k){add(img.getAttribute(k),0)});['data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),1000000000)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?Math.pow(parseFloat(d),2):d.endsWith('x')?Math.pow(parseFloat(d),2)*(img.naturalWidth||1)*(img.naturalHeight||1):0;add(b[0],score)})});c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})";
 
     private static final String NATIVE_TRANSLATE_COLLECT_SCRIPT =
         "(function(){try{if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi',texts:[]});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text',texts:[]});var s=window.__vlTranslateState={nodes:[],texts:[],originals:new WeakMap(),stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())&&s.nodes.length<20){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var v=n.nodeValue||'';if(v.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(v))continue;s.nodes.push(n);s.texts.push(v.trim());s.originals.set(n,v)}return JSON.stringify({status:s.texts.length?'collected':'no_text',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})()";
