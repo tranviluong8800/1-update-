@@ -137,6 +137,18 @@ function extractProductHint(normText: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Strong positive signal for money sent/received specifically for a machine.
+ * Ordinary chats, generic bank credits, or machine enquiries do not qualify.
+ */
+function hasMachinePaymentIntent(normText: string): boolean {
+  const hasMachineContext =
+    /\\bmay\\b|may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo/.test(normText);
+  const hasMoneyAction =
+    /(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|nhan duoc|ghi co|bao co|tien vao|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no|bien dong so du)/.test(normText);
+  return hasMachineContext && hasMoneyAction;
+}
+
 function extractMoneyAmount(rawMessage: string): number | undefined {
   const cleaned = rawMessage || '';
   const mFull = cleaned.match(
@@ -324,13 +336,22 @@ export function analyzeNotificationForProactivePrompt(
     item.timestamp || Date.now()
   ).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}] ${item.message}`.trim();
 
-  // 1. Bank transfer / deposit detection
+  // 1. Strict incoming bank transfer for an explicitly identified machine payment.
+  const hasMachineContext =
+    /\\bmay\\b|may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo/.test(normMsg) ||
+    Boolean(productHint);
+  const hasIncomingMoneySignal =
+    /\\+\\s*\\d/.test(item.message || '') ||
+    /(ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)/.test(normMsg);
+  const hasExplicitMachinePayment = hasMachinePaymentIntent(normMsg);
   const looksLikeBankTransfer =
-    (Boolean(bankLabel) ||
-      /(chuyen khoan|bien dong so du|ghi co|nhan duoc|tk\s*\d+|\+\s*\d)/.test(normAll)) &&
+    Boolean(bankLabel) &&
+    hasMachineContext &&
+    hasIncomingMoneySignal &&
+    hasExplicitMachinePayment &&
     typeof amount === 'number' &&
     amount >= 50_000 &&
-    !/(-\s*\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
+    !/(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
 
   if (looksLikeBankTransfer) {
     const group: ProactiveNotifGroup = 'bank_transfer';
@@ -384,25 +405,27 @@ export function analyzeNotificationForProactivePrompt(
     };
   }
 
-  // 2. Deposit promise / confirmed order / remaining debt payment
-  const isDepositOrOrderConfirm =
-    /(lay may|chot lay|chot don|dat may|dat hang|chuyen coc|dat coc|gui coc|mai anh chuyen|mai em chuyen|chieu chuyen|tra not|thanh toan not|cong no|con no)/.test(
-      normMsg
-    );
-  if (isDepositOrOrderConfirm) {
+  // 2. Customer chat confirming an actual machine deposit/payment.
+  // Buying/asking about a machine or generic chat alone is not a payment event.
+  const isDepositOrMachinePayment =
+    hasMachineContext &&
+    hasExplicitMachinePayment &&
+    !bankLabel;  if (isDepositOrMachinePayment) {
     const group: ProactiveNotifGroup = 'deposit_debt';
     if (settings.proactiveNotifGroups && settings.proactiveNotifGroups[group] === false) {
       return null;
     }
 
-    const isTomorrow = /(ngay mai|\bmai\b)/.test(normMsg);
-    const isDebt = /(tra not|thanh toan not|cong no|con no)/.test(normMsg);
+    const isDebt = /(tra not|tra no|thanh toan not|cong no)/.test(normMsg);
     const customerLabel = customerMatch.name ? ` ${customerMatch.name}` : '';
     const productPhrase = productHint || 'máy';
+    const amountPhrase = typeof amount === 'number'
+      ? formatProactiveMoneySpeech(amount)
+      : 'một khoản tiền';
 
     const speechPrompt = isDebt
-      ? `Anh Lương ơi, có tin nhắn từ${customerLabel || ` khách trên ${appDisplay}`} về việc thanh toán công nợ còn lại. Anh có muốn tạo đơn hàng hoặc lưu nhắc nhở theo dõi không ạ?`
-      : `Anh Lương ơi, có khách${customerLabel} nhắn trên ${appDisplay} xác nhận lấy ${productPhrase} và hẹn chuyển tiền cọc${isTomorrow ? ' vào ngày mai' : ''}. Anh có muốn lưu khách hàng và tạo nhắc nhở theo dõi không ạ?`;
+      ? `Anh Lương ơi, có tin nhắn xác nhận thanh toán công nợ tiền ${productPhrase} từ${customerLabel || ` khách trên ${appDisplay}`}, số tiền ${amountPhrase}. Anh có muốn tạo hoặc cập nhật đơn máy không ạ?`
+      : `Anh Lương ơi, có tin nhắn xác nhận chuyển khoản hoặc đặt cọc ${productPhrase} từ${customerLabel || ` khách trên ${appDisplay}`}, số tiền ${amountPhrase}. Anh có muốn tạo đơn máy không ạ?`;
 
     const tomorrowIso = isTomorrow
       ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
@@ -420,7 +443,7 @@ export function analyzeNotificationForProactivePrompt(
       receivedAt: item.timestamp || new Date().toISOString(),
       timestampMs: Date.now(),
       speechPrompt,
-      shortSummary: `${appDisplay}: ${customerMatch.name || item.sender || 'Khách'} ${isDebt ? 'hẹn trả công nợ' : `hẹn cọc ${productPhrase}`}`,
+      shortSummary: `${appDisplay}: ${customerMatch.name || item.sender || 'Khách'} ${isDebt ? 'thanh toán công nợ' : 'chuyển khoản / đặt cọc'} ${productPhrase}${typeof amount === 'number' ? ` · ${amount.toLocaleString('vi-VN')}đ` : ''}`,
       status: 'pending',
       extracted: {
         customerName: customerMatch.name,
