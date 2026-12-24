@@ -48,6 +48,7 @@ export interface InventoryItem {
 export interface Order {
   id: string;
   orderCode: string;
+  customerId?: string;
   customerName: string;
   phone: string;
   address: string;
@@ -78,6 +79,8 @@ export interface Customer {
   id: string;
   name: string;
   phone: string;
+  /** Previous phone numbers retained to keep historical orders linked after an edit. */
+  phoneAliases?: string[];
   address: string;
   lastProduct: string;
   lastOrderCode: string;
