@@ -78,6 +78,9 @@
 - `vl_app_error_history_v1`, `vl_customer_inquiries_v1`, `vl_proactive_notifs_v1`.
 - `vl_local_backup_files`, `vl_order_draft`.
 - `vl_web_saved_pages_v1`, `vl_web_desktop_mode_v1`, `vl_web_ad_block_enabled_v1`, `web_auto_translate_vi`, `vl_assistant_bubble_pos_v1`.
+- `vl_shop_location_v1`, `vl_gps_permission_granted_v1`, `vl_public_lookup_cache_v1`, `vl_osm_public_cache_v1`.
+- `vl_mini_browser_history_v1`, `vl_mini_browser_custom_sources_v1`, `vl_media_quality_preferences_v1`.
+- `vl_saved_bt_printer`, `vl_saved_wifi_printer_v1`, `vl_invoice_template_v1`, `vl_invoice_fields_v1`.
 - Session-only UI keys: `vl_active_tab`, `vl_login_deferred_session`; the order draft also has a sessionStorage copy.
 - `vl_web_saved_pages_v1`, `vl_web_desktop_mode_v1`, `vl_web_ad_block_enabled_v1`, `web_auto_translate_vi`, `vl_assistant_bubble_pos_v1`.
 
@@ -89,7 +92,7 @@
 
 ### Phát hiện quan trọng về bản sao lưu hiện tại
 
-Hàm `collectLocalDatabase()` của Google Drive hiện đưa các nhóm chính như đơn hàng, khách hàng, kho, cài đặt, tài khoản ngân hàng, ứng dụng theo dõi, thông báo, chat, thói quen, lịch nhắc và cấu hình phân loại vào snapshot. Tuy nhiên, một số storage key tồn tại trong ứng dụng nhưng chưa nằm trong định dạng snapshot hiện tại, gồm nhật ký thông báo, pending sync, thời tiết, API key/service key, lịch sử lỗi, inquiry, proactive notifications, media volume, bản nháp đơn và dữ liệu trang Web đã lưu. Phải xử lý tương thích backup/restore ở giai đoạn Google Drive; không tự ý đổi định dạng backup hiện có trong giai đoạn 1.
+Hàm `collectLocalDatabase()` của Google Drive hiện đưa các nhóm chính như đơn hàng, khách hàng, kho, cài đặt, tài khoản ngân hàng, ứng dụng theo dõi, thông báo, chat, thói quen, lịch nhắc và cấu hình phân loại vào snapshot. Tuy nhiên, một số storage key tồn tại trong ứng dụng nhưng chưa nằm trong định dạng snapshot hiện tại, gồm nhật ký thông báo, pending sync, thời tiết, API key/service key, lịch sử lỗi, inquiry, proactive notifications, media volume, bản nháp đơn, dữ liệu trang Web đã lưu, thiết lập vị trí cửa hàng/GPS, máy in, mẫu hóa đơn, chất lượng media, lịch sử/trình duyệt và cache tra cứu. Phải xử lý tương thích backup/restore ở giai đoạn Google Drive; không tự ý đổi định dạng backup hiện có trong giai đoạn 1.
 
 ### Room schema đã thêm trên nhánh phát triển
 
