@@ -183,7 +183,7 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Không sửa Manifest, network config, entity, backup plugin, vault hoặc token transport do nguy cơ xung đột Giai đoạn 3/5.
 
 ### Bộ test nghiệm thu chuẩn hóa (25-12-2026)
-- Đã tạo ACCEPTANCE_TEST_PLAN_2026-12-25.md với 56 ca kiểm thử migration/data integrity, backup/restore, voice/intent, notifications, contacts/inventory, invoice/print, widgets, security và Release.
+- Đã tạo ACCEPTANCE_TEST_PLAN_2026-12-25.md với 69 ca kiểm thử migration/data integrity, backup/restore, voice/intent, notifications, contacts/inventory, invoice/print, widgets, security và Release.
 - Tất cả ca được đánh dấu NOT RUN/BLOCKED trừ phần CI đã đạt; đây là kế hoạch chạy sau khi Giai đoạn 3/5 bàn giao, không phải kết quả test giả lập.
 
 ### Việc tiếp theo
