@@ -50,3 +50,13 @@
 - Báo ngay lỗi/rủi ro ảnh hưởng dữ liệu, quyền nền, tương thích HONOR, build hoặc ký APK.
 - Gợi ý tính năng mới phải tách khỏi công việc bảo toàn chức năng; không tự ý thêm tính năng làm thay đổi phạm vi.
 - Chỉ đánh dấu một tính năng hoàn tất khi đã có bằng chứng kiểm thử tương ứng.
+
+## Baseline cleanup discovered during migration audit
+
+- Keep one authoritative Gemini key manager: the seven-slot API key manager. The legacy Gemini service-key value remains readable for migration compatibility, but is no longer presented as a second editable field.
+- Keep the three specialized service keys (weather, YouTube Data, and Maps) separate because they serve distinct integrations.
+- Firebase Web configuration remains in its dedicated six-field configuration panel. Remove the duplicate standalone Project ID editor.
+- Remove the misleading localStorage-only “Firebase sync/restore” controls. Keep manual offline JSON import/export and the actual Google Drive backup/restore panel.
+- Assistant speech-unlock guidance must have one app-wide presentation. Wake-word and recognition hints use the shared notification capsule rather than creating another assistant banner.
+- Preserve the single assistant floating entry point and do not merge business-critical confirmations (bank deposits, order read-back, calendar updates) into generic notices.
+
