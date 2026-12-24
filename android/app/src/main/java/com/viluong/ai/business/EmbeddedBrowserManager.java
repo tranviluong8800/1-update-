@@ -52,6 +52,10 @@ import org.json.JSONTokener;
  *   are intercepted and surfaced to React with an allowlisted package hint instead of crashing.
  */
 public final class EmbeddedBrowserManager {
+    public interface NativeShellBrowserListener {
+        void onBrowserStateChanged(String url, String title, int progress, boolean canGoBack, boolean canGoForward);
+    }
+
     private static final EmbeddedBrowserManager INSTANCE = new EmbeddedBrowserManager();
 
     private static final Set<String> ALLOWED_APP_PACKAGES = new HashSet<>(Arrays.asList(
@@ -88,6 +92,7 @@ public final class EmbeddedBrowserManager {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
+    private volatile NativeShellBrowserListener nativeShellBrowserListener;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout fullscreenContainer;
@@ -292,6 +297,32 @@ public final class EmbeddedBrowserManager {
             payload.put("packageHint", hint);
         }
         ViLuongBridgePlugin.emitEmbeddedBrowserEvent(payload);
+        dispatchNativeShellBrowserState(url != null ? url : currentUrl, title != null ? title : currentTitle, progress);
+    }
+
+    private void dispatchNativeShellBrowserState(String url, String title, int progress) {
+        mainHandler.post(() -> {
+            NativeShellBrowserListener listener = nativeShellBrowserListener;
+            if (listener == null || !nativeShellBrowserActive) return;
+            boolean canBack = webView != null && webView.canGoBack();
+            boolean canForward = webView != null && webView.canGoForward();
+            try { listener.onBrowserStateChanged(url == null ? "" : url, title == null ? "" : title,
+                Math.max(0, Math.min(100, progress)), canBack, canForward); }
+            catch (Throwable error) { android.util.Log.w("ViLuongWebView", "Native browser state listener failed", error); }
+        });
+    }
+
+    public void setNativeShellBrowserListener(NativeShellBrowserListener listener) {
+        mainHandler.post(() -> {
+            nativeShellBrowserListener = listener;
+            if (listener != null && nativeShellBrowserActive) {
+                dispatchNativeShellBrowserState(currentUrl, currentTitle, webView != null ? webView.getProgress() : 0);
+            }
+        });
+    }
+
+    public void clearNativeShellBrowserListener(NativeShellBrowserListener listener) {
+        mainHandler.post(() -> { if (nativeShellBrowserListener == listener) nativeShellBrowserListener = null; });
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -804,6 +835,7 @@ public final class EmbeddedBrowserManager {
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (url != null && !"about:blank".equals(url)) {
                     currentUrl = url;
+                    currentTitle = "";
                     applySiteWebSettings(view, url);
                     emitEvent("started", url, currentTitle, 10, 0, null, null);
                 }
@@ -849,7 +881,7 @@ public final class EmbeddedBrowserManager {
                     ? error.getDescription().toString()
                     : "Không thể tải trang web.";
                 String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
-                setVisibilityInternal(false);
+                if (!nativeShellBrowserActive) setVisibilityInternal(false);
                 emitEvent("error", failingUrl, currentTitle, 100, code, desc, inferPackageHint(failingUrl));
             }
 
@@ -892,7 +924,7 @@ public final class EmbeddedBrowserManager {
                     handler.cancel();
                 }
                 String failingUrl = error != null && error.getUrl() != null ? error.getUrl() : currentUrl;
-                setVisibilityInternal(false);
+                if (!nativeShellBrowserActive) setVisibilityInternal(false);
                 emitEvent(
                     "ssl_error",
                     failingUrl,
@@ -1113,6 +1145,7 @@ public final class EmbeddedBrowserManager {
                 ));
                 isVisible = true;
                 view.setVisibility(View.VISIBLE);
+                dispatchNativeShellBrowserState(currentUrl, currentTitle, view.getProgress());
                 if (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl)) {
                     currentUrl = "https://www.google.com/";
                     applySiteWebSettings(view, currentUrl);

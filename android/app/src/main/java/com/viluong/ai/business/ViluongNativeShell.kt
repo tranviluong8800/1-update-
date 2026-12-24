@@ -176,11 +176,25 @@ internal fun ViluongNativeShell(firebaseUid: String) {
 @Composable
 private fun NativeWebScreen() {
     val activity = LocalContext.current as? Activity
+    val browser = remember { EmbeddedBrowserManager.getInstance() }
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
+    var pageTitle by rememberSaveable { mutableStateOf("") }
+    var progress by remember { mutableStateOf(0) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var canGoForward by remember { mutableStateOf(false) }
 
-    DisposableEffect(activity) {
+    DisposableEffect(activity, browser) {
+        val listener = EmbeddedBrowserManager.NativeShellBrowserListener { url, title, nextProgress, back, forward ->
+            if (url.isNotBlank() && url != "about:blank") address = url
+            pageTitle = title
+            progress = nextProgress
+            canGoBack = back
+            canGoForward = forward
+        }
+        browser.setNativeShellBrowserListener(listener)
         onDispose {
-            activity?.let { EmbeddedBrowserManager.getInstance().detachFromNativeShellBrowser(it) }
+            browser.clearNativeShellBrowserListener(listener)
+            activity?.let { browser.detachFromNativeShellBrowser(it) }
         }
     }
 
@@ -216,7 +230,7 @@ private fun NativeWebScreen() {
                                 else if (raw.contains(".") && !raw.contains(" ")) "https://$raw"
                                 else "https://www.google.com/search?q=" + Uri.encode(raw)
                             address = target
-                            EmbeddedBrowserManager.getInstance().openFromNativeShell(target)
+                            browser.openFromNativeShell(target)
                         }
                     }.padding(horizontal = 14.dp, vertical = 9.dp)
             )
@@ -226,16 +240,21 @@ private fun NativeWebScreen() {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf("←" to "back", "→" to "forward", "↻" to "reload").forEach { (label, action) ->
+            listOf(
+                Triple("←", "back", canGoBack),
+                Triple("→", "forward", canGoForward),
+                Triple("↻", "reload", true)
+            ).forEach { (label, action, enabled) ->
                 Text(
-                    label, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                    label, color = if (enabled) TextPrimary else TextMuted.copy(alpha = 0.38f),
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp))
                         .background(Color.White.copy(alpha = 0.72f))
-                        .clickable {
+                        .clickable(enabled = enabled) {
                             when (action) {
-                                "back" -> EmbeddedBrowserManager.getInstance().goBackSyncState()
-                                "forward" -> EmbeddedBrowserManager.getInstance().goForwardFromNativeShell()
-                                else -> EmbeddedBrowserManager.getInstance().reloadFromNativeShell()
+                                "back" -> browser.goBackSyncState()
+                                "forward" -> browser.goForwardFromNativeShell()
+                                else -> browser.reloadFromNativeShell()
                             }
                         }.padding(horizontal = 15.dp, vertical = 5.dp)
                 )
@@ -243,23 +262,29 @@ private fun NativeWebScreen() {
             Spacer(Modifier.weight(1f))
             Text("Trình duyệt Native", color = TextMuted, fontSize = 10.sp)
         }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x22347FE0))) {
+            if (progress in 1..99) {
+                Box(Modifier.fillMaxWidth(progress / 100f).height(2.dp).background(Color(0xFF347FE0)))
+            }
+        }
+        if (pageTitle.isNotBlank()) {
+            Text(pageTitle, color = TextMuted, fontSize = 10.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp))
+        }
         AndroidView(
             factory = { viewContext ->
                 FrameLayout(viewContext).apply {
                     setBackgroundColor(android.graphics.Color.WHITE)
-                    if (activity != null) EmbeddedBrowserManager.getInstance().attachToNativeShellBrowser(activity, this)
+                    if (activity != null) browser.attachToNativeShellBrowser(activity, this)
                 }
             },
             modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(15.dp)),
             update = { frame ->
-                if (frame.width > 0 && frame.height > 0) {
-                    EmbeddedBrowserManager.getInstance().updateNativeShellBrowserSize(frame.width, frame.height)
-                }
+                if (frame.width > 0 && frame.height > 0) browser.updateNativeShellBrowserSize(frame.width, frame.height)
             }
         )
     }
 }
-
 @Composable
 private fun BoxScope.AmbientGlassLights() {
     Box(Modifier.align(Alignment.TopEnd).offset(x = 72.dp, y = 80.dp).size(220.dp).blur(72.dp).background(Color(0x8877BFF0), CircleShape))
