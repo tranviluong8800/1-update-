@@ -1502,54 +1502,44 @@ public class NotificationReaderService extends NotificationListenerService {
             String message
     ) {
         String rawMessage = message == null ? "" : message;
-        String normalized = stripAccentsLower(
+        String normalizedMessage = stripAccentsLower(rawMessage);
+        String normalizedSource = stripAccentsLower(
                 (appName == null ? "" : appName) + " "
-                        + (sender == null ? "" : sender) + " "
-                        + rawMessage
+                        + (sender == null ? "" : sender)
         );
 
+        // Match concrete machine/product phrases. A sender merely named "May"
+        // or a generic notification containing the word "máy" is not enough.
         boolean hasMachineContext = Pattern.compile(
-                "(?s).*\\bmay\\b.*"
-        ).matcher(normalized).matches();
-
-        if (!hasMachineContext) {
-            return false;
-        }
+                "(?s).*(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may).*"
+        ).matcher(normalizedMessage).matches();
+        if (!hasMachineContext) return false;
 
         boolean hasExplicitPaymentAction = Pattern.compile(
-                "(?s).*(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|nhan duoc|ghi co|bao co|tien vao|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no|bien dong so du).*"
-        ).matcher(normalized).matches();
+                "(?s).*(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no).*"
+        ).matcher(normalizedMessage).matches();
 
         boolean bankSource = Pattern.compile(
-                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
-        ).matcher(normalized).matches();
+                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|\\bmb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
+        ).matcher(normalizedSource + " " + normalizedMessage).matches();
 
         if (!bankSource) {
-            // For Zalo/Messenger/SMS, demand an explicit transfer/deposit/payment phrase.
+            // Chat/SMS: only an explicit transfer/deposit/payment phrase qualifies.
             return hasExplicitPaymentAction;
         }
 
         boolean hasAmount = Pattern.compile(
-                "(\\d{1,3}(?:[.,]\\d{3})+|\\d{5,})"
-        ).matcher(rawMessage).find();
+                "(?s).*(\\+\\s*\\d[\\d.,]*|\\d{1,3}(?:[.,]\\d{3})+\\s*(?:vnd|vnđ|đ|đồng|dong)|\\d{5,}).*",
+                Pattern.CASE_INSENSITIVE
+        ).matcher(rawMessage).matches();
 
         boolean hasIncomingMoneySignal = Pattern.compile(
                 "(\\+\\s*\\d|ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)"
-        ).matcher(normalized).find();
+        ).matcher(normalizedMessage).find();
 
-        boolean hasPositiveCreditAmount = Pattern.compile(
-                "\\+\\s*\\d"
-        ).matcher(rawMessage).find();
-
-        // A bank credit may use a short memo such as "MAY MAY 1K" without
-        // repeating "chuyển khoản". In that case the positive credit + machine
-        // memo is sufficient; generic credits without machine memo are rejected.
-        return hasAmount
-                && hasIncomingMoneySignal
-                && (hasExplicitPaymentAction || hasPositiveCreditAmount)
-                && !Pattern.compile(
-                        "(?s).*(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu|thanh toan the).*"
-                ).matcher(normalized).matches();
+        // An incoming bank credit plus a machine-specific memo is sufficient,
+        // even if the short memo does not repeat "chuyển khoản/đặt cọc".
+        return hasAmount && hasIncomingMoneySignal;
     }
 
     // ---------------------------------------------------------------------
