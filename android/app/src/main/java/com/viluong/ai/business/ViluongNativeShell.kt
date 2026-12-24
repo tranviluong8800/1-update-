@@ -189,6 +189,7 @@ private fun NativeWebScreen() {
     var currentPageUrl by rememberSaveable { mutableStateOf("") }
     var isEditingAddress by remember { mutableStateOf(false) }
     val editingAddressState by rememberUpdatedState(isEditingAddress)
+    val activeTabIdState by rememberUpdatedState(activeTabId)
     var pageTitle by rememberSaveable { mutableStateOf("") }
     var browserNotice by rememberSaveable { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
@@ -212,7 +213,7 @@ private fun NativeWebScreen() {
                     currentPageUrl = url
                     if (!editingAddressState) address = url
                     tabs = tabs.map { tab ->
-                        if (tab.id == activeTabId) tab.copy(
+                        if (tab.id == activeTabIdState) tab.copy(
                             url = url,
                             title = title.ifBlank { tab.title }
                         ) else tab
@@ -239,7 +240,7 @@ private fun NativeWebScreen() {
                     val entry = NativeBrowserHistoryEntry(title.ifBlank { url }, url)
                     history = (listOf(entry) + history.filterNot { it.url == url }).take(40)
                     tabs = tabs.map { tab ->
-                        if (tab.id == activeTabId) tab.copy(url = url, title = entry.title) else tab
+                        if (tab.id == activeTabIdState) tab.copy(url = url, title = entry.title) else tab
                     }
                 }
             }
@@ -310,7 +311,7 @@ private fun NativeWebScreen() {
                     Modifier.clip(RoundedCornerShape(10.dp))
                         .background(if (selected) Color(0xFF347FE0) else Color.White.copy(alpha = 0.76f))
                         .clickable {
-                            browser.switchNativeShellTab(activeTabId.toString(), tab.id.toString(), tab.url)
+                            if (tab.id != activeTabId) browser.switchNativeShellTab(activeTabId.toString(), tab.id.toString(), tab.url)
                             activeTabId = tab.id
                             address = tab.url
                             currentPageUrl = tab.url
@@ -326,8 +327,8 @@ private fun NativeWebScreen() {
                             if (tabs.size == 1) {
                                 val fresh = NativeBrowserTab(nextTabId, "Trang mới", "https://www.google.com/")
                                 nextTabId++
-                                browser.removeNativeShellTabState(activeTabId.toString())
                                 browser.switchNativeShellTab(activeTabId.toString(), fresh.id.toString(), fresh.url)
+                                browser.removeNativeShellTabState(activeTabId.toString())
                                 tabs = listOf(fresh)
                                 activeTabId = fresh.id
                                 address = fresh.url
@@ -335,11 +336,16 @@ private fun NativeWebScreen() {
                                 isEditingAddress = false
                             } else {
                                 val remaining = tabs.filterNot { it.id == tab.id }
-                                browser.removeNativeShellTabState(tab.id.toString())
                                 tabs = remaining
                                 if (selected) {
                                     val next = remaining.last()
                                     browser.switchNativeShellTab(activeTabId.toString(), next.id.toString(), next.url)
+                                    browser.removeNativeShellTabState(tab.id.toString())
+                                } else {
+                                    browser.removeNativeShellTabState(tab.id.toString())
+                                }
+                                if (selected) {
+                                    val next = remaining.last()
                                     activeTabId = next.id
                                     address = next.url
                                     currentPageUrl = next.url
