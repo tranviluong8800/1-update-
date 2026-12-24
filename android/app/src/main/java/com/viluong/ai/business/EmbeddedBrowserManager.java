@@ -350,8 +350,12 @@ public final class EmbeddedBrowserManager {
 
     private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
                                                  int errorCode, String description, String packageHint) {
+        // A queued event belongs to the navigation generation that emitted it.
+        // Drop it if the user switched tabs or started another navigation first.
+        final long expectedGeneration = nativeShellPageGeneration;
         mainHandler.post(() -> {
-            if (!isCurrentNativeShellDocument(url)) return;
+            if (expectedGeneration != nativeShellPageGeneration
+                || !isCurrentNativeShellDocument(url)) return;
             NativeShellBrowserListener listener = nativeShellBrowserListener;
             if (listener == null || !nativeShellBrowserActive) return;
             try {
@@ -367,8 +371,10 @@ public final class EmbeddedBrowserManager {
     }
 
     private void dispatchNativeShellBrowserState(String url, String title, int progress) {
+        final long expectedGeneration = nativeShellPageGeneration;
         mainHandler.post(() -> {
-            if (!isCurrentNativeShellDocument(url)) return;
+            if (expectedGeneration != nativeShellPageGeneration
+                || !isCurrentNativeShellDocument(url)) return;
             NativeShellBrowserListener listener = nativeShellBrowserListener;
             if (listener == null || !nativeShellBrowserActive) return;
             boolean canBack = webView != null && webView.canGoBack();
