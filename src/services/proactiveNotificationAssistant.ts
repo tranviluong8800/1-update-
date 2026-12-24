@@ -416,15 +416,15 @@ export function analyzeNotificationForProactivePrompt(
     }
 
     const isDebt = /(tra not|tra no|thanh toan not|cong no)/.test(normMsg);
-    const customerLabel = customerMatch.name ? \` \${customerMatch.name}\` : '';
+    const customerLabel = customerMatch.name ? ` \${customerMatch.name}` : '';
     const productPhrase = productHint || 'máy';
     const amountPhrase = typeof amount === 'number'
       ? formatProactiveMoneySpeech(amount)
       : 'một khoản tiền';
 
     const speechPrompt = isDebt
-      ? \`Anh Lương ơi, có tin nhắn xác nhận thanh toán công nợ tiền \${productPhrase} từ\${customerLabel || \` khách trên \${appDisplay}\`}, số tiền \${amountPhrase}. Anh có muốn tạo hoặc cập nhật đơn máy không ạ?\`
-      : \`Anh Lương ơi, có tin nhắn xác nhận chuyển khoản hoặc đặt cọc \${productPhrase} từ\${customerLabel || \` khách trên \${appDisplay}\`}, số tiền \${amountPhrase}. Anh có muốn tạo đơn máy không ạ?\`;
+      ? `Anh Lương ơi, có tin nhắn xác nhận thanh toán công nợ tiền \${productPhrase} từ\${customerLabel || ` khách trên \${appDisplay}`}, số tiền \${amountPhrase}. Anh có muốn tạo hoặc cập nhật đơn máy không ạ?`
+      : `Anh Lương ơi, có tin nhắn xác nhận chuyển khoản hoặc đặt cọc \${productPhrase} từ\${customerLabel || ` khách trên \${appDisplay}`}, số tiền \${amountPhrase}. Anh có muốn tạo đơn máy không ạ?`;
 
     return {
       id: `pro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
