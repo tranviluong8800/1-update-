@@ -3820,8 +3820,13 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               ) : nativeMigrationStatus?.found ? (
                 <>
                   <p className={`text-xs font-extrabold ${nativeMigrationStatus.verified ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}`}>
-                    {nativeMigrationStatus.verified ? 'Đã xác minh bản sao Native' : 'Có dữ liệu nhưng chưa xác minh'}
+                    {nativeMigrationStatus.hasPendingStaging ? 'Có dữ liệu chờ hoàn tất nhập' : nativeMigrationStatus.verified ? 'Đã xác minh bản sao Native' : 'Có dữ liệu nhưng chưa xác minh'}
                   </p>
+                  {Boolean(nativeMigrationStatus.stagingCount) && (
+                    <p className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                      Còn {nativeMigrationStatus.stagingCount} dòng dữ liệu đang nằm trong vùng tạm. Bản nhập gần nhất có thể chưa hoàn tất; không coi trạng thái xác minh cũ là xác nhận cho phần dữ liệu đang chờ.
+                    </p>
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
                       ['Tổng khóa', nativeMigrationStatus.count],
