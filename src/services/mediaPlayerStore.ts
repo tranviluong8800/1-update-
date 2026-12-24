@@ -13,6 +13,7 @@ import { showFloatingToast } from './toastBus';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
 import {
   nativeClearMediaSession,
+  nativeControlMusicPlayback,
   nativePauseEmbeddedBrowserMedia,
   nativeSetMediaFullscreenActive,
   nativeSetVideoPictureInPictureEligible,
@@ -170,6 +171,10 @@ function isCurrentMediaRequest(requestId: number): boolean {
 
 /** Stop both in-app players and detach the old Android media-session projection. */
 function stopCurrentMediaEngines(): void {
+  // Stop the Android MediaPlayer directly as well as notifying mounted UI engines.
+  // The native service can outlive the React player component, so an event alone
+  // is not a reliable way to prevent native music overlapping a new video session.
+  void nativeControlMusicPlayback('stop');
   emitCommand({ target: 'music', type: 'stop' });
   emitCommand({ target: 'video', type: 'stop' });
   nativePauseEmbeddedBrowserMedia();
@@ -915,8 +920,7 @@ export function toggleVideoExpanded(): void {
 }
 
 export function closeAndStopMedia(): void {
-  emitCommand({ target: 'music', type: 'stop' });
-  emitCommand({ target: 'video', type: 'stop' });
+  stopCurrentMediaEngines();
   audioTaskManager.unregisterMediaController();
   setGlobalSelfAudioState({ isMusicPlaying: false });
   state = withProjection(emptyChannel(), emptyChannel(), null, 'closed', false);
