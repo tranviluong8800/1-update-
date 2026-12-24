@@ -375,8 +375,8 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     /** Widgets only project the app's verified weather snapshot; they never fetch a second forecast. */
     private static void refreshWeatherAsync(Context context) {
+        // refreshAll already updates all legacy styles and the flip-clock widget.
         refreshAll(context);
-        refreshFlipClockWidgets(context);
     }
 
     private static String weatherLabelForCode(int code) {
