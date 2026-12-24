@@ -139,12 +139,12 @@ public final class NativeMusicPlaybackService extends Service {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build());
             mediaSession.setCallback(new MediaSession.Callback() {
-                @Override public void onPlay() { handleControl("play", 0L, volume); }
-                @Override public void onPause() { handleControl("pause", 0L, volume); }
-                @Override public void onStop() { handleControl("stop", 0L, volume); }
-                @Override public void onSkipToNext() { handleControl("next", 0L, volume); }
-                @Override public void onSkipToPrevious() { handleControl("previous", 0L, volume); }
-                @Override public void onSeekTo(long position) { handleControl("seek", position, volume); }
+                @Override public void onPlay() { handleControl("play", 0L, volume, true); }
+                @Override public void onPause() { handleControl("pause", 0L, volume, true); }
+                @Override public void onStop() { handleControl("stop", 0L, volume, true); }
+                @Override public void onSkipToNext() { handleControl("next", 0L, volume, true); }
+                @Override public void onSkipToPrevious() { handleControl("previous", 0L, volume, true); }
+                @Override public void onSeekTo(long position) { handleControl("seek", position, volume, true); }
             }, progressHandler);
             Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
             if (launch != null) {
@@ -224,6 +224,7 @@ public final class NativeMusicPlaybackService extends Service {
             this, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
+        intent.putExtra("byUser", true);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -266,7 +267,8 @@ public final class NativeMusicPlaybackService extends Service {
             else if (A_NEXT.equals(action)) ctl = "next";
             else if (A_PREV.equals(action)) ctl = "previous";
             else if (A_STOP.equals(action)) ctl = "stop";
-            handleControl(ctl, intent.getLongExtra("positionMs", 0L), intent.getFloatExtra("volume", volume));
+            handleControl(ctl, intent.getLongExtra("positionMs", 0L),
+                intent.getFloatExtra("volume", volume), intent.getBooleanExtra("byUser", false));
         }
         return START_STICKY;
     }
@@ -330,8 +332,9 @@ public final class NativeMusicPlaybackService extends Service {
         } catch (IOException | RuntimeException e) { error = "Không mở được luồng âm thanh: " + e.getMessage(); releasePlayer(); publish(); }
     }
 
-    private void handle(String action, long pos) { handleControl(action, pos, volume); }
-    private void handleControl(String action, long pos, float vol) {
+    private void handle(String action, long pos) { handleControl(action, pos, volume, false); }
+    private void handleControl(String action, long pos, float vol) { handleControl(action, pos, vol, false); }
+    private void handleControl(String action, long pos, float vol, boolean byUser) {
         if ("play".equals(action)) {
             wantsPlay = true;
             if (prepared && player != null) {
@@ -389,7 +392,7 @@ public final class NativeMusicPlaybackService extends Service {
             stopForeground(true); stopSelf(); return;
         }
         saveState();
-        publish();
+        publish(byUser);
     }
 
     private void applyPlayerGain() {
@@ -511,7 +514,9 @@ public final class NativeMusicPlaybackService extends Service {
         if (player != null) { try { player.reset(); player.release(); } catch (Throwable ignored) {} player = null; }
     }
 
-    private JSONObject snapshot() {
+    private JSONObject snapshot() { return snapshot(false); }
+
+    private JSONObject snapshot(boolean byUser) {
         JSONObject item = queue.optJSONObject(index);
         JSONObject out = new JSONObject();
         try {
@@ -526,12 +531,15 @@ public final class NativeMusicPlaybackService extends Service {
             out.put("durationMs", prepared && player != null ? player.getDuration() : 0);
             out.put("index", index); out.put("queueJson", queue.toString()); out.put("error", error);
             out.put("hasAudioFocus", hasAudioFocus);
+            out.put("byUser", byUser);
         } catch (Throwable ignored) {}
         return out;
     }
 
-    private void publish() {
-        JSONObject snap = snapshot();
+    private void publish() { publish(false); }
+
+    private void publish(boolean byUser) {
+        JSONObject snap = snapshot(byUser);
         updateMediaSession();
         try {
             JSONObject item = queue.optJSONObject(index);
