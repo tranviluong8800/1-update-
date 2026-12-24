@@ -1663,23 +1663,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-<div className="space-y-1">
+          <div className="grid grid-cols-1 gap-3">
+            <div className="space-y-1">
               <label className="text-xs font-bold">Gmail đồng bộ</label>
               <input
                 type="email"
                 value={settings.googleEmail}
                 onChange={(e) => onUpdateSettings({ googleEmail: e.target.value })}
                 className="w-full min-h-[44px] px-3.5 text-sm app-input"
-              />
-            </div>
-<div className="space-y-1">
-              <label className="text-xs font-bold">Firebase Project ID</label>
-              <input
-                type="text"
-                value={settings.firebaseProjectId}
-                onChange={(e) => onUpdateSettings({ firebaseProjectId: e.target.value })}
-                className="w-full min-h-[44px] px-3.5 text-sm font-mono app-input"
               />
             </div>
           </div>
