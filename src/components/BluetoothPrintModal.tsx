@@ -392,7 +392,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
           txt.includes('bật') ||
           txt.includes('ok')
         ) {
-          if (!btEnabled) void handleToggleBluetooth();
+          if (!btEnabled || !btPermissionGranted) void handleToggleBluetooth();
           else {
             setStep(2);
             runScan();
