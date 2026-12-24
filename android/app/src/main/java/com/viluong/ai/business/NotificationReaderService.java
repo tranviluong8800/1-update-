@@ -69,6 +69,12 @@ public class NotificationReaderService extends NotificationListenerService {
     public static final String KEY_PROACTIVE_VOICE_ENABLED =
             "proactive_notif_voice_enabled";
 
+    public static final String KEY_PROACTIVE_BANK_TRANSFER_ENABLED =
+            "proactive_notif_bank_transfer_enabled";
+
+    public static final String KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED =
+            "proactive_notif_deposit_debt_enabled";
+
     public static final String KEY_PROACTIVE_QUIET_ENABLED =
             "proactive_notif_quiet_enabled";
 
@@ -1438,6 +1444,18 @@ public class NotificationReaderService extends NotificationListenerService {
                 .apply();
     }
 
+    public static void setProactiveAssistantGroupsEnabled(
+            Context context,
+            boolean bankTransferEnabled,
+            boolean depositDebtEnabled
+    ) {
+        if (context == null) return;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_PROACTIVE_BANK_TRANSFER_ENABLED, bankTransferEnabled)
+                .putBoolean(KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED, depositDebtEnabled)
+                .apply();
+    }
+
     private boolean isInProactiveQuietHours(
             SharedPreferences prefs
     ) {
@@ -1496,6 +1514,15 @@ public class NotificationReaderService extends NotificationListenerService {
      * This classifier is used only by Assistant Work and requires both
      * machine context and a real money-movement signal.
      */
+    private boolean isBankSourceNotification(String appName, String sender) {
+        String source = stripAccentsLower(
+                (appName == null ? "" : appName) + " " + (sender == null ? "" : sender)
+        );
+        return Pattern.compile(
+                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|\\bmb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
+        ).matcher(source).matches();
+    }
+
     private boolean isStrictMachinePaymentNotification(
             String appName,
             String sender,
@@ -1678,7 +1705,19 @@ public class NotificationReaderService extends NotificationListenerService {
         // Assistant Work may inspect a strict machine-payment event even when
         // its source app is not selected for ordinary TTS reading.
         // This never turns normal chat messages into order prompts.
-        boolean strictMachinePayment = isStrictMachinePaymentNotification(
+        boolean bankPaymentGroupEnabled = prefs.getBoolean(
+                KEY_PROACTIVE_BANK_TRANSFER_ENABLED,
+                true
+        );
+        boolean depositPaymentGroupEnabled = prefs.getBoolean(
+                KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED,
+                true
+        );
+        boolean isBankPaymentSource = isBankSourceNotification(appName, sender);
+        boolean paymentGroupEnabled = isBankPaymentSource
+                ? bankPaymentGroupEnabled
+                : depositPaymentGroupEnabled;
+        boolean strictMachinePayment = paymentGroupEnabled && isStrictMachinePaymentNotification(
                 appName,
                 sender,
                 message
