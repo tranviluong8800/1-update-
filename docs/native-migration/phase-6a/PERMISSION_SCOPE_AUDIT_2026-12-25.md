@@ -101,3 +101,11 @@ WidgetActionReceiver is explicitly exported=false; retain that as a positive con
 - In hồ sơ dùng Android Print Manager/PrintDocumentAdapter; không thêm quyền storage rộng.
 - Google Contacts tái sử dụng People API HTTPS được allowlist ở Native Google request plugin và token Google đã lưu mã hóa; không gọi `ContactsContract` trực tiếp và không tạo bản ghi danh bạ từ app nếu người dùng chưa xác nhận.
 - Còn cần kiểm thử trên HONOR: quay lại foreground sau khi mở system editor, thu hồi quyền/đăng xuất Google, People API lỗi 401/403, bản in và Calendar provider không có trên máy. Đây là kiểm thử runtime, CI build không thay thế.
+
+## 10. Google Calendar direct API từ Native Customer — 25-12-2026
+
+- Native `NativeCustomersScreen` dispatch action `customers:syncGoogleCalendar` với các đơn Room của khách; App.tsx cập nhật reminder bằng `upsertOrderCalendarReminders` và gọi `syncRemindersBatch`.
+- HTTP requests đi qua Native Google request bridge/allowlist hiện có; OAuth scope `calendar.events` và token Android Keystore hiện có được tái sử dụng. Không thêm `READ_CALENDAR`/`WRITE_CALENDAR`, không đọc/ghi Calendar Provider.
+- Chỉ đồng bộ khi có token hợp lệ; nếu thiếu/hết hạn, UI báo người dùng kết nối lại qua luồng Google hiện hữu trong Settings, không tự bật đăng nhập hoặc đổi tài khoản.
+- Các event đã sync trước đó không tự PATCH: kết quả trả số lượng cần xác nhận, nút riêng gửi `allowPatchExisting=true` sau khi người dùng xác nhận.
+- Run #991 tại commit `af230a6035e742963720308ada8a8bb42a4ae573` SUCCESS: web lint/type-check/build, Capacitor sync, widget checks, signed Release, V2 signature, certificate/package/version verification và artifact upload. Đây chỉ là CI evidence; cần test trên HONOR: scope Calendar có sẵn/thiếu, token hết hạn, event mới, event cũ cần PATCH và nhấn “Để sau”/xác nhận.
