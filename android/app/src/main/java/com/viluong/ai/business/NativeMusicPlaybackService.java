@@ -114,7 +114,10 @@ public final class NativeMusicPlaybackService extends Service {
                 MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
                     | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
             );
-            mediaSession.setPlaybackToLocal(AudioManager.STREAM_MUSIC);
+            mediaSession.setPlaybackToLocal(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build());
             mediaSession.setCallback(new MediaSession.Callback() {
                 @Override public void onPlay() { handleControl("play", 0L, volume); }
                 @Override public void onPause() { handleControl("pause", 0L, volume); }
