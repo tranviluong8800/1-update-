@@ -158,7 +158,7 @@ internal fun ViluongNativeShell(firebaseUid: String) {
             selectedTab
         ) { tab ->
             when (tab) {
-                VlMainTab.OVERVIEW, VlMainTab.SALES, VlMainTab.NOTICES -> selectedTab = tab
+                VlMainTab.OVERVIEW, VlMainTab.SALES, VlMainTab.NOTICES, VlMainTab.HISTORY -> selectedTab = tab
                 VlMainTab.WEB -> NativeShellActivity.openMainAppTab(context, "web")
                 VlMainTab.ASSISTANT -> NativeShellActivity.openMainAppTab(context, "assistant")
                 VlMainTab.SETTINGS -> NativeShellActivity.openMainAppTab(context, "settings")
