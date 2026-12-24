@@ -1646,10 +1646,17 @@ export const AssistantMiniBrowser = forwardRef<
   }, [useNativeWv]);
 
   useEffect(() => {
-    if ((!open || !isTabActive) && useNativeWv) {
-      lastSyncedBoundsRef.current = '';
-      nativePauseEmbeddedBrowserMedia();
-      nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+    if (!open || !isTabActive) {
+      // A hidden browser tab must not keep its React YouTube iframe playing
+      // behind the app's own Music/Video player.
+      if (typeof window !== 'undefined') {
+        try { window.dispatchEvent(new Event('vl:pause-external-media')); } catch { /* Ignore. */ }
+      }
+      if (useNativeWv) {
+        lastSyncedBoundsRef.current = '';
+        nativePauseEmbeddedBrowserMedia();
+        nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+      }
     }
   }, [open, isTabActive, useNativeWv]);
 
