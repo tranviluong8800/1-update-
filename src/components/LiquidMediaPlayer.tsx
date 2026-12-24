@@ -266,7 +266,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       kind: 'music',
       isPlaying: () => isMusicPlayingRef.current,
       pauseForInterrupt: () => {
-        if (track.audioPreviewUrl && audioRef.current) {
+        if (track.audioPreviewUrl && isNativeAndroid()) {
+          musicPauseRequestedByInterruptRef.current = true;
+          void nativeControlMusicPlayback('pause');
+        } else if (track.audioPreviewUrl && audioRef.current) {
           audioRef.current.pause();
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           try {
@@ -278,7 +281,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         }
       },
       resumeFromInterrupt: () => {
-        if (track.audioPreviewUrl && audioRef.current) {
+        if (track.audioPreviewUrl && isNativeAndroid()) {
+          musicPauseRequestedByInterruptRef.current = false;
+          void nativeControlMusicPlayback('play');
+        } else if (track.audioPreviewUrl && audioRef.current) {
           void audioRef.current.play().catch(() => {});
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           try {
