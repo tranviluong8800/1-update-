@@ -108,7 +108,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
                 Icon(Icons.Rounded.Inventory2,null,tint=GlassCyan)
                 Text("Chọn nhanh từ Kho (3)",color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(start=7.dp))
             }
-            val quick = inventory.filter { it.string("id") != "inv-2" }.take(3)
+            val quick = inventory
             quick.forEach { item ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if(inventoryId==item.string("id")) Color(0x337B65E8) else Color.White.copy(alpha=.55f)).clickable {
                     inventoryId=item.string("id"); productName=item.string("name"); price=item.number("price").toLong().toString()
@@ -239,7 +239,7 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
 internal fun NativeInventoryScreen(uid: String) {
     val context=LocalContext.current;val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
     val executor=remember{Executors.newSingleThreadExecutor()};val main=remember{Handler(Looper.getMainLooper())}
-    var inventory by remember{mutableStateOf(listOf<JSONObject>())};var page by remember{mutableIntStateOf(1)};var category by remember{mutableStateOf("Tất cả")}
+    var inventory by remember{mutableStateOf(listOf<JSONObject>())};var category by remember{mutableStateOf("Tất cả")}
     var editing by remember{mutableStateOf<JSONObject?>(null)};var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var stock by remember{mutableStateOf("")};var condition by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
     fun load(){executor.execute{try{val data=repo.inventory(uid);main.post{inventory=data}}catch(e:Exception){main.post{error=e.message?:"Không đọc được kho hàng."}}}}
     LaunchedEffect(uid){load()}
@@ -247,25 +247,22 @@ internal fun NativeInventoryScreen(uid: String) {
         val n=item.string("name").lowercase()
         return when { "gò" in n || "giày" in n -> "giày da"; "chặt" in n -> "chặt"; "logo" in n || "dập" in n || "ép" in n -> "dập"; else -> "ba lô" }
     }
-    val ordered=inventory.sortedBy { when(it.string("id")){"inv-1"->0;"inv-3"->1;"inv-4"->2;"inv-2"->3;else->4} }
+    val ordered=inventory.sortedBy { when(it.string("id")){"inv-1"->0;"inv-2"->1;"inv-3"->2;"inv-4"->3;else->4} }
     val filtered=if(category=="Tất cả") ordered else ordered.filter{categoryOf(it)==category}
-    val visible=if(category=="Tất cả" && page==1) filtered.filter{it.string("id")!="inv-2"}.take(3) else if(category=="Tất cả" && page==2) filtered.filter{it.string("id")!="inv-1" && it.string("id")!="inv-3" && it.string("id")!="inv-4"} else filtered
+    val totalMachines=inventory.sumOf{it.optInt("stock",0).coerceAtLeast(0)}
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         GlassPanel {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Kho máy (3 loại · 12 máy)",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                Text("Kho máy",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
                 Button(onClick={editing=JSONObject();name="";price="";stock="1";condition=""}){Text("+ Thêm máy")}
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                listOf("Tất cả","ba lô","giày da","chặt","dập").forEach { item -> FilterChip(selected=category==item,onClick={category=item;page=1},label={Text(item)}) }
+                listOf("Tất cả","ba lô","giày da","chặt","dập").forEach { item -> FilterChip(selected=category==item,onClick={category=item},label={Text(item)}) }
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                (1..2).forEach { p -> FilterChip(selected=page==p,onClick={page=p},label={Text("Trang $p")}) }
-                Text("Đang có ${inventory.size} loại · ${inventory.sumOf{it.optInt("stock",0)}} máy",color=TextMuted,fontSize=11.sp,modifier=Modifier.align(Alignment.CenterVertically))
-            }
+            Text("Đang có ${inventory.size} loại · $totalMachines máy (hiển thị đầy đủ)",color=TextMuted,fontSize=11.sp)
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.weight(1f)) {
-            items(visible,key={it.string("id")}) { item ->
+            items(filtered,key={it.string("id")}) { item ->
                 GlassPanel {
                     Text(item.string("name"),color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold)
                     Text(moneyText(item.number("price")),color=GlassCyan,fontSize=15.sp,fontWeight=FontWeight.Bold)
