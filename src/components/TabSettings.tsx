@@ -1191,7 +1191,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         id="settings-shop"
         className="app-card p-5 space-y-4 border border-blue-300/60 settings-glass-card"
         onSubmit={handleSaveShopLocation}
-        className="app-card p-5 space-y-4 border border-blue-300/60"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1811,7 +1810,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         </div>
 
         {/* Cloud Sync + Drive + Chinese ROM Battery Optimization */}
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-cloud" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex items-center gap-3">
             <Icon3D name="sync" size={48} />
             <div>
@@ -3380,7 +3379,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
       {/* In ấn: 20 Mẫu hóa đơn, Máy in Wi-Fi / LAN & In từ File trên điện thoại */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-print" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Icon3D name="print" size={48} />
@@ -3723,7 +3722,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
       {/* Row 3: Logo & Signature Trần Vĩ Lương + 5 Themes + Capacitor */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-brand" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex items-center gap-3">
             <Icon3D name="signature" size={48} />
             <div>
@@ -3821,7 +3820,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
         {/* 5 Themes + Capacitor APK Info */}
         <div className="space-y-6">
-          <div id="settings-cloud" className="app-card p-5 space-y-4 settings-glass-card">
+          <div id="settings-appearance" className="app-card p-5 space-y-4 settings-glass-card">
             <div className="flex items-center gap-3">
               <Icon3D name="palette" size={48} />
               <div>
