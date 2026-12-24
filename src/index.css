@@ -1303,9 +1303,14 @@ body.vl-video-fullscreen-active .app-canvas::before {
   overflow: hidden;
 }
 .vl-bottom-nav-icon {
-  flex: 0 0 40px;
-  width: 40px;
+  flex: 0 1 40px;
+  width: min(40px, 100%);
   height: 40px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vl-bottom-nav-icon > *,
+.vl-bottom-nav-icon svg {
   max-width: 100%;
 }
 .vl-bottom-nav-label {
