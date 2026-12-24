@@ -776,6 +776,11 @@ public class MainActivity extends BridgeActivity {
         NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this);
 
         super.onCreate(savedInstanceState);
+        try {
+            EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not restore Native Shell tab state", error);
+        }
 
         embeddedBrowserFileChooserLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -864,6 +869,16 @@ public class MainActivity extends BridgeActivity {
                 "Could not request preferred refresh rate; using system default",
                 error
             );
+        }
+    }
+
+    @Override
+    public void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        try {
+            EmbeddedBrowserManager.getInstance().saveNativeShellTabStatesToBundle(outState);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not save Native Shell tab state", error);
         }
     }
 

@@ -17,7 +17,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.Environment;
 import android.os.Parcel;
-import android.util.AtomicFile;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -39,11 +38,6 @@ import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
 import android.widget.FrameLayout;
 import com.getcapacitor.JSObject;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.ArrayList;
@@ -112,9 +106,10 @@ public final class EmbeddedBrowserManager {
         "tiktok.com/login"
     };
 
-    private static final int NATIVE_SHELL_STATE_MAGIC = 0x564C4252;
-    private static final int NATIVE_SHELL_STATE_VERSION = 1;
-    private static final int MAX_NATIVE_SHELL_STATE_BYTES = 8 * 1024 * 1024;
+    private static final String NATIVE_SHELL_SAVED_STATES_KEY = "vl.native.shell.browser.saved_states";
+    private static final String NATIVE_SHELL_ACTIVE_TAB_KEY = "vl.native.shell.browser.active_tab";
+    // Leave headroom below Binder's transaction limit for the rest of Activity state.
+    private static final int MAX_NATIVE_SHELL_SAVED_STATE_BYTES = 384 * 1024;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
@@ -1097,8 +1092,8 @@ public final class EmbeddedBrowserManager {
                     );
                 }
                 view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx){var n=window.__vlTabSwipeTarget;if(!n)return true;if(n.closest&&n.closest('input,textarea,select,[type=range],[role=slider],[contenteditable=true],video,audio'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
-                // Persist after each completed top-level navigation so a force-stop or
-                // process kill can still recover this tab's WebBackForwardList.
+                // Refresh the in-memory tab snapshot after each completed navigation;
+                // Activity.onSaveInstanceState later hands it to Android's state manager.
                 if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
                     saveNativeShellTabStateInternal(nativeShellActiveTabId);
                 }
@@ -1407,7 +1402,6 @@ public final class EmbeddedBrowserManager {
                 boolean restored = false;
                 if (needsStateRestore && !safeTabId.isEmpty()) {
                     Bundle savedState = nativeShellTabStates.get(safeTabId);
-                    if (savedState == null) savedState = loadNativeShellTabStateFromDisk(safeTabId);
                     if (savedState != null) {
                         try {
                             Bundle restoreBundle = new Bundle(savedState);
@@ -1420,11 +1414,9 @@ public final class EmbeddedBrowserManager {
                                 applySiteWebSettings(view, currentUrl);
                             } else {
                                 nativeShellTabStates.remove(safeTabId);
-                                deleteNativeShellTabStateFromDisk(safeTabId);
                             }
                         } catch (Throwable restoreError) {
                             nativeShellTabStates.remove(safeTabId);
-                            deleteNativeShellTabStateFromDisk(safeTabId);
                             android.util.Log.w("ViLuongWebView", "Could not restore active tab after Activity recreation", restoreError);
                         }
                     }
@@ -1537,7 +1529,6 @@ public final class EmbeddedBrowserManager {
                 nativeShellActiveTabId = targetTabId.trim();
                 String safeTargetTabId = targetTabId.trim();
                 Bundle target = nativeShellTabStates.get(safeTargetTabId);
-                if (target == null) target = loadNativeShellTabStateFromDisk(safeTargetTabId);
                 webView.stopLoading();
                 boolean restored = false;
                 if (target != null) {
@@ -1552,11 +1543,9 @@ public final class EmbeddedBrowserManager {
                             applySiteWebSettings(webView, currentUrl);
                         } else {
                             nativeShellTabStates.remove(safeTargetTabId);
-                            deleteNativeShellTabStateFromDisk(safeTargetTabId);
                         }
                     } catch (Throwable restoreError) {
                         nativeShellTabStates.remove(safeTargetTabId);
-                        deleteNativeShellTabStateFromDisk(safeTargetTabId);
                         android.util.Log.w("ViLuongWebView", "Could not restore browser tab state", restoreError);
                     }
                 }
@@ -1575,112 +1564,101 @@ public final class EmbeddedBrowserManager {
     }
 
     /**
-     * Store each tab's WebView state in app-private storage. Android may kill the
-     * process without calling Activity.onDestroy(), so the in-memory Bundle map
-     * alone is not sufficient to recover the tab's Back/Forward list.
+     * Estimate a Bundle's transaction size without marshalling it to disk.
+     * The framework owns serialization of Activity saved-state Bundles.
      */
-    private File getNativeShellTabStateFile(String tabId) {
-        Activity activity = activityRef.get();
-        if (activity == null || tabId == null) return null;
-        String safeTabId = tabId.trim();
-        if (!safeTabId.matches("[A-Za-z0-9_-]{1,64}")) return null;
-        try {
-            File directory = new File(activity.getFilesDir(), "native_browser_tabs");
-            if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
-                return null;
-            }
-            return new File(directory, "tab_" + safeTabId + ".state");
-        } catch (Throwable error) {
-            android.util.Log.w("ViLuongWebView", "Could not access private browser state directory", error);
-            return null;
-        }
-    }
-
-    private void persistNativeShellTabStateToDisk(String tabId, Bundle state) {
-        if (state == null) return;
+    private int estimateNativeShellTabStateBytes(Bundle state) {
+        if (state == null) return Integer.MAX_VALUE;
         Parcel parcel = Parcel.obtain();
         try {
-            parcel.writeInt(NATIVE_SHELL_STATE_MAGIC);
-            parcel.writeInt(NATIVE_SHELL_STATE_VERSION);
             parcel.writeBundle(state);
-            byte[] bytes = parcel.marshall();
-            if (bytes == null || bytes.length == 0 || bytes.length > MAX_NATIVE_SHELL_STATE_BYTES) {
-                android.util.Log.w("ViLuongWebView", "Native browser tab state exceeds the persistence size limit");
-                return;
-            }
-            File target = getNativeShellTabStateFile(tabId);
-            if (target == null) return;
-            AtomicFile atomicFile = new AtomicFile(target);
-            FileOutputStream output = null;
-            try {
-                output = atomicFile.startWrite();
-                output.write(bytes);
-                output.flush();
-                output.getFD().sync();
-                atomicFile.finishWrite(output);
-                output = null;
-            } catch (Throwable error) {
-                if (output != null) {
-                    try { atomicFile.failWrite(output); } catch (Throwable ignored) { }
-                }
-                android.util.Log.w("ViLuongWebView", "Could not persist Native Shell tab state", error);
-            }
+            return parcel.dataSize();
         } catch (Throwable error) {
-            android.util.Log.w("ViLuongWebView", "Could not serialize Native Shell tab state", error);
+            android.util.Log.w("ViLuongWebView", "Could not estimate saved browser state size", error);
+            return Integer.MAX_VALUE;
         } finally {
             parcel.recycle();
         }
     }
 
-    private Bundle loadNativeShellTabStateFromDisk(String tabId) {
-        File target = getNativeShellTabStateFile(tabId);
-        if (target == null) return null;
-        // A newly created tab has no persisted snapshot yet; avoid treating that
-        // normal condition as a corrupt-state read or emitting a warning.
-        File backup = new File(target.getPath() + ".bak");
-        if (!target.exists() && !backup.exists()) return null;
-        AtomicFile atomicFile = new AtomicFile(target);
-        Parcel parcel = Parcel.obtain();
-        try (FileInputStream input = atomicFile.openRead();
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int read;
-            int total = 0;
-            while ((read = input.read(buffer)) != -1) {
-                total += read;
-                if (total > MAX_NATIVE_SHELL_STATE_BYTES) {
-                    throw new IOException("Saved browser tab state exceeds the size limit");
-                }
-                output.write(buffer, 0, read);
-            }
-            byte[] bytes = output.toByteArray();
-            if (bytes.length < 8) throw new IOException("Saved browser tab state is incomplete");
-            parcel.unmarshall(bytes, 0, bytes.length);
-            parcel.setDataPosition(0);
-            if (parcel.readInt() != NATIVE_SHELL_STATE_MAGIC
-                || parcel.readInt() != NATIVE_SHELL_STATE_VERSION) {
-                throw new IOException("Saved browser tab state has an unsupported format");
-            }
-            Bundle restored = parcel.readBundle(EmbeddedBrowserManager.class.getClassLoader());
-            if (restored == null) throw new IOException("Saved browser tab state is empty");
-            restored.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
-            nativeShellTabStates.put(tabId.trim(), restored);
-            return restored;
+    private int addNativeShellTabStateToSavedBundle(
+        Bundle destination, String tabId, Bundle state, int bytesAlreadyUsed
+    ) {
+        if (destination == null || tabId == null || state == null) return bytesAlreadyUsed;
+        int size = estimateNativeShellTabStateBytes(state);
+        if (size <= 0 || size > MAX_NATIVE_SHELL_SAVED_STATE_BYTES
+            || bytesAlreadyUsed + size > MAX_NATIVE_SHELL_SAVED_STATE_BYTES) {
+            android.util.Log.w("ViLuongWebView", "Skipped saved state for tab " + tabId
+                + " to keep Activity state below the Binder size budget");
+            return bytesAlreadyUsed;
+        }
+        try {
+            Bundle copy = new Bundle(state);
+            copy.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+            destination.putBundle(tabId, copy);
+            return bytesAlreadyUsed + size;
         } catch (Throwable error) {
-            android.util.Log.w("ViLuongWebView", "Could not read persisted Native Shell tab state", error);
-            try { atomicFile.delete(); } catch (Throwable ignored) { }
-            return null;
-        } finally {
-            parcel.recycle();
+            android.util.Log.w("ViLuongWebView", "Could not add browser tab to Activity saved state", error);
+            return bytesAlreadyUsed;
         }
     }
 
-    private void deleteNativeShellTabStateFromDisk(String tabId) {
-        File target = getNativeShellTabStateFile(tabId);
-        if (target == null) return;
-        try { new AtomicFile(target).delete(); }
-        catch (Throwable error) {
-            android.util.Log.w("ViLuongWebView", "Could not delete closed Native Shell tab state", error);
+    /**
+     * Put the in-memory WebView snapshots into Activity's normal saved-state Bundle.
+     * Android, not app code, serializes this Bundle so the platform owns compatibility.
+     */
+    public void saveNativeShellTabStatesToBundle(Bundle outState) {
+        if (outState == null) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            android.util.Log.w("ViLuongWebView", "Browser state must be saved from the Activity main thread");
+            return;
+        }
+        try {
+            if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty() && webView != null) {
+                saveNativeShellTabStateInternal(nativeShellActiveTabId);
+            }
+            Bundle snapshots = new Bundle();
+            int usedBytes = 0;
+            String activeId = nativeShellActiveTabId == null ? "" : nativeShellActiveTabId;
+            if (!activeId.isEmpty()) {
+                usedBytes = addNativeShellTabStateToSavedBundle(
+                    snapshots, activeId, nativeShellTabStates.get(activeId), usedBytes
+                );
+            }
+            for (Map.Entry<String, Bundle> entry : nativeShellTabStates.entrySet()) {
+                if (entry.getKey().equals(activeId)) continue;
+                usedBytes = addNativeShellTabStateToSavedBundle(
+                    snapshots, entry.getKey(), entry.getValue(), usedBytes
+                );
+            }
+            outState.putBundle(NATIVE_SHELL_SAVED_STATES_KEY, snapshots);
+            outState.putString(NATIVE_SHELL_ACTIVE_TAB_KEY, activeId);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not save Native Shell browser state with Activity", error);
+        }
+    }
+
+    /** Restore only the Bundles supplied by Android through Activity saved state. */
+    public void restoreNativeShellTabStatesFromBundle(Bundle savedInstanceState) {
+        if (savedInstanceState == null) return;
+        try {
+            Bundle snapshots = savedInstanceState.getBundle(NATIVE_SHELL_SAVED_STATES_KEY);
+            if (snapshots != null) {
+                snapshots.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+                for (String tabId : snapshots.keySet()) {
+                    if (tabId == null || !tabId.matches("[A-Za-z0-9_-]{1,64}")) continue;
+                    Bundle state = snapshots.getBundle(tabId);
+                    if (state == null) continue;
+                    state.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+                    nativeShellTabStates.put(tabId, new Bundle(state));
+                }
+            }
+            String restoredActiveId = savedInstanceState.getString(NATIVE_SHELL_ACTIVE_TAB_KEY, "");
+            if (restoredActiveId != null && restoredActiveId.matches("[A-Za-z0-9_-]{1,64}")) {
+                nativeShellActiveTabId = restoredActiveId;
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not restore Native Shell browser state from Activity", error);
         }
     }
 
@@ -1690,10 +1668,7 @@ public final class EmbeddedBrowserManager {
         try {
             Bundle saved = new Bundle();
             WebBackForwardList snapshot = webView.saveState(saved);
-            if (snapshot != null) {
-                nativeShellTabStates.put(safeTabId, saved);
-                persistNativeShellTabStateToDisk(safeTabId, saved);
-            }
+            if (snapshot != null) nativeShellTabStates.put(safeTabId, saved);
         } catch (Throwable error) {
             android.util.Log.w("ViLuongWebView", "Could not save active Native Shell tab state", error);
         }
@@ -1713,10 +1688,7 @@ public final class EmbeddedBrowserManager {
     public void removeNativeShellTabState(String tabId) {
         if (tabId == null || tabId.trim().isEmpty()) return;
         final String safeTabId = tabId.trim();
-        mainHandler.post(() -> {
-            nativeShellTabStates.remove(safeTabId);
-            deleteNativeShellTabStateFromDisk(safeTabId);
-        });
+        mainHandler.post(() -> nativeShellTabStates.remove(safeTabId));
     }
 
     private static final String NATIVE_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT =
