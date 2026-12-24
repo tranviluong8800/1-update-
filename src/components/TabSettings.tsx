@@ -4,6 +4,13 @@ import {
   Check,
   Clipboard,
   Code2,
+  Cloud,
+  Database,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Volume2,
   Crosshair,
   Download,
   ExternalLink,
@@ -1124,11 +1131,65 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     { id: 'frosted', name: 'Viền Sáng Thủy Tinh', desc: 'Kính mờ phản quang tối', preview: 'bg-gradient-to-br from-slate-900 to-indigo-950 border-sky-300/70' },
   ];
 
+  const settingsCategories = [
+    { id: 'settings-shop', title: 'Cửa hàng', subtitle: 'Tên, số điện thoại, địa chỉ', icon: Store, tone: 'from-sky-400/30 to-cyan-300/10' },
+    { id: 'settings-ai', title: 'AI & API Key', subtitle: 'Trợ lý, nhà cung cấp, kết nối', icon: Sparkles, tone: 'from-violet-500/30 to-fuchsia-400/10' },
+    { id: 'settings-cloud', title: 'Đồng bộ & Sao lưu', subtitle: 'Google, Firebase, dữ liệu', icon: Cloud, tone: 'from-blue-500/30 to-indigo-400/10' },
+    { id: 'settings-voice', title: 'Giọng nói & Micro', subtitle: 'TTS, đánh thức, chạy nền', icon: Volume2, tone: 'from-cyan-400/30 to-blue-400/10' },
+    { id: 'settings-print', title: 'In ấn', subtitle: 'Máy in, mẫu hóa đơn, file', icon: Printer, tone: 'from-indigo-400/30 to-violet-400/10' },
+    { id: 'settings-diagnostics', title: 'Chẩn đoán lỗi', subtitle: `${errorHistory.length} mục nhật ký hiện có`, icon: ShieldCheck, tone: 'from-rose-400/25 to-orange-300/10' },
+    { id: 'settings-brand', title: 'Thương hiệu', subtitle: 'Logo và chữ ký', icon: Database, tone: 'from-amber-400/25 to-orange-300/10' },
+    { id: 'settings-appearance', title: 'Giao diện', subtitle: '5 chế độ Liquid Glass', icon: Palette, tone: 'from-fuchsia-400/25 to-blue-400/10' },
+    { id: 'settings-system', title: 'Hệ thống', subtitle: 'Thông tin ứng dụng & công cụ', icon: Smartphone, tone: 'from-slate-400/25 to-sky-400/10' },
+  ];
+
+  const jumpToSettingsCategory = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="settings-screen space-y-6">
+      <section className="settings-hub relative overflow-hidden rounded-[28px] border border-white/50 p-4 sm:p-5">
+        <div className="settings-hub-glow pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-violet-400/25 blur-3xl" />
+        <div className="settings-hub-glow pointer-events-none absolute -bottom-20 -left-10 h-44 w-44 rounded-full bg-cyan-400/20 blur-3xl" />
+        <div className="relative flex items-center justify-between gap-3 mb-4">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.22em] font-black text-sky-700 dark:text-sky-200">VĨ LƯƠNG BUSINESS</p>
+            <h2 className="text-lg sm:text-xl font-black tracking-tight">Trung tâm cài đặt</h2>
+            <p className="text-xs app-text-muted mt-1">Chọn nhóm chức năng để đi thẳng đến phần cần chỉnh.</p>
+          </div>
+          <div className="settings-hub-mark grid place-items-center h-12 w-12 rounded-2xl border border-white/60 bg-white/25 shadow-lg shadow-indigo-500/10">
+            <Sparkles className="h-6 w-6 text-indigo-600 dark:text-cyan-200" />
+          </div>
+        </div>
+        <div className="relative grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {settingsCategories.map((category) => {
+            const CategoryIcon = category.icon;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => jumpToSettingsCategory(category.id)}
+                className={`settings-category-tile group relative min-h-[82px] overflow-hidden rounded-2xl border border-white/55 bg-gradient-to-br ${category.tone} p-3 text-left shadow-lg shadow-slate-900/5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]`}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/60 bg-white/35 shadow-inner backdrop-blur-xl">
+                    <CategoryIcon className="h-[18px] w-[18px] text-slate-800 dark:text-white drop-shadow-sm" strokeWidth={2.2} />
+                  </span>
+                  <span className="text-slate-600/70 dark:text-white/70 text-xs">↗</span>
+                </span>
+                <span className="mt-2 block text-xs font-black tracking-tight">{category.title}</span>
+                <span className="mt-0.5 block text-[10px] leading-snug app-text-muted">{category.subtitle}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Cài đặt > Địa chỉ cửa hàng */}
       <form
-        id="shop-address-section"
+        id="settings-shop"
+        className="app-card p-5 space-y-4 border border-blue-300/60 settings-glass-card"
         onSubmit={handleSaveShopLocation}
         className="app-card p-5 space-y-4 border border-blue-300/60"
       >
@@ -1242,7 +1303,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       </form>
 
       {/* Trợ Lý Liquid 3D — Quản lý 7 khe API Key */}
-      <div className="app-card p-5 space-y-4">
+      <div id="settings-ai" className="app-card p-5 space-y-4 settings-glass-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Icon3D name="smartphone" size={48} />
@@ -2117,7 +2178,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       </div>
 
       {/* Row 2: Audio Volume Sliders + TTS Voice Personas */}
-      <div className="app-card p-5 space-y-5">
+      <div id="settings-voice" className="app-card p-5 space-y-5 settings-glass-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Icon3D name="volume" size={48} />
@@ -3557,7 +3618,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         </div>
 
         {/* Lịch sử lỗi & Chẩn đoán hệ thống */}
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-diagnostics" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-300/60 flex items-center justify-center shrink-0">
@@ -3760,7 +3821,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
         {/* 5 Themes + Capacitor APK Info */}
         <div className="space-y-6">
-          <div className="app-card p-5 space-y-4">
+          <div id="settings-cloud" className="app-card p-5 space-y-4 settings-glass-card">
             <div className="flex items-center gap-3">
               <Icon3D name="palette" size={48} />
               <div>
@@ -3801,7 +3862,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </div>
           </div>
 
-          <div className="app-card p-5 space-y-3">
+          <div id="settings-system" className="app-card p-5 space-y-3 settings-glass-card">
             <div className="flex items-center gap-3">
               <Icon3D name="smartphone" size={48} />
               <div>
