@@ -12,6 +12,7 @@ import {
   Order,
 } from '../types/app';
 import { getGoogleAccessToken, saveGoogleAccessToken } from './googleAuth';
+import { isNativeAndroid, nativeGoogleDriveRequest } from '../utils/capacitorBridge';
 import { ClassificationConfig } from './classificationStore';
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
@@ -384,9 +385,48 @@ function formatGoogleDriveApiError(status: number, rawBody: string, statusText: 
 }
 
 async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
+  if (isNativeAndroid()) {
+    const headers = init.headers as Record<string, string> | undefined;
+    const contentType = headers
+      ? Object.entries(headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1] || ''
+      : '';
+    const nativeResponse = await nativeGoogleDriveRequest({
+      url,
+      method: String(init.method || 'GET').toUpperCase(),
+      contentType,
+      body: typeof init.body === 'string' ? init.body : '',
+    });
+
+    if (nativeResponse) {
+      if (nativeResponse.status === 401) {
+        void saveGoogleAccessToken(null);
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (!nativeResponse.ok) {
+        if (nativeResponse.status === 0) {
+          throw new Error(nativeResponse.error || 'Không thể kết nối Google Drive từ Android Native.');
+        }
+        throw new Error(formatGoogleDriveApiError(
+          nativeResponse.status,
+          nativeResponse.body || '',
+          nativeResponse.error || ''
+        ));
+      }
+      if (nativeResponse.status === 204 || !nativeResponse.body) {
+        return {} as T;
+      }
+      try {
+        return JSON.parse(nativeResponse.body) as T;
+      } catch {
+        throw new Error('Google Drive Native trả về dữ liệu JSON không hợp lệ.');
+      }
+    }
+  }
+
+  // Web and compatibility fallback: continue using the existing browser transport.
   const response = await fetch(url, init);
   if (response.status === 401) {
-    saveGoogleAccessToken(null);
+    void saveGoogleAccessToken(null);
     throw new Error('AUTH_REQUIRED');
   }
   if (!response.ok) {
