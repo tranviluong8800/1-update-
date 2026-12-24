@@ -16,7 +16,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,7 +28,7 @@ import org.json.JSONObject
 @Composable
 internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycle = (context as? ComponentActivity)?.lifecycle
     var accessGranted by remember { mutableStateOf(NotificationReaderService.isNotificationAccessGranted(context)) }
     var readerEnabled by remember { mutableStateOf(NotificationReaderService.isReaderEnabled(context)) }
     var notifications by remember { mutableStateOf(emptyList<JSONObject>()) }
@@ -43,12 +42,16 @@ internal fun NativeNotificationScreen(onOpenFullSettings: () -> Unit) {
     LaunchedEffect(Unit) { refresh() }
 
     // Refresh permission and reader state after returning from Android Settings.
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refresh()
+    DisposableEffect(lifecycle) {
+        if (lifecycle == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) refresh()
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Column(
