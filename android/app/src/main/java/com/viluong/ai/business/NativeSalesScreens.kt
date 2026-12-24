@@ -244,7 +244,13 @@ internal fun NativeInventoryScreen(uid: String) {
     LaunchedEffect(uid){load()}
     fun categoryOf(item:JSONObject):String {
         val n=item.string("name").lowercase()
-        return when { "gò" in n || "giày" in n -> "giày da"; "chặt" in n -> "chặt"; "logo" in n || "dập" in n || "ép" in n -> "dập"; else -> "ba lô" }
+        return when {
+            "gò" in n || "giày" in n -> "giày da"
+            "chặt" in n -> "chặt"
+            "logo" in n || "dập" in n || "ép" in n -> "dập"
+            "ba lô" in n || "balo" in n || "túi" in n || "backpack" in n -> "ba lô"
+            else -> "Khác"
+        }
     }
     val ordered=inventory.sortedBy { when(it.string("id")){"inv-1"->0;"inv-2"->1;"inv-3"->2;"inv-4"->3;else->4} }
     val filtered=if(category=="Tất cả") ordered else ordered.filter{categoryOf(it)==category}
@@ -256,7 +262,7 @@ internal fun NativeInventoryScreen(uid: String) {
                 Button(onClick={editing=JSONObject();name="";price="";stock="1";condition=""}){Text("+ Thêm máy")}
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                listOf("Tất cả","ba lô","giày da","chặt","dập").forEach { item -> FilterChip(selected=category==item,onClick={category=item},label={Text(item)}) }
+                listOf("Tất cả","ba lô","giày da","chặt","dập","Khác").forEach { item -> FilterChip(selected=category==item,onClick={category=item},label={Text(item)}) }
             }
             Text("Đang có ${inventory.size} loại · $totalMachines máy (hiển thị đầy đủ)",color=TextMuted,fontSize=11.sp)
         }
