@@ -505,6 +505,7 @@ public final class NativeMusicPlaybackService extends Service {
         try {
             SharedPreferences prefs = statePrefs();
             if (prefs.getBoolean(KEY_EXPLICITLY_STOPPED, false)) {
+                explicitlyStopped = true;
                 lastStoppedTrackId = prefs.getString(KEY_STOPPED_TRACK_ID, "");
                 userPaused = false;
                 queue = new JSONArray(); index = 0; resumePositionMs = 0L; wantsPlay = false;
