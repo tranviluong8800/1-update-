@@ -1282,3 +1282,119 @@ body.vl-video-fullscreen-active .app-canvas::before {
   .saved-order-actions-slim .saved-order-more,
   .saved-order-actions-slim .saved-order-more > summary { width: 34px; }
 }
+
+
+/* Bottom navigation refinement — larger glass icons, strict single-line labels,
+   balanced nine-column spacing and a compact safe-area-aware footer. */
+.vl-bottom-nav {
+  min-height: 110px;
+  padding: 7px 2px max(7px, env(safe-area-inset-bottom));
+}
+.vl-bottom-nav-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.12fr) repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+.vl-bottom-nav-item {
+  height: 84px;
+  min-width: 0;
+  padding: 4px 0 3px;
+  gap: 3px;
+  overflow: hidden;
+}
+.vl-bottom-nav-icon {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  max-width: 100%;
+}
+.vl-bottom-nav-label {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 13px;
+  max-height: 14px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-overflow: clip;
+  font-size: clamp(8px, 2.35vw, 10px);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  -webkit-line-clamp: unset;
+}
+.vl-bottom-nav-center {
+  height: 96px;
+  margin-top: -12px;
+  padding-top: 0;
+  gap: 0;
+}
+.vl-bottom-nav-orb-wrap {
+  flex: 0 0 70px;
+  width: 70px;
+  height: 70px;
+  max-width: 100%;
+  margin-top: -3px;
+}
+.vl-bottom-nav-orb {
+  width: 66px;
+  height: 66px;
+}
+.vl-bottom-nav-center .vl-bottom-nav-label,
+.vl-bottom-nav-center-label {
+  display: block;
+  min-height: 13px;
+  max-height: 14px;
+  white-space: nowrap;
+  font-size: clamp(8px, 2.2vw, 9px);
+  line-height: 1;
+}
+.vl-bottom-nav-notifications-label {
+  display: block !important;
+  min-height: 13px;
+  max-height: 14px;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+}
+@media (max-width: 380px) {
+  .vl-bottom-nav {
+    min-height: 106px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .vl-bottom-nav-grid { gap: 3px; }
+  .vl-bottom-nav-item {
+    height: 82px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .vl-bottom-nav-icon {
+    flex-basis: 38px;
+    width: 38px;
+    height: 38px;
+  }
+  .vl-bottom-nav-label {
+    font-size: 8px;
+    letter-spacing: -0.055em;
+  }
+  .vl-bottom-nav-orb-wrap {
+    flex-basis: 66px;
+    width: 66px;
+    height: 66px;
+  }
+  .vl-bottom-nav-orb {
+    width: 62px;
+    height: 62px;
+  }
+}
+@media (max-width: 340px) {
+  .vl-bottom-nav-grid { gap: 2px; }
+  .vl-bottom-nav-label { font-size: 7.5px; }
+  .vl-bottom-nav-icon {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
