@@ -115,6 +115,25 @@ private data class NativeBrowserTab(val id: Int, val title: String, val url: Str
 private data class NativeBrowserHistoryEntry(val title: String, val url: String)
 private data class NativeBrowserBookmark(val title: String, val url: String)
 
+private fun splitNativeReaderText(raw: String, maxChars: Int = 420): List<String> {
+    val normalized = raw.replace(Regex("\\s+"), " ").trim()
+    if (normalized.isEmpty()) return emptyList()
+    val chunks = mutableListOf<String>()
+    var remaining = normalized
+    while (remaining.length > maxChars) {
+        val sentenceBreak = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', ';', ':', ','), maxChars - 1)
+        val wordBreak = remaining.lastIndexOf(' ', maxChars - 1)
+        val endExclusive = when {
+            sentenceBreak >= maxChars / 2 -> sentenceBreak + 1
+            wordBreak >= maxChars / 2 -> wordBreak
+            else -> maxChars
+        }
+        chunks.add(remaining.substring(0, endExclusive).trim())
+        remaining = remaining.substring(endExclusive).trimStart()
+    }
+    if (remaining.isNotEmpty()) chunks.add(remaining)
+    return chunks
+}
 
 @Composable
 internal fun ViluongNativeTheme(content: @Composable () -> Unit) {
@@ -250,6 +269,10 @@ private fun NativeWebScreen() {
     var readerOpen by remember { mutableStateOf(false) }
     var readerTitle by remember { mutableStateOf("") }
     var readerText by remember { mutableStateOf("") }
+    var readerChunks by remember { mutableStateOf<List<String>>(emptyList()) }
+    var readerChunkIndex by remember { mutableStateOf(0) }
+    var readerSession by remember { mutableStateOf(0) }
+    var readerPlaying by remember { mutableStateOf(false) }
     val browserSettingsPrefs = remember(activity) {
         activity?.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
     }
@@ -326,6 +349,57 @@ private fun NativeWebScreen() {
         onDispose {
             browser.clearNativeShellBrowserListener(listener)
             activity?.let { browser.detachFromNativeShellBrowser(it) }
+        }
+    }
+
+    fun speakReaderChunk(index: Int, session: Int) {
+        if (session != readerSession || !readerPlaying) return
+        if (index >= readerChunks.size) {
+            readerChunkIndex = 0
+            readerPlaying = false
+            return
+        }
+        val coordinator = activity?.let { AudioCoordinator.getInstance(it) }
+        if (coordinator == null) {
+            readerPlaying = false
+            browserNotice = "Không thể khởi tạo bộ đọc giọng nói dùng chung."
+            return
+        }
+        readerChunkIndex = index
+        coordinator.enqueueAssistantSpeech(readerChunks[index], false) {
+            if (session == readerSession && readerPlaying) {
+                speakReaderChunk(index + 1, session)
+            }
+        }
+    }
+
+    fun pauseReaderPlayback() {
+        readerSession++
+        readerPlaying = false
+        AudioCoordinator.getExistingInstance()?.stopAssistantTtsOnly()
+    }
+
+    fun startReaderPlayback() {
+        if (readerChunks.isEmpty()) {
+            browserNotice = "Không có nội dung để đọc."
+            return
+        }
+        val coordinator = activity?.let { AudioCoordinator.getInstance(it) }
+        if (coordinator == null) {
+            browserNotice = "Không thể khởi tạo bộ đọc giọng nói dùng chung."
+            readerPlaying = false
+            return
+        }
+        coordinator.stopAssistantTtsOnly()
+        readerSession++
+        if (readerChunkIndex !in readerChunks.indices) readerChunkIndex = 0
+        readerPlaying = true
+        speakReaderChunk(readerChunkIndex, readerSession)
+    }
+
+    DisposableEffect(readerPlaying) {
+        onDispose {
+            if (readerPlaying) AudioCoordinator.getExistingInstance()?.stopAssistantTtsOnly()
         }
     }
 
@@ -573,8 +647,14 @@ private fun NativeWebScreen() {
                                     val data = JSONObject(raw)
                                     readerTitle = data.optString("title", pageTitle)
                                     readerText = data.optString("text", "")
-                                    if (readerText.isBlank()) browserNotice = "Trang này không có nội dung văn bản để đọc."
-                                    else readerOpen = true
+                                    if (readerText.isBlank()) {
+                                        browserNotice = "Trang này không có nội dung văn bản để đọc."
+                                    } else {
+                                        readerChunks = splitNativeReaderText(readerText)
+                                        readerChunkIndex = 0
+                                        readerOpen = true
+                                        startReaderPlayback()
+                                    }
                                 } catch (_: Throwable) {
                                     browserNotice = "Không trích xuất được nội dung trang."
                                 }
@@ -706,7 +786,10 @@ private fun NativeWebScreen() {
         }
         if (readerOpen) {
             AlertDialog(
-                onDismissRequest = { readerOpen = false },
+                onDismissRequest = {
+                    pauseReaderPlayback()
+                    readerOpen = false
+                },
                 title = { Text(readerTitle.ifBlank { "Chế độ đọc" }) },
                 text = {
                     Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
@@ -714,7 +797,24 @@ private fun NativeWebScreen() {
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { readerOpen = false }) { Text("Đóng") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Đoạn ${if (readerChunks.isEmpty()) 0 else minOf(readerChunkIndex + 1, readerChunks.size)}/${readerChunks.size}",
+                            color = TextMuted,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        TextButton(onClick = {
+                            if (readerPlaying) pauseReaderPlayback() else startReaderPlayback()
+                        }) {
+                            Text(if (readerPlaying) "Tạm dừng" else "Đọc tiếp")
+                        }
+                        TextButton(onClick = {
+                            pauseReaderPlayback()
+                            readerChunkIndex = 0
+                            readerOpen = false
+                        }) { Text("Dừng") }
+                    }
                 }
             )
         }

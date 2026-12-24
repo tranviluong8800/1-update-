@@ -1291,6 +1291,9 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 if (!nativeShellBrowserActive) return;
+                // A hidden browser must not keep video/audio running behind another Native Shell tab.
+                if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+                pauseMediaInWebViewInternal();
                 nativeShellBrowserActive = false;
                 // Keep per-tab WebBackForwardList snapshots when the Compose screen is
                 // temporarily removed (for example, when switching Native Shell tabs).
@@ -1347,6 +1350,8 @@ public final class EmbeddedBrowserManager {
             if (!nativeShellBrowserActive || webView == null) return;
             try {
                 nativeShellPageGeneration++;
+                // Only one browser tab is visible at a time; stop media from the tab being hidden.
+                pauseMediaInWebViewInternal();
                 if (currentTabId != null && !currentTabId.trim().isEmpty()) {
                     Bundle saved = new Bundle();
                     WebBackForwardList snapshot = webView.saveState(saved);
