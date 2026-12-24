@@ -274,7 +274,7 @@ internal fun NativeInventoryScreen(uid: String) {
                     }
                 }
             }
-            if(visible.isEmpty()) item { Text("Không tìm thấy máy nào phù hợp trong kho.",color=TextMuted,modifier=Modifier.padding(18.dp)) }
+            if(filtered.isEmpty()) item { Text("Không tìm thấy máy nào phù hợp trong kho.",color=TextMuted,modifier=Modifier.padding(18.dp)) }
         }
         if(error.isNotBlank()) Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
     }
