@@ -35,19 +35,6 @@ import {
 } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import {
-  getMediaPlayerState,
-  MediaPlayerState,
-  nextMusicTrack,
-  nextVideoTrack,
-  seekMusicTo,
-  seekVideoTo,
-  subscribeMediaPlayerState,
-  toggleMusicPlayPause,
-  toggleVideoPlayPause,
-  stopMusic,
-  stopVideo,
-} from '../services/mediaPlayerStore';
-import {
   AdaptiveVoiceDiagnosticsSnapshot,
   isNativeAndroid,
   nativeGetAdaptiveVoiceDiagnostics,
@@ -86,22 +73,9 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
   return <Info className="h-4 w-4" />;
 }
 
-interface FloatingToastBubbleProps {
-  /**
-   * The visible Web tab owns the media transport UI. This only hides duplicate
-   * media controls inside the capsule; notification toasts remain independent.
-   */
-  webTabOwnsMediaControls?: boolean;
-}
-
-export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
-  webTabOwnsMediaControls = false,
-}) => {
+export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
   const [collapsed, setCollapsed] = useState(true);
-  const [mediaState, setMediaState] = useState<MediaPlayerState>(() => getMediaPlayerState());
-  const marqueeRef = useRef<HTMLSpanElement | null>(null);
-  const [marqueeOverflow, setMarqueeOverflow] = useState(false);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -130,8 +104,7 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
       setToast(next);
       if (next) { startedAtRef.current = 0; remainingRef.current = next.durationMs; }
     });
-    const unsubMedia = subscribeMediaPlayerState(setMediaState);
-    return () => { unsub(); unsubMedia(); };
+    return unsub;
   }, []);
 
   useEffect(() => {
@@ -205,48 +178,6 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
     window.setTimeout(() => dismissFloatingToast(currentId), 120);
   };
 
-  const activeChannel = mediaState.activeChannel === 'video' ? mediaState.video : mediaState.music;
-  // Transport controls have exactly one foreground owner:
-  // - Tab Web while its in-app media player is visible.
-  // - The fullscreen music surface while musicViewMode is "full".
-  // Only the transport section is suppressed. Notification toasts continue
-  // through the independent toast render path below.
-  const webTabOwnsActiveMediaControls =
-    webTabOwnsMediaControls && Boolean(activeChannel.currentTrack);
-  const musicFullscreenOwnsControls =
-    mediaState.musicViewMode === 'full' && Boolean(mediaState.music.currentTrack);
-  const hideActiveMediaControls =
-    webTabOwnsActiveMediaControls || musicFullscreenOwnsControls;
-  // Media playback must never create an app-wide floating capsule.
-  // Keep the typed media state for player commands, but do not project it into this overlay.
-  const mediaTrack: typeof activeChannel.currentTrack = hideActiveMediaControls ? null : null;
-  const mediaPlaying = Boolean(activeChannel.isPlaying);
-  const mediaDuration = Math.max(0, Number(activeChannel.durationSec || 0));
-  const mediaPosition = Math.max(0, Math.min(mediaDuration || 0, Number(activeChannel.currentTimeSec || 0)));
-  const mediaHasNext = activeChannel.queue.length > 1;
-  const toggleMedia = () => {
-    if (mediaState.activeChannel === 'video') toggleVideoPlayPause(true);
-    else toggleMusicPlayPause(true);
-  };
-  const nextMedia = () => {
-    if (mediaState.activeChannel === 'video') nextVideoTrack();
-    else nextMusicTrack();
-  };
-  const seekMedia = (value: number) => {
-    if (mediaState.activeChannel === 'video') seekVideoTo(value);
-    else seekMusicTo(value);
-  };
-
-  useEffect(() => {
-    const measure = () => {
-      const node = marqueeRef.current;
-      setMarqueeOverflow(Boolean(node && node.parentElement && node.scrollWidth > node.parentElement.clientWidth + 4));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [mediaTrack?.title, mediaTrack?.artist, marqueeOverflow]);
-
   const handleCopyAllDiagnostics = async () => {
     const errPart = formatErrorHistoryForCopy(errorHistory);
     const aiPart =
@@ -305,22 +236,15 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
               type="button"
               aria-label="Mở thông báo"
               onClick={expandCapsule}
-              className={`vl-camera-capsule-collapsed relative flex h-[var(--pill-height,34px)] min-w-[112px] max-w-[min(76vw,210px)] items-center gap-[6px] overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''}`}
+              className={`vl-camera-capsule-collapsed relative flex h-[var(--pill-height,34px)] min-w-[112px] max-w-[min(76vw,210px)] items-center gap-[6px] overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl`}
               style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px)))', height: 'var(--pill-height, 34px)' }}
             >
-              {mediaTrack ? (
-                <span className="vl-capsule-equalizer" aria-label={mediaPlaying ? 'Đang phát' : 'Đang tạm dừng'}>
-                  <i/><i/><i/><i/>
-                </span>
-              ) : toast ? <SeverityIcon severity={toast.severity} /> : <Music2 className="h-4 w-4"/>}
-              {mediaTrack && (
-                <span className="max-w-[118px] truncate text-[10px] font-bold">{mediaTrack.title}</span>
-              )}
-              {!mediaTrack && toast && <span className="max-w-[128px] truncate text-[10px] font-bold">{toast.title || toast.message}</span>}
+              {toast && <SeverityIcon severity={toast.severity} />}
+              {toast && <span className="max-w-[128px] truncate text-[10px] font-bold">{toast.title || toast.message}</span>}
               {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
             </button>
           ) : (
-            <div className={`vl-camera-capsule-expanded relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${mediaTrack ? (mediaPlaying ? 'is-playing' : 'is-paused') : ''} ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
+            <div className={`vl-camera-capsule-expanded relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
               {toast && (
                 <div className="flex min-w-0 items-center gap-2">
                   <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
@@ -351,52 +275,8 @@ export const FloatingToastBubble: React.FC<FloatingToastBubbleProps> = ({
                   ))}
                 </div>
               )}
-              {mediaTrack && (
-                <div className="min-w-0 border-t border-white/60 pt-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Music2 className="h-4 w-4 shrink-0 text-violet-600"/>
-                    <div className={`vl-capsule-marquee min-w-0 flex-1 ${marqueeOverflow ? 'is-overflowing' : ''}`} aria-label={`${mediaTrack.title}${mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}`}>
-                      <span ref={marqueeRef} className="vl-capsule-marquee-track">
-                        <span>{mediaTrack.title}{mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}</span>
-                        {marqueeOverflow && <span aria-hidden="true">{mediaTrack.title}{mediaTrack.artist ? ` · ${mediaTrack.artist}` : ''}</span>}
-                      </span>
-                    </div>
-                    <button type="button" onClick={toggleMedia} aria-label={mediaPlaying ? 'Tạm dừng' : 'Phát'} className="rounded-full bg-violet-600 p-2 text-white shadow-md">
-                      {mediaPlaying ? <Pause className="h-4 w-4"/> : <Play className="h-4 w-4"/>}
-                    </button>
-                    <button type="button" onClick={nextMedia} disabled={!mediaHasNext} aria-label="Qua bài hoặc video" className="rounded-full border border-white/80 bg-white/80 p-2 text-violet-700 disabled:opacity-35">
-                      <SkipForward className="h-4 w-4"/>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => mediaState.activeChannel === 'video' ? stopVideo(true) : stopMusic(true)}
-                      aria-label="Đóng trình phát và dừng media"
-                      title="Đóng trình phát"
-                      className="rounded-full border border-rose-200/80 bg-white/80 p-2 text-rose-600"
-                    >
-                      <X className="h-4 w-4"/>
-                    </button>
-                  </div>
-                  <input
-                    aria-label="Tiến trình phát media"
-                    type="range"
-                    min={0}
-                    max={Math.max(1, mediaDuration)}
-                    step={1}
-                    value={mediaPosition}
-                    onChange={(event) => seekMedia(Number(event.target.value))}
-                    disabled={!mediaDuration}
-                    className="mt-2 h-1 w-full accent-violet-600"
-                  />
-                  <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500">
-                    <span>{Math.floor(mediaPosition / 60)}:{String(Math.floor(mediaPosition % 60)).padStart(2, '0')}</span>
-                    <span>{mediaDuration ? `${Math.floor(mediaDuration / 60)}:${String(Math.floor(mediaDuration % 60)).padStart(2, '0')}` : '--:--'}</span>
-                    <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} className="rounded-full bg-white/70 px-2 py-1 text-violet-700">Thu nhỏ</button>
-                  </div>
-                </div>
-              )}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast ? (toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN') : 'ĐANG PHÁT'}</span>
+                <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
                 <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu nhỏ viên nang" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
                   Thu nhỏ
                 </button>
