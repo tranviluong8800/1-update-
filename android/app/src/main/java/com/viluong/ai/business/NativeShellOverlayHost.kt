@@ -17,6 +17,13 @@ object NativeShellOverlayHost {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed || firebaseUid.isBlank()) return@runOnUiThread
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
+            try {
+                activity.getBridge()?.getWebView()?.evaluateJavascript(
+                    "window.dispatchEvent(new Event('vl:native-shell-open'));window.dispatchEvent(new Event('vl:pause-external-media'));",
+                    null
+                )
+            } catch (_: Throwable) {
+            }
             EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(true)
             val existing = root.findViewWithTag<ComposeView>(OVERLAY_TAG)
             if (existing != null && existing.contentDescription == firebaseUid) {
