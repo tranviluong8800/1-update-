@@ -9,6 +9,8 @@ export interface NativeSnapshotResult {
   inventoryCount?: number;
   verified?: boolean;
   schemaVersion?: number;
+  stagingCount?: number;
+  hasPendingStaging?: boolean;
   checksum?: string;
   updatedAt?: number;
   records?: Record<string, string>;
