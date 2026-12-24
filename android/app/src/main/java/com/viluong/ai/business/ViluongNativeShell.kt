@@ -1879,7 +1879,10 @@ private fun NativeWebScreen() {
             factory = { viewContext ->
                 FrameLayout(viewContext).apply {
                     setBackgroundColor(android.graphics.Color.WHITE)
-                    if (activity != null) browser.attachToNativeShellBrowser(activity, this)
+                    if (activity != null) {
+                        val activeUrl = tabs.firstOrNull { it.id == activeTabId }?.url
+                        browser.attachToNativeShellBrowser(activity, this, activeUrl)
+                    }
                 }
             },
             modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(15.dp)),
