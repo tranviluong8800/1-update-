@@ -805,7 +805,7 @@ body.vl-video-fullscreen-active .app-canvas,
 }
 .vl-bottom-nav-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.18fr) repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.18fr) repeat(3, minmax(0, 1fr));
   align-items: end;
   gap: 2px;
   width: 100%;
@@ -1285,13 +1285,13 @@ body.vl-video-fullscreen-active .app-canvas::before {
 
 
 /* Bottom navigation refinement — larger glass icons, strict single-line labels,
-   balanced nine-column spacing and a compact safe-area-aware footer. */
+   balanced seven-column spacing and a compact safe-area-aware footer. */
 .vl-bottom-nav {
   min-height: 110px;
   padding: 7px 2px max(7px, env(safe-area-inset-bottom));
 }
 .vl-bottom-nav-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.12fr) repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.12fr) repeat(3, minmax(0, 1fr));
   gap: 4px;
   width: 100%;
 }
