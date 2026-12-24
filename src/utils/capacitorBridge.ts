@@ -1775,6 +1775,25 @@ export async function nativeGoogleCalendarRequest(options: {
   }
 }
 
+export async function nativeGooglePeopleRequest(options: {
+  url: string;
+  method?: string;
+  contentType?: string;
+  body?: string;
+}): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string } | null> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return null;
+  try {
+    return await NativeGoogleDrive.request(options);
+  } catch (error) {
+    return {
+      status: 0,
+      ok: false,
+      body: '',
+      error: error instanceof Error ? error.message : 'Không gửi được yêu cầu Google Contacts Native.',
+    };
+  }
+}
+
 export async function nativeGetFirebaseAuthDiagnostics() {
   if (!ViLuongBridge?.getFirebaseAuthDiagnostics) return null;
   try {
