@@ -114,3 +114,28 @@ Không sửa các file đang có khả năng giao thoa: `NativeDataMigrationPlug
 - Device: test trực tiếp trên HONOR; không suy ra từ emulator hoặc CI.
 
 Trạng thái tổng: `6A ĐANG KIỂM TOÁN — CHƯA NGHIỆM THU`.
+
+
+## 8. Tái xác minh lỗi toàn vẹn khi import Room — 25-12-2026
+
+Đã đọc lại bản hiện hành `NativeDataMigrationPlugin.java` (blob SHA `d84f90da488ec80b3817964df5f78f71b624071a`) cùng `NativeMigrationDao.java`.
+
+- `parseOrders()`, `parseCustomers()`, `parseInventory()` chỉ từ chối ID rỗng; chưa kiểm tra ID trùng trong cùng một mảng.
+- `NativeMigrationDao` vẫn dùng `@Insert(onConflict = REPLACE)` cho các bảng Orders/Customers/Inventory.
+- `finishSnapshot()` tính `state.orderCount/customerCount/inventoryCount` từ kích thước danh sách đã parse trước khi insert. Sau transaction không đọc lại `dao.countOrders/countCustomers/countInventory` để so sánh với số bản ghi kỳ vọng.
+- Vì vậy, hai object cùng UID và cùng ID có thể bị Room REPLACE thành một dòng, trong khi state vẫn báo số lượng theo danh sách đầu vào và `verified=true`. Raw record payload/checksum vẫn bảo toàn JSON gốc nên việc đọc lại raw snapshot không phát hiện được số dòng business bị co lại.
+- `syncLocalStorageToRoom()` cũng dùng `insertOrders/Customers/Inventory` với REPLACE và trả số lượng list input, chưa read-back count để xác minh.
+
+**Mức độ:** CRITICAL DATA INTEGRITY — chưa được đánh dấu PASS.
+
+**Không sửa trong lượt này:** `NativeDataMigrationPlugin.java`, `NativeMigrationDao.java`, `NativeSalesRepository.java` là phần lõi Giai đoạn 3 đang chuyển đổi Room; tránh ghi đè hoặc tạo race với chat đang làm Giai đoạn 3.
+
+**Bộ test cần bắt buộc thêm ở Giai đoạn 3/6B:**
+1. Hai đơn có cùng ID, hai khách cùng ID, hai inventory item cùng ID — mỗi test phải fail trước khi transaction publish snapshot.
+2. ID rỗng, ID chỉ có whitespace, array malformed, item không phải object.
+3. Inject lỗi sau khi parse và trước/sau insert; verify dữ liệu Room cũ và state verified cũ không bị xóa dở.
+4. Sau transaction, so sánh `dao.countOrders/customers/inventory(uid)` với số ID duy nhất đã xác thực; không chỉ so với array input.
+5. Kiểm tra snapshot state không thể báo verified nếu bất kỳ bảng nào thiếu dòng hoặc staging còn tồn.
+6. Kiểm thử cùng ID nhưng thuộc UID khác: không xung đột do PK composite UID + ID.
+
+Trạng thái hiện tại: **OPEN / BLOCKED BY PHASE 3 OWNERSHIP**. Chuyển sang fix chỉ sau khi Giai đoạn 3 bàn giao hoặc xác nhận file không còn đang được sửa.
