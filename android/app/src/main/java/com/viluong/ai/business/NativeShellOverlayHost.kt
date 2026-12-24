@@ -305,20 +305,86 @@ object NativeShellOverlayHost {
             val bookmarkPrefs = activity.getSharedPreferences("vl_native_web_bookmarks", android.content.Context.MODE_PRIVATE)
             val settings = activity.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
             val sourceHistory = JSONArray(historyPrefs.getString("entries", "[]") ?: "[]")
+            val customPrefs = activity.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
+            val sourceCustom = JSONArray(customPrefs.getString("entries", "[]") ?: "[]")
             val legacyHistory = JSONArray()
             val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
                 timeZone = java.util.TimeZone.getTimeZone("UTC")
             }.format(java.util.Date())
+
+            fun customSourceForHost(host: String): JSONObject? {
+                for (sourceIndex in 0 until sourceCustom.length()) {
+                    val source = sourceCustom.optJSONObject(sourceIndex) ?: continue
+                    if (!source.optBoolean("enabled", true)) continue
+                    val domain = source.optString("domain", "").trim().lowercase()
+                    if (domain.isNotBlank() && (host == domain || host.endsWith(".$domain"))) return source
+                }
+                return null
+            }
+
+            fun searchQueryFromUrl(uri: Uri, rawUrl: String, custom: JSONObject?): String {
+                for (key in arrayOf("q", "keyword", "search_query", "key")) {
+                    val value = uri.getQueryParameter(key)?.trim()
+                    if (!value.isNullOrEmpty()) return value
+                }
+                val template = custom?.optString("searchUrlTemplate", "")?.trim().orEmpty()
+                if (template.isNotBlank()) {
+                    val marker = "{query}"
+                    val before = template.substringBefore(marker)
+                    val queryKey = if (template.contains(marker)) {
+                        before.substringAfterLast('&').substringAfterLast('?').substringBefore('=').trim()
+                    } else ""
+                    if (queryKey.isNotBlank()) {
+                        val value = uri.getQueryParameter(queryKey)?.trim()
+                        if (!value.isNullOrEmpty()) return value
+                    }
+                    if (template.contains(marker)) {
+                        val sample = template.replace(marker, "__vl_native_query__")
+                        val prefix = sample.substringBefore("__vl_native_query__")
+                        val suffix = sample.substringAfter("__vl_native_query__")
+                        if (rawUrl.startsWith(prefix) && rawUrl.endsWith(suffix)
+                            && rawUrl.length >= prefix.length + suffix.length) {
+                            val encoded = rawUrl.substring(prefix.length, rawUrl.length - suffix.length)
+                            val decoded = Uri.decode(encoded).trim()
+                            if (decoded.isNotEmpty()) return decoded
+                        }
+                    }
+                }
+                return ""
+            }
+
+            fun legacySourceForHost(host: String, custom: JSONObject?): String {
+                val customId = custom?.optString("id", "")?.trim().orEmpty()
+                if (customId.startsWith("custom:")) return customId
+                return when {
+                    host.contains("shopee") -> "shopee"
+                    host.contains("tiktok") -> "tiktok"
+                    host.contains("lazada") -> "lazada"
+                    host.contains("tiki") -> "tiki"
+                    host.contains("sendo") -> "sendo"
+                    host.contains("youtube") || host == "youtu.be" -> "youtube"
+                    host.contains("chotot") -> "custom:chotot"
+                    host.contains("thegioididong") -> "custom:tgdd"
+                    host.contains("dienmayxanh") -> "custom:dmx"
+                    else -> "web"
+                }
+            }
+
             for (index in 0 until minOf(sourceHistory.length(), 30)) {
                 val item = sourceHistory.optJSONObject(index) ?: continue
                 val url = item.optString("url", "")
                 if (!(url.startsWith("https://", true) || url.startsWith("http://", true))) continue
                 val title = item.optString("title", "").ifBlank { url }
+                val uri = try { Uri.parse(url) } catch (_: Throwable) { null } ?: continue
+                val host = uri.host?.lowercase().orEmpty()
+                val custom = customSourceForHost(host)
+                val query = searchQueryFromUrl(uri, url, custom).ifBlank { title }
+                val source = legacySourceForHost(host, custom)
                 legacyHistory.put(
                     JSONObject()
                         .put("id", "native-web-${index}-${url.hashCode()}")
-                        .put("query", title)
-                        .put("source", "web")
+                        .put("query", query)
+                        .put("source", source)
                         .put("url", url)
                         .put("title", title)
                         .put("timestamp", timestamp)
@@ -327,8 +393,6 @@ object NativeShellOverlayHost {
 
             val sourceBookmarks = JSONArray(bookmarkPrefs.getString("entries", "[]") ?: "[]")
             val legacyBookmarks = JSONArray()
-            val customPrefs = activity.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
-            val sourceCustom = JSONArray(customPrefs.getString("entries", "[]") ?: "[]")
             val legacyCustom = JSONArray()
             for (index in 0 until minOf(sourceCustom.length(), 40)) {
                 val item = sourceCustom.optJSONObject(index) ?: continue
