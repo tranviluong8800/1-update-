@@ -237,10 +237,16 @@ internal fun NativeCustomerMapDialog(
                             webViewClient = WebViewClient()
                             webChromeClient = WebChromeClient()
                             webViewState.value = this
+                            tag = html
                             loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)
                         }
                     },
-                    update = { }
+                    update = { view ->
+                        if(view.tag != html) {
+                            view.tag = html
+                            view.loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)
+                        }
+                    }
                 )
             }
         }
