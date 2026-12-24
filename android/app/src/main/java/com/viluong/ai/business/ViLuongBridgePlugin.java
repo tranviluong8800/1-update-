@@ -1207,7 +1207,10 @@ public class ViLuongBridgePlugin extends Plugin {
             ret.put("artist", active ? track.optString("artist", "") : "");
             ret.put("audioPreviewUrl", active ? track.optString("audioPreviewUrl", "") : "");
             ret.put("playing", active && prefs.getBoolean("wants_play", false));
-            ret.put("positionMs", Math.max(0L, prefs.getLong("position_ms", 0L)));
+            ret.put("userPaused", prefs.getBoolean("user_paused", false));
+            ret.put("explicitlyStopped", prefs.getBoolean("explicitly_stopped", false));
+            ret.put("stoppedTrackId", prefs.getString("stopped_track_id", ""));
+            ret.put("positionMs", Math.max(0L, prefs.getLong("position_ms", 0L));
             ret.put("index", index);
             ret.put("queueJson", queueJson);
             ret.put("volume", prefs.getFloat("volume", 1f));
