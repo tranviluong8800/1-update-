@@ -429,7 +429,7 @@ private fun NativeWebScreen() {
         }
         val host = uri.host?.lowercase().orEmpty()
         // Disabled sources remain valid metadata for existing tabs and history.
-        val custom = customSources.firstOrNull {
+        val custom = customSourcesState.firstOrNull {
             val domain = it.domain.lowercase()
             host == domain || host.endsWith(".$domain")
         }
@@ -728,7 +728,7 @@ private fun NativeWebScreen() {
         ).any { normalizedQuery.contains(it) }
         val useNewsSearch = source == "web" && isNewsQuery && !mallOnly
             && minPrice == null && maxPrice == null && sortMode == "relevance"
-        val customSource = customSources.firstOrNull { it.id == source && it.enabled }
+        val customSource = customSourcesState.firstOrNull { it.id == source && it.enabled }
         val customTarget = customSource?.let { custom ->
             val home = "https://${custom.domain}"
             if (query.isBlank()) home
