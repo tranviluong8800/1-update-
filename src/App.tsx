@@ -32,6 +32,7 @@ import {
   ParsedTransferAlert,
   TabId,
   WeatherState,
+  ServiceApiKeys,
 } from './types/app';
 import { FloatingToastBubble } from './components/FloatingToastBubble';
 import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
@@ -78,6 +79,9 @@ import {
   nativeSyncNotificationTtsConfig,
   nativeSyncSystemBarTheme,
   nativeUpdateFloatingBubbleState,
+  nativeScanWifiPrinters,
+  nativeTestWifiPrinter,
+  nativeSharePreMigrationDatabaseBackup,
 } from './utils/capacitorBridge';
 import {
   clearAllLearnedHabits,
@@ -142,7 +146,7 @@ import {
   isNetworkConnected,
   probeOnlineAiConnectivity,
 } from './services/apiKeyManager';
-import { initServiceApiKeys } from './services/serviceKeys';
+import { initServiceApiKeys, saveServiceApiKeys } from './services/serviceKeys';
 import {
   loadGpsPermissionPreference,
   loadShopLocationProfile,
@@ -406,10 +410,23 @@ export default function App() {
     const handleNativeSettingsUpdate = (event: Event) => {
       const patch = (event as CustomEvent<Partial<AppSettings>>).detail;
       if (!patch || typeof patch !== 'object') return;
+      if (typeof patch.defaultInvoiceTemplate === 'string') {
+        try { localStorage.setItem('vl_invoice_template_v1', patch.defaultInvoiceTemplate); } catch {}
+      }
       setSettings((previous) => ({ ...previous, ...patch }));
     };
     window.addEventListener('vl-native-settings-updated', handleNativeSettingsUpdate);
     return () => window.removeEventListener('vl-native-settings-updated', handleNativeSettingsUpdate);
+  }, []);
+
+  useEffect(() => {
+    const handleNativeServiceKeysUpdate = (event: Event) => {
+      const patch = (event as CustomEvent<Partial<ServiceApiKeys>>).detail;
+      if (!patch || typeof patch !== 'object') return;
+      void saveServiceApiKeys(patch);
+    };
+    window.addEventListener('vl-native-service-api-keys-updated', handleNativeServiceKeysUpdate);
+    return () => window.removeEventListener('vl-native-service-api-keys-updated', handleNativeServiceKeysUpdate);
   }, []);
 
   useEffect(() => {
@@ -3924,6 +3941,18 @@ export default function App() {
   };
 
 
+  const persistNativeShellActionResult = (action: string, payload: Record<string, unknown>) => {
+    try {
+      localStorage.setItem('vl_native_settings_action_result', JSON.stringify({
+        action,
+        payload,
+        updatedAt: String(Date.now()),
+      }));
+    } catch {
+      // Result status is best-effort UI feedback only; business data is stored separately.
+    }
+  };
+
   const nativeShellActionHandlersRef = useRef<Record<string, (payload: unknown) => void>>({});
   nativeShellActionHandlersRef.current = {
     'history:clearAll': () => handleClearAllHistory(),
@@ -3959,6 +3988,118 @@ export default function App() {
       if (payload && typeof payload === 'object') handleMarkNotificationRead(payload as NotificationItem);
     },
     'notification:markAllRead': () => handleMarkAllNotificationsRead(),
+    'settings:saveServiceKeys': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      void saveServiceApiKeys(payload as Partial<ServiceApiKeys>).then((saved) => {
+        persistNativeShellActionResult('settings:saveServiceKeys', {
+          message: 'Đã lưu khóa dịch vụ phụ trợ.',
+          saved: Boolean(saved),
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:saveServiceKeys', {
+          message: error instanceof Error ? error.message : 'Không lưu được khóa dịch vụ.',
+        });
+      });
+    },
+    'settings:saveInvoiceTemplate': (payload) => {
+      const templateId = payload && typeof payload === 'object'
+        ? String((payload as { templateId?: unknown }).templateId || '')
+        : '';
+      if (!templateId) return;
+      try { localStorage.setItem('vl_invoice_template_v1', templateId); } catch {}
+      setSettings((previous) => ({ ...previous, defaultInvoiceTemplate: templateId as AppSettings['defaultInvoiceTemplate'] }));
+      persistNativeShellActionResult('settings:saveInvoiceTemplate', { message: 'Đã lưu mẫu hóa đơn.' });
+    },
+    'settings:saveWifiPrinter': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { name?: unknown; ip?: unknown; port?: unknown; lastConnectedAt?: unknown };
+      const ip = String(item.ip || '').trim();
+      const port = Number(item.port) || 9100;
+      if (!ip || !Number.isInteger(port) || port < 1 || port > 65535) {
+        persistNativeShellActionResult('settings:saveWifiPrinter', { message: 'Địa chỉ IP hoặc cổng máy in không hợp lệ.' });
+        return;
+      }
+      const saved = {
+        id: `wifi-${ip}-${port}`,
+        name: String(item.name || '').trim() || `Máy in ${ip}`,
+        ip,
+        port,
+        lastConnectedAt: String(item.lastConnectedAt || new Date().toISOString()),
+      };
+      try { localStorage.setItem('vl_saved_wifi_printer_v1', JSON.stringify(saved)); } catch {}
+      setSettings((previous) => {
+        const list = previous.wifiPrinters || [];
+        return {
+          ...previous,
+          defaultWifiPrinter: saved,
+          wifiPrinters: [saved, ...list.filter((p) => !(p.ip === ip && p.port === port))].slice(0, 6),
+        };
+      });
+      persistNativeShellActionResult('settings:saveWifiPrinter', { message: `Đã lưu máy in ${saved.name}.` });
+    },
+    'settings:scanWifiPrinters': (payload) => {
+      void nativeScanWifiPrinters().then((result) => {
+        persistNativeShellActionResult('settings:scanWifiPrinters', {
+          printers: result.printers || [],
+          error: result.error || '',
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:scanWifiPrinters', {
+          printers: [],
+          error: error instanceof Error ? error.message : 'Không quét được máy in.',
+        });
+      });
+    },
+    'settings:testWifiPrinter': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { ip?: unknown; port?: unknown };
+      const ip = String(item.ip || '').trim();
+      const port = Number(item.port) || 9100;
+      void nativeTestWifiPrinter(ip, port).then((result) => {
+        persistNativeShellActionResult('settings:testWifiPrinter', {
+          reachable: Boolean(result.reachable),
+          error: result.error || '',
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:testWifiPrinter', {
+          reachable: false,
+          error: error instanceof Error ? error.message : 'Không kiểm tra được máy in.',
+        });
+      });
+    },
+    'settings:smartBackup': () => {
+      void handleRunSmartBackup(true).then(() => {
+        persistNativeShellActionResult('settings:smartBackup', { message: 'Đã hoàn tất yêu cầu sao lưu; kiểm tra trạng thái Google Drive trong ứng dụng.' });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:smartBackup', {
+          message: error instanceof Error ? error.message : 'Sao lưu thất bại.',
+        });
+      });
+    },
+    'settings:shareNativeDbBackup': () => {
+      void nativeSharePreMigrationDatabaseBackup().then((result) => {
+        persistNativeShellActionResult('settings:shareNativeDbBackup', {
+          message: result.shared
+            ? `Đã mở chia sẻ bản sao DB: ${result.fileName || 'DB backup'}.`
+            : result.error || 'Không tạo được bản sao DB Native.',
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:shareNativeDbBackup', {
+          message: error instanceof Error ? error.message : 'Không chia sẻ được bản sao DB.',
+        });
+      });
+    },
+    'settings:restoreBackup': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      try {
+        handleApplyFullRestoreSnapshot(payload as LocalDatabaseSnapshot);
+        persistNativeShellActionResult('settings:restoreBackup', { message: 'Đã khôi phục dữ liệu bằng bộ quản lý hiện tại.' });
+      } catch (error) {
+        persistNativeShellActionResult('settings:restoreBackup', {
+          message: error instanceof Error ? error.message : 'Không khôi phục được bản sao.',
+        });
+      }
+    },
   };
 
   useEffect(() => {

@@ -100,6 +100,59 @@ internal fun dispatchNativeWebEvent(activity: MainActivity?, eventName: String, 
     activity.runOnUiThread { try { webView.evaluateJavascript(script, null) } catch (_: Throwable) { } }
 }
 
+internal fun requestNativeBackupSnapshot(activity: MainActivity?, callback: (String) -> Unit) {
+    if (activity == null || activity.isFinishing || activity.isDestroyed) {
+        callback("")
+        return
+    }
+    val webView = activity.getBridge()?.getWebView()
+    if (webView == null) {
+        callback("")
+        return
+    }
+    val script = """
+        (function(){
+          try {
+            const read = (key, fallback) => {
+              try {
+                const raw = localStorage.getItem(key);
+                return raw == null ? fallback : JSON.parse(raw);
+              } catch (_) { return fallback; }
+            };
+            return JSON.stringify({
+              app: 'VĨ LƯƠNG BUSINESS',
+              version: '1.0.0',
+              exportedAt: new Date().toISOString(),
+              orders: read('vl_orders', []),
+              customers: read('vl_customers', []),
+              inventory: read('vl_inventory', []),
+              settings: read('vl_settings', null),
+              savedBank: read('vl_saved_bank', null),
+              monitoredApps: read('vl_monitored_apps', null),
+              notifications: read('vl_notifications', null),
+              chatMessages: read('vl_chat_messages', null),
+              learnedHabits: read('vl_learned_habits', null),
+              clearedHabitKeys: read('vl_cleared_habit_keys', []),
+              calendarReminders: read('vl_calendar_reminders', null),
+              classification: read('vl_classification_config', null)
+            });
+          } catch (_) { return ''; }
+        })()
+    """.trimIndent()
+    activity.runOnUiThread {
+        try {
+            webView.evaluateJavascript(script) { encoded ->
+                val value = try {
+                    val value = try { JSONTokener(encoded ?: "\"\"").nextValue() as? String ?: "" }
+                } catch (_: Throwable) { "" }
+                callback(value)
+            }
+        } catch (_: Throwable) {
+            callback("")
+        }
+    }
+}
+
 private fun parseNativeChatMessages(raw: String): List<NativeAssistantMessage> = try {
     val array = JSONArray(raw)
     val result = ArrayList<NativeAssistantMessage>()
@@ -317,6 +370,92 @@ internal fun NativeSettingsScreen(uid: String) {
     var voiceStatus by remember { mutableStateOf("Chưa tải trạng thái") }
     var saveMessage by remember { mutableStateOf("") }
     var apiSaveMessage by remember { mutableStateOf("") }
+    var openWeatherKey by remember { mutableStateOf("") }
+    var youtubeKey by remember { mutableStateOf("") }
+    var googleMapsKey by remember { mutableStateOf("") }
+    var invoiceTemplateId by remember { mutableStateOf("standard") }
+    var wifiPrinterName by remember { mutableStateOf("") }
+    var wifiPrinterIp by remember { mutableStateOf("") }
+    var wifiPrinterPort by remember { mutableStateOf("9100") }
+    var wifiPrinterScanResults by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var serviceKeyStatus by remember { mutableStateOf("") }
+    var printerStatus by remember { mutableStateOf("") }
+    var backupStatus by remember { mutableStateOf("") }
+    var pendingBackupJson by remember { mutableStateOf("") }
+    var lastNativeResultToken by remember { mutableStateOf("") }
+
+    val invoiceTemplates = listOf(
+        "standard" to "Mẫu 1 · Chuẩn Vĩ Lương",
+        "classic_table" to "Mẫu 2 · Bảng Đóng Khung",
+        "thermal_k80" to "Mẫu 3 · Bill Nhiệt K80",
+        "warranty_handover" to "Mẫu 4 · Bàn Giao & Bảo Hành",
+        "minimal_vip" to "Mẫu 5 · Tối Giản VIP",
+        "thermal_k58" to "Mẫu 6 · Bill Nhiệt K58",
+        "corporate_vat" to "Mẫu 7 · Doanh Nghiệp / Chứng Từ",
+        "a5_compact" to "Mẫu 8 · Phiếu A5",
+        "shipping_cod_label" to "Mẫu 9 · Tem Giao Hàng COD",
+        "deposit_receipt" to "Mẫu 10 · Biên Nhận Đặt Cọc",
+        "installment_ledger" to "Mẫu 11 · Sổ Công Nợ / Trả Góp",
+        "tech_service_ticket" to "Mẫu 12 · Phiếu Kỹ Thuật",
+        "showroom_luxury" to "Mẫu 13 · Showroom Sang Trọng",
+        "modern_gradient" to "Mẫu 14 · Hiện Đại Sapphire",
+        "factory_wholesale" to "Mẫu 15 · Xuất Xưởng Giá Sỉ",
+        "qr_banking_focus" to "Mẫu 16 · Chuyển Khoản",
+        "two_copy_carbon" to "Mẫu 17 · Hóa Đơn 2 Liên",
+        "dark_monochrome" to "Mẫu 18 · Đen Trắng",
+        "gift_vip_care" to "Mẫu 19 · Tri Ân VIP",
+        "bilingual_en_vi" to "Mẫu 20 · Song Ngữ Việt - Anh"
+    )
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) {
+            backupStatus = "Đã hủy chọn nơi lưu bản sao."
+        } else {
+            try {
+                val json = pendingBackupJson
+                if (json.isBlank()) throw IllegalStateException("Không có dữ liệu sao lưu.")
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    output.write(json.toByteArray(Charsets.UTF_8))
+                    output.flush()
+                } ?: throw IllegalStateException("Không mở được tệp đích.")
+                backupStatus = "Đã xuất bản sao dữ liệu JSON."
+            } catch (failure: Exception) {
+                backupStatus = failure.message ?: "Không xuất được bản sao JSON."
+            }
+        }
+    }
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Không đọc được tệp sao lưu.")
+                val snapshot = JSONObject(raw)
+                if (!snapshot.has("orders") && !snapshot.has("customers") && !snapshot.has("inventory")) {
+                    throw IllegalArgumentException("Tệp không có cấu trúc bản sao VĨ LƯƠNG BUSINESS.")
+                }
+                dispatchNativeWebEvent(
+                    activity,
+                    "vl-native-shell-action",
+                    JSONObject().put("action", "settings:restoreBackup").put("payload", snapshot)
+                )
+                backupStatus = "Đã gửi dữ liệu khôi phục vào bộ quản lý dữ liệu hiện tại."
+            } catch (failure: Exception) {
+                backupStatus = failure.message ?: "Tệp sao lưu không hợp lệ."
+            }
+        }
+    }
+
+    fun sendSettingsAction(action: String, payload: JSONObject = JSONObject()) {
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-shell-action",
+            JSONObject().put("action", action).put("payload", payload)
+        )
+    }
 
     fun saveWebSettings(patch: JSONObject) {
         dispatchNativeWebEvent(activity, "vl-native-settings-updated", patch)
@@ -394,6 +533,27 @@ internal fun NativeSettingsScreen(uid: String) {
             }
             apiSlots = parsed
         }
+        readNativeWebStorage(activity, "vl_service_api_keys_v1") { raw ->
+            val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
+            openWeatherKey = saved.optString("openWeather", "")
+            youtubeKey = saved.optString("youtube", "")
+            googleMapsKey = saved.optString("googleMaps", "")
+        }
+        readNativeWebStorage(activity, "vl_invoice_template_v1") { raw ->
+            invoiceTemplateId = raw.ifBlank {
+                readNativeWebStorage(activity, "vl_settings") { settingsRaw ->
+                    val settings = try { JSONObject(settingsRaw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
+                    invoiceTemplateId = settings.optString("defaultInvoiceTemplate", "standard")
+                }
+                "standard"
+            }
+        }
+        readNativeWebStorage(activity, "vl_saved_wifi_printer_v1") { raw ->
+            val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
+            wifiPrinterName = saved.optString("name", "")
+            wifiPrinterIp = saved.optString("ip", "")
+            wifiPrinterPort = saved.optInt("port", 9100).toString()
+        }
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -404,6 +564,84 @@ internal fun NativeSettingsScreen(uid: String) {
             saveWebSettings(JSONObject().put("backgroundAssistantEverywhere", true).put("wakeWordEnabled", true))
             voiceStatus = if (started) "Đã bật nghe câu gọi nền" else "Đã cấp quyền Micro; dịch vụ chưa khởi động được"
         } else voiceStatus = "Chưa được cấp quyền Micro"
+    }
+
+    LaunchedEffect(activity) {
+        while (true) {
+            readNativeWebStorage(activity, "vl_native_settings_action_result") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastNativeResultToken) {
+                        lastNativeResultToken = token
+                        val action = result.optString("action", "")
+                        val payload = result.optJSONObject("payload") ?: JSONObject()
+                        when (action) {
+                            "settings:saveServiceKeys" -> serviceKeyStatus = payload.optString("message", "Đã lưu khóa dịch vụ phụ trợ.")
+                            "settings:restoreBackup" -> backupStatus = payload.optString("message", "Đã gửi yêu cầu khôi phục dữ liệu.")
+                            "settings:saveInvoiceTemplate" -> saveMessage = payload.optString("message", "Đã lưu mẫu hóa đơn.")
+                            "settings:scanWifiPrinters" -> {
+                                val items = payload.optJSONArray("printers") ?: JSONArray()
+                                val found = ArrayList<JSONObject>()
+                                for (i in 0 until items.length()) {
+                                    items.optJSONObject(i)?.let { found.add(JSONObject(it.toString())) }
+                                }
+                                wifiPrinterScanResults = found
+                                printerStatus = payload.optString("error").ifBlank {
+                                    if (found.isEmpty()) "Không tìm thấy máy in trong mạng hiện tại."
+                                    else "Tìm thấy ${found.size} máy in Wi-Fi."
+                                }
+                            }
+                            "settings:testWifiPrinter" -> {
+                                printerStatus = if (payload.optBoolean("reachable", false)) {
+                                    "Kết nối TCP máy in thành công."
+                                } else payload.optString("error").ifBlank { "Không kết nối được máy in." }
+                            }
+                            "settings:saveWifiPrinter" -> printerStatus = payload.optString("message", "Đã lưu máy in mặc định.")
+                            "settings:smartBackup" -> backupStatus = payload.optString("message", "Đã chạy sao lưu.")
+                            "settings:shareNativeDbBackup" -> backupStatus = payload.optString("message", "Đã gửi yêu cầu sao lưu DB.")
+                        }
+                    }
+                }
+            }
+            delay(700L)
+        }
+    }
+
+    fun exportJsonBackup() {
+        backupStatus = "Đang lấy dữ liệu từ kho ứng dụng..."
+        requestNativeBackupSnapshot(activity) { json ->
+            if (json.isBlank()) {
+                backupStatus = "Không lấy được dữ liệu từ kho ứng dụng."
+            } else {
+                pendingBackupJson = json
+                createBackupLauncher.launch("vi-luong-backup-${java.time.LocalDate.now()}.json")
+            }
+        }
+    }
+
+    fun saveServiceKeys() {
+        val payload = JSONObject()
+            .put("openWeather", openWeatherKey.trim())
+            .put("youtube", youtubeKey.trim())
+            .put("googleMaps", googleMapsKey.trim())
+        sendSettingsAction("settings:saveServiceKeys", payload)
+        serviceKeyStatus = "Đã gửi khóa dịch vụ phụ trợ vào bộ lưu trữ hiện tại."
+    }
+
+    fun saveWifiPrinter() {
+        val ip = wifiPrinterIp.trim()
+        if (ip.isBlank()) {
+            printerStatus = "Nhập địa chỉ IP máy in trước khi lưu."
+            return
+        }
+        val port = wifiPrinterPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 9100
+        val payload = JSONObject()
+            .put("name", wifiPrinterName.trim().ifBlank { "Máy in $ip" })
+            .put("ip", ip)
+            .put("port", port)
+            .put("lastConnectedAt", java.time.Instant.now().toString())
+        sendSettingsAction("settings:saveWifiPrinter", payload)
     }
 
     fun saveApiKeys() {
@@ -516,6 +754,115 @@ internal fun NativeSettingsScreen(uid: String) {
                 Icon(Icons.Rounded.Save, null); Text("Lưu API Key bảo mật")
             }
             if (apiSaveMessage.isNotBlank()) Text(apiSaveMessage, color = GlassCyan, fontSize = 11.sp)
+        }
+
+        GlassPanel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Key, null, tint = NativeAssistantViolet)
+                Text("API KEY DỊCH VỤ BỔ TRỢ", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Khóa phụ trợ cho thời tiết, YouTube và bản đồ. Không thay thế 7 khe API AI phía trên.", color = TextMuted, fontSize = 11.sp)
+            OutlinedTextField(
+                openWeatherKey, { openWeatherKey = it }, label = { Text("OpenWeatherMap API Key") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+            OutlinedTextField(
+                youtubeKey, { youtubeKey = it }, label = { Text("YouTube Data API v3 Key") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+            OutlinedTextField(
+                googleMapsKey, { googleMapsKey = it }, label = { Text("Google Maps Platform API Key") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+            Button(onClick = { saveServiceKeys() }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Save, null); Text("Lưu khóa dịch vụ phụ trợ")
+            }
+            if (serviceKeyStatus.isNotBlank()) Text(serviceKeyStatus, color = GlassCyan, fontSize = 11.sp)
+        }
+
+        GlassPanel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("IN ẤN & MÁY IN", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("20 mẫu", color = TextMuted, fontSize = 10.sp)
+            }
+            var templateExpanded by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { templateExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(invoiceTemplates.firstOrNull { it.first == invoiceTemplateId }?.second ?: "Chọn mẫu hóa đơn")
+            }
+            DropdownMenu(expanded = templateExpanded, onDismissRequest = { templateExpanded = false }) {
+                invoiceTemplates.forEach { (id, label) ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            invoiceTemplateId = id
+                            templateExpanded = false
+                            saveWebSettings(JSONObject().put("defaultInvoiceTemplate", id))
+                            sendSettingsAction("settings:saveInvoiceTemplate", JSONObject().put("templateId", id))
+                        }
+                    )
+                }
+            }
+            Text("Máy in Wi-Fi / LAN (RAW TCP)", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            OutlinedTextField(wifiPrinterName, { wifiPrinterName = it }, label = { Text("Tên máy in") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(wifiPrinterIp, { wifiPrinterIp = it }, label = { Text("IP máy in") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(wifiPrinterPort, { wifiPrinterPort = it.filter(Char::isDigit) }, label = { Text("Cổng TCP (mặc định 9100)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                OutlinedButton(
+                    onClick = { sendSettingsAction("settings:scanWifiPrinters") },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Quét Wi-Fi") }
+                OutlinedButton(
+                    onClick = {
+                        val port = wifiPrinterPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 9100
+                        sendSettingsAction("settings:testWifiPrinter", JSONObject().put("ip", wifiPrinterIp.trim()).put("port", port))
+                        printerStatus = "Đang kiểm tra kết nối..."
+                    },
+                    enabled = wifiPrinterIp.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Kiểm tra") }
+            }
+            wifiPrinterScanResults.forEach { item ->
+                TextButton(onClick = {
+                    wifiPrinterName = item.optString("name", "")
+                    wifiPrinterIp = item.optString("ip", "")
+                    wifiPrinterPort = item.optInt("port", 9100).toString()
+                }) {
+                    Text("${item.optString("name")} · ${item.optString("ip")}:${item.optInt("port", 9100)}")
+                }
+            }
+            Button(onClick = { saveWifiPrinter() }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.Save, null); Text("Lưu máy in mặc định")
+            }
+            if (printerStatus.isNotBlank()) Text(printerStatus, color = TextMuted, fontSize = 11.sp)
+        }
+
+        GlassPanel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("SAO LƯU & KHÔI PHỤC", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Xuất/nhập bản sao JSON của dữ liệu ứng dụng; không đưa API Key vào tệp sao lưu.", color = TextMuted, fontSize = 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                OutlinedButton(onClick = { exportJsonBackup() }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.Save, null); Text("Xuất JSON")
+                }
+                OutlinedButton(
+                    onClick = { openBackupLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Nhập JSON") }
+            }
+            Button(
+                onClick = { sendSettingsAction("settings:smartBackup"); backupStatus = "Đang sao lưu lên điện thoại và Google Drive..." },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Sao lưu thông minh lên Google Drive") }
+            OutlinedButton(
+                onClick = { sendSettingsAction("settings:shareNativeDbBackup"); backupStatus = "Đang tạo bản sao DB Native..." },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Chia sẻ bản sao DB Native trước di trú") }
+            if (backupStatus.isNotBlank()) Text(backupStatus, color = GlassCyan, fontSize = 11.sp)
         }
 
         GlassPanel {
