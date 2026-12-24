@@ -4,8 +4,8 @@
 - Repository: `tranviluong8800/1-update-`
 - Nhánh làm việc: `fix/video-player`
 - Mốc mã nguồn ban đầu: `eacd605e749d3a3aa79831fce05d3d579747eb44`
-- HEAD đối chiếu mới nhất trước commit 6A này: `f81b35fe74ece5967c40db7c03565be6567794ee`
-- `main` đã đối chiếu: `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8` (không thay đổi trong lượt này)
+- HEAD đối chiếu mới nhất: `89e973dbd2e57de84f4b5f3661203c3a3693ce1e` (commit Giai đoạn 3; tài liệu 6A mới nhất ở `df0597fb8f9816d534f6cc8cd17cbbc8f4777ed7`)
+- `main` đã đối chiếu: `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8` (đã xác minh không thay đổi ở HEAD tài liệu 6A)
 - Commit tham chiếu: “Use STREAM_MUSIC as the single native music volume stage”
 - Phạm vi tài liệu: Giai đoạn 6A — kiểm toán/chuẩn bị tích hợp; KHÔNG thay thế Giai đoạn 3 hoặc 5.
 - Trạng thái: ĐANG THỰC HIỆN. Đây là hồ sơ nền ban đầu, không phải chứng nhận ứng dụng đã Native hoàn toàn hoặc đã nghiệm thu.
@@ -183,7 +183,7 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Không sửa Manifest, network config, entity, backup plugin, vault hoặc token transport do nguy cơ xung đột Giai đoạn 3/5.
 
 ### Việc tiếp theo
-- Theo dõi run #970 tại HEAD 89e973d; chưa kết luận trước khi Release và signature checks hoàn tất.
+- Run #970 tại HEAD 89e973d đang in progress ở bước Release compile; run #971 tại commit tài liệu df0597f cũng đang in progress. Các bước type-check, Web build, Capacitor sync, 5 widget checks, wrapper và signing prep đều SUCCESS.
 - Test round-trip JSON backup/restore qua cả Native Settings và GoogleLoginRestoreModal; kiểm tra classification/clearedHabitKeys và A/B UID trên bản sao.
 - Đọc HEAD mới nhất sau commit Giai đoạn 3; chuyển findings đúng chủ sở hữu, không sửa đè file đang chạy.
 - Kiểm kê toàn bộ source tree và từng tab; không suy luận tính năng đã xong chỉ từ tên file hoặc dependency.
@@ -219,4 +219,11 @@ Tài liệu này là hồ sơ điều phối sống. Mỗi lần tiếp tục ph
 - Đã cập nhật FEATURE_PARITY_MATRIX.md và PERMISSION_SCOPE_AUDIT_2026-12-25.md; cần test behavior khi CALL_PHONE/WRITE_CONTACTS denied và quay lại từ app hệ thống.
 - Đã ghi SEC-LOG-01 P2: queueYouTubeUntilUnlock() lưu media query trong vl_pending_media_unlock SharedPreferences và Logcat; cần redaction/expiry/exclusion policy.
 - HEAD đối chiếu mới: 89e973dbd2e57de84f4b5f3661203c3a3693ce1e; run #970 còn in progress khi cập nhật. Không sửa source Giai đoạn 3.
+
+
+### Xác minh trạng thái Giai đoạn 3 (25-12-2026)
+- Đọc docs/native-ui/PHASE3_STATUS.md tại blob ad4d9b35fd9317eb980ddb0e93d281de68106d18: Giai đoạn 3 ghi rõ vẫn đang thực hiện, chưa nghiệm thu; còn các trường nghiệp vụ đơn/kho, Room sync/restore, settings, quyền nền và test HONOR.
+- HEAD Giai đoạn 3 tại lần đọc: 89e973dbd2e57de84f4b5f3661203c3a3693ce1e. Commit này thêm action khách hàng ACTION_DIAL/ACTION_INSERT/Zalo/geo; 6A đã cập nhật parity và permission audit.
+- Run #970 cho commit Giai đoạn 3 và run #971 cho tài liệu 6A đều đang in progress ở bước Clean & Build signed Release APK. Chưa được ghi PASS cho Release của HEAD mới nhất.
+- Mọi commit 6A sau mốc này chỉ sửa file trong docs/native-migration/phase-6a; không sửa source Giai đoạn 3/5. Main vẫn nguyên SHA c9d42e2216c77ae5a2c6389e4bc275c280d33fb8.
 
