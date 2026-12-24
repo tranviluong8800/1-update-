@@ -178,6 +178,12 @@ function stopCurrentMediaEngines(): void {
   emitCommand({ target: 'music', type: 'stop' });
   emitCommand({ target: 'video', type: 'stop' });
   nativePauseEmbeddedBrowserMedia();
+  // Also pause the React-hosted YouTube iframe used by AssistantMiniBrowser.
+  // It is separate from the native WebView and otherwise could keep playing
+  // while the in-app Music/Video engine takes ownership.
+  if (typeof window !== 'undefined') {
+    try { window.dispatchEvent(new Event('vl:pause-external-media')); } catch { /* Ignore unavailable event targets. */ }
+  }
   audioTaskManager.notifyMediaPlaybackState(false, false);
   setGlobalSelfAudioState({ isMusicPlaying: false });
 }
