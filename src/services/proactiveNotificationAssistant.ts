@@ -145,7 +145,7 @@ function hasMachinePaymentIntent(normText: string): boolean {
   const hasMachineContext =
     /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normText);
   const hasMoneyAction =
-    /(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no)/.test(normText);
+    /(chuyen khoan|chuyen tien|\bck\b|gui tien|gui coc|nhan tien|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no)/.test(normText);
   return hasMachineContext && hasMoneyAction;
 }
 
@@ -336,16 +336,16 @@ export function analyzeNotificationForProactivePrompt(
     item.timestamp || Date.now()
   ).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}] ${item.message}`.trim();
 
-  // 1. Strict incoming bank transfer for an explicitly identified machine payment.
+    // 1. Strict incoming bank transfer for an explicitly identified machine payment.
   const hasMachineContext =
     /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normMsg) ||
     Boolean(productHint);
   const hasIncomingMoneySignal =
-    /\\+\\s*\\d/.test(item.message || '') ||
+    /\+\s*\d/.test(item.message || '') ||
     /(ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)/.test(normMsg);
   const hasExplicitMachinePayment =
     hasMachinePaymentIntent(normMsg) ||
-    (hasMachineContext && /\\+\\s*\\d/.test(item.message || ''));
+    (hasMachineContext && /\+\s*\d/.test(item.message || ''));
   const looksLikeBankTransfer =
     Boolean(bankLabel) &&
     hasMachineContext &&
@@ -353,9 +353,7 @@ export function analyzeNotificationForProactivePrompt(
     hasExplicitMachinePayment &&
     typeof amount === 'number' &&
     amount >= 50_000 &&
-    !/(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
-
-  if (looksLikeBankTransfer) {
+    !/(-\s*\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);  if (looksLikeBankTransfer) {
     const group: ProactiveNotifGroup = 'bank_transfer';
     if (settings.proactiveNotifGroups && settings.proactiveNotifGroups[group] === false) {
       return null;
@@ -407,12 +405,14 @@ export function analyzeNotificationForProactivePrompt(
     };
   }
 
-  // 2. Customer chat confirming an actual machine deposit/payment.
+  // 2. Cu  // 2. Customer chat confirming an actual machine deposit/payment.
   // Buying/asking about a machine or generic chat alone is not a payment event.
   const isDepositOrMachinePayment =
     hasMachineContext &&
     hasExplicitMachinePayment &&
-    !bankLabel;  if (isDepositOrMachinePayment) {
+    !bankLabel;
+
+positOrMachinePayment) {
     const group: ProactiveNotifGroup = 'deposit_debt';
     if (settings.proactiveNotifGroups && settings.proactiveNotifGroups[group] === false) {
       return null;
