@@ -50,6 +50,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
     var orders by remember { mutableStateOf(listOf<JSONObject>()) }
     var inventory by remember { mutableStateOf(listOf<JSONObject>()) }
     var customers by remember { mutableStateOf(listOf<JSONObject>()) }
+    var customerSearch by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf("") }
     var customerName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -107,9 +108,29 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
             OutlinedTextField(phone,{phone=it},label={Text("Số điện thoại")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             OutlinedTextField(address,{address=it},label={Text("Địa chỉ giao hàng")},modifier=Modifier.fillMaxWidth(),minLines=2)
             if(customers.isNotEmpty()) {
-                Text("Khách hàng đã lưu", color=TextMuted, fontSize=11.sp)
-                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    customers.take(8).forEach { c -> AssistChip(onClick={customerName=c.string("name");phone=c.string("phone");address=c.string("address")},label={Text(c.string("name"),maxLines=1)}) }
+                OutlinedTextField(customerSearch,{customerSearch=it},label={Text("Tìm khách cũ theo tên / SĐT")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                val search=customerSearch.trim()
+                val customerMatches=customers.filter { c ->
+                    search.isBlank() ||
+                        c.string("name").contains(search,true) ||
+                        c.string("phone").contains(search,true) ||
+                        c.string("lastProduct").contains(search,true) ||
+                        (c.optJSONArray("phoneAliases")?.let { aliases ->
+                            (0 until aliases.length()).any { index -> aliases.optString(index,"").contains(search,true) }
+                        } ?: false)
+                }.take(if(search.isBlank()) 8 else 12)
+                Text(if(search.isBlank()) "Khách hàng đã lưu" else "Kết quả tìm khách ("+customerMatches.size+")", color=TextMuted, fontSize=11.sp)
+                if(customerMatches.isEmpty()) {
+                    Text("Không tìm thấy khách cũ. Có thể nhập khách hàng mới.",color=TextMuted,fontSize=11.sp)
+                } else {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        customerMatches.forEach { c ->
+                            AssistChip(onClick={
+                                customerName=c.string("name");phone=c.string("phone");address=c.string("address")
+                                customerSearch=""
+                            },label={Text(c.string("name"),maxLines=1)})
+                        }
+                    }
                 }
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
