@@ -1058,7 +1058,10 @@ public final class EmbeddedBrowserManager {
     private void setVisibilityInternal(boolean visible) {
         isVisible = visible;
         if (webView == null) return;
-        if (mediaFullscreenSuppressed) {
+        if (mediaFullscreenSuppressed || nativeShellOverlaySuppressed) {
+            // React may continue sending layout/visibility updates from the
+            // covered legacy tree. Never let those updates lift WebView above
+            // the Native Shell or the fullscreen video surface.
             webView.setVisibility(View.GONE);
             return;
         }
