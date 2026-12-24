@@ -157,6 +157,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   // pauses made directly in the YouTube iframe.
   const musicPauseRequestedByInterruptRef = useRef(false);
   const nativeMusicReadyRef = useRef(false);
+  const nativeMusicStartPendingCountRef = useRef(0);
   activeMusicTrackRef.current = playerState.music.currentTrack;
   isMusicPlayingRef.current = playerState.music.isPlaying;
 
@@ -207,7 +208,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   }, [playerState.musicViewMode]);
 
   const stopMusicEngines = () => {
+    const nativeSessionMayExist = nativeMusicReadyRef.current || nativeMusicStartPendingCountRef.current > 0;
     nativeMusicReadyRef.current = false;
+    if (nativeSessionMayExist) void nativeControlMusicPlayback('stop');
     const audio = audioRef.current;
     if (audio) {
       try {
@@ -318,11 +321,13 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           audioPreviewUrl: item.audioPreviewUrl!, durationSec: item.durationSec,
         }));
       const nativeIndex = Math.max(0, nativeTracks.findIndex((item) => item.id === track.id));
+      nativeMusicStartPendingCountRef.current += 1;
       void nativeStartMusicPlayback({
         tracks: nativeTracks, startIndex: nativeIndex,
         // The Native service uses unity player gain; AudioTaskManager owns STREAM_MUSIC.
         volume: 1,
       }).then((result) => {
+        nativeMusicStartPendingCountRef.current = Math.max(0, nativeMusicStartPendingCountRef.current - 1);
         if (cancelled) return;
         if (!result.ok) {
           nativeMusicReadyRef.current = false;
