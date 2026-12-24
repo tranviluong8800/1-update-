@@ -96,6 +96,9 @@ public final class NativeMusicPlaybackService extends Service {
                     userPaused = false;
                 } catch (IllegalStateException startError) {
                     error = "Không thể tiếp tục phát sau khi nhận Audio Focus: " + startError.getMessage();
+                    wantsPlay = false;
+                    abandonAudioFocus();
+                    releasePlayer();
                 }
             }
             publish();
