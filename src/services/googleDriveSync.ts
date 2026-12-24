@@ -400,7 +400,10 @@ async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
     const nativePayloadLimitExceeded = Boolean(
       nativeResponse?.status === 0 && /giới hạn.*24/i.test(nativeResponse.error || '')
     );
-    if (nativeResponse && !nativePayloadLimitExceeded) {
+    const nativeRedirect = Boolean(
+      nativeResponse && nativeResponse.status >= 300 && nativeResponse.status < 400
+    );
+    if (nativeResponse && !nativePayloadLimitExceeded && !nativeRedirect) {
       if (nativeResponse.status === 401) {
         await saveGoogleAccessToken(null);
         throw new Error('AUTH_REQUIRED');
@@ -789,7 +792,10 @@ export async function fetchDriveBackupPayload(fileId: string): Promise<LocalData
     const nativePayloadLimitExceeded = Boolean(
       nativeResponse?.status === 0 && /giới hạn.*24/i.test(nativeResponse.error || '')
     );
-    if (nativeResponse && !nativePayloadLimitExceeded) {
+    const nativeRedirect = Boolean(
+      nativeResponse && nativeResponse.status >= 300 && nativeResponse.status < 400
+    );
+    if (nativeResponse && !nativePayloadLimitExceeded && !nativeRedirect) {
       if (nativeResponse.status === 401) {
         await saveGoogleAccessToken(null);
         throw new Error('AUTH_REQUIRED');
