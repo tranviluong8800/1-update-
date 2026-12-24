@@ -451,6 +451,15 @@ private fun NativeWebScreen() {
                         }
                     )
                     DropdownMenuItem(
+                        text = { Text("Quản lý tải xuống") },
+                        onClick = {
+                            if (!browser.openDownloadsFromNativeShell()) {
+                                browserNotice = "Không mở được trình quản lý tải xuống Android."
+                            }
+                            settingsMenuOpen = false
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { Text("Xóa lịch sử") },
                         onClick = { history = emptyList(); settingsMenuOpen = false }
                     )

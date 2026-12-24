@@ -1310,6 +1310,19 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> nativeShellTabStates.remove(tabId));
     }
 
+    public boolean openDownloadsFromNativeShell() {
+        Activity activity = activityRef.get();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
+        try {
+            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            activity.startActivity(intent);
+            return true;
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not open Android downloads", error);
+            return false;
+        }
+    }
+
     public void reloadFromNativeShell() {
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;
