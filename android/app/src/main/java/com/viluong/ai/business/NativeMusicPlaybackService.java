@@ -323,6 +323,9 @@ public final class NativeMusicPlaybackService extends Service {
                         } catch (IllegalStateException startError) {
                             error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
                             wantsPlay = false;
+                            resumeOnFocusGain = false;
+                            abandonAudioFocus();
+                            releasePlayer();
                         }
                     } else if (lastAudioFocusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
                         resumeOnFocusGain = true;
@@ -376,6 +379,10 @@ public final class NativeMusicPlaybackService extends Service {
                         userPaused = false;
                     } catch (IllegalStateException e) {
                         error = "Không thể tiếp tục phát: " + e.getMessage();
+                        wantsPlay = false;
+                        resumeOnFocusGain = false;
+                        abandonAudioFocus();
+                        releasePlayer();
                     }
                 } else if (lastAudioFocusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
                     resumeOnFocusGain = true;
