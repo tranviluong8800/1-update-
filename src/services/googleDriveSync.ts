@@ -771,13 +771,39 @@ export function parseBackupSnapshotText(rawText: string): LocalDatabaseSnapshot 
 }
 
 export async function fetchDriveBackupPayload(fileId: string): Promise<LocalDatabaseSnapshot> {
-  const token = requireAccessToken();
+  // Keep the existing signed-in gate. On Android, the Native bridge attaches
+  // its Keystore-backed token internally so the raw token never enters this request.
+  requireAccessToken();
   const url = `${DRIVE_FILES_API}/${encodeURIComponent(fileId)}?alt=media`;
+
+  if (isNativeAndroid()) {
+    const nativeResponse = await nativeGoogleDriveRequest({
+      url,
+      method: 'GET',
+    });
+    if (nativeResponse) {
+      if (nativeResponse.status === 401) {
+        await saveGoogleAccessToken(null);
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (!nativeResponse.ok) {
+        if (nativeResponse.status === 0) {
+          throw new Error(nativeResponse.error || 'Không thể tải bản sao lưu qua Google Drive Native.');
+        }
+        throw new Error(`Không thể tải file sao lưu (${nativeResponse.status}). ${nativeResponse.body || nativeResponse.error || ''}`);
+      }
+      return parseBackupSnapshotText(nativeResponse.body || '');
+    }
+  }
+
+  // Browser fallback is retained for the web build and older compatible runtimes.
+  const token = getGoogleAccessToken();
+  if (!token) throw new Error('AUTH_REQUIRED');
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (response.status === 401) {
-    saveGoogleAccessToken(null);
+    await saveGoogleAccessToken(null);
     throw new Error('AUTH_REQUIRED');
   }
   if (!response.ok) {
