@@ -132,6 +132,7 @@ public final class EmbeddedBrowserManager {
     private boolean nativeShellOverlaySuppressed = false;
     private boolean nativeShellWasBrowserVisible = false;
     private boolean nativeShellBrowserActive = false;
+    private String nativeShellActiveTabId = "";
     private boolean nativeShellLegacyBoundsSaved = false;
     private int nativeShellLegacyX = 0;
     private int nativeShellLegacyY = 0;
@@ -621,6 +622,11 @@ public final class EmbeddedBrowserManager {
         Activity prev = activityRef.get();
         if (webView != null && prev == activity && webView.getParent() != null) {
             return webView;
+        }
+        // Activity replacement can destroy the old WebView before Compose onDispose
+        // runs. Save the active navigation stack while the old instance still exists.
+        if (webView != null && nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
+            saveNativeShellTabStateInternal(nativeShellActiveTabId);
         }
         destroyInternal();
         activityRef = new WeakReference<>(activity);
@@ -1372,6 +1378,7 @@ public final class EmbeddedBrowserManager {
                 ViewGroup parent = view.getParent() instanceof ViewGroup ? (ViewGroup) view.getParent() : null;
                 if (parent != null) parent.removeView(view);
                 nativeShellBrowserActive = true;
+                if (!safeTabId.isEmpty()) nativeShellActiveTabId = safeTabId;
                 boundX = 0; boundY = 0;
                 boundWidth = Math.max(1, container.getWidth());
                 boundHeight = Math.max(1, container.getHeight());
@@ -1499,10 +1506,9 @@ public final class EmbeddedBrowserManager {
                 // Only one browser tab is visible at a time; stop media from the tab being hidden.
                 pauseMediaInWebViewInternal();
                 if (currentTabId != null && !currentTabId.trim().isEmpty()) {
-                    Bundle saved = new Bundle();
-                    WebBackForwardList snapshot = webView.saveState(saved);
-                    if (snapshot != null) nativeShellTabStates.put(currentTabId, saved);
+                    saveNativeShellTabStateInternal(currentTabId);
                 }
+                nativeShellActiveTabId = targetTabId.trim();
                 Bundle target = nativeShellTabStates.get(targetTabId);
                 webView.stopLoading();
                 boolean restored = false;
@@ -1532,19 +1538,25 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    private void saveNativeShellTabStateInternal(String tabId) {
+        if (tabId == null || tabId.trim().isEmpty() || webView == null) return;
+        try {
+            Bundle saved = new Bundle();
+            WebBackForwardList snapshot = webView.saveState(saved);
+            if (snapshot != null) nativeShellTabStates.put(tabId.trim(), saved);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not save active Native Shell tab state", error);
+        }
+    }
+
     /** Save the currently visible tab before its Compose host or Activity is destroyed. */
     public void saveNativeShellTabState(String tabId) {
         if (tabId == null || tabId.trim().isEmpty()) return;
         final String safeTabId = tabId.trim();
         mainHandler.post(() -> {
             if (!nativeShellBrowserActive || webView == null) return;
-            try {
-                Bundle saved = new Bundle();
-                WebBackForwardList snapshot = webView.saveState(saved);
-                if (snapshot != null) nativeShellTabStates.put(safeTabId, saved);
-            } catch (Throwable error) {
-                android.util.Log.w("ViLuongWebView", "Could not save active Native Shell tab state", error);
-            }
+            nativeShellActiveTabId = safeTabId;
+            saveNativeShellTabStateInternal(safeTabId);
         });
     }
 
@@ -1930,7 +1942,12 @@ public final class EmbeddedBrowserManager {
     }
 
     public void destroy() {
-        mainHandler.post(this::destroyInternal);
+        mainHandler.post(() -> {
+            if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
+                saveNativeShellTabStateInternal(nativeShellActiveTabId);
+            }
+            destroyInternal();
+        });
     }
 
     private void destroyInternal() {
