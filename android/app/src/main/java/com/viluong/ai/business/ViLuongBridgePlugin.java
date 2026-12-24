@@ -3465,7 +3465,9 @@ public class ViLuongBridgePlugin extends Plugin {
             catch (Throwable error) { Log.w(TAG, "Could not cancel previous Bluetooth discovery", error); }
             final Handler handler = new Handler(Looper.getMainLooper());
             final AtomicBoolean completed = new AtomicBoolean(false);
-            final BroadcastReceiver receiver = new BroadcastReceiver() {
+            // Use a holder because the receiver callback needs its own reference for cleanup.
+            final BroadcastReceiver[] receiverRef = new BroadcastReceiver[1];
+            receiverRef[0] = new BroadcastReceiver() {
                 @Override public void onReceive(Context ignored, Intent intent) {
                     if (intent == null) return;
                     String action = intent.getAction();
@@ -3490,7 +3492,7 @@ public class ViLuongBridgePlugin extends Plugin {
                             Log.w(TAG, "Could not read discovered Bluetooth device", error);
                         }
                     } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
-                        finishBluetoothPrinterScan(context, adapter, receiver, handler, completed, discovered, call, null);
+                        finishBluetoothPrinterScan(context, adapter, receiverRef[0], handler, completed, discovered, call, null);
                     }
                 }
             };
@@ -3498,12 +3500,12 @@ public class ViLuongBridgePlugin extends Plugin {
             filter.addAction(BluetoothDevice.ACTION_FOUND);
             filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+                context.registerReceiver(receiverRef[0], filter, Context.RECEIVER_EXPORTED);
             } else {
-                context.registerReceiver(receiver, filter);
+                context.registerReceiver(receiverRef[0], filter);
             }
             handler.postDelayed(() -> finishBluetoothPrinterScan(
-                context, adapter, receiver, handler, completed, discovered, call,
+                context, adapter, receiverRef[0], handler, completed, discovered, call,
                 "Hết thời gian quét Bluetooth; đã trả về các thiết bị tìm được."
             ), 16000L);
             try {
