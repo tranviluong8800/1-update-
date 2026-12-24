@@ -59,6 +59,9 @@ public class MainActivity extends BridgeActivity {
     private Float originalVideoWindowBrightness = null;
     private boolean videoPictureInPictureRequested = false;
     private boolean videoFullscreenWindowActive = false;
+    // Restore the device's previous cutout policy after video fullscreen exits.
+    // -1 means this Activity has not acquired the fullscreen cutout override.
+    private int savedVideoCutoutMode = -1;
     private int savedContentPaddingLeft = -1;
     private int savedContentPaddingTop = -1;
     private int savedContentPaddingRight = -1;
@@ -108,6 +111,18 @@ public class MainActivity extends BridgeActivity {
                 View decor = window.getDecorView();
                 View content = findViewById(android.R.id.content);
                 if (enabled) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        WindowManager.LayoutParams params = window.getAttributes();
+                        if (savedVideoCutoutMode < 0) {
+                            savedVideoCutoutMode = params.layoutInDisplayCutoutMode;
+                        }
+                        // A landscape punch-hole/camera cutout can sit on a long edge.
+                        // SHORT_EDGES does not cover that case on Android 11+.
+                        params.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                            : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                        window.setAttributes(params);
+                    }
                     if (content != null && savedContentPaddingLeft < 0) {
                         savedContentPaddingLeft = content.getPaddingLeft();
                         savedContentPaddingTop = content.getPaddingTop();
@@ -134,6 +149,12 @@ public class MainActivity extends BridgeActivity {
                     savedContentPaddingTop = -1;
                     savedContentPaddingRight = -1;
                     savedContentPaddingBottom = -1;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && savedVideoCutoutMode >= 0) {
+                        WindowManager.LayoutParams params = window.getAttributes();
+                        params.layoutInDisplayCutoutMode = savedVideoCutoutMode;
+                        window.setAttributes(params);
+                        savedVideoCutoutMode = -1;
+                    }
                     if (content != null) ViewCompat.requestApplyInsets(content);
                     try {
                         View webView = getBridge() != null ? getBridge().getWebView() : null;
