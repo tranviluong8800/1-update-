@@ -416,6 +416,12 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
 
   const handleConnectPrinter = async (printer: SavedBluetoothPrinter) => {
     setErrorMsg('');
+    if (printer.paired === false) {
+      const reason = 'Máy in chưa ghép đôi. Hãy ghép đôi thiết bị trong Cài đặt Bluetooth rồi quay lại quét.';
+      setErrorMsg(reason);
+      openSystemBluetoothSettings();
+      return;
+    }
     const res = await connectToBluetoothPrinter(printer);
     if (!res.connected) {
       setErrorMsg(res.error || 'Không kết nối được với máy in.');
@@ -859,7 +865,8 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-extrabold truncate">{printer.name}</p>
                             <p className="text-[11px] font-mono app-text-muted truncate">
-                              MAC: {printer.address} · Sóng {printer.signal || 90}%
+                              MAC: {printer.address} · {printer.signal && printer.signal > 0 ? `Sóng ${printer.signal}%` : 'Chưa đo tín hiệu'}
+                              {printer.paired === false ? ' · Chưa ghép đôi' : ''}
                             </p>
                           </div>
                         </div>
@@ -868,10 +875,10 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                           type="button"
                           onClick={() => handleConnectPrinter(printer)}
                           className={`${
-                            isConnected ? 'btn-glass-secondary' : 'btn-glass-3d'
+                            isConnected || printer.paired === false ? 'btn-glass-secondary' : 'btn-glass-3d'
                           } min-h-[38px] px-3.5 text-xs font-bold cursor-pointer shrink-0`}
                         >
-                          {isConnected ? 'Đã kết nối ✓' : 'Kết nối'}
+                          {isConnected ? 'Đã kết nối ✓' : printer.paired === false ? 'Ghép đôi' : 'Kết nối'}
                         </button>
                       </div>
                     );
