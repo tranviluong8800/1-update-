@@ -156,6 +156,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   // Mark pauses initiated by the assistant/notification separately from
   // pauses made directly in the YouTube iframe.
   const musicPauseRequestedByInterruptRef = useRef(false);
+  const nativeMusicReadyRef = useRef(false);
   activeMusicTrackRef.current = playerState.music.currentTrack;
   isMusicPlayingRef.current = playerState.music.isPlaying;
 
@@ -206,6 +207,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   }, [playerState.musicViewMode]);
 
   const stopMusicEngines = () => {
+    nativeMusicReadyRef.current = false;
     const audio = audioRef.current;
     if (audio) {
       try {
@@ -239,6 +241,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     const clamped = Math.max(0, Math.min(100, Math.round(effectiveVol0To100)));
     const activeTrack = activeMusicTrackRef.current;
     if (isNativeAndroid() && activeTrack?.audioPreviewUrl) {
+      if (!nativeMusicReadyRef.current) return;
       // User volume remains owned exclusively by STREAM_MUSIC. Apply only the
       // temporary speech duck inside MediaPlayer, independently of Audio Focus.
       void nativeControlMusicPlayback(audioTaskManager.isDucked() ? 'duck' : 'unduck');
@@ -321,10 +324,18 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         volume: 1,
       }).then((result) => {
         if (cancelled) return;
-        if (!result.ok) _updateChannelTelemetry('music', {
-          isPlaying: false, isLoading: false,
-          errorMessage: result.error || 'Không khởi chạy được trình phát nhạc Android.',
-        });
+        if (!result.ok) {
+          nativeMusicReadyRef.current = false;
+          _updateChannelTelemetry('music', {
+            isPlaying: false, isLoading: false,
+            errorMessage: result.error || 'Không khởi chạy được trình phát nhạc Android.',
+          });
+          return;
+        }
+        nativeMusicReadyRef.current = true;
+        // Apply the current assistant/notification duck state only after the
+        // native service has accepted the queue and entered its playback lifecycle.
+        applyVolumeToMusicEngine(audioTaskManager.getEffectiveMediaVolume());
       });
     } else if (track.audioPreviewUrl && audioRef.current) {
       const audio = audioRef.current;
