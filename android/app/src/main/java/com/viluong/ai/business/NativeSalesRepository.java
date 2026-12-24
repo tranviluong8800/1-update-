@@ -46,17 +46,17 @@ public final class NativeSalesRepository {
         List<JSONObject> customers = customers(uid);
         List<JSONObject> inventory = inventory(uid);
         JSONObject previous = find(orders, id);
-        if (previous != null) {
-            String linkedCustomerId = order.optString("customerId", "").trim();
+        String linkedCustomerId = order.optString("customerId", "").trim();
+        if (!linkedCustomerId.isEmpty()) {
             JSONObject linkedCustomer = find(customers, linkedCustomerId);
-            if (!linkedCustomerId.isEmpty()) {
-                String nextPhone = order.optString("phone", "").trim();
-                boolean stillSameCustomer = !nextPhone.isEmpty()
+            String nextPhone = order.optString("phone", "").trim();
+            boolean stillSameCustomer = linkedCustomer != null && (
+                !nextPhone.isEmpty()
                     ? matchesCustomerPhone(linkedCustomer, nextPhone)
                     : linkedCustomer.optString("name", "").trim()
-                        .equalsIgnoreCase(order.optString("customerName", "").trim());
-                if (!stillSameCustomer) order.remove("customerId");
-            }
+                        .equalsIgnoreCase(order.optString("customerName", "").trim())
+            );
+            if (!stillSameCustomer) order.remove("customerId");
         }
         String oldInventoryId = previous == null ? "" : previous.optString("inventoryId", "");
         int oldQuantity = previous == null ? 0 : Math.max(0, previous.optInt("quantity", 1));
