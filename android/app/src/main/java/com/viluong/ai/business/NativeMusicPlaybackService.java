@@ -193,7 +193,7 @@ public final class NativeMusicPlaybackService extends Service {
             if (prepared && durationMs > 0L) actions |= PlaybackState.ACTION_SEEK_TO;
             int state = !error.isEmpty() ? PlaybackState.STATE_ERROR
                 : playing ? PlaybackState.STATE_PLAYING
-                : !prepared && wantsPlay ? PlaybackState.STATE_BUFFERING
+                : wantsPlay ? PlaybackState.STATE_BUFFERING
                 : PlaybackState.STATE_PAUSED;
             float speed = playing ? 1f : 0f;
             mediaSession.setPlaybackState(new PlaybackState.Builder()
@@ -284,10 +284,17 @@ public final class NativeMusicPlaybackService extends Service {
                     catch (IllegalStateException ignored) {}
                     resumePositionMs = 0L;
                 }
-                if (wantsPlay && requestAudioFocus()) {
-                    try { mp.start(); } catch (IllegalStateException startError) {
-                        error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
-                        wantsPlay = false;
+                if (wantsPlay) {
+                    if (requestAudioFocus()) {
+                        try {
+                            resumeOnFocusGain = false;
+                            mp.start();
+                        } catch (IllegalStateException startError) {
+                            error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
+                            wantsPlay = false;
+                        }
+                    } else {
+                        error = "Không nhận được Audio Focus từ Android; hãy thử phát lại.";
                     }
                 }
                 publish();
