@@ -3899,9 +3899,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         </div>
       )}
 
-      {/* Autoplay-blocked Speech Unlock Bubble */}
-      {voiceRuntime.speechBlocked && !speechBannerDismissed && (
-        <div className="app-card p-3.5 bg-amber-400/25 border-2 border-amber-300/90 flex flex-wrap ites-center justify-center">
+      {/* 3D Animated Listening Center Stage */}
+      {listening && (
+        <div className="app-card p-6 text-center space-y-4 overflow-hidden relative">
+          <div className="relative mx-auto w-44 h-44 flex items-center justify-center">
             <span
               className="absolute inset-0 rounded-full border-2 border-purple-400/50 animate-ping"
               style={{ animationDuration: '1.6s' }}
