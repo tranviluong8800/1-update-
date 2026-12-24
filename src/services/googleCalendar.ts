@@ -426,13 +426,28 @@ export async function syncReminderToGoogleCalendar(
         contentType: 'application/json',
         body: JSON.stringify(payload),
       });
-      if (!nativeResponse) {
-        throw new Error('Không thể khởi tạo cầu nối Google Calendar Native.');
-      }
-      responseStatus = nativeResponse.status;
-      responseBody = nativeResponse.body || '';
-      if (responseStatus === 0 && nativeResponse.error) {
-        throw new Error(nativeResponse.error);
+      const nativeRedirect = Boolean(
+        nativeResponse && nativeResponse.status >= 300 && nativeResponse.status < 400
+      );
+      if (!nativeResponse || nativeRedirect) {
+        // Do not forward the Native bearer token across a redirect. Preserve the
+        // established browser transport for this exceptional compatibility path.
+        const response = await fetch(endpoint, {
+          method: isPatch ? 'PATCH' : 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+        responseStatus = response.status;
+        responseBody = await response.text().catch(() => '');
+      } else {
+        responseStatus = nativeResponse.status;
+        responseBody = nativeResponse.body || '';
+        if (responseStatus === 0 && nativeResponse.error) {
+          throw new Error(nativeResponse.error);
+        }
       }
     } else {
       const response = await fetch(endpoint, {
