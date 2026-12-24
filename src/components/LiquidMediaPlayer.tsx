@@ -539,7 +539,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       }
       if (cmd.type === 'play') {
         if (track.audioPreviewUrl && audioRef.current) {
-          audioRef.current.volume = isNativeAndroid() ? 1 : audioTaskManager.getEffectiveMediaVolume() / 100;
+          applyVolumeToMusicEngine(audioTaskManager.getEffectiveMediaVolume());
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
           void audioRef.current.play().catch(() => {
             _updateChannelTelemetry('music', {
@@ -550,7 +550,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
           try {
-            ytPlayerRef.current.setVolume(isNativeAndroid() ? 100 : audioTaskManager.getEffectiveMediaVolume());
+            applyVolumeToMusicEngine(audioTaskManager.getEffectiveMediaVolume());
             ytPlayerRef.current.playVideo();
           } catch {
             // Ignore
