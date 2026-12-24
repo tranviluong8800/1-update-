@@ -206,7 +206,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           void nativeControlMusicPlayback(audioTaskManager.isDucked() ? 'duck' : 'unduck');
           _updateChannelTelemetry('music', {
             isPlaying: Boolean(initialNativeState.playing),
-            isLoading: false,
+            isLoading: Boolean(initialNativeState.wantsPlay && !initialNativeState.playing),
             currentTimeSec: Math.max(0, Number(initialNativeState.positionMs || 0) / 1000),
             durationSec: currentTrack.durationSec || null,
             errorMessage: initialNativeState.error || null,
