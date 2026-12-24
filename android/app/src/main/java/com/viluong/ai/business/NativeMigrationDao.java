@@ -38,6 +38,7 @@ public interface NativeMigrationDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) void saveMigrationState(NativeMigrationStateEntity state);
     @Query("SELECT * FROM native_migration_state WHERE uid = :uid LIMIT 1") NativeMigrationStateEntity getMigrationState(String uid);
+    @Query("SELECT COUNT(*) FROM native_staging_records WHERE uid = :uid") int countStaging(String uid);
     @Query("SELECT COUNT(*) FROM native_records WHERE uid = :uid") int countRecords(String uid);
     @Query("SELECT COUNT(*) FROM native_orders WHERE uid = :uid") int countOrders(String uid);
     @Query("SELECT COUNT(*) FROM native_customers WHERE uid = :uid") int countCustomers(String uid);
