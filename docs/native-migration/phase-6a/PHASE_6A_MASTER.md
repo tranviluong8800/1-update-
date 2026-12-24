@@ -155,6 +155,13 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Đã tạo `DATA_COVERAGE_AUDIT.md` để phân loại dữ liệu đang backup, bị bỏ qua, dữ liệu thiết bị và bí mật cần nhập lại.
 - Trạng thái fix classification: ĐÃ SỬA MÃ; CHỜ Build APK/CI xác nhận. Chưa có kiểm thử runtime restore trên thiết bị.
 
+### Ma trận parity và CI mới nhất
+- Đã thêm `FEATURE_PARITY_MATRIX.md` để đối chiếu từng tab React với đường Native thực tế và tiêu chí PASS.
+- Các tab Assistant/Settings vẫn quay về React; Notifications/History mới Native một phần; các luồng hóa đơn/in còn quay về React; chưa đủ cơ sở tuyên bố đã Native hoàn toàn.
+- Repo hiện chưa có test source tự động `src/test`, `androidTest`, `__tests__`, `*.test.*`, `*.spec.*`.
+- Workflow #919 (commit `b64c70fa4d9e8a88e3af88c065dad7badb5c182a`) thất bại tại `NativeMusicPlaybackService.java:227` do unreachable statement `intent.putExtra("byUser", true)`. Lỗi thuộc file đang do Giai đoạn 5 sửa, không thuộc bản vá backup. Giai đoạn 5 sau đó đưa extra lên trước `return` trong commit `8c5dee5ca007d48b9ce2a5f30d9bacef9aa8cd4d`; run #934 của HEAD có tài liệu parity đang chạy để xác minh Release build lại.
+- Build web bundle, sync Capacitor và kiểm tra 5 widgets đã đạt trong run #919 trước bước Release compile; không đánh đồng với nghiệm thu Native-only.
+
 ### Việc tiếp theo
 - Chạy/đọc CI của commit 6A mới; không đánh dấu fix classification PASS trước khi build hoàn tất.
 - Thực hiện round-trip JSON backup/restore và kiểm thử A/B UID trên thiết bị/bản sao; chưa có harness kiểm thử tự động trong repo tại snapshot hiện tại.
