@@ -100,6 +100,7 @@ Hàm `collectLocalDatabase()` của Google Drive hiện đưa các nhóm chính 
 - `native_orders`, `native_customers`, `native_inventory`: bảng có cột chỉ mục cho dữ liệu nghiệp vụ chính; mỗi hàng vẫn giữ payload JSON đầy đủ đã mã hóa.
 - `native_staging_records`: nhận dữ liệu theo lô; chưa đụng dữ liệu Room đã xác nhận cho đến khi hoàn tất.
 - `native_migration_state`: UID, phiên bản schema, tổng bản ghi, số đơn/khách/kho, checksum và trạng thái xác minh.
+- Room schema hiện ở version 2; migration 1→2 giữ nguyên dữ liệu từ các build thử nghiệm Room version 1 (cả dạng JSON cũ và payload đã mã hóa/chia chunk), không drop dữ liệu nghiệp vụ.
 - Payload được mã hóa AES-GCM bằng Android Keystore; Room chạy trên executor riêng, không chạy truy vấn DB trên UI thread.
 - Chuyển dữ liệu theo lô 48 KB; từng giá trị lớn (ví dụ ảnh nhúng) được chia chunk 12.000 ký tự, mã hóa AES-GCM bằng Android Keystore, ghép lại Native-side rồi mới xác minh checksum.
 - Kiểm tra thiếu/trùng chunk; nếu lô không đầy đủ hoặc JSON nghiệp vụ sai định dạng thì dừng trước transaction, không thay snapshot Room đã xác nhận.

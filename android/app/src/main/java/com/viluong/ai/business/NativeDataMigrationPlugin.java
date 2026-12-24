@@ -90,7 +90,10 @@ public class NativeDataMigrationPlugin extends Plugin {
             List<NativeRecordEntity> rows = database().migrationDao().getRecords(uid);
             JSObject records = new JSObject();
             for (NativeRecordEntity row : rows) {
-                records.put(row.recordKey, NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext));
+                String raw = row.payloadIv == null || row.payloadIv.isEmpty()
+                    ? row.payloadJson
+                    : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+                records.put(row.recordKey, raw);
             }
             JSObject result = new JSObject();
             result.put("records", records);
@@ -151,6 +154,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             NativeStagingRecordEntity row = new NativeStagingRecordEntity();
             row.uid = uid;
             row.recordKey = key;
+            row.payloadJson = "";
             row.chunkIndex = chunkIndex;
             row.chunkCount = chunkCount;
             row.payloadIv = encrypted[0];
@@ -192,7 +196,10 @@ public class NativeDataMigrationPlugin extends Plugin {
             if (staged.chunkCount != expectedChunks || staged.chunkIndex != nextChunk) {
                 throw new IllegalStateException("Thiếu hoặc trùng lô dữ liệu tại khóa: " + staged.recordKey);
             }
-            activeValue.append(NativePayloadCipher.decrypt(staged.payloadIv, staged.payloadCiphertext));
+            String chunk = staged.payloadIv == null || staged.payloadIv.isEmpty()
+                ? staged.payloadJson
+                : NativePayloadCipher.decrypt(staged.payloadIv, staged.payloadCiphertext);
+            activeValue.append(chunk);
             nextChunk++;
         }
         if (activeKey != null) {
@@ -242,6 +249,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         NativeRecordEntity record = new NativeRecordEntity();
         record.uid = uid;
         record.recordKey = key;
+        record.payloadJson = "";
         record.payloadIv = encrypted[0];
         record.payloadCiphertext = encrypted[1];
         record.updatedAt = System.currentTimeMillis();
@@ -273,6 +281,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.status = value.optString("status", "");
             row.deliveryDate = value.optString("deliveryDate", "");
             row.createdAt = value.optString("createdAt", "");
+            row.payloadJson = "";
             String[] encrypted = NativePayloadCipher.encrypt(value.toString());
             row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
             output.add(row);
@@ -291,6 +300,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.totalSpent = value.optDouble("totalSpent", 0);
             row.totalDebt = value.optDouble("totalDebt", 0);
             row.orderCount = value.optInt("orderCount", 0);
+            row.payloadJson = "";
             String[] encrypted = NativePayloadCipher.encrypt(value.toString());
             row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
             output.add(row);
@@ -307,6 +317,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.price = value.optDouble("price", 0);
             row.stock = value.optDouble("stock", 0);
             row.createdAt = value.optString("createdAt", "");
+            row.payloadJson = "";
             String[] encrypted = NativePayloadCipher.encrypt(value.toString());
             row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
             output.add(row);

@@ -1,5 +1,6 @@
 package com.viluong.ai.business;
 import androidx.annotation.NonNull;
+import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.Index;
 @Entity(tableName = "native_customers", primaryKeys = {"uid", "id"}, indices = {@Index(value = {"uid", "phone"}), @Index(value = {"uid", "name"})})
@@ -12,6 +13,7 @@ public class NativeCustomerEntity {
  public double totalSpent;
  public double totalDebt;
  public int orderCount;
- @NonNull public String payloadIv = "";
- @NonNull public String payloadCiphertext = "";
+ @NonNull @ColumnInfo(defaultValue = "''") public String payloadJson = "";
+ @NonNull @ColumnInfo(defaultValue = "''") public String payloadIv = "";
+ @NonNull @ColumnInfo(defaultValue = "''") public String payloadCiphertext = "";
 }
