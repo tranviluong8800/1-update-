@@ -340,6 +340,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeMigrationDao dao = database().migrationDao();
             NativeMigrationStateEntity state = dao.getMigrationState(uid);
+            int stagingCount = dao.countStaging(uid);
             JSObject result = new JSObject();
             result.put("found", state != null);
             result.put("count", state == null ? 0 : state.recordCount);
@@ -348,6 +349,8 @@ public class NativeDataMigrationPlugin extends Plugin {
             result.put("inventoryCount", state == null ? 0 : state.inventoryCount);
             result.put("checksum", state == null ? "" : state.checksum);
             result.put("verified", state != null && state.verified);
+            result.put("stagingCount", stagingCount);
+            result.put("hasPendingStaging", stagingCount > 0);
             result.put("schemaVersion", state == null ? 0 : state.schemaVersion);
             result.put("updatedAt", state == null ? 0 : state.updatedAt);
             call.resolve(result);
