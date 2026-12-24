@@ -99,6 +99,23 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   const [search, setSearch] = useState('');
   const [customerColumns, setCustomerColumns] = useState<1 | 2 | 3>(1);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectedCustomerId) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const unregisterBack = registerBackModalHandler('customers-detail', () => {
+      setSelectedCustomerId(null);
+      setConfirmDeleteCustomer(false);
+      return true;
+    });
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      unregisterBack();
+    };
+  }, [selectedCustomerId]);
   const [mapTarget, setMapTarget] = useState<Customer | null>(null);
   const [calendarTarget, setCalendarTarget] = useState<Customer | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -430,17 +447,36 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         const sortedCustomerOrders = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         const latestOrder = sortedCustomerOrders[0];
         const debtOrder = sortedCustomerOrders.find((order) => (order.remainingAmount || 0) > 0);
-        return (
-          <div className="customer-detail-print-surface fixed inset-0 z-[110] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
-            <div className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
-              <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">HỒ SƠ KHÁCH HÀNG</p><h2 className="text-xl font-extrabold">{customer.name}</h2></div><button type="button" onClick={() => setSelectedCustomerId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
+        return createPortal(
+          <div
+            className="customer-detail-print-surface fixed inset-0 z-[2147482500] flex items-center justify-center bg-slate-950/60 backdrop-blur-md"
+            style={{ paddingTop: 'max(10px, env(safe-area-inset-top))', paddingRight: '10px', paddingBottom: 'max(10px, env(safe-area-inset-bottom))', paddingLeft: '10px' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Hồ sơ khách hàng"
+            onClick={(event) => { if (event.target === event.currentTarget) { setSelectedCustomerId(null); setConfirmDeleteCustomer(false); } }}
+            onTouchStart={(event) => event.stopPropagation()}
+            onTouchMove={(event) => event.stopPropagation()}
+            onTouchEnd={(event) => event.stopPropagation()}
+            onTouchCancel={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onPointerMove={(event) => event.stopPropagation()}
+            onPointerUp={(event) => event.stopPropagation()}
+            onWheel={(event) => event.stopPropagation()}
+          >
+            <div className="vl-customer-detail-panel customer-detail-print-panel mx-auto flex w-full max-w-[680px] min-h-0 flex-col overflow-hidden rounded-[24px] border border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 text-slate-900 shadow-2xl" style={{ maxHeight: 'calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)))' }}>
+              <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/80 bg-white/65 px-4 py-2.5">
+                <div className="min-w-0"><p className="text-[10px] font-bold tracking-wider text-slate-500">HỒ SƠ KHÁCH HÀNG</p><h2 className="truncate text-lg font-extrabold">{customer.name}</h2></div>
+                <button type="button" aria-label="Đóng hồ sơ khách hàng" onClick={() => { setSelectedCustomerId(null); setConfirmDeleteCustomer(false); }} className="btn-glass-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full">✕</button>
+              </header>
+              <div className="vl-customer-detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
               <div className={debt > 0 ? "rounded-[26px] border-2 border-red-500 bg-red-50 p-4" : "rounded-[26px] border-2 border-emerald-500 bg-emerald-50 p-4"}>
                 <p className="font-mono text-sm">{customer.phone}</p>{customer.address && <p className="mt-2 text-sm">{customer.address}</p>}
                 <p className="mt-3 text-xs text-slate-500">Tổng mua</p><p className="text-xl font-extrabold">{formatVND(customer.totalSpent)}</p>
                 {debt > 0 && <p className="mt-2 text-lg font-extrabold text-red-700">CÔNG NỢ: {formatVND(debt)}</p>}
                 <p className="mt-2 text-sm">{customer.orderCount} đơn hàng · Máy gần nhất: {latestOrder?.productName || customer.lastProduct || "Chưa có"}</p>
               </div>
-              {latestOrder?.productImage && <img src={latestOrder.productImage} alt={latestOrder.productName} className="mt-3 max-h-64 w-full rounded-[24px] object-contain bg-white/60"/>}
+              {latestOrder?.productImage && <img src={latestOrder.productImage} alt={latestOrder.productName} className="mx-auto mt-2.5 block w-full rounded-2xl border border-white bg-white/60 object-contain" style={{ height: 'clamp(112px, 18dvh, 190px)' }}/>
               <div className="mt-3 space-y-2"><h3 className="font-extrabold">Lịch sử đơn hàng</h3>{matchingOrders.map((order) => <div key={order.id} className="rounded-2xl border border-white bg-white/70 p-3"><p className="font-bold">#{order.orderCode} · {order.productName}</p><p className="text-sm">{formatVND(order.totalPrice)} · Còn nợ {formatVND(order.remainingAmount)}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => { setSelectedCustomerId(null); onEditOrder?.(order); }} className="btn-glass-secondary rounded-xl px-3 py-2 text-xs">Sửa đơn</button><button type="button" onClick={() => { setSelectedCustomerId(null); onOrderForCustomer(customer); }} className="btn-glass-3d rounded-xl px-3 py-2 text-xs">Bán thêm</button></div></div>)}</div>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => void nativeCallPhone(customer.phone, customer.name)} className="btn-glass-secondary min-h-[44px] rounded-2xl">Gọi</button>
@@ -467,8 +503,10 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   )}
                 </div>
               )}
+              </div>
             </div>
-          </div>
+          </div>,
+          document.body
         );
       })()}
       <OsmMapModal
