@@ -136,11 +136,6 @@ function extractProductHint(normText: string): string | undefined {
   }
   return undefined;
 }
-
-/**
- * Strong positive signal for money sent/received specifically for a machine.
- * Ordinary chats, generic bank credits, or machine enquiries do not qualify.
- */
 function hasMachinePaymentIntent(normText: string): boolean {
   const hasMachineContext =
     /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normText);
@@ -148,6 +143,7 @@ function hasMachinePaymentIntent(normText: string): boolean {
     /(chuyen khoan|chuyen tien|\bck\b|gui tien|gui coc|nhan tien|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no)/.test(normText);
   return hasMachineContext && hasMoneyAction;
 }
+
 
 function extractMoneyAmount(rawMessage: string): number | undefined {
   const cleaned = rawMessage || '';
@@ -314,7 +310,7 @@ export function analyzeNotificationForProactivePrompt(
     return null;
   }
 
-  const bankLabel = detectBankLabel(item.appName, item.packageName, normAll);
+  const bankLabel = detectBankLabel(item.appName, item.packageName, `${normApp} ${normPkg} ${normSender}`);
   const amount = extractMoneyAmount(item.message);
   const productHint = extractProductHint(normAll);
   const customerMatch = extractCustomerNameCandidate(item, customers, normAll);
@@ -336,7 +332,7 @@ export function analyzeNotificationForProactivePrompt(
     item.timestamp || Date.now()
   ).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}] ${item.message}`.trim();
 
-    // 1. Strict incoming bank transfer for an explicitly identified machine payment.
+  // 1. Strict incoming bank transfer for an explicitly identified machine payment.
   const hasMachineContext =
     /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normMsg) ||
     Boolean(productHint);
@@ -353,7 +349,9 @@ export function analyzeNotificationForProactivePrompt(
     hasExplicitMachinePayment &&
     typeof amount === 'number' &&
     amount >= 50_000 &&
-    !/(-\s*\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);  if (looksLikeBankTransfer) {
+    !/(-\s*\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
+
+  if (looksLikeBankTransfer) {
     const group: ProactiveNotifGroup = 'bank_transfer';
     if (settings.proactiveNotifGroups && settings.proactiveNotifGroups[group] === false) {
       return null;
@@ -405,29 +403,28 @@ export function analyzeNotificationForProactivePrompt(
     };
   }
 
-  // 2. Cu  // 2. Customer chat confirming an actual machine deposit/payment.
+  // 2. Customer chat confirming an actual machine deposit/payment.
   // Buying/asking about a machine or generic chat alone is not a payment event.
   const isDepositOrMachinePayment =
     hasMachineContext &&
     hasExplicitMachinePayment &&
     !bankLabel;
-
-positOrMachinePayment) {
+  if (isDepositOrMachinePayment) {
     const group: ProactiveNotifGroup = 'deposit_debt';
     if (settings.proactiveNotifGroups && settings.proactiveNotifGroups[group] === false) {
       return null;
     }
 
     const isDebt = /(tra not|tra no|thanh toan not|cong no)/.test(normMsg);
-    const customerLabel = customerMatch.name ? ` ${customerMatch.name}` : '';
+    const customerLabel = customerMatch.name ? \` \${customerMatch.name}\` : '';
     const productPhrase = productHint || 'máy';
     const amountPhrase = typeof amount === 'number'
       ? formatProactiveMoneySpeech(amount)
       : 'một khoản tiền';
 
     const speechPrompt = isDebt
-      ? `Anh Lương ơi, có tin nhắn xác nhận thanh toán công nợ tiền ${productPhrase} từ${customerLabel || ` khách trên ${appDisplay}`}, số tiền ${amountPhrase}. Anh có muốn tạo hoặc cập nhật đơn máy không ạ?`
-      : `Anh Lương ơi, có tin nhắn xác nhận chuyển khoản hoặc đặt cọc ${productPhrase} từ${customerLabel || ` khách trên ${appDisplay}`}, số tiền ${amountPhrase}. Anh có muốn tạo đơn máy không ạ?`;
+      ? \`Anh Lương ơi, có tin nhắn xác nhận thanh toán công nợ tiền \${productPhrase} từ\${customerLabel || \` khách trên \${appDisplay}\`}, số tiền \${amountPhrase}. Anh có muốn tạo hoặc cập nhật đơn máy không ạ?\`
+      : \`Anh Lương ơi, có tin nhắn xác nhận chuyển khoản hoặc đặt cọc \${productPhrase} từ\${customerLabel || \` khách trên \${appDisplay}\`}, số tiền \${amountPhrase}. Anh có muốn tạo đơn máy không ạ?\`;
 
     return {
       id: `pro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
