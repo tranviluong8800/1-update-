@@ -12,8 +12,12 @@ public class WidgetActionReceiver extends BroadcastReceiver {
         final PendingResult pending = goAsync();
         Thread worker = new Thread(() -> {
             try {
-                if (refreshWeather) WeatherCalendarWidgetProvider.refreshWeather(appContext);
-                WeatherCalendarWidgetProvider.refreshAll(appContext);
+                if (refreshWeather) {
+                    // refreshWeather already updates every widget style and the flip-clock widget.
+                    WeatherCalendarWidgetProvider.refreshWeather(appContext);
+                } else {
+                    WeatherCalendarWidgetProvider.refreshAll(appContext);
+                }
             } catch (Throwable error) {
                 android.util.Log.w("VLWidget", "Widget refresh skipped during process recovery", error);
             } finally {
