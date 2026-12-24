@@ -377,6 +377,7 @@ public final class NativeMusicPlaybackService extends Service {
                     audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                         .setAudioAttributes(attrs)
                         .setWillPauseWhenDucked(true)
+                        .setAcceptsDelayedFocusGain(true)
                         .setOnAudioFocusChangeListener(focusChangeListener)
                         .build();
                 }
