@@ -140,3 +140,18 @@ Tại HEAD 06f95a9:
 - Restore partial backup chỉ có một/two arrays; xác minh chính sách merge.
 - Inject lỗi ở read Room/write Room/localStorage; UI không báo thành công giả.
 - Test bản cũ không có classification/cleared keys và giá trị null/empty.
+
+
+## 10. Android OS Auto Backup coverage — khác với Google Drive JSON
+
+Nguồn: `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`.
+
+Android Manifest hiện đặt `android:allowBackup=true`; không khai báo `fullBackupContent` hoặc `dataExtractionRules`, và không có file rule trong `res/xml`. Auto Backup mặc định bao gồm SharedPreferences, database trong `getDatabasePath()` và external app files trong `getExternalFilesDir()`. Android system backup là đường backup riêng, không được coi như đã loại trừ API-key vault hoặc Native DB ZIP.
+
+Đáng chú ý:
+- `vl_secure_api_vault` SharedPreferences có fallback plaintext khi AES-GCM fail.
+- Room có summary columns plaintext: order/customer name, phone, address, totals, inventory name/price/stock; JSON full payload được AES-GCM mã hóa.
+- `NativeDatabaseBackupPlugin` ghi pre-Room DB ZIP vào external app files, một vùng Auto Backup mặc định bao gồm.
+- Room payload dùng Android Keystore. Backup/restore ciphertext sang installation/device khác có thể không giải mã được nếu key alias gốc không còn; cần test restore có read-back decrypt verify.
+
+Không thay đổi Manifest/rules/DB trong lượt này. Cần chốt chính sách cloud backup và device-transfer riêng, tránh backup trùng raw DB ZIP, và chỉ báo restore thành công sau kiểm tra decrypt.

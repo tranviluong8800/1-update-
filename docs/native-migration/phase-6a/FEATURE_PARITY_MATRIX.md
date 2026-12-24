@@ -59,3 +59,13 @@
 5. Không gỡ đường lui, không xóa Web UI cũ trước khi nghiệm thu.
 
 **Không dùng build xanh hoặc tên class Native để thay bằng chứng feature parity.** Tại HEAD được rà soát, repository chưa có test source tự động `src/test`, `androidTest`, `__tests__`, `*.test.*` hay `*.spec.*`. Workflow Release hiện vẫn build Web bundle và sync Capacitor; nó chứng minh pipeline hybrid build được, không chứng minh APK Native-only.
+
+
+## 6. Bảo mật transport và Android Auto Backup
+
+Static review tại HEAD `06f95a9` phát hiện:
+- Global cleartext HTTP được cho phép bằng `usesCleartextTraffic=true` và `base-config cleartextTrafficPermitted=true`.
+- `allowBackup=true`, thiếu `fullBackupContent`/`dataExtractionRules`; system Auto Backup có thể lấy SharedPreferences, Room DB và external app files.
+- Native DB ZIP lưu trong external app files; Room có summary PII plaintext dù full JSON payload mã hóa.
+- Room ciphertext dựa Android Keystore; backup file không tự bảo đảm key có thể portable sang máy mới.
+Xem bằng chứng, mức độ và test bắt buộc trong `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`.

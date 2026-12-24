@@ -1,0 +1,198 @@
+# Giai đoạn 6A — Kiểm toán ranh giới bảo mật, HTTP và Android Auto Backup
+
+- Repository: `tranviluong8800/1-update-`
+- Branch: `fix/video-player`
+- HEAD mã nguồn tham chiếu: `06f95a99a416232fe8f3f20737d027c79fe2e8ad`
+- HEAD tài liệu trước audit này: `3c8f8ce1fc8562eb67db6daeac49a47e15b53abe`
+- Ngày: 2026-12-25 (UTC+7)
+- Phạm vi: static source review; không thay đổi AndroidManifest, Network Security Config, DB schema, token/API vault hay backup behavior.
+
+## Kết luận điều hành
+
+| Finding | Mức độ | Trạng thái |
+|---|---|---|
+| SEC-HTTP-01 — Cleartext HTTP được bật ở base-config toàn cục | P1 / HIGH | CONFIRMED |
+| SEC-BACKUP-01 — Android Auto Backup bật, chưa có rule giới hạn SharedPreferences/DB/external app files | P1 / HIGH | CONFIRMED CONFIGURATION; cần đo dataset/runtime |
+| SEC-KEY-RESTORE-01 — Room ciphertext dựa trên Android Keystore, có rủi ro không giải mã được sau khi restore sang installation/thiết bị khác | P1 / HIGH AVAILABILITY | CONFIRMED DESIGN RISK; runtime test REQUIRED |
+| SEC-PII-DB-01 — Các cột summary PII trong Room lưu plaintext | P1 / HIGH | CONFIRMED |
+| SEC-DRIVE-01 — Native Google Drive request có HTTPS host/path allowlist và không tự follow redirect | POSITIVE CONTROL | CONFIRMED |
+
+Không tự ý tắt cleartext, Auto Backup hoặc đổi khóa trong lượt này. Những thay đổi này có thể ảnh hưởng WebView/browser, restore thiết bị và dữ liệu kinh doanh; cần inventory/test và migration có rollback trước.
+
+---
+
+## 1. SEC-HTTP-01 — Cleartext HTTP được cho phép ở phạm vi rộng
+
+**P1 / HIGH — source confirmed**
+
+### Bằng chứng
+
+- `android/app/src/main/AndroidManifest.xml`:
+  - `android:usesCleartextTraffic="true"`
+  - `android:networkSecurityConfig="@xml/network_security_config"`
+- `android/app/src/main/res/xml/network_security_config.xml`:
+  - `<base-config cleartextTrafficPermitted="true">`
+  - Không có `domain-config` để khoanh vùng ngoại lệ.
+- `base-config` là cấu hình mặc định cho các host không được một domain-config khác bao phủ. Vì vậy các request dùng HTTP trong các host không có override sẽ được cho phép; đây không phải ngoại lệ cho một API host duy nhất.
+- Native Google Drive transport có kiểm soát riêng: `NativeGoogleDrivePlugin.isAllowedDriveUrl()` chỉ nhận HTTPS với host/path Google Drive/Calendar/People được allowlist; `setInstanceFollowRedirects(false)` ngăn tự động theo redirect có thể mang Authorization header.
+
+### Tác động
+
+HTTP không dùng TLS để bảo vệ bí mật/toàn vẹn trên đường truyền. Request/response tới host dùng HTTP có thể bị quan sát hoặc sửa bởi thành phần trên đường truyền. WebView/browser cho phép người dùng mở URL tùy ý nên chưa thể kết luận mọi kết nối thực tế đều là app-owned API; cần tách browser-content policy khỏi endpoint nghiệp vụ/đăng nhập/backup.
+
+Android Developers ghi rõ từ Android 9 (API 28), cleartext mặc định bị tắt; nếu cần bật cho domain thì có thể opt-in bằng domain-config. Tài liệu khuyến cáo tránh bật cleartext cho mọi domain bằng base-config khi có thể. [Android Network Security Configuration](https://developer.android.com/privacy-and-security/security-config?authuser=131)
+
+### Hành động đề xuất khi chủ sở hữu nguồn bàn giao
+
+1. Rà soát runtime network log/URL và phân biệt app API, printer LAN, browser user-entered, media/content hosts.
+2. Bảo đảm endpoint do ứng dụng sở hữu (auth, dữ liệu khách hàng/đơn hàng, API AI, Google, backup, payment) chỉ dùng HTTPS.
+3. Chỉ tạo ngoại lệ HTTP theo từng domain/device service đã chứng minh bắt buộc; không đổi toàn cục trước khi kiểm tra WebView, browser, máy in LAN và media.
+4. Thêm CI/static check ngăn app-owned production endpoint dùng `http://`; log không ghi token/query nhạy cảm.
+
+### Test bắt buộc
+
+- HTTPS API, redirect, token header và certificate failures.
+- Máy in Wi-Fi LAN/thiết bị nội bộ nào đang yêu cầu HTTP.
+- Người dùng mở trang HTTP trong NativeWebScreen/WebView và hành vi mixed content.
+- HTTP endpoint nội bộ không được nhận Authorization/token Google.
+- Kiểm thử proxy/interception trên test device; không dùng token thật.
+
+---
+
+## 2. SEC-BACKUP-01 — Android Auto Backup không có rule giới hạn nội dung
+
+**P1 / HIGH — configuration confirmed; actual dataset/runtime pending**
+
+### Bằng chứng
+
+- Manifest bật `android:allowBackup="true"`.
+- Không khai báo `android:fullBackupContent` hoặc `android:dataExtractionRules` trong `<application>`.
+- Không có file backup/data-extraction rule trong `android/app/src/main/res/xml/` tại HEAD được kiểm tra.
+- Android Auto Backup mặc định bao gồm SharedPreferences, files trong internal app storage, database trong `getDatabasePath()`, và external app files trong `getExternalFilesDir()`.
+- Android 12+ dùng data-extraction-rules để kiểm soát cloud backup và device transfer; tài liệu nói mode không có rule section thì được bật cho toàn bộ nội dung mặc định (trừ cache/no-backup). [Android Auto Backup](https://developer.android.com/identity/data/autobackup?authuser=0)
+
+### Các vùng dữ liệu có thể nằm trong phạm vi
+
+| Vị trí | Bằng chứng source | Rủi ro |
+|---|---|---|
+| Room DB `viluong_business_native.db` | `NativeBusinessDatabase.getInstance()` dùng `Room.databaseBuilder(..., "viluong_business_native.db")` | Có dữ liệu tóm tắt khách hàng/đơn hàng plaintext trong các cột Room; payload JSON đầy đủ được AES-GCM mã hóa riêng |
+| SharedPreferences `vl_secure_api_vault` | `ViLuongBridgePlugin.saveSecureApiKeys()` | AES-GCM thành công thì value được mã hóa; nếu AES/GCM lỗi, code fallback ghi plaintext payload và set `is_enc=false` |
+| SharedPreferences `viluong_google_drive_auth_v1` | `NativeGoogleDrivePlugin.prefs()` | Access token được AES-GCM; IV/ciphertext/expiry/UID vẫn nằm trong vùng SharedPreferences có thể backup |
+| Capacitor Preferences | `apiKeyManager.ts`, `serviceKeys.ts` | Config/key còn được lưu vào Preferences ngoài Native vault; cần kiểm tra backing file thực tế và chính sách backup |
+| External app files | `NativeDatabaseBackupPlugin.captureBeforeRoomOpen()` | Archive `VILUONG_BUSINESS_DB_PRE_ROOM_*.zip` được đặt trong `getExternalFilesDir(DIRECTORY_DOWNLOADS)/VILUONG_BUSINESS_DB_BACKUP`, là vùng Auto Backup mặc định bao gồm |
+
+### Tác động
+
+- Android system backup là cơ chế riêng, không đồng nghĩa Google Drive JSON backup của ứng dụng. Người dùng có thể có thêm bản sao tự động của DB, preferences và ZIP DB dù không bấm “Sao lưu thông minh”.
+- Bản ZIP DB trước di trú nằm trong external app files; nó không nằm trong `getNoBackupFilesDir()`, vì vậy cần kiểm tra có bị backup lặp cùng database gốc hay không.
+- Room business tables có các cột tóm tắt không được mã hóa ở cấp cột:
+  - Orders: orderCode, customerName, phone, productName, totalPrice, depositAmount, remainingAmount, status, deliveryDate, createdAt.
+  - Customers: name, phone, address, totalSpent, totalDebt, orderCount.
+  - Inventory: name, price, stock, createdAt.
+  Các cột `payloadIv/payloadCiphertext` lưu JSON đầy đủ được mã hóa, nhưng summary columns vẫn là plaintext trong SQLite.
+- Android Auto Backup được end-to-end encrypted trên Android 9+ khi có PIN/pattern/password. Điều đó bảo vệ backup transport/storage nhưng không thay thế việc chọn đúng dữ liệu, cũng không mã hóa các summary columns trong DB tại thiết bị. [Android Auto Backup](https://developer.android.com/identity/data/autobackup?authuser=0)
+
+### Hành động đề xuất
+
+1. Lập danh sách dữ liệu cần backup/không được backup; không disable toàn bộ Auto Backup trước khi xác định luồng khôi phục người dùng đang phụ thuộc.
+2. Tạo rule riêng cho Android 11 trở xuống (`fullBackupContent`) và Android 12+ (`dataExtractionRules`) với chính sách cloud backup và device transfer rõ ràng.
+3. Loại trừ API-key plaintext fallback, credentials/tokens nếu chưa có cơ chế restore an toàn, pre-Room raw DB ZIP và archive trùng lặp.
+4. Quyết định backup Room DB trực tiếp hay chỉ backup dữ liệu đã mã hóa/đã xác minh qua cơ chế app-managed; không để đồng thời backup DB và ZIP DB không cần thiết.
+5. Nếu vẫn backup Room DB, đánh giá bỏ summary PII plaintext hoặc bảo vệ ở cấp dữ liệu; giữ index/query behavior bằng thiết kế tương thích.
+6. Kiểm tra giới hạn Auto Backup 25 MB; ảnh base64 trong payload Room và pre-Room DB ZIP có thể khiến backup mặc định vượt quota.
+
+### Test bắt buộc
+
+- Chạy Auto Backup trên test device và kiểm tra log/backup transport; không dùng tài khoản thực.
+- Liệt kê chính xác files/SharedPreferences/DB được backup.
+- Restore cùng thiết bị, thiết bị mới, Android 11, Android 12+ và HONOR/MagicOS.
+- Kiểm tra API keys/tokens không bị khôi phục thành plaintext ngoài ý muốn.
+- Kiểm tra Room DB restore có cùng schema, records, key availability và không làm mất dữ liệu.
+- Xác minh ZIP backup trong external app files có bị nhân đôi vào cloud backup hay không.
+
+---
+
+## 3. SEC-KEY-RESTORE-01 — Android Keystore key không portable cùng DB backup
+
+**P1 / HIGH AVAILABILITY — design risk; runtime test required**
+
+### Bằng chứng
+
+- `NativePayloadCipher` dùng alias `viluong_room_payload_v1` và AES/GCM/NoPadding với key trong AndroidKeyStore.
+- `NativeGoogleDrivePlugin` lưu Google access token bằng AES/GCM với alias `viluong_google_drive_token_v1`; code này không có plaintext fallback.
+- `ViLuongBridgePlugin` API-key vault dùng alias `ViLuongApiVaultAesKey`, nhưng fallback plaintext nếu encryption throws (xem `DATA_COVERAGE_AUDIT.md`).
+- Android Keystore giữ key material non-exportable; Auto Backup có thể restore file DB/preferences nhưng không nên giả định key hardware/device-bound gốc đi cùng dữ liệu. [Android Keystore](https://developer.android.com/privacy-and-security/keystore?authuser=131)
+- Nếu alias không còn sau cài lại/chuyển thiết bị, `getOrCreateKey()` có thể tạo key mới; key mới không giải mã ciphertext tạo bằng key cũ.
+
+### Tác động
+
+Restore DB ciphertext sang installation/thiết bị khác có thể dẫn tới payload không giải mã được. Không được kết luận restore tự hoạt động chỉ vì file DB đã được backup. Đây là rủi ro sẵn sàng/toàn vẹn dữ liệu, cần xác minh trên đúng API level/OEM.
+
+### Hành động đề xuất
+
+- Không backup ciphertext theo cách khiến app báo restore thành công trước khi xác minh khả năng giải mã.
+- Thiết kế data-encryption key portable với cơ chế wrapping/recovery do người dùng xác nhận; không export Android Keystore key không-exportable.
+- Nếu dùng account-derived recovery key/passphrase, cần threat model, KDF, versioning, authenticated encryption và quy trình mất passphrase.
+- Phân tách device-only keys và cloud-restorable payloads; migration không ghi đè DB gốc.
+- Thêm health check key alias/read-back/decrypt sample sau restore trước khi bật Native Shell.
+
+### Test bắt buộc
+
+1. Backup/restore cùng installation, không xóa app.
+2. Backup, gỡ/cài lại, restore trên cùng thiết bị.
+3. Chuyển sang thiết bị Android khác cùng tài khoản Google.
+4. Test Keystore key alias mất/invalidated; verify app không regenerate key rồi âm thầm báo dữ liệu hợp lệ.
+5. Test read-back giải mã một record mẫu ở mỗi bảng; lỗi phải hiển thị rõ, không overwrite source/legacy data.
+
+---
+
+## 4. SEC-PII-DB-01 — Các cột summary của Room chứa PII plaintext
+
+**P1 / HIGH — source confirmed**
+
+Các entity `NativeOrderEntity`, `NativeCustomerEntity`, `NativeInventoryEntity` lưu payload đầy đủ dưới `payloadIv/payloadCiphertext`; tuy nhiên các cột query/index được lưu riêng ở plaintext để lọc/sắp xếp và dựng UI nhanh. Các cột này chứa tên/điện thoại/địa chỉ khách, mã/tên đơn/sản phẩm, totals/status/delivery date và thông tin kho.
+
+Đây không phải lỗi khi đã chủ động chọn schema summary, nhưng phải tính vào threat model và chính sách backup. Mã hóa payload JSON không đồng nghĩa toàn bộ DB đã được mã hóa. Index trên phone/name/orderCode cũng có thể chứa giá trị tương ứng.
+
+### Hành động đề xuất
+
+- Phân loại từng cột summary: bỏ khỏi schema/derive lúc đọc hay phải giữ để sort/search.
+- Cân nhắc tokenized index (HMAC keyed index) hoặc query trong app nếu cần tìm kiếm private; không thay schema khi chưa test hiệu năng.
+- Không xuất raw SQLite/ZIP ngoài app-managed encrypted export.
+- Test forensic backup trên bản sao; không thao tác database gốc.
+
+---
+
+## 5. SEC-DRIVE-01 — Native Google Drive transport có kiểm soát tích cực
+
+**POSITIVE CONTROL — confirmed**
+
+- `NativeGoogleDrivePlugin.request()` chỉ nhận HTTPS.
+- `isAllowedDriveUrl()` allowlist host/path cụ thể cho `www.googleapis.com` Drive/Calendar và `people.googleapis.com` People endpoints.
+- `setInstanceFollowRedirects(false)` tránh tự động chuyển Authorization header theo redirect.
+- Token lưu AES/GCM AndroidKeyStore; khi lỗi mã hóa, code reject thay vì fallback plaintext.
+
+Giữ allowlist và không mở rộng bằng wildcard host.
+
+---
+
+## 6. Phân loại và thứ tự xử lý
+
+| ID | Mức độ | Chủ sở hữu source (ước lượng) | Phạm vi xử lý sau khi bàn giao |
+|---|---|---|---|
+| SEC-HTTP-01 | P1 / HIGH | Android networking / WebView / browser | Endpoint inventory và per-domain policy; không sửa global flag trước compatibility test |
+| SEC-BACKUP-01 | P1 / HIGH | Android Manifest/resources + backup owner | Rule cloud/D2D, test included data, bảo toàn backup hiện hữu |
+| SEC-KEY-RESTORE-01 | P1 / HIGH availability | NativePayloadCipher / Room backup | Portable key wrapping/recovery design, không silently regenerate key |
+| SEC-PII-DB-01 | P1 / HIGH | Room schema owner (Giai đoạn 3) | Data classification/column minimization/index strategy |
+| SEC-DRIVE-01 | POSITIVE CONTROL | Native Google Drive transport | Giữ HTTPS allowlist/no redirect |
+
+### Ràng buộc phối hợp
+
+Không sửa `AndroidManifest.xml`, `network_security_config.xml`, entity/database/backup plugin, ViLuongBridgePlugin hoặc NativeGoogleDrivePlugin trong lượt này vì các vùng có thể giao thoa với Giai đoạn 3/5 và ảnh hưởng WebView/restore. Chỉ ghi nhận và chuyển findings cho đúng owner.
+
+## 7. Nguồn tham chiếu chính thức
+
+- Android Network Security Configuration — cleartext policy, base-config/domain-config: https://developer.android.com/privacy-and-security/security-config?authuser=131
+- Android Auto Backup — file locations mặc định, allowBackup, backup rules và data-extraction-rules: https://developer.android.com/identity/data/autobackup?authuser=0
+- Android Keystore — non-exportable key material and usage restrictions: https://developer.android.com/privacy-and-security/keystore?authuser=131
+

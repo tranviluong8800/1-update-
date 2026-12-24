@@ -176,6 +176,12 @@ Chỉ chuyển sang tích hợp/kiểm thử nghiệm thu Giai đoạn 6B khi Gi
 - Native Settings import dùng `settings:restoreBackup` trong App.tsx, gọi `handleApplyFullRestoreSnapshot()` sau khi sync ba bảng Room. Handler hiện chưa restore `classification` và `clearedHabitKeys`; bản vá trong `overwriteLocalDatabase()` chỉ áp dụng GoogleLoginRestoreModal path. Chi tiết ở `DATA_COVERAGE_AUDIT.md`.
 - Chưa sửa App.tsx vì Giai đoạn 3 đang sở hữu luồng Native Settings/backup.
 
+### Kiểm toán ranh giới bảo mật và Android Auto Backup (25-12-2026)
+- Đã thêm `SECURITY_BOUNDARY_AUDIT_2026-12-25.md` với 4 findings P1/HIGH: global cleartext HTTP; Auto Backup không có rules; rủi ro Keystore key không portable cùng Room ciphertext; summary PII plaintext trong Room.
+- Android Auto Backup mặc định bao gồm SharedPreferences, databasePath và external app files. Pre-Room DB ZIP được ghi vào external app files; API-key vault có fallback plaintext khi AES-GCM fail.
+- Native Google Drive transport là positive control: HTTPS host/path allowlist và không auto-follow redirect.
+- Không sửa Manifest, network config, entity, backup plugin, vault hoặc token transport do nguy cơ xung đột Giai đoạn 3/5.
+
 ### Việc tiếp theo
 - Đọc kết quả run #965 tại HEAD 06f95a9; chưa kết luận trước khi Release và signature checks hoàn tất.
 - Test round-trip JSON backup/restore qua cả Native Settings và GoogleLoginRestoreModal; kiểm tra classification/clearedHabitKeys và A/B UID trên bản sao.
