@@ -2494,6 +2494,7 @@ export interface NativeMusicPlaybackSnapshot {
   artist?: string;
   audioPreviewUrl?: string;
   playing?: boolean;
+  wantsPlay?: boolean;
   loading?: boolean;
   positionMs?: number;
   durationMs?: number;
