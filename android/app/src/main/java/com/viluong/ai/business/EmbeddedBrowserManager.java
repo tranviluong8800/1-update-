@@ -99,6 +99,9 @@ public final class EmbeddedBrowserManager {
     private boolean isVisible = false;
     // Keep the docked browser session alive but completely hidden while the in-app video owns fullscreen.
     private boolean mediaFullscreenSuppressed = false;
+    // Preserve browser visibility while the parallel Native Compose shell covers the legacy UI.
+    private boolean nativeShellOverlaySuppressed = false;
+    private boolean nativeShellWasBrowserVisible = false;
     private int boundX = 0;
     private int boundY = 0;
     private int boundWidth = 0;
@@ -136,6 +139,32 @@ public final class EmbeddedBrowserManager {
                 } else {
                     // isVisible and the latest bounds are deliberately preserved while suppressed.
                     setVisibilityInternal(isVisible);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    /**
+     * Hide the existing browser surface while the Native Shell is visible without
+     * clearing its URL, cookies, history, measured bounds, or prior visibility state.
+     */
+    public void setNativeShellOverlaySuppressed(boolean suppressed) {
+        mainHandler.post(() -> {
+            if (nativeShellOverlaySuppressed == suppressed) return;
+            nativeShellOverlaySuppressed = suppressed;
+            try {
+                if (suppressed) {
+                    nativeShellWasBrowserVisible = isVisible;
+                    if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+                    if (webView != null) {
+                        pauseMediaInWebViewInternal();
+                        webView.setVisibility(View.GONE);
+                    }
+                } else {
+                    boolean restoreVisible = nativeShellWasBrowserVisible;
+                    nativeShellWasBrowserVisible = false;
+                    setVisibilityInternal(restoreVisible);
                 }
             } catch (Throwable ignored) {
             }
