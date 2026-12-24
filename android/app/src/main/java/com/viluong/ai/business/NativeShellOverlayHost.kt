@@ -79,7 +79,7 @@ object NativeShellOverlayHost {
             val importedBookmarks = payload.optJSONArray("bookmarks") ?: JSONArray()
             bookmarkPrefs.edit().putString(
                 "entries",
-                mergeEntries(existingBookmarks, importedBookmarks, 60).toString()
+                mergeEntries(existingBookmarks, importedBookmarks, 100).toString()
             ).apply()
 
             val settings = activity.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
@@ -277,21 +277,9 @@ object NativeShellOverlayHost {
                             add(existing);
                             return out;
                         }
-                        var history = merge(
-                            data.history, read('vl_mini_browser_history_v1'), 30,
-                            function(item) {
-                                if (item.url) return 'url:' + item.url;
-                                return item.query ? 'query:' + item.query + ':' + (item.source || '') : '';
-                            }
-                        );
-                        var bookmarks = merge(
-                            data.bookmarks, read('vl_web_saved_pages_v1'), 100,
-                            function(item) { return item.url ? 'url:' + item.url : ''; }
-                        );
-                        var customSources = merge(
-                            data.customSources, read('vl_mini_browser_custom_sources_v1'), 40,
-                            function(item) { return item.id ? 'id:' + item.id : (item.domain ? 'domain:' + item.domain : ''); }
-                        );
+                        var history = Array.isArray(data.history) ? data.history : [];
+                        var bookmarks = Array.isArray(data.bookmarks) ? data.bookmarks : [];
+                        var customSources = Array.isArray(data.customSources) ? data.customSources : [];
                         localStorage.setItem('vl_mini_browser_history_v1', JSON.stringify(history));
                         localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(bookmarks));
                         localStorage.setItem('vl_mini_browser_custom_sources_v1', JSON.stringify(customSources));

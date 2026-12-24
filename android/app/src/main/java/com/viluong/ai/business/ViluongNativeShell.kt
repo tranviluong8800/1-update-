@@ -273,7 +273,7 @@ private fun NativeWebScreen() {
         val restored = mutableListOf<NativeBrowserBookmark>()
         try {
             val array = JSONArray(bookmarkPrefs?.getString("entries", "[]") ?: "[]")
-            for (index in 0 until minOf(array.length(), 60)) {
+            for (index in 0 until minOf(array.length(), 100)) {
                 val item = array.optJSONObject(index) ?: continue
                 val url = item.optString("url", "")
                 if (url.startsWith("http://") || url.startsWith("https://")) {
@@ -1133,7 +1133,7 @@ private fun NativeWebScreen() {
                         onClick = {
                             if (currentPageUrl.startsWith("http")) {
                                 val item = NativeBrowserBookmark(pageTitle.ifBlank { currentPageUrl }, currentPageUrl)
-                                val updated = (listOf(item) + bookmarks.filterNot { it.url == item.url }).take(60)
+                                val updated = (listOf(item) + bookmarks.filterNot { it.url == item.url }).take(100)
                                 bookmarks = updated
                                 try {
                                     val saved = JSONArray()
