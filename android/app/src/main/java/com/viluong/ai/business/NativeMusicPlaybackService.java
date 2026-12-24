@@ -49,6 +49,7 @@ public final class NativeMusicPlaybackService extends Service {
     private static final String KEY_POSITION = "position_ms";
     private static final String KEY_VOLUME = "volume";
     private static final String KEY_WANTS_PLAY = "wants_play";
+    private static final String KEY_EXPLICITLY_STOPPED = "explicitly_stopped";
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private MediaSession mediaSession;
@@ -394,6 +395,7 @@ public final class NativeMusicPlaybackService extends Service {
                 .putLong(KEY_POSITION, position)
                 .putFloat(KEY_VOLUME, volume)
                 .putBoolean(KEY_WANTS_PLAY, wantsPlay)
+                .putBoolean(KEY_EXPLICITLY_STOPPED, explicitlyStopped)
                 .apply();
         } catch (Throwable e) { Log.w(TAG, "Could not persist playback state", e); }
     }
@@ -401,6 +403,10 @@ public final class NativeMusicPlaybackService extends Service {
     private void restoreState() {
         try {
             SharedPreferences prefs = statePrefs();
+            if (prefs.getBoolean(KEY_EXPLICITLY_STOPPED, false)) {
+                queue = new JSONArray(); index = 0; resumePositionMs = 0L; wantsPlay = false;
+                return;
+            }
             queue = new JSONArray(prefs.getString(KEY_QUEUE, "[]"));
             index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt(KEY_INDEX, 0)));
             resumePositionMs = Math.max(0L, prefs.getLong(KEY_POSITION, 0L));
@@ -416,7 +422,14 @@ public final class NativeMusicPlaybackService extends Service {
     }
 
     private void clearSavedState() {
-        try { statePrefs().edit().clear().apply(); } catch (Throwable ignored) {}
+        try {
+            // Persist a tombstone synchronously: Android must not resurrect an old
+            // queue if the process is killed immediately after the user's Stop command.
+            boolean saved = statePrefs().edit().clear()
+                .putBoolean(KEY_EXPLICITLY_STOPPED, true)
+                .commit();
+            if (!saved) Log.w(TAG, "Could not persist explicit stopped marker");
+        } catch (Throwable error) { Log.w(TAG, "Could not clear saved playback state", error); }
     }
 
     private void releasePlayer() {
