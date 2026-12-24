@@ -48,8 +48,10 @@ public class NativeGoogleDrivePlugin extends Plugin {
     @PluginMethod
     public void saveAccessToken(PluginCall call) {
         String token = call.getString("token");
-        String uid = call.getString("accountUid", "");
-        int expiresInSeconds = call.getInt("expiresInSeconds", 3500);
+        String uid = call.getString("accountUid");
+        if (uid == null) uid = "";
+        Integer requestedExpiry = call.getInt("expiresInSeconds");
+        int expiresInSeconds = requestedExpiry == null ? 3500 : requestedExpiry;
         if (token == null || token.trim().isEmpty()) {
             call.reject("Thiếu Google access token.");
             return;
@@ -112,9 +114,13 @@ public class NativeGoogleDrivePlugin extends Plugin {
     @PluginMethod
     public void request(PluginCall call) {
         String rawUrl = call.getString("url");
-        String requestedMethod = call.getString("method", "GET").toUpperCase(java.util.Locale.US);
-        String contentType = call.getString("contentType", "");
-        String body = call.getString("body", "");
+        String requestedMethod = call.getString("method");
+        if (requestedMethod == null || requestedMethod.trim().isEmpty()) requestedMethod = "GET";
+        requestedMethod = requestedMethod.toUpperCase(java.util.Locale.US);
+        String contentType = call.getString("contentType");
+        if (contentType == null) contentType = "";
+        String body = call.getString("body");
+        if (body == null) body = "";
         if (!isAllowedDriveUrl(rawUrl)) {
             call.reject("Native Google Drive chỉ cho phép HTTPS Google Drive API.");
             return;
