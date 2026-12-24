@@ -8,9 +8,22 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Room-only sales CRUD. Each mutation republishes the three canonical vl_* snapshots. */
 public final class NativeSalesRepository {
+    private static final ExecutorService SHARED_ROOM_EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "vl-native-room-io");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** Shared serial queue for every Native Room read/write path. */
+    public static ExecutorService sharedExecutor() {
+        return SHARED_ROOM_EXECUTOR;
+    }
+
     private final NativeBusinessDatabase db;
     private final NativeMigrationDao dao;
 

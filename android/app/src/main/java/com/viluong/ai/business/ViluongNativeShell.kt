@@ -2013,7 +2013,7 @@ private fun RowScope.AssistantNavItem(selected: Boolean, onClick: () -> Unit) {
 private fun OverviewScreen(uid: String) {
     val context = LocalContext.current
     val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
-    val executor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    val executor = remember { NativeSalesRepository.sharedExecutor() }
     val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     var orders by remember { mutableStateOf(listOf<org.json.JSONObject>()) }
     var customers by remember { mutableStateOf(listOf<org.json.JSONObject>()) }

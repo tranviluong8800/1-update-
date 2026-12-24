@@ -33,7 +33,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executors
 
 internal data class NativeCustomerPrefill(val name: String, val phone: String, val address: String)
 
@@ -46,7 +45,7 @@ private fun JSONObject.number(key: String): Double = optDouble(key, 0.0)
 internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill?, onPrefillConsumed: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
-    val executor = remember { Executors.newSingleThreadExecutor() }
+    val executor = remember { NativeSalesRepository.sharedExecutor() }
     val main = remember { Handler(Looper.getMainLooper()) }
     var orders by remember { mutableStateOf(listOf<JSONObject>()) }
     var inventory by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -188,7 +187,7 @@ internal fun NativeCreateOrderScreen(uid: String, prefill: NativeCustomerPrefill
 @Composable
 internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefill) -> Unit) {
     val context=LocalContext.current; val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
-    val executor=remember{Executors.newSingleThreadExecutor()}; val main=remember{Handler(Looper.getMainLooper())}
+    val executor=remember{NativeSalesRepository.sharedExecutor()}; val main=remember{Handler(Looper.getMainLooper())}
     var customers by remember{mutableStateOf(listOf<JSONObject>())}; var query by remember{mutableStateOf("")}
     var editing by remember{mutableStateOf<JSONObject?>(null)}; var name by remember{mutableStateOf("")}; var phone by remember{mutableStateOf("")}; var address by remember{mutableStateOf("")}
     var error by remember{mutableStateOf("")}
@@ -238,7 +237,7 @@ internal fun NativeCustomersScreen(uid: String, onSellMore: (NativeCustomerPrefi
 @Composable
 internal fun NativeInventoryScreen(uid: String) {
     val context=LocalContext.current;val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
-    val executor=remember{Executors.newSingleThreadExecutor()};val main=remember{Handler(Looper.getMainLooper())}
+    val executor=remember{NativeSalesRepository.sharedExecutor()};val main=remember{Handler(Looper.getMainLooper())}
     var inventory by remember{mutableStateOf(listOf<JSONObject>())};var category by remember{mutableStateOf("Tất cả")}
     var editing by remember{mutableStateOf<JSONObject?>(null)};var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var stock by remember{mutableStateOf("")};var condition by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
     fun load(){executor.execute{try{val data=repo.inventory(uid);main.post{inventory=data}}catch(e:Exception){main.post{error=e.message?:"Không đọc được kho hàng."}}}}

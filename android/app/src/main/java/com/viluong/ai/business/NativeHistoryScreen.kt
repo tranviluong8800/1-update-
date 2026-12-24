@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
-import java.util.concurrent.Executors
 
 private data class NativeHistoryRow(
     val id: String,
@@ -41,7 +40,7 @@ private data class NativeHistoryRow(
 @Composable
 internal fun NativeHistoryScreen(uid: String, onOpenFullHistory: () -> Unit) {
     val context = LocalContext.current
-    val executor = remember { Executors.newSingleThreadExecutor() }
+    val executor = remember { NativeSalesRepository.sharedExecutor() }
     val main = remember { Handler(Looper.getMainLooper()) }
     var logs by remember { mutableStateOf(emptyList<NativeHistoryRow>()) }
     var suggestions by remember { mutableStateOf(emptyList<NativeHistoryRow>()) }

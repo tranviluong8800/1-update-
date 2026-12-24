@@ -17,11 +17,10 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "NativeDataMigration")
 public class NativeDataMigrationPlugin extends Plugin {
-    private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService databaseExecutor = NativeSalesRepository.sharedExecutor();
     private NativeBusinessDatabase database;
 
     private NativeBusinessDatabase database() {
