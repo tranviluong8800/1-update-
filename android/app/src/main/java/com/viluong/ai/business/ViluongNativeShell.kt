@@ -226,6 +226,9 @@ private fun NativeWebScreen() {
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchSource by rememberSaveable { mutableStateOf("web") }
+    var voiceListening by remember { mutableStateOf(false) }
+    var voicePartialText by remember { mutableStateOf("") }
+    var voiceSession by remember { mutableStateOf(0) }
     var minPriceInput by rememberSaveable { mutableStateOf("") }
     var maxPriceInput by rememberSaveable { mutableStateOf("") }
     var sortMode by rememberSaveable { mutableStateOf("relevance") }
@@ -481,6 +484,10 @@ private fun NativeWebScreen() {
         browser.setNativeShellBrowserListener(listener)
         onDispose {
             browser.clearNativeShellBrowserListener(listener)
+            if (voiceListening) {
+                voiceSession++
+                AudioCoordinator.getExistingInstance()?.stopCommandRecognition()
+            }
             activity?.let { browser.detachFromNativeShellBrowser(it) }
         }
     }
@@ -732,6 +739,101 @@ private fun NativeWebScreen() {
         browser.openFromNativeShell(target)
     }
 
+    fun beginNativeVoiceRecognition(session: Int) {
+        val act = activity
+        if (act == null || act.isFinishing || act.isDestroyed || session != voiceSession) {
+            voiceListening = false
+            return
+        }
+        val coordinator = AudioCoordinator.getInstance(act)
+        coordinator.startCommandRecognition(object : AudioCoordinator.CommandSpeechCallback {
+            override fun onReady() {
+                if (session == voiceSession) {
+                    voiceListening = true
+                    browserNotice = "Micro sẵn sàng. Hãy nói từ khóa tìm kiếm."
+                }
+            }
+
+            override fun onPartial(text: String) {
+                if (session != voiceSession) return
+                val partial = text.trim()
+                if (partial.isNotEmpty()) {
+                    voicePartialText = partial
+                    searchQuery = partial
+                    address = partial
+                }
+            }
+
+            override fun onResult(text: String) {
+                if (session != voiceSession) return
+                val finalText = text.trim().ifBlank { voicePartialText.trim() }
+                voiceListening = false
+                voicePartialText = ""
+                if (finalText.isNotBlank()) {
+                    searchQuery = finalText
+                    address = finalText
+                    openSearchSource(searchSource, "Tìm kiếm")
+                } else {
+                    browserNotice = "Không nhận được từ khóa giọng nói."
+                }
+            }
+
+            override fun onError(errorCode: Int) {
+                if (session != voiceSession) return
+                voiceListening = false
+                browserNotice = when (errorCode) {
+                    android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                        "Chưa được cấp quyền micro."
+                    android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                        "Micro đang được chức năng khác sử dụng."
+                    android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                    android.speech.SpeechRecognizer.ERROR_NO_MATCH ->
+                        "Chưa nghe rõ từ khóa. Hãy thử lại."
+                    else -> "Không thể nhận diện giọng nói (mã $errorCode)."
+                }
+            }
+
+            override fun onEnded() {
+                if (session == voiceSession) voiceListening = false
+            }
+        })
+    }
+
+    fun toggleNativeVoiceSearch() {
+        if (voiceListening) {
+            voiceSession++
+            voiceListening = false
+            voicePartialText = ""
+            AudioCoordinator.getExistingInstance()?.stopCommandRecognition()
+            return
+        }
+        val session = ++voiceSession
+        voiceListening = true
+        voicePartialText = ""
+        browserNotice = "Đang mở micro nhận diện tiếng Việt…"
+        val act = activity
+        if (act == null || act.isFinishing || act.isDestroyed) {
+            voiceListening = false
+            browserNotice = "Không thể mở micro lúc này."
+            return
+        }
+        if (act.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            act.requestEmbeddedBrowserPermissions(
+                arrayOf(android.Manifest.permission.RECORD_AUDIO)
+            ) { granted ->
+                if (session != voiceSession) return@requestEmbeddedBrowserPermissions
+                if (granted) beginNativeVoiceRecognition(session)
+                else {
+                    voiceListening = false
+                    browserNotice = "Chưa được cấp quyền micro."
+                }
+            }
+        } else {
+            beginNativeVoiceRecognition(session)
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -757,11 +859,35 @@ private fun NativeWebScreen() {
                     }
                 }
             )
+            Box(
+                modifier = Modifier.size(36.dp).clip(CircleShape)
+                    .background(if (voiceListening) Color(0xFFE34F68) else Color(0xFF347FE0))
+                    .clickable { toggleNativeVoiceSearch() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Mic,
+                    contentDescription = if (voiceListening) "Dừng tìm kiếm bằng giọng nói" else "Tìm kiếm bằng giọng nói",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
                 "Mở", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(11.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF347FE0), Color(0xFF7658D8))))
                     .clickable { openAddress(address) }.padding(horizontal = 14.dp, vertical = 9.dp)
+            )
+        }
+
+        if (voiceListening || voicePartialText.isNotBlank()) {
+            Text(
+                if (voicePartialText.isBlank()) "Đang nghe tiếng Việt…" else "Đang nghe: $voicePartialText",
+                color = if (voiceListening) Color(0xFFB43F58) else TextMuted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp)
             )
         }
 
