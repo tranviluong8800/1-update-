@@ -271,7 +271,7 @@ object NativeShellOverlayHost {
             )
         } catch (_: Throwable) {
         }
-        EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(true)
+        EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(activity, true)
         val existing = root.findViewWithTag<ComposeView>(OVERLAY_TAG)
         if (existing != null && existing.contentDescription == firebaseUid) {
             existing.visibility = View.VISIBLE
@@ -519,6 +519,7 @@ object NativeShellOverlayHost {
     @JvmStatic
     fun hide(activity: MainActivity) {
         activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             syncNativeBrowserDataToLegacy(activity)
             EmbeddedBrowserManager.getInstance().detachFromNativeShellBrowser(activity)
             val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnUiThread
@@ -529,7 +530,7 @@ object NativeShellOverlayHost {
             }
             // Always release browser suppression, even if the overlay was already
             // detached by Activity recreation or an earlier back-navigation path.
-            EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(false)
+            EmbeddedBrowserManager.getInstance().setNativeShellOverlaySuppressed(activity, false)
         }
     }
 }

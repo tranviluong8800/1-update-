@@ -192,8 +192,24 @@ public final class EmbeddedBrowserManager {
      * Hide the existing browser surface while the Native Shell is visible without
      * clearing its URL, cookies, history, measured bounds, or prior visibility state.
      */
+    /** Backward-compatible entry point for callers without an Activity owner. */
     public void setNativeShellOverlaySuppressed(boolean suppressed) {
+        setNativeShellOverlaySuppressed(null, suppressed);
+    }
+
+    /**
+     * Change overlay suppression only for the Activity that still owns this browser.
+     * A delayed hide from a destroyed/replaced Activity must not change the state of
+     * a WebView that has already been attached to its replacement.
+     */
+    public void setNativeShellOverlaySuppressed(Activity expectedActivity, boolean suppressed) {
         mainHandler.post(() -> {
+            if (expectedActivity != null) {
+                if (expectedActivity.isFinishing() || expectedActivity.isDestroyed()) return;
+                Activity currentActivity = activityRef.get();
+                if (currentActivity != null && currentActivity != expectedActivity
+                    && !currentActivity.isFinishing() && !currentActivity.isDestroyed()) return;
+            }
             if (nativeShellOverlaySuppressed == suppressed) return;
             nativeShellOverlaySuppressed = suppressed;
             try {
