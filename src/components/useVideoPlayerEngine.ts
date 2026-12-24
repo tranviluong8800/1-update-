@@ -31,6 +31,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   isPlayingRef.current = playerState.video.isPlaying;
 
   const stopEngine = () => {
+    pauseRequestedByInterruptRef.current = false;
+    isPlayingRef.current = false;
     if (playerRef.current) {
       try { playerRef.current.stopVideo(); } catch { /* Ignore teardown errors. */ }
       try { playerRef.current.destroy(); } catch { /* Ignore teardown errors. */ }
