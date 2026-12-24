@@ -207,9 +207,14 @@ public class NativeGoogleDrivePlugin extends Plugin {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return false;
         try {
             Uri uri = Uri.parse(rawUrl);
-            if (!"https".equalsIgnoreCase(uri.getScheme())
-                || !"www.googleapis.com".equalsIgnoreCase(uri.getHost())) return false;
+            if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.US);
             String path = uri.getPath() == null ? "" : uri.getPath();
+            if ("people.googleapis.com".equals(host)) {
+                return path.equals("/v1/people:searchContacts")
+                    || path.equals("/v1/people:createContact");
+            }
+            if (!"www.googleapis.com".equals(host)) return false;
             return path.equals("/drive/v3/files")
                 || path.startsWith("/drive/v3/files/")
                 || path.equals("/upload/drive/v3/files")
