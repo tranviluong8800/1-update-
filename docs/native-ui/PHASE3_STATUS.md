@@ -4,8 +4,8 @@
 Dựng nền giao diện Android Native bằng Kotlin + Jetpack Compose theo phong cách Liquid Glass, giữ ứng dụng hiện tại hoạt động cho đến khi từng màn hình và nghiệp vụ được chuyển đổi, nối dữ liệu và kiểm thử.
 
 ## Đợt nền tảng đầu tiên
-- Thêm Compose compiler plugin Kotlin 2.5.0, tương thích cấu hình AGP 9.4.1 theo hướng dẫn chính thức.
-- Thêm Compose BOM 2026.11.01, Material 3 và Activity Compose.
+- Thêm Compose compiler plugin Kotlin 2.5.0; Compose 1.12.0 dùng API 37.0, phù hợp compileSdk 37 và không cần đổi SDK.
+- Thêm Compose BOM 2026.08.00, Material 3 và Activity Compose.
 - Tạo NativeShellActivity không exported, không phải launcher.
 - Giữ MainActivity hiện tại làm launcher; không thay WebView, Firebase, Drive, Room, dịch vụ giọng nói, thông báo, media hay in ấn.
 - Tạo khung 7 tab và 3 phân mục Bán hàng có thể chuyển đổi trong shell thử nghiệm.

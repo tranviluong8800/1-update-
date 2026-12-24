@@ -50,7 +50,7 @@ import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,12 +69,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val NightBlue = Color(0xFF07152E)
-private val DeepBlue = Color(0xFF0A2450)
-private val GlassCyan = Color(0xFF72E7F5)
-private val GlassViolet = Color(0xFF9C83FF)
-private val TextPrimary = Color(0xFFF4F8FF)
-private val TextMuted = Color(0xFFAABBD6)
+private val NightBlue = Color(0xFF102C55)
+private val DeepBlue = Color(0xFFF1FAFF)
+private val GlassCyan = Color(0xFF26AFC5)
+private val GlassViolet = Color(0xFF8B55E8)
+private val TextPrimary = Color(0xFF23354D)
+private val TextMuted = Color(0xFF657A91)
 
 private enum class VlMainTab(val title: String, val icon: ImageVector) {
     OVERVIEW("Tổng quan", Icons.Rounded.Dashboard),
@@ -95,7 +95,7 @@ private enum class VlSalesSection(val title: String) {
 @Composable
 internal fun ViluongNativeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = lightColorScheme(
             primary = GlassCyan,
             secondary = GlassViolet,
             background = NightBlue,
@@ -115,7 +115,7 @@ internal fun ViluongNativeShell() {
 
     Box(
         modifier = Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(Color(0xFF061329), Color(0xFF0A2450), Color(0xFF151B48), Color(0xFF07152E)))
+            Brush.linearGradient(listOf(Color(0xFFF0F0FF), Color(0xFFC9EAF9), Color(0xFFDDF5FC), Color(0xFFE9F8FF)))
         )
     ) {
         AmbientGlassLights()
@@ -147,32 +147,30 @@ internal fun ViluongNativeShell() {
 
 @Composable
 private fun BoxScope.AmbientGlassLights() {
-    Box(Modifier.align(Alignment.TopEnd).offset(x = 72.dp, y = 80.dp).size(220.dp).blur(72.dp).background(Color(0x665C9DFF), CircleShape))
-    Box(Modifier.align(Alignment.CenterStart).offset(x = (-105).dp, y = 20.dp).size(210.dp).blur(78.dp).background(Color(0x559C83FF), CircleShape))
-    Box(Modifier.align(Alignment.BottomEnd).offset(x = 65.dp, y = 50.dp).size(190.dp).blur(74.dp).background(Color(0x5572E7F5), CircleShape))
+    Box(Modifier.align(Alignment.TopEnd).offset(x = 72.dp, y = 80.dp).size(220.dp).blur(72.dp).background(Color(0x8877BFF0), CircleShape))
+    Box(Modifier.align(Alignment.CenterStart).offset(x = (-105).dp, y = 20.dp).size(210.dp).blur(78.dp).background(Color(0x779E8AF0), CircleShape))
+    Box(Modifier.align(Alignment.BottomEnd).offset(x = 65.dp, y = 50.dp).size(190.dp).blur(74.dp).background(Color(0x8875D9E8), CircleShape))
 }
 
 @Composable
 private fun NativeTopBar() {
     Row(
-        Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 11.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().padding(start = 17.dp, end = 17.dp, top = 5.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(43.dp).clip(RoundedCornerShape(15.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFB7F7FF), Color(0xFF4A91FF), Color(0xFF8269E8))))
-                .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(15.dp)),
-            contentAlignment = Alignment.Center
+        Row(
+            Modifier.shadow(12.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF172C60), Color(0xFF383D83), Color(0xFF263A73))))
+                .border(1.dp, Color.White.copy(alpha = 0.80f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("VL", color = Color(0xFF07152E), fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text("ⓘ", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Gợi ý th...", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
+            Spacer(Modifier.width(11.dp))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF64E7FF)).border(1.dp, Color.White.copy(alpha = 0.70f), CircleShape))
         }
-        Column(Modifier.padding(start = 11.dp).weight(1f)) {
-            Text("VĨ LƯƠNG", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-            Text("BUSINESS  ·  CÁ NHÂN", color = TextMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
-        }
-        GlassIcon(Icons.Rounded.Search, "Tìm kiếm")
-        Spacer(Modifier.width(9.dp))
-        GlassIcon(Icons.Rounded.NotificationsActive, "Thông báo")
     }
 }
 
@@ -216,7 +214,7 @@ private fun RowScope.StandardNavItem(tab: VlMainTab, selected: Boolean, onClick:
     ) {
         Icon(tab.icon, tab.title, tint = tint, modifier = Modifier.size(21.dp))
         Spacer(Modifier.height(3.dp))
-        Text(tab.title, color = if (selected) TextPrimary else TextMuted, fontSize = 8.5.sp,
+        Text(tab.title, color = if (selected) Color.White else Color(0xFFD6E3F7), fontSize = 8.5.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Clip)
     }
 }
@@ -238,7 +236,7 @@ private fun RowScope.AssistantNavItem(selected: Boolean, onClick: () -> Unit) {
                 Icon(Icons.Rounded.AutoAwesome, "Trợ lý AI", tint = Color.White, modifier = Modifier.size(24.dp))
             }
         }
-        Text("Trợ lý AI", color = if (selected) Color(0xFFB6F8FF) else TextPrimary, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text("Trợ lý AI", color = Color(0xFFE8F8FF), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -320,11 +318,11 @@ private fun SalesScreen(selected: VlSalesSection, onSelect: (VlSalesSection) -> 
 private fun CreateOrderPreview() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         GlassPanel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Add, null, tint = GlassCyan)
-                Text("+ Tạo đơn mới", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(start = 7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SmallGlassChip("+ Tạo đơn mới", Icons.Rounded.Add)
+                SearchPreview("Tìm tên, SĐT, mã đơn, máy...", Modifier.weight(1f))
             }
-            SearchPreview("Tìm tên, SĐT, mã đơn, máy...")
+            PageSelector()
         }
         GlassPanel {
             Text("Tạo đơn bằng AI thông minh", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -378,10 +376,12 @@ private fun CustomersPreview() {
         }
         GlassPanel {
             Text("ANH SƠN BÌNH TÂN", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("Tổng mua 7.500.000 đ", color = GlassCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Còn nợ 5.500.000 đ", color = Color(0xFFFFB5BE), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Đơn #VL-261205-01", color = TextMuted, fontSize = 11.sp)
-            Text("Địa chỉ khách hàng", color = TextMuted, fontSize = 11.sp)
+            Text("0909123456", color = TextMuted, fontSize = 12.sp)
+            Text("Tổng mua 7.500.000 đ", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Còn nợ 5.500.000 đ", color = Color(0xFFCF4055), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Máy may trụ 1 kim cào bơi may ba lô túi xách", color = TextPrimary, fontSize = 12.sp)
+            Text("Đơn gần nhất: #VL-261205-01", color = TextMuted, fontSize = 11.sp)
+            Text("128 Đường Tên Lửa, Bình Trị Đông B, Bình Tân, TP.HCM", color = TextMuted, fontSize = 11.sp)
             ActionLabels(listOf("Gọi", "Zalo", "Bản đồ", "Lịch · 2 ·", "Bán thêm"))
         }
     }
@@ -391,13 +391,16 @@ private fun CustomersPreview() {
 private fun InventoryPreview() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         GlassPanel {
-            Text("Kho máy (3 loại · 12 máy)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            SmallGlassChip("+ Thêm máy", Icons.Rounded.Add)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Kho máy (3 loại · 12 máy)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                SmallGlassChip("+ Thêm máy", Icons.Rounded.Add)
+            }
             SearchPreview("Tìm tên máy...")
+            PageSelector()
         }
-        InventoryMachineCard("Máy may trụ 1 kim cào bơi may ba lô túi xách", "7.500.000 đ", "Tồn kho · 12 máy", "Máy may chuyên dụng")
-        InventoryMachineCard("Máy chặt da thủy lực 20 tấn", "5.000.000 đ", "Tồn kho", "Máy chặt công nghiệp")
-        InventoryMachineCard("Máy in ép logo nhiệt lên da & túi xách", "3.200.000 đ", "Tồn kho", "Máy in ép nhiệt")
+        InventoryMachineCard("Máy may trụ 1 kim cào bơi may ba lô túi xách", "7.500.000 đ", "Tồn kho: 4 máy", "Máy mới 100%, mô tơ liền trục, bảo hành 12 tháng")
+        InventoryMachineCard("Máy chặt da thủy lực 20 tấn", "5.000.000 đ", "Tồn kho: 3 máy", "Lực ép 20 tấn ổn định, bảo hành 12 tháng")
+        InventoryMachineCard("Máy in ép logo nhiệt lên da & túi xách", "3.200.000 đ", "Tồn kho: 5 máy", "Ép nhũ & dập nổi logo sắc nét, bảo hành 12 tháng")
     }
 }
 
@@ -422,10 +425,26 @@ private fun InventoryMachineCard(name: String, price: String, stock: String, des
 }
 
 @Composable
-private fun SearchPreview(placeholder: String) {
+private fun PageSelector() {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        (1..3).forEach { page ->
+            Box(
+                Modifier.size(width = 34.dp, height = 30.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (page == 1) Brush.linearGradient(listOf(Color(0xFF9B63F2), Color(0xFF6E4DE3))) else Brush.linearGradient(listOf(Color(0xBFFFFFFF), Color(0x8FFFFFFF))))
+                    .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(page.toString(), color = if (page == 1) Color.White else TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchPreview(placeholder: String, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0x443A5274))
-            .border(1.dp, Color.White.copy(alpha = 0.17f), RoundedCornerShape(13.dp)).padding(horizontal = 11.dp, vertical = 11.dp),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0xAAFFFFFF))
+            .border(1.dp, Color.White.copy(alpha = 0.86f), RoundedCornerShape(13.dp)).padding(horizontal = 11.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Rounded.Search, null, tint = GlassCyan, modifier = Modifier.size(17.dp))
@@ -437,7 +456,7 @@ private fun SearchPreview(placeholder: String) {
 private fun FieldPreview(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         Text(label, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-        Text(value, color = TextPrimary.copy(alpha = 0.88f), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 7.dp))
+        Text(value, color = Color(0xFF2B405D), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 7.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
     }
 }
@@ -445,12 +464,12 @@ private fun FieldPreview(label: String, value: String, modifier: Modifier = Modi
 @Composable
 private fun SmallGlassChip(label: String, icon: ImageVector) {
     Row(
-        Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+        Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.70f))
+            .border(1.dp, Color.White.copy(alpha = 0.90f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = GlassCyan, modifier = Modifier.size(15.dp))
-        Text(label, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+        Text(label, color = Color(0xFF2D4668), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
     }
 }
 
@@ -458,9 +477,9 @@ private fun SmallGlassChip(label: String, icon: ImageVector) {
 private fun ActionLabels(items: List<String>) {
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         items.forEach { item ->
-            Text(item, color = Color(0xFFD5F9FF), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.075f))
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 7.dp))
+            Text(item, color = Color(0xFF304B70), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.60f))
+                    .border(1.dp, Color.White.copy(alpha = 0.82f), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp, vertical = 7.dp))
         }
     }
 }
@@ -480,8 +499,8 @@ private fun SimpleNativeScreen(title: String, subtitle: String) {
 private fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.shadow(13.dp, RoundedCornerShape(21.dp)).clip(RoundedCornerShape(21.dp))
-            .background(Brush.linearGradient(listOf(Color(0x3BF2FAFF), Color(0x231A75B7), Color(0x2B6A5CBF), Color(0x1DFFFFFF))))
-            .border(BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.50f), GlassCyan.copy(alpha = 0.24f), GlassViolet.copy(alpha = 0.31f)))), RoundedCornerShape(21.dp))
+            .background(Brush.linearGradient(listOf(Color(0xCCF8FDFF), Color(0xA9E4F5FC), Color(0x9BCADCF7), Color(0xC7FFFFFF))))
+            .border(BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.95f), GlassCyan.copy(alpha = 0.34f), GlassViolet.copy(alpha = 0.30f)))), RoundedCornerShape(21.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
         content = content
