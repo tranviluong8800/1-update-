@@ -24,6 +24,7 @@ import {
   seekMusicTo,
   setMediaViewMode,
   stopMusic,
+  clearMusicStateFromNative,
   stopVideo,
   subscribeMediaPlayerCommands,
   subscribeMediaPlayerState,
@@ -173,7 +174,13 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         const bridge = getBridge();
         if (!bridge) return;
         nativeMusicHandle = await bridge.addListener('nativeMusicState', (data: any) => {
-          if (!data || !getMediaPlayerState().music.currentTrack) return;
+          if (!data) return;
+          if (data.active === false && data.byUser) {
+            clearMusicStateFromNative();
+            audioTaskManager.notifyMediaPlaybackState(false, true);
+            return;
+          }
+          if (!getMediaPlayerState().music.currentTrack) return;
           const active = getMediaPlayerState().music.currentTrack;
           if (data.trackId && data.trackId !== active?.id) return;
           _updateChannelTelemetry('music', {
