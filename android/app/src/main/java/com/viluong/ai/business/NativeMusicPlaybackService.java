@@ -400,7 +400,11 @@ public final class NativeMusicPlaybackService extends Service {
 
     private boolean requestAudioFocus() {
         if (audioManager == null) audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
-        if (audioManager == null) return false;
+        if (audioManager == null) {
+            lastAudioFocusRequestResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+            hasAudioFocus = false;
+            return false;
+        }
         try {
             int result;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -432,6 +436,8 @@ public final class NativeMusicPlaybackService extends Service {
             }
             return hasAudioFocus;
         } catch (Throwable e) {
+            lastAudioFocusRequestResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+            hasAudioFocus = false;
             Log.w(TAG, "Audio focus request failed", e);
             return false;
         }
