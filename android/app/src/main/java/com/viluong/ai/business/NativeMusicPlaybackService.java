@@ -200,7 +200,9 @@ public final class NativeMusicPlaybackService extends Service {
                 .setActions(actions)
                 .setState(state, positionMs, speed)
                 .build());
-            mediaSession.setActive(true);
+            // Do not publish a live-media surface while the stream is merely
+            // preparing. Keep the session active once prepared, including pause.
+            mediaSession.setActive(prepared);
         } catch (Throwable error) {
             Log.w(TAG, "Could not update Android MediaSession", error);
         }
