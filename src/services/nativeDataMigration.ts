@@ -24,9 +24,15 @@ interface NativeDataMigrationPlugin {
 
 const NativeDataMigration = registerPlugin<NativeDataMigrationPlugin>('NativeDataMigration');
 
+// Global identity/runtime material is not user business data and must not be
+// copied into the per-account Room database.
 const NEVER_COPY_KEYS = new Set([
+  'vl_google_profile_v1',
   'vl_google_access_token_v1',
   'vl_google_token_expiry_v1',
+  'vl_firebase_web_config_v1',
+  '__vl_active_user_scope_v1',
+  '__vl_legacy_user_data_migrated_v1',
 ]);
 
 /**
