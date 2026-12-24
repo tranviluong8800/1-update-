@@ -18,6 +18,7 @@ import android.print.PrintManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.util.Base64
+import kotlinx.coroutines.delay
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -626,6 +627,7 @@ internal fun NativeCustomersScreen(
     onEditOrder: (JSONObject) -> Unit
 ) {
     val context=LocalContext.current
+    val activity=context as? MainActivity
     val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
     val executor=remember{NativeSalesRepository.sharedExecutor()}
     val main=remember{Handler(Looper.getMainLooper())}
@@ -640,6 +642,26 @@ internal fun NativeCustomersScreen(
     var pendingDeleteCustomerId by remember{mutableStateOf("")}
     var error by remember{mutableStateOf("")}
     var printStatus by remember{mutableStateOf("")}
+    var googleContactsBusy by remember{mutableStateOf(false)}
+    var googleContactsStatus by remember{mutableStateOf("")}
+    var lastGoogleContactsResultToken by remember{mutableStateOf("")}
+
+    fun syncCustomerToGoogleContacts(customer: JSONObject) {
+        if(googleContactsBusy) return
+        if(customer.string("phone").isBlank()) {
+            googleContactsStatus = "Khách hàng chưa có số điện thoại."
+            return
+        }
+        googleContactsBusy = true
+        googleContactsStatus = "Đang kiểm tra và đồng bộ Google Contacts..."
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-shell-action",
+            JSONObject()
+                .put("action","customers:syncGoogleContacts")
+                .put("payload",JSONObject().put("name",customer.string("name")).put("phone",customer.string("phone")))
+        )
+    }
 
     fun load() {
         executor.execute {
@@ -653,6 +675,25 @@ internal fun NativeCustomersScreen(
         }
     }
     LaunchedEffect(uid){load()}
+    LaunchedEffect(activity) {
+        while(true) {
+            readNativeWebStorage(activity,"vl_native_settings_action_result") { raw ->
+                if(raw.isNotBlank()) {
+                    val result=runCatching { JSONObject(raw) }.getOrNull()
+                    if(result!=null && result.optString("action")=="customers:syncGoogleContacts") {
+                        val token=result.optString("updatedAt","")
+                        if(token.isNotBlank() && token!=lastGoogleContactsResultToken) {
+                            lastGoogleContactsResultToken=token
+                            googleContactsStatus=result.optJSONObject("payload")?.optString("message","")
+                                ?: "Đã nhận phản hồi Google Contacts."
+                            googleContactsBusy=false
+                        }
+                    }
+                }
+            }
+            delay(650L)
+        }
+    }
 
     fun normalizedPhone(value:String):String = value.filter(Char::isDigit)
     fun belongsToCustomer(order:JSONObject, customer:JSONObject):Boolean {
@@ -752,12 +793,22 @@ internal fun NativeCustomersScreen(
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     OutlinedButton(onClick={
                         openNativeContactEditor(context,selectedCustomer.string("name"),selectedCustomer.string("phone"),selectedCustomer.string("address"))
-                    },modifier=Modifier.weight(1f)) { Text("Lưu danh bạ") }
-                    Button(onClick={
-                        printStatus=if(printNativeCustomerProfile(context,selectedCustomer,selectedOrders))
-                            "Đã mở hàng đợi in hồ sơ khách hàng." else "Không mở được Android Print Manager."
-                    },modifier=Modifier.weight(1f)) { Text("In hồ sơ") }
+                    },modifier=Modifier.weight(1f)) { Text("Lưu vào máy") }
+                    OutlinedButton(
+                        onClick={syncCustomerToGoogleContacts(selectedCustomer)},
+                        enabled=!googleContactsBusy && selectedCustomer.string("phone").isNotBlank(),
+                        modifier=Modifier.weight(1f)
+                    ) { Text(if(googleContactsBusy) "Đang đồng bộ..." else "Google Contacts") }
                 }
+                Button(onClick={
+                    val printable=JSONObject(selectedCustomer.toString())
+                        .put("totalSpent",selectedSpent)
+                        .put("totalDebt",selectedDebt)
+                        .put("orderCount",selectedOrders.size)
+                    printStatus=if(printNativeCustomerProfile(context,printable,selectedOrders))
+                        "Đã mở hàng đợi in hồ sơ khách hàng." else "Không mở được Android Print Manager."
+                },modifier=Modifier.fillMaxWidth()) { Text("In hồ sơ") }
+                if(googleContactsStatus.isNotBlank()) Text(googleContactsStatus,color=GlassCyan,fontSize=11.sp)
                 Button(onClick={
                     selectedCustomerId=""
                     onSellMore(NativeCustomerPrefill(selectedCustomer.string("name"),selectedCustomer.string("phone"),selectedCustomer.string("address")))
