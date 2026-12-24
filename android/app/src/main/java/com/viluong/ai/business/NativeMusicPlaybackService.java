@@ -306,7 +306,16 @@ public final class NativeMusicPlaybackService extends Service {
                 }
                 publish();
             });
-            player.setOnCompletionListener(mp -> { if (index + 1 < queue.length()) { index++; prepareCurrent(); } else { wantsPlay = false; publish(); } });
+            player.setOnCompletionListener(mp -> {
+                if (index + 1 < queue.length()) {
+                    index++;
+                    resumePositionMs = 0L;
+                    prepareCurrent();
+                } else {
+                    wantsPlay = false;
+                    publish();
+                }
+            });
             player.setOnErrorListener((mp, what, extra) -> { error = "Lỗi giải mã/phát luồng âm thanh (" + what + "/" + extra + ")"; wantsPlay = false; publish(); return true; });
             player.setDataSource(url);
             player.prepareAsync();
@@ -337,8 +346,22 @@ public final class NativeMusicPlaybackService extends Service {
             if (prepared && player != null && player.isPlaying()) player.pause();
             abandonAudioFocus();
         }
-        else if ("next".equals(action)) { if (index + 1 < queue.length()) { index++; prepareCurrent(); } }
-        else if ("previous".equals(action)) { if (index > 0) { index--; prepareCurrent(); } else if (prepared && player != null) player.seekTo(0); }
+        else if ("next".equals(action)) {
+            if (index + 1 < queue.length()) {
+                index++;
+                resumePositionMs = 0L;
+                prepareCurrent();
+            }
+        }
+        else if ("previous".equals(action)) {
+            if (index > 0) {
+                index--;
+                resumePositionMs = 0L;
+                prepareCurrent();
+            } else if (prepared && player != null) {
+                player.seekTo(0);
+            }
+        }
         else if ("seek".equals(action)) { if (prepared && player != null) player.seekTo((int)Math.max(0L, pos)); }
         else if ("volume".equals(action)) { volume = Math.max(0f, Math.min(1f, vol)); applyPlayerGain(); }
         else if ("duck".equals(action)) { appDucked = true; applyPlayerGain(); }
