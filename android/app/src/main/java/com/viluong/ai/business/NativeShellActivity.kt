@@ -24,6 +24,26 @@ class NativeShellActivity : ComponentActivity() {
             if (tab !in allowed) return
             context.getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(NAV_KEY, tab).commit()
+
+            // The Native Shell now lives over the existing MainActivity. Hide only
+            // the Compose layer and let the already-running Capacitor UI consume the
+            // pending tab request; do not launch a second MainActivity instance.
+            if (context is MainActivity) {
+                NativeShellOverlayHost.hide(context)
+                context.runOnUiThread {
+                    try {
+                        context.getBridge()?.getWebView()?.evaluateJavascript(
+                            "window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));",
+                            null
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
+                return
+            }
+
+            // Compatibility fallback for any older entry point that still uses
+            // the dedicated NativeShellActivity.
             val intent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
