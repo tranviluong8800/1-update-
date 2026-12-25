@@ -47,6 +47,9 @@ private data class NativeHistoryRow(
     val raw: JSONObject
 )
 
+private fun nativeHistoryMoneyText(value: Double): String =
+    java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN")).format(value) + " đ"
+
 private val nativeHistoryGroups = listOf(
     "bank_transfer" to "Ngân hàng & chuyển khoản",
     "deposit_debt" to "Đặt cọc & công nợ",
@@ -337,7 +340,7 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
                                         customerName.takeIf { it.isNotBlank() }?.let { "Khách: $it" },
                                         phone.takeIf { it.isNotBlank() }?.let { "SĐT: $it" },
                                         productName.takeIf { it.isNotBlank() }?.let { "Máy: $it" },
-                                        amount.takeIf { it > 0.0 }?.let { "Số tiền: " + moneyText(it) }
+                                        amount.takeIf { it > 0.0 }?.let { "Số tiền: " + nativeHistoryMoneyText(it) }
                                     ).joinToString(" · "),
                                     color = TextMuted,
                                     fontSize = 10.sp
@@ -450,7 +453,7 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
                         Text("$label: $value", color = TextMuted, fontSize = 11.sp)
                     }
                     val amount = extracted.optDouble("amount", 0.0)
-                    if (amount > 0.0) Text("Số tiền: " + moneyText(amount), color = GlassCyan, fontWeight = FontWeight.Bold)
+                    if (amount > 0.0) Text("Số tiền: " + nativeHistoryMoneyText(amount), color = GlassCyan, fontWeight = FontWeight.Bold)
                 }
             },
             confirmButton = {
