@@ -24,9 +24,11 @@ for (const file of deviceBoundCredentialFiles) {
 assert.ok(extractionRules.includes('<cloud-backup>'), 'Cloud backup rules must be explicit.');
 assert.ok(extractionRules.includes('<device-transfer>'), 'Device-to-device transfer rules must be explicit.');
 assert.ok(!legacyRules.includes('domain="database"'), 'Business databases must not be excluded by the credential-only policy.');
-assert.ok(!legacyRules.includes('domain="file"'), 'Local backup archives and user files must not be excluded by the credential-only policy.');
+assert.ok(!legacyRules.includes('<exclude domain="file" />'), 'Legacy backup must not exclude the entire app files domain.');
+assert.ok(!legacyRules.includes('<exclude domain="external" />'), 'Legacy backup must not exclude the entire app external-files domain.');
 assert.ok(!extractionRules.includes('domain="database"'), 'Android 12+ backup must retain business databases.');
-assert.ok(!extractionRules.includes('domain="file"'), 'Android 12+ backup must retain local user backup archives.');
+assert.ok(!extractionRules.includes('<exclude domain="file" />'), 'Android 12+ backup must not exclude the entire app files domain.');
+assert.ok(!extractionRules.includes('<exclude domain="external" />'), 'Android 12+ backup must not exclude the entire app external-files domain.');
 assert.ok(!legacyRules.includes('path="vl_weather_calendar_widget.xml"'), 'Widget style and weather cache preferences must remain eligible for backup.');
 assert.ok(!extractionRules.includes('path="vl_weather_calendar_widget.xml"'), 'Shared widget display preferences must not be lost during device transfer.');
 assert.ok(legacyRules.includes('domain="external" path="Download/VILUONG_BUSINESS_DB_BACKUP/"'), 'External pre-Room raw database archives must be excluded from legacy system backup.');
@@ -35,4 +37,4 @@ assert.ok(extractionRules.includes('domain="external" path="Download/VILUONG_BUS
 assert.ok(extractionRules.includes('domain="file" path="VILUONG_BUSINESS_DB_BACKUP/"'), 'Internal fallback pre-Room archives must be excluded from Android 12+ cloud backup and device transfer.');
 
 
-console.log('Android backup credential exclusions: 17 assertions passed.');
+console.log('Android backup credential exclusions: 21 assertions passed.');
