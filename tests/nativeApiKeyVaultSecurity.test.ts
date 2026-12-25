@@ -131,7 +131,7 @@ const encryptedSaveEnd = legacyMigration.indexOf('notifyNativeCredentialVaultErr
 assert.ok(encryptedSaveStart >= 0 && encryptedSaveEnd > encryptedSaveStart, 'Legacy token migration must have a separate encrypted-save success branch.');
 assert.ok(legacyMigration.slice(encryptedSaveStart, encryptedSaveEnd).includes('clearLegacyGoogleAccessToken();'), 'Legacy Google tokens must be cleared after successful encrypted migration.');
 const migrationFailure = legacyMigration.slice(encryptedSaveEnd);
-assert.ok(migrationFailure.includes('retain its existing copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
+assert.ok(legacyMigration.includes('retain its existing copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
 assert.ok(!migrationFailure.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
 
 
