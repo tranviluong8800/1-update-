@@ -3490,6 +3490,9 @@ export default function App() {
 
   const handleDeleteOrder = (orderId: string) => {
     const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
+    const targetCustomer = targetOrder
+      ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
+      : undefined;
     if (targetOrder && (targetOrder.inventoryId || targetOrder.stockDeducted === true)) {
       const linkedInventory = findInventoryItemForOrder(targetOrder, safeArray<InventoryItem>(inventory));
       if (linkedInventory) {
@@ -3501,7 +3504,30 @@ export default function App() {
         ));
       }
     }
-    setOrders((prev) => safeArray<Order>(prev).filter((o) => o.id !== orderId));
+    const nextOrders = safeArray<Order>(orders).filter((order) => order.id !== orderId);
+    setOrders(nextOrders);
+    if (targetCustomer) {
+      setCustomers((prev) => safeArray<Customer>(prev).map((customer) => {
+        if (customer.id !== targetCustomer.id) return customer;
+        const linkedOrders = nextOrders.filter((order) =>
+          order.customerId
+            ? order.customerId === customer.id
+            : Boolean(findCustomerForOrder(order, [customer]))
+        );
+        const latest = [...linkedOrders].sort((left, right) =>
+          String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
+        )[0];
+        return {
+          ...customer,
+          totalSpent: linkedOrders.reduce((sum, order) => sum + Number(order.totalPrice || 0), 0),
+          totalDebt: linkedOrders.reduce((sum, order) => sum + Math.max(0, Number(order.remainingAmount || 0)), 0),
+          orderCount: linkedOrders.length,
+          lastProduct: latest?.productName || '',
+          lastOrderCode: latest?.orderCode || '',
+          lastOrderDate: latest?.createdAt || '',
+        };
+      }));
+    }
     setPendingSyncOrders((prev) => prev.filter((id) => id !== orderId));
     const nextReminders = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
     calendarRemindersRef.current = nextReminders;
