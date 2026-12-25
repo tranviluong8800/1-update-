@@ -1052,8 +1052,8 @@ export default function App() {
           vl_inventory: nextInventory,
         }, true);
         if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
-        clearBusinessDeletionMarkers();
         if (cancelled) return;
+        clearBusinessDeletionMarkers();
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
