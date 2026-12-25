@@ -5615,6 +5615,17 @@ export default function App() {
 
 
 
+  useEffect(() => {
+    const refreshWeatherFromNative = () => { void handleRefreshWeather(); };
+    const replayNotificationFromNative = () => { void handleReplayLastNotificationTenTimes(); };
+    window.addEventListener('vl-native-overview-refresh-weather', refreshWeatherFromNative);
+    window.addEventListener('vl-native-overview-replay-notification', replayNotificationFromNative);
+    return () => {
+      window.removeEventListener('vl-native-overview-refresh-weather', refreshWeatherFromNative);
+      window.removeEventListener('vl-native-overview-replay-notification', replayNotificationFromNative);
+    };
+  }, [handleRefreshWeather, handleReplayLastNotificationTenTimes]);
+
   return (
     <div
       className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10`}

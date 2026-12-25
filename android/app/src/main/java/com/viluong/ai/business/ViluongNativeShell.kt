@@ -2078,6 +2078,9 @@ private fun OverviewScreen(
     var inventory by remember { mutableStateOf(listOf<org.json.JSONObject>()) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf("") }
+    var weather by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var weatherLoading by remember { mutableStateOf(false) }
+    var notificationLogs by remember { mutableStateOf(listOf<String>()) }
 
     fun loadData() {
         loading = true
@@ -2103,7 +2106,21 @@ private fun OverviewScreen(
         }
     }
 
-    LaunchedEffect(uid) { loadData() }
+    LaunchedEffect(uid) {
+        loadData()
+        val nativeActivity = context as? MainActivity
+        readNativeWebStorage(nativeActivity, "vl_weather_snapshot") { raw ->
+            weather = try { org.json.JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { null }
+        }
+        readNativeWebStorage(nativeActivity, "vl_notification_logs") { raw ->
+            notificationLogs = try {
+                val array = org.json.JSONArray(raw.ifBlank { "[]" })
+                (0 until array.length()).mapNotNull { index ->
+                    array.optJSONObject(index)?.optString("logLine")?.takeIf { it.isNotBlank() }
+                }.take(6)
+            } catch (_: Throwable) { emptyList() }
+        }
+    }
 
     val todayUtc = java.time.Instant.now().toString().take(10)
     val todayOrders = orders.filter { it.optString("createdAt").take(10) == todayUtc }
@@ -2194,6 +2211,84 @@ private fun OverviewScreen(
                 }
                 SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) {
                     onOpenSalesSection(VlSalesSection.CUSTOMERS)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassPanel(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Thời tiết AI", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (weatherLoading) "Đang cập nhật" else "Cập nhật",
+                            color = GlassCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                val nativeActivity = context as? MainActivity
+                                val previousCheckedAt = weather?.optString("checkedAt").orEmpty()
+                                weatherLoading = true
+                                dispatchNativeWebEvent(nativeActivity, "vl-native-overview-refresh-weather", JSONObject())
+                                val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                                fun pollWeather(attempt: Int) {
+                                    readNativeWebStorage(nativeActivity, "vl_weather_snapshot") { raw ->
+                                        val next = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { null }
+                                        val checkedAt = next?.optString("checkedAt").orEmpty()
+                                        if (next != null && checkedAt.isNotBlank() && checkedAt != previousCheckedAt) {
+                                            weather = next
+                                            weatherLoading = false
+                                        } else if (attempt >= 14) {
+                                            if (next != null) weather = next
+                                            weatherLoading = false
+                                        } else {
+                                            handler.postDelayed({ pollWeather(attempt + 1) }, 1000L)
+                                        }
+                                    }
+                                }
+                                handler.postDelayed({ pollWeather(0) }, 1000L)
+                            }.padding(6.dp)
+                        )
+                    }
+                    if (weather == null) {
+                        Text("Chưa có dữ liệu. Cập nhật để lấy dự báo theo vị trí hoặc địa điểm đã chọn.", color = TextMuted, fontSize = 10.sp)
+                    } else {
+                        Text(
+                            "${weather?.optString("tempC", "--")}°C · ${weather?.optString("condition", "Chưa rõ")}",
+                            color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "${weather?.optString("city", "")} · Ẩm ${weather?.optString("humidity", "--")}% · Gió ${weather?.optString("windKmh", "--")} km/h",
+                            color = TextMuted, fontSize = 10.sp
+                        )
+                        Text(weather?.optString("summary").orEmpty(), color = TextMuted, fontSize = 10.sp)
+                        Text(
+                            "Cập nhật: " + weather?.optString("checkedAt").orEmpty(),
+                            color = TextMuted, fontSize = 9.sp
+                        )
+                    }
+                }
+                GlassPanel(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Đọc thông báo nền", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Test 10x",
+                            color = GlassCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                dispatchNativeWebEvent(
+                                    context as? MainActivity,
+                                    "vl-native-overview-replay-notification",
+                                    JSONObject()
+                                )
+                            }.padding(6.dp)
+                        )
+                    }
+                    if (notificationLogs.isEmpty()) {
+                        Text("Chưa có nhật ký thông báo trong phiên hiện tại.", color = TextMuted, fontSize = 10.sp)
+                    } else {
+                        notificationLogs.take(6).forEach { line ->
+                            Text(line, color = TextMuted, fontSize = 9.sp, maxLines = 2)
+                        }
+                    }
                 }
             }
             GlassPanel {

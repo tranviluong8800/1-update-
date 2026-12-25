@@ -30,4 +30,12 @@ assert.ok(overview.includes('onEditOrder(org.json.JSONObject(order.toString()))'
 assert.ok(overview.includes('modifier = Modifier.clickable { loadData() }'), 'Overview must allow manual refresh after a data-loading error.');
 assert.ok(overview.includes('"Tải lại"'), 'Overview must expose a manual refresh action.');
 assert.ok(shell.includes('modifier.clickable(onClick = onClick)'), 'Overview KPI tiles must be interactive.');
-console.log('Native Overview navigation and daily dashboard parity: 19 assertions passed.');
+
+assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_weather_snapshot")'), 'Native Overview must load the existing weather snapshot.');
+assert.ok(overview.includes('vl-native-overview-refresh-weather'), 'Native Overview weather refresh must call the existing Web weather engine.');
+assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_notification_logs")'), 'Native Overview must load the existing notification activity log.');
+assert.ok(overview.includes('vl-native-overview-replay-notification'), 'Native Overview must reuse the existing notification replay handler.');
+assert.ok(app.includes("window.addEventListener('vl-native-overview-refresh-weather'"), 'The existing App weather service must receive the Native refresh event.');
+assert.ok(app.includes("window.addEventListener('vl-native-overview-replay-notification'"), 'The existing App notification replay service must receive the Native test event.');
+
+console.log('Native Overview navigation, dashboard, weather and notification parity: 25 assertions passed.');
