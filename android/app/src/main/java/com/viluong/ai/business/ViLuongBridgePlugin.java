@@ -4820,12 +4820,50 @@ public class ViLuongBridgePlugin extends Plugin {
     private static final String SERVICE_API_VAULT_PREFS = "vl_secure_service_api_vault";
     private static final String SERVICE_API_VAULT_KEY = "service_keys_enc";
 
+    private static final String SERVICE_ANDROID_KEY_ALIAS = "ViLuongServiceApiVaultAesKey";
+
+    private SecretKey getExistingServiceVaultSecretKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (!ks.containsAlias(SERVICE_ANDROID_KEY_ALIAS)) {
+            throw new KeyStoreException("Service API vault encryption key is missing: " + SERVICE_ANDROID_KEY_ALIAS);
+        }
+        KeyStore.Entry entry = ks.getEntry(SERVICE_ANDROID_KEY_ALIAS, null);
+        if (!(entry instanceof KeyStore.SecretKeyEntry)) {
+            throw new KeyStoreException("Service API vault encryption key is unavailable: " + SERVICE_ANDROID_KEY_ALIAS);
+        }
+        return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+    }
+
+    private SecretKey getOrCreateServiceVaultSecretKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias(SERVICE_ANDROID_KEY_ALIAS)) {
+            KeyStore.Entry entry = ks.getEntry(SERVICE_ANDROID_KEY_ALIAS, null);
+            if (entry instanceof KeyStore.SecretKeyEntry) {
+                return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+            }
+            throw new KeyStoreException("Service API vault encryption key alias exists but is invalid.");
+        }
+        KeyGenerator keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
+            SERVICE_ANDROID_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build();
+        keyGen.init(spec);
+        return keyGen.generateKey();
+    }
+
     @PluginMethod
     public void saveSecureServiceApiKeys(PluginCall call) {
         String payload = call.getString("payload", "");
         SharedPreferences prefs = getContext().getSharedPreferences(SERVICE_API_VAULT_PREFS, Context.MODE_PRIVATE);
         try {
-            SecretKey key = getOrCreateVaultSecretKey();
+            SecretKey key = getOrCreateServiceVaultSecretKey();
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key);
             byte[] iv = cipher.getIV();
@@ -4873,7 +4911,7 @@ public class ViLuongBridgePlugin extends Plugin {
                     byte[] cipherBytes = new byte[combined.length - 1 - ivLen];
                     System.arraycopy(combined, 1, iv, 0, ivLen);
                     System.arraycopy(combined, 1 + ivLen, cipherBytes, 0, cipherBytes.length);
-                    SecretKey key = getExistingVaultSecretKey();
+                    SecretKey key = getExistingServiceVaultSecretKey();
                     Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
                     cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
                     byte[] plain = cipher.doFinal(cipherBytes);
