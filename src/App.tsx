@@ -1168,33 +1168,99 @@ export default function App() {
     const refreshFromNativeRoom = async () => {
       if (disposed || refreshInFlight) return;
       refreshInFlight = true;
+      const ordersAtRefreshStart = ordersRef.current;
+      const customersAtRefreshStart = customersRef.current;
+      const inventoryAtRefreshStart = inventoryRef.current;
       setBusinessHydrationReady(false);
       setBusinessHydrationError('');
       try {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (disposed) return;
         if (!room?.records) throw new Error('Không đọc được dữ liệu Room sau khi đóng Native Shell.');
-        const localDeletedIds = readBusinessDeletionMarkers();
-        const deletedIds = {
-          orders: new Set([...(room.businessDeletedIds?.orders || []), ...localDeletedIds.orders]),
-          customers: new Set([...(room.businessDeletedIds?.customers || []), ...localDeletedIds.customers]),
-          inventory: new Set([...(room.businessDeletedIds?.inventory || []), ...localDeletedIds.inventory]),
+        const mergeRefreshRows = <T extends { id?: string }>(
+          localRows: unknown,
+          roomRows: unknown,
+          deletedIds: Set<string>,
+          preferLatestLocal: boolean
+        ): T[] => {
+          const merged = new Map<string, T>();
+          const addRows = (source: unknown) => {
+            safeArray<unknown>(source).forEach((candidate, index) => {
+              if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
+              const row = candidate as T;
+              const id = String(row.id || 'row-' + index);
+              if (!deletedIds.has(id)) merged.set(id, row);
+            });
+          };
+          if (preferLatestLocal) {
+            addRows(roomRows);
+            addRows(localRows);
+          } else {
+            addRows(roomRows);
+          }
+          return Array.from(merged.values());
         };
-        const nextOrders = normalizeOrderRecords(safeArray<unknown>(room.records.vl_orders)
-          .filter((row) => row && typeof row === 'object'
-            && !deletedIds.orders.has(String((row as { id?: string }).id || ''))));
-        const nextCustomers = normalizeCustomerRecords(safeArray<unknown>(room.records.vl_customers)
-          .filter((row) => row && typeof row === 'object'
-            && !deletedIds.customers.has(String((row as { id?: string }).id || ''))));
-        const nextInventory = normalizeInventoryRecords(safeArray<unknown>(room.records.vl_inventory)
-          .filter((row) => row && typeof row === 'object'
-            && !deletedIds.inventory.has(String((row as { id?: string }).id || ''))));
-        const synced = await nativeSyncBusinessRecordsToRoom(uid, {
-          vl_orders: nextOrders,
-          vl_customers: nextCustomers,
-          vl_inventory: nextInventory,
-        }, true);
-        if (!synced) throw new Error('Không thể hợp nhất dữ liệu Native và các dấu xóa còn chờ.');
+        const roomDeletedIds = room.businessDeletedIds;
+        let localDeletedIds = readBusinessDeletionMarkers();
+        const getDeletedSets = (markers: BusinessDeletionMarkers) => ({
+          orders: new Set([...(roomDeletedIds?.orders || []), ...markers.orders]),
+          customers: new Set([...(roomDeletedIds?.customers || []), ...markers.customers]),
+          inventory: new Set([...(roomDeletedIds?.inventory || []), ...markers.inventory]),
+        });
+        let deletedIds = getDeletedSets(localDeletedIds);
+        let nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
+          ordersRef.current, room.records.vl_orders, deletedIds.orders,
+          ordersRef.current !== ordersAtRefreshStart
+        ));
+        let nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
+          customersRef.current, room.records.vl_customers, deletedIds.customers,
+          customersRef.current !== customersAtRefreshStart
+        ));
+        let nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
+          inventoryRef.current, room.records.vl_inventory, deletedIds.inventory,
+          inventoryRef.current !== inventoryAtRefreshStart
+        ));
+
+        let snapshotStable = false;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const ordersBeforeSync = ordersRef.current;
+          const customersBeforeSync = customersRef.current;
+          const inventoryBeforeSync = inventoryRef.current;
+          const markersBeforeSync = readBusinessDeletionMarkers();
+          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+            vl_orders: nextOrders,
+            vl_customers: nextCustomers,
+            vl_inventory: nextInventory,
+          }, true);
+          if (!synced) throw new Error('Không thể hợp nhất dữ liệu Native và các dấu xóa còn chờ.');
+          if (disposed) return;
+          localDeletedIds = readBusinessDeletionMarkers();
+          deletedIds = getDeletedSets(localDeletedIds);
+          const liveOrders = ordersRef.current;
+          const liveCustomers = customersRef.current;
+          const liveInventory = inventoryRef.current;
+          const changedDuringSync =
+            liveOrders !== ordersBeforeSync
+            || liveCustomers !== customersBeforeSync
+            || liveInventory !== inventoryBeforeSync
+            || JSON.stringify(markersBeforeSync) !== JSON.stringify(localDeletedIds);
+          if (!changedDuringSync) {
+            snapshotStable = true;
+            break;
+          }
+          nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
+            liveOrders, nextOrders, deletedIds.orders, true
+          ));
+          nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
+            liveCustomers, nextCustomers, deletedIds.customers, true
+          ));
+          nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
+            liveInventory, nextInventory, deletedIds.inventory, true
+          ));
+        }
+        if (!snapshotStable) {
+          throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể đồng bộ Native an toàn. Hãy thử lại.');
+        }
         if (disposed) return;
         clearBusinessDeletionMarkers();
         setOrders(nextOrders);
