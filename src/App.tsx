@@ -1173,6 +1173,11 @@ export default function App() {
     if (!appReady || !uid || !isNativeAndroid()) return;
     let disposed = false;
     let refreshInFlight = false;
+    const handleNativeShellOpen = () => {
+      if (disposed) return;
+      setBusinessHydrationReady(false);
+      setBusinessHydrationError('');
+    };
     const refreshFromNativeRoom = async () => {
       if (disposed || refreshInFlight) return;
       refreshInFlight = true;
@@ -1291,9 +1296,11 @@ export default function App() {
         refreshInFlight = false;
       }
     };
+    window.addEventListener('vl:native-shell-open', handleNativeShellOpen);
     window.addEventListener('vl:native-business-data-refresh', refreshFromNativeRoom);
     return () => {
       disposed = true;
+      window.removeEventListener('vl:native-shell-open', handleNativeShellOpen);
       window.removeEventListener('vl:native-business-data-refresh', refreshFromNativeRoom);
     };
   }, [appReady, googleProfile?.uid]);
