@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+const legacyRules = readFileSync('android/app/src/main/res/xml/backup_rules.xml', 'utf8');
+const extractionRules = readFileSync('android/app/src/main/res/xml/data_extraction_rules.xml', 'utf8');
+
+const deviceBoundCredentialFiles = [
+  'vl_secure_api_vault.xml',
+  'vl_secure_service_api_vault.xml',
+  'viluong_google_drive_auth_v1.xml',
+];
+
+assert.ok(manifest.includes('android:allowBackup="true"'), 'Android system backup must remain enabled for user data.');
+assert.ok(manifest.includes('android:fullBackupContent="@xml/backup_rules"'), 'Legacy Android backup rules must be attached to the app.');
+assert.ok(manifest.includes('android:dataExtractionRules="@xml/data_extraction_rules"'), 'Android 12+ cloud and device-transfer rules must be attached to the app.');
+
+for (const file of deviceBoundCredentialFiles) {
+  assert.ok(legacyRules.includes(`domain="sharedpref" path="${file}"`), `Legacy backups must exclude device-bound credential file ${file}.`);
+  assert.ok(extractionRules.includes(`domain="sharedpref" path="${file}"`), `Android 12+ backup and device transfer must exclude ${file}.`);
+}
+
+assert.ok(extractionRules.includes('<cloud-backup>'), 'Cloud backup rules must be explicit.');
+assert.ok(extractionRules.includes('<device-transfer>'), 'Device-to-device transfer rules must be explicit.');
+assert.ok(!legacyRules.includes('domain="database"'), 'Business databases must not be excluded by the credential-only policy.');
+assert.ok(!legacyRules.includes('domain="file"'), 'Local backup archives and user files must not be excluded by the credential-only policy.');
+assert.ok(!extractionRules.includes('domain="database"'), 'Android 12+ backup must retain business databases.');
+assert.ok(!extractionRules.includes('domain="file"'), 'Android 12+ backup must retain local user backup archives.');
+
+console.log('Android backup credential exclusions: 13 assertions passed.');
