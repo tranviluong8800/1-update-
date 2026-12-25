@@ -26,6 +26,12 @@ assert.ok(migration.indexOf('sourceJson.equals(currentJson)') < migration.indexO
 assert.ok(migration.includes('return false;'), 'A failed migration must keep the legacy file as the active read/write fallback.');
 assert.ok(migration.includes('legacy.edit()') && migration.includes('.remove(KEY_RECENT_NOTIF_JSON)'), 'Verified migration must remove the old notification body copy from the mixed settings file.');
 assert.ok(migration.includes('.remove(KEY_LAST_NOTIFICATION_SPOKEN)'), 'Verified migration must also remove the old last-spoken text copy.');
+assert.ok(migration.includes('mergeRecentNotificationJson(currentJson, legacyJson)'), 'Migration must merge both caches after a rollback instead of discarding legacy-only History.');
+const mergeStart = service.indexOf('private static String mergeRecentNotificationJson(');
+const mergeEnd = service.indexOf('private static synchronized boolean migrateLegacyRecentNotificationPrefs', mergeStart);
+const merge = service.slice(mergeStart, mergeEnd);
+assert.ok(merge.includes('item.optString("uniqueKey", "")'), 'History merge must deduplicate notifications by their stable unique key.');
+assert.ok(merge.includes('right.optLong("timestamp", 0L)') && merge.includes('MAX_STORED_RECENT'), 'History merge must retain the newest bounded set of notifications.');
 
 for (const [method, signature] of [
   ['replayLastNotificationTenTimes', 'public static void replayLastNotificationTenTimes('],
@@ -44,4 +50,4 @@ assert.ok(extractionBackup.split('<cloud-backup>')[1]?.split('</cloud-backup>')[
 assert.ok(extractionBackup.split('<device-transfer>')[1]?.split('</device-transfer>')[0].includes('path="vl_notification_recent_private.xml"'), 'Android device transfer must exclude the private notification cache.');
 assert.ok(!legacyBackup.includes('path="vl_bridge_prefs.xml"'), 'Mixed reader settings must remain eligible for backup; only the migrated private cache is excluded.');
 
-console.log('Native notification recent-cache privacy and migration: 23 assertions passed.');
+console.log('Native notification recent-cache privacy and migration: 26 assertions passed.');
