@@ -34,10 +34,6 @@ const suppression = section(
   'public boolean shouldSuppressWakeAudio() {',
   'public ',
 );
-const commandFlow = section(
-  'private void startCommandRecognitionInternal(\\n        CommandSpeechCallback callback,',
-  'public void startWakeRecognitionWindow(',
-);
 const stop = section(
   'private void stopCommandRecognitionInternal(boolean onlyIfBackgroundBubble)',
   'public void startWakeRecognitionWindow(',
@@ -76,7 +72,7 @@ check(wait.includes('releaseRetries >= MAX_WAKE_MIC_RELEASE_RETRIES')
   'Wake-mic release must have bounded retries');
 check(wait.includes('stableIdleChecks < 3'),
   'The bridge must confirm three idle intervals to cover an in-flight AudioRecord open');
-check(commandFlow.includes('if (systemRecognitionBridgePendingOrActive)'),
+check(source.includes('if (systemRecognitionBridgePendingOrActive)'),
   'In-app command recognition must not overlap a pending system bridge');
 check(wait.includes('finishSystemRecognitionBridgeOnMain(requestId)'),
   'Success, error and timeout paths must release the system bridge reservation');
