@@ -43,4 +43,17 @@ try {
 }
 if (!rejectedInvalidJson) throw new Error('Invalid JSON backup must be rejected');
 
-console.log('Backup snapshot field preservation: 8 assertions passed.');
+let rejectedIncompleteSnapshot = false;
+try {
+  parseBackupSnapshotText(JSON.stringify({
+    orders: [{ id: 'order-2' }],
+    customers: [],
+  }));
+} catch {
+  rejectedIncompleteSnapshot = true;
+}
+if (!rejectedIncompleteSnapshot) {
+  throw new Error('Incomplete backups must be rejected instead of restoring a missing category as an empty array');
+}
+
+console.log('Backup snapshot field preservation: 9 assertions passed.');
