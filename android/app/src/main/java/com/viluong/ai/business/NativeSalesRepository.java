@@ -286,6 +286,15 @@ public final class NativeSalesRepository {
             if (idMatch || phoneMatch || nameMatch) { customer = item; break; }
         }
         if (customer == null) {
+            int matchingPhoneCount = hasRealPhone ? countCustomersByPhone(customers, phone) : 0;
+            int matchingNameCount = name.isEmpty() ? 0 : countCustomersByName(customers, name);
+            if (!NativeCustomerPhoneMatcher.canCreateUnmatchedCustomer(
+                hasRealPhone, matchingPhoneCount, matchingNameCount
+            )) {
+                // Do not manufacture a new profile when this order could belong
+                // to one of several existing customers with the same identity.
+                return;
+            }
             // A deleted legacy order must not recreate an unidentifiable customer.
             // It is safe to create a new profile only for an order still in the list,
             // and then attach that exact order to the new stable customer ID.

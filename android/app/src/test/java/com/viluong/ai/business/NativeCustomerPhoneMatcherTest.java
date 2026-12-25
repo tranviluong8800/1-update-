@@ -11,6 +11,7 @@ public final class NativeCustomerPhoneMatcherTest {
         doesNotMatchUnrelatedNumbersWithTheSameSuffix();
         validatesVietnamesePhoneInputFormats();
         excludesTheDefaultPlaceholderFromCustomerIdentity();
+        doesNotCreateProfilesForAmbiguousOrders();
         System.out.println("Native customer phone matcher: " + assertions + " assertions passed.");
     }
 
@@ -61,6 +62,15 @@ public final class NativeCustomerPhoneMatcherTest {
         assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("090123456"));
         assertTrue(NativeCustomerPhoneMatcher.isRealVietnameseNumber("0901234567"));
         assertTrue(NativeCustomerPhoneMatcher.isRealVietnameseNumber("+84901234567"));
+    }
+
+    private static void doesNotCreateProfilesForAmbiguousOrders() {
+        assertTrue(NativeCustomerPhoneMatcher.canCreateUnmatchedCustomer(true, 0, 4));
+        assertFalse(NativeCustomerPhoneMatcher.canCreateUnmatchedCustomer(true, 1, 0));
+        assertFalse(NativeCustomerPhoneMatcher.canCreateUnmatchedCustomer(true, 2, 0));
+        assertTrue(NativeCustomerPhoneMatcher.canCreateUnmatchedCustomer(false, 0, 0));
+        assertFalse(NativeCustomerPhoneMatcher.canCreateUnmatchedCustomer(false, 0, 1));
+        assertFalse(NativeCustomerPhoneMatcher.canCreateUnmatchedCustomer(false, 0, 2));
     }
 
     private static void assertTrue(boolean value) {

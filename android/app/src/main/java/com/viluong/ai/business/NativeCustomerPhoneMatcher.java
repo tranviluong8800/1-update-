@@ -22,6 +22,19 @@ final class NativeCustomerPhoneMatcher {
         return isValidVietnameseNumber(phone) && !matches(phone, "0900000000");
     }
 
+    /**
+     * Do not create a second profile when an unmatched order identity is already
+     * ambiguous. A valid phone may still identify a different customer sharing
+     * the same name; without a real phone, any existing name match is ambiguous.
+     */
+    static boolean canCreateUnmatchedCustomer(
+        boolean hasRealPhone,
+        int matchingPhoneCount,
+        int matchingNameCount
+    ) {
+        return hasRealPhone ? matchingPhoneCount == 0 : matchingNameCount == 0;
+    }
+
     private static String canonicalVietnameseDigits(String digits) {
         if (digits.matches("0\\d{9}")) return digits.substring(1);
         if (digits.matches("84\\d{9}")) return digits.substring(2);
