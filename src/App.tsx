@@ -3836,7 +3836,7 @@ export default function App() {
     const requestedInventory = findInventoryItemForOrder({
       ...normalizedPayload,
       inventoryId: normalizedPayload.inventoryId
-        || (sameProductAsExisting ? existing.inventoryId || legacyOldInventory?.id : undefined),
+        || (sameProductAsExisting ? existing.inventoryId || oldInventory?.id : undefined),
     }, inventoryRows);
     if (normalizedPayload.inventoryId && !requestedInventory) {
       throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi cập nhật đơn.');
