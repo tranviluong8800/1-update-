@@ -66,6 +66,74 @@ internal data class NativeInventoryPrefill(
     val imageUrls: List<String>,
     val warranty: String
 )
+private data class NativeBankOption(
+    val id: String,
+    val shortName: String,
+    val fullName: String,
+    val bin: String,
+    val color: String,
+    val code: String,
+    val logo: String
+)
+
+private val nativeBankOptions = listOf(
+    NativeBankOption("vcb", "Vietcombank", "Ngân hàng TMCP Ngoại thương Việt Nam", "970436", "#006B3E", "VCB", "https://api.vietqr.io/img/VCB.png"),
+    NativeBankOption("icb", "VietinBank", "Ngân hàng TMCP Công thương Việt Nam", "970415", "#005993", "CTG", "https://api.vietqr.io/img/ICB.png"),
+    NativeBankOption("bidv", "BIDV", "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam", "970418", "#005A9C", "BIDV", "https://api.vietqr.io/img/BIDV.png"),
+    NativeBankOption("vba", "Agribank", "Ngân hàng Nông nghiệp và Phát triển Nông thôn VN", "970405", "#9C1C23", "AGR", "https://api.vietqr.io/img/VBA.png"),
+    NativeBankOption("tcb", "Techcombank", "Ngân hàng TMCP Kỹ thương Việt Nam", "970407", "#C8102E", "TCB", "https://api.vietqr.io/img/TCB.png"),
+    NativeBankOption("mb", "MB Bank", "Ngân hàng TMCP Quân đội", "970422", "#141ED2", "MB", "https://api.vietqr.io/img/MB.png"),
+    NativeBankOption("acb", "ACB", "Ngân hàng TMCP Á Châu", "970416", "#0066B3", "ACB", "https://api.vietqr.io/img/ACB.png"),
+    NativeBankOption("vpb", "VPBank", "Ngân hàng TMCP Việt Nam Thịnh Vượng", "970432", "#009E49", "VPB", "https://api.vietqr.io/img/VPB.png"),
+    NativeBankOption("stb", "Sacombank", "Ngân hàng TMCP Sài Gòn Thương Tín", "970403", "#004B91", "STB", "https://api.vietqr.io/img/STB.png"),
+    NativeBankOption("tpb", "TPBank", "Ngân hàng TMCP Tiên Phong", "970423", "#632A7B", "TPB", "https://api.vietqr.io/img/TPB.png"),
+    NativeBankOption("hdb", "HDBank", "Ngân hàng TMCP Phát triển TP.HCM", "970437", "#D71920", "HDB", "https://api.vietqr.io/img/HDB.png"),
+    NativeBankOption("shb", "SHB", "Ngân hàng TMCP Sài Gòn - Hà Nội", "970443", "#F37021", "SHB", "https://api.vietqr.io/img/SHB.png"),
+    NativeBankOption("vib", "VIB", "Ngân hàng TMCP Quốc tế Việt Nam", "970441", "#00529B", "VIB", "https://api.vietqr.io/img/VIB.png"),
+    NativeBankOption("seab", "SeABank", "Ngân hàng TMCP Đông Nam Á", "970440", "#D31E25", "SSB", "https://api.vietqr.io/img/SEAB.png"),
+    NativeBankOption("msb", "MSB", "Ngân hàng TMCP Hàng Hải Việt Nam", "970426", "#E31837", "MSB", "https://api.vietqr.io/img/MSB.png"),
+    NativeBankOption("lpb", "LienVietPostBank", "Ngân hàng TMCP Lộc Phát Việt Nam (LPBank)", "970449", "#F4A900", "LPB", "https://api.vietqr.io/img/LPB.png"),
+    NativeBankOption("ocb", "OCB", "Ngân hàng TMCP Phương Đông", "970448", "#008C45", "OCB", "https://api.vietqr.io/img/OCB.png"),
+    NativeBankOption("eib", "Eximbank", "Ngân hàng TMCP Xuất Nhập Khẩu Việt Nam", "970431", "#0055A5", "EIB", "https://api.vietqr.io/img/EIB.png"),
+    NativeBankOption("scb", "SCB", "Ngân hàng TMCP Sài Gòn", "970429", "#00558F", "SCB", "https://api.vietqr.io/img/SCB.png"),
+    NativeBankOption("ncb", "NCB", "Ngân hàng TMCP Quốc Dân", "970419", "#0056A6", "NCB", "https://api.vietqr.io/img/NCB.png"),
+    NativeBankOption("abb", "ABBANK", "Ngân hàng TMCP An Bình", "970425", "#009688", "ABB", "https://api.vietqr.io/img/ABB.png"),
+    NativeBankOption("bab", "Bac A Bank", "Ngân hàng TMCP Bắc Á", "970409", "#D99B00", "BAB", "https://api.vietqr.io/img/BAB.png"),
+    NativeBankOption("bvb", "BaoVietBank", "Ngân hàng TMCP Bảo Việt", "970438", "#0062AD", "BVB", "https://api.vietqr.io/img/BVB.png"),
+    NativeBankOption("vccb", "BVBank", "Ngân hàng TMCP Bản Việt", "970454", "#1E40AF", "VCCB", "https://api.vietqr.io/img/VCCB.png"),
+    NativeBankOption("vietbank", "VietBank", "Ngân hàng TMCP Việt Nam Thương Tín", "970433", "#005B9A", "VIETBANK", "https://api.vietqr.io/img/VIETBANK.png"),
+    NativeBankOption("klb", "KienLongBank", "Ngân hàng TMCP Kiên Long", "970452", "#0072BC", "KLB", "https://api.vietqr.io/img/KLB.png"),
+    NativeBankOption("pgb", "PGBank", "Ngân hàng TMCP Thịnh vượng và Phát triển", "970430", "#E11D48", "PGB", "https://api.vietqr.io/img/PGB.png"),
+    NativeBankOption("sgicb", "Saigonbank", "Ngân hàng TMCP Sài Gòn Công Thương", "970400", "#006838", "SGB", "https://api.vietqr.io/img/SGICB.png"),
+    NativeBankOption("nab", "Nam A Bank", "Ngân hàng TMCP Nam Á", "970428", "#0054A6", "NAB", "https://api.vietqr.io/img/NAB.png"),
+    NativeBankOption("vab", "Viet A Bank", "Ngân hàng TMCP Việt Á", "970427", "#0062A8", "VAB", "https://api.vietqr.io/img/VAB.png"),
+    NativeBankOption("gpb", "GPBank", "Ngân hàng TM TNHH MTV Dầu Khí Toàn Cầu", "970408", "#0284C7", "GPB", "https://api.vietqr.io/img/GPB.png"),
+    NativeBankOption("cbb", "CBBank", "Ngân hàng TM TNHH MTV Xây dựng Việt Nam", "970444", "#0369A1", "CBB", "https://api.vietqr.io/img/CBB.png"),
+    NativeBankOption("oceanbank", "OceanBank", "Ngân hàng TM TNHH MTV Đại Dương", "970414", "#0EA5E9", "OCEANBANK", "https://api.vietqr.io/img/OCEANBANK.png"),
+    NativeBankOption("dob", "Dong A Bank", "Ngân hàng TMCP Đông Á", "970406", "#004A99", "DOB", "https://api.vietqr.io/img/DOB.png"),
+    NativeBankOption("pvcb", "PVcomBank", "Ngân hàng TMCP Đại Chúng Việt Nam", "970412", "#F59E0B", "PVCB", "https://api.vietqr.io/img/PVCB.png"),
+    NativeBankOption("uob", "UOB", "Ngân hàng United Overseas Bank Việt Nam", "970458", "#00377B", "UOB", "https://api.vietqr.io/img/UOB.png"),
+    NativeBankOption("hsbc", "HSBC", "Ngân hàng TNHH MTV HSBC Việt Nam", "458761", "#DB0011", "HSBC", "https://api.vietqr.io/img/HSBC.png"),
+    NativeBankOption("scvn", "Standard Chartered", "Ngân hàng TNHH MTV Standard Chartered VN", "970410", "#0072AA", "SCVN", "https://api.vietqr.io/img/SCVN.png"),
+    NativeBankOption("citibank", "Citibank", "Ngân hàng Citibank N.A. Việt Nam", "533948", "#003B70", "CITIBANK", "https://api.vietqr.io/img/CITIBANK.png"),
+    NativeBankOption("shbv", "Shinhan", "Ngân hàng TNHH MTV Shinhan Việt Nam", "970424", "#0046FF", "SHBVN", "https://api.vietqr.io/img/SHBVN.png"),
+    NativeBankOption("wvn", "Woori", "Ngân hàng TNHH MTV Woori Việt Nam", "970457", "#0067AC", "WVN", "https://api.vietqr.io/img/WVN.png"),
+    NativeBankOption("kbank", "KBank", "Ngân hàng Đại chúng TNHH Kasikornbank", "668888", "#138F2D", "KBANK", "https://api.vietqr.io/img/KBANK.png"),
+    NativeBankOption("cimb", "CIMB", "Ngân hàng TNHH MTV CIMB Việt Nam", "422589", "#790008", "CIMB", "https://api.vietqr.io/img/CIMB.png"),
+    NativeBankOption("jcb", "JCB", "Thẻ thanh toán quốc tế JCB", "356000", "#0F4C81", "JCB", "https://api.vietqr.io/img/VRB.png"),
+    NativeBankOption("cake", "CAKE", "Ngân hàng số CAKE by VPBank", "546034", "#FF2D87", "CAKE", "https://api.vietqr.io/img/CAKE.png"),
+    NativeBankOption("timo", "Timo", "Ngân hàng số Timo by BVBank", "963388", "#4B286D", "TIMO", "https://api.vietqr.io/img/TIMO.png"),
+    NativeBankOption("momo", "Ví MoMo", "Ví điện tử MoMo (M_Service)", "971005", "#A50064", "MOMO", "https://cdn.haitrieu.com/wp-content/uploads/2022/10/Logo-MoMo-Circle.png"),
+    NativeBankOption("zalopay", "ZaloPay", "Ví điện tử ZaloPay (Zion)", "971011", "#0068FF", "ZALOPAY", "https://cdn.haitrieu.com/wp-content/uploads/2022/10/Logo-ZaloPay-Square.png"),
+    NativeBankOption("viettelmoney", "Viettel Money", "Hệ sinh thái tài chính số Viettel Money", "971005", "#EE0033", "VTMONEY", "https://api.vietqr.io/img/VTLMONEY.png")
+)
+
+private fun nativeBankSearchKey(value: String): String =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase(Locale.ROOT)
+        .trim()
+
 
 private fun matchesNativeCustomerPhone(customer: JSONObject, phone: String): Boolean {
     if (NativeCustomerPhoneMatcher.matches(customer.optString("phone", ""), phone)) return true
@@ -387,6 +455,9 @@ internal fun NativeCreateOrderScreen(
     var shippingPaymentMethod by remember { mutableStateOf("") }
     var bankName by remember { mutableStateOf("") }
     var bankCode by remember { mutableStateOf("") }
+    var bankLogo by remember { mutableStateOf("") }
+    var bankSearch by remember { mutableStateOf("") }
+    var bankPickerOpen by remember { mutableStateOf(false) }
     var bankAccountNumber by remember { mutableStateOf("") }
     var bankAccountOwner by remember { mutableStateOf("") }
     var savedBankAccount by remember { mutableStateOf<JSONObject?>(null) }
@@ -413,10 +484,13 @@ internal fun NativeCreateOrderScreen(
     fun clearForm() {
         editingId=""; editingSnapshot=null; customerSearch=""; customerName=""; phone=""; address=""; productName=""; productImage=""; inventoryId=""
         price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate(); shippingPaidBy="customer"
-        depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+        depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankLogo=""; bankAccountNumber=""; bankAccountOwner=""
         savedBankAccount?.let { saved ->
             bankName=saved.optString("bankName","")
-            bankCode=saved.optString("bankId","").lowercase(Locale.ROOT)
+            val savedBankId=saved.optString("bankId","").lowercase(Locale.ROOT)
+            val known=nativeBankOptions.firstOrNull { it.id.equals(savedBankId,true) || it.code.equals(savedBankId,true) || it.shortName.equals(bankName,true) }
+            bankCode=known?.code ?: savedBankId.uppercase(Locale.ROOT)
+            bankLogo=known?.logo.orEmpty()
             bankAccountNumber=saved.optString("accountNumber","").filter(Char::isDigit)
             bankAccountOwner=saved.optString("accountOwner","").uppercase(Locale.ROOT)
         }
@@ -425,7 +499,10 @@ internal fun NativeCreateOrderScreen(
     fun applySavedBankAccount() {
         val saved = savedBankAccount ?: return
         bankName = saved.optString("bankName", "")
-        bankCode = saved.optString("bankId", "").lowercase(Locale.ROOT)
+        val savedBankId = saved.optString("bankId", "").lowercase(Locale.ROOT)
+        val known = nativeBankOptions.firstOrNull { it.id.equals(savedBankId,true) || it.code.equals(savedBankId,true) || it.shortName.equals(bankName,true) }
+        bankCode = known?.code ?: savedBankId.uppercase(Locale.ROOT)
+        bankLogo = known?.logo.orEmpty()
         bankAccountNumber = saved.optString("accountNumber", "").filter(Char::isDigit)
         bankAccountOwner = saved.optString("accountOwner", "").uppercase(Locale.ROOT)
     }
@@ -458,7 +535,8 @@ internal fun NativeCreateOrderScreen(
         remainingMethod=order.optString("remainingMethod",remainingDetail?.optString("method") ?: "").ifBlank{remainingDetail?.optString("method") ?: ""}
         shippingPaymentMethod=shippingDetail?.optString("method")?.takeIf{it.isNotBlank()} ?: ""
         bankName=depositDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankName")?.takeIf{it.isNotBlank()} ?: order.string("bankName")
-        bankCode=depositDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: order.string("bankId")
+        bankCode=(depositDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankCode")?.takeIf{it.isNotBlank()} ?: order.string("bankId")).uppercase(Locale.ROOT)
+        bankLogo=depositDetail?.optString("bankLogo")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("bankLogo")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("bankLogo")?.takeIf{it.isNotBlank()} ?: nativeBankOptions.firstOrNull { it.code.equals(bankCode,true) || it.id.equals(bankCode,true) || it.shortName.equals(bankName,true) }?.logo.orEmpty()
         bankAccountNumber=depositDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountNumber")
         bankAccountOwner=depositDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountOwner")
         warranty=order.string("warranty");notes=order.string("notes")
@@ -496,6 +574,14 @@ internal fun NativeCreateOrderScreen(
             warranty = selected.warranty
             quantity = "1"
             onInventoryPrefillConsumed()
+        }
+    }
+    val filteredNativeBanks = remember(bankSearch) {
+        val key = nativeBankSearchKey(bankSearch)
+        if (key.isBlank()) nativeBankOptions else nativeBankOptions.filter { bank ->
+            listOf(bank.shortName, bank.fullName, bank.code, bank.bin).any {
+                nativeBankSearchKey(it).contains(key)
+            }
         }
     }
     val filteredOrders = remember(orders, orderSearch) {
@@ -627,9 +713,14 @@ internal fun NativeCreateOrderScreen(
                     }
                     TextButton(onClick={loadSavedBankAccount()}) { Text("Tải lại") }
                 }
-                OutlinedTextField(bankName,{bankName=it},label={Text("Ngân hàng")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                OutlinedButton(
+                    onClick={bankSearch="";bankPickerOpen=true},
+                    modifier=Modifier.fillMaxWidth()
+                ) {
+                    Text(if(bankName.isBlank()) "Chọn ngân hàng / ví" else "$bankName · $bankCode")
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(bankCode,{bankCode=it},label={Text("Mã ngân hàng")},modifier=Modifier.weight(1f),singleLine=true)
+                    OutlinedTextField(bankCode,{bankCode=it.uppercase(Locale.ROOT)},label={Text("Mã ngân hàng")},modifier=Modifier.weight(1f),singleLine=true)
                     OutlinedTextField(bankAccountNumber,{bankAccountNumber=it.filter(Char::isDigit)},label={Text("Số tài khoản")},modifier=Modifier.weight(1f),singleLine=true)
                 }
                 OutlinedTextField(bankAccountOwner,{bankAccountOwner=it},label={Text("Chủ tài khoản")},modifier=Modifier.fillMaxWidth(),singleLine=true)
@@ -701,11 +792,12 @@ internal fun NativeCreateOrderScreen(
                         detail.put("method",if(method=="cod") "cash" else method).put("amount",amount.coerceAtLeast(0.0))
                         if (method=="transfer") {
                             if (bankName.isNotBlank()) detail.put("bankName",bankName.trim())
-                            if (bankCode.isNotBlank()) detail.put("bankCode",bankCode.trim().lowercase(Locale.ROOT))
+                            if (bankCode.isNotBlank()) detail.put("bankCode",bankCode.trim().uppercase(Locale.ROOT))
+                            if (bankLogo.isNotBlank()) detail.put("bankLogo",bankLogo)
                             if (bankAccountNumber.isNotBlank()) detail.put("accountNumber",bankAccountNumber.trim())
                             if (bankAccountOwner.isNotBlank()) detail.put("accountName",bankAccountOwner.trim())
                         } else {
-                            detail.remove("bankName");detail.remove("bankCode");detail.remove("accountNumber");detail.remove("accountName")
+                            detail.remove("bankName");detail.remove("bankCode");detail.remove("bankLogo");detail.remove("accountNumber");detail.remove("accountName")
                         }
                         order.put(key,detail)
                     }
@@ -844,6 +936,70 @@ internal fun NativeCreateOrderScreen(
                 )
             }
         }
+    }
+    if (bankPickerOpen) {
+        AlertDialog(
+            onDismissRequest = { bankPickerOpen = false },
+            title = { Text("Chọn ngân hàng") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 480.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = bankSearch,
+                        onValueChange = { bankSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Tìm tên, mã hoặc BIN ngân hàng") },
+                        singleLine = true
+                    )
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 370.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        items(filteredNativeBanks, key = { it.id }) { bank ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.55f))
+                                    .clickable {
+                                        bankName = bank.shortName
+                                        bankCode = bank.code
+                                        bankLogo = bank.logo
+                                        bankPickerOpen = false
+                                        bankSearch = ""
+                                    }
+                                    .padding(9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(runCatching {
+                                            Color(android.graphics.Color.parseColor(bank.color))
+                                        }.getOrDefault(GlassViolet)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(bank.code.take(4), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(bank.shortName, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(bank.fullName, color = TextMuted, fontSize = 10.sp, maxLines = 2)
+                                }
+                                Text(bank.bin, color = TextMuted, fontSize = 9.sp)
+                            }
+                        }
+                        if (filteredNativeBanks.isEmpty()) {
+                            item { Text("Không tìm thấy ngân hàng.", color = TextMuted, modifier = Modifier.padding(10.dp)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { bankPickerOpen = false }) { Text("Đóng") }
+            }
+        )
     }
 }
 
