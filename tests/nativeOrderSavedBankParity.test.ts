@@ -25,6 +25,27 @@ assert.ok(order.includes('dispatchNativeWebEvent('), 'Native order form must not
 assert.ok(order.includes('"orders:saveBankAccount"'), 'Native order form must use the saved-bank action contract.');
 assert.ok(order.includes('transferUsedForSavedBank'), 'Native must persist bank details only when a transfer payment is used.');
 assert.ok(order.includes('bankAccountNumber.filter(Char::isDigit).isNotBlank()'), 'Native must not overwrite saved bank data with an empty account number.');
+const bankCatalogStart = nativeSales.indexOf('private val nativeBankOptions = listOf(');
+const bankCatalogEnd = nativeSales.indexOf('private fun nativeBankSearchKey', bankCatalogStart);
+assert.ok(bankCatalogStart >= 0 && bankCatalogEnd > bankCatalogStart, 'Native order form must have a self-contained bank catalog.');
+const bankCatalog = nativeSales.slice(bankCatalogStart, bankCatalogEnd);
+assert.equal((bankCatalog.match(/NativeBankOption\\(/g) || []).length, 49, 'Native bank picker must keep the complete 49-entry React fallback bank/wallet catalog.');
+for (const bankCode of ['VCB', 'CTG', 'BIDV', 'AGR', 'TCB', 'MB', 'ACB', 'VPB', 'STB', 'TPB', 'MOMO', 'ZALOPAY', 'VTMONEY']) {
+  assert.ok(bankCatalog.includes('"' + bankCode + '"'), 'Native bank catalog must include ' + bankCode + '.');
+}
+assert.ok(nativeSales.includes('Normalizer.normalize(value, java.text.Normalizer.Form.NFD)'), 'Bank lookup must normalize Vietnamese accents.');
+assert.ok(order.includes('val filteredNativeBanks = remember(bankSearch)'), 'Native order bank picker must filter the local catalog by search input.');
+assert.ok(order.includes('nativeBankSearchKey(it).contains(key)'), 'Bank lookup must search names, codes and BIN values without accents.');
+assert.ok(order.includes('bankPickerOpen=true'), 'Transfer payment form must open the native bank picker.');
+assert.ok(order.includes('label = { Text("Tìm tên, mã hoặc BIN ngân hàng") }'), 'Bank picker must expose search by bank name, code and BIN.');
+assert.ok(order.includes('items(filteredNativeBanks, key = { it.id })'), 'Bank picker must render the filtered bank catalog.');
+assert.ok(order.includes('bankName = bank.shortName'), 'Choosing a bank must populate the bank name.');
+assert.ok(order.includes('bankCode = bank.code'), 'Choosing a bank must populate the VietQR bank code.');
+assert.ok(order.includes('bankLogo = bank.logo'), 'Choosing a bank must preserve the logo in payment details.');
+assert.ok(order.includes('it.code.equals(savedBankId,true)'), 'Saved-bank restore must map the React bank code back to the matching catalog entry.');
+assert.ok(order.includes('detail.put("bankLogo",bankLogo)'), 'Native order PaymentDetail must store the selected bank logo.');
+assert.ok(order.includes('detail.put("bankCode",bankCode.trim().uppercase(Locale.ROOT))'), 'Native order PaymentDetail must store the canonical uppercase bank code.');
+
 assert.ok(order.includes('var orderSearch by remember'), 'Native order list must keep a searchable query state.');
 assert.ok(order.includes('NativeInventoryNameMatcher.normalize(orderSearch)'), 'Native order search must match Vietnamese names without accents.');
 assert.ok(order.includes('itemsIndexed(filteredOrders'), 'The Native order list must render the filtered Room records.');
@@ -35,4 +56,4 @@ assert.ok(app.includes("'orders:saveBankAccount': (payload) =>"), 'The Web shell
 assert.ok(app.includes('setSavedBank({ bankId, bankName, accountNumber, accountOwner })'), 'The Native action must update the shared saved-bank React state.');
 assert.ok(app.includes("saveStorageSafe('vl_saved_bank', savedBank)"), 'The shared saved-bank state must persist through the existing storage key.');
 
-console.log('Native order saved-bank parity regression: 18 assertions passed.');
+console.log('Native order saved-bank parity regression: 38 assertions passed.');
