@@ -664,7 +664,9 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     private JSONArray parseArray(String json) throws JSONException {
-        if (json == null || json.trim().isEmpty() || "null".equals(json.trim())) return new JSONArray();
+        // Native must enforce this independently of the TypeScript Capacitor bridge:
+        // a direct plugin call carrying "null" must never clear a Room business table.
+        NativeBusinessRecordGuard.requireArrayJsonText(json, "dữ liệu nghiệp vụ");
         return new JSONArray(json);
     }
 

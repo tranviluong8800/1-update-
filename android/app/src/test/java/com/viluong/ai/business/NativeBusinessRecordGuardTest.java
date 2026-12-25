@@ -22,6 +22,22 @@ public final class NativeBusinessRecordGuardTest {
         assertions++;
     }
 
+    private static void acceptedArray(String json, String type) {
+        NativeBusinessRecordGuard.requireArrayJsonText(json, type);
+        assertions++;
+    }
+
+    private static void rejectedArray(String json, String type) {
+        boolean rejected = false;
+        try {
+            NativeBusinessRecordGuard.requireArrayJsonText(json, type);
+        } catch (IllegalArgumentException expected) {
+            rejected = true;
+        }
+        if (!rejected) throw new AssertionError("Expected invalid business array JSON to be rejected: " + json);
+        assertions++;
+    }
+
     public static void main(String[] args) {
         Set<String> orders = new HashSet<>();
         accepted(orders, "ord-1", "đơn hàng", 0);
@@ -36,6 +52,16 @@ public final class NativeBusinessRecordGuardTest {
 
         // The same ID is valid in a different entity collection/table.
         accepted(new HashSet<>(), "ord-1", "khách hàng", 0);
+
+        acceptedArray("[]", "đơn hàng");
+        acceptedArray(" [ ] ", "đơn hàng");
+        rejectedArray(null, "đơn hàng");
+        rejectedArray("", "đơn hàng");
+        rejectedArray("   ", "đơn hàng");
+        rejectedArray("null", "đơn hàng");
+        rejectedArray("{}", "đơn hàng");
+        rejectedArray("\"[]\"", "đơn hàng");
+        rejectedArray("[", "đơn hàng");
         System.out.println("Native business record ID guard: " + assertions + " assertions passed.");
     }
 }
