@@ -516,7 +516,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 <div className="mt-3 border-t border-red-300/60 pt-3">
                   {confirmDeleteCustomer ? (
                     <div className="space-y-2 rounded-xl border border-red-400/50 bg-red-50 p-3 text-sm">
-                      <p className="font-bold text-red-800">Xóa hồ sơ khách hàng này? Lịch sử đơn hàng vẫn được giữ nguyên.</p>
+                      <p className="font-bold text-red-800">Chỉ xóa được hồ sơ không còn đơn hàng liên kết. Lịch sử đơn hàng đang tồn tại sẽ được bảo toàn.</p>
                       <div className="flex gap-2">
                         <button type="button" onClick={() => { onDeleteCustomer(customer); setConfirmDeleteCustomer(false); setSelectedCustomerId(null); }} className="min-h-[40px] rounded-xl bg-red-600 px-4 text-xs font-extrabold text-white">Xác nhận xóa</button>
                         <button type="button" onClick={() => setConfirmDeleteCustomer(false)} className="btn-glass-secondary min-h-[40px] rounded-xl px-4 text-xs font-bold">Hủy</button>
