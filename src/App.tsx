@@ -3997,6 +3997,28 @@ export default function App() {
       if (payload && typeof payload === 'object') handleMarkNotificationRead(payload as NotificationItem);
     },
     'notification:markAllRead': () => handleMarkAllNotificationsRead(),
+    'orders:syncCalendarReminders': (payload) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      const item = payload as { order?: unknown; isEdit?: unknown };
+      if (!item.order || typeof item.order !== 'object' || Array.isArray(item.order)) return;
+      const order = item.order as Order;
+      if (!String(order.id || '').trim()) return;
+      void syncWarrantyIfConfigured(order, Boolean(item.isEdit)).catch((error) => {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Lịch giao máy & bảo hành',
+          message: error instanceof Error ? error.message : 'Không cập nhật được lịch cho đơn Native.',
+        });
+      });
+    },
+    'orders:removeCalendarReminders': (payload) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      const orderId = String((payload as { orderId?: unknown }).orderId || '').trim();
+      if (!orderId) return;
+      const next = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
+      calendarRemindersRef.current = next;
+      setCalendarReminders(next);
+    },
     'customers:syncGoogleCalendar': (payload) => {
       if (!payload || typeof payload !== 'object') return;
       const item = payload as { requestId?: unknown; orders?: unknown; allowPatchExisting?: unknown };

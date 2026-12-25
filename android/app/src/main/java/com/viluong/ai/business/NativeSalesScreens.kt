@@ -317,6 +317,7 @@ internal fun NativeCreateOrderScreen(
     onEditOrderPrefillConsumed: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = context as? MainActivity
     val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
     val executor = remember { NativeSalesRepository.sharedExecutor() }
     val main = remember { Handler(Looper.getMainLooper()) }
@@ -591,7 +592,30 @@ internal fun NativeCreateOrderScreen(
                     }
                     order.put("createdAt",old?.string("createdAt")?.takeIf{it.isNotBlank()} ?: java.time.Instant.now().toString())
                     order.put("status",if(remaining<=0) "paid" else if(dep>0) "partial" else "pending")
-                    executor.execute { try { repo.saveOrder(uid,order); main.post { busy=false;clearForm();load() } } catch(e:Exception) { main.post { busy=false;error=e.message ?: "Không lưu được đơn." } } }
+                    val isEdit=old!=null
+                    val savedOrder=JSONObject(order.toString())
+                    executor.execute {
+                        try {
+                            repo.saveOrder(uid,savedOrder)
+                            main.post {
+                                dispatchNativeWebEvent(
+                                    activity,
+                                    "vl-native-shell-action",
+                                    JSONObject()
+                                        .put("action","orders:syncCalendarReminders")
+                                        .put("payload",JSONObject()
+                                            .put("order",JSONObject(savedOrder.toString()))
+                                            .put("isEdit",isEdit)
+                                        )
+                                )
+                                busy=false
+                                clearForm()
+                                load()
+                            }
+                        } catch(e:Exception) {
+                            main.post { busy=false;error=e.message ?: "Không lưu được đơn." }
+                        }
+                    }
                 } catch(e:Exception) { busy=false;error=e.message ?: "Dữ liệu đơn không hợp lệ." }
             },enabled=!busy,modifier=Modifier.fillMaxWidth()) { Text(if(busy) "Đang lưu..." else if(editingId.isEmpty()) "Lưu đơn & Đọc lại đơn" else "Lưu thay đổi") }
             if(error.isNotBlank()) Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
@@ -612,7 +636,26 @@ internal fun NativeCreateOrderScreen(
                     Text("Đã cọc ${moneyText(order.number("depositAmount"))} · Còn ${moneyText(order.number("remainingAmount"))}",color=Color(0xFFB3261E),fontSize=11.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick={beginEditOrder(order)}) { Text("Sửa") }
-                        TextButton(onClick={executor.execute{try{repo.deleteOrder(uid,order.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được đơn."}}}}) { Text("Xóa",color=Color(0xFFB3261E)) }
+                        TextButton(onClick={
+                            val orderId=order.string("id")
+                            executor.execute {
+                                try {
+                                    repo.deleteOrder(uid,orderId)
+                                    main.post {
+                                        dispatchNativeWebEvent(
+                                            activity,
+                                            "vl-native-shell-action",
+                                            JSONObject()
+                                                .put("action","orders:removeCalendarReminders")
+                                                .put("payload",JSONObject().put("orderId",orderId))
+                                        )
+                                        load()
+                                    }
+                                } catch(e:Exception) {
+                                    main.post { error=e.message ?: "Không xóa được đơn." }
+                                }
+                            }
+                        }) { Text("Xóa",color=Color(0xFFB3261E)) }
                     }
                 }
             }
