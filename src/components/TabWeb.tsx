@@ -145,6 +145,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
   const videoPopupDragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, x: 0, y: 0 });
   const videoPopupRef = useRef<HTMLElement | null>(null);
+  const browserFullscreenOwnedRef = useRef(false);
+  const videoFullscreenRef = useRef(videoFullscreen);
+  videoFullscreenRef.current = videoFullscreen;
   const videoPipPlaceholderRef = useRef<Comment | null>(null);
   const [systemPipActive, setSystemPipActive] = useState(false);
   const [musicHideCountdownSec, setMusicHideCountdownSec] = useState<number | null>(null);
@@ -463,6 +466,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setVideoControlsInteracting(false);
       setVideoFullscreenControlsVisible(true);
       if (typeof document !== 'undefined' && document.fullscreenElement === videoPopupRef.current) {
+        // This is an app-requested exit. Suppress the resulting fullscreenchange
+        // event so it cannot be mistaken for a user-initiated browser exit.
+        browserFullscreenOwnedRef.current = false;
         try {
           const exitResult = document.exitFullscreen?.();
           if (exitResult && typeof exitResult.catch === 'function') void exitResult.catch(() => {});
@@ -474,6 +480,30 @@ export const TabWeb: React.FC<TabWebProps> = ({
       }
     }
   }
+
+  useEffect(() => {
+    const handleBrowserFullscreenChange = () => {
+      const surface = videoPopupRef.current;
+      const stillOwnedByVideo = Boolean(surface && document.fullscreenElement === surface);
+      if (stillOwnedByVideo) {
+        browserFullscreenOwnedRef.current = true;
+        return;
+      }
+
+      // Only collapse React/native fullscreen when this video previously owned
+      // the browser Fullscreen API. CSS/native fallback has no fullscreenElement
+      // and must remain active until its own exit path runs.
+      if (!browserFullscreenOwnedRef.current) return;
+      browserFullscreenOwnedRef.current = false;
+      if (videoFullscreenRef.current) setUnifiedVideoFullscreen(false);
+    };
+
+    document.addEventListener('fullscreenchange', handleBrowserFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleBrowserFullscreenChange);
+      browserFullscreenOwnedRef.current = false;
+    };
+  }, []);
 
   const revealVideoFullscreenControls = () => {
     setVideoFullscreenControlsVisible(true);
