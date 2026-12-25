@@ -50,6 +50,7 @@ assert.ok(clearVoice.includes('setAssistantStopSignal((value) => value + 1)'), '
 const bubble = readFileSync('src/components/FloatingAssistantBubble.tsx', 'utf8');
 assert.ok(app.includes('triggerStopListeningSignal={assistantStopSignal}'), 'The app must route Assistant Work cancellation to the existing floating mic owner.');
 assert.ok(bubble.includes('endAssistantSession({ dismissLock: false })'), 'The floating assistant must stop its current recognition session without creating another mic engine.');
+assert.ok(bubble.includes('if (!triggerStopListeningSignal || triggerStopListeningSignal <= 0) return;'), 'The mic stop must be driven only by an explicit Assistant Work cancellation signal.');
 const dismissStart = app.indexOf('const handleDismissProactiveSuggestion = (suggestionId: string)');
 const dismissEnd = app.indexOf('const beginProactiveVoiceReply', dismissStart);
 assert.ok(app.slice(dismissStart, dismissEnd).includes('clearProactiveVoiceSession(suggestionId)'), 'No must stop the pending voice session immediately.');
@@ -75,4 +76,4 @@ assert.ok(!app.includes('proactiveReplyRetryRef'), 'The Assistant Work retry sta
 assert.ok(app.includes('if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized))'), 'A spoken No must dismiss the pending suggestion.');
 assert.ok(app.includes("const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry("), 'Notification Reader must not generate customer inquiry prompts itself.');
 
-console.log('Assistant Work History scan and Reader separation: 39 assertions passed.');
+console.log('Assistant Work History scan and Reader separation: 40 assertions passed.');
