@@ -525,8 +525,7 @@ public class NotificationReaderService extends NotificationListenerService {
                         && !legacySpoken.equals(recent.getString(KEY_LAST_NOTIFICATION_SPOKEN, null))) {
                     return false;
                 }
-            } else if (hasLegacyJson) {
-                if (!isValidRecentNotificationsJson(legacyJson)) return false;
+            } else if (hasLegacyJson && isValidRecentNotificationsJson(legacyJson)) {
                 String mergedJson = mergeRecentNotificationJson(currentJson, legacyJson);
                 if (!mergedJson.equals(currentJson)) {
                     if (!recent.edit().putString(KEY_RECENT_NOTIF_JSON, mergedJson).commit()) {
@@ -553,10 +552,14 @@ public class NotificationReaderService extends NotificationListenerService {
 
             // The new cache is authoritative now. A failed legacy cleanup is safe:
             // future writes continue in the private file and the cleanup is retried.
-            if (!legacy.edit()
-                    .remove(KEY_RECENT_NOTIF_JSON)
-                    .remove(KEY_LAST_NOTIFICATION_SPOKEN)
-                    .commit()) {
+            SharedPreferences.Editor cleanup = legacy.edit();
+            // A corrupt legacy JSON string is retained for recovery, but it must not
+            // shadow a valid private cache on future reads.
+            if (!hasLegacyJson || isValidRecentNotificationsJson(legacyJson)) {
+                cleanup.remove(KEY_RECENT_NOTIF_JSON);
+            }
+            cleanup.remove(KEY_LAST_NOTIFICATION_SPOKEN);
+            if (!cleanup.commit()) {
                 Log.w(TAG, "Legacy notification cache cleanup deferred; verified private copy retained.");
             }
             return true;
