@@ -133,3 +133,13 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Release #1475 đang chạy trên đúng commit `bedb38f76ab633579cc691747d54d7dfcf0b623c`; chưa xác nhận APK ký/V2 cho đến khi job hoàn tất.
 - Không có thiết bị HONOR/ADB trong môi trường hiện tại; kiểm thử TTS thực tế, mic 10 giây, thông báo ngân hàng/Zalo/Messenger, quyền listener và process-death vẫn là cổng runtime.
 - **Giai đoạn 3 vẫn IN PROGRESS.**
+
+
+
+## Cập nhật giới hạn Broadcast khởi động Android — 26-12-2026
+
+- `BootCompletedReceiver` chuyển sang `android:exported="false"`: ứng dụng bên thứ ba không thể gửi broadcast giả để kích hoạt luồng khởi động; các action hệ thống BOOT_COMPLETED, LOCKED_BOOT_COMPLETED, MY_PACKAGE_REPLACED và QUICKBOOT_POWERON vẫn được khai báo, logic khởi động widget/Notification Listener/Assistant không bị xóa.
+- Regression `nativeBootReceiverSecurity.test.ts`: 15 assertion về exported boundary, danh sách action, goAsync/finally và cấu hình bật foreground service khi boot.
+- Guard #306 SUCCESS tại commit `5d51d914c56f488a8d87efca9bdf1482f507d9a7`: 11 nhóm Bun test PASS, 0 FAIL; toàn bộ Native JVM data-integrity guards PASS. Release #1482 đang chạy trên đúng HEAD; chờ Gradle Release, V2 signing, package/version và artifact xác nhận.
+- QUICKBOOT_POWERON do OEM phát hay không và việc tự khởi động trên HONOR/MagicOS vẫn cần kiểm thử thiết bị; không tuyên bố runtime đã xác minh.
+- **Giai đoạn 3 vẫn IN PROGRESS.**
