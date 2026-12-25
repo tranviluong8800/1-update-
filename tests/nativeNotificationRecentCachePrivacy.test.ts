@@ -19,9 +19,13 @@ assert.ok(migration.includes('return false;'), 'A failed migration must keep the
 assert.ok(migration.includes('legacy.edit()') && migration.includes('.remove(KEY_RECENT_NOTIF_JSON)'), 'Verified migration must remove the old notification body copy from the mixed settings file.');
 assert.ok(migration.includes('.remove(KEY_LAST_NOTIFICATION_SPOKEN)'), 'Verified migration must also remove the old last-spoken text copy.');
 
-for (const method of ['replayLastNotificationTenTimes', 'recordRecentNotification', 'getStoredRecentNotifications']) {
-  const start = service.indexOf(method + '(');
-  const end = service.indexOf('\n    }', start);
+for (const [method, signature] of [
+  ['replayLastNotificationTenTimes', 'public static void replayLastNotificationTenTimes('],
+  ['recordRecentNotification', 'private void recordRecentNotification('],
+  ['getStoredRecentNotifications', 'public static List<JSONObject> getStoredRecentNotifications('],
+] as const) {
+  const start = service.indexOf(signature);
+  const end = service.indexOf('\\n    }', start);
   const body = service.slice(start, end);
   assert.ok(body.includes('migrateLegacyRecentNotificationPrefs('), `${method} must migrate before accessing recent notification text.`);
   assert.ok(body.includes('usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME'), `${method} must fall back to the legacy file if migration fails.`);
@@ -32,4 +36,4 @@ assert.ok(extractionBackup.split('<cloud-backup>')[1]?.split('</cloud-backup>')[
 assert.ok(extractionBackup.split('<device-transfer>')[1]?.split('</device-transfer>')[0].includes('path="vl_notification_recent_private.xml"'), 'Android device transfer must exclude the private notification cache.');
 assert.ok(!legacyBackup.includes('path="vl_bridge_prefs.xml"'), 'Mixed reader settings must remain eligible for backup; only the migrated private cache is excluded.');
 
-console.log('Native notification recent-cache privacy and migration: 16 assertions passed.');
+console.log('Native notification recent-cache privacy and migration: 17 assertions passed.');
