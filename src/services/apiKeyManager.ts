@@ -484,7 +484,7 @@ function hasUsableStoredKeys(config: ApiKeyManagerConfig | null | undefined): bo
   return usableStoredKeyCount(config) > 0;
 }
 
-export async function initApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
+async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
   if (hydratedFromNative) return loadApiKeyManagerConfig();
   hydratedFromNative = true;
 
@@ -622,6 +622,19 @@ export async function initApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
   });
   return nativeApiKeyConfigCache;
 }
+
+let apiKeyVaultInitialization: Promise<ApiKeyManagerConfig> | null = null;
+
+export function initApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
+  if (apiKeyVaultInitialization) return apiKeyVaultInitialization;
+  if (hydratedFromNative) return Promise.resolve(loadApiKeyManagerConfig());
+
+  apiKeyVaultInitialization = initializeApiKeyManagerVault().finally(() => {
+    apiKeyVaultInitialization = null;
+  });
+  return apiKeyVaultInitialization;
+}
+
 export function subscribeApiKeyManager(cb: (cfg: ApiKeyManagerConfig) => void): () => void {
   listeners.add(cb);
   return () => {
