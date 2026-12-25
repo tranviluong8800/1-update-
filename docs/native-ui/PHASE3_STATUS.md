@@ -90,5 +90,17 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Đơn gần đây có thao tác Sửa, Zalo và In phiếu. Zalo tái sử dụng `nativeOpenZalo`; In phiếu mở `NativeInvoiceScreen` và truyền đúng ID đơn đang chọn để tự chọn trước trong danh sách hóa đơn.
 - Regression `tests/nativeOverviewNavigationParity.test.ts` hiện có 30 source assertions; Guard #129 SUCCESS tại commit `300db95d912eaa131ade713eabb0b8118515c33f`. Commit mới `cceca19fa1371e5cdf57b4dcc53fc01d42c64e76` có thêm Zalo/preselect invoice, Guard #130 và Release #1306 đang chờ kết quả.
 - Release #1302 SUCCESS trên `ee471ab8...`, #1303 SUCCESS trên `e2134ca...`, #1304 SUCCESS trên `1bee694...` (artifact release APK 78,147,083 bytes). Release #1305 đang chạy trên `300db95...`; #1306 chạy trên commit mới, chưa tính PASS.
-- Dashboard vẫn chưa port đầy đủ toàn bộ long-press delete/biểu đồ/tiện ích từ React; những thao tác sửa/xóa đầy đủ vẫn có trong Native Sales. Weather refresh và TTS test còn dùng service hiện có trong WebView qua event bridge; đây chưa phải độc lập WebView.
+- Dashboard Native có thao tác Sửa/Zalo/In phiếu/Xóa trực tiếp cho từng đơn gần đây; Xóa có xác nhận, trạng thái đang xử lý và gọi Native repository để hoàn tồn/cập nhật dữ liệu. Chưa port đúng kiểu long-press OrderActionBubble của React; Native hiện dùng các nút thao tác tường minh. Weather refresh và TTS test còn dùng service hiện có trong WebView qua event bridge; đây chưa phải độc lập WebView.
 - **Giai đoạn 3 chưa hoàn tất:** runtime HONOR/MagicOS, thiết bị/printer, widget/tile, restore/cài nâng cấp, media process-death và kiểm thử quyền nền vẫn cần thiết bị thật.
+
+
+## Tiếp tục Giai đoạn 3 — Native Settings, Contacts và máy in — 25-12-2026
+
+- Native Settings có Google Drive list/restore/delete, xác nhận trước thao tác phá hủy; công tắc sao lưu tự động 23:00 dùng scheduler chung hiện có.
+- Native Settings bổ sung các công tắc tự động hóa, chọn engine/voice TTS đã cài trên Android, điều chỉnh âm lượng Media qua audioTaskManager, chọn logo/chữ ký cửa hàng và nén ảnh ở luồng nền trước khi lưu.
+- Tự đồng bộ khách vào Danh bạ đã được đưa khỏi vòng đời riêng của GoogleDriveSyncPanel trên Android về App runtime dùng chung; Native toggle xin READ/WRITE_CONTACTS trước khi bật, chỉ chạy sau Room hydration, khóa chống lặp theo customer/name/phone và dừng batch khi dữ liệu thay đổi. Web panel không chạy vòng đồng bộ thứ hai trên Android.
+- Native Invoice có ô nhập tên/IP/cổng máy in Wi-Fi; cổng cho phép xóa và nhập lại, kiểm tra TCP và in thử ESC/POS. Bản in thử dùng ký tự xuống dòng thật; lỗi escape đã được regression test khóa lại.
+- Regression mới: nativeSettingsContactsParity 13 assertion; nativeInvoiceWifiPrinterParity 15 assertion. Các bộ Drive, Automation, Media Volume, Invoice Assets và Native TTS cũng nằm trong Guard.
+- Guard #154 SUCCESS trên commit 662cb12dbcd8b2d1f82d267bc46cb5cd05398460. Release #1329 SUCCESS trên commit 8377671ad402c5844b9ce15311dafbae4007b09f, artifact ký V2 có dung lượng 78,195,437 bytes. Release #1330 đang chạy cho HEAD 662cb12dbcd8b2d1f82d267bc46cb5cd05398460; chưa tính PASS cho tới khi kết thúc.
+- main vẫn giữ SHA c9d42e2216c77ae5a2c6389e4bc275c280d33fb8. Không có kiểm thử HONOR/ADB thực tế trong môi trường hiện tại; install/upgrade, permission, restore, widget/tile, media process-death và máy in vật lý vẫn là cổng nghiệm thu thiết bị.
+- Giai đoạn 3 chưa được đánh dấu hoàn tất cho đến khi Release tại HEAD mới nhất xanh và các cổng runtime HONOR/MagicOS được kiểm thử.
