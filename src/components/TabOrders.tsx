@@ -1175,6 +1175,45 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   };
 
   const executeOrderSave = () => {
+    const selectedName = stripAccentsLower(productName.trim());
+    const exactInventoryMatches = inventory.filter((item) =>
+      stripAccentsLower(item.name) === selectedName
+    );
+    const selectedInventory = selectedInventoryId
+      ? inventory.find((item) => item.id === selectedInventoryId)
+      : exactInventoryMatches.length === 1 ? exactInventoryMatches[0] : undefined;
+    if (selectedInventoryId && (
+      !selectedInventory
+      || stripAccentsLower(selectedInventory.name) !== selectedName
+    )) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Máy trong kho',
+        message: 'Máy đã chọn không còn khớp với tên máy. Vui lòng chọn lại máy từ Kho.',
+      });
+      return;
+    }
+    if (selectedInventory) {
+      const existingOrder = editingOrderId
+        ? orders.find((order) => order.id === editingOrderId)
+        : undefined;
+      const requiredQuantity = Math.max(1, Math.floor(Number(existingOrder?.quantity) || 1));
+      const returnedQuantity = existingOrder
+        && existingOrder.inventoryId === selectedInventory.id
+        && existingOrder.stockDeducted !== false
+        ? requiredQuantity
+        : 0;
+      const availableQuantity = Number(selectedInventory.stock || 0) + returnedQuantity;
+      if (availableQuantity < requiredQuantity) {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Không đủ tồn kho',
+          message: `Máy ${selectedInventory.name} chỉ còn ${Math.max(0, availableQuantity)} chiếc, không đủ để lưu đơn này.`,
+        });
+        return;
+      }
+    }
+
     const finalDepositMethod = paymentDeposit?.method || depositMethod;
     const finalDepositAmount = paymentDeposit ? paymentDeposit.amount : depositAmount;
     const finalRemainingMethod = paymentRemaining?.method || remainingMethod;
@@ -1232,10 +1271,27 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     };
 
     const wasEdit = Boolean(editingOrderId && onUpdateOrder);
-    const saved =
-      wasEdit && editingOrderId && onUpdateOrder
+    let saved: Order | null = null;
+    try {
+      saved = wasEdit && editingOrderId && onUpdateOrder
         ? onUpdateOrder(editingOrderId, orderPayload, { skipActionTts: true })
         : onSaveOrder(orderPayload, { skipActionTts: true });
+    } catch (error) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không thể lưu đơn hàng',
+        message: error instanceof Error ? error.message : 'Vui lòng kiểm tra lại máy và số lượng tồn kho.',
+      });
+      return;
+    }
+    if (!saved) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không thể cập nhật đơn hàng',
+        message: 'Đơn hàng không còn tồn tại hoặc dữ liệu đã thay đổi. Vui lòng tải lại danh sách.',
+      });
+      return;
+    }
 
     resetOrderForm();
 
