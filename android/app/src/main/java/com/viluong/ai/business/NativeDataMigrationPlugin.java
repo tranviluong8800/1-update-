@@ -339,6 +339,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                     db.migrationDao().upsertInventoryItem(inventory.get(0));
                 }
                 upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
+                updateDeletionMarker(uid, type, value.optString("id", "").trim(), false);
             } catch (Exception error) {
                 throw new IllegalStateException("Không thể cập nhật đồng bộ bản ghi Native.", error);
             }
@@ -356,6 +357,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                 else deleted[0] = dao.deleteInventoryById(uid, id);
                 if (deleted[0] > 0) {
                     upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
+                    updateDeletionMarker(uid, type, id, true);
                 }
             } catch (Exception error) {
                 throw new IllegalStateException("Không thể cập nhật đồng bộ sau khi xóa bản ghi Native.", error);
@@ -366,6 +368,19 @@ public class NativeDataMigrationPlugin extends Plugin {
 
     private void upsertRawRecord(String uid, String key, String raw) throws Exception {
         database().migrationDao().insertRecords(Collections.singletonList(createRawRecord(uid, key, raw)));
+    }
+
+    private void updateDeletionMarker(String uid, String type, String id, boolean deleted) throws Exception {
+        if (id == null || id.trim().isEmpty()) return;
+        String key = "vl_deleted_" + type;
+        JSONArray existing = readRawArrayRecord(uid, key);
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        for (int index = 0; index < existing.length(); index++) {
+            String existingId = existing.optString(index, "").trim();
+            if (!existingId.isEmpty()) ids.add(existingId);
+        }
+        if (deleted) ids.add(id); else ids.remove(id);
+        upsertRawRecord(uid, key, new JSONArray(new ArrayList<>(ids)).toString());
     }
 
     private NativeRecordEntity createRawRecord(String uid, String key, String raw) throws Exception {
