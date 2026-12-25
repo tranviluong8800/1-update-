@@ -43,9 +43,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeMigrationDao dao = database().migrationDao();
             assertRoomHasNoPublishedData(uid);
-            if (dao.countStaging(uid) > 0) {
-                throw new IllegalStateException("Đã có staging chưa hoàn tất; không được xóa hoặc thay thế lô dữ liệu đang chờ.");
-            }
+            NativeSnapshotImportGuard.requireNoPendingStaging(dao.countStaging(uid));
             dao.insertStaging(toStagingRows(uid, records));
             call.resolve(finishSnapshot(uid));
         });
@@ -58,9 +56,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeMigrationDao dao = database().migrationDao();
             assertRoomHasNoPublishedData(uid);
-            if (dao.countStaging(uid) > 0) {
-                throw new IllegalStateException("Đã có staging chưa hoàn tất; giữ nguyên lô dữ liệu để có thể tiếp tục kiểm tra.");
-            }
+            NativeSnapshotImportGuard.requireNoPendingStaging(dao.countStaging(uid));
             JSObject result = new JSObject();
             result.put("started", true);
             call.resolve(result);
@@ -479,10 +475,13 @@ public class NativeDataMigrationPlugin extends Plugin {
     private void assertRoomHasNoPublishedData(String uid) {
         NativeMigrationDao dao = database().migrationDao();
         NativeMigrationStateEntity state = dao.getMigrationState(uid);
-        if (state != null || dao.countRecords(uid) > 0 || dao.countOrders(uid) > 0
-            || dao.countCustomers(uid) > 0 || dao.countInventory(uid) > 0) {
-            throw new IllegalStateException("Room đã có dữ liệu hoặc trạng thái di trú; từ chối nhập snapshot WebView để bảo vệ dữ liệu Native hiện có.");
-        }
+        NativeSnapshotImportGuard.requireNoPublishedRoomData(
+            state != null,
+            dao.countRecords(uid),
+            dao.countOrders(uid),
+            dao.countCustomers(uid),
+            dao.countInventory(uid)
+        );
     }
 
     private JSObject finishSnapshot(String uid) throws Exception {
