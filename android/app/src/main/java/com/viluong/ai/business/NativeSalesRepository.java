@@ -157,7 +157,10 @@ public final class NativeSalesRepository {
         // Reject a phone already owned by another customer, including a historical alias.
         for (JSONObject other : customers) {
             if (other == saved) continue;
-            if (!newPhone.isEmpty() && matchesCustomerPhone(other, newPhone)) {
+            // 0900000000 is the app's no-phone placeholder, not a customer identity.
+            // Multiple placeholder profiles must remain possible; only real phone
+            // numbers participate in the duplicate-phone constraint.
+            if (hasRealCustomerPhone(newPhone) && matchesCustomerPhone(other, newPhone)) {
                 throw new IllegalStateException("Số điện thoại này đã thuộc về khách hàng khác.");
             }
         }

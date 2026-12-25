@@ -58,6 +58,7 @@ public final class NativeCustomerPhoneMatcherTest {
     private static void excludesTheDefaultPlaceholderFromCustomerIdentity() {
         assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("0900000000"));
         assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("+84900000000"));
+        // The placeholder remains syntactically valid but must not claim a unique identity slot.
         assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber(""));
         assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("090123456"));
         assertTrue(NativeCustomerPhoneMatcher.isRealVietnameseNumber("0901234567"));
