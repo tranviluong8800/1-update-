@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const native = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeHistoryScreen.kt',
+  'utf8',
+);
+const app = readFileSync('src/App.tsx', 'utf8');
+const web = readFileSync('src/components/TabHistory.tsx', 'utf8');
+
+const start = native.indexOf('internal fun NativeHistoryScreen(');
+assert.ok(start >= 0, 'Native History Compose screen must exist.');
+const screen = native.slice(start);
+
+assert.ok(screen.includes('dao.getRecordByKey(uid, "vl_notification_logs")'), 'Native History must read notification logs from the active UID Room snapshot.');
+assert.ok(screen.includes('dao.getRecordByKey(uid, "vl_proactive_notifs_v1")'), 'Native History must read proactive suggestions from the active UID Room snapshot.');
+assert.ok(screen.includes('NativePayloadCipher.decrypt'), 'Native History must decrypt the existing encrypted Room payloads.');
+assert.ok(screen.includes('val group = row.raw.optString("group", "customer_inquiry")'), 'Native History must classify suggestions using the saved group.');
+assert.ok(screen.includes('if (group == "bank_transfer" || group == "deposit_debt")'), 'Native History must only show direct order creation for bank-transfer and deposit/debt suggestions.');
+assert.ok(screen.includes('historyGroupLabel(group)'), 'Native History must show the same group categories as React.');
+assert.ok(screen.includes('row.raw.optString("appName", "Thông báo")'), 'Native History must show the source app.');
+assert.ok(screen.includes('row.raw.optString("sender")'), 'Native History must show the sender.');
+assert.ok(screen.includes('android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", row.timestamp)'), 'Native History must show the original event timestamp.');
+assert.ok(screen.includes('extracted.optString("customerName")'), 'Native History must show extracted customer names.');
+assert.ok(screen.includes('extracted.optString("phone")'), 'Native History must show extracted phone numbers.');
+assert.ok(screen.includes('extracted.optString("productName")'), 'Native History must show extracted products.');
+assert.ok(screen.includes('extracted.optDouble("amount", 0.0)'), 'Native History must show extracted amounts.');
+assert.ok(screen.includes('selectedSuggestionDetail = row'), 'Native History must open a detail modal for the selected suggestion.');
+assert.ok(screen.includes('selectedSuggestionDetail?.let { row ->'), 'Native History must render the original notification modal.');
+assert.ok(screen.includes('row.raw.optString("rawMessage", row.message)'), 'The detail modal must show the original notification body, not only the AI prompt.');
+assert.ok(screen.includes('row.raw.optString("speechPrompt")'), 'The detail modal must show the AI speech prompt separately from the original body.');
+assert.ok(screen.includes('TextButton(onClick = { selectedSuggestionDetail = row }) { Text("Xem gốc") }'), 'Each suggestion must expose an original-notification detail action.');
+assert.ok(screen.includes('row.subheading != "deferred"'), 'Already deferred suggestions must not offer another defer action.');
+assert.ok(screen.includes('row.subheading != "dismissed"'), 'Already dismissed suggestions must not offer another dismiss action.');
+assert.ok(screen.includes('sendHistoryAction("history:deferSuggestion"'), 'Native defer must use the existing App handler.');
+assert.ok(screen.includes('sendHistoryAction("history:dismissSuggestion"'), 'Native dismiss must use the existing App handler.');
+assert.ok(screen.includes('sendHistoryAction("history:createOrderFromSuggestion"'), 'Native order creation must use the existing App handler.');
+assert.ok(screen.includes('sendHistoryAction("history:saveReminderFromSuggestion"'), 'Native reminders must use the existing App handler.');
+assert.ok(screen.includes('sendHistoryAction("history:replaySuggestion"'), 'Native replay must use the existing shared speech handler.');
+
+for (const action of [
+  'history:replaySuggestion',
+  'history:createOrderFromSuggestion',
+  'history:saveReminderFromSuggestion',
+  'history:deferSuggestion',
+  'history:dismissSuggestion',
+  'history:clearSuggestions',
+  'history:clearAll',
+]) {
+  assert.ok(app.includes("'" + action + "':"), 'App must keep the shared history action handler ' + action + '.');
+}
+assert.ok(web.includes('Xem thông báo gốc'), 'Native detail action must match the React history detail feature.');
+assert.ok(web.includes('sug.group === \'bank_transfer\' || sug.group === \'deposit_debt\''), 'Native quick order condition must match React suggestion groups.');
+
+console.log('Native History detail and action parity: 32 assertions passed.');
