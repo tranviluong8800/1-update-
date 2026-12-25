@@ -3277,8 +3277,9 @@ export default function App() {
     const productName = stripAccentsLower(String(order.productName || '').trim());
     if (!productName) return undefined;
     // Never guess a machine from a partial name. Product descriptions can overlap;
-    // inventory deductions require an explicit ID or an exact normalized name.
-    return rows.find((item) => stripAccentsLower(item.name) === productName);
+    // inventory deductions require an explicit ID or one unambiguous exact name.
+    const exactMatches = rows.filter((item) => stripAccentsLower(item.name) === productName);
+    return exactMatches.length === 1 ? exactMatches[0] : undefined;
   };
 
   const getOrderQuantity = (order: Partial<Order>) => {
