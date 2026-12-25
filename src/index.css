@@ -499,13 +499,12 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   z-index: 2147483000 !important;
   display: flex !important;
   flex-direction: column !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  height: 100svh !important;
-  height: 100dvh !important;
-  min-width: 100vw !important;
-  min-height: 100vh !important;
-  min-height: 100dvh !important;
+  /* inset:0 is the sizing source of truth. Avoid 100vw/100dvh conflicts
+     when Android WebView recomputes its viewport after a landscape rotation. */
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
