@@ -11,7 +11,9 @@ assert.ok(main.includes('HmacSHA256'), 'Internal wake intents must be signed wit
 assert.ok(main.includes('INTERNAL_WAKE_KEY_ALIAS = "ViLuongInternalWakeHmacV1"'), 'Internal wake signing key must be device-bound in Android Keystore.');
 assert.ok(main.includes('MessageDigest.isEqual(expected, actual)'), 'HMAC comparison must be constant-time.');
 assert.ok(main.includes('age > INTERNAL_WAKE_AUTH_TTL_MS'), 'Internal wake authorization must expire.');
+assert.ok(main.includes('INTERNAL_WAKE_AUTH_TTL_MS = 24L * 60L * 60L * 1000L'), 'A deferred user-tap wake notification must remain valid for up to 24 hours.');
 assert.ok(main.includes('isAuthorizedInternalWakeIntent(intent)'), 'MainActivity must verify internal wake authorization before consuming extras.');
+assert.ok(main.includes('boolean wakeDetected = trustedInternalWake && !skipAutoListen'), 'Untrusted external ACTION_ASSIST must never auto-start microphone listening.');
 assert.ok(main.includes('hasExternalCommandText(intent) && !trustedInternalWake'), 'Untrusted external command text must be rejected.');
 assert.ok(main.includes('intent.removeExtra(EXTRA_PENDING_VOICE_COMMAND)'), 'Untrusted pending commands must be stripped.');
 assert.ok(main.includes('intent.removeExtra(EXTRA_WAKE_REMAINDER)'), 'Untrusted wake remainders must be stripped.');
@@ -42,4 +44,4 @@ for (const field of [
   assert.ok(material.includes(field), `Internal wake HMAC must cover ${field}.`);
 }
 
-console.log('Native assistant intent authentication: 27 assertions passed.');
+console.log('Native assistant intent authentication: 18 assertions passed.');
