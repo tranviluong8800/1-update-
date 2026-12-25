@@ -761,8 +761,8 @@ internal fun NativeCustomersScreen(
                             if(updatedAt.isNotBlank()) lastGoogleCalendarResultUpdatedAt=updatedAt
                             googleCalendarStatus=payload?.optString("message","")
                                 ?: "Đã nhận phản hồi Google Calendar."
-                            if(payload?.has("needsConfirmCount")==true) {
-                                googleCalendarNeedsConfirmCount=payload.optInt("needsConfirmCount",0)
+                            payload?.takeIf { it.has("needsConfirmCount") }?.let {
+                                googleCalendarNeedsConfirmCount=it.optInt("needsConfirmCount",0)
                             }
                             val complete=payload?.optBoolean("complete",true) ?: true
                             if(complete) {
@@ -781,7 +781,7 @@ internal fun NativeCustomersScreen(
     LaunchedEffect(activeGoogleContactsRequestId) {
         val requestId=activeGoogleContactsRequestId
         if(requestId.isNotBlank()) {
-            delay(270_000L)
+            delay(300_000L)
             if(googleContactsBusy && activeGoogleContactsRequestId==requestId) {
                 googleContactsBusy=false
                 activeGoogleContactsRequestId=""

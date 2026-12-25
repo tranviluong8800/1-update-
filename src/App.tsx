@@ -3955,7 +3955,7 @@ export default function App() {
       localStorage.setItem('vl_native_settings_action_result', JSON.stringify({
         action,
         payload: requestId ? { ...payload, requestId } : payload,
-        updatedAt: String(Date.now()),
+        updatedAt: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       }));
     } catch {
       // Result status is best-effort UI feedback only; business data is stored separately.
