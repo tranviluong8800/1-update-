@@ -1173,10 +1173,24 @@ internal fun NativeCustomersScreen(
 }
 
 @Composable
+private data class NativeInventoryTemplate(
+    val id: String,
+    val source: String,
+    val name: String,
+    val price: Double,
+    val condition: String,
+    val imageUrls: List<String>,
+    val videoUrl: String,
+    val productionYear: String,
+    val warranty: String
+)
+
 internal fun NativeInventoryScreen(uid: String) {
     val context=LocalContext.current;val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
     val executor=remember{NativeSalesRepository.sharedExecutor()};val main=remember{Handler(Looper.getMainLooper())}
-    var inventory by remember{mutableStateOf(listOf<JSONObject>())};var category by remember{mutableStateOf("Tất cả")}
+    var inventory by remember{mutableStateOf(listOf<JSONObject>())};var orders by remember{mutableStateOf(listOf<JSONObject>())}
+    var category by remember{mutableStateOf("Tất cả")};var search by remember{mutableStateOf("")}
+    var templateMenuExpanded by remember{mutableStateOf(false)}
     var editing by remember{mutableStateOf<JSONObject?>(null)};var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var stock by remember{mutableStateOf("")};var condition by remember{mutableStateOf("")}
     var productionYear by remember{mutableStateOf("")};var warranty by remember{mutableStateOf("")}
     var imageUrls by remember{mutableStateOf(emptyList<String>())};var videoUrl by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
@@ -1191,11 +1205,90 @@ internal fun NativeInventoryScreen(uid: String) {
         }
     }
     fun resetInventoryForm() {
-        editing = JSONObject(); name = ""; price = ""; stock = "1"; condition = ""
+        editing = JSONObject(); name = ""; price = ""; stock = "1"; condition = "Máy mới 100%, mô tơ liền trục"
         productionYear = ""; warranty = ""; imageUrls = emptyList(); videoUrl = ""
     }
-    fun load(){executor.execute{try{val data=repo.inventory(uid);main.post{inventory=data}}catch(e:Exception){main.post{error=e.message?:"Không đọc được kho hàng."}}}}
+    fun load(){executor.execute{try{val data=repo.inventory(uid);val orderData=repo.orders(uid);main.post{inventory=data;orders=orderData}}catch(e:Exception){main.post{error=e.message?:"Không đọc được kho hàng."}}}}
+    fun adjustInventoryStock(itemId: String, delta: Int) {
+        executor.execute {
+            try {
+                val current = repo.inventory(uid).firstOrNull { it.string("id") == itemId }
+                    ?: throw IllegalStateException("Không tìm thấy máy trong kho.")
+                val currentStock = current.optDouble("stock", 0.0)
+                if (!currentStock.isFinite() || currentStock < 0.0) {
+                    throw IllegalStateException("Số lượng tồn kho hiện tại không hợp lệ.")
+                }
+                val nextStock = (currentStock + delta).coerceIn(0.0, 999999.0)
+                current.put("stock", nextStock)
+                repo.saveInventory(uid, current)
+                val refreshed = repo.inventory(uid)
+                main.post { inventory = refreshed; error = "" }
+            } catch (exception: Exception) {
+                main.post { error = exception.message ?: "Không cập nhật được tồn kho." }
+            }
+        }
+    }
     LaunchedEffect(uid){load()}
+    val learnedTemplates = remember(inventory, orders) {
+        val templates = LinkedHashMap<String, NativeInventoryTemplate>()
+        inventory.forEach { item ->
+            val cleanName = item.string("name").trim()
+            val key = NativeInventoryNameMatcher.normalize(cleanName)
+            if (cleanName.isNotEmpty() && key.isNotEmpty() && !templates.containsKey(key)) {
+                val images = item.optJSONArray("imageUrls")?.let { array ->
+                    (0 until array.length()).map { index -> array.optString(index) }.filter { it.isNotBlank() }
+                }.orEmpty().ifEmpty { item.string("imageUrl").takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty() }
+                templates[key] = NativeInventoryTemplate(
+                    id = "inv:" + item.string("id"),
+                    source = "Kho",
+                    name = cleanName,
+                    price = item.number("price"),
+                    condition = item.string("condition"),
+                    imageUrls = images,
+                    videoUrl = item.string("videoUrl"),
+                    productionYear = item.string("productionYear"),
+                    warranty = item.string("warranty")
+                )
+            }
+        }
+        orders.forEach { order ->
+            val cleanName = order.string("productName").trim()
+            val key = NativeInventoryNameMatcher.normalize(cleanName)
+            if (cleanName.isEmpty() || key.isEmpty()) return@forEach
+            val orderImage = order.string("productImage")
+            val orderWarranty = order.string("warranty")
+            val existing = templates[key]
+            if (existing == null) {
+                templates[key] = NativeInventoryTemplate(
+                    id = "ord:" + order.string("id"),
+                    source = "Đơn hàng",
+                    name = cleanName,
+                    price = order.number("totalPrice"),
+                    condition = if (orderWarranty.isNotBlank()) "Bảo hành $orderWarranty" else "Máy mới 100%, mô tơ liền trục",
+                    imageUrls = orderImage.takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty(),
+                    videoUrl = "",
+                    productionYear = "",
+                    warranty = orderWarranty
+                )
+            } else if ((existing.imageUrls.isEmpty() && orderImage.isNotBlank()) || (existing.price <= 0.0 && order.number("totalPrice") > 0.0)) {
+                templates[key] = existing.copy(
+                    price = if (existing.price <= 0.0) order.number("totalPrice") else existing.price,
+                    imageUrls = if (existing.imageUrls.isEmpty() && orderImage.isNotBlank()) listOf(orderImage) else existing.imageUrls
+                )
+            }
+        }
+        templates.values.toList()
+    }
+    fun applyInventoryTemplate(template: NativeInventoryTemplate) {
+        name = template.name
+        if (template.price > 0.0) price = template.price.toLong().toString()
+        if (template.condition.isNotBlank()) condition = template.condition
+        imageUrls = template.imageUrls.take(8)
+        videoUrl = template.videoUrl
+        productionYear = template.productionYear
+        warranty = template.warranty
+        templateMenuExpanded = false
+    }
     fun categoryOf(item:JSONObject):String {
         val n=item.string("name").lowercase()
         return when {
@@ -1207,7 +1300,14 @@ internal fun NativeInventoryScreen(uid: String) {
         }
     }
     val ordered=inventory.sortedBy { when(it.string("id")){"inv-1"->0;"inv-2"->1;"inv-3"->2;"inv-4"->3;else->4} }
-    val filtered=if(category=="Tất cả") ordered else ordered.filter{categoryOf(it)==category}
+    val searchKey = NativeInventoryNameMatcher.normalize(search)
+    val filtered=ordered.filter { item ->
+        val categoryMatches = category == "Tất cả" || categoryOf(item) == category
+        val searchMatches = searchKey.isBlank() || listOf(
+            item.string("name"), item.string("condition"), item.string("productionYear"), item.string("warranty")
+        ).any { NativeInventoryNameMatcher.normalize(it).contains(searchKey) }
+        categoryMatches && searchMatches
+    }
     val totalMachines=inventory.sumOf{it.optDouble("stock",0.0).coerceAtLeast(0.0)}
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         GlassPanel {
@@ -1219,7 +1319,27 @@ internal fun NativeInventoryScreen(uid: String) {
                 listOf("Tất cả","ba lô","giày da","chặt","dập","Khác").forEach { item -> FilterChip(selected=category==item,onClick={category=item},label={Text(item)}) }
             }
             Text("Đang có ${inventory.size} loại · ${stockText(totalMachines)} máy (hiển thị đầy đủ)",color=TextMuted,fontSize=11.sp)
+            OutlinedButton(
+                onClick={templateMenuExpanded=true},
+                enabled=learnedTemplates.isNotEmpty(),
+                modifier=Modifier.fillMaxWidth()
+            ) { Text("Gợi ý từ Kho & Đơn đã tạo (${learnedTemplates.size})") }
+            DropdownMenu(expanded=templateMenuExpanded,onDismissRequest={templateMenuExpanded=false}) {
+                learnedTemplates.forEach { template ->
+                    DropdownMenuItem(
+                        text={Text("[${template.source}] ${template.name} · ${moneyText(template.price)}",maxLines=1)},
+                        onClick={applyInventoryTemplate(template)}
+                    )
+                }
+            }
         }
+        OutlinedTextField(
+            value=search,
+            onValueChange={search=it},
+            modifier=Modifier.fillMaxWidth(),
+            label={Text("Tìm máy theo tên, tình trạng, năm sản xuất hoặc bảo hành")},
+            singleLine=true
+        )
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.weight(1f)) {
             itemsIndexed(filtered,key={index,item ->
                 (item.string("id").takeIf { it.isNotBlank() } ?: "inventory") + "-" + index
@@ -1227,7 +1347,19 @@ internal fun NativeInventoryScreen(uid: String) {
                 GlassPanel {
                     Text(item.string("name"),color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold)
                     Text(moneyText(item.number("price")),color=GlassCyan,fontSize=15.sp,fontWeight=FontWeight.Bold)
-                    Text("Tồn kho: ${stockText(item.optDouble("stock",0.0))} máy · ${categoryOf(item)}",color=TextMuted,fontSize=11.sp)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text("Tồn: ${stockText(item.optDouble("stock",0.0))} máy · ${categoryOf(item)}",color=TextMuted,fontSize=11.sp,modifier=Modifier.weight(1f))
+                        OutlinedButton(
+                            onClick={adjustInventoryStock(item.string("id"),-1)},
+                            enabled=item.optDouble("stock",0.0)>0.0,
+                            contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)
+                        ) { Text("−1") }
+                        OutlinedButton(
+                            onClick={adjustInventoryStock(item.string("id"),1)},
+                            enabled=item.optDouble("stock",0.0)<999999.0,
+                            contentPadding=PaddingValues(horizontal=10.dp,vertical=4.dp)
+                        ) { Text("+1") }
+                    }
                     Text(item.string("condition"),color=TextMuted,fontSize=11.sp)
                     if (item.string("productionYear").isNotBlank()) Text("Năm SX: " + item.string("productionYear"),color=TextMuted,fontSize=10.sp)
                     if (item.string("warranty").isNotBlank()) Text("Bảo hành: " + item.string("warranty"),color=TextMuted,fontSize=10.sp)
@@ -1269,7 +1401,17 @@ internal fun NativeInventoryScreen(uid: String) {
                 }
                 TextButton(onClick={imageUrls=emptyList()}, enabled=imageUrls.isNotEmpty()) { Text("Xóa ảnh") }
             }
-            if (imageUrls.isNotEmpty()) Text("${imageUrls.size} ảnh đã nén và lưu trong dữ liệu kho.",color=GlassCyan,fontSize=10.sp)
+            if (imageUrls.isNotEmpty()) {
+                Text("${imageUrls.size} ảnh đã nén và lưu trong dữ liệu kho.",color=GlassCyan,fontSize=10.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    imageUrls.forEachIndexed { index, _ ->
+                        AssistChip(
+                            onClick={imageUrls=imageUrls.filterIndexed { imageIndex, _ -> imageIndex != index }},
+                            label={Text("Ảnh ${index + 1} ×")}
+                        )
+                    }
+                }
+            }
             Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                 OutlinedButton(onClick={videoPicker.launch(arrayOf("video/*"))}, modifier=Modifier.weight(1f)) {
                     Text(if(videoUrl.isBlank()) "Chọn video" else "Đổi video")
