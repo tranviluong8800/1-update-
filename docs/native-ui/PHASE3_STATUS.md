@@ -167,3 +167,14 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Regression: Logcat privacy 9 assertions; recent-cache migration 21; backup exclusions 27. Guard #338 SUCCESS tại commit `186e80fbf04d7dd7bb70beb50786754dd0cc588d`, 11 Bun groups PASS, 0 FAIL, toàn bộ Native JVM data-integrity guards PASS. Release #1514 đang chạy trên commit đó.
 - **Rủi ro còn mở:** backup hệ thống có thể chạy sau update nhưng trước lần mở app đầu tiên, lúc đó `vl_bridge_prefs.xml` cũ có thể còn cache notification. Cần kiểm tra backup/restore thực tế và quyết định app-update migration hook; Logcat forensic trên HONOR/MagicOS cũng chưa được xác minh.
 - **Giai đoạn 3 vẫn IN PROGRESS.**
+
+
+
+## Thu hẹp cửa sổ backup cache thông báo sau cập nhật APK — 26-12-2026
+
+- `BootCompletedReceiver` xử lý `MY_PACKAGE_REPLACED` trong worker `goAsync` và chạy `migrateLegacyRecentNotificationPrefs` trước khi hoàn tất broadcast; không phụ thuộc tùy chọn tự khởi động Assistant. MainActivity vẫn có fallback trước BridgeActivity/WebView.
+- Migration chỉ xóa hai key notification cache cũ sau khi file private đã commit và read-back; lỗi vẫn dùng bản cũ để bảo toàn History. Backup rules loại trừ file cache private mới nhưng giữ mixed reader settings file để không mất Quick Settings/TTS.
+- Guard #344 SUCCESS tại commit `6871893331a0ec4141a5514a19a404699a1dc613`: 17 assertion boot receiver, 23 migration, 9 Logcat privacy, 27 backup exclusions; 11 Bun groups PASS, 0 FAIL, toàn bộ Native JVM guards PASS.
+- Release #1520 đang chạy trên commit này; chờ build signed APK, V2, package/version và artifact.
+- Rủi ro còn lại: Android backup có thể bắt đầu trước khi worker hoàn tất hoặc migration thất bại; cần kiểm tra backup contents/restore thực tế trên Android/HONOR. Không loại trừ toàn bộ `vl_bridge_prefs.xml` vì chứa các cài đặt Reader/TTS/Quick Settings.
+- **Giai đoạn 3 vẫn IN PROGRESS.**
