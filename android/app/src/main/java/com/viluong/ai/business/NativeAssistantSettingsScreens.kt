@@ -387,6 +387,9 @@ internal fun NativeSettingsScreen(uid: String) {
     var antiSelfAudio by remember { mutableStateOf(true) }
     var assistantVolume by remember { mutableStateOf(0.9f) }
     var speechRate by remember { mutableStateOf(1f) }
+    var voicePersona by remember { mutableStateOf("gentle_girl") }
+    var voicePitch by remember { mutableStateOf(1.12f) }
+    var voicePersonaMenuExpanded by remember { mutableStateOf(false) }
     var wakeWord by remember { mutableStateOf("OK trợ lý") }
     var minNoiseDb by remember { mutableStateOf(40f) }
     var sensitivityBoost by remember { mutableStateOf(0f) }
@@ -410,6 +413,15 @@ internal fun NativeSettingsScreen(uid: String) {
     var backupStatus by remember { mutableStateOf("") }
     var pendingBackupJson by remember { mutableStateOf("") }
     var lastNativeResultToken by remember { mutableStateOf("") }
+
+    val voicePersonaOptions = listOf(
+        Triple("gentle_girl", "Nữ miền Nam nhẹ nhàng", 1.12f),
+        Triple("northern_standard", "Nữ miền Bắc chuẩn", 1.02f),
+        Triple("deep_male", "Nam trầm ấm", 0.78f),
+        Triple("stephen_chow", "Hài hước · Năng lượng", 1.24f),
+        Triple("kid_cheerful", "Em bé dễ thương", 1.48f)
+    )
+    val selectedVoicePersonaLabel = voicePersonaOptions.firstOrNull { it.first == voicePersona }?.second ?: "Nữ miền Nam nhẹ nhàng"
 
     val invoiceTemplates = listOf(
         "standard" to "Mẫu 1 · Chuẩn Vĩ Lương",
@@ -537,6 +549,10 @@ internal fun NativeSettingsScreen(uid: String) {
             antiSelfAudio = saved.optBoolean("antiSelfAudioEnabled", true)
             assistantVolume = saved.optDouble("assistantVolume", 0.9).toFloat().coerceIn(0f, 1f)
             speechRate = saved.optDouble("speechRate", 1.0).toFloat().coerceIn(0.6f, 1.6f)
+            voicePersona = saved.optString("voicePersona", "gentle_girl").takeIf {
+                it in setOf("gentle_girl", "northern_standard", "deep_male", "stephen_chow", "kid_cheerful")
+            } ?: "gentle_girl"
+            voicePitch = saved.optDouble("voicePitch", 1.12).toFloat().coerceIn(0.6f, 1.6f)
             wakeWord = saved.optString("customWakeWord", wakeWord)
         }
         readNativeWebStorage(activity, "vl_api_key_manager_v1") { raw ->
@@ -988,6 +1004,41 @@ internal fun NativeSettingsScreen(uid: String) {
             Slider(assistantVolume, { assistantVolume = it; saveWebSettings(JSONObject().put("assistantVolume", it.toDouble())) }, valueRange = 0f..1f)
             Text("Tốc độ đọc: ${"%.2f".format(speechRate)}x", color = TextPrimary, fontSize = 12.sp)
             Slider(speechRate, { speechRate = it; saveWebSettings(JSONObject().put("speechRate", it.toDouble())) }, valueRange = 0.6f..1.6f)
+            Text("Kiểu giọng đọc", color = TextPrimary, fontSize = 12.sp)
+            Box {
+                OutlinedButton(onClick = { voicePersonaMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(selectedVoicePersonaLabel)
+                }
+                DropdownMenu(
+                    expanded = voicePersonaMenuExpanded,
+                    onDismissRequest = { voicePersonaMenuExpanded = false }
+                ) {
+                    voicePersonaOptions.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.second) },
+                            onClick = {
+                                voicePersona = option.first
+                                voicePitch = option.third
+                                voicePersonaMenuExpanded = false
+                                saveWebSettings(
+                                    JSONObject()
+                                        .put("voicePersona", voicePersona)
+                                        .put("voicePitch", voicePitch.toDouble())
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+            Text("Cao độ giọng: ${"%.2f".format(voicePitch)}x", color = TextPrimary, fontSize = 12.sp)
+            Slider(
+                value = voicePitch,
+                onValueChange = { voicePitch = it },
+                valueRange = 0.6f..1.6f,
+                onValueChangeFinished = {
+                    saveWebSettings(JSONObject().put("voicePitch", voicePitch.toDouble()))
+                }
+            )
         }
 
         GlassPanel {
