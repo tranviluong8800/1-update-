@@ -8,6 +8,15 @@ final class NativeCustomerPhoneMatcher {
         return phone == null ? "" : phone.replaceAll("[^0-9]", "");
     }
 
+    static boolean isValidVietnameseNumber(String phone) {
+        if (phone == null) return false;
+        String value = phone.trim();
+        if (value.isEmpty() || !value.matches("[0-9+()\\s.-]+")) return false;
+        String compact = value.replaceAll("[\\s().-]", "");
+        if (compact.startsWith("+")) compact = compact.substring(1);
+        return compact.matches("(0\\\\d{9}|84\\\\d{9}|0084\\\\d{9})");
+    }
+
     static boolean matches(String left, String right) {
         String leftDigits = digitsOnly(left);
         String rightDigits = digitsOnly(right);

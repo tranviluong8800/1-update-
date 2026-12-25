@@ -69,7 +69,7 @@ private fun matchesNativeCustomerPhone(customer: JSONObject, phone: String): Boo
 private fun moneyText(value: Double): String = NumberFormat.getNumberInstance(Locale("vi", "VN")).format(value) + " đ"
 private fun moneyValue(value: String): Double = value.replace(".", "").replace(",", "").replace("[^0-9]".toRegex(), "").toDoubleOrNull() ?: 0.0
 private fun isValidNativeVietnamesePhone(value: String): Boolean =
-    Regex("^(0\\d{9}|\\+84\\d{9}|84\\d{9})$").matches(value.trim().replace("\\s+".toRegex(), ""))
+    NativeCustomerPhoneMatcher.isValidVietnameseNumber(value)
 private fun currentOrderDate(): String = java.time.LocalDate.now().toString()
 
 private fun openNativeCustomerDialer(context: Context, phone: String) {

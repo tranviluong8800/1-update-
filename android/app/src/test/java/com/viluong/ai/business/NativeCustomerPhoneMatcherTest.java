@@ -8,6 +8,7 @@ public final class NativeCustomerPhoneMatcherTest {
         matchesLocalAndInternationalVietnameseFormats();
         rejectsDifferentAndIncompleteNumbers();
         allowsExactShortIdentifiersOnlyWhenTheyAreIdentical();
+        validatesVietnamesePhoneInputFormats();
         System.out.println("Native customer phone matcher: " + assertions + " assertions passed.");
     }
 
@@ -28,6 +29,21 @@ public final class NativeCustomerPhoneMatcherTest {
     private static void allowsExactShortIdentifiersOnlyWhenTheyAreIdentical() {
         assertTrue(NativeCustomerPhoneMatcher.matches("12345678", "12 345 678"));
         assertFalse(NativeCustomerPhoneMatcher.matches("12345678", "12345679"));
+    }
+
+    private static void validatesVietnamesePhoneInputFormats() {
+        assertTrue(NativeCustomerPhoneMatcher.isValidVietnameseNumber("0901234567"));
+        assertTrue(NativeCustomerPhoneMatcher.isValidVietnameseNumber("+84901234567"));
+        assertTrue(NativeCustomerPhoneMatcher.isValidVietnameseNumber("84901234567"));
+        assertTrue(NativeCustomerPhoneMatcher.isValidVietnameseNumber("0084901234567"));
+        assertTrue(NativeCustomerPhoneMatcher.isValidVietnameseNumber("090 123 4567"));
+        assertTrue(NativeCustomerPhoneMatcher.isValidVietnameseNumber("090-123-4567"));
+        assertTrue(NativeCustomerPhoneMatcher.isValidVietnameseNumber("(+84) 901-234-567"));
+        assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber("090123456"));
+        assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber("8490123456"));
+        assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber("090+1234567"));
+        assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber("090abc4567"));
+        assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber(null));
     }
 
     private static void assertTrue(boolean value) {
