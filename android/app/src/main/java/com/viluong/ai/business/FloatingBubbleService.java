@@ -2536,6 +2536,7 @@ public class FloatingBubbleService extends Service {
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
             );
+            MainActivity.authorizeInternalWakeIntent(wakeIntent);
 
             PendingIntent pi = PendingIntent.getActivity(
                 context,
