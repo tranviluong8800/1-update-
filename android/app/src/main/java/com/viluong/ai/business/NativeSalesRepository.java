@@ -260,9 +260,12 @@ public final class NativeSalesRepository {
         if (id == null || id.isEmpty() || delta == 0) return;
         JSONObject item = find(inventory, id);
         if (item == null) throw new IllegalStateException("Không tìm thấy máy đã chọn trong kho.");
-        int stock = item.optInt("stock", 0) + delta;
-        if (stock < 0) throw new IllegalStateException("Số lượng tồn kho không đủ để tạo đơn.");
-        try { item.put("stock", stock); } catch (Exception ignored) { }
+        double stock = NativeInventoryNameMatcher.applyStockDelta(item.optDouble("stock", 0), delta);
+        try {
+            item.put("stock", stock);
+        } catch (Exception error) {
+            throw new IllegalStateException("Không thể lưu số lượng tồn kho.", error);
+        }
     }
 
     private void recalculateCustomer(List<JSONObject> customers, List<JSONObject> orders,

@@ -48,6 +48,21 @@ public final class NativeInventoryNameMatcher {
     }
 
     /**
+     * Apply an integer order delta without truncating fractional inventory stock.
+     * A slightly negative floating-point residue is normalized to zero.
+     */
+    public static double applyStockDelta(double currentStock, int delta) {
+        if (!Double.isFinite(currentStock) || currentStock < 0) {
+            throw new IllegalArgumentException("Giá trị tồn kho hiện tại không hợp lệ.");
+        }
+        double updated = currentStock + delta;
+        if (!Double.isFinite(updated) || updated < -1e-9) {
+            throw new IllegalStateException("Số lượng tồn kho không đủ để tạo đơn.");
+        }
+        return updated < 0 ? 0 : updated;
+    }
+
+    /**
      * Quantity temporarily credited while validating an edit. This exactly
      * preserves explicit false, supports ID-linked historical rows, and only
      * infers a pre-ID row when its normalized product name is unique.
