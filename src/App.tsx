@@ -1058,6 +1058,7 @@ export default function App() {
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
         saveStorageSafe('vl_inventory', nextInventory);
+        clearBusinessDeletionMarkers();
         setBusinessHydrationReady(true);
         setBusinessHydrationError('');
       } catch (error) {
@@ -4481,9 +4482,26 @@ export default function App() {
             if (!uid) throw new Error('Không có UID Firebase để sao lưu dữ liệu Native.');
             const room = await nativeReadBusinessRecordsFromRoom(uid);
             if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
-            const nextOrders = normalizeOrderRecords(room.records.vl_orders);
-            const nextCustomers = normalizeCustomerRecords(room.records.vl_customers);
-            const nextInventory = normalizeInventoryRecords(room.records.vl_inventory);
+            const localDeletedIds = readBusinessDeletionMarkers();
+            const deletedOrderIds = new Set([...(room.businessDeletedIds?.orders || []), ...localDeletedIds.orders]);
+            const deletedCustomerIds = new Set([...(room.businessDeletedIds?.customers || []), ...localDeletedIds.customers]);
+            const deletedInventoryIds = new Set([...(room.businessDeletedIds?.inventory || []), ...localDeletedIds.inventory]);
+            const nextOrders = normalizeOrderRecords(safeArray<unknown>(room.records.vl_orders)
+              .filter((row) => row && typeof row === 'object'
+                && !deletedOrderIds.has(String((row as { id?: string }).id || ''))));
+            const nextCustomers = normalizeCustomerRecords(safeArray<unknown>(room.records.vl_customers)
+              .filter((row) => row && typeof row === 'object'
+                && !deletedCustomerIds.has(String((row as { id?: string }).id || ''))));
+            const nextInventory = normalizeInventoryRecords(safeArray<unknown>(room.records.vl_inventory)
+              .filter((row) => row && typeof row === 'object'
+                && !deletedInventoryIds.has(String((row as { id?: string }).id || ''))));
+            const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+              vl_orders: nextOrders,
+              vl_customers: nextCustomers,
+              vl_inventory: nextInventory,
+            }, true);
+            if (!synced) throw new Error('Không thể áp dụng dấu xóa trước khi sao lưu dữ liệu Room.');
+            clearBusinessDeletionMarkers();
             setOrders(nextOrders);
             setCustomers(nextCustomers);
             setInventory(nextInventory);
