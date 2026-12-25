@@ -202,7 +202,9 @@ public final class NativeSalesRepository {
         for (JSONObject item : customers) {
             boolean idMatch = !referenceCustomerId.isEmpty()
                 && referenceCustomerId.equals(item.optString("id", "").trim());
-            boolean phoneMatch = hasRealPhone && matchesCustomerPhone(item, phone);
+            boolean phoneMatch = hasRealPhone
+                && matchesCustomerPhone(item, phone)
+                && countCustomersByPhone(customers, phone) == 1;
             boolean nameMatch = !hasRealPhone
                 && referenceCustomerId.isEmpty()
                 && name.equalsIgnoreCase(item.optString("name", "").trim())
@@ -282,7 +284,10 @@ public final class NativeSalesRepository {
             return orderCustomerId.equals(customerId);
         }
         String orderPhone = order.optString("phone", "").trim();
-        if (hasRealCustomerPhone(orderPhone)) return matchesCustomerPhone(customer, orderPhone);
+        if (hasRealCustomerPhone(orderPhone)) {
+            return matchesCustomerPhone(customer, orderPhone)
+                && countCustomersByPhone(customers, orderPhone) == 1;
+        }
         String name = order.optString("customerName", "").trim();
         return !name.isEmpty()
             && name.equalsIgnoreCase(customer.optString("name", "").trim())
@@ -291,6 +296,15 @@ public final class NativeSalesRepository {
 
     private boolean hasRealCustomerPhone(String phone) {
         return NativeCustomerPhoneMatcher.isRealVietnameseNumber(phone);
+    }
+
+    private int countCustomersByPhone(List<JSONObject> customers, String phone) {
+        if (!hasRealCustomerPhone(phone)) return 0;
+        int count = 0;
+        for (JSONObject customer : customers) {
+            if (matchesCustomerPhone(customer, phone)) count++;
+        }
+        return count;
     }
 
     private int countCustomersByName(List<JSONObject> customers, String name) {
