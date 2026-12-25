@@ -28,6 +28,8 @@ assert.ok(migration.includes('legacy.edit()') && migration.includes('.remove(KEY
 assert.ok(migration.includes('.remove(KEY_LAST_NOTIFICATION_SPOKEN)'), 'Verified migration must also remove the old last-spoken text copy.');
 assert.ok(migration.includes('mergeRecentNotificationJson(currentJson, legacyJson)'), 'Migration must merge both caches after a rollback instead of discarding legacy-only History.');
 assert.ok(migration.indexOf('mergedJson.equals(currentJson)') < migration.indexOf('legacy.edit()'), 'Rollback-merged History must be read back and verified before removing the legacy copy.');
+assert.ok(migration.includes('else if (hasLegacyJson && isValidRecentNotificationsJson(legacyJson))'), 'A corrupt legacy cache must not shadow a valid private History cache.');
+assert.ok(migration.includes('if (!hasLegacyJson || isValidRecentNotificationsJson(legacyJson))'), 'Corrupt legacy notification text must be retained for recovery instead of being silently deleted.');
 const mergeStart = service.indexOf('private static String mergeRecentNotificationJson(');
 const mergeEnd = service.indexOf('public static synchronized boolean migrateLegacyRecentNotificationPrefs', mergeStart);
 const merge = service.slice(mergeStart, mergeEnd);
@@ -51,4 +53,4 @@ assert.ok(extractionBackup.split('<cloud-backup>')[1]?.split('</cloud-backup>')[
 assert.ok(extractionBackup.split('<device-transfer>')[1]?.split('</device-transfer>')[0].includes('path="vl_notification_recent_private.xml"'), 'Android device transfer must exclude the private notification cache.');
 assert.ok(!legacyBackup.includes('path="vl_bridge_prefs.xml"'), 'Mixed reader settings must remain eligible for backup; only the migrated private cache is excluded.');
 
-console.log('Native notification recent-cache privacy and migration: 27 assertions passed.');
+console.log('Native notification recent-cache privacy and migration: 29 assertions passed.');
