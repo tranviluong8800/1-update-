@@ -28,7 +28,7 @@ assert.ok(inventory.includes('current.put("stock", nextStock)'), 'Stock adjustme
 assert.ok(inventory.includes('(currentStock + delta).coerceIn(0.0, 999999.0)'), 'Quick stock changes must preserve fractional values and clamp to valid bounds.');
 assert.ok(inventory.includes('imageUrls.filterIndexed { imageIndex, _ -> imageIndex != index }'), 'Users must be able to remove one image without clearing the whole image set.');
 assert.ok(inventory.includes('imageUrls = (imageUrls + converted).distinct().take(8)'), 'Image selection must remain capped at eight unique images.');
-assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?: "{}")'), 'Inventory edits must start from the original JSON row to retain fields not yet exposed in Native UI.');
+assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?:"{}")'), 'Inventory edits must start from the original JSON row to retain fields not yet exposed in Native UI.');
 assert.ok(inventory.includes('repo.saveInventory(uid,row)'), 'Native inventory edits must persist through the Room repository.');
 
-console.log('Native inventory parity regression: 20 assertions passed.');
+console.log('Native inventory parity regression: 23 assertions passed.');
