@@ -20,6 +20,8 @@ assert.equal(normalizeVNPhoneInput('090 123 4567'), '+84901234567');
 
 assert.equal(isValidVNPhone('0084901234567'), true);
 assert.equal(isValidVNPhone('0084 901-234-567'), true);
+assert.equal(isValidVNPhone('+84901234567'), true);
+assert.equal(isValidVNPhone('84901234567'), true);
 assert.equal(isValidVNPhone('090-123-4567'), true);
 assert.equal(isValidVNPhone('090+1234567'), false);
 assert.equal(isValidVNPhone('090123456'), false);
