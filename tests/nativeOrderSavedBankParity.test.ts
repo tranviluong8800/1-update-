@@ -54,7 +54,10 @@ assert.ok(order.includes('ActivityResultContracts.OpenDocument()'), 'Native orde
 assert.ok(order.includes('selectedOrderDetailId=order.string("id")'), 'Each Native order card must open its full detail view.');
 assert.ok(order.includes('Text("Chi tiết")'), 'Native order cards must expose the detail action.');
 for (const field of ['orderCode', 'customerName', 'phone', 'address', 'productName', 'quantity', 'inventoryId', 'totalPrice', 'depositAmount', 'remainingAmount', 'shippingFee', 'shippingPaidBy', 'deliveryDate', 'warranty', 'status', 'notes']) {
-  assert.ok(order.includes('detail.' + (['quantity'].includes(field) ? 'optInt("' + field + '"' : 'string("' + field + '"')), 'Native order detail must display ' + field + '.');
+  const accessor = field === 'quantity' ? 'optInt' :
+    ['totalPrice', 'depositAmount', 'remainingAmount', 'shippingFee'].includes(field) ? 'number' :
+    field === 'shippingPaidBy' ? 'optString' : 'string';
+  assert.ok(order.includes('detail.' + accessor + '("' + field + '"'), 'Native order detail must display ' + field + '.');
 }
 assert.ok(order.includes('NativeInventoryImagePreview('), 'Native order detail must render the product image preview.');
 assert.ok(order.includes('detail.optJSONObject("paymentDeposit")'), 'Native order detail must include deposit payment metadata.');
