@@ -464,7 +464,7 @@ public class NotificationReaderService extends NotificationListenerService {
      * The old copy is removed only after the private cache has been committed
      * and read back. If migration fails, callers continue using the old file.
      */
-    private static synchronized boolean migrateLegacyRecentNotificationPrefs(Context context) {
+    public static synchronized boolean migrateLegacyRecentNotificationPrefs(Context context) {
         if (context == null) return false;
         try {
             SharedPreferences legacy = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
