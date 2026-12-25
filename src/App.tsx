@@ -5446,19 +5446,9 @@ export default function App() {
                           onEditOrder={(ord) => handleEditOrderFromList(ord)}
                           onDeleteOrder={handleDeleteOrder}
                           onDeleteCustomer={(customer) => {
-                            const linkedOrders = safeArray<Order>(orders).filter((order) => {
-                              const orderCustomerId = String(order.customerId || '').trim();
-                              const customerId = String(customer.id || '').trim();
-                              if (orderCustomerId && customerId) return orderCustomerId === customerId;
-                              const orderPhone = normalizeVNPhone(order.phone || '');
-                              if (orderPhone) {
-                                const customerPhones = [customer.phone, ...(customer.phoneAliases || [])]
-                                  .map((phone) => normalizeVNPhone(phone || ''))
-                                  .filter(Boolean);
-                                return customerPhones.includes(orderPhone);
-                              }
-                              return stripAccentsLower(order.customerName || '') === stripAccentsLower(customer.name || '');
-                            });
+                            const linkedOrders = safeArray<Order>(orders).filter((order) =>
+                              findCustomerForOrder(order, [customer])?.id === customer.id
+                            );
                             if (linkedOrders.length > 0) {
                               speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết. Hãy giữ hồ sơ để bảo toàn lịch sử.');
                               return;
