@@ -19,8 +19,34 @@ export function assertNativeBusinessRecordArrays(
   const value = records as Record<string, unknown>;
   const requiredKeys = ['vl_orders', 'vl_customers', 'vl_inventory'] as const;
   for (const key of requiredKeys) {
-    if (!Array.isArray(value[key])) {
+    const rows = value[key];
+    if (!Array.isArray(rows)) {
       throw new TypeError(`Dữ liệu ${key} phải là một danh sách hợp lệ; từ chối đồng bộ để bảo toàn dữ liệu Room.`);
     }
+
+    // Room uses (uid, id) as its primary key. Duplicate/missing IDs would be
+    // silently collapsed by INSERT OR REPLACE while the raw JSON still kept
+    // every row, causing React and Native to disagree after hydration.
+    const seenIds = new Set<string>();
+    rows.forEach((row, index) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) {
+        throw new TypeError(`Bản ghi ${key} tại vị trí ${index} không phải đối tượng hợp lệ.`);
+      }
+      const rawId = (row as Record<string, unknown>).id;
+      if (
+        (typeof rawId !== 'string' && typeof rawId !== 'number')
+        || (typeof rawId === 'number' && !Number.isFinite(rawId))
+      ) {
+        throw new TypeError(`Bản ghi ${key} tại vị trí ${index} thiếu ID hợp lệ.`);
+      }
+      const id = String(rawId).trim();
+      if (!id) {
+        throw new TypeError(`Bản ghi ${key} tại vị trí ${index} có ID rỗng.`);
+      }
+      if (seenIds.has(id)) {
+        throw new TypeError(`Danh sách ${key} có ID trùng lặp (${id}); từ chối đồng bộ để tránh ghi đè bản ghi.`);
+      }
+      seenIds.add(id);
+    });
   }
 }

@@ -26,5 +26,23 @@ rejects({ vl_orders: null, vl_customers: [], vl_inventory: [] });
 rejects({ vl_orders: [], vl_customers: undefined, vl_inventory: [] });
 rejects({ vl_orders: [], vl_customers: [], vl_inventory: '[]' });
 rejects({ vl_orders: [], vl_customers: [] });
+rejects({ vl_orders: [null], vl_customers: [], vl_inventory: [] });
+rejects({ vl_orders: [{}], vl_customers: [], vl_inventory: [] });
+rejects({ vl_orders: [{ id: '' }], vl_customers: [], vl_inventory: [] });
+rejects({
+  vl_orders: [{ id: 'order-1' }, { id: 'order-1' }],
+  vl_customers: [],
+  vl_inventory: [],
+});
+rejects({
+  vl_orders: [{ id: 'order-1' }, { id: ' order-1 ' }],
+  vl_customers: [],
+  vl_inventory: [],
+});
+rejects({
+  vl_orders: [{ id: 1 }, { id: '1' }],
+  vl_customers: [],
+  vl_inventory: [],
+});
 
 console.log(`Native business dataset guard: ${assertions} assertions passed.`);
