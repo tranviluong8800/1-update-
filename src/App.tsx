@@ -5388,7 +5388,7 @@ export default function App() {
             'Wi-Fi TCP / ESC-POS',
             '================================',
             '',
-          ].join('\\n'),
+          ].join('\n'),
         });
         persistNativeShellActionResult('invoice:testPrintWifi', {
           message: result.printed
