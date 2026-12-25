@@ -290,9 +290,7 @@ public final class NativeSalesRepository {
     }
 
     private boolean hasRealCustomerPhone(String phone) {
-        String normalized = phone == null ? "" : phone.trim();
-        return !normalized.isEmpty()
-            && !NativeCustomerPhoneMatcher.matches(normalized, "0900000000");
+        return NativeCustomerPhoneMatcher.isRealVietnameseNumber(phone);
     }
 
     private int countCustomersByName(List<JSONObject> customers, String name) {
