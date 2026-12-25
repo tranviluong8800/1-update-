@@ -196,7 +196,18 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                 label = "native-tab-content"
             ) { tab ->
                 when (tab) {
-                    VlMainTab.OVERVIEW -> OverviewScreen(firebaseUid)
+                    VlMainTab.OVERVIEW -> OverviewScreen(
+                        firebaseUid,
+                        onNavigate = { selectedTab = it },
+                        onOpenSalesSection = { section -> selectedSalesSection = section; selectedTab = VlMainTab.SALES },
+                        onEditOrder = { order ->
+                            orderPrefill = null
+                            orderInventoryPrefill = null
+                            orderEditPrefill = JSONObject(order.toString())
+                            selectedSalesSection = VlSalesSection.CREATE
+                            selectedTab = VlMainTab.SALES
+                        }
+                    )
                     VlMainTab.SALES -> SalesScreen(
                         firebaseUid, selectedSalesSection, orderPrefill, orderEditPrefill, orderInventoryPrefill,
                         onPrefillConsumed = { orderPrefill = null },
@@ -2052,7 +2063,12 @@ private fun RowScope.AssistantNavItem(selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun OverviewScreen(uid: String) {
+private fun OverviewScreen(
+    uid: String,
+    onNavigate: (VlMainTab) -> Unit,
+    onOpenSalesSection: (VlSalesSection) -> Unit,
+    onEditOrder: (org.json.JSONObject) -> Unit
+) {
     val context = LocalContext.current
     val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
     val executor = remember { NativeSalesRepository.sharedExecutor() }
@@ -2062,41 +2078,164 @@ private fun OverviewScreen(uid: String) {
     var inventory by remember { mutableStateOf(listOf<org.json.JSONObject>()) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf("") }
-    LaunchedEffect(uid) {
+
+    fun loadData() {
+        loading = true
+        loadError = ""
         executor.execute {
             try {
-                val o = repo.orders(uid); val c = repo.customers(uid); val i = repo.inventory(uid)
-                main.post { orders=o; customers=c; inventory=i; loading=false; loadError="" }
-            } catch (e: Exception) { main.post { loading=false; loadError=e.message ?: "Không đọc được dữ liệu." } }
+                val loadedOrders = repo.orders(uid)
+                val loadedCustomers = repo.customers(uid)
+                val loadedInventory = repo.inventory(uid)
+                main.post {
+                    orders = loadedOrders
+                    customers = loadedCustomers
+                    inventory = loadedInventory
+                    loading = false
+                    loadError = ""
+                }
+            } catch (failure: Exception) {
+                main.post {
+                    loading = false
+                    loadError = failure.message ?: "Không đọc được dữ liệu kinh doanh."
+                }
+            }
         }
     }
-    val revenue = orders.sumOf { it.optDouble("totalPrice", 0.0) }
+
+    LaunchedEffect(uid) { loadData() }
+
+    val todayUtc = java.time.Instant.now().toString().take(10)
+    val todayOrders = orders.filter { it.optString("createdAt").take(10) == todayUtc }
+    val revenueToday = todayOrders.sumOf { it.optDouble("totalPrice", 0.0) }
+    val totalRevenue = orders.sumOf { it.optDouble("totalPrice", 0.0) }
     val debt = orders.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
     val machines = inventory.sumOf { it.optDouble("stock", 0.0).coerceAtLeast(0.0) }
     val fmt = java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN"))
     fun vnd(value: Double): String = fmt.format(value) + " đ"
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=17.dp, vertical=6.dp), verticalArrangement=Arrangement.spacedBy(13.dp)) {
-        Text("Tổng quan", color=TextPrimary, fontSize=26.sp, fontWeight=FontWeight.Bold)
-        Text("Xin chào, Trần Vĩ Lương", color=TextMuted, fontSize=13.sp)
-        if (loading) { GlassPanel { Text("Đang tải dữ liệu kinh doanh...", color=TextMuted, fontSize=12.sp) } }
-        else if (loadError.isNotBlank()) { GlassPanel { Text("Không thể tải dữ liệu", color=Color(0xFFB3261E), fontWeight=FontWeight.Bold); Text(loadError, color=TextMuted, fontSize=12.sp) } }
-        else {
-            GlassPanel { Text("DOANH THU ĐƠN HÀNG", color=GlassCyan, fontSize=10.sp, fontWeight=FontWeight.Bold); Text(vnd(revenue), color=TextPrimary, fontSize=24.sp, fontWeight=FontWeight.Bold); Text("Tổng giá trị đơn đã lưu · Native Room", color=TextMuted, fontSize=11.sp) }
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { SummaryTile("Đơn hàng", orders.size.toString(), Icons.Rounded.ShoppingBag, Modifier.weight(1f)); SummaryTile("Khách hàng", customers.size.toString(), Icons.Rounded.Person, Modifier.weight(1f)) }
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { SummaryTile("Kho hàng", fmt.format(machines) + " máy", Icons.Rounded.Inventory2, Modifier.weight(1f)); SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Tổng quan", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("Xin chào, Trần Vĩ Lương", color = TextMuted, fontSize = 13.sp)
+            }
+            Text(
+                "Tải lại",
+                color = GlassCyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { loadData() }.padding(10.dp)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GlassPanel(Modifier.width(124.dp).clickable { onOpenSalesSection(VlSalesSection.CREATE) }) {
+                Icon(Icons.Rounded.Add, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
+                Text("Tạo đơn mới", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            GlassPanel(Modifier.width(124.dp).clickable { onOpenSalesSection(VlSalesSection.CUSTOMERS) }) {
+                Icon(Icons.Rounded.Person, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
+                Text("Khách hàng", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            GlassPanel(Modifier.width(124.dp).clickable { onOpenSalesSection(VlSalesSection.INVENTORY) }) {
+                Icon(Icons.Rounded.Inventory2, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
+                Text("Kho hàng", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            GlassPanel(Modifier.width(124.dp).clickable { onNavigate(VlMainTab.ASSISTANT) }) {
+                Icon(Icons.Rounded.AutoAwesome, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
+                Text("Trợ lý AI", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            GlassPanel(Modifier.width(124.dp).clickable { onNavigate(VlMainTab.NOTICES) }) {
+                Icon(Icons.Rounded.NotificationsActive, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
+                Text("Đọc thông báo", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            GlassPanel(Modifier.width(124.dp).clickable { onNavigate(VlMainTab.HISTORY) }) {
+                Icon(Icons.Rounded.History, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
+                Text("Lịch sử", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (loading) {
+            GlassPanel { Text("Đang tải dữ liệu kinh doanh...", color = TextMuted, fontSize = 12.sp) }
+        } else if (loadError.isNotBlank()) {
             GlassPanel {
-                Text("Hoạt động gần đây", color=TextPrimary, fontSize=15.sp, fontWeight=FontWeight.SemiBold)
-                if (orders.isEmpty()) Text("Chưa có đơn hàng trong dữ liệu Native.", color=TextMuted, fontSize=11.sp)
-                else orders.sortedByDescending { it.optString("createdAt", "") }.take(5).forEach { order ->
-                    Column(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
-                        Text(order.optString("orderCode", "Chưa có mã") + " · " + order.optString("customerName", ""), color=TextPrimary, fontSize=12.sp, fontWeight=FontWeight.Bold)
-                        Text(order.optString("productName", "") + " · " + vnd(order.optDouble("totalPrice", 0.0)), color=TextMuted, fontSize=11.sp)
+                Text("Không thể tải dữ liệu", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold)
+                Text(loadError, color = TextMuted, fontSize = 12.sp)
+                Text(
+                    "Thử tải lại",
+                    color = GlassCyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { loadData() }.padding(vertical = 6.dp)
+                )
+            }
+        } else {
+            GlassPanel {
+                Text("DOANH THU HÔM NAY", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(vnd(revenueToday), color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("${todayOrders.size} đơn hôm nay · Tổng giá trị đơn đã lưu: ${vnd(totalRevenue)}", color = TextMuted, fontSize = 11.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryTile("Đơn hôm nay", todayOrders.size.toString(), Icons.Rounded.ShoppingBag, Modifier.weight(1f)) {
+                    onOpenSalesSection(VlSalesSection.CREATE)
+                }
+                SummaryTile("Khách hàng", customers.size.toString(), Icons.Rounded.Person, Modifier.weight(1f)) {
+                    onOpenSalesSection(VlSalesSection.CUSTOMERS)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryTile("Kho hàng", fmt.format(machines) + " máy", Icons.Rounded.Inventory2, Modifier.weight(1f)) {
+                    onOpenSalesSection(VlSalesSection.INVENTORY)
+                }
+                SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) {
+                    onOpenSalesSection(VlSalesSection.CREATE)
+                }
+            }
+            GlassPanel {
+                Text("Hoạt động gần đây", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (orders.isEmpty()) {
+                    Text("Chưa có đơn hàng trong dữ liệu Native.", color = TextMuted, fontSize = 11.sp)
+                } else {
+                    orders.sortedByDescending { it.optString("createdAt", "") }.take(5).forEach { order ->
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onEditOrder(org.json.JSONObject(order.toString())) }
+                                .padding(vertical = 7.dp, horizontal = 5.dp)
+                        ) {
+                            Text(
+                                order.optString("orderCode", "Chưa có mã") + " · " + order.optString("customerName", ""),
+                                color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                order.optString("productName", "") + " · " + vnd(order.optDouble("totalPrice", 0.0)),
+                                color = TextMuted, fontSize = 11.sp
+                            )
+                            Text("Chạm để mở và sửa đơn", color = GlassCyan, fontSize = 9.sp)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun SummaryTile(title: String, value: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    GlassPanel(modifier.clickable(onClick = onClick)) {
+        Icon(icon, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
+        Text(title, color = TextMuted, fontSize = 11.sp)
+        Text(value, color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @Composable
 private fun SummaryTile(title: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
     GlassPanel(modifier) {

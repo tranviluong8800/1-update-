@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const shell = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt',
+  'utf8',
+);
+const start = shell.indexOf('private fun OverviewScreen(');
+const end = shell.indexOf('@Composable\nprivate fun SummaryTile', start);
+assert.ok(start >= 0 && end > start, 'Native Overview screen must be defined in the shell.');
+const overview = shell.slice(start, end);
+
+assert.ok(shell.includes('onNavigate = { selectedTab = it }'), 'Overview shortcuts must navigate through the Native tab state.');
+assert.ok(shell.includes('onOpenSalesSection = { section -> selectedSalesSection = section; selectedTab = VlMainTab.SALES }'), 'Overview Sales shortcuts must open the correct Native Sales subtab.');
+assert.ok(shell.includes('onEditOrder = { order ->'), 'Overview must route recent order selection into the Native edit form.');
+assert.ok(shell.includes('orderEditPrefill = JSONObject(order.toString())'), 'Overview order edit must pass the full saved order payload.');
+assert.ok(overview.includes('repo.orders(uid)'), 'Overview orders must come from the current UID Room repository.');
+assert.ok(overview.includes('repo.customers(uid)'), 'Overview customers must come from the current UID Room repository.');
+assert.ok(overview.includes('repo.inventory(uid)'), 'Overview inventory must come from the current UID Room repository.');
+assert.ok(overview.includes('val todayUtc = java.time.Instant.now().toString().take(10)'), 'Daily dashboard totals must use the same UTC date key format as the Web dashboard.');
+assert.ok(overview.includes('val revenueToday = todayOrders.sumOf'), 'Dashboard revenue must only total orders created today.');
+assert.ok(overview.includes('DOANH THU HÔM NAY'), 'Dashboard must label the daily revenue value accurately.');
+assert.ok(overview.includes('onOpenSalesSection(VlSalesSection.CREATE)'), 'Overview must provide a direct create-order action.');
+assert.ok(overview.includes('onOpenSalesSection(VlSalesSection.CUSTOMERS)'), 'Overview must provide direct customer navigation.');
+assert.ok(overview.includes('onOpenSalesSection(VlSalesSection.INVENTORY)'), 'Overview must provide direct inventory navigation.');
+assert.ok(overview.includes('onNavigate(VlMainTab.ASSISTANT)'), 'Overview must provide direct Assistant navigation.');
+assert.ok(overview.includes('onNavigate(VlMainTab.NOTICES)'), 'Overview must provide direct Notification Reader navigation.');
+assert.ok(overview.includes('onNavigate(VlMainTab.HISTORY)'), 'Overview must provide direct History navigation.');
+assert.ok(overview.includes('onEditOrder(org.json.JSONObject(order.toString()))'), 'Recent orders must open the selected full record for editing.');
+assert.ok(overview.includes('modifier = Modifier.clickable { loadData() }'), 'Overview must allow manual refresh after a data-loading error.');
+assert.ok(overview.includes('"Tải lại"'), 'Overview must expose a manual refresh action.');
+assert.ok(shell.includes('modifier.clickable(onClick = onClick)'), 'Overview KPI tiles must be interactive.');
+console.log('Native Overview navigation and daily dashboard parity: 19 assertions passed.');
