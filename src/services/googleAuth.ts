@@ -35,6 +35,13 @@ let cachedCurrentProfile: GoogleUserProfile | null = null;
 let cachedGoogleAccessToken: string | null = null;
 let cachedGoogleAccessTokenExpiry = 0;
 
+function notifyNativeCredentialVaultError(message: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('vl-native-api-vault-error', {
+    detail: { area: 'google-auth', message },
+  }));
+}
+
 function readLegacyGoogleAccessToken(): { token: string; expiry: number } | null {
   try {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
@@ -83,8 +90,10 @@ async function restoreNativeGoogleAccessToken(uid: string): Promise<string | nul
       return legacyToken.token;
     }
 
-    // If the Keystore bridge is unavailable, keep the old token in memory and
-    // retain the legacy copy so the existing browser transport can still work.
+    // If the Keystore bridge is unavailable, keep the same-account legacy token
+    // in memory for this session and retain its existing copy for a later migration.
+    // Never create or refresh a new plaintext token copy on Android.
+    notifyNativeCredentialVaultError('Chưa chuyển được Google token cũ vào Android Keystore. Bản cũ được giữ nguyên để thử lại; token chỉ dùng trong phiên hiện tại.');
     if (nativeStored?.accountUid && nativeStored.accountUid !== uid) {
       await nativeClearGoogleDriveAccessToken();
     }
@@ -285,15 +294,10 @@ export async function saveGoogleAccessToken(
     if (saved) {
       clearLegacyGoogleAccessToken();
     } else {
-      // Keep the previous compatible storage as a recovery path if the device
-      // cannot access Android Keystore. The next startup retries Native migration.
-      try {
-        localStorage.setItem(TOKEN_STORAGE_KEY, token);
-        localStorage.setItem(TOKEN_EXPIRY_KEY, String(expiry));
-      } catch {
-        // Runtime token remains available for this session.
-      }
-      console.error('[NativeGoogleDrive] Android Keystore could not persist the Google token; legacy fallback retained.');
+      // Keep the credential in memory for the current session only. Do not create
+      // a new plaintext localStorage copy on Android when Keystore persistence fails.
+      notifyNativeCredentialVaultError('Không lưu được Google token vào Android Keystore. Token chỉ còn trong bộ nhớ phiên hiện tại; tính năng Drive có thể cần đăng nhập lại sau khi mở app.');
+      console.error('[NativeGoogleDrive] Android Keystore could not persist the Google token; token retained in memory only.');
     }
     return;
   }
