@@ -84,6 +84,40 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
     }
   };
 
+  const renderPdfPagesToImages = async (): Promise<string[]> => {
+    const doc = pdfDocRef.current;
+    if (!doc) throw new Error('Không tìm thấy tài liệu PDF để in.');
+
+    const pageCount = doc.numPages;
+    const pageImages: string[] = [];
+
+    // Render sequentially to keep only one temporary canvas alive at a time.
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      const page = await doc.getPage(pageNumber);
+      const canvas = document.createElement('canvas');
+      try {
+        const viewport = page.getViewport({ scale: 1.4 });
+        const context = canvas.getContext('2d');
+        if (!context) {
+          throw new Error(`Không thể dựng trang PDF ${pageNumber}/${pageCount} để in.`);
+        }
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: context, viewport, canvas }).promise;
+        pageImages.push(canvas.toDataURL('image/jpeg', 0.88));
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
+      }
+    }
+
+    if (pageImages.length !== pageCount) {
+      throw new Error(`PDF có ${pageCount} trang nhưng chỉ dựng được ${pageImages.length} trang. Đã hủy in để tránh in thiếu.`);
+    }
+    return pageImages;
+  };
+
   useEffect(() => {
     if (fileKind === 'pdf' && pdfDocRef.current && pdfNumPages > 0) {
       void renderPdfPageToCanvas(pdfPage);
@@ -171,35 +205,7 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         let htmlContent = '';
 
         if (fileKind === 'pdf' && pdfDocRef.current) {
-          const pageCount = pdfDocRef.current.numPages;
-          const pageImgs: string[] = [];
-
-          // Render every PDF page sequentially so long documents are never silently truncated.
-          // Reuse only one temporary canvas and release each PDF page's render resources.
-          for (let p = 1; p <= pageCount; p += 1) {
-            const page = await pdfDocRef.current.getPage(p);
-            const canvas = document.createElement('canvas');
-            try {
-              const viewport = page.getViewport({ scale: 1.4 });
-              const context = canvas.getContext('2d');
-              if (!context) {
-                throw new Error(`Không thể dựng trang PDF ${p}/${pageCount} để in.`);
-              }
-              canvas.width = viewport.width;
-              canvas.height = viewport.height;
-              await page.render({ canvasContext: context, viewport, canvas }).promise;
-              pageImgs.push(canvas.toDataURL('image/jpeg', 0.88));
-            } finally {
-              canvas.width = 0;
-              canvas.height = 0;
-              page.cleanup();
-            }
-          }
-
-          if (pageImgs.length !== pageCount) {
-            throw new Error(`PDF có ${pageCount} trang nhưng chỉ dựng được ${pageImgs.length} trang. Đã hủy in để tránh in thiếu.`);
-          }
-
+          const pageImgs = await renderPdfPagesToImages();
           const copyBlocks = Array.from({ length: copies })
             .map((_, cIdx) =>
               pageImgs
@@ -275,9 +281,14 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         bodyHtml = `<pre style="font-family:monospace;white-space:pre-wrap;font-size:13px;">${rawTextContent
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')}</pre>`;
-      } else if (fileKind === 'pdf' && pdfCanvasRef.current) {
-        const snap = pdfCanvasRef.current.toDataURL('image/png');
-        bodyHtml = `<img src="${snap}" style="max-width:100%;height:auto;display:block;margin:0 auto;" />`;
+      } else if (fileKind === 'pdf' && pdfDocRef.current) {
+        const pageImages = await renderPdfPagesToImages();
+        bodyHtml = pageImages
+          .map(
+            (src, pageIndex) =>
+              `<div style="${pageIndex > 0 ? 'page-break-before:always;' : ''}text-align:center;"><img src="${src}" style="max-width:100%;height:auto;display:block;margin:0 auto;" /></div>`
+          )
+          .join('');
       }
 
       const repeatedHtml = Array.from({ length: copies })
