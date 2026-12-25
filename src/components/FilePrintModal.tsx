@@ -67,18 +67,30 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
     });
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    return () => {
+      const doc = pdfDocRef.current;
+      pdfDocRef.current = null;
+      if (doc) void doc.destroy().catch(() => undefined);
+    };
+  }, []);
+
   const renderPdfPageToCanvas = async (pageNum: number) => {
     const doc = pdfDocRef.current;
     const canvas = pdfCanvasRef.current;
     if (!doc || !canvas) return;
     try {
       const page = await doc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 1.5 });
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      try {
+        const viewport = page.getViewport({ scale: 1.5 });
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      } finally {
+        page.cleanup();
+      }
     } catch {
       setErrorMsg('Không hiển thị được trang PDF này.');
     }
@@ -125,7 +137,8 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
   }, [fileKind, pdfPage, pdfNumPages]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
     if (!file) return;
     setErrorMsg('');
     setStatusMsg('');
@@ -149,7 +162,16 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
       return;
     }
 
+    const previousPdfDoc = pdfDocRef.current;
+    pdfDocRef.current = null;
+    if (previousPdfDoc) void previousPdfDoc.destroy().catch(() => undefined);
+    if (pdfCanvasRef.current) {
+      pdfCanvasRef.current.width = 0;
+      pdfCanvasRef.current.height = 0;
+    }
+
     setLoadingFile(true);
+    setFileKind(null);
     setFileName(file.name);
     setFileSizeLabel(`${Math.max(1, Math.round(file.size / 1024))} KB`);
     setImageDataUrl('');
