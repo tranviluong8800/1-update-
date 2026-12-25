@@ -6,6 +6,7 @@ const serviceKeys = readFileSync('src/services/serviceKeys.ts', 'utf8');
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
 const apiKeyCard = readFileSync('src/components/ApiKeyCard.tsx', 'utf8');
+const tabSettings = readFileSync('src/components/TabSettings.tsx', 'utf8');
 const nativeBridge = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
   'utf8',
@@ -33,6 +34,9 @@ assert.ok(apiManager.includes('Preferences.remove({ key: STORAGE_KEY })'), 'Succ
 assert.ok(apiManager.includes('secureResult?.decryptFailed'), 'A failed GCM decrypt must not trigger replacement-key generation or deletion.');
 assert.ok(apiManager.includes('if (secureResult?.payload?.trim() && !secureCfg)'), 'Malformed decrypted AI vault content must not overwrite the encrypted vault or recovery copies.');
 assert.ok(apiManager.includes('nativeApiKeyVaultWriteQueue'), 'Concurrent AI-key saves must be serialized to keep last-write ordering.');
+assert.ok(apiManager.includes('export async function flushNativeApiKeyVaultWrites()'), 'Native API-key UI must be able to await durable vault completion.');
+assert.ok(apiManager.includes('if (nativeApiKeyVaultWriteError)'), 'Queued vault failures must be returned to the waiting save flow.');
+assert.ok(tabSettings.includes('await flushNativeApiKeyVaultWrites()'), 'AI key save, paste and test flows must wait for encrypted persistence before reporting success or testing.');
 assert.ok(apiManager.includes('apiKeyVaultInitialization'), 'Concurrent API-vault hydration calls must share one initialization promise.');
 assert.ok(apiManager.includes('ứng dụng sẽ thử lại khi cầu nối sẵn sàng'), 'A temporarily unavailable Capacitor bridge must not permanently suppress later vault hydration retries.');
 
@@ -77,4 +81,4 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 45 assertions passed.');
+console.log('Android API-key vault security and migration: 48 assertions passed.');
