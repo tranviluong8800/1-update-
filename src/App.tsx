@@ -211,7 +211,7 @@ import { canCreateCustomerForOrderIdentity } from './utils/customerIdentity';
 import { createBusinessRecordId } from './utils/businessRecordIds';
 import { getReturnedOrderStockQuantity } from './utils/orderStock';
 import { parseBusinessDeletionMarkers } from './utils/businessDataValidation';
-import { buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
+import { INVOICE_TEMPLATES, buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
 import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
 
 function pruneNotificationLogs(
@@ -5534,6 +5534,9 @@ export default function App() {
           const ip = String(item.printer?.ip || saved?.ip || '').trim();
           const port = Number(item.printer?.port || saved?.port || 9100);
           if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
+          const templateMeta = INVOICE_TEMPLATES.find((template) => template.id === options.templateId) || INVOICE_TEMPLATES[0];
+          const templateClass = 'template-' + templateMeta.id;
+          const templateAccent = /^#[0-9a-f]{6}$/i.test(templateMeta.accentHex) ? templateMeta.accentHex : '#1e3a8a';
           const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
           const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: options.copies });
           persistNativeShellActionResult('invoice:printWifi', {
@@ -5662,7 +5665,8 @@ export default function App() {
               <header class="invoice-header">
                 ${imageTag(businessLogoSource, settings.businessName || 'Vĩ Lương', 'brand-logo')}
                 <div><h1>${escapeHtml(settings.businessName || 'VĨ LƯƠNG BUSINESS')}</h1>
-                <p>${escapeHtml(settings.ownerName || 'Trần Vĩ Lương')}</p></div>
+                <p>${escapeHtml(templateMeta.headingText)}</p>
+                <p>${escapeHtml(settings.ownerName || 'Trần Vĩ Lương')} · ${escapeHtml(templateMeta.paperBadge)}</p></div>
               </header>
               ${imageTag(productImageSource, order.productName || 'Ảnh máy', 'product-image')}
               ${bankLogoHtml ? `<div class="bank-logos">${bankLogoHtml}</div>` : ''}
@@ -5677,7 +5681,24 @@ export default function App() {
           const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
               @page{size:${pageSize};margin:8mm}
+              :root{--invoice-accent:${templateAccent}}
               *{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;margin:0}
+              .invoice-header{border-bottom:2px solid var(--invoice-accent)}
+              .invoice-header h1{color:var(--invoice-accent)}
+              .template-classic_table pre,.template-corporate_vat pre{border:1px solid var(--invoice-accent);padding:12px;border-radius:6px}
+              .template-warranty_handover .invoice-header,.template-tech_service_ticket .invoice-header{border-bottom:3px solid #0d9488}
+              .template-minimal_vip .invoice-header{justify-content:center;text-align:center;border-bottom:0}
+              .template-thermal_k80 pre,.template-thermal_k58 pre{font-size:9pt;line-height:1.25;border-top:1px dashed var(--invoice-accent);border-bottom:1px dashed var(--invoice-accent);padding:8px}
+              .template-shipping_cod_label .invoice-copy{border:2px dashed var(--invoice-accent);padding:6mm}
+              .template-deposit_receipt pre,.template-installment_ledger pre{border-left:4px solid var(--invoice-accent);padding:10px}
+              .template-showroom_luxury .invoice-header{background:#1e293b;color:#fff;border-bottom:3px solid #d4af37;padding:12px}
+              .template-modern_gradient .invoice-header{background:linear-gradient(110deg,#1d4ed8,#7c3aed);color:#fff;padding:12px}
+              .template-factory_wholesale pre{border-left:5px solid var(--invoice-accent);padding-left:12px}
+              .template-qr_banking_focus .bank-logos{justify-content:center;padding:12px;border:2px solid var(--invoice-accent)}
+              .template-two_copy_carbon .invoice-copy{border:1px dashed #64748b;padding:6mm}
+              .template-dark_monochrome .invoice-header{background:#111827;color:#fff}
+              .template-gift_vip_care .invoice-header{border-bottom:3px double var(--invoice-accent)}
+              .template-bilingual_en_vi pre{font-family:Arial,sans-serif;font-size:10.5pt}
               .invoice-copy{page-break-after:always;break-after:page;position:relative}
               .invoice-copy:last-child{page-break-after:auto;break-after:auto}
               .invoice-header{display:flex;align-items:center;gap:14px;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:14px}
@@ -5690,7 +5711,7 @@ export default function App() {
               .signature-image{max-width:160px;max-height:70px;object-fit:contain}
               .copy-note{font-size:9px;color:#64748b;text-align:right;margin-top:10px}
               @media print{img{break-inside:avoid}}
-            </style></head><body>${copiesHtml}</body></html>`;
+            </style></head><body class="${templateClass}">${copiesHtml}</body></html>`;
           const result = await nativePrintWithAndroidPrintManager({
             title: `Hóa đơn ${order.orderCode || order.id}`,
             html,
