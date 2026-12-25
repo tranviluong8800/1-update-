@@ -156,9 +156,7 @@ import org.json.JSONObject;
         @Permission(
             alias = "contactsSms",
             strings = {
-                Manifest.permission.READ_CONTACTS,
-                Manifest.permission.CALL_PHONE,
-                Manifest.permission.SEND_SMS
+                Manifest.permission.READ_CONTACTS
             }
         ),
         @Permission(
@@ -724,10 +722,11 @@ public class ViLuongBridgePlugin extends Plugin {
             || getContext().checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    // The settings permission card only covers contact lookup.
+    // Calls and SMS use Android's dialer/composer; direct-call/direct-SMS methods
+    // still check their own permissions at the point of use.
     private boolean isContactsAndSmsGrantedInternal() {
-        return getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-            && getContext().checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-            && getContext().checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
+        return getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
     }
 
     private boolean isPostNotificationsGrantedInternal() {
