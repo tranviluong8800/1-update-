@@ -484,6 +484,11 @@ export default function App() {
     const rawLogs = loadStorage<NotificationLogEntry[]>('vl_notification_logs', []);
     return pruneNotificationLogs(rawLogs, settings.historyRetentionMonths ?? 3);
   });
+  // Existing History is not replayed on startup; only newly received Native entries
+  // are eligible for the separate Assistant Work scan.
+  const assistantWorkScannedHistoryIdsRef = useRef<Set<string>>(
+    new Set(notificationLogs.map((entry) => entry.id))
+  );
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     loadStorage('vl_chat_messages', [
       {
@@ -2462,6 +2467,13 @@ export default function App() {
               second: '2-digit',
             }),
             logLine: r.logLine,
+            timestampMs: r.timestamp,
+            packageName: r.packageName,
+            sender: r.sender,
+            message: r.message,
+            source: 'native' as const,
+            assistantWorkEligible: true,
+            assistantWorkScanned: false,
           }));
         return [...additions, ...safeArray<NotificationLogEntry>(prev)].slice(0, 60);
       });
@@ -3132,10 +3144,16 @@ export default function App() {
     if (Array.isArray(full.monitoredApps)) setApps(full.monitoredApps);
     if (Array.isArray(full.notifications)) setNotifications(full.notifications);
     if (Array.isArray(full.notificationLogs)) {
-      setNotificationLogs(pruneNotificationLogs(
-        full.notificationLogs,
+      const restoredLogs = pruneNotificationLogs(
+        full.notificationLogs.map((entry) => ({
+          ...entry,
+          assistantWorkEligible: false,
+          assistantWorkScanned: true,
+        })),
         settings.historyRetentionMonths ?? 3
-      ));
+      );
+      restoredLogs.forEach((entry) => assistantWorkScannedHistoryIdsRef.current.add(entry.id));
+      setNotificationLogs(restoredLogs);
     }
     if (Array.isArray(full.proactiveSuggestions)) {
       setProactiveSuggestions(full.proactiveSuggestions);
@@ -4668,7 +4686,12 @@ export default function App() {
 
   const upsertNotificationHistoryLog = (
     item: NotificationItem,
-    opts?: { logLine?: string; markRead?: boolean }
+    opts?: {
+      logLine?: string;
+      markRead?: boolean;
+      source?: 'native' | 'internal';
+      assistantWorkEligible?: boolean;
+    }
   ) => {
     const nowMs = Date.now();
     const timeLabel = new Date(item.timestamp || nowMs).toLocaleTimeString('vi-VN', {
@@ -4687,6 +4710,10 @@ export default function App() {
               ? {
                   ...l,
                   readAt: opts?.markRead ? new Date(nowMs).toISOString() : l.readAt,
+                  source: opts?.source || l.source,
+                  assistantWorkEligible: l.assistantWorkScanned
+                    ? false
+                    : Boolean(opts?.assistantWorkEligible || l.assistantWorkEligible),
                 }
               : l
           ),
@@ -4705,6 +4732,9 @@ export default function App() {
         sender: item.sender,
         message: item.message,
         readAt: opts?.markRead ? new Date(nowMs).toISOString() : undefined,
+        source: opts?.source,
+        assistantWorkEligible: Boolean(opts?.assistantWorkEligible),
+        assistantWorkScanned: false,
       };
       return pruneNotificationLogs([logEntry, ...prev], retention);
     });
@@ -5767,7 +5797,11 @@ export default function App() {
     const fromSystemStatusBar = opts?.source === 'native';
     // Keep a searchable event log for History/Assistant Work, but never mirror
     // Android status-bar notifications into the app's own toast capsule/inbox.
-    upsertNotificationHistoryLog(item, { logLine: opts?.logLine });
+    upsertNotificationHistoryLog(item, {
+      logLine: opts?.logLine,
+      source: fromSystemStatusBar ? 'native' : 'internal',
+      assistantWorkEligible: fromSystemStatusBar,
+    });
     if (!fromSystemStatusBar) {
       const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
       showCapsuleNotice({
@@ -5965,7 +5999,7 @@ export default function App() {
     if (!fromSystemStatusBar) {
       setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
     }
-    const inquiry = detectCustomerInquiry({
+    const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry({
       sender: item.sender,
       message: item.message,
       appName: item.appName,
