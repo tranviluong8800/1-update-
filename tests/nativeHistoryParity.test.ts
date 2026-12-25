@@ -85,4 +85,4 @@ assert.ok(detail.includes('if (group == "bank_transfer" || group == "deposit_deb
 assert.ok(web.includes('Xem thông báo gốc'), 'Native detail action must match the React history detail feature.');
 assert.ok(web.includes('sug.group === \'bank_transfer\' || sug.group === \'deposit_debt\''), 'Native quick order condition must match React suggestion groups.');
 
-console.log('Native History detail, state and Native order routing parity: 55 assertions passed.');
+console.log('Native History detail, state and Native order routing parity: 59 assertions passed.');
