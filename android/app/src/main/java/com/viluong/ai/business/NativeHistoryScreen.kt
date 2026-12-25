@@ -69,6 +69,7 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
     var showAllSuggestions by remember { mutableStateOf(false) }
     var confirmClearLogs by remember { mutableStateOf(false) }
     var confirmClearSuggestions by remember { mutableStateOf(false) }
+    var selectedSuggestionDetail by remember { mutableStateOf<NativeHistoryRow?>(null) }
     var proactiveEnabled by remember { mutableStateOf(true) }
     var proactiveVoiceEnabled by remember { mutableStateOf(true) }
     var quietHoursEnabled by remember { mutableStateOf(false) }
@@ -94,6 +95,14 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
         val detail = JSONObject().put("action", action)
         if (payload != null) detail.put("payload", payload)
         dispatchNativeWebEvent(activity, "vl-native-shell-action", detail)
+    }
+
+    fun historyGroupLabel(group: String): String = when (group) {
+        "bank_transfer" -> "Ngân hàng & chuyển khoản"
+        "deposit_debt" -> "Đặt cọc & công nợ"
+        "customer_inquiry" -> "Khách hỏi mua & báo giá"
+        "delivery_warranty" -> "Giao máy & bảo hành"
+        else -> "Thông báo"
     }
 
     fun loadHistory() {
@@ -302,18 +311,53 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
                     item(key = "suggestions-empty") { Text("Không có gợi ý phù hợp.", color = TextMuted, fontSize = 11.sp) }
                 } else {
                     itemsIndexed(visibleSuggestions, key = { index, row -> "suggestion-${row.id}-$index" }) { _, row ->
+                        val group = row.raw.optString("group", "customer_inquiry")
+                        val extracted = row.raw.optJSONObject("extracted") ?: JSONObject()
+                        val timeLabel = if (row.timestamp > 0L) {
+                            android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", row.timestamp).toString()
+                        } else ""
                         GlassPanel {
-                            Text(row.heading, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.raw.optString("appName", "Thông báo") + " · " + historyGroupLabel(group), color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text(row.heading, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    if (row.raw.optString("sender").isNotBlank()) Text(row.raw.optString("sender"), color = TextMuted, fontSize = 10.sp)
+                                    if (timeLabel.isNotBlank()) Text(timeLabel, color = TextMuted, fontSize = 10.sp)
+                                }
+                                Text("Trạng thái: ${row.subheading}", color = TextMuted, fontSize = 10.sp)
+                            }
                             if (row.message.isNotBlank()) Text(row.message, color = TextMuted, fontSize = 11.sp)
-                            Text("Trạng thái: ${row.subheading}", color = TextMuted, fontSize = 10.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { sendHistoryAction("history:replaySuggestion", row.raw) }) { Text("Đọc lại") }
-                                TextButton(onClick = { sendHistoryAction("history:createOrderFromSuggestion", row.raw) }) { Text("Tạo đơn") }
-                                TextButton(onClick = { sendHistoryAction("history:saveReminderFromSuggestion", row.raw) }) { Text("Lưu nhắc") }
+                            val customerName = extracted.optString("customerName")
+                            val phone = extracted.optString("phone")
+                            val productName = extracted.optString("productName")
+                            val amount = extracted.optDouble("amount", 0.0)
+                            if (customerName.isNotBlank() || phone.isNotBlank() || productName.isNotBlank() || amount > 0.0) {
+                                Text(
+                                    listOfNotNull(
+                                        customerName.takeIf { it.isNotBlank() }?.let { "Khách: $it" },
+                                        phone.takeIf { it.isNotBlank() }?.let { "SĐT: $it" },
+                                        productName.takeIf { it.isNotBlank() }?.let { "Máy: $it" },
+                                        amount.takeIf { it > 0.0 }?.let { "Số tiền: " + moneyText(it) }
+                                    ).joinToString(" · "),
+                                    color = TextMuted,
+                                    fontSize = 10.sp
+                                )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { sendHistoryAction("history:deferSuggestion", JSONObject().put("id", row.id)) }) { Text("Để sau") }
-                                TextButton(onClick = { sendHistoryAction("history:dismissSuggestion", JSONObject().put("id", row.id)) }) { Text("Bỏ qua", color = Color(0xFFB3261E)) }
+                                TextButton(onClick = { sendHistoryAction("history:replaySuggestion", row.raw) }) { Text("Nghe câu hỏi") }
+                                if (group == "bank_transfer" || group == "deposit_debt") {
+                                    TextButton(onClick = { sendHistoryAction("history:createOrderFromSuggestion", row.raw) }) { Text("Tạo đơn") }
+                                }
+                                TextButton(onClick = { sendHistoryAction("history:saveReminderFromSuggestion", row.raw) }) { Text("Lưu khách & nhắc") }
+                                TextButton(onClick = { selectedSuggestionDetail = row }) { Text("Xem gốc") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (row.subheading != "deferred") {
+                                    TextButton(onClick = { sendHistoryAction("history:deferSuggestion", JSONObject().put("id", row.id)) }) { Text("Để sau") }
+                                }
+                                if (row.subheading != "dismissed") {
+                                    TextButton(onClick = { sendHistoryAction("history:dismissSuggestion", JSONObject().put("id", row.id)) }) { Text("Bỏ qua", color = Color(0xFFB3261E)) }
+                                }
                             }
                         }
                     }
@@ -364,6 +408,66 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
                 }) { Text("Xóa lịch sử", color = Color(0xFFB3261E)) }
             },
             dismissButton = { TextButton(onClick = { confirmClearLogs = false }) { Text("Hủy") } }
+        )
+    }
+    selectedSuggestionDetail?.let { row ->
+        val extracted = row.raw.optJSONObject("extracted") ?: JSONObject()
+        val group = row.raw.optString("group", "customer_inquiry")
+        AlertDialog(
+            onDismissRequest = { selectedSuggestionDetail = null },
+            title = { Text("Thông báo gốc") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        row.raw.optString("appName", "Thông báo") + " · " + historyGroupLabel(group),
+                        color = GlassCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(row.raw.optString("sender", row.heading), color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (row.timestamp > 0L) {
+                        Text(android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", row.timestamp).toString(), color = TextMuted, fontSize = 10.sp)
+                    }
+                    Text("Nội dung gốc nhận được:", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        row.raw.optString("rawMessage", row.message).ifBlank { row.message },
+                        color = TextPrimary,
+                        fontSize = 13.sp
+                    )
+                    if (row.raw.optString("speechPrompt").isNotBlank()) {
+                        Text("Câu hỏi trợ lý:", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(row.raw.optString("speechPrompt"), color = TextPrimary, fontSize = 12.sp)
+                    }
+                    listOf(
+                        "Khách hàng" to extracted.optString("customerName"),
+                        "Số điện thoại" to extracted.optString("phone"),
+                        "Sản phẩm" to extracted.optString("productName"),
+                        "Lý do hẹn lại" to row.raw.optString("deferReason")
+                    ).filter { it.second.isNotBlank() }.forEach { (label, value) ->
+                        Text("$label: $value", color = TextMuted, fontSize = 11.sp)
+                    }
+                    val amount = extracted.optDouble("amount", 0.0)
+                    if (amount > 0.0) Text("Số tiền: " + moneyText(amount), color = GlassCyan, fontWeight = FontWeight.Bold)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedSuggestionDetail = null
+                    sendHistoryAction("history:saveReminderFromSuggestion", row.raw)
+                }) { Text("Lưu khách & nhắc") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        selectedSuggestionDetail = null
+                        sendHistoryAction("history:createOrderFromSuggestion", row.raw)
+                    }) { Text("Tạo đơn") }
+                    TextButton(onClick = { selectedSuggestionDetail = null }) { Text("Đóng") }
+                }
+            }
         )
     }
     if (confirmClearSuggestions) {
