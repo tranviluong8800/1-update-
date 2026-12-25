@@ -251,28 +251,13 @@ public final class NativeSalesRepository {
             .equalsIgnoreCase(order.optString("customerName", "").trim());
     }
 
-    private String phoneDigitsOnly(String phone) {
-        return phone == null ? "" : phone.replaceAll("[^0-9]", "");
-    }
-
-    /** Matches Vietnamese local and +84 phone formats without losing historical aliases. */
-    private boolean sameCustomerPhoneNumber(String left, String right) {
-        String leftDigits = phoneDigitsOnly(left);
-        String rightDigits = phoneDigitsOnly(right);
-        if (leftDigits.isEmpty() || rightDigits.isEmpty()) return false;
-        if (leftDigits.equals(rightDigits)) return true;
-        return leftDigits.length() >= 9 && rightDigits.length() >= 9
-            && leftDigits.substring(leftDigits.length() - 9)
-                .equals(rightDigits.substring(rightDigits.length() - 9));
-    }
-
     private boolean matchesCustomerPhone(JSONObject customer, String phone) {
         if (customer == null || phone == null || phone.trim().isEmpty()) return false;
-        if (sameCustomerPhoneNumber(phone, customer.optString("phone", ""))) return true;
+        if (NativeCustomerPhoneMatcher.matches(phone, customer.optString("phone", ""))) return true;
         JSONArray aliases = customer.optJSONArray("phoneAliases");
         if (aliases == null) return false;
         for (int i = 0; i < aliases.length(); i++) {
-            if (sameCustomerPhoneNumber(phone, aliases.optString(i, ""))) return true;
+            if (NativeCustomerPhoneMatcher.matches(phone, aliases.optString(i, ""))) return true;
         }
         return false;
     }

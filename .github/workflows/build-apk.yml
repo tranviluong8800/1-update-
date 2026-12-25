@@ -353,6 +353,10 @@ jobs:
           test -f android/gradle/wrapper/gradle-wrapper.jar
           chmod +x android/gradlew
 
+      - name: Test Native customer phone matching
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
       - name: Prepare fixed Android signing keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
