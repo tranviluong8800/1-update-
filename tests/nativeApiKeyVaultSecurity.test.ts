@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const apiManager = readFileSync('src/services/apiKeyManager.ts', 'utf8');
+const googleAuth = readFileSync('src/services/googleAuth.ts', 'utf8');
 const serviceKeys = readFileSync('src/services/serviceKeys.ts', 'utf8');
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
@@ -96,4 +97,23 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 53 assertions passed.');
+const googleSaveStart = googleAuth.indexOf('export async function saveGoogleAccessToken(');
+const googleSaveEnd = googleAuth.indexOf('function formatGoogleSignInError', googleSaveStart);
+assert.ok(googleSaveStart >= 0 && googleSaveEnd > googleSaveStart, 'Google access token save boundary must be present.');
+const googleSave = googleAuth.slice(googleSaveStart, googleSaveEnd);
+const googleNativeStart = googleSave.indexOf('if (Capacitor.isNativePlatform()) {');
+const googleNativeEnd = googleSave.indexOf('  try {\n    localStorage.setItem(TOKEN_STORAGE_KEY, token);', googleNativeStart);
+assert.ok(googleNativeStart >= 0 && googleNativeEnd > googleNativeStart, 'Native Google token persistence branch must be explicit.');
+const googleNativeBranch = googleSave.slice(googleNativeStart, googleNativeEnd);
+assert.ok(!googleNativeBranch.includes('localStorage.setItem'), 'New Android Google access tokens must never be persisted to plaintext localStorage.');
+assert.ok(googleNativeBranch.includes('nativeSaveGoogleDriveAccessToken'), 'Android Google access tokens must use the encrypted Native Keystore bridge.');
+assert.ok(googleNativeBranch.includes('notifyNativeCredentialVaultError'), 'Google token Keystore failures must be visible to the user.');
+const googleRestoreStart = googleAuth.indexOf('async function restoreNativeGoogleAccessToken');
+const googleRestoreEnd = googleAuth.indexOf('async function activateAccountScope', googleRestoreStart);
+const googleRestore = googleAuth.slice(googleRestoreStart, googleRestoreEnd);
+assert.ok(googleRestore.includes('legacyProfile?.uid === uid'), 'Legacy token migration must only apply to the same Firebase UID.');
+assert.ok(googleRestore.indexOf('if (saved)') < googleRestore.indexOf('clearLegacyGoogleAccessToken();'), 'Legacy Google tokens must not be removed before encrypted migration succeeds.');
+assert.ok(googleRestore.includes('retain the legacy copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
+
+
+console.log('Android API-key vault security and migration: 60 assertions passed.');
