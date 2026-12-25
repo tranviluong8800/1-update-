@@ -190,6 +190,7 @@ import {
 import { LockScreenPermissionsModal } from './components/LockScreenPermissionsModal';
 import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from './utils/businessDataNormalization';
 import { canCreateCustomerForOrderIdentity } from './utils/customerIdentity';
+import { createBusinessRecordId } from './utils/businessRecordIds';
 import { parseBusinessDeletionMarkers } from './utils/businessDataValidation';
 import { buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
 import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
@@ -3694,14 +3695,14 @@ export default function App() {
     const matchedCustomer = findCustomerForOrder(normalizedPayload, customerRows);
     const canCreateCustomer = Boolean(matchedCustomer)
       || canCreateCustomerForOrderIdentity(normalizedPayload, customerRows);
-    const customerId = matchedCustomer?.id || (canCreateCustomer ? `cus-${Date.now()}` : undefined);
+    const customerId = matchedCustomer?.id || (canCreateCustomer ? createBusinessRecordId('cus') : undefined);
     const newOrder: Order = {
       ...normalizedPayload,
       customerId,
       inventoryId: deductFromInventory ? inventoryCandidate?.id : undefined,
       quantity,
       stockDeducted: deductFromInventory,
-      id: `ord-${Date.now()}`,
+      id: createBusinessRecordId('ord'),
       orderCode,
       createdAt: new Date().toISOString(),
       status:
@@ -3818,7 +3819,7 @@ export default function App() {
     const canCreateTargetCustomer = Boolean(targetCustomer)
       || canCreateCustomerForOrderIdentity(normalizedPayload, currentCustomers);
     const targetCustomerId = targetCustomer?.id
-      || (canCreateTargetCustomer ? `cus-${Date.now()}` : undefined);
+      || (canCreateTargetCustomer ? createBusinessRecordId('cus') : undefined);
     const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
       === stripAccentsLower(existing.productName || '');
     const inventoryRows = safeArray<InventoryItem>(inventory);

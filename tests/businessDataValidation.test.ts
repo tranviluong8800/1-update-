@@ -5,6 +5,7 @@ import {
   parseNativeBusinessArrayLength,
 } from '../src/utils/businessDataValidation.ts';
 import { canCreateCustomerForOrderIdentity } from '../src/utils/customerIdentity.ts';
+import { createBusinessRecordId } from '../src/utils/businessRecordIds.ts';
 import type { Customer } from '../src/types/app';
 
 let assertions = 0;
@@ -119,5 +120,16 @@ for (const [identity, rows, expected] of identityCases) {
   assert.equal(result, expected);
   assertions += 1;
 }
+
+const generatedOrderIds = new Set(
+  Array.from({ length: 256 }, () => createBusinessRecordId('ord')),
+);
+assert.equal(generatedOrderIds.size, 256);
+assert.ok(Array.from(generatedOrderIds).every((id) => id.startsWith('ord-')));
+assertions += 2;
+
+const generatedCustomerId = createBusinessRecordId('cus');
+assert.ok(generatedCustomerId.startsWith('cus-'));
+assertions += 1;
 
 console.log(`Native business dataset guard: ${assertions} assertions passed.`);
