@@ -555,8 +555,28 @@ internal fun NativeCreateOrderScreen(
                     order.put("id",id)
                     order.put("orderCode",old?.string("orderCode")?.takeIf{it.isNotBlank()} ?: "VL-"+SimpleDateFormat("yyMMdd-HHmmss",Locale.US).format(Date()))
                     order.put("customerName",customerName.trim());order.put("phone",phone.trim());order.put("address",address.trim())
-                    val matchedCustomer = customers.firstOrNull { matchesNativeCustomerPhone(it, phone) }
-                    if (matchedCustomer != null) order.put("customerId", matchedCustomer.string("id"))
+                    val hasRealCustomerPhone = NativeCustomerPhoneMatcher.isValidVietnameseNumber(phone)
+                        && !NativeCustomerPhoneMatcher.matches(phone, "0900000000")
+                    val existingCustomerId = order.optString("customerId", "").trim()
+                    val existingLinkedCustomer = customers.firstOrNull {
+                        it.string("id").trim() == existingCustomerId
+                    }
+                    val matchedCustomer = if (hasRealCustomerPhone) {
+                        customers.firstOrNull { matchesNativeCustomerPhone(it, phone) }
+                    } else if (
+                        existingLinkedCustomer != null
+                            && existingLinkedCustomer.string("name").trim().equals(customerName.trim(), true)
+                    ) {
+                        existingLinkedCustomer
+                    } else {
+                        val sameNameCustomers = customers.filter {
+                            it.string("name").trim().equals(customerName.trim(), true)
+                        }
+                        sameNameCustomers.singleOrNull()
+                    }
+                    if (matchedCustomer != null) {
+                        order.put("customerId", matchedCustomer.string("id"))
+                    }
                     order.put("productName",productName.trim())
                     if (productImage.isNotBlank()) order.put("productImage",productImage) else order.remove("productImage")
                     order.put("inventoryId",inventoryId);order.put("quantity",(quantity.toIntOrNull()?:1).coerceAtLeast(1))
