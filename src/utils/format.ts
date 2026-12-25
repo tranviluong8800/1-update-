@@ -98,6 +98,15 @@ export function isValidVNPhone(phone: string): boolean {
   return /^(0\d{9}|\+84\d{9}|84\d{9}|0084\d{9})$/.test(clean);
 }
 
+export function extractVNPhoneNumber(text: string): string {
+  const match = text.match(
+    /(?:^|[^\d])((?:\+84|0084|84|0)[\s().-]*\d(?:[\s().-]*\d){8})(?![\s().-]*\d)/
+  );
+  if (!match?.[1]) return '';
+  const normalized = normalizeVNPhoneInput(match[1]);
+  return isValidVNPhone(normalized) ? normalized : '';
+}
+
 export function getZaloUrl(phone: string): string {
   const clean = normalizeVNPhone(phone).replace(/[^\d]/g, '');
   return `https://zalo.me/${clean}`;

@@ -22,6 +22,7 @@ import {
   formatMoneyInput,
   formatShortVND,
   formatVND,
+  extractVNPhoneNumber,
   isValidVNPhone,
   normalizeVNPhoneInput,
   normalizeVietnameseAddress,
@@ -743,7 +744,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       if (hasLetters || !isValidVNPhone(phone)) {
         issues.phone = {
           field: 'phone',
-          message: 'SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.',
+          message: 'SĐT Việt Nam chưa hợp lệ. Hỗ trợ 0..., +84..., 84..., 0084...; có thể nhập khoảng trắng hoặc dấu gạch nối.',
           speech: 'SĐT anh nhập chưa đúng định dạng Việt Nam',
         };
       }
@@ -897,7 +898,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       savedBank,
       null
     );
-    const phoneHit = content.match(/\b(0\d{9,10})\b/)?.[1];
+    const phoneHit = extractVNPhoneNumber(content);
     const matchedCust = draft?.customerName
       ? matchCustomerDetails(draft.customerName, customers)
       : null;
@@ -1140,7 +1141,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     if (!phone.trim()) {
       issues.phone = {
         field: 'phone',
-        message: 'Anh chưa nhập SĐT khách (SĐT phải đủ 10 số).',
+        message: 'Anh chưa nhập SĐT khách (hỗ trợ 0..., +84..., 84..., 0084...).',
         speech: 'SĐT anh nhập sai rồi, SĐT phải 10 số',
       };
     }
