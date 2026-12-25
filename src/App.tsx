@@ -3434,7 +3434,8 @@ export default function App() {
       ...normalizedPayload,
       inventoryId: normalizedPayload.inventoryId || (sameProductAsExisting ? existing.inventoryId : undefined),
     }, safeArray<InventoryItem>(inventory));
-    const oldInventory = (existing.inventoryId || existing.stockDeducted === true)
+    const oldInventory = existing.stockDeducted !== false
+      && (existing.inventoryId || existing.stockDeducted === true)
       ? findInventoryItemForOrder(existing, safeArray<InventoryItem>(inventory))
       : undefined;
     const oldQuantity = getOrderQuantity(existing);
@@ -3555,7 +3556,8 @@ export default function App() {
     const targetCustomer = targetOrder
       ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
       : undefined;
-    if (targetOrder && (targetOrder.inventoryId || targetOrder.stockDeducted === true)) {
+    if (targetOrder && targetOrder.stockDeducted !== false
+      && (targetOrder.inventoryId || targetOrder.stockDeducted === true)) {
       const linkedInventory = findInventoryItemForOrder(targetOrder, safeArray<InventoryItem>(inventory));
       if (linkedInventory) {
         const quantity = getOrderQuantity(targetOrder);
