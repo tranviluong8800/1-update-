@@ -33,6 +33,12 @@ assert.ok(inventory.includes('repo.saveInventory(uid,row)'), 'Native inventory e
 assert.ok(source.includes('private fun decodeNativeInventoryBitmap(context: Context, rawValue: String)'), 'Native inventory must decode its stored image URLs for the detail view.');
 assert.ok(inventory.includes('NativeInventoryImagePreview('), 'Inventory cards and details must render actual image previews where supported.');
 assert.ok(source.includes('bitmap = bitmap.asImageBitmap()'), 'Native previews must render decoded Android bitmaps.');
+assert.ok(source.includes('produceState<android.graphics.Bitmap?>(initialValue = null, key1 = imageUrl)'), 'Native image decoding must be keyed by the selected image so stale previews are cleared.');
+assert.ok(source.includes('withContext(Dispatchers.IO)'), 'Base64 and image URI decoding must run off the Android UI thread.');
+assert.ok(source.includes('import kotlinx.coroutines.Dispatchers'), 'Native inventory must use the IO dispatcher for decoding.');
+assert.ok(source.includes('import kotlinx.coroutines.withContext'), 'Native inventory must switch coroutine context around bitmap decoding.');
+assert.ok(!source.includes('remember(imageUrl) { decodeNativeInventoryBitmap(context, imageUrl) }'), 'Native image previews must not decode large Base64 payloads synchronously during composition.');
+
 assert.ok(inventory.includes('val selectedInventoryDetail = inventory.firstOrNull'), 'Inventory cards must open a detail view for the selected Room item.');
 assert.ok(inventory.includes('detailImages.take(8).forEachIndexed'), 'The detail view must show all saved image slots up to the eight-image limit.');
 assert.ok(inventory.includes('selectedInventoryDetail.string("productionYear")'), 'The detail view must show production year.');
@@ -54,4 +60,4 @@ const shell = readFileSync(
 assert.ok(shell.includes('VlSalesSection.INVENTORY -> NativeInventoryScreen(uid, onQuickCreateOrder)'), 'The Sales shell must wire the inventory action into navigation.');
 assert.ok(shell.includes('orderInventoryPrefill = item'), 'The shell must retain the selected inventory prefill until the order form consumes it.');
 
-console.log('Native inventory parity regression: 40 assertions passed.');
+console.log('Native inventory parity regression: 45 assertions passed.');
