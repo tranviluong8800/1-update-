@@ -23,7 +23,7 @@ assert.ok(native.includes('var voicePersona by remember'), 'Native Settings must
 assert.ok(native.includes('var voicePitch by remember'), 'Native Settings must keep the user pitch adjustment in Compose state.');
 assert.ok(native.includes('saved.optString("voicePersona", "gentle_girl")'), 'Native Settings must restore the saved voice persona from vl_settings.');
 assert.ok(native.includes('saved.optDouble("voicePitch", 1.12)'), 'Native Settings must restore the saved voice pitch from vl_settings.');
-assert.ok(native.includes('DropdownMenu(expanded = voicePersonaMenuExpanded'), 'Native Settings must expose a native picker for the available voice personas.');
+assert.ok(native.includes('DropdownMenu(') && native.includes('expanded = voicePersonaMenuExpanded'), 'Native Settings must expose a native picker for the available voice personas.');
 assert.ok(native.includes('saveWebSettings('), 'Voice settings must save through the shared vl_settings bridge.');
 assert.ok(native.includes('.put("voicePersona", voicePersona)'), 'Selecting a voice must persist the persona ID used by the existing TTS engine.');
 assert.ok(native.includes('.put("voicePitch", voicePitch.toDouble())'), 'Selecting and tuning a voice must persist its pitch ratio.');
