@@ -154,31 +154,31 @@ final class WidgetSecretStore {
     }
 
     static String read(Context context) {
-        SharedPreferences target = context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-        if (target.getBoolean(CLEARED_FIELD, false)) {
-            removeLegacySecretBestEffort(context);
-            return "";
-        }
-
-        String current = target.getString(FIELD, "");
-        if (current != null && !current.isEmpty()) {
-            try {
-                String value = decrypt(current);
-                removeLegacySecretBestEffort(context);
-                return value;
-            } catch (Exception ignored) {
-                // Try the legacy ciphertext if it can still be decrypted with the original key.
-            }
-        }
-
         try {
+            SharedPreferences target = context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+            if (target.getBoolean(CLEARED_FIELD, false)) {
+                removeLegacySecretBestEffort(context);
+                return "";
+            }
+
+            String current = target.getString(FIELD, "");
+            if (current != null && !current.isEmpty()) {
+                try {
+                    String value = decrypt(current);
+                    removeLegacySecretBestEffort(context);
+                    return value;
+                } catch (Exception ignored) {
+                    // Try the legacy ciphertext if it can still be decrypted with the original key.
+                }
+            }
+
             // Migration reads require the original Keystore key; they never create a replacement.
             SharedPreferences legacy = context.getSharedPreferences(LEGACY_PREF, Context.MODE_PRIVATE);
             String legacyCiphertext = legacy.getString(FIELD, "");
             if (legacyCiphertext == null || legacyCiphertext.isEmpty()) return "";
             return migrateLegacyCiphertext(context, legacyCiphertext);
         } catch (Exception ignored) {
-            // A failed read keeps the ciphertext and original Keystore key untouched.
+            // Corrupt preferences or an unavailable Keystore must not crash the widget provider.
             return "";
         }
     }
