@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
 import {
   _updateChannelTelemetry, getMediaPlayerState, markChannelPlaybackEnded,
@@ -19,6 +19,7 @@ type Args = {
 
 export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates }: Args) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const [retryVersion, setRetryVersion] = useState(0);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
   const resumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
@@ -178,7 +179,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [playerState.video.currentTrack?.id, playerState.activeChannel]);
+  }, [playerState.video.currentTrack?.id, playerState.activeChannel, retryVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -209,5 +210,17 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     }
   }), []);
 
-  return { hostRef, playerRef, readyRef, activeTrackRef, isPlayingRef, stopEngine, applyVolume };
+  const retryCurrentVideo = () => {
+    _updateChannelTelemetry('video', {
+      isLoading: true,
+      isPlaying: false,
+      errorMessage: null,
+    });
+    setRetryVersion((version) => version + 1);
+  };
+
+  return {
+    hostRef, playerRef, readyRef, activeTrackRef, isPlayingRef,
+    stopEngine, applyVolume, retryCurrentVideo,
+  };
 }

@@ -158,6 +158,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     isPlayingRef: isVideoPlayingRef,
     stopEngine: stopVideoYtEngine,
     applyVolume: applyVolumeToVideoEngine,
+    retryCurrentVideo: retryVideoYtEngine,
   } = useVideoPlayerEngine({
     playerState, savedVolume, videoMuted, videoPlaybackRate,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
@@ -1238,7 +1239,24 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
 
               </div>
-              {video.errorMessage && <p className="mt-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>}
+              {video.errorMessage && (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 flex-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>
+                  <button
+                    type="button"
+                    disabled={video.isLoading}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      retryVideoYtEngine();
+                    }}
+                    className="shrink-0 rounded-full border border-rose-300/70 bg-rose-500/10 px-2.5 py-1 text-[10px] font-extrabold text-rose-700 disabled:opacity-50"
+                    aria-label="Thử tải lại trình phát video"
+                  >
+                    {video.isLoading ? 'Đang thử lại...' : 'Thử lại'}
+                  </button>
+                </div>
+              )}
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
               <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>

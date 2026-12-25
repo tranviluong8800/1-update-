@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const engine = readFileSync(resolve(process.cwd(), 'src/components/useVideoPlayerEngine.ts'), 'utf8');
+const tabWeb = readFileSync(resolve(process.cwd(), 'src/components/TabWeb.tsx'), 'utf8');
+
+assert.match(engine, /const \[retryVersion, setRetryVersion\] = useState\(0\)/,
+  'Video engine must hold a retry generation');
+assert.match(engine, /\[playerState\.video\.currentTrack\?\.id, playerState\.activeChannel, retryVersion\]/,
+  'Changing retry generation must tear down and remount the same current video');
+assert.match(engine, /const retryCurrentVideo = \(\) => \{[\s\S]*?isLoading: true,[\s\S]*?errorMessage: null,[\s\S]*?setRetryVersion\(\(version\) => version \+ 1\)/,
+  'Retry action must reset failure telemetry and remount the player');
+assert.match(engine, /stopEngine, applyVolume, retryCurrentVideo/,
+  'The player hook must expose the retry action');
+
+assert.match(tabWeb, /retryCurrentVideo: retryVideoYtEngine/,
+  'TabWeb must receive the current video retry action');
+assert.match(tabWeb, /aria-label="Thử tải lại trình phát video"/,
+  'A retry control must be available when the current video reports an error');
+assert.match(tabWeb, /onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*retryVideoYtEngine\(\);\s*\}\}/,
+  'The retry control must remount the current video without bubbling to popup gestures');
+
+console.log('Current-video player retry control regression: 7 assertions passed.');
