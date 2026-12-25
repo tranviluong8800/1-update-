@@ -482,15 +482,16 @@ public class NotificationReaderService extends NotificationListenerService {
                 String sourceJson = hasLegacyJson ? legacyJson : "[]";
                 if (!isValidRecentNotificationsJson(sourceJson)) return false;
                 SharedPreferences.Editor editor = recent.edit().putString(KEY_RECENT_NOTIF_JSON, sourceJson);
-                if (hasLegacySpoken) editor.putString(KEY_LAST_NOTIFICATION_SPOKEN, legacySpoken);
+                if (hasLegacySpoken && legacySpoken != null) editor.putString(KEY_LAST_NOTIFICATION_SPOKEN, legacySpoken);
                 if (!editor.commit()) return false;
                 currentJson = recent.getString(KEY_RECENT_NOTIF_JSON, null);
                 if (!sourceJson.equals(currentJson)) return false;
-                if (hasLegacySpoken
+                if (hasLegacySpoken && legacySpoken != null
                         && !legacySpoken.equals(recent.getString(KEY_LAST_NOTIFICATION_SPOKEN, null))) {
                     return false;
                 }
-            } else if (hasLegacySpoken && (currentSpoken == null || currentSpoken.isEmpty())) {
+            } else if (hasLegacySpoken && legacySpoken != null
+                    && (currentSpoken == null || currentSpoken.isEmpty())) {
                 if (!recent.edit().putString(KEY_LAST_NOTIFICATION_SPOKEN, legacySpoken).commit()) {
                     return false;
                 }
