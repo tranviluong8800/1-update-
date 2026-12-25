@@ -145,7 +145,7 @@ public class NativeDatabaseBackupPlugin extends Plugin {
                 if (readOnlyCopy != null) readOnlyCopy.close();
             }
 
-            String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+            String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
             String archiveName = "VILUONG_BUSINESS_DB_PRE_ROOM_" + timestamp + ".zip";
             StringBuilder manifest = new StringBuilder();
             manifest.append("VILUONG BUSINESS PRE-ROOM DATABASE SNAPSHOT\n")
@@ -176,8 +176,10 @@ public class NativeDatabaseBackupPlugin extends Plugin {
                 addZipEntry(zip, manifestFile, "manifest.txt");
                 zip.finish();
             }
-            if (archive.exists() && !archive.delete()) {
-                throw new IllegalStateException("Không thay thế được gói DB cũ.");
+            // Never delete or replace a previously captured database archive.
+            // A collision is treated as a failed new capture so the older backup survives.
+            if (archive.exists()) {
+                throw new IllegalStateException("Tên bản sao DB đã tồn tại; giữ nguyên bản sao cũ.");
             }
             if (!tempArchive.renameTo(archive)) {
                 throw new IllegalStateException("Không hoàn tất được gói ZIP bản sao DB.");
