@@ -113,7 +113,7 @@ const googleRestoreEnd = googleAuth.indexOf('async function activateAccountScope
 const googleRestore = googleAuth.slice(googleRestoreStart, googleRestoreEnd);
 assert.ok(googleRestore.includes('legacyProfile?.uid === uid'), 'Legacy token migration must only apply to the same Firebase UID.');
 assert.ok(googleRestore.indexOf('if (saved)') < googleRestore.indexOf('clearLegacyGoogleAccessToken();'), 'Legacy Google tokens must not be removed before encrypted migration succeeds.');
-assert.ok(googleRestore.includes('retain the legacy copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
+assert.ok(googleRestore.includes('retain its existing copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
 
 
-console.log('Android API-key vault security and migration: 60 assertions passed.');
+console.log('Android API-key vault security and migration: 61 assertions passed.');
