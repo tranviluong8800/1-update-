@@ -54,6 +54,7 @@ interface FloatingAssistantBubbleProps {
   onMicDenied?: () => void;
   triggerWakeTestSignal?: number;
   triggerWakeRemainder?: string;
+  triggerStopListeningSignal?: number;
   hideBubbleVisual?: boolean;
 }
 
@@ -168,6 +169,7 @@ export const FloatingAssistantBubble: React.FC<FloatingAssistantBubbleProps> = (
   onMicDenied,
   triggerWakeTestSignal,
   triggerWakeRemainder,
+  triggerStopListeningSignal,
   hideBubbleVisual = false,
 }) => {
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
@@ -429,6 +431,13 @@ export const FloatingAssistantBubble: React.FC<FloatingAssistantBubbleProps> = (
       onDismissLockScreen?.();
     }
   };
+
+  // App-level Assistant Work decisions may cancel the current voice window.
+  // This stops the existing single mic owner instead of creating another recognizer.
+  useEffect(() => {
+    if (!triggerStopListeningSignal || triggerStopListeningSignal <= 0) return;
+    endAssistantSession({ dismissLock: false });
+  }, [triggerStopListeningSignal, isScreenLocked]);
 
   useEffect(() => {
     if (!assistantEnabled && sessionActiveRef.current) {
