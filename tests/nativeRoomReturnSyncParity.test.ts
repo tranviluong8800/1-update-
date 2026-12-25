@@ -67,7 +67,7 @@ const settings = readFileSync(
   'utf8',
 );
 const nativeExportStart = settings.indexOf('fun exportJsonBackup()');
-const nativeExportEnd = settings.indexOf('fun ', nativeExportStart + 5);
+const nativeExportEnd = settings.indexOf('\n    fun saveServiceKeys()', nativeExportStart);
 const nativeExport = settings.slice(nativeExportStart, nativeExportEnd < 0 ? undefined : nativeExportEnd);
 assert.ok(nativeExport.includes('backupRepository.orders(uid)'), 'Native JSON export must read orders from Room.');
 assert.ok(nativeExport.includes('backupRepository.customers(uid)'), 'Native JSON export must read customers from Room.');
