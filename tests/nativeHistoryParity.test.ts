@@ -38,7 +38,7 @@ assert.ok(screen.includes('sendHistoryAction("history:deferSuggestion"'), 'Nativ
 assert.ok(screen.includes('sendHistoryAction("history:dismissSuggestion"'), 'Native dismiss must use the existing App handler.');
 assert.ok(screen.includes('sendHistoryAction("history:createOrderFromSuggestion"'), 'Native order creation must use the existing App handler.');
 assert.ok(screen.includes('sendHistoryAction("history:saveReminderFromSuggestion"'), 'Native reminders must use the existing App handler.');
-assert.ok(screen.includes('fun updateSuggestionStatus(suggestionId: String, status: String)'), 'Native History must update suggestion state immediately after user actions.');
+assert.ok(screen.includes('fun updateSuggestionStatus(suggestionId: String, status: String, deferReason: String? = null)'), 'Native History must update suggestion state immediately after user actions and retain an optional defer reason.');
 assert.ok(screen.includes('row.copy(subheading = status, raw = updatedRaw)'), 'Native History must update both the visible status and the saved detail payload.');
 assert.ok(screen.includes('deferReason: String? = null'), 'Native defer must preserve the existing defer-reason field.');
 assert.ok(screen.includes('updatedRaw.put("deferReason", deferReason)'), 'Native History detail must show the same defer reason as React.');
