@@ -555,8 +555,7 @@ internal fun NativeCreateOrderScreen(
                     order.put("id",id)
                     order.put("orderCode",old?.string("orderCode")?.takeIf{it.isNotBlank()} ?: "VL-"+SimpleDateFormat("yyMMdd-HHmmss",Locale.US).format(Date()))
                     order.put("customerName",customerName.trim());order.put("phone",phone.trim());order.put("address",address.trim())
-                    val hasRealCustomerPhone = NativeCustomerPhoneMatcher.isValidVietnameseNumber(phone)
-                        && !NativeCustomerPhoneMatcher.matches(phone, "0900000000")
+                    val hasRealCustomerPhone = NativeCustomerPhoneMatcher.isRealVietnameseNumber(phone)
                     val existingCustomerId = order.optString("customerId", "").trim()
                     val existingLinkedCustomer = customers.firstOrNull {
                         it.string("id").trim() == existingCustomerId
@@ -883,8 +882,7 @@ internal fun NativeCustomersScreen(
         customer.optJSONArray("phoneAliases")?.let { aliases ->
             for(index in 0 until aliases.length()) knownPhones.add(aliases.optString(index,""))
         }
-        val hasRealPhone = orderPhone.isNotEmpty()
-            && !NativeCustomerPhoneMatcher.matches(orderPhone, "0900000000")
+        val hasRealPhone = NativeCustomerPhoneMatcher.isRealVietnameseNumber(orderPhone)
         if(hasRealPhone) return knownPhones.any { known ->
             NativeCustomerPhoneMatcher.matches(known, orderPhone)
         }
