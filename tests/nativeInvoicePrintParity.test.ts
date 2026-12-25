@@ -10,7 +10,7 @@ const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 
 assert.ok(nativeInvoice.includes('var includeImage by remember { mutableStateOf(true) }'), 'Native invoice must default to showing product images, matching Web.');
 assert.ok(nativeInvoice.includes('var includeBankLogo by remember { mutableStateOf(true) }'), 'Native invoice must default to showing bank logos, matching Web.');
-assert.equal((nativeInvoice.match(/NativeInvoiceTemplateOption\\(/g) || []).length, 20, 'Native invoice must expose all 20 supported template choices.');
+assert.equal((nativeInvoice.match(new RegExp('NativeInvoiceTemplateOption' + String.fromCharCode(92) + String.fromCharCode(40), 'g')) || []).length, 20, 'Native invoice must expose all 20 supported template choices.');
 assert.ok(nativeInvoice.includes('vl_invoice_media_options_v1'), 'Native invoice media options must persist between sessions.');
 assert.ok(nativeInvoice.includes('.put("includeImage", includeImage)'), 'Native print actions must carry the product-image option.');
 assert.ok(nativeInvoice.includes('.put("includeBankLogo", includeBankLogo)'), 'Native print actions must carry the bank-logo option.');
