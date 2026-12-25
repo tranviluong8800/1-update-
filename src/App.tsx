@@ -896,6 +896,7 @@ export default function App() {
   const [showPinUnlockPrompt, setShowPinUnlockPrompt] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [wakeTestSignal, setWakeTestSignal] = useState(0);
+  const [assistantStopSignal, setAssistantStopSignal] = useState(0);
   const [wakeTestRemainder, setWakeTestRemainder] = useState<string | undefined>(undefined);
   const [activeProactiveVoiceSuggestion, setActiveProactiveVoiceSuggestion] = useState<ProactiveNotifSuggestion | null>(null);
   const [nativeBubbleOverlayActive, setNativeBubbleOverlayActive] = useState(false);
@@ -4792,6 +4793,7 @@ export default function App() {
       proactiveReplyTimerRef.current = null;
     }
     setActiveProactiveVoiceSuggestion(null);
+    setAssistantStopSignal((value) => value + 1);
   };
 
   const handleCreateOrderFromProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
@@ -5012,6 +5014,7 @@ export default function App() {
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
     proactiveReplyTimerRef.current = null;
     setActiveProactiveVoiceSuggestion(null);
+    setAssistantStopSignal((value) => value + 1);
     proactiveSuggestionsRef.current = [];
     setProactiveSuggestions([]);
     setActiveProactiveBanner(null);
@@ -7656,6 +7659,7 @@ export default function App() {
         onMicDenied={() => reportAppError('mic_permission')}
         triggerWakeTestSignal={wakeTestSignal}
         triggerWakeRemainder={wakeTestRemainder}
+        triggerStopListeningSignal={assistantStopSignal}
         hideBubbleVisual={isNativeAndroid() && nativeBubbleOverlayActive}
       />
 
