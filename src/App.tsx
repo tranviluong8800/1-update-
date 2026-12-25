@@ -6165,6 +6165,8 @@ export default function App() {
           signature: `assistant-work:${String(candidate.fingerprint || '')}`.slice(0, 140),
           text: candidate.speechPrompt,
           speakFn: () => {
+            const current = proactiveSuggestionsRef.current.find((item) => item.id === savedSuggestion.id);
+            if (current?.status !== 'pending') return;
             speakVietnamese(candidate.speechPrompt, {
               volume: settingsRef.current.assistantVolume,
               persona: settingsRef.current.voicePersona,
