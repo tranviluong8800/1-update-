@@ -167,6 +167,7 @@ import { initServiceApiKeys, saveServiceApiKeys } from './services/serviceKeys';
 import {
   loadGpsPermissionPreference,
   loadShopLocationProfile,
+  saveShopLocationProfile,
 } from './services/shopLocationService';
 import {
   analyzeNotificationForProactivePrompt,
@@ -177,6 +178,7 @@ import {
   saveProactiveSuggestions,
 } from './services/proactiveNotificationAssistant';
 import { registerBackModalHandler, tryHandleTopModalBack } from './utils/backNavigation';
+import { osmReverseGeocode } from './utils/osmRouting';
 import { Icon3D, Icon3DName } from './components/Icon3D';
 import { TabOverview } from './components/TabOverview';
 import { OrderPrefill, TabOrders } from './components/TabOrders';
@@ -485,6 +487,60 @@ export default function App() {
   );
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
+
+  useEffect(() => {
+    const handleNativeShopGpsRequest = () => {
+      const saveResult = (ok: boolean, message: string) => {
+        try {
+          localStorage.setItem('vl_native_settings_shop_gps_result', JSON.stringify({
+            ok,
+            message,
+            updatedAt: new Date().toISOString(),
+          }));
+        } catch {}
+      };
+      void (async () => {
+        const gps = await nativeGetCurrentGps();
+        if (!gps.ok || typeof gps.lat !== 'number' || typeof gps.lon !== 'number') {
+          throw new Error(gps.message || 'Không lấy được GPS. Kiểm tra quyền Vị trí và bật GPS trên máy.');
+        }
+        const lat = gps.lat;
+        const lon = gps.lon;
+        const resolvedAddress = await osmReverseGeocode(lat, lon).catch(() => '');
+        const cleanAddress = resolvedAddress.trim() || settings.shopAddress?.trim() || '';
+        if (!cleanAddress) {
+          throw new Error('Đã lấy tọa độ GPS nhưng không xác định được địa chỉ. Anh nhập địa chỉ cửa hàng rồi lưu lại.');
+        }
+        const businessName = settings.businessName?.trim() || OWNER_IDENTITY.businessName;
+        const ownerPhone = settings.ownerPhone?.trim() || OWNER_IDENTITY.phone;
+        const patch: Partial<AppSettings> = {
+          businessName,
+          ownerPhone,
+          shopAddress: cleanAddress,
+          shopLat: lat,
+          shopLon: lon,
+          shopAddressConfigured: true,
+        };
+        setSettings((previous) => ({ ...previous, ...patch }));
+        const saved = await saveShopLocationProfile({
+          businessName,
+          shopAddress: cleanAddress,
+          ownerPhone,
+          shopLat: lat,
+          shopLon: lon,
+          configured: true,
+          updatedAt: new Date().toISOString(),
+        });
+        saveResult(true, saved.savedFirebase
+          ? `Đã lấy GPS (${lat.toFixed(5)}, ${lon.toFixed(5)}) và lưu trên máy + Firebase.`
+          : `Đã lấy GPS (${lat.toFixed(5)}, ${lon.toFixed(5)}) và lưu địa chỉ cửa hàng trên máy.`);
+      })().catch((failure) => {
+        saveResult(false, failure instanceof Error ? failure.message : 'Không thể lấy GPS cửa hàng.');
+      });
+    };
+    window.addEventListener('vl-native-settings-use-shop-gps', handleNativeShopGpsRequest);
+    return () => window.removeEventListener('vl-native-settings-use-shop-gps', handleNativeShopGpsRequest);
+  }, [settings.businessName, settings.ownerPhone, settings.shopAddress]);
 
   useEffect(() => {
     const handleNativeSettingsUpdate = (event: Event) => {

@@ -378,6 +378,11 @@ internal fun NativeSettingsScreen(uid: String) {
     var ownerName by remember { mutableStateOf("") }
     var ownerPhone by remember { mutableStateOf("") }
     var shopAddress by remember { mutableStateOf("") }
+    var shopLat by remember { mutableStateOf<Double?>(null) }
+    var shopLon by remember { mutableStateOf<Double?>(null) }
+    var shopGpsStatus by remember { mutableStateOf("") }
+    var shopGpsBusy by remember { mutableStateOf(false) }
+    var lastShopGpsResultToken by remember { mutableStateOf("") }
     var assistantEnabled by remember { mutableStateOf(true) }
     var wakeEnabled by remember { mutableStateOf(true) }
     var lockScreenEnabled by remember { mutableStateOf(true) }
@@ -575,6 +580,8 @@ internal fun NativeSettingsScreen(uid: String) {
             ownerName = saved.optString("ownerName", "")
             ownerPhone = saved.optString("ownerPhone", "")
             shopAddress = saved.optString("shopAddress", "")
+            shopLat = if (saved.has("shopLat") && !saved.isNull("shopLat")) saved.optDouble("shopLat") else null
+            shopLon = if (saved.has("shopLon") && !saved.isNull("shopLon")) saved.optDouble("shopLon") else null
             assistantEnabled = saved.optBoolean("assistantEnabled", assistantEnabled)
             wakeEnabled = saved.optBoolean("backgroundAssistantEverywhere", saved.optBoolean("wakeWordEnabled", wakeEnabled))
             lockScreenEnabled = saved.optBoolean("lockScreenAssistantEnabled", lockScreenEnabled)
@@ -655,6 +662,25 @@ internal fun NativeSettingsScreen(uid: String) {
 
     LaunchedEffect(activity) {
         while (true) {
+            readNativeWebStorage(activity, "vl_native_settings_shop_gps_result") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastShopGpsResultToken) {
+                        lastShopGpsResultToken = token
+                        shopGpsStatus = result.optString("message", "")
+                        shopGpsBusy = false
+                        readNativeWebStorage(activity, "vl_settings") { settingsRaw ->
+                            val saved = try { JSONObject(settingsRaw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
+                            shopLat = if (saved.has("shopLat") && !saved.isNull("shopLat")) saved.optDouble("shopLat") else shopLat
+                            shopLon = if (saved.has("shopLon") && !saved.isNull("shopLon")) saved.optDouble("shopLon") else shopLon
+                            shopAddress = saved.optString("shopAddress", shopAddress)
+                            businessName = saved.optString("businessName", businessName)
+                            ownerPhone = saved.optString("ownerPhone", ownerPhone)
+                        }
+                    }
+                }
+            }
             readNativeWebStorage(activity, "vl_native_settings_action_result") { raw ->
                 if (raw.isNotBlank()) {
                     val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
@@ -792,6 +818,24 @@ internal fun NativeSettingsScreen(uid: String) {
             Text("Trung tâm cài đặt Native", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("Tài khoản: ${uid.take(8)}…", color = TextMuted, fontSize = 10.sp)
             Text("Thay đổi được đồng bộ về cấu hình hiện tại của ứng dụng.", color = TextMuted, fontSize = 11.sp)
+            Text(
+                if (shopLat != null && shopLon != null) "Tọa độ gốc: %.5f, %.5f".format(shopLat, shopLon)
+                else "Chưa có tọa độ GPS gốc cửa hàng.",
+                color = TextMuted,
+                fontSize = 10.sp
+            )
+            OutlinedButton(
+                onClick = {
+                    shopGpsBusy = true
+                    shopGpsStatus = "Đang lấy GPS và xác định địa chỉ cửa hàng..."
+                    dispatchNativeWebEvent(activity, "vl-native-settings-use-shop-gps", JSONObject())
+                },
+                enabled = !shopGpsBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (shopGpsBusy) "Đang lấy vị trí..." else "Lấy GPS hiện tại làm cửa hàng")
+            }
+            if (shopGpsStatus.isNotBlank()) Text(shopGpsStatus, color = TextMuted, fontSize = 11.sp)
         }
 
         GlassPanel {
