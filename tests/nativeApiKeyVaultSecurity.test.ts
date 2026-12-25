@@ -107,7 +107,7 @@ assert.ok(nativeBridge.includes('WidgetSecretStore.save(getContext(), key);') &&
 assert.ok(widgetSecretStore.includes('private static SecretKey existingKey()'), 'Widget reads must require the original Keystore key.');
 const widgetReadStart = widgetSecretStore.indexOf('static String read(Context context)');
 const widgetRead = widgetSecretStore.slice(widgetReadStart);
-assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an existing key, never create a replacement.');
+assert.ok(widgetSecretStore.includes('cipher.init(Cipher.DECRYPT_MODE, existingKey(),'), 'Widget decryption must use the existing device Keystore key.');
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
