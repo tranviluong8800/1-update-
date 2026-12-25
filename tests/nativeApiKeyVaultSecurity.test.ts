@@ -61,6 +61,8 @@ const deleteSlotHandler = tabSettings.slice(
   tabSettings.indexOf('const handleSlotFieldChange'),
 );
 assert.ok(deleteSlotHandler.indexOf('await flushApiKeyManagerChange') < deleteSlotHandler.indexOf('dispatchActionTtsEvent'), 'Delete success feedback must follow durable vault storage.');
+const resetStatusHandler = tabSettings.slice(tabSettings.indexOf('const handleResetKeyStatuses'), tabSettings.indexOf('const handleSlotFieldChange'));
+assert.ok(resetStatusHandler.indexOf('await flushApiKeyManagerChange') < resetStatusHandler.indexOf('onSpeakText'), 'Reset-status voice confirmation must follow durable vault storage.');
 assert.ok(tabSettings.includes('setKeyManagerConfig(upsertApiKeySlot(nextSlot));\n                            void flushApiKeyManagerChange'), 'Toggling an API slot must flush its encrypted configuration.');
 assert.ok(tabSettings.includes("void flushApiKeyManagerChange('Cấu hình định tuyến AI')"), 'Routing and cooldown settings must be flushed to the encrypted vault.');
 
@@ -135,4 +137,4 @@ assert.ok(legacyMigration.includes('retain its existing copy for a later migrati
 assert.ok(!migrationFailure.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
 
 
-console.log('Android API-key vault security and migration: 67 assertions passed.');
+console.log('Android API-key vault security and migration: 68 assertions passed.');
