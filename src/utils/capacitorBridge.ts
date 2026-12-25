@@ -510,6 +510,8 @@ export interface ViLuongBridgePlugin {
   stopNativeSpeechRecognition: (options?: { sessionId?: number }) => Promise<{ stopped: boolean; staleSession?: boolean }>;
   saveSecureApiKeys: (options: { payload: string }) => Promise<{ saved: boolean; encrypted: boolean }>;
   loadSecureApiKeys: () => Promise<{ payload: string; encrypted: boolean }>;
+  saveSecureServiceApiKeys: (options: { payload: string }) => Promise<{ saved: boolean; encrypted: boolean }>;
+  loadSecureServiceApiKeys: () => Promise<{ payload: string; encrypted: boolean; decryptFailed?: boolean }>;
   clearSecureApiKeys: () => Promise<{ cleared: boolean }>;
   requestAddQuickSettingsTile: () => Promise<{ requested: boolean; message?: string }>;
   replayLastNotificationTenTimes: (options?: {
