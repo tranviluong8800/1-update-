@@ -2263,22 +2263,17 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           }
         }
 
-        let calledNow = false;
-        if (resolvedPhone && (sendOpts?.source === 'voice' || isNativeAndroid())) {
-          calledNow = await nativeCallPhone(resolvedPhone, resolvedName);
-        }
-
+        // Never place a phone call directly from a voice/AI command. Keep the
+        // number in a pending action and require an explicit user tap on "Gọi ngay".
         const reply = resolvedPhone
-          ? calledNow
-            ? `Đang kết nối cuộc gọi tới ${resolvedName} (${resolvedPhone}).`
-            : `Đã tìm thấy ${resolvedName} (${resolvedPhone}). Bấm Gọi để kết nối ngay:`
+          ? `Đã tìm thấy ${resolvedName} (${resolvedPhone}). Anh kiểm tra số rồi bấm Gọi ngay để xác nhận:`
           : `Chưa thấy số của ${resolvedName} trong danh bạ. Anh nhập số bên dưới để gọi nhé:`;
         onAddMessage({
           id: `msg-${Date.now()}-a`,
           role: 'assistant',
           text: reply,
           timestamp: new Date().toISOString(),
-          actionSummary: calledNow ? `Đang gọi ${resolvedName} (${resolvedPhone})` : undefined,
+          actionSummary: undefined,
           pendingCall: {
             contactName: resolvedName,
             phone: resolvedPhone,
@@ -2987,6 +2982,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
         const action = data.action || {};
         let actionSummary = '';
+        let pendingCallPayload: ChatMessage['pendingCall'];
         let musicObj: ChatMessage['music'];
         let shoppingItems: ChatMessage['shoppingItems'];
         let aiProductResults: ChatMessage['productResults'];
@@ -3069,9 +3065,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               if (contactRes.name) targetName = contactRes.name;
             }
           }
-          const called = await nativeCallPhone(targetPhone, targetName);
-          actionSummary = called
-            ? `Đang gọi cho ${targetName}`
+          pendingCallPayload = targetPhone
+            ? { contactName: targetName, phone: targetPhone }
+            : undefined;
+          actionSummary = targetPhone
+            ? `Đã chuẩn bị cuộc gọi tới ${targetName}; cần anh xác nhận bằng nút Gọi ngay.`
             : `Chưa tìm thấy số của ${query} để gọi`;
         } else if (action.type === 'send_message') {
           const query = action.contactName || '';
@@ -3133,7 +3131,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                 ? musicSpokenReply
                 : String(data.reply || '').trim() || musicSpokenReply)
             : String(data.reply || '').trim();
-        const finalReply = rawReply || 'Dạ em đã xử lý xong.';
+        const finalReply = action.type === 'call_contact'
+          ? (pendingCallPayload
+              ? `Đã tìm thấy ${pendingCallPayload.contactName} (${pendingCallPayload.phone}). Anh kiểm tra số rồi bấm Gọi ngay để xác nhận cuộc gọi.`
+              : `Chưa tìm thấy số của ${action.contactName || 'người cần gọi'}. Anh kiểm tra lại tên hoặc số điện thoại nhé.`)
+          : (rawReply || 'Dạ em đã xử lý xong.');
 
         const botMsg: ChatMessage = {
           id: `msg-${Date.now()}-a`,
@@ -3149,6 +3151,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           embedType: isMapSearch ? 'maps_search' : shoppingItems ? 'shopping' : undefined,
           webQuery: isMapSearch ? searchQuery : undefined,
           actionSummary: actionSummary || undefined,
+          pendingCall: pendingCallPayload,
         };
         onAddMessage(botMsg);
         if (settings.assistantReadAloud && !(action.type === 'play_music' && musicSpokenReply === 'Em chưa thể mở nhạc khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.')) {
