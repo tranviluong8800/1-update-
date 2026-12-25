@@ -489,14 +489,15 @@ The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed succes
 
 ## Addendum 4 — Notification content at rest and in Logcat (26-12-2026)
 
-Source commit with passing Guard #344: `6871893331a0ec4141a5514a19a404699a1dc613`.
+Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba`.
 
 - `NotificationReaderService` no longer writes the human-readable notification line to Logcat. It logs package/profile/notification IDs, message length and sender-presence only; the actual message remains in the app's History and is still passed to the Reader TTS path.
 - The native recent-notification cache (`recent_notifications_json` and `last_notification_spoken`) has moved out of mixed `vl_bridge_prefs` into `vl_notification_recent_private.xml`.
 - Legacy migration runs in the `MY_PACKAGE_REPLACED` worker before `pending.finish()`, in MainActivity before `BridgeActivity.onCreate`, and in the Reader record/read/replay methods. It commits the private copy and reads it back before removing the old keys. If commit/verification fails, callers continue using the old mixed preference file; no history is dropped. If legacy cleanup fails after verified migration, new writes continue in the private file and cleanup is retried.
+- If an older APK is installed and writes new records into the legacy file while the private cache already exists, migration merges both arrays, deduplicates by `uniqueKey`, sorts by timestamp and keeps the newest bounded 2,000 entries. A corrupt legacy JSON copy cannot shadow a valid private cache and is retained for recovery rather than silently deleted.
 - Android legacy backup and Android 12+ cloud/device-transfer rules exclude `vl_notification_recent_private.xml`. The mixed `vl_bridge_prefs.xml` is deliberately not excluded wholesale because it also contains Reader/Quick Settings/TTS configuration; after first successful migration only the two raw notification-text keys are removed.
-- Regression: `nativeNotificationLogPrivacy.test.ts` 9 assertions; `nativeNotificationRecentCachePrivacy.test.ts` 21 assertions; `nativeBackupCredentialExclusion.test.ts` 27 runtime assertions.
-- Guard #344 SUCCESS at source commit `6871893331a0ec4141a5514a19a404699a1dc613`: 11 Bun test groups PASS, 0 FAIL; boot receiver 17 assertions, recent-cache migration 23 assertions, Logcat privacy 9 assertions, backup exclusions 27 assertions; all isolated Native JVM data-integrity guards PASS. Release #1520 is queued/running and must independently confirm the signed APK/V2/package/version/artifact.
+- Regression: `nativeNotificationLogPrivacy.test.ts` 9 assertions; `nativeNotificationRecentCachePrivacy.test.ts` 29 assertions (migration, rollback merge, corrupt legacy preservation and backup timing); `nativeBackupCredentialExclusion.test.ts` 27 runtime assertions.
+- Guard #352 SUCCESS at source commit `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba`: 11 Bun test groups PASS, 0 FAIL; boot receiver 17 assertions, Assistant Work 43, recent-cache migration 29, Logcat privacy 9, backup exclusions 27; all isolated Native JVM data-integrity guards PASS. Release #1528 is running and must independently confirm the signed APK/V2/package/version/artifact.
 
 ### Remaining notification backup risk
 
