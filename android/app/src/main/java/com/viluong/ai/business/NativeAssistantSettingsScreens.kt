@@ -513,10 +513,48 @@ internal fun NativeSettingsScreen(uid: String) {
         }
     }
 
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("Không đọc được tệp sao lưu.")
+                val snapshot = JSONObject(raw)
+                if (!snapshot.has("orders") && !snapshot.has("customers") && !snapshot.has("inventory")) {
+                    throw IllegalArgumentException("Tệp không có cấu trúc bản sao VĨ LƯƠNG BUSINESS.")
+                }
+                val hasAtLeastOneArray = listOf("orders", "customers", "inventory").any { key ->
+                    snapshot.opt(key) is JSONArray
+                }
+                if (!hasAtLeastOneArray) throw IllegalArgumentException("Tệp không chứa danh sách dữ liệu hợp lệ.")
+                pendingRestoreJson = snapshot
+                backupStatus = "Đã đọc bản sao. Kiểm tra nội dung rồi xác nhận khôi phục."
+            } catch (failure: Exception) {
+                backupStatus = failure.message ?: "Tệp sao lưu không hợp lệ."
+            }
+        }
+    }
+
+    fun sendSettingsAction(action: String, payload: JSONObject = JSONObject()) {
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-shell-action",
+            JSONObject().put("action", action).put("payload", payload)
+        )
+    }
+
+    fun saveWebSettings(patch: JSONObject) {
+        dispatchNativeWebEvent(activity, "vl-native-settings-updated", patch)
+        saveMessage = "Đã lưu cài đặt"
+    }
     fun compressInvoiceAsset(uri: Uri): String {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IllegalArgumentException("Không đọc được ảnh đã chọn.")
+        val boundsRead = context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+            true
+        } ?: false
+        if (!boundsRead) throw IllegalArgumentException("Không đọc được ảnh đã chọn.")
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
             throw IllegalArgumentException("Tệp đã chọn không phải ảnh hợp lệ.")
         }
@@ -586,41 +624,6 @@ internal fun NativeSettingsScreen(uid: String) {
         ActivityResultContracts.GetContent()
     ) { uri -> if (uri != null) saveInvoiceAsset(uri, false) }
 
-    val openBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: throw IllegalStateException("Không đọc được tệp sao lưu.")
-                val snapshot = JSONObject(raw)
-                if (!snapshot.has("orders") && !snapshot.has("customers") && !snapshot.has("inventory")) {
-                    throw IllegalArgumentException("Tệp không có cấu trúc bản sao VĨ LƯƠNG BUSINESS.")
-                }
-                val hasAtLeastOneArray = listOf("orders", "customers", "inventory").any { key ->
-                    snapshot.opt(key) is JSONArray
-                }
-                if (!hasAtLeastOneArray) throw IllegalArgumentException("Tệp không chứa danh sách dữ liệu hợp lệ.")
-                pendingRestoreJson = snapshot
-                backupStatus = "Đã đọc bản sao. Kiểm tra nội dung rồi xác nhận khôi phục."
-            } catch (failure: Exception) {
-                backupStatus = failure.message ?: "Tệp sao lưu không hợp lệ."
-            }
-        }
-    }
-
-    fun sendSettingsAction(action: String, payload: JSONObject = JSONObject()) {
-        dispatchNativeWebEvent(
-            activity,
-            "vl-native-shell-action",
-            JSONObject().put("action", action).put("payload", payload)
-        )
-    }
-
-    fun saveWebSettings(patch: JSONObject) {
-        dispatchNativeWebEvent(activity, "vl-native-settings-updated", patch)
-        saveMessage = "Đã lưu cài đặt"
-    }
     fun updateFirebaseDiagnostics(payload: JSONObject) {
         val web = payload.optJSONObject("web") ?: JSONObject()
         val native = payload.optJSONObject("native")
@@ -1177,8 +1180,8 @@ internal fun NativeSettingsScreen(uid: String) {
                 ) { Text(if (signatureImageUrl.isNotBlank()) "Đổi chữ ký" else "Chọn chữ ký") }
             }
             Text(
-                "Logo: " + if (businessLogoUrl.isNotBlank()) "đã có" else "chưa có" +
-                    " · Chữ ký: " + if (signatureImageUrl.isNotBlank()) "đã có" else "chưa có",
+                "Logo: " + (if (businessLogoUrl.isNotBlank()) "đã có" else "chưa có") +
+                    " · Chữ ký: " + (if (signatureImageUrl.isNotBlank()) "đã có" else "chưa có"),
                 color = TextMuted,
                 fontSize = 10.sp
             )
