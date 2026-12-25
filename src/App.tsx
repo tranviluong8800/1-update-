@@ -4786,7 +4786,17 @@ export default function App() {
     });
   };
 
+  const clearProactiveVoiceSession = (suggestionId: string) => {
+    if (activeProactiveVoiceSuggestion?.id !== suggestionId) return;
+    if (proactiveReplyTimerRef.current) {
+      window.clearTimeout(proactiveReplyTimerRef.current);
+      proactiveReplyTimerRef.current = null;
+    }
+    setActiveProactiveVoiceSuggestion(null);
+  };
+
   const handleCreateOrderFromProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
+    clearProactiveVoiceSession(sug.id);
     const nextList = proactiveSuggestionsRef.current.map((s) =>
       s.id === sug.id ? { ...s, status: 'ordered' as const } : s
     );
@@ -4811,6 +4821,7 @@ export default function App() {
   };
 
   const handleSaveCustomerReminderFromSuggestion = (sug: ProactiveNotifSuggestion) => {
+    clearProactiveVoiceSession(sug.id);
     const displayName = normalizeVietnamesePersonName((sug.extracted.customerName || sug.sender || '').trim());
     const cleanPhone = normalizeVNPhone(sug.extracted.phone || '');
 
@@ -4890,6 +4901,7 @@ export default function App() {
   };
 
   const handleDeferProactiveSuggestion = (suggestionId: string) => {
+    clearProactiveVoiceSession(suggestionId);
     const nextList = proactiveSuggestionsRef.current.map((s) =>
       s.id === suggestionId
         ? { ...s, status: 'deferred' as const, deferReason: 'Người dùng chọn nhắc lại sau' }
@@ -4901,6 +4913,7 @@ export default function App() {
   };
 
   const handleDismissProactiveSuggestion = (suggestionId: string) => {
+    clearProactiveVoiceSession(suggestionId);
     const nextList = proactiveSuggestionsRef.current.map((s) =>
       s.id === suggestionId ? { ...s, status: 'dismissed' as const } : s
     );
@@ -4910,6 +4923,8 @@ export default function App() {
   };
 
   const beginProactiveVoiceReply = (sug: ProactiveNotifSuggestion) => {
+    const currentSuggestion = proactiveSuggestionsRef.current.find((item) => item.id === sug.id);
+    if (currentSuggestion && currentSuggestion.status !== 'pending') return;
     setActiveProactiveVoiceSuggestion(sug);
     proactiveReplyRetryRef.current = false;
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
@@ -4935,6 +4950,11 @@ export default function App() {
 
   const handleReplayProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
     if (settings.proactiveNotifVoiceEnabled === false) return;
+    const replayed = proactiveSuggestionsRef.current.map((item) =>
+      item.id === sug.id ? { ...item, status: 'pending' as const, deferReason: undefined } : item
+    );
+    proactiveSuggestionsRef.current = replayed;
+    setProactiveSuggestions(replayed);
     speakVietnamese(sug.speechPrompt, {
       volume: settings.assistantVolume,
       persona: settings.voicePersona,
@@ -4949,6 +4969,7 @@ export default function App() {
     const pending = activeProactiveVoiceSuggestion;
     if (!pending) return false;
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
+    proactiveReplyTimerRef.current = null;
     const normalized = stripAccentsLower(command);
     const isMachinePaymentSuggestion =
       pending.group === 'bank_transfer' || pending.group === 'deposit_debt';
@@ -5011,6 +5032,9 @@ export default function App() {
   proactiveReplyHandlerRef.current = handleProactiveVoiceReply;
 
   const handleClearProactiveSuggestions = () => {
+    if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
+    proactiveReplyTimerRef.current = null;
+    setActiveProactiveVoiceSuggestion(null);
     proactiveSuggestionsRef.current = [];
     setProactiveSuggestions([]);
     setActiveProactiveBanner(null);
@@ -5862,7 +5886,10 @@ export default function App() {
               enabled: settingsRef.current.assistantEnabled,
               interrupt: false,
               channel: 'notification',
-              onEnd: () => beginProactiveVoiceReply(proactiveCandidate),
+              onEnd: () => {
+                const current = proactiveSuggestionsRef.current.find((item) => item.id === proactiveCandidate.id);
+                if (current?.status === 'pending') beginProactiveVoiceReply(proactiveCandidate);
+              },
             });
           },
         });
@@ -6164,7 +6191,10 @@ export default function App() {
               enabled: settingsRef.current.assistantEnabled,
               interrupt: false,
               channel: 'notification',
-              onEnd: () => beginProactiveVoiceReply(savedSuggestion),
+              onEnd: () => {
+                const current = proactiveSuggestionsRef.current.find((item) => item.id === savedSuggestion.id);
+                if (current?.status === 'pending') beginProactiveVoiceReply(savedSuggestion);
+              },
             });
           },
         });
