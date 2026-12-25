@@ -3204,11 +3204,9 @@ export default function App() {
     if (inventoryId) return rows.find((item) => item.id === inventoryId);
     const productName = stripAccentsLower(String(order.productName || '').trim());
     if (!productName) return undefined;
-    return rows.find((item) => stripAccentsLower(item.name) === productName)
-      || rows.find((item) => {
-        const inventoryName = stripAccentsLower(item.name);
-        return inventoryName.includes(productName) || productName.includes(inventoryName);
-      });
+    // Never guess a machine from a partial name. Product descriptions can overlap;
+    // inventory deductions require an explicit ID or an exact normalized name.
+    return rows.find((item) => stripAccentsLower(item.name) === productName);
   };
 
   const getOrderQuantity = (order: Partial<Order>) => {
@@ -3453,6 +3451,7 @@ export default function App() {
     setOrderPrefill({
       editingOrderId: targetOrder.id,
       editingOrderCode: targetOrder.orderCode,
+      inventoryId: targetOrder.inventoryId,
       customerName: targetOrder.customerName,
       phone: targetOrder.phone,
       address: targetOrder.address,
@@ -3609,6 +3608,7 @@ export default function App() {
           setOrderPrefill({
             editingOrderId: targetOrder.id,
             editingOrderCode: targetOrder.orderCode,
+      inventoryId: targetOrder.inventoryId,
             customerName: targetOrder.customerName,
             phone: targetOrder.phone,
             address: targetOrder.address,
@@ -5212,6 +5212,7 @@ export default function App() {
                             onQuickCreateOrder={(item) => {
                               setOrderPrefill({
                                 productName: item.name,
+                                inventoryId: item.id,
                                 productImage: item.imageUrl || item.imageUrls?.[0],
                                 totalPrice: item.price,
                                 warranty: item.warranty || '',
@@ -5929,6 +5930,7 @@ export default function App() {
                   setOrderPrefill({
                     editingOrderId: ord.id,
                     editingOrderCode: ord.orderCode,
+                    inventoryId: ord.inventoryId,
                     customerName: ord.customerName,
                     phone: ord.phone,
                     address: ord.address,
