@@ -55,6 +55,9 @@ assert.ok(apiKeyCard.includes('catch (error)'), 'API key UI must surface persist
 
 assert.ok(nativeBridge.includes('public void saveSecureServiceApiKeys(PluginCall call)'), 'Android bridge must implement service-key vault writes.');
 assert.ok(nativeBridge.includes('public void loadSecureServiceApiKeys(PluginCall call)'), 'Android bridge must implement service-key vault reads.');
+assert.ok(nativeBridge.includes('ViLuongServiceApiVaultAesKey'), 'Service keys must use a Keystore alias separate from AI keys.');
+assert.ok(nativeBridge.includes('getOrCreateServiceVaultSecretKey()'), 'Service-key writes must use the dedicated isolated Keystore key.');
+assert.ok(nativeBridge.includes('getExistingServiceVaultSecretKey()'), 'Service-key reads must require the original dedicated Keystore key.');
 assert.ok(nativeBridge.includes('Could not decrypt the existing service API vault entry'), 'Service vault decrypt errors must leave ciphertext untouched.');
 assert.ok(nativeBridge.includes('Android did not commit the encrypted service-key vault'), 'Service vault writes must require durable SharedPreferences commit.');
 assert.ok(nativeBridge.includes('Android did not commit the encrypted API-key vault'), 'AI vault writes must require durable SharedPreferences commit.');
@@ -66,4 +69,4 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 34 assertions passed.');
+console.log('Android API-key vault security and migration: 37 assertions passed.');
