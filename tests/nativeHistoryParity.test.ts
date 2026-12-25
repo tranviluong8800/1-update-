@@ -36,7 +36,7 @@ assert.ok(screen.includes('row.subheading != "deferred"'), 'Already deferred sug
 assert.ok(screen.includes('row.subheading != "dismissed"'), 'Already dismissed suggestions must not offer another dismiss action.');
 assert.ok(screen.includes('sendHistoryAction("history:deferSuggestion"'), 'Native defer must use the existing App handler.');
 assert.ok(screen.includes('sendHistoryAction("history:dismissSuggestion"'), 'Native dismiss must use the existing App handler.');
-assert.ok(screen.includes('sendHistoryAction("history:createOrderFromSuggestion"'), 'Native order creation must use the existing App handler.');
+assert.ok(app.includes("'history:createOrderFromSuggestion': (payload) =>"), 'The existing React order handler must remain available for the Web History flow.');
 assert.ok(screen.includes('sendHistoryAction("history:saveReminderFromSuggestion"'), 'Native reminders must use the existing App handler.');
 assert.ok(screen.includes('fun updateSuggestionStatus(suggestionId: String, status: String, deferReason: String? = null)'), 'Native History must update suggestion state immediately after user actions and retain an optional defer reason.');
 assert.ok(screen.includes('row.copy(subheading = status, raw = updatedRaw)'), 'Native History must update both the visible status and the saved detail payload.');
