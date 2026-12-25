@@ -4713,7 +4713,13 @@ export default function App() {
           let roomOrders: unknown = orders;
           let roomCustomers: unknown = customers;
           let roomInventory: unknown = inventory;
+          let roomDeletedIds = {
+            orders: [] as string[],
+            customers: [] as string[],
+            inventory: [] as string[],
+          };
           const uid = String(googleProfile?.uid || '').trim();
+          const localDeletedIds = readBusinessDeletionMarkers(uid);
           if (isNativeAndroid()) {
             if (!uid) throw new Error('Không có UID Firebase để khôi phục dữ liệu Native.');
             const room = await nativeReadBusinessRecordsFromRoom(uid);
@@ -4721,10 +4727,27 @@ export default function App() {
             roomOrders = room.records.vl_orders;
             roomCustomers = room.records.vl_customers;
             roomInventory = room.records.vl_inventory;
+            roomDeletedIds = {
+              orders: room.businessDeletedIds?.orders || [],
+              customers: room.businessDeletedIds?.customers || [],
+              inventory: room.businessDeletedIds?.inventory || [],
+            };
           }
-          const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders) ? snapshot.orders : roomOrders);
-          const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers) ? snapshot.customers : roomCustomers);
-          const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory) ? snapshot.inventory : roomInventory);
+          const deletedOrderIds = new Set([...roomDeletedIds.orders, ...localDeletedIds.orders]);
+          const deletedCustomerIds = new Set([...roomDeletedIds.customers, ...localDeletedIds.customers]);
+          const deletedInventoryIds = new Set([...roomDeletedIds.inventory, ...localDeletedIds.inventory]);
+          const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
+            ? snapshot.orders
+            : safeArray<unknown>(roomOrders).filter((row) => row && typeof row === 'object'
+              && !deletedOrderIds.has(String((row as { id?: string }).id || ''))));
+          const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
+            ? snapshot.customers
+            : safeArray<unknown>(roomCustomers).filter((row) => row && typeof row === 'object'
+              && !deletedCustomerIds.has(String((row as { id?: string }).id || ''))));
+          const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
+            ? snapshot.inventory
+            : safeArray<unknown>(roomInventory).filter((row) => row && typeof row === 'object'
+              && !deletedInventoryIds.has(String((row as { id?: string }).id || ''))));
           if (isNativeAndroid()) {
             const synced = await nativeSyncBusinessRecordsToRoom(uid, {
               vl_orders: nextOrders,
