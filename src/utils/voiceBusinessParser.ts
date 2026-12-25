@@ -1,4 +1,5 @@
 import { VIETNAMESE_BANKS } from '../data/banks';
+import { extractVNPhoneNumber } from './format';
 import {
   BankAccountSaved,
   Customer,
@@ -296,10 +297,10 @@ export function parseVoiceOrderDraft(
     if (matched.address) base.address = matched.address;
   }
 
-  // Phone inside spoken text if any
-  const phoneMatch = text.match(/\b(0\d{9,10})\b/);
+  // Phone inside spoken text, including local and international Vietnamese formats.
+  const phoneMatch = extractVNPhoneNumber(text);
   if (phoneMatch) {
-    base.phone = phoneMatch[1];
+    base.phone = phoneMatch;
   }
 
   // 2. Machine name after "máy ..."

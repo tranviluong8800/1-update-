@@ -1,6 +1,7 @@
 package com.viluong.ai.business;
 
 import android.annotation.SuppressLint;
+import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Intent;
@@ -10,12 +11,16 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.os.Environment;
+import android.os.Parcel;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
@@ -26,17 +31,28 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.ValueCallback;
+import android.webkit.PermissionRequest;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
 import android.widget.FrameLayout;
 import com.getcapacitor.JSObject;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONTokener;
+import org.json.JSONObject;
+import org.json.JSONArray;
 
 /**
  * Manages a single hardened native Android WebView docked inside MainActivity's
@@ -50,6 +66,13 @@ import org.json.JSONTokener;
  *   are intercepted and surfaced to React with an allowlisted package hint instead of crashing.
  */
 public final class EmbeddedBrowserManager {
+    public interface NativeShellBrowserListener {
+        void onBrowserStateChanged(String url, String title, int progress, boolean canGoBack, boolean canGoForward);
+
+        default void onBrowserEvent(String eventType, String url, String title, int progress,
+                                    int errorCode, String description, String packageHint) { }
+    }
+
     private static final EmbeddedBrowserManager INSTANCE = new EmbeddedBrowserManager();
 
     private static final Set<String> ALLOWED_APP_PACKAGES = new HashSet<>(Arrays.asList(
@@ -83,18 +106,45 @@ public final class EmbeddedBrowserManager {
         "tiktok.com/login"
     };
 
+    private static final String NATIVE_SHELL_SAVED_STATES_KEY = "vl.native.shell.browser.saved_states";
+    private static final String NATIVE_SHELL_ACTIVE_TAB_KEY = "vl.native.shell.browser.active_tab";
+    // Leave headroom below Binder's transaction limit for the rest of Activity state.
+    private static final int MAX_NATIVE_SHELL_SAVED_STATE_BYTES = 384 * 1024;
+
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
+    private volatile NativeShellBrowserListener nativeShellBrowserListener;
+    private final Map<String, Bundle> nativeShellTabStates = new HashMap<>();
+    private final ExecutorService nativeShellTranslationExecutor = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "vl-native-web-translation");
+        thread.setDaemon(true);
+        return thread;
+    });
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout fullscreenContainer;
     private String currentUrl = "";
     private String currentTitle = "";
+    // Invalidates queued translations as soon as the active document navigates.
+    private long nativeShellPageGeneration = 0L;
     private String defaultUserAgent = "";
     private boolean desktopMode = false;
     private volatile boolean adBlockEnabled = true;
     private boolean isVisible = false;
+    // Keep the docked browser session alive but completely hidden while the in-app video owns fullscreen.
+    private boolean mediaFullscreenSuppressed = false;
+    // Preserve browser visibility while the parallel Native Compose shell covers the legacy UI.
+    private boolean nativeShellOverlaySuppressed = false;
+    private boolean nativeShellWasBrowserVisible = false;
+    private boolean nativeShellBrowserActive = false;
+    private String nativeShellActiveTabId = "";
+    private WeakReference<FrameLayout> nativeShellBrowserContainerRef = new WeakReference<>(null);
+    private boolean nativeShellLegacyBoundsSaved = false;
+    private int nativeShellLegacyX = 0;
+    private int nativeShellLegacyY = 0;
+    private int nativeShellLegacyWidth = 0;
+    private int nativeShellLegacyHeight = 0;
     private int boundX = 0;
     private int boundY = 0;
     private int boundWidth = 0;
@@ -104,8 +154,81 @@ public final class EmbeddedBrowserManager {
     private float tabSwipeStartY = 0f;
     private boolean tabSwipeTracking = false;
     private boolean tabSwipeDispatched = false;
+    private Window unifiedFullscreenWindow;
+    private Drawable previousDecorBackground;
+    private Drawable previousContentBackground;
+    private ViewGroup previousContentRoot;
+    private int previousStatusBarColor;
+    private int previousNavigationBarColor;
+    private boolean unifiedFullscreenStateSaved = false;
 
     private EmbeddedBrowserManager() {
+    }
+
+    /**
+     * Temporarily suppress the native docked browser while the in-app video player owns
+     * the fullscreen window. URL, cookies, history and last measured bounds are retained.
+     */
+    public void setMediaFullscreenSuppressed(boolean suppressed) {
+        mainHandler.post(() -> {
+            if (mediaFullscreenSuppressed == suppressed) return;
+            mediaFullscreenSuppressed = suppressed;
+            try {
+                if (suppressed) {
+                    if (customView != null || fullscreenContainer != null) {
+                        exitCustomViewInternal();
+                    }
+                    if (webView != null) webView.setVisibility(View.GONE);
+                } else {
+                    // isVisible and the latest bounds are deliberately preserved while suppressed.
+                    setVisibilityInternal(isVisible);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    /**
+     * Hide the existing browser surface while the Native Shell is visible without
+     * clearing its URL, cookies, history, measured bounds, or prior visibility state.
+     */
+    /** Backward-compatible entry point for callers without an Activity owner. */
+    public void setNativeShellOverlaySuppressed(boolean suppressed) {
+        setNativeShellOverlaySuppressed(null, suppressed);
+    }
+
+    /**
+     * Change overlay suppression only for the Activity that still owns this browser.
+     * A delayed hide from a destroyed/replaced Activity must not change the state of
+     * a WebView that has already been attached to its replacement.
+     */
+    public void setNativeShellOverlaySuppressed(Activity expectedActivity, boolean suppressed) {
+        mainHandler.post(() -> {
+            if (expectedActivity != null) {
+                if (expectedActivity.isFinishing() || expectedActivity.isDestroyed()) return;
+                Activity currentActivity = activityRef.get();
+                if (currentActivity != null && currentActivity != expectedActivity
+                    && !currentActivity.isFinishing() && !currentActivity.isDestroyed()) return;
+            }
+            if (nativeShellOverlaySuppressed == suppressed) return;
+            nativeShellOverlaySuppressed = suppressed;
+            try {
+                if (suppressed) {
+                    nativeShellWasBrowserVisible = isVisible;
+                    if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+                    if (webView != null) {
+                        pauseMediaInWebViewInternal();
+                        webView.setVisibility(View.GONE);
+                    }
+                } else {
+                    nativeShellBrowserActive = false;
+                    boolean restoreVisible = nativeShellWasBrowserVisible;
+                    nativeShellWasBrowserVisible = false;
+                    setVisibilityInternal(restoreVisible);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     public static EmbeddedBrowserManager getInstance() {
@@ -222,6 +345,74 @@ public final class EmbeddedBrowserManager {
             payload.put("packageHint", hint);
         }
         ViLuongBridgePlugin.emitEmbeddedBrowserEvent(payload);
+        String eventUrl = url != null ? url : currentUrl;
+        String eventTitle = title != null ? title : currentTitle;
+        dispatchNativeShellBrowserState(eventUrl, eventTitle, progress);
+        dispatchNativeShellBrowserEvent(eventType, eventUrl, eventTitle, progress, errorCode, description, hint);
+    }
+
+    private boolean isCurrentNativeShellDocument(String callbackUrl) {
+        if (callbackUrl == null || callbackUrl.isEmpty()) return true;
+        WebView activeView = webView;
+        if (activeView == null) return false;
+        String liveUrl;
+        try {
+            liveUrl = activeView.getUrl();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return liveUrl == null || liveUrl.isEmpty() || "about:blank".equals(liveUrl)
+            || callbackUrl.equals(liveUrl);
+    }
+
+    private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
+                                                 int errorCode, String description, String packageHint) {
+        // A queued event belongs to the navigation generation that emitted it.
+        // Drop it if the user switched tabs or started another navigation first.
+        final long expectedGeneration = nativeShellPageGeneration;
+        mainHandler.post(() -> {
+            if (expectedGeneration != nativeShellPageGeneration
+                || !isCurrentNativeShellDocument(url)) return;
+            NativeShellBrowserListener listener = nativeShellBrowserListener;
+            if (listener == null || !nativeShellBrowserActive) return;
+            try {
+                listener.onBrowserEvent(eventType == null ? "" : eventType,
+                    url == null ? "" : url, title == null ? "" : title,
+                    Math.max(0, Math.min(100, progress)), errorCode,
+                    description == null ? "" : description,
+                    packageHint == null ? "" : packageHint);
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Native browser event listener failed", error);
+            }
+        });
+    }
+
+    private void dispatchNativeShellBrowserState(String url, String title, int progress) {
+        final long expectedGeneration = nativeShellPageGeneration;
+        mainHandler.post(() -> {
+            if (expectedGeneration != nativeShellPageGeneration
+                || !isCurrentNativeShellDocument(url)) return;
+            NativeShellBrowserListener listener = nativeShellBrowserListener;
+            if (listener == null || !nativeShellBrowserActive) return;
+            boolean canBack = webView != null && webView.canGoBack();
+            boolean canForward = webView != null && webView.canGoForward();
+            try { listener.onBrowserStateChanged(url == null ? "" : url, title == null ? "" : title,
+                Math.max(0, Math.min(100, progress)), canBack, canForward); }
+            catch (Throwable error) { android.util.Log.w("ViLuongWebView", "Native browser state listener failed", error); }
+        });
+    }
+
+    public void setNativeShellBrowserListener(NativeShellBrowserListener listener) {
+        mainHandler.post(() -> {
+            nativeShellBrowserListener = listener;
+            if (listener != null && nativeShellBrowserActive) {
+                dispatchNativeShellBrowserState(currentUrl, currentTitle, webView != null ? webView.getProgress() : 0);
+            }
+        });
+    }
+
+    public void clearNativeShellBrowserListener(NativeShellBrowserListener listener) {
+        mainHandler.post(() -> { if (nativeShellBrowserListener == listener) nativeShellBrowserListener = null; });
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -302,6 +493,31 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /** Execute trusted app-provided JavaScript against the active embedded WebView. */
+    public void evaluatePageJavaScript(String script, Consumer<String> callback) {
+        mainHandler.post(() -> {
+            WebView view = webView;
+            if (view == null || script == null || script.trim().isEmpty()) {
+                if (callback != null) callback.accept("");
+                return;
+            }
+            try {
+                view.evaluateJavascript(script, raw -> {
+                    String decoded = "";
+                    try {
+                        Object parsed = new JSONTokener(raw == null ? "null" : raw).nextValue();
+                        if (parsed instanceof String) decoded = (String) parsed;
+                        else if (parsed != null && parsed != null) decoded = String.valueOf(parsed);
+                    } catch (Throwable ignored) { }
+                    if (callback != null) callback.accept(decoded);
+                });
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Page JavaScript execution failed", error);
+                if (callback != null) callback.accept("");
+            }
+        });
+    }
+
     public void getCurrentVideoUrl(Consumer<String> callback) {
         mainHandler.post(() -> {
             if (webView == null) {
@@ -325,6 +541,62 @@ public final class EmbeddedBrowserManager {
                 );
             } catch (Throwable error) {
                 if (callback != null) callback.accept("");
+            }
+        });
+    }
+
+    public void downloadDirectVideoFromNativeShell(String rawUrl) {
+        String safeUrl = normalizeSafeWebUrl(rawUrl);
+        mainHandler.post(() -> {
+            Activity activity = activityRef.get();
+            if (safeUrl == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                emitEvent("download_error", rawUrl, currentTitle, 100, -1,
+                    "Địa chỉ video không hợp lệ hoặc trình duyệt đã đóng.", null);
+                return;
+            }
+            try {
+                Uri uri = Uri.parse(safeUrl);
+                String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+                String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+                String lowerUrl = safeUrl.toLowerCase(Locale.ROOT);
+                if (host.equals("youtube.com") || host.endsWith(".youtube.com")
+                    || host.equals("youtu.be") || host.endsWith(".googlevideo.com")
+                    || path.endsWith(".m3u8") || path.endsWith(".mpd")
+                    || path.endsWith(".m4s") || path.endsWith(".ts")
+                    || lowerUrl.contains(".m3u8") || lowerUrl.contains(".mpd")
+                    || lowerUrl.contains("widevine") || lowerUrl.contains("playready")
+                    || lowerUrl.contains("fairplay")) {
+                    emitEvent("download_error", safeUrl, currentTitle, 100, -1,
+                        "Video dùng streaming phân mảnh hoặc DRM; không thể tải bằng DownloadManager.", null);
+                    return;
+                }
+                DownloadManager manager = (DownloadManager) activity.getSystemService(Activity.DOWNLOAD_SERVICE);
+                if (manager == null) throw new IllegalStateException("Android DownloadManager không khả dụng.");
+                String fileName = URLUtil.guessFileName(safeUrl, null, "video/mp4");
+                if (fileName == null || fileName.trim().isEmpty()) {
+                    fileName = "web-video-" + System.currentTimeMillis() + ".mp4";
+                }
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                if (!fileName.contains(".")) fileName += ".mp4";
+                DownloadManager.Request request = new DownloadManager.Request(uri);
+                request.setTitle(fileName);
+                request.setDescription("Đang tải video về Download/ViLuongAI");
+                request.setMimeType("video/mp4");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setAllowedOverMetered(true);
+                request.setAllowedOverRoaming(false);
+                String cookie = CookieManager.getInstance().getCookie(safeUrl);
+                if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
+                String userAgent = webView != null ? webView.getSettings().getUserAgentString() : System.getProperty("http.agent");
+                if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
+                if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
+                long downloadId = manager.enqueue(request);
+                emitEvent("download_started", safeUrl, fileName, 100, 0,
+                    "Đã đưa video vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
+            } catch (Throwable error) {
+                emitEvent("download_error", safeUrl, currentTitle, 100, -1,
+                    error.getMessage() != null ? error.getMessage() : "Không thể tải video từ trang web.", null);
             }
         });
     }
@@ -361,6 +633,11 @@ public final class EmbeddedBrowserManager {
     public void setDesktopMode(boolean enabled) {
         mainHandler.post(() -> {
             desktopMode = enabled;
+            Activity activity = activityRef.get();
+            if (activity != null) {
+                activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
+                    .edit().putBoolean("desktop_mode", enabled).apply();
+            }
             if (webView != null) {
                 applyDesktopUserAgent(webView);
                 if (currentUrl != null && !currentUrl.isEmpty()) {
@@ -375,14 +652,36 @@ public final class EmbeddedBrowserManager {
         if (webView != null && prev == activity && webView.getParent() != null) {
             return webView;
         }
+        final boolean activityChanged = prev != activity;
+        // Activity replacement can destroy the old WebView before Compose onDispose
+        // runs. Save the active navigation stack while the old instance still exists.
+        if (webView != null && nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
+            saveNativeShellTabStateInternal(nativeShellActiveTabId);
+        }
         destroyInternal();
+        if (activityChanged) {
+            // The previous Activity's browser overlay bounds belong to its old view tree.
+            // Never reapply those coordinates/sizes to a replacement Activity.
+            nativeShellLegacyBoundsSaved = false;
+            nativeShellLegacyX = 0;
+            nativeShellLegacyY = 0;
+            nativeShellLegacyWidth = 0;
+            nativeShellLegacyHeight = 0;
+            boundX = 0;
+            boundY = 0;
+            boundWidth = 0;
+            boundHeight = 0;
+        }
         activityRef = new WeakReference<>(activity);
 
         try {
-            adBlockEnabled = activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE)
-                .getBoolean("ad_block_enabled", true);
+            android.content.SharedPreferences webPreferences =
+                activity.getSharedPreferences("vl_web_settings", Activity.MODE_PRIVATE);
+            adBlockEnabled = webPreferences.getBoolean("ad_block_enabled", true);
+            desktopMode = webPreferences.getBoolean("desktop_mode", false);
         } catch (Throwable ignored) {
             adBlockEnabled = true;
+            desktopMode = false;
         }
 
         WebView wv = new WebView(activity) {
@@ -458,8 +757,27 @@ public final class EmbeddedBrowserManager {
                     || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
                     String imageUrl = hit.getExtra();
                     if (imageUrl != null && (imageUrl.startsWith("https://") || imageUrl.startsWith("http://"))) {
-                        emitEvent("image_long_press", imageUrl, currentTitle, 100, 0,
-                            "Đã chọn ảnh trên trang web.", null);
+                        final String pageUrlAtPress = wv.getUrl();
+                        final long generationAtPress = nativeShellPageGeneration;
+                        String resolveScript = "(" + NATIVE_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT + ")("
+                            + JSONObject.quote(imageUrl) + ")";
+                        wv.evaluateJavascript(resolveScript, raw -> {
+                            if (webView != wv || generationAtPress != nativeShellPageGeneration
+                                || !java.util.Objects.equals(pageUrlAtPress, wv.getUrl())) return;
+                            String bestUrl = imageUrl;
+                            try {
+                                Object parsed = new JSONTokener(raw == null ? "null" : raw).nextValue();
+                                if (parsed instanceof String) {
+                                    String candidate = (String) parsed;
+                                    if (candidate.startsWith("https://") || candidate.startsWith("http://")) {
+                                        bestUrl = candidate;
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            emitEvent("image_long_press", bestUrl, currentTitle, 100, 0,
+                                "Đã chọn ảnh độ phân giải cao nhất trên trang web.", null);
+                        });
                         return true;
                     }
                 }
@@ -562,12 +880,75 @@ public final class EmbeddedBrowserManager {
 
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                if (request == null) return;
+                Activity act = activityRef.get();
+                try {
+                    Uri origin = request.getOrigin();
+                    if (!(act instanceof MainActivity) || origin == null
+                        || !"https".equalsIgnoreCase(origin.getScheme()) || origin.getHost() == null) {
+                        request.deny();
+                        return;
+                    }
+                    List<String> androidPermissions = new ArrayList<>();
+                    List<String> webResources = new ArrayList<>();
+                    for (String resource : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+                            androidPermissions.add(Manifest.permission.CAMERA);
+                            webResources.add(resource);
+                        } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+                            androidPermissions.add(Manifest.permission.RECORD_AUDIO);
+                            webResources.add(resource);
+                        } else {
+                            request.deny();
+                            return;
+                        }
+                    }
+                    if (webResources.isEmpty()) {
+                        request.deny();
+                        return;
+                    }
+                    String[] permissionArray = androidPermissions.stream().distinct().toArray(String[]::new);
+                    String[] resourceArray = webResources.toArray(new String[0]);
+                    act.runOnUiThread(() -> ((MainActivity) act).requestEmbeddedBrowserPermissions(
+                        permissionArray,
+                        granted -> {
+                            try {
+                                if (granted) request.grant(resourceArray);
+                                else request.deny();
+                            } catch (Throwable permissionError) {
+                                android.util.Log.w("ViLuongWebView", "Website permission response failed", permissionError);
+                            }
+                        }
+                    ));
+                } catch (Throwable error) {
+                    try { request.deny(); } catch (Throwable ignored) { }
+                    android.util.Log.w("ViLuongWebView", "Website permission request rejected", error);
+                }
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
+                                             FileChooserParams fileChooserParams) {
+                Activity act = activityRef.get();
+                if (act instanceof MainActivity) {
+                    return ((MainActivity) act).launchEmbeddedBrowserFileChooser(filePathCallback, fileChooserParams);
+                }
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                return false;
+            }
+
+            @Override
             public void onProgressChanged(WebView view, int newProgress) {
-                emitEvent("progress", view.getUrl(), view.getTitle(), newProgress, 0, null, null);
+                if (view != webView) return;
+                String liveUrl = view.getUrl();
+                if (liveUrl == null || liveUrl.isEmpty()) return;
+                emitEvent("progress", liveUrl, view.getTitle(), newProgress, 0, null, null);
             }
 
             @Override
             public void onReceivedTitle(WebView view, String title) {
+                if (view != webView || !isCurrentNativeShellDocument(view.getUrl())) return;
                 if (title != null && !"about:blank".equalsIgnoreCase(title)) {
                     currentTitle = title;
                     emitEvent("title", view.getUrl(), title, view.getProgress(), 0, null, null);
@@ -595,6 +976,7 @@ public final class EmbeddedBrowserManager {
                 }
                 customView = view;
                 customViewCallback = callback;
+                setUnifiedMediaFullscreenWindowState(act, true);
                 FrameLayout container = new FrameLayout(act);
                 container.setBackgroundColor(Color.BLACK);
                 container.setClickable(true);
@@ -706,8 +1088,12 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (view != webView || url == null || "about:blank".equals(url)
+                    || !isCurrentNativeShellDocument(url)) return;
                 if (url != null && !"about:blank".equals(url)) {
+                    nativeShellPageGeneration++;
                     currentUrl = url;
+                    currentTitle = "";
                     applySiteWebSettings(view, url);
                     emitEvent("started", url, currentTitle, 10, 0, null, null);
                 }
@@ -715,7 +1101,8 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (url == null || "about:blank".equals(url)) return;
+                if (view != webView || url == null || "about:blank".equals(url)
+                    || !isCurrentNativeShellDocument(url)) return;
                 currentUrl = url;
                 if (view.getTitle() != null && !view.getTitle().trim().isEmpty()) {
                     currentTitle = view.getTitle().trim();
@@ -742,24 +1129,30 @@ public final class EmbeddedBrowserManager {
                     );
                 }
                 view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx){var n=window.__vlTabSwipeTarget;if(!n)return true;if(n.closest&&n.closest('input,textarea,select,[type=range],[role=slider],[contenteditable=true],video,audio'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
+                // Refresh the in-memory tab snapshot after each completed navigation;
+                // Activity.onSaveInstanceState later hands it to Android's state manager.
+                if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
+                    saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                }
                 emitEvent("finished", url, currentTitle, 100, 0, null, null);
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request == null || !request.isForMainFrame()) return;
+                if (view != webView || request == null || !request.isForMainFrame()) return;
                 int code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && error != null ? error.getErrorCode() : -1;
                 String desc = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && error != null && error.getDescription() != null
                     ? error.getDescription().toString()
                     : "Không thể tải trang web.";
                 String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
-                setVisibilityInternal(false);
+                if (!isCurrentNativeShellDocument(failingUrl)) return;
+                if (!nativeShellBrowserActive) setVisibilityInternal(false);
                 emitEvent("error", failingUrl, currentTitle, 100, code, desc, inferPackageHint(failingUrl));
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
-                if (request == null || errorResponse == null) return;
+                if (view != webView || request == null || errorResponse == null) return;
                 int status = errorResponse.getStatusCode();
                 if (!request.isForMainFrame()) {
                     String mime = errorResponse.getMimeType();
@@ -775,8 +1168,9 @@ public final class EmbeddedBrowserManager {
                     }
                     return;
                 }
+                String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
+                if (!isCurrentNativeShellDocument(failingUrl)) return;
                 if (status == 403 || status == 429 || status == 503) {
-                    String failingUrl = request.getUrl() != null ? request.getUrl().toString() : currentUrl;
                     emitEvent(
                         "blocked_or_captcha",
                         failingUrl,
@@ -796,7 +1190,8 @@ public final class EmbeddedBrowserManager {
                     handler.cancel();
                 }
                 String failingUrl = error != null && error.getUrl() != null ? error.getUrl() : currentUrl;
-                setVisibilityInternal(false);
+                if (!isCurrentNativeShellDocument(failingUrl)) return;
+                if (!nativeShellBrowserActive) setVisibilityInternal(false);
                 emitEvent(
                     "ssl_error",
                     failingUrl,
@@ -851,14 +1246,66 @@ public final class EmbeddedBrowserManager {
             lp.height = Math.max(1, boundHeight);
             webView.setLayoutParams(lp);
         }
-        if (boundWidth < 40 || boundHeight < 40) {
+        if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
+            // Bounds updates from the covered React tree cannot reveal the browser.
+            // Only the Native Shell's explicit host may display the same WebView.
+            webView.setVisibility(View.GONE);
+        } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
         } else if (isVisible) {
             webView.setVisibility(View.VISIBLE);
         }
     }
 
+    /** Shared black fullscreen window treatment for popup and WebView custom-view paths. */
+    public void setUnifiedMediaFullscreenWindowState(Activity activity, boolean active) {
+        mainHandler.post(() -> {
+            Activity act = activity != null ? activity : activityRef.get();
+            if (active) {
+                if (unifiedFullscreenStateSaved || act == null || act.isFinishing() || act.isDestroyed()) return;
+                Window window = act.getWindow();
+                if (window == null) return;
+                View decor = window.getDecorView();
+                View root = act.findViewById(android.R.id.content);
+                unifiedFullscreenWindow = window;
+                previousDecorBackground = decor.getBackground();
+                previousContentRoot = root instanceof ViewGroup ? (ViewGroup) root : null;
+                previousContentBackground = root != null ? root.getBackground() : null;
+                previousStatusBarColor = window.getStatusBarColor();
+                previousNavigationBarColor = window.getNavigationBarColor();
+                unifiedFullscreenStateSaved = true;
+                decor.setBackgroundColor(Color.BLACK);
+                if (root != null) root.setBackgroundColor(Color.BLACK);
+                window.setStatusBarColor(Color.BLACK);
+                window.setNavigationBarColor(Color.BLACK);
+                if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
+                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("landscape");
+            } else {
+                if (!unifiedFullscreenStateSaved) return;
+                Window window = unifiedFullscreenWindow;
+                if (window != null) {
+                    window.setStatusBarColor(previousStatusBarColor);
+                    window.setNavigationBarColor(previousNavigationBarColor);
+                    View decor = window.getDecorView();
+                    if (previousDecorBackground != null) decor.setBackground(previousDecorBackground);
+                    else decor.setBackgroundColor(Color.TRANSPARENT);
+                }
+                if (previousContentRoot != null) {
+                    if (previousContentBackground != null) previousContentRoot.setBackground(previousContentBackground);
+                    else previousContentRoot.setBackgroundColor(Color.TRANSPARENT);
+                }
+                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("auto");
+                unifiedFullscreenWindow = null;
+                previousDecorBackground = null;
+                previousContentBackground = null;
+                previousContentRoot = null;
+                unifiedFullscreenStateSaved = false;
+            }
+        });
+    }
+
     private void exitCustomViewInternal() {
+        final boolean wasCustomViewActive = customView != null || fullscreenContainer != null;
         try {
             if (fullscreenContainer != null) {
                 ViewGroup parent = (ViewGroup) fullscreenContainer.getParent();
@@ -880,14 +1327,19 @@ public final class EmbeddedBrowserManager {
         customViewCallback = null;
         customView = null;
         if (webView != null) {
-            if (isVisible && boundWidth >= 40 && boundHeight >= 40) {
+            if (!mediaFullscreenSuppressed
+                && (!nativeShellOverlaySuppressed || nativeShellBrowserActive)
+                && isVisible && boundWidth >= 40 && boundHeight >= 40) {
                 webView.setVisibility(View.VISIBLE);
                 webView.bringToFront();
             } else {
                 webView.setVisibility(View.GONE);
             }
         }
-        emitEvent("fullscreen_exit", currentUrl, currentTitle, 100, 0, null, null);
+        if (wasCustomViewActive) {
+            setUnifiedMediaFullscreenWindowState(null, false);
+            emitEvent("fullscreen_exit", currentUrl, currentTitle, 100, 0, null, null);
+        }
     }
 
     private void pauseMediaInWebViewInternal() {
@@ -916,6 +1368,12 @@ public final class EmbeddedBrowserManager {
     private void setVisibilityInternal(boolean visible) {
         isVisible = visible;
         if (webView == null) return;
+        if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
+            // React may continue sending updates from the covered legacy tree.
+            // The browser is visible only when explicitly hosted by Native Shell.
+            webView.setVisibility(View.GONE);
+            return;
+        }
         if (visible && boundWidth >= 40 && boundHeight >= 40) {
             if (customView == null) {
                 webView.setVisibility(View.VISIBLE);
@@ -928,7 +1386,610 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /** Backward-compatible entry point for callers without a persisted active tab URL. */
+    public void attachToNativeShellBrowser(Activity activity, FrameLayout container) {
+        attachToNativeShellBrowser(activity, container, null, null);
+    }
+
+    /** Backward-compatible entry point for callers that only know the active URL. */
+    public void attachToNativeShellBrowser(Activity activity, FrameLayout container, String fallbackUrl) {
+        attachToNativeShellBrowser(activity, container, null, fallbackUrl);
+    }
+
+    /**
+     * Reparents the one existing hardened WebView into the Native Shell viewport.
+     * When a new Activity requires a fresh WebView, restore the selected tab's saved
+     * WebBackForwardList before falling back to its persisted URL.
+     */
+    public void attachToNativeShellBrowser(
+        Activity activity, FrameLayout container, String tabId, String fallbackUrl
+    ) {
+        if (activity == null || container == null) return;
+        final String safeFallbackUrl = normalizeSafeWebUrl(fallbackUrl);
+        final String safeTabId = tabId == null ? "" : tabId.trim();
+        mainHandler.post(() -> {
+            try {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                Activity previousActivity = activityRef.get();
+                WebView previousView = webView;
+                boolean needsStateRestore = previousView == null
+                    || previousActivity != activity
+                    || previousView.getParent() == null;
+                WebView view = ensureWebView(activity);
+                if (!nativeShellLegacyBoundsSaved) {
+                    nativeShellLegacyX = boundX;
+                    nativeShellLegacyY = boundY;
+                    nativeShellLegacyWidth = boundWidth;
+                    nativeShellLegacyHeight = boundHeight;
+                    nativeShellLegacyBoundsSaved = true;
+                }
+                ViewGroup parent = view.getParent() instanceof ViewGroup ? (ViewGroup) view.getParent() : null;
+                if (parent != null) parent.removeView(view);
+                nativeShellBrowserActive = true;
+                if (!safeTabId.isEmpty()) nativeShellActiveTabId = safeTabId;
+                boundX = 0; boundY = 0;
+                boundWidth = Math.max(1, container.getWidth());
+                boundHeight = Math.max(1, container.getHeight());
+                container.removeAllViews();
+                container.addView(view, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ));
+                nativeShellBrowserContainerRef = new WeakReference<>(container);
+                isVisible = true;
+                view.setVisibility(View.VISIBLE);
+                boolean restored = false;
+                if (needsStateRestore && !safeTabId.isEmpty()) {
+                    Bundle savedState = nativeShellTabStates.get(safeTabId);
+                    if (savedState != null) {
+                        try {
+                            Bundle restoreBundle = new Bundle(savedState);
+                            restoreBundle.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+                            WebBackForwardList restoredList = view.restoreState(restoreBundle);
+                            restored = restoredList != null && restoredList.getCurrentItem() != null;
+                            if (restored) {
+                                currentUrl = restoredList.getCurrentItem().getUrl();
+                                currentTitle = restoredList.getCurrentItem().getTitle();
+                                applySiteWebSettings(view, currentUrl);
+                            } else {
+                                nativeShellTabStates.remove(safeTabId);
+                            }
+                        } catch (Throwable restoreError) {
+                            nativeShellTabStates.remove(safeTabId);
+                            android.util.Log.w("ViLuongWebView", "Could not restore active tab after Activity recreation", restoreError);
+                        }
+                    }
+                }
+                if (!restored && (currentUrl == null || currentUrl.isEmpty() || "about:blank".equals(currentUrl))) {
+                    currentUrl = safeFallbackUrl != null ? safeFallbackUrl : "https://www.google.com/";
+                    currentTitle = "";
+                    applySiteWebSettings(view, currentUrl);
+                    view.loadUrl(currentUrl);
+                } else {
+                    dispatchNativeShellBrowserState(currentUrl, currentTitle, view.getProgress());
+                }
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongWebView", "Could not attach browser to Native Shell", error);
+            }
+        });
+    }
+
+    /** Backward-compatible size update for callers without an explicit host identity. */
+    public void updateNativeShellBrowserSize(int width, int height) {
+        mainHandler.post(() -> updateNativeShellBrowserSizeInternal(width, height));
+    }
+
+    /** Ignore delayed layout updates from an AndroidView that no longer owns the WebView. */
+    public void updateNativeShellBrowserSize(FrameLayout host, int width, int height) {
+        if (host == null) return;
+        mainHandler.post(() -> {
+            if (nativeShellBrowserContainerRef.get() != host) return;
+            updateNativeShellBrowserSizeInternal(width, height);
+        });
+    }
+
+    private void updateNativeShellBrowserSizeInternal(int width, int height) {
+        if (!nativeShellBrowserActive || webView == null) return;
+        boundX = 0; boundY = 0;
+        boundWidth = Math.max(1, width);
+        boundHeight = Math.max(1, height);
+        ViewGroup.LayoutParams params = webView.getLayoutParams();
+        if (params != null && (params.width != ViewGroup.LayoutParams.MATCH_PARENT
+            || params.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
+            params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            webView.setLayoutParams(params);
+        }
+    }
+
+    /** Return the same WebView to MainActivity before the Compose overlay is removed. */
+    public void detachFromNativeShellBrowser(Activity activity) {
+        detachFromNativeShellBrowserInternal(activity, null, false);
+    }
+
+    /** Detach only when the disposing Compose screen still owns the active WebView host. */
+    public void detachFromNativeShellBrowser(Activity activity, FrameLayout expectedHost) {
+        if (expectedHost == null) return;
+        detachFromNativeShellBrowserInternal(activity, expectedHost, true);
+    }
+
+    private void detachFromNativeShellBrowserInternal(
+        Activity activity, FrameLayout expectedHost, boolean requireHostMatch
+    ) {
+        if (activity == null) return;
+        mainHandler.post(() -> {
+            try {
+                if (activityRef.get() != activity || !nativeShellBrowserActive) return;
+                if (requireHostMatch && nativeShellBrowserContainerRef.get() != expectedHost) return;
+                // Invalidate callbacks from the outgoing host before another host can attach.
+                nativeShellPageGeneration++;
+                if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+                pauseMediaInWebViewInternal();
+                if (!nativeShellActiveTabId.isEmpty()) {
+                    saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                }
+                nativeShellBrowserActive = false;
+                nativeShellBrowserContainerRef = new WeakReference<>(null);
+                ViewGroup root = activity.findViewById(android.R.id.content);
+                if (webView != null && root != null) {
+                    ViewGroup parent = webView.getParent() instanceof ViewGroup ? (ViewGroup) webView.getParent() : null;
+                    if (parent != null) parent.removeView(webView);
+                    boundX = nativeShellLegacyBoundsSaved ? nativeShellLegacyX : 0;
+                    boundY = nativeShellLegacyBoundsSaved ? nativeShellLegacyY : 0;
+                    boundWidth = nativeShellLegacyBoundsSaved ? nativeShellLegacyWidth : 0;
+                    boundHeight = nativeShellLegacyBoundsSaved ? nativeShellLegacyHeight : 0;
+                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        Math.max(1, boundWidth), Math.max(1, boundHeight)
+                    );
+                    params.leftMargin = Math.max(0, boundX);
+                    params.topMargin = Math.max(0, boundY);
+                    root.addView(webView, params);
+                    webView.setVisibility(View.GONE);
+                }
+                nativeShellLegacyBoundsSaved = false;
+                isVisible = false;
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Could not restore browser host", error);
+            }
+        });
+    }
+
+    public void openFromNativeShell(String rawUrl) {
+        String safeUrl = normalizeSafeWebUrl(rawUrl);
+        if (safeUrl == null) return;
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            try {
+                nativeShellPageGeneration++;
+                currentUrl = safeUrl;
+                applySiteWebSettings(webView, safeUrl);
+                webView.loadUrl(safeUrl);
+            } catch (Throwable error) {
+                emitEvent("error", safeUrl, currentTitle, 100, -1,
+                    "Không thể mở trang web trong trình duyệt Native.", inferPackageHint(safeUrl));
+            }
+        });
+    }
+
+    /**
+     * Switch logical browser tabs while reusing the one hardened WebView.
+     * WebView history and page state are kept in memory per tab.
+     */
+    public void switchNativeShellTab(String currentTabId, String targetTabId, String fallbackUrl) {
+        if (targetTabId == null || targetTabId.trim().isEmpty()) return;
+        String safeUrl = normalizeSafeWebUrl(fallbackUrl);
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            try {
+                nativeShellPageGeneration++;
+                // Only one browser tab is visible at a time; stop media from the tab being hidden.
+                pauseMediaInWebViewInternal();
+                if (currentTabId != null && !currentTabId.trim().isEmpty()) {
+                    saveNativeShellTabStateInternal(currentTabId);
+                }
+                nativeShellActiveTabId = targetTabId.trim();
+                String safeTargetTabId = targetTabId.trim();
+                Bundle target = nativeShellTabStates.get(safeTargetTabId);
+                webView.stopLoading();
+                boolean restored = false;
+                if (target != null) {
+                    try {
+                        Bundle restoreBundle = new Bundle(target);
+                        restoreBundle.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+                        WebBackForwardList list = webView.restoreState(restoreBundle);
+                        restored = list != null && list.getCurrentItem() != null;
+                        if (restored) {
+                            currentUrl = list.getCurrentItem().getUrl();
+                            currentTitle = list.getCurrentItem().getTitle();
+                            applySiteWebSettings(webView, currentUrl);
+                        } else {
+                            nativeShellTabStates.remove(safeTargetTabId);
+                        }
+                    } catch (Throwable restoreError) {
+                        nativeShellTabStates.remove(safeTargetTabId);
+                        android.util.Log.w("ViLuongWebView", "Could not restore browser tab state", restoreError);
+                    }
+                }
+                if (!restored && safeUrl != null) {
+                    currentUrl = safeUrl;
+                    currentTitle = "";
+                    applySiteWebSettings(webView, safeUrl);
+                    webView.loadUrl(safeUrl);
+                } else {
+                    dispatchNativeShellBrowserState(currentUrl, currentTitle, webView.getProgress());
+                }
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongWebView", "Could not switch Native Shell browser tab", error);
+            }
+        });
+    }
+
+    /**
+     * Estimate a Bundle's transaction size without marshalling it to disk.
+     * The framework owns serialization of Activity saved-state Bundles.
+     */
+    private int estimateNativeShellTabStateBytes(Bundle state) {
+        if (state == null) return Integer.MAX_VALUE;
+        Parcel parcel = Parcel.obtain();
+        try {
+            parcel.writeBundle(state);
+            return parcel.dataSize();
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not estimate saved browser state size", error);
+            return Integer.MAX_VALUE;
+        } finally {
+            parcel.recycle();
+        }
+    }
+
+    private int addNativeShellTabStateToSavedBundle(
+        Bundle destination, String tabId, Bundle state, int bytesAlreadyUsed
+    ) {
+        if (destination == null || tabId == null || state == null) return bytesAlreadyUsed;
+        int size = estimateNativeShellTabStateBytes(state);
+        if (size <= 0 || size > MAX_NATIVE_SHELL_SAVED_STATE_BYTES
+            || bytesAlreadyUsed + size > MAX_NATIVE_SHELL_SAVED_STATE_BYTES) {
+            android.util.Log.w("ViLuongWebView", "Skipped saved state for tab " + tabId
+                + " to keep Activity state below the Binder size budget");
+            return bytesAlreadyUsed;
+        }
+        try {
+            Bundle copy = new Bundle(state);
+            copy.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+            destination.putBundle(tabId, copy);
+            return bytesAlreadyUsed + size;
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not add browser tab to Activity saved state", error);
+            return bytesAlreadyUsed;
+        }
+    }
+
+    /**
+     * Put the in-memory WebView snapshots into Activity's normal saved-state Bundle.
+     * Android, not app code, serializes this Bundle so the platform owns compatibility.
+     */
+    public void saveNativeShellTabStatesToBundle(Bundle outState) {
+        if (outState == null) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            android.util.Log.w("ViLuongWebView", "Browser state must be saved from the Activity main thread");
+            return;
+        }
+        try {
+            if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty() && webView != null) {
+                saveNativeShellTabStateInternal(nativeShellActiveTabId);
+            }
+            Bundle snapshots = new Bundle();
+            int usedBytes = 0;
+            String activeId = nativeShellActiveTabId == null ? "" : nativeShellActiveTabId;
+            if (!activeId.isEmpty()) {
+                usedBytes = addNativeShellTabStateToSavedBundle(
+                    snapshots, activeId, nativeShellTabStates.get(activeId), usedBytes
+                );
+            }
+            for (Map.Entry<String, Bundle> entry : nativeShellTabStates.entrySet()) {
+                if (entry.getKey().equals(activeId)) continue;
+                usedBytes = addNativeShellTabStateToSavedBundle(
+                    snapshots, entry.getKey(), entry.getValue(), usedBytes
+                );
+            }
+            outState.putBundle(NATIVE_SHELL_SAVED_STATES_KEY, snapshots);
+            outState.putString(NATIVE_SHELL_ACTIVE_TAB_KEY, activeId);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not save Native Shell browser state with Activity", error);
+        }
+    }
+
+    /** Restore only the Bundles supplied by Android through Activity saved state. */
+    public void restoreNativeShellTabStatesFromBundle(Bundle savedInstanceState) {
+        if (savedInstanceState == null) return;
+        try {
+            Bundle snapshots = savedInstanceState.getBundle(NATIVE_SHELL_SAVED_STATES_KEY);
+            if (snapshots != null) {
+                snapshots.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+                for (String tabId : snapshots.keySet()) {
+                    if (tabId == null || !tabId.matches("[A-Za-z0-9_-]{1,64}")) continue;
+                    Bundle state = snapshots.getBundle(tabId);
+                    if (state == null) continue;
+                    state.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+                    nativeShellTabStates.put(tabId, new Bundle(state));
+                }
+            }
+            String restoredActiveId = savedInstanceState.getString(NATIVE_SHELL_ACTIVE_TAB_KEY, "");
+            if (restoredActiveId != null && restoredActiveId.matches("[A-Za-z0-9_-]{1,64}")) {
+                nativeShellActiveTabId = restoredActiveId;
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not restore Native Shell browser state from Activity", error);
+        }
+    }
+
+    private void saveNativeShellTabStateInternal(String tabId) {
+        if (tabId == null || tabId.trim().isEmpty() || webView == null) return;
+        String safeTabId = tabId.trim();
+        try {
+            Bundle saved = new Bundle();
+            WebBackForwardList snapshot = webView.saveState(saved);
+            if (snapshot != null) nativeShellTabStates.put(safeTabId, saved);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not save active Native Shell tab state", error);
+        }
+    }
+
+    /** Save the currently visible tab before its Compose host or Activity is destroyed. */
+    public void saveNativeShellTabState(String tabId) {
+        if (tabId == null || tabId.trim().isEmpty()) return;
+        final String safeTabId = tabId.trim();
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            nativeShellActiveTabId = safeTabId;
+            saveNativeShellTabStateInternal(safeTabId);
+        });
+    }
+
+    /** Save only when the caller still owns the visible AndroidView host. */
+    public void saveNativeShellTabState(String tabId, FrameLayout expectedHost) {
+        if (tabId == null || tabId.trim().isEmpty() || expectedHost == null) return;
+        final String safeTabId = tabId.trim();
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null
+                || nativeShellBrowserContainerRef.get() != expectedHost) return;
+            nativeShellActiveTabId = safeTabId;
+            saveNativeShellTabStateInternal(safeTabId);
+        });
+    }
+
+    public void removeNativeShellTabState(String tabId) {
+        if (tabId == null || tabId.trim().isEmpty()) return;
+        final String safeTabId = tabId.trim();
+        mainHandler.post(() -> nativeShellTabStates.remove(safeTabId));
+    }
+
+    private static final String NATIVE_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT =
+        "(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src'].forEach(function(k){add(img.getAttribute(k),0)});['data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),1000000000)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?Math.pow(parseFloat(d),2):d.endsWith('x')?Math.pow(parseFloat(d),2)*(img.naturalWidth||1)*(img.naturalHeight||1):0;add(b[0],score)})});c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})";
+
+    private static final String NATIVE_TRANSLATE_COLLECT_SCRIPT =
+        "(function(){try{if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi',texts:[]});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text',texts:[]});var s=window.__vlTranslateState={nodes:[],texts:[],originals:new WeakMap(),stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=w.nextNode())&&s.nodes.length<20){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var v=n.nodeValue||'';if(v.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(v))continue;s.nodes.push(n);s.texts.push(v.trim());s.originals.set(n,v)}return JSON.stringify({status:s.texts.length?'collected':'no_text',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})()";
+
+    private static final String NATIVE_TRANSLATE_APPLY_SCRIPT =
+        "(function(expectedUrl,values){try{if(location.href!==expectedUrl)return JSON.stringify({status:'stale',done:0,failed:0});var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing',done:0,failed:0});var done=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length;i++){var n=s.nodes[i],original=s.originals.get(n),value=values[i];if(!n||!n.isConnected||typeof original!=='string'||n.nodeValue!==original||typeof value!=='string'||!value.trim()){failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;done++}return JSON.stringify({status:done?'complete':'blocked',done:done,failed:failed,total:s.nodes.length})}catch(e){return JSON.stringify({status:'error',message:String(e)})}})";
+
+    private static final String NATIVE_TRANSLATE_RESTORE_SCRIPT =
+        "(function(expectedUrl){try{if(location.href!==expectedUrl)return 'stale';var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})";
+
+    private boolean isCurrentTranslationRequest(long generation, String expectedUrl) {
+        return webView != null
+            && nativeShellBrowserActive
+            && nativeShellPageGeneration == generation
+            && expectedUrl != null
+            && !expectedUrl.isEmpty()
+            && expectedUrl.equals(webView.getUrl());
+    }
+
+    /** Translate the current page, optionally requiring a URL captured by the caller. */
+    public void translateNativeShellPage(Consumer<String> callback) {
+        translateNativeShellPage(null, callback);
+    }
+
+    /** A stale UI request must never be redirected onto a newly navigated document. */
+    public void translateNativeShellPage(String requestedUrl, Consumer<String> callback) {
+        mainHandler.post(() -> {
+            final WebView activeView = webView;
+            final long requestGeneration = nativeShellPageGeneration;
+            final String actualUrl = activeView != null ? activeView.getUrl() : null;
+            if (requestedUrl != null && !requestedUrl.equals(actualUrl)) {
+                if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch của trang cũ.");
+                return;
+            }
+            final String expectedUrl = requestedUrl != null ? requestedUrl : actualUrl;
+            if (activeView == null || !nativeShellBrowserActive || expectedUrl == null
+                || expectedUrl.trim().isEmpty() || "about:blank".equals(expectedUrl)) {
+                if (callback != null) callback.accept("Hãy mở trang web trước khi dịch.");
+                return;
+            }
+            evaluatePageJavaScript(NATIVE_TRANSLATE_COLLECT_SCRIPT, raw -> {
+                if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                    if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch để tránh ghi nhầm nội dung.");
+                    return;
+                }
+                JSONObject collected;
+                try { collected = new JSONObject(raw == null ? "" : raw); }
+                catch (Throwable error) {
+                    if (callback != null) callback.accept("Không đọc được nội dung trang để dịch.");
+                    return;
+                }
+                String status = collected.optString("status", "");
+                JSONArray texts = collected.optJSONArray("texts");
+                if (!"collected".equals(status) || texts == null || texts.length() == 0) {
+                    if (callback != null) callback.accept("Trang không có nội dung phù hợp để dịch hoặc đã là tiếng Việt.");
+                    return;
+                }
+                List<String> source = new ArrayList<>();
+                for (int i = 0; i < texts.length() && i < 20; i++) {
+                    String value = texts.optString(i, "");
+                    if (!value.trim().isEmpty()) source.add(value);
+                }
+                nativeShellTranslationExecutor.execute(() -> {
+                    JSONArray translated = new JSONArray();
+                    int translatedCount = 0;
+                    int failedCount = 0;
+                    for (String value : source) {
+                        String result = ViLuongBridgePlugin.translateWebTextToVietnamese(value);
+                        if (result == null) result = "";
+                        translated.put(result);
+                        if (!result.trim().isEmpty()) translatedCount++;
+                        else failedCount++;
+                    }
+                    final int finalTranslatedCount = translatedCount;
+                    final int finalFailedCount = failedCount;
+                    mainHandler.post(() -> {
+                        if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                            if (callback != null) callback.accept("Trang đã điều hướng; đã hủy bản dịch để tránh ghi nhầm nội dung.");
+                            return;
+                        }
+                        String applyScript = "(" + NATIVE_TRANSLATE_APPLY_SCRIPT + ")("
+                            + JSONObject.quote(expectedUrl) + "," + translated.toString() + ")";
+                        evaluatePageJavaScript(applyScript, appliedRaw -> {
+                            if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                                if (callback != null) callback.accept("Trang đã thay đổi; bản dịch cũ không được áp dụng.");
+                                return;
+                            }
+                            try {
+                                JSONObject applied = new JSONObject(appliedRaw == null ? "" : appliedRaw);
+                                String applyStatus = applied.optString("status", "");
+                                int done = applied.optInt("done", 0);
+                                int failed = applied.optInt("failed", finalFailedCount);
+                                if ("stale".equals(applyStatus)) {
+                                    if (callback != null) callback.accept("Địa chỉ trang đã thay đổi; đã hủy bản dịch.");
+                                } else if (callback != null) {
+                                    callback.accept(done > 0
+                                        ? "Đã dịch " + done + " đoạn sang tiếng Việt" + (failed > 0 ? "; " + failed + " đoạn không dịch được." : ".")
+                                        : "Không thể chèn bản dịch vào trang web.");
+                                }
+                            } catch (Throwable error) {
+                                if (callback != null) callback.accept(finalTranslatedCount > 0
+                                    ? "Đã dịch nội dung nhưng trang đã thay đổi, không thể áp dụng bản dịch."
+                                    : "Máy chủ dịch không trả về nội dung.");
+                            }
+                        });
+                    });
+                });
+            });
+        });
+    }
+
+    public void cancelNativeShellPageTranslation() {
+        mainHandler.post(() -> nativeShellPageGeneration++);
+    }
+
+    public void restoreNativeShellPageTranslation(Consumer<String> callback) {
+        restoreNativeShellPageTranslation(null, callback);
+    }
+
+    public void restoreNativeShellPageTranslation(String requestedUrl, Consumer<String> callback) {
+        mainHandler.post(() -> {
+            final long requestGeneration = nativeShellPageGeneration;
+            final String actualUrl = webView != null ? webView.getUrl() : null;
+            if (requestedUrl != null && !requestedUrl.equals(actualUrl)) {
+                if (callback != null) callback.accept("Trang đã điều hướng; không thể khôi phục bản dịch của trang cũ.");
+                return;
+            }
+            final String expectedUrl = requestedUrl != null ? requestedUrl : actualUrl;
+            if (expectedUrl == null || expectedUrl.trim().isEmpty()) {
+                if (callback != null) callback.accept("Không có bản dịch cần khôi phục.");
+                return;
+            }
+            String script = "(" + NATIVE_TRANSLATE_RESTORE_SCRIPT + ")(" + JSONObject.quote(expectedUrl) + ")";
+            evaluatePageJavaScript(script, result -> {
+                if (!isCurrentTranslationRequest(requestGeneration, expectedUrl)) {
+                    if (callback != null) callback.accept("Trang đã điều hướng; không áp dụng thao tác khôi phục của trang cũ.");
+                    return;
+                }
+                if (callback != null) callback.accept("restored".equals(result)
+                    ? "Đã khôi phục nội dung gốc." : "stale".equals(result)
+                        ? "Địa chỉ trang đã thay đổi; chưa thể khôi phục."
+                        : "Không có bản dịch cần khôi phục.");
+            });
+        });
+    }
+
+    public boolean openDownloadsFromNativeShell() {
+        Activity activity = activityRef.get();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
+        try {
+            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            activity.startActivity(intent);
+            return true;
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not open Android downloads", error);
+            return false;
+        }
+    }
+
+    /** Save an image selected by long-press using the current WebView cookies and referer. */
+    public void downloadImageFromNativeShell(String rawUrl) {
+        String safeUrl = normalizeSafeWebUrl(rawUrl);
+        mainHandler.post(() -> {
+            Activity activity = activityRef.get();
+            if (safeUrl == null || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                emitEvent("download_error", rawUrl, currentTitle, 100, -1, "Địa chỉ ảnh không hợp lệ hoặc trình duyệt đã đóng.", null);
+                return;
+            }
+            try {
+                DownloadManager manager = (DownloadManager) activity.getSystemService(Activity.DOWNLOAD_SERVICE);
+                if (manager == null) throw new IllegalStateException("Android DownloadManager không khả dụng.");
+                Uri uri = Uri.parse(safeUrl);
+                String fileName = URLUtil.guessFileName(safeUrl, null, "image/jpeg");
+                if (fileName == null || fileName.trim().isEmpty()) {
+                    fileName = "web-image-" + System.currentTimeMillis() + ".jpg";
+                }
+                fileName = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+                DownloadManager.Request request = new DownloadManager.Request(uri);
+                request.setTitle(fileName);
+                request.setDescription("Đang lưu ảnh vào Download/ViLuongAI");
+                request.setMimeType("image/*");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setAllowedOverMetered(true);
+                request.setAllowedOverRoaming(false);
+                String cookie = CookieManager.getInstance().getCookie(safeUrl);
+                if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
+                String userAgent = webView != null ? webView.getSettings().getUserAgentString() : System.getProperty("http.agent");
+                if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
+                if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
+                long downloadId = manager.enqueue(request);
+                emitEvent("download_started", safeUrl, fileName, 100, 0,
+                    "Đã bắt đầu lưu ảnh. Mã tải: " + downloadId, null);
+            } catch (Throwable error) {
+                emitEvent("download_error", safeUrl, currentTitle, 100, -1,
+                    error.getMessage() != null ? error.getMessage() : "Không thể lưu ảnh từ trang web.", null);
+            }
+        });
+    }
+
+    public void reloadFromNativeShell() {
+        mainHandler.post(() -> {
+            if (!nativeShellBrowserActive || webView == null) return;
+            try {
+                nativeShellPageGeneration++;
+                webView.reload();
+            } catch (Throwable ignored) { }
+        });
+    }
+
+    public void goForwardFromNativeShell() {
+        mainHandler.post(() -> {
+            if (nativeShellBrowserActive && webView != null) {
+                try {
+                    if (webView.canGoForward()) {
+                        nativeShellPageGeneration++;
+                        webView.goForward();
+                    }
+                } catch (Throwable ignored) { }
+            }
+        });
+    }
+
     public boolean open(Activity activity, String rawUrl, int x, int y, int width, int height) {
+        if (nativeShellBrowserActive) return false;
         String safeUrl = normalizeSafeWebUrl(rawUrl);
         if (activity == null || activity.isFinishing() || safeUrl == null) {
             return false;
@@ -956,6 +2017,7 @@ public final class EmbeddedBrowserManager {
     public void setBounds(int x, int y, int width, int height, boolean visible) {
         mainHandler.post(() -> {
             try {
+                if (nativeShellBrowserActive) return;
                 applyBoundsInternal(x, y, width, height);
                 setVisibilityInternal(visible);
             } catch (Throwable ignored) {
@@ -966,6 +2028,7 @@ public final class EmbeddedBrowserManager {
     public void setVisible(boolean visible) {
         mainHandler.post(() -> {
             try {
+                if (nativeShellBrowserActive) return;
                 setVisibilityInternal(visible);
             } catch (Throwable ignored) {
             }
@@ -983,6 +2046,7 @@ public final class EmbeddedBrowserManager {
             mainHandler.post(() -> {
                 try {
                     if (webView != null && webView.canGoBack()) {
+                        nativeShellPageGeneration++;
                         webView.goBack();
                     }
                 } catch (Throwable ignored) {
@@ -996,6 +2060,7 @@ public final class EmbeddedBrowserManager {
         mainHandler.post(() -> {
             try {
                 if (webView != null && webView.canGoForward()) {
+                    nativeShellPageGeneration++;
                     webView.goForward();
                 }
             } catch (Throwable ignored) {
@@ -1022,6 +2087,7 @@ public final class EmbeddedBrowserManager {
     public void close() {
         mainHandler.post(() -> {
             try {
+                if (nativeShellBrowserActive) return;
                 exitCustomViewInternal();
                 pauseMediaInWebViewInternal();
                 setVisibilityInternal(false);
@@ -1044,6 +2110,9 @@ public final class EmbeddedBrowserManager {
     public void onActivityPause(boolean preserveMediaForPictureInPicture) {
         mainHandler.post(() -> {
             try {
+                if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty() && webView != null) {
+                    saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                }
                 if (!preserveMediaForPictureInPicture) {
                     exitCustomViewInternal();
                     pauseMediaInWebViewInternal();
@@ -1073,13 +2142,40 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    /** Backward-compatible destroy entry point for callers without an Activity owner. */
     public void destroy() {
-        mainHandler.post(this::destroyInternal);
+        destroy(null);
+    }
+
+    /** Destroy only the WebView that still belongs to the Activity being torn down. */
+    public void destroy(Activity expectedActivity) {
+        Runnable cleanup = () -> {
+            if (expectedActivity != null && activityRef.get() != expectedActivity) return;
+            if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
+                saveNativeShellTabStateInternal(nativeShellActiveTabId);
+            }
+            destroyInternal();
+        };
+        // Activity.onDestroy runs on the main thread. Destroy synchronously there
+        // so a queued cleanup from the old Activity cannot destroy a new Activity's
+        // WebView after it has already been attached.
+        if (Looper.myLooper() == Looper.getMainLooper()) cleanup.run();
+        else mainHandler.post(cleanup);
     }
 
     private void destroyInternal() {
         try {
+            // No callback from the destroyed WebView may update a newly attached host.
+            nativeShellPageGeneration++;
             isVisible = false;
+            // A destroyed Activity cannot continue owning the Native Shell overlay.
+            // Keep tab snapshots/active ID for reattachment, but release stale host flags
+            // so the replacement Activity can use the legacy browser until Native Shell opens.
+            nativeShellBrowserActive = false;
+            nativeShellBrowserContainerRef = new WeakReference<>(null);
+            nativeShellOverlaySuppressed = false;
+            nativeShellWasBrowserVisible = false;
+            mediaFullscreenSuppressed = false;
             exitCustomViewInternal();
             pauseMediaInWebViewInternal();
             currentUrl = "";

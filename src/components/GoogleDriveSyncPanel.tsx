@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getCurrentGoogleUser,
   getGoogleAccessToken,
@@ -17,7 +17,6 @@ import {
   getLocalBackupFiles,
   listDriveBackups,
   LocalDatabaseSnapshot,
-  overwriteLocalDatabase,
   parseBackupSnapshotText,
   PHONE_BACKUP_DIR,
   uploadBackupToDrive,
@@ -31,23 +30,62 @@ import {
   Order,
 } from '../types/app';
 import { dispatchActionTtsEvent } from '../utils/tts';
+import { nativeRequestWriteContactsPermission, nativeSyncCustomerToPhoneContacts } from '../utils/capacitorBridge';
 import { Icon3D } from './Icon3D';
 import { LiquidToggle } from './LiquidControls';
 
 interface GoogleDriveSyncPanelProps {
   settings?: AppSettings;
+  customers: Customer[];
   onUpdateSettings?: (patch: Partial<AppSettings>) => void;
   onRestoreBackup: (data: LocalDatabaseSnapshot | {
     orders?: Order[];
     customers?: Customer[];
     inventory?: InventoryItem[];
     settings?: Partial<AppSettings>;
-  }) => void;
+  }) => void | Promise<void>;
   onSpeakText: (text: string) => void;
   onSignedInProfile?: (profile: GoogleUserProfile) => void;
   onSignedOutProfile?: () => void;
   onRunSmartBackupNow?: () => Promise<void>;
   onOpenRestoreModal?: (step: 'ask_restore' | 'phone_picker') => void;
+}
+
+function formatGoogleDriveStatusText(raw: string): string {
+  if (!raw) return 'Đã xảy ra lỗi Google Drive. Vui lòng thử lại.';
+  if (raw === 'AUTH_REQUIRED') return 'Phiên Google đã hết hạn. Vui lòng kết nối lại tài khoản Google.';
+
+  // Google APIs sometimes wrap the JSON body in a prefixed error string.
+  // Detect the disabled API case from the entire response before attempting JSON parsing.
+  if (
+    /accessNotConfigured|SERVICE_DISABLED|has not been used in project|Google Drive API.*(?:disabled|not been used)/i.test(raw)
+  ) {
+    return 'Google Drive API chưa được bật trong Google Cloud của ứng dụng. Chủ dự án cần mở Google Cloud Console → APIs & Services → Library → Google Drive API → Enable. Sau khi bật, chờ vài phút rồi bấm “Thử kết nối lại Online”. Dữ liệu trên điện thoại vẫn được giữ nguyên.';
+  }
+
+  const jsonStart = raw.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      const payload = JSON.parse(raw.slice(jsonStart)) as {
+        error?: { code?: number; message?: string; errors?: Array<{ reason?: string }> };
+      };
+      const error = payload.error;
+      if (Number(error?.code) === 403) {
+        return 'Google Drive từ chối quyền truy cập (403). Kiểm tra quyền Google Drive/OAuth của tài khoản đang kết nối.';
+      }
+      if (Number(error?.code) === 401) {
+        return 'Phiên Google đã hết hạn. Vui lòng kết nối lại tài khoản Google.';
+      }
+      if (error?.message) {
+        return `Google Drive gặp lỗi: ${error.message.slice(0, 220)}`;
+      }
+    } catch {
+      // Never dump an unparsed API response or raw JSON into the settings screen.
+    }
+  }
+
+  const compact = raw.replace(/\s+/g, ' ').trim();
+  return compact.length > 220 ? `${compact.slice(0, 217)}…` : compact;
 }
 
 type ConfirmAction =
@@ -68,6 +106,7 @@ type ConfirmAction =
 
 export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
   settings,
+  customers,
   onUpdateSettings,
   onRestoreBackup,
   onSpeakText,
@@ -92,7 +131,61 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
   const [showFilesModal, setShowFilesModal] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [contactsSyncBusy, setContactsSyncBusy] = useState(false);
+  const processedContactSyncKeys = useRef<Set<string>>(new Set());
   const [statusMessage, setStatusMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (settings?.autoSyncCustomersToContacts !== true || !customers.length) return;
+    let cancelled = false;
+    const syncPendingCustomers = async () => {
+      const pending = customers.filter((customer) => {
+        const name = (customer.name || '').trim();
+        const phone = (customer.phone || '').trim();
+        if (!name || phone.replace(/[^0-9]/g, '').length < 8) return false;
+        const key = `${customer.id}|${name.toLocaleLowerCase('vi-VN')}|${phone.replace(/[^0-9]/g, '')}`;
+        return !processedContactSyncKeys.current.has(key);
+      });
+      if (!pending.length) return;
+      setContactsSyncBusy(true);
+      let created = 0;
+      let alreadyExists = 0;
+      let failed = 0;
+      for (const customer of pending) {
+        if (cancelled) return;
+        const name = customer.name.trim();
+        const phone = customer.phone.trim();
+        const key = `${customer.id}|${name.toLocaleLowerCase('vi-VN')}|${phone.replace(/[^0-9]/g, '')}`;
+        // Reserve this customer while the native query/insert is running so a
+        // simultaneous customer-list update cannot launch a duplicate insert.
+        processedContactSyncKeys.current.add(key);
+        const result = await nativeSyncCustomerToPhoneContacts(name, phone);
+        if (result.created) {
+          created += 1;
+        } else if (result.alreadyExists) {
+          alreadyExists += 1;
+        } else {
+          processedContactSyncKeys.current.delete(key);
+          failed += 1;
+        }
+      }
+      if (cancelled) return;
+      setContactsSyncBusy(false);
+      if (created || alreadyExists) {
+        const parts = [];
+        if (created) parts.push(`đã thêm ${created} khách vào danh bạ`);
+        if (alreadyExists) parts.push(`${alreadyExists} khách đã có trong danh bạ điện thoại`);
+        setStatusMessage({ kind: 'ok', text: `Đồng bộ danh bạ hoàn tất: ${parts.join('; ')}.` });
+      }
+      if (failed) {
+        setStatusMessage({ kind: 'err', text: `${failed} khách chưa đồng bộ được. Kiểm tra quyền Danh bạ và số điện thoại.` });
+      }
+    };
+    void syncPendingCustomers();
+    return () => {
+      cancelled = true;
+    };
+  }, [customers, settings?.autoSyncCustomersToContacts]);
   const [confirmModal, setConfirmModal] = useState<ConfirmAction | null>(null);
 
   useEffect(() => {
@@ -220,8 +313,8 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
 
     try {
       if (action.type === 'restore') {
-        const applied = overwriteLocalDatabase(action.preview);
-        onRestoreBackup(applied);
+        const applied = action.preview;
+        await onRestoreBackup(applied);
         setStatusMessage({
           kind: 'ok',
           text: `Đã khôi phục thành công từ "${action.file.name}" (${applied.orders.length} đơn, ${applied.customers.length} khách, ${applied.inventory.length} máy).`,
@@ -326,6 +419,35 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 })
               }
               ariaLabel="Bật tắt sao lưu tự động 23:00 mỗi ngày"
+            />
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold">Tự động đồng bộ khách hàng vào danh bạ</p>
+            <p className="mt-1 text-[11px] app-text-muted">
+              Khi lưu khách có tên và số điện thoại, tự thêm vào danh bạ điện thoại. Nếu số đã tồn tại sẽ báo và không tạo trùng.
+            </p>
+            {contactsSyncBusy && <p className="mt-1 text-[11px] font-bold text-violet-700">Đang kiểm tra và đồng bộ danh bạ...</p>}
+          </div>
+          {onUpdateSettings && (
+            <LiquidToggle
+              checked={settings?.autoSyncCustomersToContacts === true}
+              onChange={async () => {
+                const nextEnabled = settings?.autoSyncCustomersToContacts !== true;
+                if (nextEnabled) {
+                  const granted = await nativeRequestWriteContactsPermission();
+                  if (!granted) {
+                    setStatusMessage({ kind: 'err', text: 'Chưa được cấp quyền ghi Danh bạ. Hãy cho phép quyền Danh bạ để bật đồng bộ tự động.' });
+                    return;
+                  }
+                  processedContactSyncKeys.current.clear();
+                }
+                onUpdateSettings({ autoSyncCustomersToContacts: nextEnabled });
+                setStatusMessage({ kind: 'ok', text: nextEnabled ? 'Đã bật tự động đồng bộ khách hàng vào danh bạ.' : 'Đã tắt tự động đồng bộ danh bạ.' });
+              }}
+              ariaLabel="Tự động đồng bộ khách hàng vào danh bạ điện thoại"
             />
           )}
         </div>
@@ -577,14 +699,19 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
 
       {statusMessage && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2.5 backdrop-blur-md ${
+          role={statusMessage.kind === 'err' ? 'alert' : 'status'}
+          className={`flex w-full min-w-0 items-start gap-2.5 rounded-2xl border p-3.5 text-xs font-bold backdrop-blur-md ${
             statusMessage.kind === 'ok'
               ? 'bg-emerald-500/18 border-emerald-400/50 text-emerald-800 dark:text-emerald-200'
               : 'bg-red-500/18 border-red-400/50 text-red-700 dark:text-red-200'
           }`}
         >
-          <Icon3D name="shield" size={28} />
-          <span>{statusMessage.text}</span>
+          <div className="shrink-0 pt-0.5">
+            <Icon3D name="shield" size={28} />
+          </div>
+          <p className="m-0 min-w-0 max-h-48 flex-1 overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+            {formatGoogleDriveStatusText(statusMessage.text)}
+          </p>
         </div>
       )}
 
@@ -705,12 +832,18 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() => {
-                              const snap = parseBackupSnapshotText(f.snapshotJson);
-                              overwriteLocalDatabase(snap);
-                              onRestoreBackup(snap);
-                              setShowFilesModal(false);
-                              onSpeakText(`Đã khôi phục dữ liệu từ file ${f.fileName}`);
+                            onClick={async () => {
+                              try {
+                                const snap = parseBackupSnapshotText(f.snapshotJson);
+                                await onRestoreBackup(snap);
+                                setShowFilesModal(false);
+                                onSpeakText(`Đã khôi phục dữ liệu từ file ${f.fileName}`);
+                              } catch (error) {
+                                setStatusMessage({
+                                  kind: 'err',
+                                  text: error instanceof Error ? error.message : 'Không thể khôi phục bản sao lưu cục bộ.',
+                                });
+                              }
                             }}
                             className="btn-glass-3d min-h-[32px] px-2.5 text-[11px] font-bold cursor-pointer"
                           >

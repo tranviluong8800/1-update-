@@ -15,6 +15,7 @@ export interface FloatingToastPayload {
   details?: string;
   showDiagnosticsButton?: boolean;
   actions?: ToastAction[];
+  onDismiss?: () => void;
   createdAt: number;
 }
 
@@ -35,6 +36,9 @@ const ERROR_HISTORY_STORAGE_KEY = 'vl_app_error_history_v1';
 const MAX_ERROR_HISTORY = 50;
 
 let activeToast: FloatingToastPayload | null = null;
+let activeToastCollapsed = false;
+const toastQueue: FloatingToastPayload[] = [];
+const MAX_QUEUED_NOTICES = 12;
 const listeners = new Set<ToastListener>();
 const errorHistoryListeners = new Set<ErrorHistoryListener>();
 let openDiagnosticsCallback: (() => void) | null = null;
@@ -52,19 +56,18 @@ function loadStoredErrorHistory(): AppErrorHistoryEntry[] {
 
 let errorHistory: AppErrorHistoryEntry[] = loadStoredErrorHistory();
 
+let errorHistoryPersistScheduled = false;
+
 function persistErrorHistory(): void {
-  try {
-    localStorage.setItem(ERROR_HISTORY_STORAGE_KEY, JSON.stringify(errorHistory));
-  } catch {
-    // Ignore quota errors
-  }
   const snapshot = [...errorHistory];
+  try {
+    // Persist immediately: a WebView process exit must not discard a queued write.
+    localStorage.setItem(ERROR_HISTORY_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Keep the in-memory ring buffer if storage is unavailable.
+  }
   errorHistoryListeners.forEach((cb) => {
-    try {
-      cb(snapshot);
-    } catch {
-      // Ignore
-    }
+    try { cb(snapshot); } catch { /* Isolate diagnostics subscribers. */ }
   });
 }
 
@@ -75,19 +78,23 @@ export function recordErrorHistory(input: {
   details?: string;
   source?: string;
 }): void {
-  const cleanMsg = (input.message || '').trim();
-  if (!cleanMsg) return;
-  const entry: AppErrorHistoryEntry = {
-    id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    timestamp: new Date().toISOString(),
-    severity: input.severity || 'error',
-    title: (input.title || (input.severity === 'warning' ? 'Cảnh báo' : 'Lỗi hệ thống')).trim(),
-    message: cleanMsg,
-    details: input.details?.trim() || undefined,
-    source: input.source?.trim() || undefined,
-  };
-  errorHistory = [entry, ...errorHistory].slice(0, MAX_ERROR_HISTORY);
-  persistErrorHistory();
+  try {
+    const cleanMsg = String(input?.message || '').trim();
+    if (!cleanMsg) return;
+    const entry: AppErrorHistoryEntry = {
+      id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      severity: input.severity || 'error',
+      title: String(input.title || (input.severity === 'warning' ? 'Cảnh báo' : 'Lỗi hệ thống')).trim(),
+      message: cleanMsg,
+      details: input.details ? String(input.details).trim() : undefined,
+      source: input.source ? String(input.source).trim() : undefined,
+    };
+    errorHistory = [entry, ...errorHistory].slice(0, MAX_ERROR_HISTORY);
+    persistErrorHistory();
+  } catch {
+    // Best-effort logger: never throw into the caller or UI.
+  }
 }
 
 export function getErrorHistory(): AppErrorHistoryEntry[] {
@@ -100,10 +107,14 @@ export function clearErrorHistory(): void {
 }
 
 export function subscribeErrorHistory(cb: ErrorHistoryListener): () => void {
-  errorHistoryListeners.add(cb);
-  cb([...errorHistory]);
+  try {
+    errorHistoryListeners.add(cb);
+    try { cb([...errorHistory]); } catch { /* A subscriber must not break the logger. */ }
+  } catch {
+    // Subscription failure must not affect the application.
+  }
   return () => {
-    errorHistoryListeners.delete(cb);
+    try { errorHistoryListeners.delete(cb); } catch { /* Best-effort cleanup. */ }
   };
 }
 
@@ -141,10 +152,11 @@ export function triggerOpenDiagnosticsDrawer(): void {
 }
 
 /**
- * Displays a single floating toast bubble (immediately replacing any previous toast, never stacking).
- * Automatically dismisses cleanly (never sticky forever).
+ * One application-wide notice bus. All legacy showFloatingToast callers are
+ * routed through this FIFO capsule queue so notifications never create their
+ * own oversized cards or replace an unread notice.
  */
-export function showFloatingToast(input: {
+export function showCapsuleNotice(input: {
   severity?: ToastSeverity;
   title?: string;
   message: string;
@@ -152,41 +164,96 @@ export function showFloatingToast(input: {
   details?: string;
   showDiagnosticsButton?: boolean;
   actions?: ToastAction[];
+  onDismiss?: () => void;
 }): FloatingToastPayload {
   const severity: ToastSeverity = input.severity || 'info';
+  const message = String(input.message || '').trim();
+  const title = String(input.title || '').trim();
+  const now = Date.now();
+  const duplicate = [activeToast, ...toastQueue].find((item) =>
+    Boolean(item) &&
+    item!.severity === severity &&
+    item!.title === title &&
+    item!.message === message &&
+    now - item!.createdAt < 1600
+  );
+  if (duplicate) return duplicate;
+
   const next: FloatingToastPayload = {
-    id: `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `notice-${now}-${Math.random().toString(36).slice(2, 7)}`,
     severity,
-    title: input.title,
-    message: input.message,
-    // All in-app capsule notifications share the requested five-second display window.
-    durationMs: 5000,
+    title: title || undefined,
+    message: message || title || 'Có thông báo mới.',
+    // Longer reading window for full multi-line content; explicit caller values remain honored.
+    durationMs: Math.max(5000, Math.min(15000, input.durationMs ?? 8000)),
     details: input.details,
     showDiagnosticsButton: input.showDiagnosticsButton,
     actions: input.actions,
-    createdAt: Date.now(),
+    onDismiss: input.onDismiss,
+    createdAt: now,
   };
 
   if (severity === 'error' || severity === 'warning') {
     recordErrorHistory({
       severity,
-      title: input.title,
-      message: input.message,
+      title: next.title,
+      message: next.message,
       details: input.details,
-      source: 'toast',
+      source: 'capsule',
     });
   }
 
-  activeToast = next;
-  emit();
+  if (!activeToast) {
+    activeToast = next;
+    activeToastCollapsed = false;
+    emit();
+  } else if (activeToastCollapsed) {
+    // Action-bearing notices (for example, delete confirmation) remain active
+    // until the user acts or closes them. Passive notices advance FIFO while
+    // collapsed so a burst never leaves later notices stranded.
+    if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
+    toastQueue.push(next);
+    if (!activeToast.actions?.length && !activeToast.onDismiss) {
+      activeToast = toastQueue.shift() || next;
+      activeToastCollapsed = false;
+      emit();
+    }
+  } else {
+    if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
+    toastQueue.push(next);
+  }
   return next;
 }
+
+/** Backwards-compatible entry point: all legacy notices use the single capsule bus. */
+export const showFloatingToast = showCapsuleNotice;
 
 export function dismissFloatingToast(toastId?: string): void {
   if (!activeToast) return;
   if (toastId && activeToast.id !== toastId) return;
-  activeToast = null;
+  const dismissed = activeToast;
+  activeToast = toastQueue.shift() || null;
+  activeToastCollapsed = false;
+  try { dismissed.onDismiss?.(); } catch { /* A dismiss callback cannot break the notice bus. */ }
+  activeToastCollapsed = false;
   emit();
+}
+
+export function setFloatingToastCollapsed(toastId: string, collapsed: boolean): void {
+  if (!activeToast || activeToast.id !== toastId) return;
+  activeToastCollapsed = collapsed;
+}
+
+export function advanceFloatingToast(toastId: string): boolean {
+  if (!activeToast || activeToast.id !== toastId) return false;
+  if (toastQueue.length === 0 || activeToast.actions?.length || activeToast.onDismiss) {
+    activeToastCollapsed = true;
+    return false;
+  }
+  activeToast = toastQueue.shift() || activeToast;
+  activeToastCollapsed = false;
+  emit();
+  return true;
 }
 
 export function getActiveFloatingToast(): FloatingToastPayload | null {

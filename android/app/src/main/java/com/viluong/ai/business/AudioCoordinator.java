@@ -120,6 +120,10 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private final AtomicLong utteranceCounter = new AtomicLong(0L);
     private final AtomicLong commandSessionCounter = new AtomicLong(0L);
     private final AtomicLong wakeSessionCounter = new AtomicLong(0L);
+    // Serializes Android VoiceInteraction recognition against the software wake-word mic.
+    // The request lifecycle is main-thread owned; the worker thread only reads the volatile gate.
+    private long systemRecognitionBridgeRequestId = 0L;
+    private volatile boolean systemRecognitionBridgePendingOrActive = false;
 
     private volatile MicMode micMode = MicMode.IDLE;
     private volatile boolean commandMicBusy = false;
@@ -180,8 +184,10 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private AudioCoordinator(Context context) {
         this.appContext = context.getApplicationContext();
+        // Loading preferences is lightweight. Do not bind to Android TTS merely
+        // because the foreground service or notification listener requested a
+        // coordinator; initialize TTS lazily when an actual speech item is queued.
         refreshTtsConfigFromPrefs();
-        mainHandler.post(this::ensureTtsInitializedOnMain);
     }
 
     public static AudioCoordinator getInstance(Context context) {
@@ -195,6 +201,12 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         return instance;
     }
 
+    /** Returns the already-created coordinator without initializing TTS or touching audio hardware. */
+    public static AudioCoordinator getExistingInstance() {
+        return instance;
+    }
+
+
     public MicMode getMicMode() {
         return micMode;
     }
@@ -203,7 +215,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (!lastTtsError.isEmpty() && !ttsReady && !ttsInitializing) {
             return AssistantAudioState.ERROR;
         }
-        if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
+        if (commandMicBusy || systemRecognitionBridgePendingOrActive || micMode == MicMode.COMMAND_LISTENING) {
             return AssistantAudioState.LISTENING;
         }
         if (nativeTtsSpeaking) {
@@ -240,7 +252,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public boolean isCommandMicBusy() {
-        return commandMicBusy || micMode == MicMode.COMMAND_LISTENING;
+        return commandMicBusy || systemRecognitionBridgePendingOrActive || micMode == MicMode.COMMAND_LISTENING;
     }
 
     public boolean isNativeTtsSpeaking() {
@@ -330,6 +342,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (wakeListenerPaused
             || !AiForegroundService.isWakeWordListeningActive()
             || commandMicBusy
+            || systemRecognitionBridgePendingOrActive
             || micMode != MicMode.IDLE
             || wakeReleasePendingForSpeech) {
             return true;
@@ -1645,6 +1658,13 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 return;
             }
 
+            // The system RecognitionService owns the shared microphone while waiting or listening.
+            if (systemRecognitionBridgePendingOrActive) {
+                logMicStep(requestedLogSessionId, 12, "system_recognition_bridge_owns_mic", "");
+                if (callback != null) callback.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
+                return;
+            }
+
             // A single command-recognition session owns SpeechRecognizer at a time.
             // This also protects against simultaneous requests from the tab and bubble.
             if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
@@ -1903,6 +1923,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             if (onlyIfBackgroundBubble && !commandOwnedByBackgroundBubble) {
                 return;
             }
+            cancelPendingSystemRecognitionBridgeOnMain();
             long prevSid = commandSessionCounter.get();
             commandSessionCounter.incrementAndGet();
             cancelCommandWatchdogOnMain();
@@ -2058,6 +2079,11 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     public void startSystemRecognitionBridge(Intent recognizerIntent, RecognitionListener delegateListener) {
         mainHandler.post(() -> {
+            // Reject duplicate system requests and active in-app commands before reserving the mic.
+            if (systemRecognitionBridgePendingOrActive || commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
+                if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
+                return;
+            }
             if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
                 return;
@@ -2067,102 +2093,206 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 return;
             }
 
+            final long requestId = ++systemRecognitionBridgeRequestId;
+            systemRecognitionBridgePendingOrActive = true;
+
+            // Invalidate the previous software wake recognizer before taking ownership.
+            // A late callback from that session must not reset this system recognition session.
             cancelWakeTimeoutOnMain();
-            cancelCommandWatchdogOnMain();
-            if (nativeTtsSpeaking) {
-                stopCurrentUtteranceOnlyOnMain();
-            }
-
-            commandMicBusy = true;
-            micMode = MicMode.COMMAND_LISTENING;
-            final long sessionId = commandSessionCounter.incrementAndGet();
-            destroyActiveRecognizerOnMain();
-
-            try {
-                activeRecognizer = createPlatformSpeechRecognizerOnMain();
-                activeRecognizer.setRecognitionListener(new RecognitionListener() {
-                    private boolean terminated = false;
-
-                    private boolean isStale() {
-                        return terminated || commandSessionCounter.get() != sessionId;
-                    }
-
-                    @Override
-                    public void onReadyForSpeech(Bundle params) {
-                        if (!isStale() && delegateListener != null) delegateListener.onReadyForSpeech(params);
-                    }
-
-                    @Override
-                    public void onBeginningOfSpeech() {
-                        if (!isStale() && delegateListener != null) delegateListener.onBeginningOfSpeech();
-                    }
-
-                    @Override
-                    public void onRmsChanged(float rmsdB) {
-                        if (!isStale() && delegateListener != null) delegateListener.onRmsChanged(rmsdB);
-                    }
-
-                    @Override
-                    public void onBufferReceived(byte[] buffer) {
-                        if (!isStale() && delegateListener != null) delegateListener.onBufferReceived(buffer);
-                    }
-
-                    @Override
-                    public void onEndOfSpeech() {
-                        if (!isStale() && delegateListener != null) delegateListener.onEndOfSpeech();
-                    }
-
-                    @Override
-                    public void onError(int error) {
-                        if (isStale()) return;
-                        terminated = true;
-                        destroyActiveRecognizerOnMain();
-                        commandMicBusy = false;
-                        micMode = MicMode.IDLE;
-                        if (delegateListener != null) delegateListener.onError(error);
-                        scheduleDrainSpeechQueue();
-                    }
-
-                    @Override
-                    public void onResults(Bundle results) {
-                        if (isStale()) return;
-                        terminated = true;
-                        destroyActiveRecognizerOnMain();
-                        commandMicBusy = false;
-                        micMode = MicMode.IDLE;
-                        if (delegateListener != null) delegateListener.onResults(results);
-                        scheduleDrainSpeechQueue();
-                    }
-
-                    @Override
-                    public void onPartialResults(Bundle partialResults) {
-                        if (!isStale() && delegateListener != null) delegateListener.onPartialResults(partialResults);
-                    }
-
-                    @Override
-                    public void onEvent(int eventType, Bundle params) {
-                        if (!isStale() && delegateListener != null) delegateListener.onEvent(eventType, params);
-                    }
-                });
-
-                Intent recIntent = recognizerIntent != null
-                    ? new Intent(recognizerIntent)
-                    : new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                if (!recIntent.hasExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL)) {
-                    recIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                }
-                if (!recIntent.hasExtra(RecognizerIntent.EXTRA_LANGUAGE)) {
-                    recIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN");
-                }
-                activeRecognizer.startListening(recIntent);
-            } catch (Exception e) {
+            wakeSessionCounter.incrementAndGet();
+            if (micMode == MicMode.WAKE_LISTENING) {
                 destroyActiveRecognizerOnMain();
-                commandMicBusy = false;
                 micMode = MicMode.IDLE;
-                if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_CLIENT);
-                scheduleDrainSpeechQueue();
             }
+
+            startSystemRecognitionBridgeWhenMicIdle(recognizerIntent, delegateListener, requestId, 0, 0);
         });
+    }
+
+    /**
+     * Android VoiceInteraction and the software wake-word loop share one hardware microphone.
+     * Reserve the gate first, wait for an open AudioRecord to release, then require three
+     * quiet intervals to cover a recorder that was already being opened when the request arrived.
+     */
+    private void startSystemRecognitionBridgeWhenMicIdle(
+        Intent recognizerIntent,
+        RecognitionListener delegateListener,
+        long requestId,
+        int releaseRetries,
+        int stableIdleChecks
+    ) {
+        if (!systemRecognitionBridgePendingOrActive || requestId != systemRecognitionBridgeRequestId) return;
+
+        if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING) {
+            if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
+            finishSystemRecognitionBridgeOnMain(requestId);
+            return;
+        }
+
+        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
+            finishSystemRecognitionBridgeOnMain(requestId);
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_CLIENT);
+            finishSystemRecognitionBridgeOnMain(requestId);
+            return;
+        }
+
+        if (wakeAudioRecordActive || AiForegroundService.isWakeAudioRecordActive()) {
+            if (releaseRetries >= MAX_WAKE_MIC_RELEASE_RETRIES) {
+                Log.w(TAG, "System RecognitionService refused to start because wake AudioRecord did not release after "
+                    + MAX_WAKE_MIC_RELEASE_RETRIES + " checks.");
+                if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
+                finishSystemRecognitionBridgeOnMain(requestId);
+                return;
+            }
+            mainHandler.postDelayed(
+                () -> startSystemRecognitionBridgeWhenMicIdle(
+                    recognizerIntent,
+                    delegateListener,
+                    requestId,
+                    releaseRetries + 1,
+                    0
+                ),
+                WAKE_MIC_RELEASE_RETRY_MS
+            );
+            return;
+        }
+
+        // AudioRecord is marked active after constructor/startRecording returns. Keep the gate
+        // reserved for three more intervals to cover that in-flight open window.
+        if (stableIdleChecks < 3) {
+            mainHandler.postDelayed(
+                () -> startSystemRecognitionBridgeWhenMicIdle(
+                    recognizerIntent,
+                    delegateListener,
+                    requestId,
+                    releaseRetries,
+                    stableIdleChecks + 1
+                ),
+                WAKE_MIC_RELEASE_RETRY_MS
+            );
+            return;
+        }
+
+        cancelWakeTimeoutOnMain();
+        cancelCommandWatchdogOnMain();
+        if (nativeTtsSpeaking) {
+            stopCurrentUtteranceOnlyOnMain();
+        }
+
+        commandMicBusy = true;
+        micMode = MicMode.COMMAND_LISTENING;
+        final long sessionId = commandSessionCounter.incrementAndGet();
+        destroyActiveRecognizerOnMain();
+
+        try {
+            activeRecognizer = createPlatformSpeechRecognizerOnMain();
+            activeRecognizer.setRecognitionListener(new RecognitionListener() {
+                private boolean terminated = false;
+
+                private boolean isStale() {
+                    return terminated
+                        || commandSessionCounter.get() != sessionId
+                        || requestId != systemRecognitionBridgeRequestId;
+                }
+
+                private void finishBridge() {
+                    finishSystemRecognitionBridgeOnMain(requestId);
+                }
+
+                @Override
+                public void onReadyForSpeech(Bundle params) {
+                    if (!isStale() && delegateListener != null) delegateListener.onReadyForSpeech(params);
+                }
+
+                @Override
+                public void onBeginningOfSpeech() {
+                    if (!isStale() && delegateListener != null) delegateListener.onBeginningOfSpeech();
+                }
+
+                @Override
+                public void onRmsChanged(float rmsdB) {
+                    if (!isStale() && delegateListener != null) delegateListener.onRmsChanged(rmsdB);
+                }
+
+                @Override
+                public void onBufferReceived(byte[] buffer) {
+                    if (!isStale() && delegateListener != null) delegateListener.onBufferReceived(buffer);
+                }
+
+                @Override
+                public void onEndOfSpeech() {
+                    if (!isStale() && delegateListener != null) delegateListener.onEndOfSpeech();
+                }
+
+                @Override
+                public void onError(int error) {
+                    if (isStale()) return;
+                    terminated = true;
+                    destroyActiveRecognizerOnMain();
+                    commandMicBusy = false;
+                    micMode = MicMode.IDLE;
+                    finishBridge();
+                    if (delegateListener != null) delegateListener.onError(error);
+                    scheduleDrainSpeechQueue();
+                }
+
+                @Override
+                public void onResults(Bundle results) {
+                    if (isStale()) return;
+                    terminated = true;
+                    destroyActiveRecognizerOnMain();
+                    commandMicBusy = false;
+                    micMode = MicMode.IDLE;
+                    finishBridge();
+                    if (delegateListener != null) delegateListener.onResults(results);
+                    scheduleDrainSpeechQueue();
+                }
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    if (!isStale() && delegateListener != null) delegateListener.onPartialResults(partialResults);
+                }
+
+                @Override
+                public void onEvent(int eventType, Bundle params) {
+                    if (!isStale() && delegateListener != null) delegateListener.onEvent(eventType, params);
+                }
+            });
+
+            Intent recIntent = recognizerIntent != null
+                ? new Intent(recognizerIntent)
+                : new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            if (!recIntent.hasExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL)) {
+                recIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            }
+            if (!recIntent.hasExtra(RecognizerIntent.EXTRA_LANGUAGE)) {
+                recIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN");
+            }
+            activeRecognizer.startListening(recIntent);
+        } catch (Exception e) {
+            destroyActiveRecognizerOnMain();
+            commandMicBusy = false;
+            micMode = MicMode.IDLE;
+            finishSystemRecognitionBridgeOnMain(requestId);
+            if (delegateListener != null) delegateListener.onError(SpeechRecognizer.ERROR_CLIENT);
+            scheduleDrainSpeechQueue();
+        }
+    }
+
+    private void finishSystemRecognitionBridgeOnMain(long requestId) {
+        if (requestId != systemRecognitionBridgeRequestId) return;
+        systemRecognitionBridgePendingOrActive = false;
+        systemRecognitionBridgeRequestId++;
+    }
+
+    private void cancelPendingSystemRecognitionBridgeOnMain() {
+        if (!systemRecognitionBridgePendingOrActive) return;
+        systemRecognitionBridgePendingOrActive = false;
+        systemRecognitionBridgeRequestId++;
     }
 
     private SpeechRecognizer createPlatformSpeechRecognizerOnMain() {

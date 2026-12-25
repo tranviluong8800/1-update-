@@ -1,4 +1,26 @@
 /**
+ * Compact VND labels for dense saved-order cards.
+ * Million values are rounded to the nearest 100,000 VND; smaller values
+ * are rounded to the nearest 1,000 VND. Sub-1,000 values remain exact VND.
+ */
+export function formatShortVND(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+
+  if (safe >= 1_000_000) {
+    const roundedTenths = Math.round(safe / 100_000);
+    const millions = Math.floor(roundedTenths / 10);
+    const remainder = roundedTenths % 10;
+    return remainder === 0 ? `${millions}tr` : `${millions}tr${remainder}`;
+  }
+
+  if (safe >= 1_000) {
+    return `${Math.round(safe / 1_000).toLocaleString('vi-VN')}k`;
+  }
+
+  return `${safe}đ`;
+}
+
+/**
  * Formats an integer amount into Vietnamese currency, e.g.:
  * 500000 -> "500.000 ₫"
  * 5000000 -> "5.000.000 ₫"
@@ -41,6 +63,10 @@ export function normalizeVNPhoneInput(raw: string): string {
     const rest = noSpaces.slice(3).replace(/\D/g, '');
     return `+84${rest}`;
   }
+  if (noSpaces.startsWith('0084')) {
+    const rest = noSpaces.slice(4).replace(/\D/g, '');
+    return `+84${rest}`;
+  }
   if (noSpaces.startsWith('0')) {
     const rest = noSpaces.slice(1).replace(/\D/g, '');
     return `+84${rest}`;
@@ -57,6 +83,9 @@ export function normalizeVNPhone(phone: string): string {
   if (digits.startsWith('+84')) {
     return '0' + digits.slice(3);
   }
+  if (digits.startsWith('0084')) {
+    return '0' + digits.slice(4);
+  }
   if (digits.startsWith('84') && digits.length >= 10) {
     return '0' + digits.slice(2);
   }
@@ -64,9 +93,18 @@ export function normalizeVNPhone(phone: string): string {
 }
 
 export function isValidVNPhone(phone: string): boolean {
-  const clean = phone.replace(/\s+/g, '');
+  const clean = phone.trim().replace(/[\s().-]/g, '');
   if (!clean) return false;
-  return /^(0\d{9}|\+84\d{9}|84\d{9})$/.test(clean);
+  return /^(0\d{9}|\+84\d{9}|84\d{9}|0084\d{9})$/.test(clean);
+}
+
+export function extractVNPhoneNumber(text: string): string {
+  const match = text.match(
+    /(?:^|[^\d])((?:\+84|0084|84|0)[\s().-]*\d(?:[\s().-]*\d){8})(?![\s().-]*\d)/
+  );
+  if (!match?.[1]) return '';
+  const normalized = normalizeVNPhoneInput(match[1]);
+  return isValidVNPhone(normalized) ? normalized : '';
 }
 
 export function getZaloUrl(phone: string): string {

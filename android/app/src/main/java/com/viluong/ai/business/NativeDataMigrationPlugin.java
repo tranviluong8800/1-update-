@@ -1,0 +1,706 @@
+package com.viluong.ai.business;
+
+import android.util.Base64;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+
+@CapacitorPlugin(name = "NativeDataMigration")
+public class NativeDataMigrationPlugin extends Plugin {
+    private final ExecutorService databaseExecutor = NativeSalesRepository.sharedExecutor();
+    private NativeBusinessDatabase database;
+
+    private NativeBusinessDatabase database() {
+        if (database == null) database = NativeBusinessDatabase.getInstance(getContext().getApplicationContext());
+        return database;
+    }
+
+    private void runDatabaseTask(PluginCall call, DatabaseTask task) {
+        databaseExecutor.execute(() -> {
+            try { task.run(); }
+            catch (Exception error) { call.reject("Native Room database error: " + error.getMessage(), error); }
+        });
+    }
+
+    @PluginMethod
+    public void saveLegacySnapshot(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject records = call.getObject("records");
+        if (uid == null || records == null) { call.reject("Thiếu UID Google hoặc dữ liệu cần chuyển."); return; }
+        runDatabaseTask(call, () -> {
+            NativeMigrationDao dao = database().migrationDao();
+            assertRoomHasNoPublishedData(uid);
+            NativeSnapshotImportGuard.requireNoPendingStaging(dao.countStaging(uid));
+            dao.insertStaging(toStagingRows(uid, records));
+            call.resolve(finishSnapshot(uid));
+        });
+    }
+
+    @PluginMethod
+    public void beginLegacySnapshot(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> {
+            NativeMigrationDao dao = database().migrationDao();
+            assertRoomHasNoPublishedData(uid);
+            // Staging may be a partial previous transfer. The caller has already
+            // collected the complete, still-untouched WebView snapshot before begin.
+            // It is safe to replace staging only while no Room data/state is published.
+            int staleStagingCount = dao.countStaging(uid);
+            if (staleStagingCount > 0) dao.clearStaging(uid);
+            JSObject result = new JSObject();
+            result.put("started", true);
+            result.put("replacedStagingCount", staleStagingCount);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void appendLegacySnapshot(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject records = call.getObject("records");
+        if (uid == null || records == null) { call.reject("Thiếu UID Google hoặc lô dữ liệu."); return; }
+        runDatabaseTask(call, () -> {
+            List<NativeStagingRecordEntity> rows = toStagingRows(uid, records);
+            database().migrationDao().insertStaging(rows);
+            JSObject result = new JSObject();
+            result.put("appended", rows.size());
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void finishLegacySnapshot(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> call.resolve(finishSnapshot(uid)));
+    }
+
+    @PluginMethod
+    public void readLegacySnapshot(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> {
+            List<NativeRecordEntity> rows = database().migrationDao().getRecords(uid);
+            JSObject records = new JSObject();
+            for (NativeRecordEntity row : rows) {
+                String raw = row.payloadIv == null || row.payloadIv.isEmpty()
+                    ? row.payloadJson
+                    : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+                records.put(row.recordKey, raw);
+            }
+            JSObject result = new JSObject();
+            result.put("records", records);
+            result.put("count", rows.size());
+            result.put("checksum", checksumFromRecords(records));
+            call.resolve(result);
+        });
+    }
+
+    /**
+     * CRUD APIs operate on one record at a time. The full JSON payload is encrypted
+     * exactly like snapshot migration; no unrelated record or UID data is replaced.
+     */
+    @PluginMethod
+    public void getBusinessRecords(PluginCall call) {
+        String uid = normalizedUid(call);
+        String type = normalizedType(call);
+        if (uid == null || type == null) { call.reject("Thiếu UID hoặc loại dữ liệu hợp lệ."); return; }
+        runDatabaseTask(call, () -> {
+            JSONArray result = readTypedRows(uid, type);
+            JSObject response = new JSObject();
+            response.put("type", type);
+            response.put("records", result);
+            response.put("count", result.length());
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void getBusinessRecordById(PluginCall call) {
+        String uid = normalizedUid(call);
+        String type = normalizedType(call);
+        String id = call.getString("id");
+        if (uid == null || type == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu UID, loại dữ liệu hoặc ID."); return;
+        }
+        runDatabaseTask(call, () -> {
+            JSONObject record = readTypedRowById(uid, type, id.trim());
+            JSObject response = new JSObject();
+            response.put("found", record != null);
+            if (record != null) response.put("record", record);
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void upsertBusinessRecord(PluginCall call) {
+        String uid = normalizedUid(call);
+        String type = normalizedType(call);
+        JSObject value = call.getObject("record");
+        if (uid == null || type == null || value == null) {
+            call.reject("Thiếu UID, loại dữ liệu hoặc bản ghi."); return;
+        }
+        runDatabaseTask(call, () -> {
+            JSONObject record = new JSONObject(value.toString());
+            String id = requiredId(record, 0, type);
+            NativeBusinessDatabase db = database();
+            upsertTypedRow(uid, type, record);
+            JSObject response = new JSObject();
+            response.put("saved", true);
+            response.put("id", id);
+            response.put("record", record);
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void deleteBusinessRecord(PluginCall call) {
+        String uid = normalizedUid(call);
+        String type = normalizedType(call);
+        String id = call.getString("id");
+        if (uid == null || type == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu UID, loại dữ liệu hoặc ID."); return;
+        }
+        runDatabaseTask(call, () -> {
+            int deleted = deleteTypedRow(uid, type, id.trim());
+            JSObject response = new JSObject();
+            response.put("deleted", deleted > 0);
+            response.put("id", id.trim());
+            call.resolve(response);
+        });
+    }
+
+    /**
+     * JS passes the complete current localStorage arrays for this UID. When
+     * replaceExisting is true, replace only these three UID-scoped datasets so
+     * deletes stay consistent; otherwise retain the safe ID-based upsert behavior.
+     */
+    @PluginMethod
+    public void syncLocalStorageToRoom(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject records = call.getObject("records");
+        if (uid == null || records == null) { call.reject("Thiếu UID hoặc dữ liệu localStorage."); return; }
+        runDatabaseTask(call, () -> {
+            NativeBusinessDatabase db = database();
+            NativeMigrationDao dao = db.migrationDao();
+            boolean replaceExisting = Boolean.TRUE.equals(call.getBoolean("replaceExisting"));
+            String ordersJson = records.getString("vl_orders");
+            String customersJson = records.getString("vl_customers");
+            String inventoryJson = records.getString("vl_inventory");
+            if (ordersJson == null || customersJson == null || inventoryJson == null) {
+                throw new IllegalArgumentException("Cần gửi đủ vl_orders, vl_customers và vl_inventory.");
+            }
+            List<NativeOrderEntity> orders = new ArrayList<>();
+            List<NativeCustomerEntity> customers = new ArrayList<>();
+            List<NativeInventoryEntity> inventory = new ArrayList<>();
+            parseOrders(uid, ordersJson, orders);
+            parseCustomers(uid, customersJson, customers);
+            parseInventory(uid, inventoryJson, inventory);
+            List<NativeRecordEntity> rawRows = new ArrayList<>();
+            rawRows.add(createRawRecord(uid, "vl_orders", ordersJson));
+            rawRows.add(createRawRecord(uid, "vl_customers", customersJson));
+            rawRows.add(createRawRecord(uid, "vl_inventory", inventoryJson));
+            if (replaceExisting) {
+                // A full React snapshot/backup restore is authoritative and may
+                // intentionally recreate IDs that were previously deleted.
+                rawRows.add(createRawRecord(uid, "vl_deleted_orders", "[]"));
+                rawRows.add(createRawRecord(uid, "vl_deleted_customers", "[]"));
+                rawRows.add(createRawRecord(uid, "vl_deleted_inventory", "[]"));
+            }
+            db.runInTransaction(() -> {
+                if (replaceExisting) dao.clearOrders(uid);
+                dao.insertOrders(orders);
+                if (replaceExisting) dao.clearCustomers(uid);
+                dao.insertCustomers(customers);
+                if (replaceExisting) dao.clearInventory(uid);
+                dao.insertInventory(inventory);
+                dao.insertRecords(rawRows);
+            });
+            JSObject response = new JSObject();
+            response.put("synced", true);
+            response.put("orderCount", orders.size());
+            response.put("customerCount", customers.size());
+            response.put("inventoryCount", inventory.size());
+            response.put("checksum", checksumFromRecords(records));
+            call.resolve(response);
+        });
+    }
+
+    /**
+     * Returns Room's current three arrays. The JS bridge must write each returned
+     * JSON array back to localStorage under its matching vl_* key.
+     */
+    @PluginMethod
+    public void syncRoomToLocalStorage(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> {
+            NativeMigrationDao dao = database().migrationDao();
+            JSObject records = new JSObject();
+            records.put("vl_orders", readTypedRows(uid, "orders"));
+            records.put("vl_customers", readTypedRows(uid, "customers"));
+            records.put("vl_inventory", readTypedRows(uid, "inventory"));
+
+            // Read tombstones and typed rows on the same serialized database task,
+            // so a Native mutation cannot slip between the two halves of hydration.
+            JSObject deletedIds = new JSObject();
+            deletedIds.put("orders", readRawArrayRecord(uid, "vl_deleted_orders"));
+            deletedIds.put("customers", readRawArrayRecord(uid, "vl_deleted_customers"));
+            deletedIds.put("inventory", readRawArrayRecord(uid, "vl_deleted_inventory"));
+
+            JSObject response = new JSObject();
+            response.put("records", records);
+            response.put("businessDeletedIds", deletedIds);
+            response.put("businessSnapshotReady",
+                dao.getRecordByKey(uid, "vl_orders") != null
+                    && dao.getRecordByKey(uid, "vl_customers") != null
+                    && dao.getRecordByKey(uid, "vl_inventory") != null);
+            response.put("orderCount", ((JSONArray) records.get("vl_orders")).length());
+            response.put("customerCount", ((JSONArray) records.get("vl_customers")).length());
+            response.put("inventoryCount", ((JSONArray) records.get("vl_inventory")).length());
+            call.resolve(response);
+        });
+    }
+
+    private JSONArray readRawArrayRecord(String uid, String key) throws Exception {
+        NativeRecordEntity row = database().migrationDao().getRecordByKey(uid, key);
+        if (row == null) return new JSONArray();
+        String raw = row.payloadIv == null || row.payloadIv.isEmpty()
+            ? row.payloadJson
+            : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+        NativeBusinessRecordGuard.requireArrayJsonText(raw, key);
+        return new JSONArray(raw);
+    }
+
+    private String normalizedType(PluginCall call) {
+        String type = call.getString("type");
+        if (type == null) return null;
+        switch (type.trim().toLowerCase(Locale.US)) {
+            case "order": case "orders": return "orders";
+            case "customer": case "customers": return "customers";
+            case "inventory": case "machine": case "machines": return "inventory";
+            default: return null;
+        }
+    }
+
+    private JSONArray readTypedRows(String uid, String type) throws Exception {
+        JSONArray out = new JSONArray();
+        NativeMigrationDao dao = database().migrationDao();
+        if ("orders".equals(type)) {
+            for (NativeOrderEntity row : dao.getOrders(uid)) out.put(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        } else if ("customers".equals(type)) {
+            for (NativeCustomerEntity row : dao.getCustomers(uid)) out.put(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        } else {
+            for (NativeInventoryEntity row : dao.getInventory(uid)) out.put(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        }
+        return out;
+    }
+
+    private JSONObject readTypedRowById(String uid, String type, String id) throws Exception {
+        NativeMigrationDao dao = database().migrationDao();
+        if ("orders".equals(type)) {
+            NativeOrderEntity row = dao.getOrderById(uid, id);
+            return row == null ? null : new JSONObject(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        }
+        if ("customers".equals(type)) {
+            NativeCustomerEntity row = dao.getCustomerById(uid, id);
+            return row == null ? null : new JSONObject(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+        }
+        NativeInventoryEntity row = dao.getInventoryById(uid, id);
+        return row == null ? null : new JSONObject(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+    }
+
+    private String decryptPayload(String iv, String ciphertext, String legacyJson) throws Exception {
+        return iv == null || iv.isEmpty() ? (legacyJson == null || legacyJson.isEmpty() ? "{}" : legacyJson)
+            : NativePayloadCipher.decrypt(iv, ciphertext);
+    }
+
+    private void upsertTypedRow(String uid, String type, JSONObject value) throws Exception {
+        NativeBusinessDatabase db = database();
+        db.runInTransaction(() -> {
+            try {
+                List<NativeOrderEntity> orders = new ArrayList<>();
+                List<NativeCustomerEntity> customers = new ArrayList<>();
+                List<NativeInventoryEntity> inventory = new ArrayList<>();
+                JSONArray one = new JSONArray().put(value);
+                if ("orders".equals(type)) {
+                    parseOrders(uid, one.toString(), orders);
+                    db.migrationDao().upsertOrder(orders.get(0));
+                } else if ("customers".equals(type)) {
+                    parseCustomers(uid, one.toString(), customers);
+                    db.migrationDao().upsertCustomer(customers.get(0));
+                } else {
+                    parseInventory(uid, one.toString(), inventory);
+                    db.migrationDao().upsertInventoryItem(inventory.get(0));
+                }
+                upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
+                updateDeletionMarker(uid, type, value.optString("id", "").trim(), false);
+            } catch (Exception error) {
+                throw new IllegalStateException("Không thể cập nhật đồng bộ bản ghi Native.", error);
+            }
+        });
+    }
+
+    private int deleteTypedRow(String uid, String type, String id) throws Exception {
+        NativeBusinessDatabase db = database();
+        final int[] deleted = new int[1];
+        db.runInTransaction(() -> {
+            try {
+                NativeMigrationDao dao = db.migrationDao();
+                if ("orders".equals(type)) deleted[0] = dao.deleteOrderById(uid, id);
+                else if ("customers".equals(type)) deleted[0] = dao.deleteCustomerById(uid, id);
+                else deleted[0] = dao.deleteInventoryById(uid, id);
+                if (deleted[0] > 0) {
+                    upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
+                    updateDeletionMarker(uid, type, id, true);
+                }
+            } catch (Exception error) {
+                throw new IllegalStateException("Không thể cập nhật đồng bộ sau khi xóa bản ghi Native.", error);
+            }
+        });
+        return deleted[0];
+    }
+
+    private void upsertRawRecord(String uid, String key, String raw) throws Exception {
+        database().migrationDao().insertRecords(Collections.singletonList(createRawRecord(uid, key, raw)));
+    }
+
+    private void updateDeletionMarker(String uid, String type, String id, boolean deleted) throws Exception {
+        if (id == null || id.trim().isEmpty()) return;
+        String key = "vl_deleted_" + type;
+        JSONArray existing = readRawArrayRecord(uid, key);
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        for (int index = 0; index < existing.length(); index++) {
+            String existingId = existing.optString(index, "").trim();
+            if (!existingId.isEmpty()) ids.add(existingId);
+        }
+        if (deleted) ids.add(id); else ids.remove(id);
+        upsertRawRecord(uid, key, new JSONArray(new ArrayList<>(ids)).toString());
+    }
+
+    private NativeRecordEntity createRawRecord(String uid, String key, String raw) throws Exception {
+        String[] encrypted = NativePayloadCipher.encrypt(raw);
+        NativeRecordEntity row = new NativeRecordEntity();
+        row.uid = uid;
+        row.recordKey = key;
+        row.payloadJson = "";
+        row.payloadIv = encrypted[0];
+        row.payloadCiphertext = encrypted[1];
+        row.updatedAt = System.currentTimeMillis();
+        return row;
+    }
+
+    @PluginMethod
+    public void getLegacySnapshotStatus(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID Google."); return; }
+        runDatabaseTask(call, () -> {
+            NativeMigrationDao dao = database().migrationDao();
+            NativeMigrationStateEntity state = dao.getMigrationState(uid);
+            int stagingCount = dao.countStaging(uid);
+            int roomRecordCount = dao.countRecords(uid);
+            int roomOrderCount = dao.countOrders(uid);
+            int roomCustomerCount = dao.countCustomers(uid);
+            int roomInventoryCount = dao.countInventory(uid);
+            JSObject result = new JSObject();
+            result.put("found", state != null);
+            result.put("count", state == null ? 0 : state.recordCount);
+            result.put("orderCount", state == null ? 0 : state.orderCount);
+            result.put("customerCount", state == null ? 0 : state.customerCount);
+            result.put("inventoryCount", state == null ? 0 : state.inventoryCount);
+            result.put("checksum", state == null ? "" : state.checksum);
+            // A previous successful snapshot must not mask an incomplete newer import.
+            result.put("verified", state != null && state.verified && stagingCount == 0);
+            result.put("stagingCount", stagingCount);
+            result.put("hasPendingStaging", stagingCount > 0);
+            result.put("roomRecordCount", roomRecordCount);
+            result.put("roomOrderCount", roomOrderCount);
+            result.put("roomCustomerCount", roomCustomerCount);
+            result.put("roomInventoryCount", roomInventoryCount);
+            result.put("schemaVersion", state == null ? 0 : state.schemaVersion);
+            result.put("updatedAt", state == null ? 0 : state.updatedAt);
+            call.resolve(result);
+        });
+    }
+
+    private String normalizedUid(PluginCall call) {
+        String uid = call.getString("uid");
+        return uid == null || uid.trim().isEmpty() ? null : uid.trim();
+    }
+
+    private List<NativeStagingRecordEntity> toStagingRows(String uid, JSObject records) throws Exception {
+        List<NativeStagingRecordEntity> rows = new ArrayList<>();
+        Iterator<String> iterator = records.keys();
+        while (iterator.hasNext()) {
+            String transferKey = iterator.next();
+            String key = transferKey;
+            int chunkIndex = 0;
+            int chunkCount = 1;
+            if (transferKey.startsWith("__vl_chunk__")) {
+                int countSeparator = transferKey.lastIndexOf("__");
+                int indexSeparator = transferKey.lastIndexOf("__", countSeparator - 1);
+                if (countSeparator <= 12 || indexSeparator <= 12) {
+                    throw new IllegalArgumentException("Khóa lô dữ liệu không hợp lệ.");
+                }
+                String encodedKey = transferKey.substring(12, indexSeparator);
+                chunkIndex = Integer.parseInt(transferKey.substring(indexSeparator + 2, countSeparator));
+                chunkCount = Integer.parseInt(transferKey.substring(countSeparator + 2));
+                key = new String(Base64.decode(encodedKey, Base64.DEFAULT), StandardCharsets.UTF_8);
+                if (chunkCount < 1 || chunkIndex < 0 || chunkIndex >= chunkCount) {
+                    throw new IllegalArgumentException("Chỉ số lô dữ liệu không hợp lệ.");
+                }
+            }
+            String[] encrypted = NativePayloadCipher.encrypt(records.optString(transferKey, ""));
+            NativeStagingRecordEntity row = new NativeStagingRecordEntity();
+            row.uid = uid;
+            row.recordKey = key;
+            row.payloadJson = "";
+            row.chunkIndex = chunkIndex;
+            row.chunkCount = chunkCount;
+            row.payloadIv = encrypted[0];
+            row.payloadCiphertext = encrypted[1];
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private void assertRoomHasNoPublishedData(String uid) {
+        NativeMigrationDao dao = database().migrationDao();
+        NativeMigrationStateEntity state = dao.getMigrationState(uid);
+        NativeSnapshotImportGuard.requireNoPublishedRoomData(
+            state != null,
+            dao.countRecords(uid),
+            dao.countOrders(uid),
+            dao.countCustomers(uid),
+            dao.countInventory(uid)
+        );
+    }
+
+    private JSObject finishSnapshot(String uid) throws Exception {
+        NativeBusinessDatabase db = database();
+        NativeMigrationDao dao = db.migrationDao();
+        // Re-check immediately before publishing. Native CRUD may have started
+        // while a multi-batch legacy snapshot was being transferred.
+        assertRoomHasNoPublishedData(uid);
+        List<NativeStagingRecordEntity> staging = dao.getStaging(uid);
+        if (staging.isEmpty()) {
+            throw new IllegalStateException("Không có dữ liệu staging để hoàn tất snapshot; giữ nguyên dữ liệu Room hiện có.");
+        }
+        Collections.sort(staging, (left, right) -> left.recordKey.compareTo(right.recordKey));
+
+        List<NativeRecordEntity> records = new ArrayList<>();
+        List<NativeOrderEntity> orders = new ArrayList<>();
+        List<NativeCustomerEntity> customers = new ArrayList<>();
+        List<NativeInventoryEntity> inventory = new ArrayList<>();
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+
+        String activeKey = null;
+        StringBuilder activeValue = new StringBuilder();
+        int expectedChunks = 0;
+        int nextChunk = 0;
+        for (NativeStagingRecordEntity staged : staging) {
+            if (!staged.recordKey.equals(activeKey)) {
+                if (activeKey != null) {
+                    if (nextChunk != expectedChunks) {
+                        throw new IllegalStateException("Thiếu chunk trước khi chuyển khóa dữ liệu: " + activeKey);
+                    }
+                    addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest);
+                }
+                activeKey = staged.recordKey;
+                activeValue = new StringBuilder();
+                expectedChunks = staged.chunkCount;
+                nextChunk = 0;
+            }
+            if (staged.chunkCount != expectedChunks || staged.chunkIndex != nextChunk) {
+                throw new IllegalStateException("Thiếu hoặc trùng lô dữ liệu tại khóa: " + staged.recordKey);
+            }
+            String chunk = staged.payloadIv == null || staged.payloadIv.isEmpty()
+                ? staged.payloadJson
+                : NativePayloadCipher.decrypt(staged.payloadIv, staged.payloadCiphertext);
+            activeValue.append(chunk);
+            nextChunk++;
+        }
+        if (activeKey != null) {
+            if (nextChunk != expectedChunks) throw new IllegalStateException("Thiếu lô cuối tại khóa: " + activeKey);
+            addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest);
+        }
+
+        String checksum = toHex(digest.digest());
+        NativeMigrationStateEntity state = new NativeMigrationStateEntity();
+        state.uid = uid;
+        state.schemaVersion = 2;
+        state.recordCount = records.size();
+        state.orderCount = orders.size();
+        state.customerCount = customers.size();
+        state.inventoryCount = inventory.size();
+        state.checksum = checksum;
+        state.updatedAt = System.currentTimeMillis();
+        state.verified = true;
+
+        db.runInTransaction(() -> {
+            // Re-check under the same Room write lock as publication. Native CRUD
+            // may have committed after the earlier staging preflight; never let a
+            // legacy snapshot clear records that were published in the meantime.
+            assertRoomHasNoPublishedData(uid);
+            dao.clearRecords(uid); dao.insertRecords(records);
+            dao.clearOrders(uid); dao.insertOrders(orders);
+            dao.clearCustomers(uid); dao.insertCustomers(customers);
+            dao.clearInventory(uid); dao.insertInventory(inventory);
+            dao.saveMigrationState(state);
+            dao.clearStaging(uid);
+        });
+
+        JSObject result = new JSObject();
+        result.put("saved", true);
+        result.put("count", records.size());
+        result.put("orderCount", orders.size());
+        result.put("customerCount", customers.size());
+        result.put("inventoryCount", inventory.size());
+        result.put("checksum", checksum);
+        result.put("updatedAt", state.updatedAt);
+        return result;
+    }
+
+    private void addCompletedRecord(String uid, String key, String raw,
+                                    List<NativeRecordEntity> records,
+                                    List<NativeOrderEntity> orders,
+                                    List<NativeCustomerEntity> customers,
+                                    List<NativeInventoryEntity> inventory,
+                                    MessageDigest digest) throws Exception {
+        String[] encrypted = NativePayloadCipher.encrypt(raw);
+        NativeRecordEntity record = new NativeRecordEntity();
+        record.uid = uid;
+        record.recordKey = key;
+        record.payloadJson = "";
+        record.payloadIv = encrypted[0];
+        record.payloadCiphertext = encrypted[1];
+        record.updatedAt = System.currentTimeMillis();
+        records.add(record);
+
+        digest.update(key.getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) 0);
+        digest.update(raw.getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) 0);
+
+        if ("vl_orders".equals(key)) parseOrders(uid, raw, orders);
+        else if ("vl_customers".equals(key)) parseCustomers(uid, raw, customers);
+        else if ("vl_inventory".equals(key)) parseInventory(uid, raw, inventory);
+    }
+
+    private void parseOrders(String uid, String json, List<NativeOrderEntity> output) throws Exception {
+        Set<String> seenIds = new HashSet<>();
+        JSONArray array = parseArray(json);
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject value = array.getJSONObject(i);
+            NativeOrderEntity row = new NativeOrderEntity();
+            row.uid = uid; NativeBusinessRecordGuard.requireUniqueId(seenIds, value.optString("id", ""), "đơn hàng", i);
+            row.id = requiredId(value, i, "đơn hàng");
+            row.orderCode = value.optString("orderCode", "");
+            row.customerName = value.optString("customerName", "");
+            row.phone = value.optString("phone", "");
+            row.productName = value.optString("productName", "");
+            row.totalPrice = value.optDouble("totalPrice", 0);
+            row.depositAmount = value.optDouble("depositAmount", 0);
+            row.remainingAmount = value.optDouble("remainingAmount", 0);
+            row.status = value.optString("status", "");
+            row.deliveryDate = value.optString("deliveryDate", "");
+            row.createdAt = value.optString("createdAt", "");
+            row.payloadJson = "";
+            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
+            output.add(row);
+        }
+    }
+
+    private void parseCustomers(String uid, String json, List<NativeCustomerEntity> output) throws Exception {
+        Set<String> seenIds = new HashSet<>();
+        JSONArray array = parseArray(json);
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject value = array.getJSONObject(i);
+            NativeCustomerEntity row = new NativeCustomerEntity();
+            row.uid = uid; NativeBusinessRecordGuard.requireUniqueId(seenIds, value.optString("id", ""), "khách hàng", i);
+            row.id = requiredId(value, i, "khách hàng");
+            row.name = value.optString("name", "");
+            row.phone = value.optString("phone", "");
+            row.address = value.optString("address", "");
+            row.totalSpent = value.optDouble("totalSpent", 0);
+            row.totalDebt = value.optDouble("totalDebt", 0);
+            row.orderCount = value.optInt("orderCount", 0);
+            row.payloadJson = "";
+            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
+            output.add(row);
+        }
+    }
+
+    private void parseInventory(String uid, String json, List<NativeInventoryEntity> output) throws Exception {
+        Set<String> seenIds = new HashSet<>();
+        JSONArray array = parseArray(json);
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject value = array.getJSONObject(i);
+            NativeInventoryEntity row = new NativeInventoryEntity();
+            row.uid = uid; NativeBusinessRecordGuard.requireUniqueId(seenIds, value.optString("id", ""), "hàng kho", i);
+            row.id = requiredId(value, i, "hàng kho");
+            row.name = value.optString("name", "");
+            row.price = value.optDouble("price", 0);
+            row.stock = value.optDouble("stock", 0);
+            row.createdAt = value.optString("createdAt", "");
+            row.payloadJson = "";
+            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
+            output.add(row);
+        }
+    }
+
+    private JSONArray parseArray(String json) throws JSONException {
+        // Native must enforce this independently of the TypeScript Capacitor bridge:
+        // a direct plugin call carrying "null" must never clear a Room business table.
+        NativeBusinessRecordGuard.requireArrayJsonText(json, "dữ liệu nghiệp vụ");
+        return new JSONArray(json);
+    }
+
+    private String requiredId(JSONObject value, int index, String type) throws JSONException {
+        String id = value.optString("id", "").trim();
+        if (id.isEmpty()) throw new JSONException("Bản ghi " + type + " tại vị trí " + index + " không có ID.");
+        return id;
+    }
+
+    private String checksumFromRecords(JSObject records) throws Exception {
+        List<String> keys = new ArrayList<>();
+        Iterator<String> iterator = records.keys();
+        while (iterator.hasNext()) keys.add(iterator.next());
+        Collections.sort(keys);
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        for (String key : keys) {
+            digest.update(key.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(records.optString(key, "").getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+        }
+        return toHex(digest.digest());
+    }
+
+    private String toHex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) out.append(String.format(Locale.US, "%02x", value & 0xff));
+        return out.toString();
+    }
+
+    private interface DatabaseTask { void run() throws Exception; }
+}

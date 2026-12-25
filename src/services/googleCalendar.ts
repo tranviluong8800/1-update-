@@ -1,8 +1,208 @@
 import { CalendarReminderRecord, Order } from '../types/app';
 import { formatVND } from '../utils/format';
 import { getGoogleAccessToken } from './googleAuth';
+import { isNativeAndroid, nativeGoogleCalendarRequest } from '../utils/capacitorBridge';
 
 export const CALENDAR_REMINDERS_STORAGE_KEY = 'vl_calendar_reminders';
+
+const GOOGLE_CALENDAR_FETCH_TIMEOUT_MS = 125_000;
+
+let calendarSyncQueueTail: Promise<void> = Promise.resolve();
+let calendarSyncQueueDepth = 0;
+
+async function withCalendarSyncQueue<T>(
+  operation: () => Promise<T>,
+  onWaiting?: () => void
+): Promise<T> {
+  const previous = calendarSyncQueueTail.catch(() => undefined);
+  let releaseSlot: () => void = () => {};
+  const slot = new Promise<void>((resolve) => {
+    releaseSlot = resolve;
+  });
+  calendarSyncQueueTail = previous.then(() => slot);
+
+  const isWaiting = calendarSyncQueueDepth > 0;
+  calendarSyncQueueDepth += 1;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  if (isWaiting && onWaiting) {
+    const emitWaiting = () => {
+      try {
+        onWaiting();
+      } catch {
+        // Progress reporting must never block a Calendar sync.
+      }
+    };
+    emitWaiting();
+    heartbeat = setInterval(emitWaiting, 30_000);
+  }
+
+  await previous;
+  if (heartbeat !== undefined) clearInterval(heartbeat);
+
+  try {
+    return await operation();
+  } finally {
+    calendarSyncQueueDepth = Math.max(0, calendarSyncQueueDepth - 1);
+    releaseSlot();
+  }
+}
+
+function sameCalendarReminderSnapshot(
+  left: CalendarReminderRecord,
+  right: CalendarReminderRecord
+): boolean {
+  return left.orderId === right.orderId &&
+    left.type === right.type &&
+    left.targetDateIso === right.targetDateIso &&
+    left.title === right.title &&
+    left.description === right.description &&
+    left.location === right.location;
+}
+
+function preferLatestCalendarReminder(
+  incoming: CalendarReminderRecord,
+  persisted: CalendarReminderRecord
+): CalendarReminderRecord {
+  const incomingUpdatedAt = Date.parse(incoming.updatedAt || '');
+  const persistedUpdatedAt = Date.parse(persisted.updatedAt || '');
+  if (!Number.isFinite(incomingUpdatedAt) || incomingUpdatedAt <= persistedUpdatedAt) {
+    return persisted;
+  }
+
+  const contentChanged = !sameCalendarReminderSnapshot(incoming, persisted);
+  const eventId = incoming.googleEventId || persisted.googleEventId;
+  return {
+    ...incoming,
+    googleEventId: eventId,
+    googleEventUrl: incoming.googleEventUrl || persisted.googleEventUrl,
+    syncStatus: contentChanged && eventId ? 'pending' : incoming.syncStatus,
+    lastError: contentChanged && eventId ? undefined : incoming.lastError,
+  };
+}
+
+function readCalendarReminderSnapshot(): {
+  available: boolean;
+  records: CalendarReminderRecord[];
+} {
+  try {
+    const raw = localStorage.getItem(CALENDAR_REMINDERS_STORAGE_KEY);
+    if (raw === null) return { available: false, records: [] };
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { available: false, records: [] };
+    return { available: true, records: parsed as CalendarReminderRecord[] };
+  } catch {
+    return { available: false, records: [] };
+  }
+}
+
+function mergeLatestCalendarReminderInputs(
+  targets: CalendarReminderRecord[],
+  allReminders: CalendarReminderRecord[]
+): {
+  targets: CalendarReminderRecord[];
+  allReminders: CalendarReminderRecord[];
+} {
+  const snapshot = readCalendarReminderSnapshot();
+  // A present local snapshot is authoritative, including an intentionally empty list.
+  // Do not resurrect deleted reminders from a stale React/native caller snapshot.
+  const seed = snapshot.available ? snapshot.records : allReminders;
+  const merged = new Map<string, CalendarReminderRecord>(
+    seed.map((reminder) => [reminder.id, reminder])
+  );
+  if (snapshot.available) {
+    for (const reminder of allReminders) {
+      const persisted = merged.get(reminder.id);
+      if (persisted) {
+        merged.set(reminder.id, preferLatestCalendarReminder(reminder, persisted));
+      }
+    }
+  }
+  const mergedAll = Array.from(merged.values());
+  const mergedById = new Map<string, CalendarReminderRecord>(
+    mergedAll.map((reminder) => [reminder.id, reminder])
+  );
+  return {
+    allReminders: mergedAll,
+    targets: targets.flatMap((target) => {
+      const latest = mergedById.get(target.id);
+      return latest ? [latest] : [];
+    }),
+  };
+}
+
+function reconcileCalendarRemindersAfterBatch(
+  initialReminders: CalendarReminderRecord[],
+  updatedMap: Map<string, CalendarReminderRecord>
+): CalendarReminderRecord[] {
+  let rawSnapshot: string | null = null;
+  try {
+    rawSnapshot = localStorage.getItem(CALENDAR_REMINDERS_STORAGE_KEY);
+  } catch {
+    return Array.from(updatedMap.values());
+  }
+  if (rawSnapshot === null) return Array.from(updatedMap.values());
+
+  let persisted: CalendarReminderRecord[];
+  try {
+    const parsed: unknown = JSON.parse(rawSnapshot);
+    if (!Array.isArray(parsed)) return Array.from(updatedMap.values());
+    persisted = parsed as CalendarReminderRecord[];
+  } catch {
+    return Array.from(updatedMap.values());
+  }
+
+  const initialById = new Map<string, CalendarReminderRecord>(
+    initialReminders.map((reminder) => [reminder.id, reminder])
+  );
+  const persistedById = new Map<string, CalendarReminderRecord>(
+    persisted.map((reminder) => [reminder.id, reminder])
+  );
+  const changedDuringSync: CalendarReminderRecord[] = [];
+
+  // Keep order/customer deletions made while network requests were in flight.
+  for (const initial of initialReminders) {
+    if (!persistedById.has(initial.id)) updatedMap.delete(initial.id);
+  }
+
+  // Preserve new reminders and edits made while this batch was awaiting Google.
+  for (const latest of persisted) {
+    const initial = initialById.get(latest.id);
+    const synced = updatedMap.get(latest.id);
+    if (!initial || !synced) {
+      if (!synced) updatedMap.set(latest.id, latest);
+      continue;
+    }
+
+    if (!sameCalendarReminderSnapshot(latest, initial)) {
+      const eventId = synced.googleEventId || latest.googleEventId;
+      const updated: CalendarReminderRecord = {
+        ...latest,
+        googleEventId: eventId,
+        googleEventUrl: synced.googleEventUrl || latest.googleEventUrl,
+        syncStatus: 'pending',
+        lastError: eventId
+          ? 'Thông tin sự kiện đã thay đổi trong lúc đồng bộ; cần xác nhận cập nhật lên Google Lịch.'
+          : latest.lastError,
+      };
+      updatedMap.set(latest.id, updated);
+      if (eventId) changedDuringSync.push(updated);
+    }
+  }
+  return changedDuringSync;
+}
+
+async function fetchGoogleCalendarWithTimeout(
+  url: string,
+  options: RequestInit
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), GOOGLE_CALENDAR_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 export interface CalendarSyncResult {
   ok: boolean;
@@ -187,6 +387,7 @@ export function buildRemindersForOrder(
     existingDelivery.syncStatus === 'synced' &&
     existingDelivery.targetDateIso === deliveryIso &&
     existingDelivery.title === deliveryTitle &&
+    existingDelivery.description === deliveryDescription &&
     existingDelivery.location === location;
 
   const deliveryRecord: CalendarReminderRecord = {
@@ -240,6 +441,7 @@ export function buildRemindersForOrder(
       existingWarranty.syncStatus === 'synced' &&
       existingWarranty.targetDateIso === warrantyIso &&
       existingWarranty.title === warrantyTitle &&
+      existingWarranty.description === warrantyDescription &&
       existingWarranty.location === location;
 
     const warrantyRecord: CalendarReminderRecord = {
@@ -338,7 +540,7 @@ export function buildGoogleCalendarPrefillUrl(reminder: CalendarReminderRecord):
   )}&location=${encodeURIComponent(reminder.location)}`;
 }
 
-export async function syncReminderToGoogleCalendar(
+async function syncReminderToGoogleCalendarInternal(
   reminder: CalendarReminderRecord,
   options?: { allowPatchExisting?: boolean }
 ): Promise<CalendarSyncResult> {
@@ -415,25 +617,62 @@ export async function syncReminderToGoogleCalendar(
     : 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 
   try {
-    const res = await fetch(endpoint, {
-      method: isPatch ? 'PATCH' : 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
+    let responseStatus = 0;
+    let responseBody = '';
 
-    if (res.status === 401 || res.status === 403) {
+    if (isNativeAndroid()) {
+      const nativeResponse = await nativeGoogleCalendarRequest({
+        url: endpoint,
+        method: isPatch ? 'PATCH' : 'POST',
+        contentType: 'application/json',
+        body: JSON.stringify(payload),
+      });
+      const nativeRedirect = Boolean(
+        nativeResponse && nativeResponse.status >= 300 && nativeResponse.status < 400
+      );
+      if (!nativeResponse || nativeRedirect) {
+        // Do not forward the Native bearer token across a redirect. Preserve the
+        // established browser transport for this exceptional compatibility path.
+        const response = await fetchGoogleCalendarWithTimeout(endpoint, {
+          method: isPatch ? 'PATCH' : 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+        responseStatus = response.status;
+        responseBody = await response.text().catch(() => '');
+      } else {
+        responseStatus = nativeResponse.status;
+        responseBody = nativeResponse.body || '';
+        if (responseStatus === 0 && nativeResponse.error) {
+          throw new Error(nativeResponse.error);
+        }
+      }
+    } else {
+      const response = await fetchGoogleCalendarWithTimeout(endpoint, {
+        method: isPatch ? 'PATCH' : 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      responseStatus = response.status;
+      responseBody = await response.text().catch(() => '');
+    }
+
+    if (responseStatus === 401 || responseStatus === 403) {
       return {
         ok: false,
         reason: 'AUTH_REQUIRED',
         expiryDisplay: reminder.targetDateDisplay,
-        message: 'Phiên Google Calendar đã hết hạn, vui lòng đăng nhập lại Google.',
+        message: 'Phiên Google Calendar đã hết hạn hoặc chưa được cấp quyền, vui lòng đăng nhập lại Google.',
       };
     }
 
-    if (!res.ok) {
+    if (responseStatus < 200 || responseStatus >= 300) {
       return {
         ok: false,
         reason: 'ERROR',
@@ -442,7 +681,7 @@ export async function syncReminderToGoogleCalendar(
       };
     }
 
-    const data = (await res.json()) as { id?: string; htmlLink?: string };
+    const data = JSON.parse(responseBody) as { id?: string; htmlLink?: string };
     return {
       ok: true,
       eventId: data.id || reminder.googleEventId,
@@ -453,20 +692,39 @@ export async function syncReminderToGoogleCalendar(
           ? `Đã thêm lịch giao máy (${reminder.targetDateDisplay}) lên Google Lịch.`
           : `Đã thêm lịch bảo hành (${reminder.targetDateDisplay}) lên Google Lịch.`,
     };
-  } catch {
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === 'AbortError';
     return {
       ok: false,
       reason: 'ERROR',
       expiryDisplay: reminder.targetDateDisplay,
-      message: 'Lỗi kết nối khi đồng bộ lên Google Lịch.',
+      message: timedOut
+        ? 'Google Calendar phản hồi quá lâu. Kiểm tra kết nối rồi thử lại.'
+        : 'Lỗi kết nối khi đồng bộ lên Google Lịch.',
     };
   }
 }
 
-export async function syncRemindersBatch(
+export function syncReminderToGoogleCalendar(
+  reminder: CalendarReminderRecord,
+  options?: { allowPatchExisting?: boolean }
+): Promise<CalendarSyncResult> {
+  return withCalendarSyncQueue(async () => {
+    const latest = loadCalendarReminders().find((item) => item.id === reminder.id);
+    const current = latest
+      ? preferLatestCalendarReminder(reminder, latest)
+      : reminder;
+    return syncReminderToGoogleCalendarInternal(current, options);
+  });
+}
+
+async function syncRemindersBatchInternal(
   targets: CalendarReminderRecord[],
   allReminders: CalendarReminderRecord[],
-  options?: { allowPatchExisting?: boolean }
+  options?: {
+    allowPatchExisting?: boolean;
+    onProgress?: (progress: { completed: number; total: number; currentTitle: string }) => void;
+  }
 ): Promise<BatchCalendarSyncResult> {
   const updatedMap = new Map<string, CalendarReminderRecord>(
     allReminders.map((r) => [r.id, r])
@@ -474,6 +732,7 @@ export async function syncRemindersBatch(
   let syncedCount = 0;
   let authRequired = false;
   let errorMessage: string | undefined;
+  let processedCount = 0;
   const needsConfirmReminders: CalendarReminderRecord[] = [];
   const syncedSummaries: string[] = [];
 
@@ -483,7 +742,8 @@ export async function syncRemindersBatch(
       continue;
     }
 
-    const res = await syncReminderToGoogleCalendar(current, options);
+    const res = await syncReminderToGoogleCalendarInternal(current, options);
+    processedCount += 1;
     if (res.ok) {
       syncedCount += 1;
       syncedSummaries.push(
@@ -506,7 +766,6 @@ export async function syncRemindersBatch(
         syncStatus: 'pending',
         lastError: res.message,
       });
-      break;
     } else {
       errorMessage = res.message;
       updatedMap.set(current.id, {
@@ -515,21 +774,57 @@ export async function syncRemindersBatch(
         lastError: res.message,
       });
     }
+
+    options?.onProgress?.({
+      completed: processedCount,
+      total: targets.length,
+      currentTitle: current.title,
+    });
+    if (res.reason === 'AUTH_REQUIRED') break;
+  }
+
+  const changedDuringSync = reconcileCalendarRemindersAfterBatch(allReminders, updatedMap);
+  for (const reminder of changedDuringSync) {
+    if (!needsConfirmReminders.some((item) => item.id === reminder.id)) {
+      needsConfirmReminders.push(reminder);
+    }
   }
 
   const updatedAll = Array.from(updatedMap.values()).sort((a, b) =>
     a.targetDateIso.localeCompare(b.targetDateIso)
   );
+  const retainedIds = new Set(updatedAll.map((reminder) => reminder.id));
+  const finalNeedsConfirm = needsConfirmReminders.filter((reminder) => retainedIds.has(reminder.id));
   saveCalendarReminders(updatedAll);
 
   return {
     updatedAll,
     syncedCount,
-    needsConfirmReminders,
+    needsConfirmReminders: finalNeedsConfirm,
     authRequired,
     errorMessage,
     syncedSummaries,
   };
+}
+
+export function syncRemindersBatch(
+  targets: CalendarReminderRecord[],
+  allReminders: CalendarReminderRecord[],
+  options?: {
+    allowPatchExisting?: boolean;
+    onProgress?: (progress: { completed: number; total: number; currentTitle: string }) => void;
+  }
+): Promise<BatchCalendarSyncResult> {
+  return withCalendarSyncQueue(async () => {
+    const latest = mergeLatestCalendarReminderInputs(targets, allReminders);
+    return syncRemindersBatchInternal(latest.targets, latest.allReminders, options);
+  }, options?.onProgress
+    ? () => options.onProgress?.({
+        completed: 0,
+        total: targets.length,
+        currentTitle: 'Đang chờ lượt đồng bộ Google Calendar...',
+      })
+    : undefined);
 }
 
 /**

@@ -20,12 +20,18 @@ import {
   Globe,
   Home,
   Lock,
+  Languages,
+  BookOpen,
+  Image as ImageIcon,
+  Gauge,
+  MoreVertical,
   Maximize2,
   Mic,
   MicOff,
   Minimize2,
   Monitor,
   Play,
+  Pause,
   Plus,
   PictureInPicture2,
   RotateCw,
@@ -96,11 +102,14 @@ import {
   nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
   nativeSetEmbeddedBrowserBounds,
+  nativeEvaluateEmbeddedBrowserJavaScript,
+  nativeTranslateWebTexts,
   supportsNativeEmbeddedBrowser,
 } from '../utils/capacitorBridge';
 import { pauseMusicForExternalWebMedia } from '../services/mediaPlayerStore';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import { showFloatingToast } from '../services/toastBus';
+import type { VoicePersonaId } from '../types/app';
 
 export interface MiniBrowserContextSnapshot {
   isOpen: boolean;
@@ -123,6 +132,7 @@ interface AssistantMiniBrowserProps {
   isTabActive?: boolean;
   fullScreenMode?: boolean;
   bottomNavHidden?: boolean;
+  disableBackHandler?: boolean;
   onContentScroll?: () => void;
   onClose: () => void;
   onStatusToast?: (msg: string) => void;
@@ -169,6 +179,15 @@ interface WebViewAlertBanner {
 }
 
 const MAX_OPEN_TABS = 6;
+
+const WEB_TRANSLATE_DETECT_SCRIPT = `(function(){try{var root=document.body||document.documentElement;if(!root)return false;var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return false;var lang=(document.documentElement.lang||'').toLowerCase();if(lang)return !/^vi(?:-|$)/i.test(lang);var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return latin>35&&vi<Math.max(2,latin*0.008)}catch(e){return false}})()`;
+const WEB_TRANSLATE_PAGE_SCRIPT = "(function(){try{var old=window.__vlTranslateState;if(old&&old.status==='collecting')return JSON.stringify({status:'collecting'});if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi'});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text'});var s=window.__vlTranslateState={status:'collecting',nodes:[],texts:[],originals:new WeakMap(),done:0,failed:0,total:0,stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=walker.nextNode())&&s.nodes.length<120){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden],[aria-live=assertive]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var original=n.nodeValue||'';if(original.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(original))continue;s.nodes.push(n);s.texts.push(original.trim());s.originals.set(n,original)}s.total=s.nodes.length;if(!s.total){s.status='empty';return JSON.stringify({status:'no_text',texts:[]})}s.status='ready';return JSON.stringify({status:'collected',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})()";
+const WEB_TRANSLATE_APPLY_SCRIPT = "(function(start,values){try{var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing'});var applied=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length+start;i++){if(i<start||i>=start+values.length)continue;var n=s.nodes[i],original=s.originals.get(n),value=values[i-start];if(typeof original!=='string'||!n||!n.isConnected||n.nodeValue!==original||typeof value!=='string'||!value.trim()){s.failed++;failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;s.done++;applied++}if(s.done+s.failed>=s.total)s.status=s.done>0?(s.failed>0?'partial':'complete'):'blocked';return JSON.stringify({status:s.status,done:s.done,failed:s.failed,total:s.total,applied:applied})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})";
+const WEB_RESTORE_ORIGINAL_SCRIPT = "(function(){try{var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})()";
+const WEB_READER_CONTENT_SCRIPT = `(function(){try{var m=document.querySelector('article,[role="main"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)})}catch(e){return ''}})()`;
+const WEB_HIGHEST_RES_IMAGE_SCRIPT = `(function(){try{var a=[].slice.call(document.images||[]).filter(function(i){return i.currentSrc||i.src}).map(function(i){return {url:i.currentSrc||i.src,area:(i.naturalWidth||0)*(i.naturalHeight||0)}}).sort(function(x,y){return y.area-x.area});return a.length?a[0].url:''}catch(e){return ''}})()`;
+const WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT = `(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src'].forEach(function(k){add(img.getAttribute(k),0)});['data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),1000000000)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?Math.pow(parseFloat(d),2):d.endsWith('x')?Math.pow(parseFloat(d),2)*(img.naturalWidth||1)*(img.naturalHeight||1):0;add(b[0],score)})});c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})`;
+
 
 function createEmptyTab(initialSource: BrowserSourceId = 'all'): BrowserTabState {
   const initialSnap: NavSnapshot = {
@@ -219,7 +238,7 @@ function isDirectWebViewSource(source: BrowserSourceId): boolean {
 export const AssistantMiniBrowser = forwardRef<
   AssistantMiniBrowserHandle,
   AssistantMiniBrowserProps
->(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, onContentScroll, onClose, onStatusToast }, ref) => {
+>(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onClose, onStatusToast }, ref) => {
   const [tabs, setTabs] = useState<BrowserTabState[]>(() => [createEmptyTab('all')]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [expanded, setExpanded] = useState(true);
@@ -232,6 +251,38 @@ export const AssistantMiniBrowser = forwardRef<
   const [adBlockEnabled, setAdBlockEnabled] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_ad_block_enabled_v1') !== 'false'; } catch { return true; }
   });
+  const [autoTranslateVi, setAutoTranslateVi] = useState(() => { try { return localStorage.getItem('web_auto_translate_vi') === 'true'; } catch { return false; } });
+  const [translationSuggested, setTranslationSuggested] = useState(false);
+  const [pageTranslated, setPageTranslated] = useState(false);
+  const [readerMode, setReaderMode] = useState(false);
+  const [readerText, setReaderText] = useState('');
+  const [readerTitle, setReaderTitle] = useState('');
+  const [readerPlaying, setReaderPlaying] = useState(false);
+  const [readerSpeed, setReaderSpeed] = useState(1);
+  const [readerPersona, setReaderPersona] = useState<VoicePersonaId>('gentle_girl');
+  const [readerOptionsOpen, setReaderOptionsOpen] = useState(false);
+  const readerPersonaRef = useRef<VoicePersonaId>('gentle_girl');
+  readerPersonaRef.current = readerPersona;
+  const pausedAutoTranslateTabsRef = useRef<Set<string>>(new Set());
+  const lastFinishedUrlRef = useRef('');
+  const readerChunksRef = useRef<string[]>([]);
+  const readerIndexRef = useRef(0);
+  const readerSessionRef = useRef(0);
+  const readerRateRef = useRef(1);
+  const startReaderAtRef = useRef<((index: number) => void) | null>(null);
+  readerRateRef.current = readerSpeed;
+  startReaderAtRef.current = (index: number) => {
+    const chunks = readerChunksRef.current;
+    if (index >= chunks.length) { setReaderPlaying(false); return; }
+    const session = readerSessionRef.current;
+    readerIndexRef.current = index;
+    speakVietnamese(chunks[index], { enabled: true, interrupt: true, rate: readerRateRef.current, persona: readerPersonaRef.current, onEnd: () => {
+      if (session !== readerSessionRef.current) return;
+      readerIndexRef.current = index + 1;
+      if (readerIndexRef.current < chunks.length) startReaderAtRef.current?.(readerIndexRef.current);
+      else setReaderPlaying(false);
+    }});
+  };
   useEffect(() => {
     void nativeSetEmbeddedBrowserAdBlockEnabled(adBlockEnabled);
   }, [adBlockEnabled]);
@@ -260,6 +311,7 @@ export const AssistantMiniBrowser = forwardRef<
   const [nativeCanGoForward, setNativeCanGoForward] = useState(false);
   const [nativeAlert, setNativeAlert] = useState<WebViewAlertBanner | null>(null);
   const [iframeLoading, setIframeLoading] = useState(false);
+  const [keyboardInputFocused, setKeyboardInputFocused] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const onContentScrollRef = useRef(onContentScroll);
@@ -272,6 +324,36 @@ export const AssistantMiniBrowser = forwardRef<
   const lastSyncedBoundsRef = useRef<string>('');
   const swipeStartYRef = useRef<number | null>(null);
   const useNativeWv = supportsNativeEmbeddedBrowser();
+
+  // Hide browser actions while an editable field owns focus. The parent
+  // bottomNavHidden flag is driven by Android/WebView IME viewport resizing;
+  // it also clears this transient focus state when the keyboard is dismissed.
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+    const handleFocusIn = (event: FocusEvent) => {
+      if (isEditable(event.target)) setKeyboardInputFocused(true);
+    };
+    const handleFocusOut = () => {
+      window.setTimeout(() => {
+        if (!isEditable(document.activeElement)) setKeyboardInputFocused(false);
+      }, 0);
+    };
+    document.addEventListener('focusin', handleFocusIn, true);
+    document.addEventListener('focusout', handleFocusOut, true);
+    return () => {
+      document.removeEventListener('focusin', handleFocusIn, true);
+      document.removeEventListener('focusout', handleFocusOut, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bottomNavHidden) setKeyboardInputFocused(false);
+  }, [bottomNavHidden]);
+  const hideBottomActions = bottomNavHidden || keyboardInputFocused;
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) || tabs[0],
@@ -286,6 +368,11 @@ export const AssistantMiniBrowser = forwardRef<
   customSourcesRef.current = customSources;
   const openRef = useRef(open);
   openRef.current = open;
+  const translationRunRef = useRef(0);
+
+  const notifyTranslation = useCallback((message: string, severity: 'info' | 'success' | 'warning' = 'info') => {
+    showFloatingToast({ severity, message, durationMs: 3200 });
+  }, []);
 
   const updateTab = useCallback(
     (tabId: string, updater: (prev: BrowserTabState) => BrowserTabState) => {
@@ -293,6 +380,91 @@ export const AssistantMiniBrowser = forwardRef<
     },
     []
   );
+
+  const runPageTranslation = useCallback(async (tabId: string, expectedUrl: string): Promise<boolean> => {
+    if (!useNativeWv) {
+      notifyTranslation('Bản xem trước không hỗ trợ dịch trực tiếp; hãy mở trang trong APK.', 'warning');
+      return false;
+    }
+    if (!isOnline) {
+      notifyTranslation('Mất mạng — chưa thể dịch trang.', 'warning');
+      return false;
+    }
+    const runId = ++translationRunRef.current;
+    const isCurrentPage = () => {
+      const current = activeTabRef.current;
+      return translationRunRef.current === runId && current?.id === tabId && current?.pageUrl === expectedUrl;
+    };
+    notifyTranslation('Đang dịch trang sang tiếng Việt…');
+    const start = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
+    if (!isCurrentPage()) return false;
+    if (!start) {
+      notifyTranslation('Trang chặn dịch hoặc WebView không phản hồi.', 'warning');
+      setPageTranslated(false);
+      return false;
+    }
+
+    let collected: { status?: string; texts?: string[]; message?: string };
+    try { collected = JSON.parse(start); } catch {
+      notifyTranslation('Trang chặn dịch hoặc không thể đọc nội dung.', 'warning');
+      setPageTranslated(false);
+      return false;
+    }
+    if (collected.status === 'already_vi') {
+      notifyTranslation('Trang này đã là tiếng Việt.');
+      return false;
+    }
+    if (collected.status !== 'collected' || !Array.isArray(collected.texts) || !collected.texts.length) {
+      notifyTranslation(collected.status === 'no_text'
+        ? 'Không tìm thấy văn bản cần dịch.'
+        : 'Trang chặn dịch hoặc không cho phép đọc nội dung.', 'warning');
+      setPageTranslated(false);
+      return false;
+    }
+
+    let translatedTotal = 0;
+    let failedTotal = 0;
+    for (let offset = 0; offset < collected.texts.length; offset += 20) {
+      if (!isCurrentPage()) return false;
+      const batchTexts = collected.texts.slice(offset, offset + 20);
+      const batch = await nativeTranslateWebTexts(batchTexts);
+      if (!isCurrentPage()) return false;
+      const values = batch?.translated || [];
+      const applyScript = `(${WEB_TRANSLATE_APPLY_SCRIPT})(${offset},${JSON.stringify(values)})`;
+      const appliedRaw = await nativeEvaluateEmbeddedBrowserJavaScript(applyScript);
+      if (!isCurrentPage()) return false;
+      let applied: { status?: string; done?: number; failed?: number; applied?: number };
+      try { applied = JSON.parse(appliedRaw); } catch {
+        notifyTranslation('Trang chặn chèn bản dịch vào nội dung.', 'warning');
+        setPageTranslated(false);
+        return false;
+      }
+      if (applied.status === 'missing' || applied.status === 'error') {
+        notifyTranslation('Trang đã thay đổi hoặc chặn thao tác dịch.', 'warning');
+        setPageTranslated(false);
+        return false;
+      }
+      translatedTotal = applied.done || translatedTotal;
+      failedTotal = applied.failed || failedTotal;
+    }
+
+    if (translatedTotal > 0) {
+      setPageTranslated(true);
+      setTranslationSuggested(false);
+      pausedAutoTranslateTabsRef.current.delete(tabId);
+      notifyTranslation(
+        failedTotal > 0
+          ? `Đã dịch ${translatedTotal} đoạn; ${failedTotal} đoạn không dịch được.`
+          : `Đã dịch ${translatedTotal} đoạn sang tiếng Việt.`,
+        failedTotal > 0 ? 'warning' : 'success'
+      );
+      return true;
+    }
+    setPageTranslated(false);
+    if (!isOnline) notifyTranslation('Mất mạng — không thể tải dữ liệu dịch.', 'warning');
+    else notifyTranslation('Máy chủ dịch không phản hồi hoặc trang chặn dịch.', 'warning');
+    return false;
+  }, [isOnline, notifyTranslation, useNativeWv]);
 
   // Verify actual connectivity instead of treating WebView navigator.onLine
   // as authoritative (it can be false while Android Wi-Fi/5G has Internet).
@@ -309,6 +481,12 @@ export const AssistantMiniBrowser = forwardRef<
         if (!online && useNativeWv) {
           lastSyncedBoundsRef.current = '';
           nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+          if (autoTranslateVi || pageTranslated) {
+            translationRunRef.current++;
+            setPageTranslated(false);
+            setTranslationSuggested(false);
+            notifyTranslation('Mất mạng — đã dừng dịch trang.', 'warning');
+          }
         }
       })();
     };
@@ -323,7 +501,7 @@ export const AssistantMiniBrowser = forwardRef<
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [useNativeWv]);
+  }, [useNativeWv, autoTranslateVi, pageTranslated, notifyTranslation]);
 
   // Listen to native Android EmbeddedBrowserManager events
   useEffect(() => {
@@ -332,7 +510,7 @@ export const AssistantMiniBrowser = forwardRef<
     if (!bridge?.addListener) return;
     let handle: { remove: () => Promise<void> } | null = null;
     bridge
-      .addListener('embeddedBrowserEvent', (payload: EmbeddedBrowserEventPayload) => {
+      .addListener('embeddedBrowserEvent', async (payload: EmbeddedBrowserEventPayload) => {
         if (!payload?.event) return;
         if (payload.event === 'download_started') {
           showFloatingToast({
@@ -352,7 +530,11 @@ export const AssistantMiniBrowser = forwardRef<
         }
         if (payload.event === 'image_long_press') {
           const imageUrl = typeof payload.url === 'string' ? payload.url : '';
-          if (imageUrl) setPendingImageUrl(imageUrl);
+          if (imageUrl) {
+            setPendingImageUrl(imageUrl);
+            const bestUrl = await nativeEvaluateEmbeddedBrowserJavaScript(`(${WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT})(${JSON.stringify(imageUrl)})`);
+            if (bestUrl && (bestUrl.startsWith('https://') || bestUrl.startsWith('http://'))) setPendingImageUrl(bestUrl);
+          }
           return;
         }
         if (payload.event === 'tab_swipe' && (payload.direction === 'next' || payload.direction === 'previous')) {
@@ -366,6 +548,12 @@ export const AssistantMiniBrowser = forwardRef<
         }
         const curTab = activeTabRef.current;
         if (payload.event === 'started') {
+          if (payload.url && payload.url !== lastFinishedUrlRef.current) {
+            pausedAutoTranslateTabsRef.current.delete(curTab?.id || '');
+            setPageTranslated(false);
+            setTranslationSuggested(false);
+            lastFinishedUrlRef.current = payload.url;
+          }
           setNativeAlert(null);
           if (payload.url && curTab) {
             updateTab(curTab.id, (prev) => ({
@@ -375,6 +563,22 @@ export const AssistantMiniBrowser = forwardRef<
             }));
           }
         } else if (payload.event === 'finished' || payload.event === 'title') {
+          if (payload.event === 'finished' && curTab && payload.url) {
+            window.setTimeout(async () => {
+              const current = activeTabRef.current;
+              if (!current || current.id !== curTab.id || current.pageUrl !== payload.url) return;
+              const foreign = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_DETECT_SCRIPT);
+              const needsTranslation = foreign === 'true';
+              if (!needsTranslation) {
+                setTranslationSuggested(false);
+                return;
+              }
+              setTranslationSuggested(!pageTranslated);
+              if (autoTranslateVi && !pausedAutoTranslateTabsRef.current.has(curTab.id)) {
+                await runPageTranslation(curTab.id, payload.url);
+              }
+            }, 700);
+          }
           if (curTab && (payload.url || payload.title)) {
             updateTab(curTab.id, (prev) => ({
               ...prev,
@@ -390,6 +594,12 @@ export const AssistantMiniBrowser = forwardRef<
         } else if (payload.event === 'scroll') {
           onContentScrollRef.current?.();
         } else if (payload.event === 'ssl_error' || payload.event === 'error') {
+          translationRunRef.current++;
+          setPageTranslated(false);
+          setTranslationSuggested(false);
+          if (autoTranslateVi || pageTranslated) {
+            notifyTranslation('Trang gặp lỗi — đã dừng dịch.', 'warning');
+          }
           setNativeAlert({
             kind: payload.event,
             message:
@@ -424,7 +634,15 @@ export const AssistantMiniBrowser = forwardRef<
     return () => {
       void handle?.remove().catch(() => {});
     };
-  }, [useNativeWv, updateTab]);
+  }, [useNativeWv, updateTab, autoTranslateVi, pageTranslated, runPageTranslation, notifyTranslation]);
+
+  // A tab or URL change invalidates pending translation work from the previous page.
+  useEffect(() => {
+    translationRunRef.current++;
+    setPageTranslated(false);
+    setTranslationSuggested(false);
+    lastFinishedUrlRef.current = activeTab?.pageUrl || '';
+  }, [activeTab?.id, activeTab?.pageUrl]);
 
   // Fetch real grounded web links and YouTube videos via backend proxy
   const fetchLiveAggregatedResults = useCallback(
@@ -1039,6 +1257,121 @@ export const AssistantMiniBrowser = forwardRef<
     onStatusToast?.('Đã lưu trang web vào danh sách yêu thích.');
   }, [onStatusToast]);
 
+  const handleToggleAutoTranslate = useCallback((enabled: boolean) => {
+    setAutoTranslateVi(enabled);
+    try { localStorage.setItem('web_auto_translate_vi', String(enabled)); } catch { /* ignore */ }
+    if (!enabled) {
+      translationRunRef.current++;
+      setTranslationSuggested(false);
+      if (pageTranslated) {
+        void nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT).then((result) => {
+          if (result === 'restored' || result === 'original') setPageTranslated(false);
+          notifyTranslation(result === 'restored' || result === 'original'
+            ? 'Đã tắt dịch và khôi phục trang gốc.'
+            : 'Đã tắt tự động dịch.');
+        });
+      } else {
+        notifyTranslation('Đã tắt tự động dịch.');
+      }
+      return;
+    }
+    const tab = activeTabRef.current;
+    if (tab?.pageUrl) {
+      pausedAutoTranslateTabsRef.current.delete(tab.id);
+      void runPageTranslation(tab.id, tab.pageUrl);
+    } else {
+      notifyTranslation('Đã bật tự động dịch cho trang tiếp theo.');
+    }
+  }, [notifyTranslation, pageTranslated, runPageTranslation]);
+
+  const handleQuickTranslate = useCallback(async () => {
+    const tab = activeTabRef.current;
+    if (!tab?.pageUrl) {
+      notifyTranslation('Hãy mở một trang web trước khi dịch.', 'warning');
+      return;
+    }
+    if (!useNativeWv) {
+      notifyTranslation('Bản xem trước không hỗ trợ dịch trực tiếp; hãy dùng APK Android.', 'warning');
+      return;
+    }
+    if (pageTranslated) {
+      translationRunRef.current++;
+      const result = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT);
+      if (result === 'restored' || result === 'original') {
+        setPageTranslated(false);
+        pausedAutoTranslateTabsRef.current.add(tab.id);
+        setTranslationSuggested(false);
+        notifyTranslation('Đã khôi phục nội dung gốc.');
+      } else {
+        notifyTranslation('Không khôi phục được nội dung trang.', 'warning');
+      }
+    } else {
+      await runPageTranslation(tab.id, tab.pageUrl);
+    }
+  }, [pageTranslated, useNativeWv, notifyTranslation, runPageTranslation]);
+
+  const handleReadPage = useCallback(async () => {
+    if (readerMode) {
+      if (readerPlaying) { readerSessionRef.current++; stopAllSpeech(); setReaderPlaying(false); }
+      else { readerSessionRef.current++; setReaderPlaying(true); startReaderAtRef.current?.(readerIndexRef.current); }
+      return;
+    }
+    if (!useNativeWv || !activeTabRef.current?.pageUrl) { onStatusToast?.('Reader Mode cần trang trong WebView Android.'); return; }
+    const raw = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_READER_CONTENT_SCRIPT);
+    try {
+      const data = JSON.parse(raw) as { title?: string; text?: string };
+      const text = (data.text || '').replace(/\s+/g, ' ').trim();
+      if (!text) { onStatusToast?.('Không có nội dung văn bản để đọc.'); return; }
+      const sentences = text.match(/[^.!?。！？]+[.!?。！？]?/g) || [text];
+      let part = ''; readerChunksRef.current = [];
+      sentences.forEach((sentence) => {
+        const next = (part ? part + ' ' : '') + sentence.trim();
+        if (next.length > 480 && part) { readerChunksRef.current.push(part); part = sentence.trim(); }
+        else part = next;
+      });
+      if (part) readerChunksRef.current.push(part);
+      readerIndexRef.current = 0; readerSessionRef.current++;
+      setReaderTitle(data.title || activeTabRef.current?.pageTitle || 'Đọc trang');
+      setReaderText(text); setReaderMode(true); setReaderPlaying(true);
+      startReaderAtRef.current?.(0);
+    } catch { onStatusToast?.('Không trích xuất được nội dung trang.'); }
+  }, [readerMode, readerPlaying, useNativeWv, onStatusToast]);
+
+  const handleStopReader = useCallback(() => {
+    readerSessionRef.current++; stopAllSpeech(); setReaderPlaying(false); setReaderMode(false);
+    setReaderText(''); readerChunksRef.current = []; readerIndexRef.current = 0;
+  }, []);
+
+  const handleReaderSpeed = useCallback(() => {
+    const rates = [0.8, 1, 1.2, 1.4, 1.6];
+    const next = rates[(rates.indexOf(readerSpeed) + 1) % rates.length];
+    setReaderSpeed(next); readerRateRef.current = next;
+    if (readerPlaying) { readerSessionRef.current++; stopAllSpeech(); startReaderAtRef.current?.(readerIndexRef.current); }
+  }, [readerSpeed, readerPlaying]);
+
+  const handleSaveHighestResolutionImage = useCallback(async () => {
+    if (!useNativeWv) { onStatusToast?.('Lưu ảnh độ phân giải cao cần WebView Android.'); return; }
+    const url = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_HIGHEST_RES_IMAGE_SCRIPT);
+    if (!/^https?:\/\//i.test(url)) { onStatusToast?.('Không tìm thấy ảnh có URL tải trực tiếp.'); return; }
+    const fileName = `web-image-${Date.now()}.jpg`;
+    const result = await nativeDownloadDirectMediaUrl({ url, fileName });
+    onStatusToast?.(result.started ? 'Đang lưu ảnh độ phân giải cao.' : (result.error || 'Không tải được ảnh.'));
+  }, [useNativeWv, onStatusToast]);
+
+  const handleCycleTab = useCallback(() => {
+    setShowHistory(false); setShowWebSettings(false); setCompactChrome(false);
+    const list = tabsRef.current;
+    if (list.length < 2) {
+      if (list.length >= MAX_OPEN_TABS) return;
+      const created = createEmptyTab('all');
+      setTabs((previous) => [...previous, created]);
+      setActiveTabId(created.id);
+      return;
+    }
+    const index = list.findIndex((tab) => tab.id === activeTabRef.current?.id);
+    setActiveTabId(list[(index + 1) % list.length].id);
+  }, []);
+
   const handleToggleDesktopMode = useCallback((enabled: boolean) => {
     setDesktopMode(enabled);
     try { localStorage.setItem('vl_web_desktop_mode_v1', String(enabled)); } catch { /* ignore */ }
@@ -1066,8 +1399,8 @@ export const AssistantMiniBrowser = forwardRef<
       const last = pathname.split('/').filter(Boolean).pop() || '';
       if (/\.(jpg|jpeg|png|webp|gif|avif)$/i.test(last)) fileName = last;
     } catch { /* keep fallback */ }
-    const result = await nativeDownloadDirectMediaUrl({ url: pendingImageUrl, fileName });
-    onStatusToast?.(result.started ? `Đã bắt đầu lưu ảnh ${result.fileName || fileName}.` : (result.error || 'Ảnh này không có URL tệp trực tiếp để lưu.'));
+    const result = await nativeDownloadDirectMediaUrl({ url: pendingImageUrl, fileName, mediaType: 'image', referer: activeTabRef.current?.pageUrl || '' });
+    onStatusToast?.(result.started ? `Đã bắt đầu tải ảnh chất lượng cao nhất ${result.fileName || fileName}.` : (result.error || 'Không tải được ảnh gốc từ trang này.'));
   }, [pendingImageUrl, onStatusToast]);
 
   const handleSendImageToOrder = useCallback(() => {
@@ -1243,6 +1576,7 @@ export const AssistantMiniBrowser = forwardRef<
     Boolean(activeTab?.pageUrl) &&
     !activeTab?.videoId &&
     !showHistory &&
+    !readerMode &&
     !(nativeAlert && nativeAlert.fatal);
 
   useEffect(() => {
@@ -1312,16 +1646,45 @@ export const AssistantMiniBrowser = forwardRef<
   }, [useNativeWv]);
 
   useEffect(() => {
-    if ((!open || !isTabActive) && useNativeWv) {
-      lastSyncedBoundsRef.current = '';
-      nativePauseEmbeddedBrowserMedia();
-      nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+    if (!open || !isTabActive) {
+      // A hidden browser tab must not keep its React YouTube iframe playing
+      // behind the app's own Music/Video player.
+      if (typeof window !== 'undefined') {
+        try { window.dispatchEvent(new Event('vl:pause-external-media')); } catch { /* Ignore. */ }
+      }
+      if (useNativeWv) {
+        lastSyncedBoundsRef.current = '';
+        nativePauseEmbeddedBrowserMedia();
+        nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+      }
     }
   }, [open, isTabActive, useNativeWv]);
 
+  // Keep the browser's React-hosted YouTube iframe inside the same media-session
+  // ownership boundary as the native WebView and in-app players.
+  useEffect(() => {
+    const pauseExternalYouTube = () => {
+      const tab = activeTabRef.current;
+      if (!tab?.videoId) return;
+      const iframe = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-vl-assistant-youtube-player="true"]'
+      );
+      try {
+        iframe?.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          'https://www.youtube-nocookie.com'
+        );
+      } catch {
+        // The browser iframe may already be navigating or unmounted.
+      }
+    };
+    window.addEventListener('vl:pause-external-media', pauseExternalYouTube);
+    return () => window.removeEventListener('vl:pause-external-media', pauseExternalYouTube);
+  }, []);
+
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
   useEffect(() => {
-    if (!open || !isTabActive) return;
+    if (!open || !isTabActive || disableBackHandler) return;
     const hasInnerNav =
       Boolean(activeTab?.videoId) ||
       nativeCanGoBack ||
@@ -1341,7 +1704,7 @@ export const AssistantMiniBrowser = forwardRef<
       void handleGoBack();
       return true;
     });
-  }, [open, isTabActive, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, handleGoBack]);
+  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, handleGoBack]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(
@@ -1725,6 +2088,7 @@ export const AssistantMiniBrowser = forwardRef<
               <X className="w-3.5 h-3.5 opacity-70" />
             </button>
           )}
+          <button type="button" onClick={() => void handleQuickTranslate()} aria-label={pageTranslated ? 'Trở về bản gốc' : 'Dịch sang tiếng Việt'} title="Dịch nhanh" disabled={!activeTab.pageUrl} className={`px-2 py-1.5 rounded-xl text-[10px] font-black border shrink-0 disabled:opacity-35 ${pageTranslated ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-sky-500/15 text-sky-700 border-sky-300/40'}`}>A/文</button>
           <button
             type="button"
             onClick={handleToggleVoiceSearch}
@@ -1897,6 +2261,10 @@ export const AssistantMiniBrowser = forwardRef<
               onStatusToast?.(enabled ? 'Đã bật chặn một số máy chủ quảng cáo/tracker phổ biến. Một số trang có thể cần tắt nếu hiển thị lỗi.' : 'Đã tắt chặn quảng cáo.');
             }} className="h-4 w-4 accent-emerald-600" />
           </label>
+          <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/70 px-3 py-2.5 text-xs font-bold">
+            <span className="flex items-center gap-2"><Languages className="w-4 h-4 text-sky-600" /> Tự động dịch sang tiếng Việt</span>
+            <input type="checkbox" checked={autoTranslateVi} onChange={(e) => handleToggleAutoTranslate(e.target.checked)} className="h-4 w-4 accent-sky-600" />
+          </label>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={handleSaveCurrentPage} disabled={!activeTab.pageUrl && !activeTab.videoId} className="rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40"><Bookmark className="mr-1 inline h-3.5 w-3.5" /> Lưu trang hiện tại</button>
             <button type="button" onClick={() => { setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><Clock className="mr-1 inline h-3.5 w-3.5" /> Lịch sử ({history.length})</button>
@@ -1917,6 +2285,13 @@ export const AssistantMiniBrowser = forwardRef<
         </div>
       )}
 
+      {translationSuggested && !autoTranslateVi && activeTab.pageUrl && !readerMode && (
+        <div className="mx-2.5 my-1 flex items-center gap-2 rounded-full border border-sky-300/50 bg-sky-50/95 dark:bg-sky-950/75 px-3 py-1.5 shrink-0 shadow-sm">
+          <span className="text-[10px] font-bold text-sky-800 dark:text-sky-200 truncate flex-1">Trang có thể không phải tiếng Việt</span>
+          <button type="button" onClick={() => void handleQuickTranslate()} className="text-[10px] font-black text-sky-700 dark:text-sky-200">Dịch ngay</button>
+          <button type="button" onClick={() => setTranslationSuggested(false)} aria-label="Ẩn gợi ý dịch"><X className="w-3 h-3" /></button>
+        </div>
+      )}
       {pendingDownloadUrl && (
         <div className="mx-2.5 my-1 rounded-xl border border-amber-300/60 bg-amber-50/90 dark:bg-amber-950/40 px-3 py-2.5 flex items-center gap-2 shrink-0">
           <div className="min-w-0 flex-1">
@@ -1936,7 +2311,7 @@ export const AssistantMiniBrowser = forwardRef<
             <div className="text-[11px] font-black">Ảnh trên trang web</div>
             <div className="text-[10px] app-text-muted truncate">Lưu vào máy hoặc chuyển sang tạo đơn.</div>
           </div>
-          <button type="button" onClick={() => void handleSaveSelectedImage()} className="rounded-xl bg-violet-600 px-2.5 py-2 text-[10px] font-black text-white">Lưu ảnh</button>
+          <button type="button" onClick={() => void handleSaveSelectedImage()} className="rounded-xl bg-violet-600 px-2.5 py-2 text-[10px] font-black text-white">Tải ảnh xuống</button>
           <button type="button" onClick={handleSendImageToOrder} className="rounded-xl bg-sky-600 px-2.5 py-2 text-[10px] font-black text-white">Tạo đơn</button>
           <button type="button" onClick={() => setPendingImageUrl(null)} aria-label="Đóng ảnh đã chọn" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
         </div>
@@ -2204,8 +2579,9 @@ export const AssistantMiniBrowser = forwardRef<
                       type="button"
                       onClick={() => {
                         setShowHistory(false);
-                        if (item.url && looksLikeDirectUrl(item.query)) {
-                          openPageInternally(item.url, item.title || item.query, item.source);
+                        const historyUrl = item.url ? looksLikeDirectUrl(item.url) : null;
+                        if (historyUrl) {
+                          openPageInternally(historyUrl, item.title || item.query, item.source);
                         } else {
                           runSearch(item.query, { source: item.source });
                         }
@@ -2402,8 +2778,9 @@ export const AssistantMiniBrowser = forwardRef<
             <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black shadow-lg">
               <iframe
                 key={`${activeTab.videoId}-${activeTab.reloadNonce}`}
-                src={`https://www.youtube-nocookie.com/embed/${activeTab.videoId}?rel=0&playsinline=1`}
+                src={`https://www.youtube-nocookie.com/embed/${activeTab.videoId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&rel=0&playsinline=1`}
                 title={activeTab.pageTitle}
+                data-vl-assistant-youtube-player="true"
                 className="w-full h-full border-0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
@@ -2436,6 +2813,14 @@ export const AssistantMiniBrowser = forwardRef<
                   Mở trên YouTube
                 </button>
               </div>
+            </div>
+          </div>
+         ) : readerMode ? (
+          <div className="flex-1 min-h-0 overflow-y-auto bg-white dark:bg-slate-950 px-4 py-4">
+            <div className="max-w-3xl mx-auto space-y-3">
+              <p className="text-[10px] font-black uppercase tracking-wider text-sky-600">Reader Mode</p>
+              <h2 className="text-lg font-black leading-tight">{readerTitle}</h2>
+              <article className="whitespace-pre-wrap text-sm leading-7 text-slate-800 dark:text-slate-100">{readerText}</article>
             </div>
           </div>
         ) : activeTab.pageUrl ? (
@@ -2605,7 +2990,11 @@ export const AssistantMiniBrowser = forwardRef<
                     <button
                       key={h.id}
                       type="button"
-                      onClick={() => runSearch(h.query, { source: h.source })}
+                      onClick={() => {
+                        const historyUrl = h.url ? looksLikeDirectUrl(h.url) : null;
+                        if (historyUrl) openPageInternally(historyUrl, h.title || h.query, h.source);
+                        else runSearch(h.query, { source: h.source });
+                      }}
                       className="px-2.5 py-1 rounded-xl bg-white/50 dark:bg-slate-900/45 border border-white/40 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Clock className="w-3 h-3 opacity-60" />
@@ -2925,6 +3314,28 @@ export const AssistantMiniBrowser = forwardRef<
           </div>
         )}
       </div>
+      {readerOptionsOpen && (
+        <div className="shrink-0 mx-2 mb-1 rounded-xl border border-sky-300/50 bg-white/95 dark:bg-slate-900/95 p-2 shadow-lg flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-black">GIỌNG ĐỌC</span>
+          <button type="button" onClick={() => { setReaderPersona('gentle_girl'); setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerPersona === 'gentle_girl' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>Nữ nhẹ</button>
+          <button type="button" onClick={() => { setReaderPersona('northern_standard'); setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerPersona === 'northern_standard' ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>Miền Bắc</button>
+          <span className="text-[10px] font-black ml-1">TỐC ĐỘ</span>
+          {[0.8, 1, 1.2, 1.4, 1.6].map((rate) => <button key={rate} type="button" onClick={() => { setReaderSpeed(rate); readerRateRef.current = rate; setReaderOptionsOpen(false); }} className={`rounded-lg px-2 py-1 text-[10px] font-bold ${readerSpeed === rate ? 'bg-sky-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>{rate.toFixed(1)}x</button>)}
+        </div>
+      )}
+      {!hideBottomActions && <div className="vl-web-bottom-actions shrink-0 grid grid-cols-5 gap-1 border-t border-white/40 bg-white/90 dark:bg-slate-950/90 px-2 py-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)]">
+        <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ArrowLeft className="w-4 h-4" /><span>Quay lại</span></button>
+        {readerMode ? <>
+          <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Pause className="w-4 h-4" /><span>{readerPlaying ? 'Tạm dừng' : 'Tiếp tục'}</span></button>
+          <button type="button" onClick={handleReaderSpeed} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Gauge className="w-4 h-4" /><span>{readerSpeed.toFixed(1)}x</span></button>
+          <button type="button" onClick={handleStopReader} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold text-rose-600"><X className="w-4 h-4" /><span>Tắt</span></button>
+        </> : <>
+          <button type="button" onClick={() => void handleReadPage()} onContextMenu={(e) => { e.preventDefault(); setReaderOptionsOpen((v) => !v); }} disabled={!activeTab.pageUrl} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><BookOpen className="w-4 h-4" /><span>Đọc/Nghe</span></button>
+          <button type="button" onClick={() => void handleSaveHighestResolutionImage()} disabled={!activeTab.pageUrl} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold disabled:opacity-35"><ImageIcon className="w-4 h-4" /><span>Lưu hình</span></button>
+          <button type="button" onClick={handleCycleTab} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><Plus className="w-4 h-4" /><span>Tab</span></button>
+        </>}
+        <button type="button" onClick={() => { setShowHistory(false); setShowWebSettings((v) => !v); }} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold"><MoreVertical className="w-4 h-4" /><span>Menu</span></button>
+      </div>}
     </section>
   );
 });

@@ -28,7 +28,8 @@ public class ViLuongRecognitionService extends RecognitionService {
             return;
         }
 
-        AudioCoordinator.getInstance(this).startSystemRecognitionBridge(
+        try {
+            AudioCoordinator.getInstance(this).startSystemRecognitionBridge(
             recognizerIntent,
             new RecognitionListener() {
                 @Override
@@ -100,16 +101,30 @@ public class ViLuongRecognitionService extends RecognitionService {
                     // No-op
                 }
             }
-        );
+            );
+        } catch (Throwable error) {
+            android.util.Log.e("ViLuongRecognitionService", "Could not start the shared recognition session", error);
+            try { listener.error(SpeechRecognizer.ERROR_CLIENT); } catch (RemoteException ignored) { }
+        }
     }
 
     @Override
     protected void onCancel(Callback listener) {
-        AudioCoordinator.getInstance(this).stopCommandRecognition();
+        try {
+            AudioCoordinator existing = AudioCoordinator.getExistingInstance();
+            if (existing != null) existing.stopCommandRecognition();
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongRecognitionService", "Recognition cancel cleanup skipped", error);
+        }
     }
 
     @Override
     protected void onStopListening(Callback listener) {
-        AudioCoordinator.getInstance(this).stopCommandRecognition();
+        try {
+            AudioCoordinator existing = AudioCoordinator.getExistingInstance();
+            if (existing != null) existing.stopCommandRecognition();
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongRecognitionService", "Recognition stop cleanup skipped", error);
+        }
     }
 }

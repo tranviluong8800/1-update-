@@ -129,7 +129,7 @@ import {
   lookupProductsPublic,
   sanitizeTextForTts,
 } from '../services/publicWebLookup';
-import { showFloatingToast, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
+import { showCapsuleNotice, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
 import {
   AI_MAX_TRANSIENT_RETRIES,
   AiErrorCategory,
@@ -157,7 +157,7 @@ interface TabAssistantProps {
   onSaveVoiceOrder: (
     payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>
   ) => Order;
-  onNavigateTab: (tab: TabId) => void;
+  onNavigateTab: (tab: TabId, options?: { assistantMovieSession?: boolean }) => void;
   onOpenOrderInvoice: (
     order: Order,
     opts?: { openBluetooth?: boolean; autoSaveJpg?: boolean }
@@ -383,6 +383,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   } | null>(null);
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [dismissedActions, setDismissedActions] = useState<Record<string, boolean>>({});
+  const pendingDeleteNoticeIdsRef = useRef<Set<string>>(new Set());
   const [activeOrderDraft, setActiveOrderDraft] = useState<VoiceOrderDraft | null>(null);
   const [draftEditHint, setDraftEditHint] = useState(false);
   const [pendingLotteryChoice, setPendingLotteryChoice] = useState<{
@@ -392,14 +393,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const [voiceRuntime, setVoiceRuntime] = useState<VoiceRuntimeState>(() =>
     getVoiceRuntimeState()
   );
-  const [speechBannerDismissed, setSpeechBannerDismissed] = useState(false);
-
-  useEffect(() => {
-    if (!voiceRuntime.speechBlocked) {
-      setSpeechBannerDismissed(false);
-    }
-  }, [voiceRuntime.speechBlocked]);
-
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inFlightSendKeyRef = useRef<string | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
@@ -432,8 +425,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     active: false,
     timer: null,
   });
-  const [wakeHintBanner, setWakeHintBanner] = useState<string | null>(null);
-
   isTabActiveRef.current = isTabActive;
   micPausedRef.current = micPaused;
   pocketPausedRef.current = pocketPaused;
@@ -472,6 +463,34 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
+
+  useEffect(() => {
+    messages.forEach((msg) => {
+      const pending = msg.pendingDeleteOrder;
+      if (!pending || dismissedActions[msg.id] || pendingDeleteNoticeIdsRef.current.has(msg.id)) return;
+      pendingDeleteNoticeIdsRef.current.add(msg.id);
+      showCapsuleNotice({
+        severity: 'warning',
+        title: `Xác nhận xóa đơn #${pending.orderCode}`,
+        message: `${pending.customerName} · ${pending.productName}`,
+        actions: [
+          {
+            label: 'Xác nhận xóa',
+            primary: true,
+            onClick: () => {
+              onDeleteOrder(pending.orderId);
+              setDismissedActions((previous) => ({ ...previous, [msg.id]: true }));
+            },
+          },
+          {
+            label: 'Hủy',
+            onClick: () => setDismissedActions((previous) => ({ ...previous, [msg.id]: true })),
+          },
+        ],
+        onDismiss: () => setDismissedActions((previous) => ({ ...previous, [msg.id]: true })),
+      });
+    });
+  }, [messages, dismissedActions, onDeleteOrder]);
 
   useEffect(() => {
     return subscribeMediaPlayerState((snap) => {
@@ -686,7 +705,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const nextBoost = Math.max(-40, (settings.micSensitivityBoostPercent ?? 0) - 20);
         onUpdateSettings({ micSensitivityBoostPercent: nextBoost });
         const notice = 'Em nghe nhầm nhiều quá, em giảm độ nhạy xuống rồi anh';
-        setWakeHintBanner(notice);
+        showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: notice });
         if (settings.assistantReadAloud) onSpeakText(notice);
       }
     };
@@ -1894,7 +1913,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'stop_notification_reading') {
         audioTaskManager.cancelNotificationReading(true);
         const reply = 'Đã dừng đọc thông báo.';
-        showFloatingToast({ severity: 'info', message: reply });
+        showCapsuleNotice({ severity: 'info', message: reply });
         onAddMessage({
           id: `msg-${Date.now()}-stopnotif`,
           role: 'assistant',
@@ -1962,7 +1981,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             break;
           }
         }
-        showFloatingToast({ severity: 'info', message: reply });
+        showCapsuleNotice({ severity: 'info', message: reply });
         onAddMessage({
           id: `msg-${Date.now()}-mediactrl`,
           role: 'assistant',
@@ -1980,11 +1999,12 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         closeAndStopMedia();
         setActiveEmbed(null);
         onSetWebMediaPlayerVisible(true);
-        setShowMiniBrowser(true);
-        onNavigateTab('web');
+        // The dedicated player owns this surface; avoid mounting a second full-screen browser.
+        setShowMiniBrowser(false);
+        const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
+        onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
         setLoading(true);
         try {
-          const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
           const isSearchOnly =
             localIntent.kind === 'search_media' ? Boolean(localIntent.searchOnly) : false;
 
@@ -2077,7 +2097,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'stop_music') {
         stopMusicCompletely();
         const reply = 'Đã dừng phát nhạc theo yêu cầu của anh Lương.';
-        showFloatingToast({ severity: 'info', message: reply });
+        showCapsuleNotice({ severity: 'info', message: reply });
         onAddMessage({
           id: `msg-${Date.now()}-stopmusic`,
           role: 'assistant',
@@ -2431,7 +2451,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         closeAndStopMedia();
         setActiveEmbed(null);
         onSetWebMediaPlayerVisible(true);
-        setShowMiniBrowser(true);
+        // The dedicated player owns this surface; avoid mounting a second full-screen browser.
+        setShowMiniBrowser(false);
         onNavigateTab('web');
         setLoading(true);
         try {
@@ -2924,30 +2945,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               message: data?.exhaustedMessage,
             });
           const isOffline = classified.category === 'offline';
-          showFloatingToast({
+          const needsKey = classified.category === 'missing_key' || classified.category === 'auth_invalid';
+          showCapsuleNotice({
             severity: isOffline || classified.category === 'quota_exceeded' ? 'warning' : 'error',
-            title: classified.shortLabel,
-            message: classified.userMessage,
+            title: needsKey ? 'Chưa cấu hình API Key' : isOffline ? 'Đang ngoại tuyến' : classified.shortLabel,
+            message: needsKey ? 'Mở Cài đặt để cấu hình Key.' : isOffline ? 'Đang trả lời bằng dữ liệu nội bộ.' : classified.userMessage,
             details: `${classified.userMessage}${classified.actionHint ? ` • Gợi ý: ${classified.actionHint}` : ''}`,
             showDiagnosticsButton: true,
-            actions:
-              classified.category === 'missing_key' || classified.category === 'auth_invalid'
-                ? [
-                    {
-                      label: 'Mở Cài đặt Key',
-                      primary: true,
-                      onClick: () => onNavigateTab('settings'),
-                    },
-                  ]
-                : [
-                    {
-                      label: 'Thử lại',
-                      primary: true,
-                      onClick: () => {
-                        void handleSend(text);
-                      },
-                    },
-                  ],
+            actions: needsKey
+              ? [{ label: 'Mở Cài đặt', primary: true, onClick: () => onNavigateTab('settings') }]
+              : [{ label: 'Thử lại', primary: true, onClick: () => { void handleSend(text); } }],
           });
           const offlineAnswer = generateOfflineAssistantReply(text, {
             orders,
@@ -2958,18 +2965,22 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const shoppingItems = offlineShopQuery
             ? buildShoppingItemsForProduct(offlineShopQuery)
             : undefined;
-          const friendlyText = `[${classified.shortLabel}] ${classified.userMessage}\n\nTrả lời nhanh từ dữ liệu nội bộ:\n${offlineAnswer}`;
-          onAddMessage({
-            id: `msg-${Date.now()}-err`,
-            role: 'assistant',
-            text: friendlyText,
-            timestamp: new Date().toISOString(),
-            shoppingItems,
-            embedType: shoppingItems ? 'shopping' : undefined,
-            actionSummary: classified.shortLabel,
-          });
+          const hasUsefulOfflineAnswer = Boolean(offlineAnswer) && !offlineAnswer.startsWith('Em đang dùng chế độ ngoại tuyến.');
+          if (hasUsefulOfflineAnswer) {
+            onAddMessage({
+              id: `msg-${Date.now()}-err`,
+              role: 'assistant',
+              text: String(offlineAnswer).trim().slice(0, 240),
+              timestamp: new Date().toISOString(),
+              shoppingItems,
+              embedType: shoppingItems ? 'shopping' : undefined,
+            });
+          }
           if (settings.assistantReadAloud) {
-            speakAndGlow(isOffline ? classified.userMessage : `${classified.shortLabel}. ${offlineAnswer}`, false);
+            speakAndGlow(
+              hasUsefulOfflineAnswer ? offlineAnswer : needsKey ? 'Chưa cấu hình API Key. Anh mở Cài đặt để nhập Key nhé.' : 'Hiện chưa kết nối AI trực tuyến, anh thử lại khi có mạng nhé.',
+              false
+            );
           }
           return;
         }
@@ -2991,8 +3002,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           closeAndStopMedia();
           setActiveEmbed(null);
           onSetWebMediaPlayerVisible(true);
-          setShowMiniBrowser(true);
-          onNavigateTab('web');
+          // The dedicated player owns this surface; avoid mounting a second full-screen browser.
+          setShowMiniBrowser(false);
+          onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
           const artist = action.artist || '';
           const outcome = await triggerPlayMusic(title, artist, mediaKind, Boolean(action.searchOnly));
           musicPlaybackStarted = mediaKind === 'music' && outcome.status === 'playing_in_app';
@@ -3159,21 +3171,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           httpStatus: classified.httpStatus,
           message: classified.userMessage,
         }));
-        showFloatingToast({
+        const needsKey = classified.category === 'missing_key' || classified.category === 'auth_invalid';
+        showCapsuleNotice({
           severity: stillConnected ? 'error' : 'warning',
-          title: classified.shortLabel,
-          message: classified.userMessage,
+          title: needsKey ? 'Chưa cấu hình API Key' : stillConnected ? classified.shortLabel : 'Đang ngoại tuyến',
+          message: needsKey ? 'Mở Cài đặt để cấu hình Key.' : stillConnected ? classified.userMessage : 'Đang trả lời bằng dữ liệu nội bộ.',
           details: classified.technicalReason || classified.userMessage,
           showDiagnosticsButton: true,
-          actions: [
-            {
-              label: 'Thử lại',
-              primary: true,
-              onClick: () => {
-                void handleSend(text);
-              },
-            },
-          ],
+          actions: [needsKey
+            ? { label: 'Mở Cài đặt', primary: true, onClick: () => onNavigateTab('settings') }
+            : { label: 'Thử lại', primary: true, onClick: () => { void handleSend(text); } }],
         });
         const offlineAnswer = generateOfflineAssistantReply(text, {
           orders,
@@ -3184,18 +3191,20 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const shoppingItems = offlineShopQuery
           ? buildShoppingItemsForProduct(offlineShopQuery)
           : undefined;
-        onAddMessage({
-          id: `msg-${Date.now()}-err`,
-          role: 'assistant',
-          text: `[${classified.shortLabel}] ${classified.userMessage}\n\nTrả lời nhanh từ dữ liệu nội bộ:\n${offlineAnswer}`,
-          timestamp: new Date().toISOString(),
-          shoppingItems,
-          embedType: shoppingItems ? 'shopping' : undefined,
-          actionSummary: classified.shortLabel,
-        });
+        const hasUsefulOfflineAnswer = Boolean(offlineAnswer) && !offlineAnswer.startsWith('Em đang dùng chế độ ngoại tuyến.');
+        if (hasUsefulOfflineAnswer) {
+          onAddMessage({
+            id: `msg-${Date.now()}-err`,
+            role: 'assistant',
+            text: String(offlineAnswer).trim().slice(0, 240),
+            timestamp: new Date().toISOString(),
+            shoppingItems,
+            embedType: shoppingItems ? 'shopping' : undefined,
+          });
+        }
         if (settings.assistantReadAloud) {
           speakAndGlow(
-            stillConnected ? `${classified.userMessage} ${offlineAnswer}` : classified.userMessage,
+            hasUsefulOfflineAnswer ? offlineAnswer : needsKey ? 'Chưa cấu hình API Key. Anh mở Cài đặt để nhập Key nhé.' : 'Hiện chưa kết nối AI trực tuyến, anh thử lại khi có mạng nhé.',
             false
           );
         }
@@ -3223,7 +3232,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const boosted = Math.min(60, (settings.micSensitivityBoostPercent ?? 0) + 20);
           onUpdateSettings({ micSensitivityBoostPercent: boosted });
           const hint = 'Anh bấm giữ nút nguồn 2 giây hoặc lắc máy 2 cái để gọi em nhé.';
-          setWakeHintBanner(hint);
+          showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: hint });
           if (settings.assistantReadAloud) onSpeakText(hint);
         }
       }
@@ -3247,7 +3256,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (audioTaskManager.isAlertSpeaking()) {
         const alertErr = classifySpeechError({ alertProtected: true });
         audioTaskManager.recordSpeechError(alertErr);
-        setWakeHintBanner(alertErr.message);
+        showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: alertErr.message });
         return;
       }
     }
@@ -3338,7 +3347,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           audioTaskManager.setVoiceMicStage('SPEECH_RECOGNIZED');
           receivedSpeechThisSessionRef.current = true;
           missCountRef.current = 0;
-          setWakeHintBanner(null);
+          
           resetSilenceTimer();
         }
 
@@ -3369,7 +3378,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           classified.category === 'AUDIO_ERROR' ||
           classified.category === 'ALERT_TTS_PROTECTED'
         ) {
-          setWakeHintBanner(classified.message);
+          showCapsuleNotice({ severity: 'warning', title: 'Trợ lý AI', message: classified.message });
         } else if (classified.category === 'PERMISSION_DENIED') {
           onReportAppError?.('mic_permission');
         }
@@ -3876,60 +3885,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Wake Word Miss / Sensitivity Adjustment Hint Bubble */}
-      {wakeHintBanner && (
-        <div className="app-card p-3 bg-violet-500/20 border border-violet-300/80 flex flex-wrap items-center justify-between gap-2 shadow-md">
-          <p className="text-xs font-extrabold">{wakeHintBanner}</p>
-          <button
-            type="button"
-            onClick={() => setWakeHintBanner(null)}
-            className="btn-glass-secondary px-2.5 py-1 text-[11px] font-bold cursor-pointer"
-          >
-            Đã hiểu
-          </button>
-        </div>
-      )}
-
-      {/* Autoplay-blocked Speech Unlock Bubble */}
-      {voiceRuntime.speechBlocked && !speechBannerDismissed && (
-        <div className="app-card p-3.5 bg-amber-400/25 border-2 border-amber-300/90 flex flex-wrap items-center justify-between gap-2.5 shadow-lg">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Icon3D name="speaker" size={28} />
-            <p className="text-xs font-extrabold">
-              Anh bấm vào màn hình 1 cái để em nói được nhé
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              data-voice-unlock-btn="true"
-              onClick={() => {
-                onUpdateSettings({ assistantEnabled: true, assistantReadAloud: true });
-                setSpeakingGlow(true);
-                unlockAudioForSpeech({
-                  speakPending: Boolean(voiceRuntime.pendingBlockedText),
-                  speakTestPhrase: !voiceRuntime.pendingBlockedText,
-                  volume: settings.assistantVolume,
-                  persona: settings.voicePersona,
-                });
-                window.setTimeout(() => setSpeakingGlow(false), 3200);
-              }}
-              className="btn-glass-3d min-h-[36px] px-3 text-xs font-extrabold cursor-pointer shrink-0"
-            >
-              Bấm để bật tiếng
-            </button>
-            <button
-              type="button"
-              onClick={() => setSpeechBannerDismissed(true)}
-              aria-label="Đóng thông báo bật tiếng"
-              className="w-8 h-8 rounded-full bg-white/45 hover:bg-white/75 dark:bg-slate-800/60 flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* 3D Animated Listening Center Stage */}
       {listening && (
@@ -4449,35 +4404,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                   </div>
                 )}
 
-                {msg.pendingDeleteOrder && !dismissedActions[msg.id] && (
-                  <div className="p-3 rounded-2xl bg-red-500/15 border border-red-300/70 space-y-2">
-                    <p className="text-xs font-extrabold">
-                      Xác nhận xóa đơn #{msg.pendingDeleteOrder.orderCode} (
-                      {msg.pendingDeleteOrder.customerName} — {msg.pendingDeleteOrder.productName})?
-                    </p>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDeleteOrder(msg.pendingDeleteOrder!.orderId);
-                          setDismissedActions((p) => ({ ...p, [msg.id]: true }));
-                        }}
-                        className="btn-glass-3d min-h-[34px] px-3 text-xs font-bold cursor-pointer"
-                      >
-                        Xác nhận xóa
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDismissedActions((p) => ({ ...p, [msg.id]: true }))
-                        }
-                        className="btn-glass-secondary min-h-[34px] px-3 text-xs font-bold cursor-pointer"
-                      >
-                        Hủy
-                      </button>
-                    </div>
-                  </div>
-                )}
+
 
                 {msg.lotteryStations && msg.lotteryStations.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">

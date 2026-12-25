@@ -1,6 +1,6 @@
 import { Preferences } from '@capacitor/preferences';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
-import { isNativeAndroid, nativeSetJsTtsSpeaking } from '../utils/capacitorBridge';
+import { getBridge, isNativeAndroid, nativeGetSystemVolume, nativeSetJsTtsSpeaking, nativeSetSystemVolume } from '../utils/capacitorBridge';
 
 export type AudioTaskState =
   | 'IDLE'
@@ -368,6 +368,9 @@ function readInitialMediaVolume(): number {
 class AudioTaskManager {
   private savedMediaVolume: number = readInitialMediaVolume();
   private volumeHydrated = false;
+  private isDraggingVolume = false;
+  private nativeVolumeListenerRegistration: { remove: () => Promise<void> } | null = null;
+  private nativeVolumeListenerPending = false;
   private isListening = false;
   private isAssistantSpeaking = false;
   private isNotificationSpeaking = false;
@@ -401,8 +404,22 @@ class AudioTaskManager {
   private volumeListeners = new Set<(volume: number) => void>();
 
   async initPersistedMediaVolume(fallbackFromSettings?: number): Promise<number> {
+    this.ensureNativeMediaVolumeListener();
     if (this.volumeHydrated) return this.savedMediaVolume;
     this.volumeHydrated = true;
+    if (isNativeAndroid()) {
+      // Android STREAM_MUSIC is the authoritative volume source. Hydrate the
+      // slider from the device so changes made outside the app are reflected.
+      const systemVolume = await nativeGetSystemVolume('media');
+      if (systemVolume?.ok && Number.isFinite(systemVolume.value)) {
+        this.savedMediaVolume = clampVolume(Number(systemVolume.value));
+        void this.persistMediaVolume(this.savedMediaVolume);
+        this.syncEffectiveVolumeToController();
+        this.notifyVolumeListeners();
+        this.emit();
+        return this.savedMediaVolume;
+      }
+    }
     try {
       const pref = await Preferences.get({ key: MEDIA_VOLUME_STORAGE_KEY });
       if (pref?.value !== null && pref?.value !== undefined && pref.value !== '') {
@@ -445,18 +462,59 @@ class AudioTaskManager {
     return this.savedMediaVolume;
   }
 
+  beginUserMediaVolumeDrag(): void {
+    this.isDraggingVolume = true;
+  }
+
+  endUserMediaVolumeDrag(): void {
+    this.isDraggingVolume = false;
+  }
+
+  private ensureNativeMediaVolumeListener(): void {
+    if (!isNativeAndroid() || this.nativeVolumeListenerRegistration || this.nativeVolumeListenerPending) return;
+    const bridge = getBridge();
+    if (!bridge?.addListener) return;
+    this.nativeVolumeListenerPending = true;
+    void bridge.addListener('systemMediaVolumeChanged', (payload: { value?: unknown }) => {
+      const raw = Number(payload?.value);
+      if (!Number.isFinite(raw)) return;
+      // This event is emitted only after a physical hardware key or app resume.
+      // It is authoritative even if the slider was touched moments earlier.
+      if (this.isDraggingVolume) this.isDraggingVolume = false;
+      const next = clampVolume(raw);
+      if (Math.abs(next - this.savedMediaVolume) < 1) return;
+      // Hardware keys are the source of this event: update state, but never write it back.
+      this.savedMediaVolume = next;
+      void this.persistMediaVolume(next);
+      this.syncEffectiveVolumeToController();
+      this.notifyVolumeListeners();
+      this.emit();
+    }).then((registration) => {
+      this.nativeVolumeListenerRegistration = registration;
+      this.nativeVolumeListenerPending = false;
+    }).catch(() => {
+      this.nativeVolumeListenerPending = false;
+      // Native volume synchronization is optional; keep in-app controls usable.
+    });
+  }
+
   /**
    * Single source of truth setter for USER media volume (0-100).
    * Never call this for temporary ducking!
    */
   setUserMediaVolume(volume: number): number {
     const clamped = clampVolume(volume);
-    if (clamped === this.savedMediaVolume) {
+    if (Math.abs(clamped - this.savedMediaVolume) < 1) {
       this.syncEffectiveVolumeToController();
-      return clamped;
+      return this.savedMediaVolume;
     }
     this.savedMediaVolume = clamped;
     void this.persistMediaVolume(clamped);
+    // This is the only app-side writer for Android STREAM_MUSIC. Native hardware
+    // key events flow in through ensureNativeMediaVolumeListener without echo writes.
+    if (isNativeAndroid()) {
+      void nativeSetSystemVolume('media', clamped);
+    }
     this.syncEffectiveVolumeToController();
     this.notifyVolumeListeners();
     this.emit();
@@ -474,7 +532,8 @@ class AudioTaskManager {
   getEffectiveMediaVolume(): number {
     if (!this.isDucked()) return this.savedMediaVolume;
     if (this.savedMediaVolume <= 0) return 0;
-    return Math.max(6, Math.round(this.savedMediaVolume * DUCK_MULTIPLIER));
+    // Keep the duck gain proportional; never impose a non-zero floor.
+    return Math.max(0, Math.min(100, Math.round(this.savedMediaVolume * DUCK_MULTIPLIER)));
   }
 
   private computeState(): AudioTaskState {
@@ -743,13 +802,15 @@ class AudioTaskManager {
 
   notifyMediaPlaybackState(playing: boolean, byUser = false): void {
     this.mediaPlaying = playing;
-    if (byUser) {
-      if (!playing) {
-        this.userManuallyPaused = true;
-        this.pausedByInterrupt = false;
-      } else {
-        this.userManuallyPaused = false;
-      }
+    // Any observed real playback means a previous manual pause has ended,
+    // including a delayed Audio Focus resume. Only an explicit user pause
+    // should set the guard that prevents interruption auto-resume.
+    if (playing) this.userManuallyPaused = false;
+    if (byUser && !playing) {
+      this.userManuallyPaused = true;
+      this.pausedByInterrupt = false;
+    } else if (byUser && playing) {
+      this.pausedByInterrupt = false;
     }
     setGlobalSelfAudioState({ isMusicPlaying: playing });
     if (playing && this.isDucked()) {
@@ -777,17 +838,25 @@ class AudioTaskManager {
 
   private applyInterruptToMedia(mode: 'duck' | 'pause'): void {
     if (!this.controller) return;
-    this.syncEffectiveVolumeToController();
-    if (mode === 'pause' && this.controller.isPlaying() && !this.userManuallyPaused) {
-      this.pausedByInterrupt = true;
-      this.interruptPauseMode = 'pause';
-      try {
-        this.controller.pauseForInterrupt();
-      } catch {
-        // Ignore
+    if (mode === 'pause') {
+      this.syncEffectiveVolumeToController();
+      if (this.controller.isPlaying() && !this.userManuallyPaused) {
+        this.pausedByInterrupt = true;
+        this.interruptPauseMode = 'pause';
+        try {
+          this.controller.pauseForInterrupt();
+        } catch {
+          // Ignore
+        }
       }
-    } else if (mode === 'duck' && this.interruptPauseMode === 'none') {
+      return;
+    }
+    // Apply duck only on the transition into duck mode. Native player state
+    // notifications can arrive after every duck command; re-sending duck from
+    // each notification would create a feedback loop between JS and MediaSession.
+    if (this.interruptPauseMode === 'none') {
       this.interruptPauseMode = 'duck';
+      this.syncEffectiveVolumeToController();
     }
   }
 

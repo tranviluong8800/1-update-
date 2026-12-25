@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!-- HONOR Suggestions Kit / Global Reach access (requires HONOR authorization). -->
+    <uses-permission android:name="com.hihonor.brain.permission.KIT_SERVICE_ACCESS" />
+
     <!-- Notifications & Notification Listener -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
@@ -29,6 +32,7 @@
 
     <!-- Contacts, Call, SMS & Installed Apps -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission
@@ -172,6 +176,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Parallel Compose shell; MainActivity remains the launcher until migration is verified. -->
+        <activity
+            android:name=".NativeShellActivity"
+            android:label="VĨ LƯƠNG BUSINESS · Native"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="false" />
         <!-- Android Default Digital Assistant (VoiceInteractionService + SessionService + RecognitionService) -->
         <service
             android:name=".ViLuongVoiceInteractionService"
@@ -222,14 +232,6 @@
             </intent-filter>
         </service>
 
-        <!-- Independent foreground service dedicated to native background music playback. -->
-        <service
-            android:name=".NativeMusicPlaybackService"
-            android:enabled="true"
-            android:exported="false"
-            android:stopWithTask="false"
-            android:foregroundServiceType="mediaPlayback" />
-
         <!-- 24/7 Foreground Keep-Alive Service for Chinese ROMs & Notification Listener -->
         <service
             android:name=".AiForegroundService"
@@ -237,6 +239,14 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
+
+        <!-- Independent native audio playback; survives WebView/activity backgrounding. -->
+        <service
+            android:name=".NativeMusicPlaybackService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Dedicated Liquid Glass 3D Floating Assistant Overlay Service -->
         <service
@@ -269,7 +279,7 @@
             </intent-filter>
         </service>
 
-        <!-- Vĩ Lương Vietnamese lunar + weather widget (five Liquid Glass designs) -->
+        <!-- Five independent Liquid Glass home-screen widgets for HONOR/MagicOS launchers. -->
         <receiver
             android:name=".WeatherCalendarWidgetProvider"
             android:enabled="true"
@@ -277,7 +287,53 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_calendar_widget_info" />
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_classic_info" />
+        </receiver>
+        <receiver
+            android:name=".SplitGlassWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_split_info" />
+        </receiver>
+        <receiver
+            android:name=".HeroCenterWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_hero_info" />
+        </receiver>
+        <receiver
+            android:name=".UltraClearWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_clear_info" />
+        </receiver>
+        <receiver
+            android:name=".HorizonWeatherWidgetProvider"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_weather_horizon_info" />
         </receiver>
         <receiver
             android:name=".WidgetActionReceiver"

@@ -13,9 +13,10 @@ import { showFloatingToast } from './toastBus';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
 import {
   nativeClearMediaSession,
+  nativeControlMusicPlayback,
   nativePauseEmbeddedBrowserMedia,
+  nativeSetMediaFullscreenActive,
   nativeSetVideoPictureInPictureEligible,
-  nativeUpdateMediaSession,
 } from '../utils/capacitorBridge';
 
 export type MediaPlayerViewMode = 'closed' | 'mini' | 'hidden' | 'full';
@@ -61,6 +62,27 @@ export type MediaPlayerCommand =
   | { target: 'music' | 'video'; type: 'seek'; seconds: number }
   | { target: 'music' | 'video'; type: 'stop' };
 
+/**
+ * Shared native fullscreen lease. Video popup/fullscreen and the music player
+ * may independently request the OS fullscreen flag; only this coordinator
+ * decides when Android should enter or leave that state.
+ */
+export type MediaFullscreenOwner = 'video-ui' | 'music-ui';
+
+const nativeFullscreenOwners = new Set<MediaFullscreenOwner>();
+let nativeFullscreenActive = false;
+
+export function setMediaFullscreenOwner(owner: MediaFullscreenOwner, active: boolean): void {
+  if (active) nativeFullscreenOwners.add(owner);
+  else nativeFullscreenOwners.delete(owner);
+
+  const shouldBeActive = nativeFullscreenOwners.size > 0;
+  if (shouldBeActive === nativeFullscreenActive) return;
+
+  nativeFullscreenActive = shouldBeActive;
+  void nativeSetMediaFullscreenActive(shouldBeActive);
+}
+
 const emptyChannel = (): MediaChannelState => ({
   queue: [],
   currentIndex: -1,
@@ -81,14 +103,17 @@ function withProjection(
   musicViewMode: MediaPlayerViewMode,
   videoExpanded: boolean
 ): MediaPlayerState {
+  // The explicitly selected channel owns the Android MediaSession while it has
+  // a track, including its buffering/paused states. Only recover by observed
+  // playback when the selected channel no longer has a current track.
   const effectiveChannel: ActiveMediaChannel =
-    video.isPlaying
+    activeChannel === 'video' && video.currentTrack
       ? 'video'
-      : music.isPlaying
+      : activeChannel === 'music' && music.currentTrack
         ? 'music'
-        : activeChannel === 'video' && video.currentTrack
+        : video.isPlaying || video.isLoading
           ? 'video'
-          : activeChannel === 'music' && music.currentTrack
+          : music.isPlaying || music.isLoading
             ? 'music'
             : video.currentTrack
               ? 'video'
@@ -146,56 +171,32 @@ function isCurrentMediaRequest(requestId: number): boolean {
 
 /** Stop both in-app players and detach the old Android media-session projection. */
 function stopCurrentMediaEngines(): void {
+  // Stop the Android MediaPlayer directly as well as notifying mounted UI engines.
+  // The native service can outlive the React player component, so an event alone
+  // is not a reliable way to prevent native music overlapping a new video session.
+  void nativeControlMusicPlayback('stop');
   emitCommand({ target: 'music', type: 'stop' });
   emitCommand({ target: 'video', type: 'stop' });
   nativePauseEmbeddedBrowserMedia();
+  // Also pause the React-hosted YouTube iframe used by AssistantMiniBrowser.
+  // It is separate from the native WebView and otherwise could keep playing
+  // while the in-app Music/Video engine takes ownership.
+  if (typeof window !== 'undefined') {
+    try { window.dispatchEvent(new Event('vl:pause-external-media')); } catch { /* Ignore unavailable event targets. */ }
+  }
   audioTaskManager.notifyMediaPlaybackState(false, false);
   setGlobalSelfAudioState({ isMusicPlaying: false });
 }
 
-function syncNativeMediaSessionSnapshot(snap: MediaPlayerState): void {
-  const preferredChannel = snap.activeChannel === 'video' ? snap.video : snap.music;
-  // A projection can briefly have no activeChannel while one channel still owns
-  // a queued/current track. Prefer that surviving channel rather than dereference
-  // a nullable currentTrack or accidentally clear the notification.
-  const ch = preferredChannel.currentTrack
-    ? preferredChannel
-    : snap.music.currentTrack
-      ? snap.music
-      : snap.video;
-  const track = ch.currentTrack;
-  // AAC previews are played by the existing WebView <audio> engine in LiquidMediaPlayer.
-  // They still need the app's single native media-session projection so Android's
-  // media capsule/notification reflects the real player and routes controls back to JS.
-  // UI visibility is not playback lifetime: closing/collapsing the player must
-  // not clear the native session or its media-playback foreground notification.
-  // Only an explicit stop/empty queue clears the native session.
-  if (!track) {
-    if (lastMediaSessionKey !== 'cleared') {
-      lastMediaSessionKey = 'cleared';
-      void nativeClearMediaSession();
-    }
-    return;
+function syncNativeMediaSessionSnapshot(_snap: MediaPlayerState): void {
+  // Do not publish music or video MediaSessions to Android System UI.
+  // HONOR Magic Capsule creates a floating live-media card as soon as a
+  // MediaSession becomes active, even before the user presses Play.
+  // In-app controls continue to work through the existing player state/commands.
+  if (lastMediaSessionKey !== 'system-media-disabled') {
+    lastMediaSessionKey = 'system-media-disabled';
+    void nativeClearMediaSession();
   }
-  const now = Date.now();
-  const sessionChannel = ch === snap.video ? 'video' : 'music';
-  const key = `${sessionChannel}|${track.id}|${ch.isPlaying}|${Math.round(ch.durationSec || 0)}|${Math.floor(ch.currentTimeSec || 0)}`;
-  const elapsedSinceSent = now - lastMediaSessionSentAtMs;
-  if (key === lastMediaSessionKey && elapsedSinceSent < 750) {
-    return;
-  }
-  lastMediaSessionKey = key;
-  lastMediaSessionSentAtMs = now;
-  void nativeUpdateMediaSession({
-    title: track.title || 'Đang phát media',
-    artist: track.artist || track.sourceLabel || 'VĨ LƯƠNG BUSINESS',
-    channel: sessionChannel,
-    playing: ch.isPlaying,
-    positionMs: Math.max(0, Math.round((ch.currentTimeSec || 0) * 1000)),
-    durationMs: Math.max(0, Math.round((ch.durationSec || 0) * 1000)),
-    hasNext: ch.queue.length > 1,
-    hasPrevious: ch.queue.length > 1,
-  });
 }
 
 function emitState() {
@@ -281,7 +282,7 @@ export function _updateChannelTelemetry(
   state = withProjection(
     resolvedMusic,
     resolvedVideo,
-    patch.isPlaying ? channel : state.activeChannel,
+    patch.isPlaying === true || patch.isLoading === true ? channel : state.activeChannel,
     state.musicViewMode,
     state.videoExpanded
   );
@@ -423,6 +424,24 @@ export function stopMusic(clearTrack = false): void {
   if (clearTrack && !state.video.currentTrack) {
     audioTaskManager.unregisterMediaController();
   }
+  emitState();
+}
+
+/** Clear the music UI after an external Native MediaSession Stop without sending another stop command. */
+export function clearMusicStateFromNative(stoppedTrackId?: string): void {
+  if (!state.music.currentTrack) return;
+  if (stoppedTrackId && state.music.currentTrack.id !== stoppedTrackId) return;
+  beginMediaRequest();
+  const wasMusicActive = state.activeChannel === 'music';
+  state = withProjection(
+    emptyChannel(),
+    state.video,
+    state.video.currentTrack ? 'video' : null,
+    'closed',
+    state.videoExpanded
+  );
+  setGlobalSelfAudioState({ isMusicPlaying: false, songTitle: '', songArtist: '' });
+  if (wasMusicActive) audioTaskManager.unregisterMediaController();
   emitState();
 }
 
@@ -862,11 +881,17 @@ export function prevVideoTrack(): MediaTrackItem | null {
 }
 
 export function seekVideoTo(seconds: number): void {
-  if (!state.video.currentTrack || !state.video.durationSec || !Number.isFinite(seconds)) return;
+  if (!state.video.currentTrack || !Number.isFinite(seconds)) return;
   if (state.video.endedAtMs !== null) {
     _updateChannelTelemetry('video', { endedAtMs: null });
   }
-  const clamped = Math.max(0, Math.min(state.video.durationSec, seconds));
+  // Duration telemetry can briefly be unavailable while the YouTube iframe
+  // is becoming ready. Still forward a non-negative seek; clamp once known.
+  const duration = state.video.durationSec;
+  const safeSeconds = Math.max(0, seconds);
+  const clamped = typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+    ? Math.min(duration, safeSeconds)
+    : safeSeconds;
   emitCommand({ target: 'video', type: 'seek', seconds: clamped });
 }
 
@@ -919,8 +944,7 @@ export function toggleVideoExpanded(): void {
 }
 
 export function closeAndStopMedia(): void {
-  emitCommand({ target: 'music', type: 'stop' });
-  emitCommand({ target: 'video', type: 'stop' });
+  stopCurrentMediaEngines();
   audioTaskManager.unregisterMediaController();
   setGlobalSelfAudioState({ isMusicPlaying: false });
   state = withProjection(emptyChannel(), emptyChannel(), null, 'closed', false);
@@ -950,15 +974,20 @@ export async function openCurrentInExternal(
 
 export function handleNativeMediaSessionAction(
   action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek',
-  positionMs?: number
+  positionMs?: number,
+  requestedChannel?: 'music' | 'video'
 ): void {
   // Android's MediaSession represents exactly one channel. Route capsule
   // actions to that channel only; pausing both players caused the inactive
   // player to lose its state and could desynchronise the active session.
   const channel: 'music' | 'video' =
-    state.activeChannel === 'video' || (!state.activeChannel && state.video.currentTrack)
+    requestedChannel === 'video' && state.video.currentTrack
       ? 'video'
-      : 'music';
+      : requestedChannel === 'music' && state.music.currentTrack
+        ? 'music'
+        : state.activeChannel === 'video' || (!state.activeChannel && state.video.currentTrack)
+          ? 'video'
+          : 'music';
   switch (action) {
     case 'play':
       channel === 'video' ? resumeVideo(true) : resumeMusic(true);

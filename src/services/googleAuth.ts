@@ -5,7 +5,13 @@ import {
 } from '@capacitor-firebase/authentication';
 import { GoogleUserProfile } from '../types/app';
 import { activateUserDataScope, clearUserDataScope } from './userDataScope';
-import { nativeGetFirebaseAuthDiagnostics } from '../utils/capacitorBridge';
+import { snapshotLegacyStorageToNative } from './nativeDataMigration';
+import {
+  nativeClearGoogleDriveAccessToken,
+  nativeGetFirebaseAuthDiagnostics,
+  nativeGetGoogleDriveAccessToken,
+  nativeSaveGoogleDriveAccessToken,
+} from '../utils/capacitorBridge';
 import {
   getFirebaseAppSafe,
   getFirebaseConfigDiagnostics,
@@ -20,16 +26,99 @@ const TOKEN_EXPIRY_KEY = 'vl_google_token_expiry_v1';
 const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/contacts',
   'https://www.googleapis.com/auth/userinfo.email',
   'https://www.googleapis.com/auth/userinfo.profile',
 ];
 
 let cachedCurrentProfile: GoogleUserProfile | null = null;
+let cachedGoogleAccessToken: string | null = null;
+let cachedGoogleAccessTokenExpiry = 0;
 
-function activateAccountScope(uid: string): void {
+function readLegacyGoogleAccessToken(): { token: string; expiry: number } | null {
+  try {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+    const expiry = Number(localStorage.getItem(TOKEN_EXPIRY_KEY) || '0');
+    if (!token || (expiry > 0 && Date.now() >= expiry)) return null;
+    return { token, expiry: expiry || Date.now() + 3500 * 1000 };
+  } catch {
+    return null;
+  }
+}
+
+function clearLegacyGoogleAccessToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(TOKEN_EXPIRY_KEY);
+  } catch {
+    // Ignore legacy WebView storage failures.
+  }
+}
+
+async function restoreNativeGoogleAccessToken(uid: string): Promise<string | null> {
+  if (!Capacitor.isNativePlatform()) return getGoogleAccessToken();
+
+  // Clear the previous account's in-memory token while the new UID is checked.
+  cachedGoogleAccessToken = null;
+  cachedGoogleAccessTokenExpiry = 0;
+  const nativeStored = await nativeGetGoogleDriveAccessToken();
+  if (nativeStored?.valid && nativeStored.token && nativeStored.accountUid === uid) {
+    cachedGoogleAccessToken = nativeStored.token;
+    cachedGoogleAccessTokenExpiry = nativeStored.expiresAt;
+    clearLegacyGoogleAccessToken();
+    return nativeStored.token;
+  }
+
+  // One-time migration is allowed only when the saved Google profile belongs to
+  // the same Firebase UID. Never move a previous account's token into this account.
+  const legacyProfile = getStoredGoogleProfile();
+  const legacyToken = readLegacyGoogleAccessToken();
+  if (legacyProfile?.uid === uid && legacyToken) {
+    const remainingSeconds = Math.max(60, Math.floor((legacyToken.expiry - Date.now()) / 1000));
+    const saved = await nativeSaveGoogleDriveAccessToken(legacyToken.token, remainingSeconds, uid);
+    if (saved) {
+      cachedGoogleAccessToken = legacyToken.token;
+      cachedGoogleAccessTokenExpiry = legacyToken.expiry;
+      clearLegacyGoogleAccessToken();
+      return legacyToken.token;
+    }
+
+    // If the Keystore bridge is unavailable, keep the old token in memory and
+    // retain the legacy copy so the existing browser transport can still work.
+    if (nativeStored?.accountUid && nativeStored.accountUid !== uid) {
+      await nativeClearGoogleDriveAccessToken();
+    }
+    cachedGoogleAccessToken = legacyToken.token;
+    cachedGoogleAccessTokenExpiry = legacyToken.expiry;
+    return legacyToken.token;
+  }
+
+  if (nativeStored?.accountUid && nativeStored.accountUid !== uid) {
+    await nativeClearGoogleDriveAccessToken();
+  }
+  clearLegacyGoogleAccessToken();
+  cachedGoogleAccessToken = null;
+  cachedGoogleAccessTokenExpiry = 0;
+  return null;
+}
+
+async function activateAccountScope(uid: string): Promise<void> {
   const changed = activateUserDataScope(uid);
-  if (changed && typeof window !== 'undefined') {
-    window.setTimeout(() => window.location.reload(), 0);
+  // On first account switch, wait for the snapshot before reloading the WebView;
+  // otherwise the page reload can interrupt the multi-batch Room import.
+  const snapshot = snapshotLegacyStorageToNative(uid).catch((error) => {
+    console.error('[NativeDataMigration] Snapshot/verification failed:', error);
+  });
+
+  if (changed) {
+    await snapshot;
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => window.location.reload(), 0);
+    }
+  } else {
+    // Existing accounts keep the UI startup path unblocked while refreshing
+    // the Room mirror in the background.
+    void snapshot;
   }
 }
 
@@ -114,9 +203,12 @@ export function initGoogleAuth(
       if (cancelled) return;
       if (current?.user) {
         const profile = toProfile(current.user);
-        activateAccountScope(profile.uid);
+        const token = Capacitor.isNativePlatform()
+          ? await restoreNativeGoogleAccessToken(profile.uid)
+          : getGoogleAccessToken();
+        await activateAccountScope(profile.uid);
         saveGoogleProfile(profile);
-        onUser(profile, getGoogleAccessToken());
+        onUser(profile, token);
       }
       onTokenCheck?.();
 
@@ -125,7 +217,14 @@ export function initGoogleAuth(
         if (change?.user) {
           const profile = toProfile(change.user);
           saveGoogleProfile(profile);
-          onUser(profile, getGoogleAccessToken());
+          void (async () => {
+            const token = Capacitor.isNativePlatform()
+              ? await restoreNativeGoogleAccessToken(profile.uid)
+              : getGoogleAccessToken();
+            if (!cancelled) onUser(profile, token);
+            onTokenCheck?.();
+          })();
+          return;
         } else {
           // Clear both the in-memory and persisted profile when Firebase reports sign-out.
           const scopeChanged = clearUserDataScope();
@@ -133,7 +232,7 @@ export function initGoogleAuth(
             window.setTimeout(() => window.location.reload(), 0);
           }
           saveGoogleProfile(null);
-          saveGoogleAccessToken(null);
+          void saveGoogleAccessToken(null);
         }
         onTokenCheck?.();
       });
@@ -156,30 +255,54 @@ export function initGoogleAuth(
 }
 
 export function getGoogleAccessToken(): string | null {
-  try {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-    const expiry = Number(localStorage.getItem(TOKEN_EXPIRY_KEY) || '0');
-    if (!token) return null;
-    if (expiry && Date.now() > expiry) {
-      return null;
-    }
-    return token;
-  } catch {
-    return null;
+  if (Capacitor.isNativePlatform()) {
+    if (!cachedGoogleAccessToken || Date.now() >= cachedGoogleAccessTokenExpiry) return null;
+    return cachedGoogleAccessToken;
   }
+  return readLegacyGoogleAccessToken()?.token || null;
 }
 
-export function saveGoogleAccessToken(token: string | null, expiresInSeconds = 3500) {
-  try {
-    if (!token) {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      localStorage.removeItem(TOKEN_EXPIRY_KEY);
-      return;
+export async function saveGoogleAccessToken(
+  token: string | null,
+  expiresInSeconds = 3500,
+  accountUid = getCurrentGoogleUser()?.uid || ''
+): Promise<void> {
+  if (!token) {
+    cachedGoogleAccessToken = null;
+    cachedGoogleAccessTokenExpiry = 0;
+    clearLegacyGoogleAccessToken();
+    if (Capacitor.isNativePlatform()) {
+      await nativeClearGoogleDriveAccessToken();
     }
+    return;
+  }
+
+  const expiry = Date.now() + Math.max(60, expiresInSeconds) * 1000;
+  if (Capacitor.isNativePlatform()) {
+    cachedGoogleAccessToken = token;
+    cachedGoogleAccessTokenExpiry = expiry;
+    const saved = await nativeSaveGoogleDriveAccessToken(token, expiresInSeconds, accountUid);
+    if (saved) {
+      clearLegacyGoogleAccessToken();
+    } else {
+      // Keep the previous compatible storage as a recovery path if the device
+      // cannot access Android Keystore. The next startup retries Native migration.
+      try {
+        localStorage.setItem(TOKEN_STORAGE_KEY, token);
+        localStorage.setItem(TOKEN_EXPIRY_KEY, String(expiry));
+      } catch {
+        // Runtime token remains available for this session.
+      }
+      console.error('[NativeGoogleDrive] Android Keystore could not persist the Google token; legacy fallback retained.');
+    }
+    return;
+  }
+
+  try {
     localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    localStorage.setItem(TOKEN_EXPIRY_KEY, String(Date.now() + expiresInSeconds * 1000));
+    localStorage.setItem(TOKEN_EXPIRY_KEY, String(expiry));
   } catch {
-    // Ignore storage failure
+    // Ignore storage failure on Web.
   }
 }
 
@@ -325,10 +448,6 @@ async function signInNativeAndroid(): Promise<{
   }
 
   const accessToken = nativeResult.credential?.accessToken || null;
-  if (accessToken) {
-    saveGoogleAccessToken(accessToken, 3500);
-  }
-
   const nativeUser = nativeResult.user;
   if (!nativeUser?.uid && !nativeUser?.email) {
     throw new Error(
@@ -337,12 +456,14 @@ async function signInNativeAndroid(): Promise<{
   }
 
   const profile = toProfile(nativeUser);
-  activateAccountScope(profile.uid);
-  saveGoogleProfile(profile);
-  if (!accessToken) {
+  if (accessToken) {
+    await saveGoogleAccessToken(accessToken, 3500, profile.uid);
+  } else {
     // Keep the Firebase identity, but do not pretend that Drive is connected.
-    saveGoogleAccessToken(null);
+    await saveGoogleAccessToken(null);
   }
+  await activateAccountScope(profile.uid);
+  saveGoogleProfile(profile);
   return { user: profile, profile, accessToken };
 }
 
@@ -379,14 +500,14 @@ export async function googleSignIn(): Promise<{
       customParameters: [{ key: 'prompt', value: 'select_account' }],
     });
     const accessToken = result.credential?.accessToken || null;
-    if (accessToken) {
-      saveGoogleAccessToken(accessToken, 3500);
-    }
     if (!result.user) {
       throw new Error('Không nhận được thông tin người dùng sau khi đăng nhập Google.');
     }
     const profile = toProfile(result.user);
-    activateAccountScope(profile.uid);
+    if (accessToken) {
+      await saveGoogleAccessToken(accessToken, 3500, profile.uid);
+    }
+    await activateAccountScope(profile.uid);
     saveGoogleProfile(profile);
     return { user: profile, profile, accessToken };
   } catch (err: unknown) {
@@ -402,7 +523,7 @@ export async function googleSignOut(): Promise<void> {
   } catch {
     // Ignore FirebaseAuthentication sign out error
   }
-  saveGoogleAccessToken(null);
+  await saveGoogleAccessToken(null);
   saveGoogleProfile(null);
   const scopeChanged = clearUserDataScope();
   if (scopeChanged && typeof window !== 'undefined') {

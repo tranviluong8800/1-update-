@@ -9,6 +9,10 @@ import {
   Info,
   Trash2,
   X,
+  Music2,
+  Pause,
+  Play,
+  SkipForward,
 } from 'lucide-react';
 import {
   AiDiagnosticEntry,
@@ -19,11 +23,15 @@ import {
   AppErrorHistoryEntry,
   clearErrorHistory,
   dismissFloatingToast,
+  advanceFloatingToast,
+  setFloatingToastCollapsed,
   FloatingToastPayload,
   formatErrorHistoryForCopy,
   registerDiagnosticsDrawerOpener,
   subscribeErrorHistory,
   subscribeFloatingToast,
+  triggerOpenDiagnosticsDrawer,
+  showCapsuleNotice,
 } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import {
@@ -37,24 +45,24 @@ const SEVERITY_STYLES: Record<
   { shell: string; bar: string; iconWrap: string }
 > = {
   info: {
-    shell: 'border-sky-300/60 bg-slate-900/86 text-white shadow-sky-900/30',
-    bar: 'bg-sky-400',
-    iconWrap: 'bg-sky-500/20 text-sky-300',
+    shell: 'border-sky-200/80 bg-white/90 text-slate-800 shadow-sky-300/35',
+    bar: 'bg-sky-500',
+    iconWrap: 'bg-sky-100 text-sky-700',
   },
   success: {
-    shell: 'border-emerald-300/60 bg-slate-900/86 text-white shadow-emerald-900/30',
-    bar: 'bg-emerald-400',
-    iconWrap: 'bg-emerald-500/20 text-emerald-300',
+    shell: 'border-emerald-200/80 bg-white/90 text-slate-800 shadow-emerald-300/35',
+    bar: 'bg-emerald-500',
+    iconWrap: 'bg-emerald-100 text-emerald-700',
   },
   warning: {
-    shell: 'border-amber-300/65 bg-slate-900/88 text-white shadow-amber-900/30',
-    bar: 'bg-amber-400',
-    iconWrap: 'bg-amber-500/20 text-amber-300',
+    shell: 'border-violet-200/90 bg-white/92 text-slate-800 shadow-violet-300/40',
+    bar: 'bg-violet-500',
+    iconWrap: 'bg-violet-100 text-violet-700',
   },
   error: {
-    shell: 'border-rose-400/70 bg-slate-950/90 text-white shadow-rose-950/40',
-    bar: 'bg-rose-400',
-    iconWrap: 'bg-rose-500/25 text-rose-300',
+    shell: 'border-fuchsia-200/90 bg-white/94 text-slate-800 shadow-fuchsia-300/40',
+    bar: 'bg-fuchsia-500',
+    iconWrap: 'bg-fuchsia-100 text-fuchsia-700',
   },
 };
 
@@ -67,6 +75,7 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 
 export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
+  const [collapsed, setCollapsed] = useState(true);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -90,11 +99,10 @@ export const FloatingToastBubble: React.FC = () => {
     const unsub = subscribeFloatingToast((next) => {
       setExiting(false);
       setPaused(false);
+      setCollapsed(!next);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
-      if (next) {
-        remainingRef.current = Math.max(1200, next.durationMs || 5000);
-      }
+      if (next) { startedAtRef.current = 0; remainingRef.current = next.durationMs; }
     });
     return unsub;
   }, []);
@@ -128,66 +136,46 @@ export const FloatingToastBubble: React.FC = () => {
     });
   }, [diagOpen]);
 
-  // Hard max ceiling so no toast banner can ever remain sticky forever even if paused on touch
+  // Respect each notice's configured reading time. Pointer contact subtracts
+  // only elapsed time, so the countdown pauses while the user is touching it.
   useEffect(() => {
-    if (!toast) return;
-    const hardMaxTimer = window.setTimeout(() => {
-      dismissFloatingToast(toast.id);
-    }, 5000);
-    return () => window.clearTimeout(hardMaxTimer);
-  }, [toast]);
-
-  useEffect(() => {
-    if (!toast) return;
-    if (paused || diagOpen) {
+    if (!toast || collapsed || diagOpen) return;
+    if (paused) {
       if (startedAtRef.current > 0) {
-        const elapsed = Date.now() - startedAtRef.current;
-        remainingRef.current = Math.max(400, remainingRef.current - elapsed);
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
         startedAtRef.current = 0;
-      }
-      if (progressBarRef.current) {
-        const pct = Math.max(0, Math.min(100, (remainingRef.current / toast.durationMs) * 100));
-        progressBarRef.current.style.transition = 'none';
-        progressBarRef.current.style.width = `${pct}%`;
       }
       return;
     }
-
-    const totalMs = Math.max(1200, toast.durationMs || 5000);
-    const waitMs = Math.max(400, remainingRef.current);
+    const waitMs = Math.max(0, remainingRef.current);
     startedAtRef.current = Date.now();
-
-    const rafId = window.requestAnimationFrame(() => {
-      const bar = progressBarRef.current;
-      if (!bar) return;
-      const startPct = Math.max(0, Math.min(100, (waitMs / totalMs) * 100));
-      bar.style.transition = 'none';
-      bar.style.width = `${startPct}%`;
-      void bar.offsetWidth;
-      bar.style.transition = `width ${waitMs}ms linear`;
-      bar.style.width = '0%';
-    });
-
-    const fadeTimer = window.setTimeout(() => {
-      setExiting(true);
-    }, Math.max(100, waitMs - 220));
-
-    const dismissTimer = window.setTimeout(() => {
-      dismissFloatingToast(toast.id);
+    const timer = window.setTimeout(() => {
+      startedAtRef.current = 0;
+      remainingRef.current = toast.durationMs;
+      setExiting(false);
+      const advanced = advanceFloatingToast(toast.id);
+      if (!advanced) setCollapsed(true);
     }, waitMs);
-
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(fadeTimer);
-      window.clearTimeout(dismissTimer);
+      window.clearTimeout(timer);
+      if (startedAtRef.current > 0) {
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+        startedAtRef.current = 0;
+      }
     };
-  }, [toast, paused, diagOpen]);
+  }, [toast, collapsed, paused, diagOpen]);
+
+  const expandCapsule = () => {
+    remainingRef.current = toast?.durationMs ?? 8000;
+    setCollapsed(false);
+    if (toast) setFloatingToastCollapsed(toast.id, false);
+  };
 
   const handleCloseToast = () => {
     if (!toast) return;
     setExiting(true);
     const currentId = toast.id;
-    window.setTimeout(() => dismissFloatingToast(currentId), 160);
+    window.setTimeout(() => dismissFloatingToast(currentId), 120);
   };
 
   const handleCopyAllDiagnostics = async () => {
@@ -211,15 +199,92 @@ export const FloatingToastBubble: React.FC = () => {
       await navigator.clipboard.writeText(combined);
       setCopiedDiag(true);
       window.setTimeout(() => setCopiedDiag(false), 2000);
+      showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép toàn bộ nhật ký chẩn đoán.' });
     } catch {
       // Ignore clipboard failure
     }
   };
 
-  const styles = toast ? SEVERITY_STYLES[toast.severity] : SEVERITY_STYLES.info;
-
   return (
     <>
+      {toast && (
+        <div
+          data-no-tab-swipe="true"
+          role="status"
+          aria-live={toast?.severity === 'error' ? 'assertive' : 'polite'}
+          className={`vl-camera-pill fixed left-1/2 z-[999] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
+          style={{
+            position: 'fixed',
+            top: 'var(--notice-top, calc(var(--pill-top, 8px) + var(--pill-height, 34px) + 8px))',
+            left: 'var(--cutout-center-x, 50%)',
+            transform: 'translateX(-50%)',
+            zIndex: 999,
+            overflow: 'hidden',
+            contain: 'layout paint',
+            isolation: 'isolate',
+            boxSizing: 'border-box',
+            maxWidth: '94vw',
+            touchAction: 'pan-y',
+          }}
+          onPointerDown={() => setPaused(true)}
+          onPointerUp={() => setPaused(false)}
+          onPointerCancel={() => setPaused(false)}
+          onPointerLeave={() => setPaused(false)}
+        >
+          {collapsed ? (
+            <button
+              type="button"
+              aria-label="Mở thông báo"
+              onClick={expandCapsule}
+              className={`vl-camera-capsule-collapsed relative flex h-[var(--pill-height,34px)] min-w-[112px] max-w-[min(76vw,210px)] items-center gap-[6px] overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl`}
+              style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px)))', height: 'var(--pill-height, 34px)' }}
+            >
+              {toast && <SeverityIcon severity={toast.severity} />}
+              {toast && <span className="max-w-[128px] truncate text-[10px] font-bold">{toast.title || toast.message}</span>}
+              {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
+            </button>
+          ) : (
+            <div className={`vl-camera-capsule-expanded relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
+              {toast && (
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
+                    <SeverityIcon severity={toast.severity}/>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="whitespace-normal break-words text-[12px] font-extrabold leading-4">{toast.title || 'Thông báo'}</p>
+                    <p className="whitespace-pre-wrap break-words text-[11px] leading-[1.45] opacity-90">{toast.message}</p>
+                    {toast.details && toast.details.trim() !== toast.message.trim() && (
+                      <p className="mt-1 whitespace-pre-wrap break-words border-t border-slate-300/50 pt-1 text-[10px] leading-[1.4] opacity-80">{toast.details}</p>
+                    )}
+                  </div>
+                  {toast.showDiagnosticsButton && (
+                    <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full bg-white/70 p-2 text-violet-700"><Activity className="h-4 w-4"/></button>
+                  )}
+                  <button type="button" onClick={handleCloseToast} aria-label="Đóng thông báo" className="shrink-0 rounded-full border border-white/80 bg-white/75 p-1.5 text-slate-600 shadow-sm"><X className="h-4 w-4"/></button>
+                </div>
+              )}
+              {toast?.actions && toast.actions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {toast.actions.map((action, index) => (
+                    <button
+                      key={`${toast.id}-action-${index}`}
+                      type="button"
+                      onClick={() => { try { action.onClick(); } finally { dismissFloatingToast(toast.id); } }}
+                      className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${action.primary ? 'border-violet-300 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md' : 'border-white/80 bg-white/75 text-slate-700'}`}
+                    >{action.label}</button>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
+                <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu nhỏ viên nang" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
+                  Thu nhỏ
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {diagOpen && (
         <div
           data-no-tab-swipe="true"

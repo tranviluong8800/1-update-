@@ -432,14 +432,16 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => onCreateOrderFromSuggestion(sug)}
-                        className="btn-glass-3d min-h-[42px] px-3.5 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <ShoppingBag className="w-4 h-4" />
-                        <span>Tạo đơn hàng ngay</span>
-                      </button>
+                      {(sug.group === 'bank_transfer' || sug.group === 'deposit_debt') && (
+                        <button
+                          type="button"
+                          onClick={() => onCreateOrderFromSuggestion(sug)}
+                          className="btn-glass-3d min-h-[42px] px-3.5 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ShoppingBag className="w-4 h-4" />
+                          <span>Tạo đơn máy</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"

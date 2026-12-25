@@ -8,7 +8,7 @@ import {
   ThemeId,
   WeatherState,
 } from '../types/app';
-import { formatVND } from '../utils/format';
+import { formatShortVND, formatVND } from '../utils/format';
 import { nativeOpenZalo } from '../utils/capacitorBridge';
 import { Icon3D } from './Icon3D';
 import { OrderActionBubble, useLongPressOrder } from './OrderActionBubble';
@@ -28,6 +28,7 @@ interface TabOverviewProps {
   onEditOrder?: (order: Order) => void;
   onDeleteOrder?: (orderId: string) => void;
   onSpeakAction: (text: string) => void;
+  onActivateAssistant: () => void;
 }
 
 export const TabOverview: React.FC<TabOverviewProps> = ({
@@ -45,6 +46,7 @@ export const TabOverview: React.FC<TabOverviewProps> = ({
   onEditOrder,
   onDeleteOrder,
   onSpeakAction,
+  onActivateAssistant,
 }) => {
   const { pressingOrderId, bubbleAnchor, closeBubble, getCardHandlers } = useLongPressOrder();
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -106,29 +108,21 @@ export const TabOverview: React.FC<TabOverviewProps> = ({
       </div>
 
       {/* 4-column Liquid Glass KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="app-card app-card-interactive p-5">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="app-card app-card-interactive p-3 min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold app-text-muted">Bán được hôm nay</span>
-            <Icon3D name="cash" size={48} />
+            <span className="text-[11px] font-bold app-text-muted">Bán được hôm nay</span>
+            <Icon3D name="cash" size={34} />
           </div>
-          <p className="text-2xl font-extrabold tabular-nums font-mono mt-3">
-            {formatVND(revenueToday)}
-          </p>
-          <p className="text-xs app-text-muted mt-1">{todayOrders.length} đơn phát sinh trong ngày</p>
+          <p className="text-lg sm:text-xl font-extrabold tabular-nums font-mono mt-1">{formatShortVND(revenueToday)}</p>
         </div>
 
-        <div className="app-card app-card-interactive p-5">
+        <div className="app-card app-card-interactive p-3 min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold app-text-muted">Còn nợ / Chờ thu</span>
-            <Icon3D name="bank" size={48} />
+            <span className="text-[11px] font-bold app-text-muted">Còn nợ / Chờ thu</span>
+            <Icon3D name="bank" size={34} />
           </div>
-          <p className="text-2xl font-extrabold tabular-nums font-mono mt-3 text-amber-600 dark:text-amber-300">
-            {formatVND(totalDebt)}
-          </p>
-          <p className="text-xs app-text-muted mt-1">
-            {orders.filter((o) => o.remainingAmount > 0).length} đơn chưa thanh toán hết
-          </p>
+          <p className="text-lg sm:text-xl font-extrabold tabular-nums font-mono mt-1 text-amber-600 dark:text-amber-300">{formatShortVND(totalDebt)}</p>
         </div>
 
         <div
@@ -191,10 +185,10 @@ export const TabOverview: React.FC<TabOverviewProps> = ({
                   <p>Độ ẩm {weather.humidity}% · Gió {weather.windKmh} km/h</p>
                 </div>
               </div>
-              <p className="text-xs leading-relaxed app-text-muted">
-                {weather.willRainSoon
-                  ? 'Cảnh báo: 1 tiếng nữa trời sẽ mưa to, anh hạn chế ra đường, nếu có ra đường thì mang theo áo mưa.'
-                  : weather.summary || 'Thời tiết thuận lợi cho việc giao máy và gặp khách.'}
+              <p className="text-xs leading-relaxed app-text-muted">{weather.summary}</p>
+              <p className="text-[10px] app-text-muted">
+                {weather.sourceName ? `Nguồn: ${weather.sourceName} · ` : ''}
+                Cập nhật: {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
               </p>
             </div>
           ) : (

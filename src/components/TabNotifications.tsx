@@ -19,6 +19,8 @@ import {
   getBridge,
   isNativeAndroid,
   nativeGetCurrentGps,
+  nativeGetInstalledAppInfo,
+  nativeGetRecentNativeNotifications,
   nativeOpenAppSettings,
   nativeSetNotificationPlaybackPaused,
   nativeSyncNotificationTtsConfig,
@@ -28,11 +30,25 @@ import { dispatchActionTtsEvent } from '../utils/tts';
 import { Icon3D, Icon3DName } from './Icon3D';
 import { LiquidCheckbox, LiquidToggle } from './LiquidControls';
 
+const getMonitoredAppKey = (app: Pick<MonitoredApp, 'profileId' | 'packageName'>): string =>
+  `${String(app.profileId || '0')}:${String(app.packageName || '').trim()}`;
+
+const inferMonitoredAppCategory = (packageName: string): MonitoredApp['category'] => {
+  const value = String(packageName || '').toLowerCase();
+  if (/bank|vcb|vietcombank|mbmobile|techcombank|bidv|acb|momo|zalopay|viettelpay|vnpay|wallet/.test(value)) return 'bank';
+  if (/grab|ahamove|ghn|ghtk|viettelpost|ninja|jtexpress|beapp|shopeefood/.test(value)) return 'delivery';
+  if (/zalo|facebook|messenger|telegram|whatsapp|viber|orca/.test(value)) return 'social';
+  if (/weather|accuweather/.test(value)) return 'weather';
+  if (/calendar/.test(value)) return 'calendar';
+  if (/clock|alarm/.test(value)) return 'alarm';
+  return 'business';
+};
+
 type InstalledAppRowProps = {
   app: MonitoredApp;
   failedIcon: boolean;
-  onToggle: (packageName: string) => void;
-  onIconError: (packageName: string) => void;
+  onToggle: (appKey: string) => void;
+  onIconError: (appKey: string) => void;
 };
 
 const InstalledAppPickerRow = React.memo(function InstalledAppPickerRow({
@@ -44,20 +60,21 @@ const InstalledAppPickerRow = React.memo(function InstalledAppPickerRow({
   const packageName = String(app.packageName || '');
   const appName = String(app.name || packageName || 'Ứng dụng không tên');
   const checked = Boolean(app.selected);
+  const appKey = getMonitoredAppKey(app);
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={checked}
       aria-label={`Chọn ${appName}`}
-      onClick={() => onToggle(packageName)}
+      onClick={() => onToggle(appKey)}
       className="app-card-muted w-full p-3 flex items-center gap-3 text-left cursor-pointer select-none touch-manipulation active:scale-[0.99]"
     >
       {app.iconBase64 && !failedIcon ? (
         <img
           src={app.iconBase64}
           alt=""
-          onError={() => onIconError(packageName)}
+          onError={() => onIconError(appKey)}
           loading="lazy"
           className="w-8 h-8 rounded-xl object-cover shrink-0 border border-white/70 bg-white/80"
         />
@@ -67,6 +84,11 @@ const InstalledAppPickerRow = React.memo(function InstalledAppPickerRow({
       <span className="flex-1 min-w-0">
         <span className="block text-sm font-bold leading-tight truncate">{appName}{app.isSystem ? ' (Hệ thống)' : ''}</span>
         <span className="block text-[11px] app-text-muted truncate">{packageName}</span>
+        {app.profileLabel && (
+          <span className="mt-0.5 inline-flex rounded-full border border-violet-300/60 bg-violet-500/10 px-2 py-0.5 text-[9px] font-bold text-violet-700 dark:text-violet-200">
+            {app.profileLabel}
+          </span>
+        )}
       </span>
       <span
         aria-hidden="true"
@@ -130,6 +152,13 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
   const [profileScanNote, setProfileScanNote] = useState('');
   const [appSearch, setAppSearch] = useState('');
   const [draftApps, setDraftApps] = useState<MonitoredApp[]>(apps);
+  const [showRecentAppSources, setShowRecentAppSources] = useState(false);
+  const [recentAppSources, setRecentAppSources] = useState<Array<{
+    packageName: string; appName: string; profileId: string; timestamp: number;
+  }>>([]);
+  const [loadingRecentAppSources, setLoadingRecentAppSources] = useState(false);
+  const [manualPackage, setManualPackage] = useState('');
+  const [manualPackageProfileId, setManualPackageProfileId] = useState('0');
   const [gpsPermanentlyDenied, setGpsPermanentlyDenied] = useState(
     Boolean(settings.permissions.gpsPermanentlyDenied)
   );
@@ -148,9 +177,12 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
   latestAppsRef.current = apps;
 
   const selectedApps = apps.filter((a) => a.installed && a.selected);
-  const selectedPackageSet = new Set(selectedApps.map((a) => a.packageName));
-  const visibleNotifications = notifications.filter(
-    (n) => selectedPackageSet.has(n.packageName) && !n.readAloud
+  const selectedAppKeys = new Set(selectedApps.map(getMonitoredAppKey));
+  const selectedLegacyPackages = new Set(selectedApps.map((a) => a.packageName));
+  const visibleNotifications = notifications.filter((n) =>
+    (selectedAppKeys.has(`${String(n.profileId || '0')}:${n.packageName}`) ||
+      selectedLegacyPackages.has(n.packageName)) &&
+    !n.readAloud
   );
 
   useEffect(() => {
@@ -170,6 +202,10 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
     setScanningApps(false);
     setAppSearch('');
     setProfileScanNote('');
+    setShowRecentAppSources(false);
+    setRecentAppSources([]);
+    setManualPackage('');
+    setManualPackageProfileId('0');
     setVisibleAppLimit(60);
     setFailedIconPkgs({});
     setDraftApps(apps.filter((app) => app.installed));
@@ -195,22 +231,33 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
       .then((res) => {
         if (Array.isArray(res?.apps) && res.apps.length > 0) {
           const prevSelectedMap = new Map(
-            latestAppsRef.current.map((a) => [a.packageName, a.selected])
+            latestAppsRef.current.map((a) => [getMonitoredAppKey(a), a.selected])
+          );
+          const prevLegacySelectedMap = new Map(
+            latestAppsRef.current.filter((a) => !a.profileId).map((a) => [a.packageName, a.selected])
           );
           const prevIconMap = new Map(
-            latestAppsRef.current.map((a) => [a.packageName, a.iconBase64])
+            latestAppsRef.current.map((a) => [getMonitoredAppKey(a), a.iconBase64])
           );
           const reconciled: MonitoredApp[] = res.apps
             .filter((a) => a.installed !== false)
-            .map((a) => ({
-              ...a,
-              iconBase64: a.iconBase64 || prevIconMap.get(a.packageName),
-              installed: true,
-              selected:
-                prevSelectedMap.has(a.packageName)
-                  ? Boolean(prevSelectedMap.get(a.packageName))
-                  : Boolean(a.selected),
-            }));
+            .map((a) => {
+              const normalized = {
+                ...a,
+                profileId: String(a.profileId || res.currentProfileId || '0'),
+              };
+              const key = getMonitoredAppKey(normalized);
+              return {
+                ...normalized,
+                iconBase64: a.iconBase64 || prevIconMap.get(key),
+                installed: true,
+                selected: prevSelectedMap.has(key)
+                  ? Boolean(prevSelectedMap.get(key))
+                  : (prevLegacySelectedMap.has(a.packageName)
+                    ? Boolean(prevLegacySelectedMap.get(a.packageName))
+                    : Boolean(a.selected)),
+              };
+            });
           setDraftApps(reconciled);
           onUpdateApps(reconciled);
         }
@@ -494,28 +541,38 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
       }
       if (requestId !== scanRequestRef.current) return;
 
-      const prevSelectedMap = new Map(apps.map((a) => [a.packageName, a.selected]));
-      const prevIconMap = new Map(apps.map((a) => [a.packageName, a.iconBase64]));
+      const prevSelectedMap = new Map(apps.map((a) => [getMonitoredAppKey(a), a.selected]));
+      const prevLegacySelectedMap = new Map(apps.filter((a) => !a.profileId).map((a) => [a.packageName, a.selected]));
+      const prevIconMap = new Map(apps.map((a) => [getMonitoredAppKey(a), a.iconBase64]));
       const seen = new Set<string>();
       const realApps = (Array.isArray(res?.apps) ? res.apps : [])
         .filter((app) => app && app.installed !== false && typeof app.packageName === 'string' && app.packageName.trim())
-        .filter((app) => {
-          const pkg = app.packageName.trim();
-          if (seen.has(pkg)) return false;
-          seen.add(pkg);
-          return true;
-        })
         .map((app) => ({
           ...app,
-          profileId: String(app.profileId || 'current'),
+          profileId: String(app.profileId || res.currentProfileId || '0'),
           packageName: app.packageName.trim(),
-          name: String(app.name || app.packageName || 'Ứng dụng không tên'),
-          iconBase64: app.iconBase64 || prevIconMap.get(app.packageName),
-          installed: true,
-          selected: prevSelectedMap.has(app.packageName)
-            ? Boolean(prevSelectedMap.get(app.packageName))
-            : Boolean(app.selected),
-        }));
+        }))
+        .filter((app) => {
+          const key = getMonitoredAppKey(app);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map((app) => {
+          const key = getMonitoredAppKey(app);
+          return {
+            ...app,
+            profileId: String(app.profileId || '0'),
+            name: String(app.name || app.packageName || 'Ứng dụng không tên'),
+            iconBase64: app.iconBase64 || prevIconMap.get(key),
+            installed: true,
+            selected: prevSelectedMap.has(key)
+              ? Boolean(prevSelectedMap.get(key))
+              : (prevLegacySelectedMap.has(app.packageName)
+                ? Boolean(prevLegacySelectedMap.get(app.packageName))
+                : Boolean(app.selected)),
+          };
+        });
       if (realApps.length > 0) {
         setProfileScanNote(res.profileScanNote || `Đã quét ${realApps.length} ứng dụng trong các hồ sơ Android được phép truy cập.`);
         setFailedIconPkgs({});
@@ -534,11 +591,13 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
     }
   };
 
-  const handleToggleDraftApp = useCallback((pkg: string) => {
-    setDraftApps((prev) => prev.map((app) => (app.packageName === pkg ? { ...app, selected: !app.selected } : app)));
+  const handleToggleDraftApp = useCallback((appKey: string) => {
+    setDraftApps((prev) => prev.map((app) =>
+      getMonitoredAppKey(app) === appKey ? { ...app, selected: !app.selected } : app
+    ));
   }, []);
-  const handleIconError = useCallback((pkg: string) => {
-    setFailedIconPkgs((prev) => (prev[pkg] ? prev : { ...prev, [pkg]: true }));
+  const handleIconError = useCallback((appKey: string) => {
+    setFailedIconPkgs((prev) => (prev[appKey] ? prev : { ...prev, [appKey]: true }));
   }, []);
   const filteredDraftApps = useMemo(() => {
     const q = appSearch.trim().toLocaleLowerCase();
@@ -550,12 +609,122 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
   }, [draftApps, appSearch]);
   const visibleDraftApps = filteredDraftApps.slice(0, visibleAppLimit);
 
+  const handleLoadRecentAppSources = async () => {
+    setLoadingRecentAppSources(true);
+    try {
+      const recent = await nativeGetRecentNativeNotifications();
+      const seen = new Set<string>();
+      const candidates = recent
+        .filter((item) => item.packageName && item.appName)
+        .sort((a, b) => Number(b.timestamp || b.postTime || 0) - Number(a.timestamp || a.postTime || 0))
+        .filter((item) => {
+          const key = `${String(item.profileId || '0')}:${item.packageName}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, 40)
+        .map((item) => ({
+          packageName: String(item.packageName),
+          appName: String(item.appName),
+          profileId: String(item.profileId || '0'),
+          timestamp: Number(item.timestamp || item.postTime || Date.now()),
+        }));
+      setRecentAppSources(candidates);
+      setShowRecentAppSources(true);
+      setProfileScanNote(candidates.length
+        ? `Tìm thấy ${candidates.length} nguồn app thực tế từ thông báo gần đây; có thể bổ sung cả bản kép MagicOS không đưa vào danh sách quét.`
+        : 'Chưa có thông báo gần đây để suy ra package. Anh có thể nhập package thủ công.');
+    } catch {
+      setRecentAppSources([]);
+      setShowRecentAppSources(true);
+      setProfileScanNote('Không đọc được thông báo gần đây. Anh có thể nhập package thủ công.');
+    } finally {
+      setLoadingRecentAppSources(false);
+    }
+  };
+
+  const addAppToDraft = useCallback((candidate: MonitoredApp) => {
+    const key = getMonitoredAppKey(candidate);
+    setDraftApps((previous) => {
+      const exists = previous.some((app) => getMonitoredAppKey(app) === key);
+      if (exists) {
+        return previous.map((app) => getMonitoredAppKey(app) === key
+          ? { ...app, ...candidate, selected: true, installed: true }
+          : app
+        );
+      }
+      return [{ ...candidate, selected: true, installed: true }, ...previous];
+    });
+    setFailedIconPkgs((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+    setProfileScanNote(`Đã thêm ${candidate.name} · ${candidate.profileLabel || `Hồ sơ ${candidate.profileId || '0'}`}. Bấm Lưu danh sách để áp dụng.`);
+  }, []);
+
+  const handleAddRecentAppSource = async (source: (typeof recentAppSources)[number]) => {
+    const info = await nativeGetInstalledAppInfo(source.packageName, source.profileId);
+    const candidate: MonitoredApp = info ? {
+      ...info,
+      profileId: source.profileId,
+      profileLabel: info.profileLabel || (source.profileId === '0' ? 'Hồ sơ chính' : `Bản kép · Hồ sơ ${source.profileId}`),
+      isClone: source.profileId !== '0',
+      packageName: source.packageName,
+      name: info.name && info.name !== source.packageName ? info.name : source.appName,
+      installed: true,
+      selected: true,
+    } : {
+      profileId: source.profileId,
+      profileLabel: source.profileId === '0' ? 'Hồ sơ chính · từ thông báo' : `Bản kép · Hồ sơ ${source.profileId} · từ thông báo`,
+      isClone: source.profileId !== '0',
+      packageName: source.packageName,
+      name: source.appName || source.packageName,
+      category: inferMonitoredAppCategory(source.packageName),
+      isSystem: false,
+      installed: true,
+      selected: true,
+    };
+    addAppToDraft(candidate);
+  };
+
+  const handleAddManualPackage = async () => {
+    const packageName = manualPackage.trim();
+    if (!/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$/.test(packageName)) {
+      setProfileScanNote('Package chưa đúng định dạng. Ví dụ: com.zing.zalo');
+      return;
+    }
+    const profileId = manualPackageProfileId.trim() || '0';
+    const info = await nativeGetInstalledAppInfo(packageName, profileId);
+    const candidate: MonitoredApp = info ? {
+      ...info,
+      profileId,
+      profileLabel: info.profileLabel || (profileId === '0' ? 'Hồ sơ chính' : `Bản kép · Hồ sơ ${profileId}`),
+      isClone: profileId !== '0',
+      installed: true,
+      selected: true,
+    } : {
+      profileId,
+      profileLabel: profileId === '0' ? 'Nhập package · hồ sơ chính' : `Bản kép · Hồ sơ ${profileId}`,
+      isClone: profileId !== '0',
+      packageName,
+      name: packageName,
+      category: inferMonitoredAppCategory(packageName),
+      isSystem: false,
+      installed: true,
+      selected: true,
+    };
+    addAppToDraft(candidate);
+    setManualPackage('');
+  };
+
   const handleSaveApps = async () => {
     const cleanedList = draftApps.filter((a) => a.installed);
     onUpdateApps(cleanedList);
     const selectedPackages = cleanedList
       .filter((a) => a.selected)
-      .map((a) => a.packageName);
+      .map(getMonitoredAppKey);
     const bridge = getBridge();
     // Close immediately; a slow OEM NotificationListener/bridge response must
     // never leave the picker looking frozen after the user taps Save.
@@ -793,16 +962,16 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
           <div className="space-y-2.5">
             {selectedApps.map((app) => (
               <div
-                key={app.packageName}
+                key={getMonitoredAppKey(app)}
                 className="app-card-muted px-3.5 py-2.5 flex items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  {app.iconBase64 && !failedIconPkgs[app.packageName] ? (
+                  {app.iconBase64 && !failedIconPkgs[getMonitoredAppKey(app)] ? (
                     <img
                       src={app.iconBase64}
                       alt={app.name}
                       onError={() =>
-                        setFailedIconPkgs((prev) => ({ ...prev, [app.packageName]: true }))
+                        setFailedIconPkgs((prev) => ({ ...prev, [getMonitoredAppKey(app)]: true }))
                       }
                       className="w-7 h-7 rounded-lg object-cover shrink-0 border border-white/60 bg-white/80"
                     />
@@ -815,6 +984,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
                   <div className="min-w-0">
                     <p className="text-sm font-bold truncate">{app.name}</p>
                     <p className="text-[11px] font-mono app-text-muted truncate">{app.packageName}</p>
+                    {app.profileLabel && <p className="text-[9px] font-bold text-violet-600 dark:text-violet-300">{app.profileLabel}</p>}
                   </div>
                 </div>
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300 shrink-0">
@@ -861,6 +1031,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
                 onClick={() => {
                   const sample: NotificationItem = {
                     id: `notif-${Date.now()}`,
+                    profileId: '0',
                     packageName: 'com.zing.zalo',
                     appName: 'Zalo',
                     sender: 'Anh Sơn Bình Tân',
@@ -880,6 +1051,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
                 onClick={() => {
                   const sample: NotificationItem = {
                     id: `notif-${Date.now()}`,
+                    profileId: '0',
                     packageName: 'com.VCB',
                     appName: 'VCB Digibank (Vietcombank)',
                     sender: 'Biến động số dư',
@@ -1038,7 +1210,15 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs app-text-muted font-semibold min-w-0 flex-1">
-              {weather ? `${weather.city}: ${weather.tempC}°C · ${weather.condition}` : 'Sẵn sàng kiểm tra thời tiết GPS.'}
+              {weather ? (
+                <span>
+                  {weather.city}: {weather.tempC}°C · {weather.condition}
+                  <span className="block text-[10px] app-text-muted">
+                    {weather.sourceName ? `Nguồn: ${weather.sourceName} · ` : ''}
+                    Cập nhật {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                  </span>
+                </span>
+              ) : 'Chưa có dữ liệu thời tiết mới từ GPS.'}
             </p>
             <button
               type="button"
@@ -1118,8 +1298,65 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
             </div>
 
             <p className="text-xs app-text-muted">
-              Chỉ hiển thị ứng dụng Android thực tế được PackageManager/LauncherApps trả về. Tích chọn ứng dụng muốn đọc rồi bấm Lưu.
+              Quét ứng dụng thật theo từng hồ sơ Android. Một package có thể xuất hiện ở nhiều hồ sơ; chọn đúng bản muốn đọc thông báo.
             </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleLoadRecentAppSources()}
+                disabled={loadingRecentAppSources}
+                className="btn-glass-secondary min-h-[38px] px-2 text-[11px] font-bold"
+              >
+                {loadingRecentAppSources ? 'Đang lấy...' : 'Lấy từ thông báo gần đây'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRecentAppSources((value) => !value)}
+                className="btn-glass-secondary min-h-[38px] px-2 text-[11px] font-bold"
+              >
+                {showRecentAppSources ? 'Ẩn nhập package' : 'Nhập package'}
+              </button>
+            </div>
+            {showRecentAppSources && (
+              <div className="rounded-2xl border border-white/50 bg-white/25 p-3 space-y-2">
+                <p className="text-[10px] font-bold app-text-muted">Bản clone có thể không xuất hiện trong LauncherApps. Bổ sung từ thông báo đã nhận:</p>
+                <div className="max-h-28 overflow-y-auto space-y-1">
+                  {recentAppSources.map((source) => (
+                    <button
+                      key={`${source.profileId}:${source.packageName}`}
+                      type="button"
+                      onClick={() => void handleAddRecentAppSource(source)}
+                      className="w-full rounded-xl border border-white/60 bg-white/35 px-2.5 py-2 text-left"
+                    >
+                      <span className="block text-[11px] font-bold truncate">{source.appName} · {source.profileId === '0' ? 'Hồ sơ chính' : `Hồ sơ ${source.profileId}`}</span>
+                      <span className="block text-[9px] app-text-muted truncate">{source.packageName}</span>
+                    </button>
+                  ))}
+                  {recentAppSources.length === 0 && <p className="text-[10px] app-text-muted">Chưa có nguồn thông báo gần đây. Có thể nhập package bên dưới.</p>}
+                </div>
+                <div className="grid grid-cols-[minmax(0,1fr)_76px] gap-2">
+                  <input
+                    type="text"
+                    value={manualPackage}
+                    onChange={(event) => setManualPackage(event.target.value)}
+                    placeholder="com.example.app"
+                    className="app-input min-w-0 min-h-[36px] px-2 text-[11px]"
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={manualPackageProfileId}
+                    onChange={(event) => setManualPackageProfileId(event.target.value.replace(/[^0-9]/g, '').slice(0, 8))}
+                    placeholder="User ID"
+                    aria-label="Android user ID"
+                    className="app-input min-w-0 min-h-[36px] px-2 text-[11px]"
+                  />
+                </div>
+                <button type="button" onClick={() => void handleAddManualPackage()} className="btn-glass-3d min-h-[36px] w-full text-[11px] font-bold">
+                  Thêm package vào danh sách
+                </button>
+              </div>
+            )}
             {profileScanNote && <p role="status" className="rounded-xl border border-sky-300/50 bg-sky-500/10 px-3 py-2 text-[11px] app-text-muted">{profileScanNote}</p>}
 
             <div className="relative">
@@ -1145,9 +1382,9 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y space-y-2.5 pr-1">
                 {visibleDraftApps.map((app) => (
                   <InstalledAppPickerRow
-                    key={`${app.profileId || 'current'}:${app.packageName}`}
+                    key={`${app.profileId || '0'}:${app.packageName}`}
                     app={app}
-                    failedIcon={Boolean(failedIconPkgs[app.packageName])}
+                    failedIcon={Boolean(failedIconPkgs[getMonitoredAppKey(app)])}
                     onToggle={handleToggleDraftApp}
                     onIconError={handleIconError}
                   />

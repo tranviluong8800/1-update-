@@ -32,12 +32,13 @@ import {
   ParsedTransferAlert,
   TabId,
   WeatherState,
+  ServiceApiKeys,
 } from './types/app';
 import { FloatingToastBubble } from './components/FloatingToastBubble';
 import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
 import { audioTaskManager } from './services/audioTaskManager';
 import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
-import { recordErrorHistory, showFloatingToast } from './services/toastBus';
+import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
 import { hasOpenBackModal } from './utils/backNavigation';
 import { formatVND, normalizeVNPhone, normalizeVietnameseAddress, normalizeVietnamesePersonName } from './utils/format';
 import {
@@ -63,6 +64,11 @@ import {
   BackgroundAssistantStatusSnapshot,
   nativeGetAdaptiveVoiceDiagnostics,
   nativeGetBackgroundAssistantStatus,
+  nativeNotifyWebUiReady,
+  nativeOpenNativeShell,
+  nativeConsumePendingNativeShellTab,
+  nativeReadBusinessRecordsFromRoom,
+  nativeSyncBusinessRecordsToRoom,
   nativeGetCurrentGps,
   nativeGetPocketDetectionState,
   nativeGetRecentNativeNotifications,
@@ -73,13 +79,21 @@ import {
   nativeSyncNotificationTtsConfig,
   nativeSyncSystemBarTheme,
   nativeUpdateFloatingBubbleState,
+  nativeScanWifiPrinters,
+  nativeTestWifiPrinter,
+  nativeSharePreMigrationDatabaseBackup,
+  nativePrintOverWifi,
+  nativePrintWithAndroidPrintManager,
 } from './utils/capacitorBridge';
 import {
+  applyClearedHabitKeysToSnapshot,
   clearAllLearnedHabits,
   clearSingleHabitKey,
   computeAndSaveHabits,
+  getClearedHabitKeys,
   HabitKey,
   resetHabitLearningBlocklist,
+  restoreClearedHabitKeys,
 } from './utils/habitEngine';
 import {
   buildOrderReadBackSegments,
@@ -119,10 +133,15 @@ import {
   profileFromFirebaseUser,
 } from './services/googleAuth';
 import {
+  collectLocalDatabase,
   formatBackupDateParts,
   LocalDatabaseSnapshot,
+  overwriteLocalDatabase,
+  sanitizeBackupSettings,
   runSmartBackup,
 } from './services/googleDriveSync';
+import { saveClassificationConfig } from './services/classificationStore';
+import { syncCustomerToGoogleContacts } from './services/googleContacts';
 import {
   getExpiringWarranties,
   removeOrderCalendarReminders,
@@ -137,7 +156,7 @@ import {
   isNetworkConnected,
   probeOnlineAiConnectivity,
 } from './services/apiKeyManager';
-import { initServiceApiKeys } from './services/serviceKeys';
+import { initServiceApiKeys, saveServiceApiKeys } from './services/serviceKeys';
 import {
   loadGpsPermissionPreference,
   loadShopLocationProfile,
@@ -170,6 +189,13 @@ import {
   OnboardingRestoreStep,
 } from './components/GoogleLoginRestoreModal';
 import { LockScreenPermissionsModal } from './components/LockScreenPermissionsModal';
+import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from './utils/businessDataNormalization';
+import { canCreateCustomerForOrderIdentity } from './utils/customerIdentity';
+import { createBusinessRecordId } from './utils/businessRecordIds';
+import { getReturnedOrderStockQuantity } from './utils/orderStock';
+import { parseBusinessDeletionMarkers } from './utils/businessDataValidation';
+import { buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
+import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
 
 function pruneNotificationLogs(
   logs: NotificationLogEntry[],
@@ -177,7 +203,8 @@ function pruneNotificationLogs(
 ): NotificationLogEntry[] {
   const validMonths: 1 | 2 | 3 | 6 | 12 = [1, 2, 3, 6, 12].includes(months) ? months : 3;
   const cutoff = Date.now() - (validMonths === 12 ? 365 : validMonths * 30) * 24 * 60 * 60 * 1000;
-  return logs.filter((entry) => !entry.timestampMs || entry.timestampMs >= cutoff).slice(0, 10000);
+  const safeLogs = Array.isArray(logs) ? logs : [];
+  return safeLogs.filter((entry) => entry && (!entry.timestampMs || entry.timestampMs >= cutoff)).slice(0, 10000);
 }
 
 function loadStorage<T>(key: string, fallback: T): T {
@@ -194,6 +221,50 @@ function saveStorageSafe(key: string, value: unknown): void {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota / strict WebView storage restrictions
+  }
+}
+
+type BusinessDeletionKind = 'orders' | 'customers' | 'inventory';
+type BusinessDeletionMarkers = Record<BusinessDeletionKind, string[]>;
+const BUSINESS_DELETION_MARKERS_KEY = 'vl_business_deleted_ids_v1';
+
+function businessDeletionMarkersStorageKey(uid?: string): string {
+  const accountKey = String(uid || '').trim() || 'local';
+  return `${BUSINESS_DELETION_MARKERS_KEY}:${accountKey}`;
+}
+
+function readBusinessDeletionMarkers(uid?: string): BusinessDeletionMarkers {
+  try {
+    const raw = localStorage.getItem(businessDeletionMarkersStorageKey(uid));
+    return parseBusinessDeletionMarkers(raw);
+  } catch (error) {
+    throw new Error('Không đọc được dấu xóa dữ liệu bán hàng đã lưu cục bộ: '
+      + (error instanceof Error ? error.message : 'Dữ liệu không hợp lệ.'));
+  }
+}
+
+function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, uid?: string): boolean {
+  const normalizedId = String(id || '').trim();
+  if (!normalizedId) return false;
+  try {
+    const storageKey = businessDeletionMarkersStorageKey(uid);
+    const markers = readBusinessDeletionMarkers(uid);
+    if (!markers[kind].includes(normalizedId)) markers[kind].push(normalizedId);
+    localStorage.setItem(storageKey, JSON.stringify(markers));
+    return true;
+  } catch (error) {
+    console.warn('[VĨ LƯƠNG] Không lưu được dấu xóa dữ liệu cục bộ:', error);
+    return false;
+  }
+}
+
+function clearBusinessDeletionMarkers(uid?: string): boolean {
+  try {
+    localStorage.removeItem(businessDeletionMarkersStorageKey(uid));
+    return true;
+  } catch {
+    // A stale marker is safe to replay, but restore must not report success while it remains.
+    return false;
   }
 }
 
@@ -215,8 +286,9 @@ function loadInventoryWithMigration(): InventoryItem[] {
       return false;
     }
   })();
-  const saved = loadStorage<InventoryItem[]>('vl_inventory', DEFAULT_INVENTORY);
-  if (!Array.isArray(saved)) return DEFAULT_INVENTORY;
+  const rawSaved = loadStorage<InventoryItem[]>('vl_inventory', DEFAULT_INVENTORY);
+  if (!Array.isArray(rawSaved)) return normalizeInventoryRecords(DEFAULT_INVENTORY);
+  const saved = normalizeInventoryRecords(rawSaved);
   if (saved.length === 0) return hasSaved ? [] : DEFAULT_INVENTORY;
 
   let migratedCount = 0;
@@ -242,12 +314,13 @@ function loadInventoryWithMigration(): InventoryItem[] {
     if (inv4) next.push(inv4);
   }
 
-  return next;
+  return normalizeInventoryRecords(next);
 }
 
 function loadOrdersWithMigration(): Order[] {
-  const saved = loadStorage<Order[]>('vl_orders', DEFAULT_ORDERS);
-  if (!Array.isArray(saved)) return DEFAULT_ORDERS;
+  const rawSaved = loadStorage<Order[]>('vl_orders', DEFAULT_ORDERS);
+  if (!Array.isArray(rawSaved)) return normalizeOrderRecords(DEFAULT_ORDERS);
+  const saved = normalizeOrderRecords(rawSaved);
   return saved.map((o) => {
     if (
       o.id === 'ord-1' &&
@@ -264,8 +337,9 @@ function loadOrdersWithMigration(): Order[] {
 }
 
 function loadCustomersWithMigration(): Customer[] {
-  const saved = loadStorage<Customer[]>('vl_customers', DEFAULT_CUSTOMERS);
-  if (!Array.isArray(saved)) return DEFAULT_CUSTOMERS;
+  const rawSaved = loadStorage<Customer[]>('vl_customers', DEFAULT_CUSTOMERS);
+  if (!Array.isArray(rawSaved)) return normalizeCustomerRecords(DEFAULT_CUSTOMERS);
+  const saved = normalizeCustomerRecords(rawSaved);
   return saved.map((c) => {
     if (c.id === 'cus-1' && LEGACY_DEVICE_NAMES.has(c.lastProduct)) {
       return {
@@ -308,29 +382,12 @@ function isSafeLockScreenMusicCommand(rawText: string): boolean {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>(() => {
-    try {
-      const saved = sessionStorage.getItem('vl_active_tab') as TabId | null;
-      const valid: TabId[] = [
-        'overview',
-        'orders',
-        'customers',
-        'inventory',
-        'assistant',
-        'web',
-        'notifications',
-        'history',
-        'settings',
-      ];
-      return saved && valid.includes(saved) ? saved : 'overview';
-    } catch {
-      return 'overview';
-    }
-  });
-
-  const [visitedTabs, setVisitedTabs] = useState<TabId[]>(() =>
-    activeTab === 'web' ? ['web'] : [activeTab, 'web']
-  );
+  // Render the lightweight Overview first. Restore the previous tab only after
+  // Capacitor/WebView has painted and the app has attached its lifecycle listeners.
+  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [sessionTabRestored, setSessionTabRestored] = useState(false);
+  const [visitedTabs, setVisitedTabs] = useState<TabId[]>(['overview']);
+  const [salesSection, setSalesSection] = useState<'create' | 'customers' | 'inventory'>('create');
 
   const [showMiniBrowser, setShowMiniBrowser] = useState(true);
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
@@ -338,17 +395,33 @@ export default function App() {
   const [activeEmbed, setActiveEmbed] = useState<ActiveEmbedState | null>(null);
 
   useEffect(() => {
+    if (!sessionTabRestored) return;
     setVisitedTabs((prev) => (prev.includes(activeTab) ? prev : [...prev, activeTab]));
     try {
       sessionStorage.setItem('vl_active_tab', activeTab);
     } catch {
       // Ignore storage failure
     }
-  }, [activeTab]);
+  }, [activeTab, sessionTabRestored]);
 
   const [orders, setOrders] = useState<Order[]>(() => loadOrdersWithMigration().map((order) => ({ ...order, customerName: normalizeVietnamesePersonName(order.customerName || ''), address: normalizeVietnameseAddress(order.address || '') })));
+  const [businessHydrationReady, setBusinessHydrationReady] = useState(false);
+  const [businessHydrationError, setBusinessHydrationError] = useState('');
   const [customers, setCustomers] = useState<Customer[]>(() => loadCustomersWithMigration().map((customer) => ({ ...customer, name: normalizeVietnamesePersonName(customer.name || ''), address: normalizeVietnameseAddress(customer.address || '') })));
   const [inventory, setInventory] = useState<InventoryItem[]>(loadInventoryWithMigration);
+  // Keep live references so asynchronous Native hydration never overwrites a React
+  // edit made while Room is being read or synced.
+  const ordersRef = useRef(orders);
+  const customersRef = useRef(customers);
+  const inventoryRef = useRef(inventory);
+  const nativeShellSessionBaselineRef = useRef<{
+    orders: Order[];
+    customers: Customer[];
+    inventory: InventoryItem[];
+  } | null>(null);
+  useEffect(() => { ordersRef.current = orders; }, [orders]);
+  useEffect(() => { customersRef.current = customers; }, [customers]);
+  useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
   const [settings, setSettings] = useState<AppSettings>(() => {
     const loaded = loadStorage<Partial<AppSettings>>('vl_settings', DEFAULT_SETTINGS);
     const hasExplicitPriority =
@@ -357,12 +430,23 @@ export default function App() {
       !loaded.firebaseProjectId || loaded.firebaseProjectId === 'viluong-ai-business'
         ? DEFAULT_SETTINGS.firebaseProjectId
         : loaded.firebaseProjectId;
+    const savedShopAddress = String(loaded.shopAddress || '').trim();
+    const savedShopAddressKey = stripAccentsLower(savedShopAddress).replace(/\s+/g, ' ');
+    const migratedShopAddress = ['quan binh tan, tp.hcm', 'quan binh tan, tp ho chi minh'].includes(savedShopAddressKey)
+      ? DEFAULT_SETTINGS.shopAddress
+      : savedShopAddress || DEFAULT_SETTINGS.shopAddress;
+    const savedManualWeatherLocation = String(loaded.manualWeatherLocation || '').trim();
+    const savedWeatherLocationKey = stripAccentsLower(savedManualWeatherLocation);
+    const migratedWeatherLocation = !savedManualWeatherLocation || savedWeatherLocationKey.includes('binh tan')
+      ? ''
+      : savedManualWeatherLocation;
     return {
       ...DEFAULT_SETTINGS,
       ...loaded,
       firebaseProjectId: normalizedProjectId,
       ownerName: normalizeVietnamesePersonName(loaded.ownerName || DEFAULT_SETTINGS.ownerName || ''),
-      shopAddress: normalizeVietnameseAddress(loaded.shopAddress || DEFAULT_SETTINGS.shopAddress || ''),
+      shopAddress: normalizeVietnameseAddress(migratedShopAddress || ''),
+      manualWeatherLocation: migratedWeatherLocation,
       assistantVolume: getGlobalAssistantVolume(),
       onlinePriorityMode: hasExplicitPriority ? loaded.onlinePriorityMode : 'prefer_online',
       apiSaverMode: hasExplicitPriority ? Boolean(loaded.apiSaverMode) : false,
@@ -387,13 +471,36 @@ export default function App() {
       {
         id: 'welcome-1',
         role: 'assistant',
-        text: 'Chào anh Trần Vĩ Lương! Em sẵn sàng nghe lệnh: mở nhạc, tạo đơn hàng, gọi điện cho khách, đọc thông báo Zalo/ngân hàng hoặc tìm quán ăn quanh Bình Tân.',
+        text: 'Chào anh Trần Vĩ Lương! Em sẵn sàng nghe lệnh: mở nhạc, tạo đơn hàng, gọi điện cho khách, đọc thông báo Zalo/ngân hàng hoặc tìm quán ăn quanh Bình Trị Đông, TP. Hồ Chí Minh.',
         timestamp: new Date().toISOString(),
       },
     ])
   );
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
+
+  useEffect(() => {
+    const handleNativeSettingsUpdate = (event: Event) => {
+      const patch = (event as CustomEvent<Partial<AppSettings>>).detail;
+      if (!patch || typeof patch !== 'object') return;
+      if (typeof patch.defaultInvoiceTemplate === 'string') {
+        try { localStorage.setItem('vl_invoice_template_v1', patch.defaultInvoiceTemplate); } catch {}
+      }
+      setSettings((previous) => ({ ...previous, ...patch }));
+    };
+    window.addEventListener('vl-native-settings-updated', handleNativeSettingsUpdate);
+    return () => window.removeEventListener('vl-native-settings-updated', handleNativeSettingsUpdate);
+  }, []);
+
+  useEffect(() => {
+    const handleNativeServiceKeysUpdate = (event: Event) => {
+      const patch = (event as CustomEvent<Partial<ServiceApiKeys>>).detail;
+      if (!patch || typeof patch !== 'object') return;
+      void saveServiceApiKeys(patch);
+    };
+    window.addEventListener('vl-native-service-api-keys-updated', handleNativeServiceKeysUpdate);
+    return () => window.removeEventListener('vl-native-service-api-keys-updated', handleNativeServiceKeysUpdate);
+  }, []);
 
   useEffect(() => {
     const handleWebImageToOrder = (event: Event) => {
@@ -405,6 +512,7 @@ export default function App() {
         autoFillNotice: 'Đã nhận ảnh từ tab Web. Kiểm tra và điền thông tin đơn hàng trước khi lưu.',
       });
       setVisitedTabs((previous) => previous.includes('orders') ? previous : [...previous, 'orders']);
+      setSalesSection('create');
       setActiveTab('orders');
     };
     window.addEventListener('vl-web-image-to-order', handleWebImageToOrder);
@@ -415,7 +523,7 @@ export default function App() {
     openBluetooth?: boolean;
     autoSaveJpg?: boolean;
   }>({});
-  const [weather, setWeather] = useState<WeatherState | null>(null);
+  const [weather, setWeather] = useState<WeatherState | null>(() => loadStorage<WeatherState | null>('vl_weather_snapshot', null));
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [rainAlertMessage, setRainAlertMessage] = useState<string | null>(null);
   const [stormBadge, setStormBadge] = useState<{
@@ -446,9 +554,13 @@ export default function App() {
     statusLine: string;
   } | null>(null);
   const [pendingAssistantCommand, setPendingAssistantCommand] = useState<string | null>(null);
-  const [learnedHabits, setLearnedHabits] = useState<LearnedHabits>(() =>
-    computeAndSaveHabits(orders, customers)
-  );
+  const [learnedHabits, setLearnedHabits] = useState<LearnedHabits>(() => ({
+    topProduct: null,
+    topDeliveryHour: null,
+    commonDeposit: null,
+    topCustomer: null,
+    updatedAt: '',
+  }));
   // Keep startup neutral until the native network state is verified. WebView
   // navigator.onLine can be false on a working Wi-Fi/5G connection.
   const [networkStatus, setNetworkStatus] = useState<'online' | 'offline'>('online');
@@ -538,13 +650,13 @@ export default function App() {
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [webNavHidden, setWebNavHidden] = useState(false);
   const webNavIdleTimerRef = useRef<number | null>(null);
-  const [exitToastVisible, setExitToastVisible] = useState(false);
 
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
+  // Assistant-launched movie navigation is a scoped session, not a generic browser-history entry.
+  const assistantMovieSessionRef = useRef<{ sourceTab: TabId; startedAt: number } | null>(null);
   const tabHistoryRef = useRef<TabId[]>([]);
   const lastBackPressTimeRef = useRef<number>(0);
-  const exitToastTimerRef = useRef<number | null>(null);
   const backStateRef = useRef({
     showPinUnlockPrompt: false,
     postSaveReview: false,
@@ -566,12 +678,10 @@ export default function App() {
 
   const tabs: Array<{ id: TabId; label: string; icon: Icon3DName }> = [
     { id: 'overview', label: 'Tổng quan', icon: 'overview' },
-    { id: 'orders', label: 'Đơn hàng', icon: 'orders' },
-    { id: 'customers', label: 'Khách hàng', icon: 'customers' },
-    { id: 'inventory', label: 'Kho hàng', icon: 'inventory' },
-    { id: 'assistant', label: 'Trợ lý AI', icon: 'assistant' },
+    { id: 'orders', label: 'Bán hàng', icon: 'orders' },
     { id: 'web', label: 'Web', icon: 'web' },
-    { id: 'notifications', label: 'Đọc Thông báo', icon: 'notifications' },
+    { id: 'assistant', label: 'Trợ lý AI', icon: 'assistant' },
+    { id: 'notifications', label: 'Đọc tin', icon: 'notifications' },
     { id: 'history', label: 'Lịch sử', icon: 'history' },
     { id: 'settings', label: 'Cài đặt', icon: 'settings' },
   ];
@@ -849,14 +959,42 @@ export default function App() {
     return () => window.removeEventListener('vl-native-web-tab-swipe', onNativeWebTabSwipe);
   }, [tabs]);
 
-  const handleSelectTab = (tabId: TabId) => {
+  const finishAssistantMovieSession = () => {
+    const session = assistantMovieSessionRef.current;
+    if (!session) return false;
+    assistantMovieSessionRef.current = null;
+    // Tear down every Web-tab surface that can leave an invisible hit target behind.
+    setActiveEmbed(null);
+    setShowMiniBrowser(false);
+    setShowWebMediaPlayer(false);
+    setWebNavHidden(false);
+    setActiveTab(session.sourceTab);
+    return true;
+  };
+
+  const handleSelectTab = (
+    tabId: TabId,
+    options?: { assistantMovieSession?: boolean }
+  ) => {
+    if (tabId === 'customers') { setSalesSection('customers'); tabId = 'orders'; }
+    else if (tabId === 'inventory') { setSalesSection('inventory'); tabId = 'orders'; }
+    else if (tabId === 'orders') { setSalesSection('create'); }
+    setSessionTabRestored(true);
     const prevTab = activeTabRef.current;
+    if (options?.assistantMovieSession && prevTab === 'assistant' && tabId === 'web') {
+      assistantMovieSessionRef.current = { sourceTab: prevTab, startedAt: Date.now() };
+    } else if (tabId !== 'web') {
+      assistantMovieSessionRef.current = null;
+    }
     if (tabId !== prevTab) {
-      tabHistoryRef.current = [...tabHistoryRef.current.slice(-11), prevTab];
-      try {
-        window.history.pushState({ vlTab: tabId }, '');
-      } catch {
-        // Ignore history push error
+      // A movie launched from the Assistant owns a dedicated return path.
+      if (!options?.assistantMovieSession) {
+        tabHistoryRef.current = [...safeArray<TabId>(tabHistoryRef.current).slice(-11), prevTab];
+        try {
+          window.history.pushState({ vlTab: tabId }, '');
+        } catch {
+          // Ignore history push error
+        }
       }
       setActiveTab(tabId);
     }
@@ -877,9 +1015,389 @@ export default function App() {
 
   const [appReady, setAppReady] = useState(false);
 
-  useEffect(() => saveStorageSafe('vl_orders', orders), [orders]);
-  useEffect(() => saveStorageSafe('vl_customers', customers), [customers]);
-  useEffect(() => saveStorageSafe('vl_inventory', inventory), [inventory]);
+  // Release native startup work only after React has drawn and hydrated the first usable UI.
+  useEffect(() => {
+    if (!appReady || !isNativeAndroid()) return;
+    void nativeNotifyWebUiReady();
+  }, [appReady]);
+
+  useEffect(() => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!appReady || !uid || !isNativeAndroid()) return;
+    let cancelled = false;
+    const ordersAtHydrationStart = ordersRef.current;
+    const customersAtHydrationStart = customersRef.current;
+    const inventoryAtHydrationStart = inventoryRef.current;
+    setBusinessHydrationReady(false);
+    setBusinessHydrationError('');
+    const mergeById = <T extends { id?: string }>(
+      localRows: unknown,
+      roomRows: unknown,
+      deletedIds: string[] = [],
+      preferLatestLocal = false
+    ): T[] => {
+      const merged = new Map<string, T>();
+      const deleted = new Set(deletedIds);
+      const addRows = (value: unknown, prefix: 'local' | 'room') => {
+        safeArray<unknown>(value).forEach((candidate, index) => {
+          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
+          const row = candidate as T;
+          const id = String(row.id || prefix + '-' + index);
+          // A durable delete marker must suppress stale copies from either source.
+          // React recreations use a new ID; explicit backup restore clears the markers.
+          if (deleted.has(id)) return;
+          merged.set(id, row);
+        });
+      };
+      if (preferLatestLocal) {
+        addRows(roomRows, 'room');
+        addRows(localRows, 'local');
+      } else {
+        addRows(localRows, 'local');
+        addRows(roomRows, 'room');
+      }
+      return Array.from(merged.values());
+    };
+    void (async () => {
+      try {
+        const room = await nativeReadBusinessRecordsFromRoom(uid);
+        if (cancelled) return;
+        const rows = room?.records;
+        const roomDeletedIds = room?.businessDeletedIds;
+        const localDeletedIds = readBusinessDeletionMarkers(uid);
+        const deletedIds = {
+          orders: [...(roomDeletedIds?.orders || []), ...localDeletedIds.orders],
+          customers: [...(roomDeletedIds?.customers || []), ...localDeletedIds.customers],
+          inventory: [...(roomDeletedIds?.inventory || []), ...localDeletedIds.inventory],
+        };
+        let nextOrders = normalizeOrderRecords(mergeById<Order>(
+          ordersRef.current, rows?.vl_orders, deletedIds.orders,
+          ordersRef.current !== ordersAtHydrationStart
+        ));
+        let nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
+          customersRef.current, rows?.vl_customers, deletedIds.customers,
+          customersRef.current !== customersAtHydrationStart
+        ));
+        let nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
+          inventoryRef.current, rows?.vl_inventory, deletedIds.inventory,
+          inventoryRef.current !== inventoryAtHydrationStart
+        ));
+
+        // A React mutation can complete while the first Room replacement is running.
+        // Re-read live refs and durable delete markers after each write; repeat until
+        // the snapshot being committed matches the latest React state.
+        let snapshotStable = false;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const ordersBeforeSync = ordersRef.current;
+          const customersBeforeSync = customersRef.current;
+          const inventoryBeforeSync = inventoryRef.current;
+          const markersBeforeSync = readBusinessDeletionMarkers(uid);
+          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+            vl_orders: nextOrders,
+            vl_customers: nextCustomers,
+            vl_inventory: nextInventory,
+          }, true);
+          if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
+          if (cancelled) return;
+
+          const markersAfterSync = readBusinessDeletionMarkers(uid);
+          const currentDeletedIds = {
+            orders: [...deletedIds.orders, ...markersAfterSync.orders],
+            customers: [...deletedIds.customers, ...markersAfterSync.customers],
+            inventory: [...deletedIds.inventory, ...markersAfterSync.inventory],
+          };
+          const liveOrders = ordersRef.current;
+          const liveCustomers = customersRef.current;
+          const liveInventory = inventoryRef.current;
+          const changedDuringSync =
+            liveOrders !== ordersBeforeSync
+            || liveCustomers !== customersBeforeSync
+            || liveInventory !== inventoryBeforeSync
+            || JSON.stringify(markersBeforeSync) !== JSON.stringify(markersAfterSync);
+
+          if (!changedDuringSync) {
+            snapshotStable = true;
+            break;
+          }
+
+          nextOrders = normalizeOrderRecords(mergeById<Order>(
+            liveOrders, nextOrders, currentDeletedIds.orders, true
+          ));
+          nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
+            liveCustomers, nextCustomers, currentDeletedIds.customers, true
+          ));
+          nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
+            liveInventory, nextInventory, currentDeletedIds.inventory, true
+          ));
+        }
+        if (!snapshotStable) {
+          throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể khóa snapshot an toàn. Hãy thử lại.');
+        }
+        if (cancelled) return;
+        if (!clearBusinessDeletionMarkers(uid)) {
+          throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
+        }
+        setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
+        saveStorageSafe('vl_orders', nextOrders);
+        saveStorageSafe('vl_customers', nextCustomers);
+        saveStorageSafe('vl_inventory', nextInventory);
+        setBusinessHydrationReady(true);
+        setBusinessHydrationError('');
+      } catch (error) {
+        if (!cancelled) {
+          setBusinessHydrationReady(false);
+          setBusinessHydrationError(error instanceof Error ? error.message : 'Không xác minh được dữ liệu Room Native.');
+          console.warn('[VĨ LƯƠNG] Room business-data hydration skipped:', error);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [appReady, googleProfile?.uid]);
+
+  // Keep Room synchronized with changes made from the React sales screens too.
+  // This makes React-side deletes durable across restarts, not just Native Compose deletes.
+  useEffect(() => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!appReady || !businessHydrationReady || !uid || !isNativeAndroid()) return;
+    let cancelled = false;
+    void nativeSyncBusinessRecordsToRoom(uid, {
+      vl_orders: orders,
+      vl_customers: customers,
+      vl_inventory: inventory,
+    }, true).then((synced) => {
+      if (!synced && !cancelled) {
+        console.warn('[VĨ LƯƠNG] Không thể đồng bộ thay đổi bán hàng React vào Room Native.');
+      }
+    }).catch((error: unknown) => {
+      if (!cancelled) console.warn('[VĨ LƯƠNG] Đồng bộ dữ liệu bán hàng React thất bại:', error);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [appReady, businessHydrationReady, googleProfile?.uid, orders, customers, inventory]);
+  // Native Compose writes business records directly to Room. Refresh React state and
+  // localStorage after the overlay closes so legacy screens and Google Drive backups
+  // see the same current dataset, including native deletions.
+  useEffect(() => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!appReady || !uid || !isNativeAndroid()) return;
+    let disposed = false;
+    let refreshInFlight = false;
+    const handleNativeShellOpen = () => {
+      if (disposed) return;
+      // Keep the React snapshot that existed when Native took ownership. Background
+      // voice/notification actions may still edit React while the overlay is visible.
+      if (!nativeShellSessionBaselineRef.current) {
+        nativeShellSessionBaselineRef.current = {
+          orders: ordersRef.current,
+          customers: customersRef.current,
+          inventory: inventoryRef.current,
+        };
+      }
+      setBusinessHydrationReady(false);
+      setBusinessHydrationError('');
+    };
+    const refreshFromNativeRoom = async () => {
+      if (disposed || refreshInFlight) return;
+      refreshInFlight = true;
+      const nativeSessionBaseline = nativeShellSessionBaselineRef.current;
+      const ordersAtRefreshStart = ordersRef.current;
+      const customersAtRefreshStart = customersRef.current;
+      const inventoryAtRefreshStart = inventoryRef.current;
+      const ordersChangedDuringNativeSession = Boolean(
+        nativeSessionBaseline && ordersAtRefreshStart !== nativeSessionBaseline.orders
+      );
+      const customersChangedDuringNativeSession = Boolean(
+        nativeSessionBaseline && customersAtRefreshStart !== nativeSessionBaseline.customers
+      );
+      const inventoryChangedDuringNativeSession = Boolean(
+        nativeSessionBaseline && inventoryAtRefreshStart !== nativeSessionBaseline.inventory
+      );
+      setBusinessHydrationReady(false);
+      setBusinessHydrationError('');
+      try {
+        const room = await nativeReadBusinessRecordsFromRoom(uid);
+        if (disposed) return;
+        if (!room?.records) throw new Error('Không đọc được dữ liệu Room sau khi đóng Native Shell.');
+        const mergeRefreshRows = <T extends { id?: string }>(
+          localRows: unknown,
+          roomRows: unknown,
+          deletedIds: Set<string>,
+          preferLatestLocal: boolean
+        ): T[] => {
+          const merged = new Map<string, T>();
+          const addRows = (source: unknown) => {
+            safeArray<unknown>(source).forEach((candidate, index) => {
+              if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
+              const row = candidate as T;
+              const id = String(row.id || 'row-' + index);
+              if (!deletedIds.has(id)) merged.set(id, row);
+            });
+          };
+          if (preferLatestLocal) {
+            addRows(roomRows);
+            addRows(localRows);
+          } else {
+            addRows(roomRows);
+          }
+          return Array.from(merged.values());
+        };
+        const roomDeletedIds = room.businessDeletedIds;
+        let localDeletedIds = readBusinessDeletionMarkers(uid);
+        const getDeletedSets = (markers: BusinessDeletionMarkers) => ({
+          orders: new Set([...(roomDeletedIds?.orders || []), ...markers.orders]),
+          customers: new Set([...(roomDeletedIds?.customers || []), ...markers.customers]),
+          inventory: new Set([...(roomDeletedIds?.inventory || []), ...markers.inventory]),
+        });
+        let deletedIds = getDeletedSets(localDeletedIds);
+        let nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
+          ordersRef.current, room.records.vl_orders, deletedIds.orders,
+          ordersChangedDuringNativeSession || ordersRef.current !== ordersAtRefreshStart
+        ));
+        let nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
+          customersRef.current, room.records.vl_customers, deletedIds.customers,
+          customersChangedDuringNativeSession || customersRef.current !== customersAtRefreshStart
+        ));
+        let nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
+          inventoryRef.current, room.records.vl_inventory, deletedIds.inventory,
+          inventoryChangedDuringNativeSession || inventoryRef.current !== inventoryAtRefreshStart
+        ));
+
+        let snapshotStable = false;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const ordersBeforeSync = ordersRef.current;
+          const customersBeforeSync = customersRef.current;
+          const inventoryBeforeSync = inventoryRef.current;
+          const markersBeforeSync = readBusinessDeletionMarkers(uid);
+          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+            vl_orders: nextOrders,
+            vl_customers: nextCustomers,
+            vl_inventory: nextInventory,
+          }, true);
+          if (!synced) throw new Error('Không thể hợp nhất dữ liệu Native và các dấu xóa còn chờ.');
+          if (disposed) return;
+          localDeletedIds = readBusinessDeletionMarkers(uid);
+          deletedIds = getDeletedSets(localDeletedIds);
+          const liveOrders = ordersRef.current;
+          const liveCustomers = customersRef.current;
+          const liveInventory = inventoryRef.current;
+          const changedDuringSync =
+            liveOrders !== ordersBeforeSync
+            || liveCustomers !== customersBeforeSync
+            || liveInventory !== inventoryBeforeSync
+            || JSON.stringify(markersBeforeSync) !== JSON.stringify(localDeletedIds);
+          if (!changedDuringSync) {
+            snapshotStable = true;
+            break;
+          }
+          nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
+            liveOrders, nextOrders, deletedIds.orders, true
+          ));
+          nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
+            liveCustomers, nextCustomers, deletedIds.customers, true
+          ));
+          nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
+            liveInventory, nextInventory, deletedIds.inventory, true
+          ));
+        }
+        if (!snapshotStable) {
+          throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể đồng bộ Native an toàn. Hãy thử lại.');
+        }
+        if (disposed) return;
+        if (!clearBusinessDeletionMarkers(uid)) {
+          throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
+        }
+        nativeShellSessionBaselineRef.current = null;
+        setOrders(nextOrders);
+        setCustomers(nextCustomers);
+        setInventory(nextInventory);
+        saveStorageSafe('vl_orders', nextOrders);
+        saveStorageSafe('vl_customers', nextCustomers);
+        saveStorageSafe('vl_inventory', nextInventory);
+        setBusinessHydrationReady(true);
+        setBusinessHydrationError('');
+      } catch (error) {
+        if (!disposed) {
+          setBusinessHydrationReady(false);
+          setBusinessHydrationError(error instanceof Error
+            ? error.message
+            : 'Không thể đồng bộ dữ liệu từ Native Room về React.');
+          console.warn('[VĨ LƯƠNG] Không thể đồng bộ dữ liệu từ Native Room về React:', error);
+        }
+      } finally {
+        refreshInFlight = false;
+      }
+    };
+    window.addEventListener('vl:native-shell-open', handleNativeShellOpen);
+    window.addEventListener('vl:native-business-data-refresh', refreshFromNativeRoom);
+    return () => {
+      disposed = true;
+      window.removeEventListener('vl:native-shell-open', handleNativeShellOpen);
+      window.removeEventListener('vl:native-business-data-refresh', refreshFromNativeRoom);
+    };
+  }, [appReady, googleProfile?.uid]);
+
+  useEffect(() => {
+    if (!appReady || sessionTabRestored) return;
+    const validTabs: TabId[] = [
+      'overview', 'orders', 'web', 'assistant', 'notifications', 'history', 'settings',
+    ];
+    let restoredTab: TabId = 'overview';
+    try {
+      const saved = sessionStorage.getItem('vl_active_tab') as TabId | null;
+      if (saved === 'customers') { restoredTab = 'orders'; setSalesSection('customers'); }
+      else if (saved === 'inventory') { restoredTab = 'orders'; setSalesSection('inventory'); }
+      else if (saved && validTabs.includes(saved)) restoredTab = saved;
+    } catch {
+      // A corrupt or unavailable session store must not block the first screen.
+    }
+    if (restoredTab !== 'overview') {
+      setActiveTab(restoredTab);
+      setVisitedTabs([restoredTab]);
+    }
+    setSessionTabRestored(true);
+  }, [appReady, sessionTabRestored]);
+
+  useEffect(() => {
+    let disposed = false;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+    const consumeRequestedTab = () => {
+      void nativeConsumePendingNativeShellTab().then((tab) => {
+        if (!disposed && tab) handleSelectTab(tab as TabId);
+      }).catch((error: unknown) => {
+        console.warn('[NativeShell] Không nhận được tab được yêu cầu:', error);
+      });
+    };
+    window.addEventListener('focus', consumeRequestedTab);
+    document.addEventListener('visibilitychange', consumeRequestedTab);
+    void CapacitorApp.addListener('appStateChange', (state) => {
+      if (state.isActive) consumeRequestedTab();
+    }).then((handle) => {
+      if (disposed) void handle.remove();
+      else appStateHandle = handle;
+    }).catch(() => {});
+    const initialCheck = window.setTimeout(consumeRequestedTab, 350);
+    return () => {
+      disposed = true;
+      window.clearTimeout(initialCheck);
+      window.removeEventListener('focus', consumeRequestedTab);
+      document.removeEventListener('visibilitychange', consumeRequestedTab);
+      if (appStateHandle) void appStateHandle.remove();
+    };
+  }, []);
+
+  const persistBusinessArray = (key: 'vl_orders' | 'vl_customers' | 'vl_inventory', value: unknown[]) => {
+    if (value.length === 0) {
+      try {
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        if (Array.isArray(existing) && existing.length > 0) return;
+      } catch { return; }
+    }
+    saveStorageSafe(key, value);
+  };
+  useEffect(() => persistBusinessArray('vl_orders', orders), [orders]);
+  useEffect(() => persistBusinessArray('vl_customers', customers), [customers]);
+  useEffect(() => persistBusinessArray('vl_inventory', inventory), [inventory]);
   useEffect(() => saveStorageSafe('vl_settings', settings), [settings]);
   useEffect(() => saveStorageSafe('vl_saved_bank', savedBank), [savedBank]);
   useEffect(() => saveStorageSafe('vl_monitored_apps', apps), [apps]);
@@ -921,16 +1439,25 @@ export default function App() {
   }, [viewingProactiveOriginal]);
 
   useEffect(() => {
-    try {
-      setLearnedHabits(computeAndSaveHabits(orders, customers));
-    } catch {
-      // Ignore habit compute errors
-    }
-  }, [orders, customers]);
+    if (!appReady) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      try {
+        setLearnedHabits(computeAndSaveHabits(orders, customers));
+      } catch {
+        // Habit learning is non-critical; never block or crash session restoration.
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [appReady, orders, customers]);
 
   const replayTimersRef = useRef<number[]>([]);
   const handleIncomingNotificationRef = useRef<
-    (item: NotificationItem, opts?: { skipJsTts?: boolean; logLine?: string }) => void
+    (item: NotificationItem, opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string }) => void
   >(() => {});
 
   // Wait until React mounts first frame & appStateChange listener is attached before hiding SplashScreen
@@ -1092,16 +1619,22 @@ export default function App() {
               .then((installedRes) => {
                 if (installedRes?.apps && installedRes.apps.length > 0) {
                   setApps((prevApps) => {
-                    const prevSel = new Map(prevApps.map((a) => [a.packageName, a.selected]));
+                    const prevSel = new Map(prevApps.map((a) => [
+                      `${String(a.profileId || installedRes.currentProfileId || '0')}:${a.packageName}`,
+                      a.selected,
+                    ]));
+                    const legacyPrevSel = new Map(prevApps.map((a) => [a.packageName, a.selected]));
                     return installedRes.apps
                       .filter((a) => a.installed !== false)
-                      .map((a) => ({
-                        ...a,
-                        installed: true,
-                        selected: prevSel.has(a.packageName)
-                          ? Boolean(prevSel.get(a.packageName))
-                          : Boolean(a.selected),
-                      }));
+                      .map((a) => {
+                        const key = `${String(a.profileId || installedRes.currentProfileId || '0')}:${a.packageName}`;
+                        const selected = prevSel.has(key)
+                          ? Boolean(prevSel.get(key))
+                          : legacyPrevSel.has(a.packageName)
+                            ? Boolean(legacyPrevSel.get(a.packageName))
+                            : Boolean(a.selected);
+                        return { ...a, installed: true, selected };
+                      });
                   });
                 }
               })
@@ -1138,6 +1671,10 @@ export default function App() {
       if (tryHandleTopModalBack()) {
         return;
       }
+      if (assistantMovieSessionRef.current && activeTabRef.current === 'web') {
+        finishAssistantMovieSession();
+        return;
+      }
       if (tabHistoryRef.current.length > 0) {
         const prevTab = tabHistoryRef.current.pop()!;
         setActiveTab(prevTab);
@@ -1152,6 +1689,10 @@ export default function App() {
 
     void CapacitorApp.addListener('backButton', ({ canGoBack }) => {
       if (tryHandleTopModalBack()) {
+        return;
+      }
+      if (assistantMovieSessionRef.current && activeTabRef.current === 'web') {
+        finishAssistantMovieSession();
         return;
       }
 
@@ -1211,24 +1752,17 @@ export default function App() {
       // Already on Trang chủ (overview): require 2 back presses within 2 seconds before exit
       const now = Date.now();
       if (now - lastBackPressTimeRef.current < 2000) {
-        if (exitToastTimerRef.current) {
-          window.clearTimeout(exitToastTimerRef.current);
-          exitToastTimerRef.current = null;
-        }
-        setExitToastVisible(false);
         void CapacitorApp.exitApp();
         return;
       }
 
       lastBackPressTimeRef.current = now;
-      setExitToastVisible(true);
-      if (exitToastTimerRef.current) {
-        window.clearTimeout(exitToastTimerRef.current);
-      }
-      exitToastTimerRef.current = window.setTimeout(() => {
-        setExitToastVisible(false);
-        exitToastTimerRef.current = null;
-      }, 2000);
+      showCapsuleNotice({
+        severity: 'info',
+        title: 'Thoát ứng dụng',
+        message: 'Bấm Back lần nữa trong 2 giây để thoát.',
+        durationMs: 2600,
+      });
     })
       .then((handle) => {
         if (isCancelled) {
@@ -1242,10 +1776,6 @@ export default function App() {
     return () => {
       isCancelled = true;
       window.removeEventListener('popstate', handlePopState);
-      if (exitToastTimerRef.current) {
-        window.clearTimeout(exitToastTimerRef.current);
-        exitToastTimerRef.current = null;
-      }
       void backListenerHandle?.remove().catch(() => {});
     };
   }, []);
@@ -1434,7 +1964,9 @@ export default function App() {
     if (!appReady) return;
     const bridge = getBridge();
     if (!bridge?.setMonitoredPackages) return;
-    const pkgs = apps.filter((a) => a.installed && a.selected).map((a) => a.packageName);
+    const pkgs = apps
+      .filter((a) => a.installed && a.selected)
+      .map((a) => `${String(a.profileId || '0')}:${a.packageName}`);
     bridge.setMonitoredPackages({ packages: pkgs }).catch(() => {});
   }, [appReady, apps]);
 
@@ -1627,7 +2159,7 @@ export default function App() {
             }),
             logLine: r.logLine,
           }));
-        return [...additions, ...prev].slice(0, 60);
+        return [...additions, ...safeArray<NotificationLogEntry>(prev)].slice(0, 60);
       });
     });
 
@@ -1666,7 +2198,7 @@ export default function App() {
         if (sessionId > 0) {
           nativeAcknowledgeVoiceCommand(sessionId);
           setActiveNativeBubbleSession(sessionId);
-          nativeUpdateFloatingBubbleState('thinking', locked ? 'Đang xử lý lệnh...' : cmd.slice(0, 78), sessionId);
+          nativeUpdateFloatingBubbleState('thinking', locked ? 'Đang xử lý lệnh...' : String(cmd || '').slice(0, 78), sessionId);
         }
         setIsScreenLocked(locked);
 
@@ -1732,7 +2264,7 @@ export default function App() {
       .addListener('floatingBubbleState', (payload) => {
         const st = String(payload?.state || '').toLowerCase();
         if (st === 'overlay_permission_required') {
-          showFloatingToast({
+          showCapsuleNotice({
             severity: 'warning',
             title: 'Cần quyền bong bóng nổi',
             message: 'Hãy cấp quyền "Hiển thị trên ứng dụng khác" để bong bóng Vĩ Lương nổi khi đang ở ứng dụng khác.',
@@ -1780,6 +2312,7 @@ export default function App() {
     bridge
       .addListener('nativeNotification', (payload) => {
         const packageName = String(payload?.packageName || '').trim();
+        const profileId = String(payload?.profileId || '0');
         const appName = String(payload?.appName || packageName || 'Thông báo').trim();
         const sender = String(payload?.sender || 'Thông báo mới').trim();
         const message = String(payload?.message || '').trim();
@@ -1788,7 +2321,7 @@ export default function App() {
         const now = Date.now();
         const postTime = Number(payload?.postTime || now);
         const notifId = String(payload?.notifId ?? 0);
-        const uniqueSig = `${packageName}|${notifId}|${sender}|${message}`;
+        const uniqueSig = `${profileId}:${packageName}|${notifId}|${sender}|${message}`;
 
         // Evict entries older than 3 seconds so repeated messages are always re-read
         for (const [k, ts] of recentSigMap.entries()) {
@@ -1800,7 +2333,8 @@ export default function App() {
 
         handleIncomingNotificationRef.current(
           {
-            id: String(payload?.uniqueKey || `notif-${packageName}-${notifId}-${postTime}`),
+            id: String(payload?.uniqueKey || `notif-${profileId}-${packageName}-${notifId}-${postTime}`),
+            profileId,
             packageName,
             appName,
             sender,
@@ -1809,6 +2343,7 @@ export default function App() {
             readAloud: true,
           },
           {
+            source: 'native',
             skipJsTts: Boolean(payload?.spokenByNative),
             logLine: typeof payload?.logLine === 'string' ? payload.logLine : undefined,
           }
@@ -1854,7 +2389,8 @@ export default function App() {
         ) {
           handleNativeMediaSessionAction(
             action,
-            typeof payload?.positionMs === 'number' ? payload.positionMs : undefined
+            typeof payload?.positionMs === 'number' ? payload.positionMs : undefined,
+            payload?.channel === 'video' || payload?.channel === 'music' ? payload.channel : undefined
           );
         }
       })
@@ -1944,7 +2480,7 @@ export default function App() {
       setGlobalAlert(null);
     } else if (actionId === 'use_offline') {
       setGlobalAlert(null);
-      speakAction('Em đã chuyển sang chế độ Offline cho anh rồi nhé.');
+      showCapsuleNotice({ severity: 'info', title: 'Chế độ ngoại tuyến', message: 'Dữ liệu đơn hàng sẽ tiếp tục lưu trên thiết bị.' });
     } else if (actionId === 'grant_mic') {
       const micRes = await getBridge()?.requestMicrophonePermission?.().catch(() => null);
       const ok = isNativeAndroid() ? Boolean(micRes?.granted) : await requestAecMicrophone();
@@ -1963,7 +2499,7 @@ export default function App() {
       setActiveTab('notifications');
       setGlobalAlert(null);
     } else if (actionId === 'go_customers') {
-      setActiveTab('customers');
+      handleSelectTab('customers');
       setGlobalAlert(null);
     } else {
       setGlobalAlert(null);
@@ -1972,7 +2508,7 @@ export default function App() {
 
   const showGlobalAlertInCapsule = (alert: GlobalErrorAlert) => {
     setGlobalAlert(alert);
-    showFloatingToast({
+    showCapsuleNotice({
       severity: alert.severity,
       title: alert.title,
       message: alert.message,
@@ -1986,31 +2522,19 @@ export default function App() {
   };
 
   const reportAppError = (kind: GlobalErrorAlert['kind'], customMsg?: string) => {
-    const speakErrThrottled = (spoken: string) => {
-      const now = Date.now();
-      if (now - lastSpokenErrorAtRef.current < 8000) return;
-      lastSpokenErrorAtRef.current = now;
-      speakUrgent(spoken);
-    };
-
     if (kind === 'ai_error' || kind === 'api_key_expired') {
       const msg =
         customMsg ||
         'API Key AI không hợp lệ, chưa cấu hình hoặc hết hạn mức. Thiết bị vẫn có Internet bình thường.';
-      speakErrThrottled(
-        kind === 'api_key_expired'
-          ? 'API Key AI đã hết hạn hoặc không hợp lệ, anh mở Cài đặt để kiểm tra lại nhé.'
-          : msg
-      );
-      showFloatingToast({
+      const apiKeyIssue = kind === 'api_key_expired' || /api.?key|chưa cấu hình/i.test(msg);
+      showCapsuleNotice({
         severity: 'warning',
-        title: kind === 'api_key_expired' ? 'Lỗi API Key AI' : 'Lỗi kết nối máy chủ AI',
-        message: msg,
-        details: msg,
+        title: apiKeyIssue ? (kind === 'api_key_expired' ? 'API Key cần kiểm tra' : 'Chưa cấu hình API Key') : 'Lỗi kết nối AI',
+        message: apiKeyIssue ? 'Mở Cài đặt để kiểm tra API Key.' : 'Kết nối AI chưa sẵn sàng. Anh thử lại sau.',
         showDiagnosticsButton: true,
         actions: [
           {
-            label: 'Mở Cài đặt Key',
+            label: 'Mở Cài đặt',
             primary: true,
             onClick: () => handleSelectTab('settings'),
           },
@@ -2020,36 +2544,28 @@ export default function App() {
     }
 
     if (kind === 'wifi_offline') {
-      const msg =
-        customMsg ||
-        'Thiết bị đang không có kết nối Internet. Bạn vẫn có thể xem và tạo đơn lưu tạm.';
-      speakErrThrottled('Thiết bị đang mất kết nối mạng, em đã chuyển sang chế độ lưu tạm ngoại tuyến.');
-      showFloatingToast({
+      showCapsuleNotice({
         severity: 'warning',
-        title: 'Không có Internet (Offline)',
-        message: msg,
+        title: 'Ngoại tuyến',
+        message: 'Chưa kết nối được Internet. Đơn hàng vẫn được lưu trên máy.',
       });
       return;
     }
 
     if (kind === 'mic_permission') {
-      const msg = customMsg || 'Anh chưa cho em quyền nghe Mic, anh bấm Cho phép giùm em nhé';
-      speakUrgent(msg);
+      const msg = customMsg || 'Chưa cấp quyền Micro. Anh mở quyền Micro trong Cài đặt nhé.';
       recordErrorHistory({
         severity: 'error',
         title: 'Chưa cấp quyền Micro',
         message: msg,
         source: 'microphone',
       });
-      showGlobalAlertInCapsule({
-        id: `err-${Date.now()}`,
-        kind,
-        severity: 'error',
-        title: '🎙️ Chưa cấp quyền Micro',
-        message: msg,
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa cấp quyền Micro',
+        message: 'Mở quyền Micro trong Cài đặt để dùng trợ lý giọng nói.',
         actions: [
-          { label: 'Cấp quyền Mic', actionId: 'grant_mic', primary: true },
-          { label: 'Đóng', actionId: 'dismiss' },
+          { label: 'Cấp quyền Mic', primary: true, onClick: () => { void handleGlobalAlertAction('grant_mic'); } },
         ],
       });
       return;
@@ -2057,23 +2573,19 @@ export default function App() {
 
     if (kind === 'notif_permission') {
       const msg =
-        customMsg || 'Anh chưa bật quyền Đọc thông báo, anh bấm Cho phép giùm em nhé';
-      speakUrgent(msg);
+        customMsg || 'Chưa bật quyền Đọc thông báo. Anh mở quyền trong Cài đặt nhé.';
       recordErrorHistory({
         severity: 'error',
         title: 'Chưa bật quyền Đọc thông báo',
         message: msg,
         source: 'notifications',
       });
-      showGlobalAlertInCapsule({
-        id: `err-${Date.now()}`,
-        kind,
-        severity: 'error',
-        title: '🔔 Chưa bật quyền Đọc thông báo',
-        message: msg,
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa bật quyền Đọc thông báo',
+        message: 'Bật quyền truy cập thông báo để đọc Zalo và ngân hàng.',
         actions: [
-          { label: 'Mở quyền Thông báo', actionId: 'grant_notif', primary: true },
-          { label: 'Đóng', actionId: 'dismiss' },
+          { label: 'Mở quyền', primary: true, onClick: () => { void handleGlobalAlertAction('grant_notif'); } },
         ],
       });
     }
@@ -2084,6 +2596,7 @@ export default function App() {
     if (!appReady) return;
     let mounted = true;
     let netHandle: { remove: () => Promise<void> } | null = null;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
     let verificationSequence = 0;
     let initialStateApplied = false;
 
@@ -2110,7 +2623,14 @@ export default function App() {
         initialStateApplied = true;
 
         if (nextState === 'offline') {
-          if (isInitialDetection) return;
+          if (isInitialDetection) {
+            showCapsuleNotice({
+              severity: 'warning',
+              title: 'Ngoại tuyến',
+              message: 'Chưa xác minh được Internet sau nhiều lần kiểm tra. Dữ liệu vẫn lưu trên máy.',
+            });
+            return;
+          }
           void probeOnlineAiConnectivity({ forceLiveTest: false });
           reportAppError('wifi_offline');
         } else if (nextState === 'online' && prev === 'offline') {
@@ -2125,16 +2645,15 @@ export default function App() {
           if (getGoogleAccessToken()) {
             void runSmartBackup({ uploadToDrive: true, triggerFileDownload: false }).catch(() => {});
           }
-          const msg = `Có mạng lại rồi anh, em đã chuyển lại Online và đồng bộ xong ${queuedCount} đơn`;
-          speakUrgent(msg);
-          showFloatingToast({
+          const msg = `Đã có mạng. ${queuedCount} đơn đang được đồng bộ.`;
+          showCapsuleNotice({
             severity: 'success',
-            title: 'Đã có mạng — Đồng bộ hoàn tất',
+            title: 'Đã kết nối lại',
             message: msg,
           });
         } else {
-          const msg = 'Đã kết nối lại Internet — Chế độ Online sẵn sàng.';
-          showFloatingToast({
+          const msg = 'Internet đã kết nối lại. Chế độ Online sẵn sàng.';
+          showCapsuleNotice({
             severity: 'success',
             title: 'Đã có mạng trở lại',
             message: msg,
@@ -2156,6 +2675,17 @@ export default function App() {
           netHandle = h;
         })
         .catch(() => {});
+
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        // App resume is only a network probe trigger. Do not replay the hourly
+        // voice announcement missed while Android had suspended the WebView.
+        if (isActive) {
+          lastHourAnnouncedRef.current = new Date().getHours();
+          applyConnectedState(true);
+        }
+      }).then((h) => {
+        appStateHandle = h;
+      }).catch(() => {});
     } catch {
       // Safe offline fallback
     }
@@ -2168,6 +2698,7 @@ export default function App() {
     return () => {
       mounted = false;
       void netHandle?.remove().catch(() => {});
+      void appStateHandle?.remove().catch(() => {});
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
@@ -2190,7 +2721,6 @@ export default function App() {
     habitDeliveryCheckedRef.current = true;
     const timer = window.setTimeout(() => {
       const msg = `Anh hay giao hàng giờ này, hôm nay có ${pendingToday} đơn cần giao`;
-      if (settings.assistantEnabled) speak(msg);
       if (!globalAlert) {
         showGlobalAlertInCapsule({
           id: `habit-${Date.now()}`,
@@ -2210,10 +2740,18 @@ export default function App() {
   useEffect(() => {
     if (!appReady) return;
     let unsub = () => {};
+    let openTimer: number | null = null;
     void initFirebaseConfig().catch(() => {});
     try {
       unsub = initGoogleAuth(
         (userProfile, token) => {
+          // Native FirebaseAuth can finish restoring its persisted Google session
+          // after the WebView has mounted. Cancel any pending first-login prompt
+          // as soon as that existing account is recovered.
+          if (openTimer !== null) {
+            window.clearTimeout(openTimer);
+            openTimer = null;
+          }
           const profile = profileFromFirebaseUser(userProfile);
           setGoogleProfile(profile);
           setGoogleAccessReady(Boolean(token));
@@ -2229,12 +2767,16 @@ export default function App() {
       // Allow running offline seamlessly if Firebase init is skipped/unconfigured
     }
 
-    let openTimer: number | null = null;
     try {
       if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
+        // Re-check at fire time: the native Firebase plugin may still be restoring
+        // the previous user's session when this timer is first scheduled.
         openTimer = window.setTimeout(() => {
-          setLoginRestoreModal({ step: 'login' });
-        }, 700);
+          openTimer = null;
+          if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
+            setLoginRestoreModal({ step: 'login' });
+          }
+        }, 1800);
       }
     } catch {
       // Ignore storage failure
@@ -2246,7 +2788,7 @@ export default function App() {
       } catch {
         // Ignore
       }
-      if (openTimer) window.clearTimeout(openTimer);
+      if (openTimer !== null) window.clearTimeout(openTimer);
     };
   }, [appReady]);
 
@@ -2261,28 +2803,49 @@ export default function App() {
         }
   ) => {
     const full = data as Partial<LocalDatabaseSnapshot>;
-    if (Array.isArray(full.orders)) setOrders(full.orders);
-    if (Array.isArray(full.customers)) setCustomers(full.customers);
-    if (Array.isArray(full.inventory)) setInventory(full.inventory);
-    if (full.settings) {
-      setSettings((prev) => ({ ...prev, ...full.settings }));
-      if (typeof full.settings.assistantVolume === 'number' && Number.isFinite(full.settings.assistantVolume)) {
-        setGlobalAssistantVolume(full.settings.assistantVolume);
+    // Native Settings restore may be partial and does not call overwriteLocalDatabase().
+    // Apply user metadata here too so cleared habits and custom categories do not remain stale.
+    const clearedHabitKeys = Array.isArray(full.clearedHabitKeys)
+      ? restoreClearedHabitKeys(full.clearedHabitKeys)
+      : getClearedHabitKeys();
+    if (full.classification) saveClassificationConfig(full.classification);
+    const restoredOrders = Array.isArray(full.orders) ? normalizeOrderRecords(full.orders) : null;
+    const restoredCustomers = Array.isArray(full.customers) ? normalizeCustomerRecords(full.customers) : null;
+    const restoredInventory = Array.isArray(full.inventory) ? normalizeInventoryRecords(full.inventory) : null;
+    if (restoredOrders) setOrders(restoredOrders);
+    if (restoredCustomers) setCustomers(restoredCustomers);
+    if (restoredInventory) setInventory(restoredInventory);
+    const restoredSettings = full.settings
+      ? sanitizeBackupSettings(full.settings as Partial<AppSettings>)
+      : undefined;
+    if (restoredSettings) {
+      setSettings((prev) => ({ ...prev, ...restoredSettings }));
+      if (typeof restoredSettings.assistantVolume === 'number' && Number.isFinite(restoredSettings.assistantVolume)) {
+        setGlobalAssistantVolume(restoredSettings.assistantVolume);
       }
     }
     if (full.savedBank) setSavedBank(full.savedBank);
     if (Array.isArray(full.monitoredApps)) setApps(full.monitoredApps);
     if (Array.isArray(full.notifications)) setNotifications(full.notifications);
+    if (Array.isArray(full.notificationLogs)) {
+      setNotificationLogs(pruneNotificationLogs(
+        full.notificationLogs,
+        settings.historyRetentionMonths ?? 3
+      ));
+    }
+    if (Array.isArray(full.proactiveSuggestions)) {
+      setProactiveSuggestions(full.proactiveSuggestions);
+    }
     if (Array.isArray(full.chatMessages)) setMessages(full.chatMessages);
 
-    const nextOrders = Array.isArray(full.orders) ? full.orders : orders;
-    const nextCustomers = Array.isArray(full.customers) ? full.customers : customers;
+    const nextOrders = restoredOrders ?? normalizeOrderRecords(orders);
+    const nextCustomers = restoredCustomers ?? normalizeCustomerRecords(customers);
     const baseReminders = Array.isArray(full.calendarReminders)
       ? full.calendarReminders
       : calendarRemindersRef.current;
     setCalendarReminders(syncCalendarRemindersWithOrders(nextOrders, baseReminders));
     if (full.learnedHabits) {
-      setLearnedHabits(full.learnedHabits);
+      setLearnedHabits(applyClearedHabitKeysToSnapshot(full.learnedHabits, clearedHabitKeys));
     } else {
       setLearnedHabits(computeAndSaveHabits(nextOrders, nextCustomers));
     }
@@ -2292,16 +2855,188 @@ export default function App() {
     });
   };
 
-  const handleRunSmartBackup = async (triggerFileDownload = false) => {
+  const handleRestoreBackupFromSettings = async (
+    data: LocalDatabaseSnapshot | {
+      orders?: Order[];
+      customers?: Customer[];
+      inventory?: InventoryItem[];
+      settings?: Partial<AppSettings>;
+    }
+  ) => {
+    const snapshot = data as Partial<LocalDatabaseSnapshot>;
+    const uid = String(googleProfile?.uid || '').trim();
+    const localDeleted = readBusinessDeletionMarkers(uid);
+    let baseOrders: unknown = ordersRef.current;
+    let baseCustomers: unknown = customersRef.current;
+    let baseInventory: unknown = inventoryRef.current;
+    let roomDeleted = {
+      orders: [] as string[],
+      customers: [] as string[],
+      inventory: [] as string[],
+    };
+
+    if (isNativeAndroid() && uid) {
+      const room = await nativeReadBusinessRecordsFromRoom(uid);
+      if (!room?.records) {
+        throw new Error('Không đọc được Room Native trước khi khôi phục; dữ liệu hiện tại được giữ nguyên.');
+      }
+      baseOrders = room.records.vl_orders;
+      baseCustomers = room.records.vl_customers;
+      baseInventory = room.records.vl_inventory;
+      roomDeleted = {
+        orders: room.businessDeletedIds?.orders || [],
+        customers: room.businessDeletedIds?.customers || [],
+        inventory: room.businessDeletedIds?.inventory || [],
+      };
+    }
+
+    const deleted = {
+      orders: new Set([...roomDeleted.orders, ...localDeleted.orders]),
+      customers: new Set([...roomDeleted.customers, ...localDeleted.customers]),
+      inventory: new Set([...roomDeleted.inventory, ...localDeleted.inventory]),
+    };
+    const keepNotDeleted = <T extends { id?: string }>(rows: unknown, deletedIds: Set<string>): T[] =>
+      safeArray<unknown>(rows).filter((candidate) =>
+        candidate !== null
+        && typeof candidate === 'object'
+        && !Array.isArray(candidate)
+        && !deletedIds.has(String((candidate as T).id || ''))
+      ) as T[];
+
+    // Explicitly supplied backup arrays supersede tombstones. Categories omitted
+    // by a partial restore retain their current Room/local rows minus pending deletes.
+    const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
+      ? snapshot.orders
+      : keepNotDeleted<Order>(baseOrders, deleted.orders));
+    const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
+      ? snapshot.customers
+      : keepNotDeleted<Customer>(baseCustomers, deleted.customers));
+    const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
+      ? snapshot.inventory
+      : keepNotDeleted<InventoryItem>(baseInventory, deleted.inventory));
+
+    // Commit to Room before changing localStorage or clearing tombstones.
+    if (isNativeAndroid() && uid) {
+      const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+        vl_orders: nextOrders,
+        vl_customers: nextCustomers,
+        vl_inventory: nextInventory,
+      }, true);
+      if (!synced) {
+        throw new Error('Không thể đồng bộ bản khôi phục vào Room Native; chưa áp dụng dữ liệu.');
+      }
+    }
+
+    const mergedSnapshot = {
+      ...snapshot,
+      orders: nextOrders,
+      customers: nextCustomers,
+      inventory: nextInventory,
+    } as LocalDatabaseSnapshot;
+    if (
+      Array.isArray(snapshot.orders)
+      && Array.isArray(snapshot.customers)
+      && Array.isArray(snapshot.inventory)
+    ) {
+      overwriteLocalDatabase(mergedSnapshot);
+    } else {
+      localStorage.setItem('vl_orders', JSON.stringify(nextOrders));
+      localStorage.setItem('vl_customers', JSON.stringify(nextCustomers));
+      localStorage.setItem('vl_inventory', JSON.stringify(nextInventory));
+    }
+
+    if (!clearBusinessDeletionMarkers(uid)) {
+      throw new Error('Đã ghi dữ liệu nhưng chưa xóa được dấu xóa cục bộ. Hãy khôi phục lại để hoàn tất.');
+    }
+
+    handleApplyFullRestoreSnapshot(mergedSnapshot);
+    setOrders(nextOrders);
+    setCustomers(nextCustomers);
+    setInventory(nextInventory);
+  };
+
+  const handleRunSmartBackup = async (triggerFileDownload = false, userInitiated = true) => {
     if (autoBackupRunningRef.current) return;
     autoBackupRunningRef.current = true;
     try {
       const parts = formatBackupDateParts();
+      const localSnapshot = collectLocalDatabase();
+      let backupSnapshot: LocalDatabaseSnapshot = localSnapshot;
+      if (isNativeAndroid()) {
+        const uid = String(googleProfile?.uid || '').trim();
+        // When signed out, only the local snapshot is accessible. Never try to
+        // read another account's UID-scoped Room data without an authenticated UID.
+        if (uid) {
+          const localDeletedIds = readBusinessDeletionMarkers(uid);
+          const deletionSets = (roomDeleted?: { orders?: string[]; customers?: string[]; inventory?: string[] }) => ({
+            orders: new Set([...(roomDeleted?.orders || []), ...localDeletedIds.orders]),
+            customers: new Set([...(roomDeleted?.customers || []), ...localDeletedIds.customers]),
+            inventory: new Set([...(roomDeleted?.inventory || []), ...localDeletedIds.inventory]),
+          });
+          if (nativeShellSessionBaselineRef.current) {
+            const room = await nativeReadBusinessRecordsFromRoom(uid);
+            if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
+            const deleted = deletionSets(room.businessDeletedIds);
+            const mergeBackupRows = <T extends { id?: string }>(
+              roomRows: unknown,
+              localRows: unknown,
+              deletedIds: Set<string>,
+              localChangedDuringNative: boolean
+            ): T[] => {
+              const merged = new Map<string, T>();
+              const add = (values: unknown) => {
+                safeArray<unknown>(values).forEach((candidate, index) => {
+                  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
+                  const row = candidate as T;
+                  const id = String(row.id || 'row-' + index);
+                  if (!deletedIds.has(id)) merged.set(id, row);
+                });
+              };
+              add(roomRows);
+              if (localChangedDuringNative) add(localRows);
+              return Array.from(merged.values());
+            };
+            const baseline = nativeShellSessionBaselineRef.current;
+            backupSnapshot = {
+              ...localSnapshot,
+              orders: normalizeOrderRecords(mergeBackupRows<Order>(
+                room.records.vl_orders, ordersRef.current, deleted.orders,
+                Boolean(baseline && ordersRef.current !== baseline.orders)
+              )),
+              customers: normalizeCustomerRecords(mergeBackupRows<Customer>(
+                room.records.vl_customers, customersRef.current, deleted.customers,
+                Boolean(baseline && customersRef.current !== baseline.customers)
+              )),
+              inventory: normalizeInventoryRecords(mergeBackupRows<InventoryItem>(
+                room.records.vl_inventory, inventoryRef.current, deleted.inventory,
+                Boolean(baseline && inventoryRef.current !== baseline.inventory)
+              )),
+            };
+          } else {
+            if (!businessHydrationReady) {
+              throw new Error('Dữ liệu Native đang đồng bộ. Chưa thể sao lưu an toàn; hãy thử lại sau khi đồng bộ hoàn tất.');
+            }
+            const deleted = deletionSets();
+            const filterLocalRows = <T extends { id?: string }>(values: unknown, deletedIds: Set<string>): T[] =>
+              safeArray<unknown>(values).filter((candidate) =>
+                candidate && typeof candidate === 'object' && !Array.isArray(candidate)
+                  && !deletedIds.has(String((candidate as T).id || ''))
+              ) as T[];
+            backupSnapshot = {
+              ...localSnapshot,
+              orders: normalizeOrderRecords(filterLocalRows<Order>(ordersRef.current, deleted.orders)),
+              customers: normalizeCustomerRecords(filterLocalRows<Customer>(customersRef.current, deleted.customers)),
+              inventory: normalizeInventoryRecords(filterLocalRows<InventoryItem>(inventoryRef.current, deleted.inventory)),
+            };
+          }
+        }
+      }
       const res = await runSmartBackup({
-        // Ask the backup service to report Drive status explicitly instead of silently
-        // treating a local-only backup as a completed cloud sync.
+        // Back up a point-in-time Room snapshot on Android, without writing it back
+        // over the live Room tables while Native Compose may still be editing them.
         uploadToDrive: true,
         triggerFileDownload,
+        snapshot: backupSnapshot,
       });
       setSettings((prev) => ({
         ...prev,
@@ -2319,7 +3054,15 @@ export default function App() {
       if (res.deletedDates.length > 0) {
         speech += `. Đã dọn ${res.deletedDates.length} bản sao lưu cũ`;
       }
-      speakUrgent(speech);
+      if (userInitiated) {
+        speakUrgent(speech);
+      } else {
+        showCapsuleNotice({
+          severity: res.driveUploaded ? 'success' : 'warning',
+          title: 'Sao lưu tự động',
+          message: res.driveUploaded ? 'Đã sao lưu và đồng bộ lên Google Drive.' : 'Đã lưu bản sao trên điện thoại; chưa đồng bộ Google Drive.',
+        });
+      }
     } finally {
       autoBackupRunningRef.current = false;
     }
@@ -2337,7 +3080,7 @@ export default function App() {
         settings.lastAutoBackupDate !== parts.dateKey &&
         !autoBackupRunningRef.current
       ) {
-        handleRunSmartBackup(false);
+        handleRunSmartBackup(false, false);
       }
     };
     const initCheck = window.setTimeout(checkSchedule, 3500);
@@ -2384,7 +3127,7 @@ export default function App() {
             if (diag) setAdaptiveVoiceDiagnostics(diag);
           });
           if (!micGrantedAfter) {
-            showFloatingToast({
+            showCapsuleNotice({
               severity: 'warning',
               title: 'Chưa cấp quyền Micro',
               message: 'Cần cấp quyền Micro để Trợ lý chạy nền lắng nghe câu gọi OK trợ lý.',
@@ -2397,7 +3140,7 @@ export default function App() {
             bridge.isBatteryOptimizationIgnored?.().catch(() => ({ ignored: false })),
           ]);
           if (!ovRes?.granted) {
-            showFloatingToast({
+            showCapsuleNotice({
               severity: 'warning',
               title: 'Chưa cấp quyền bong bóng nổi',
               message: 'Bật "Hiển thị trên ứng dụng khác" để bong bóng hiện khi gọi ở ngoài ứng dụng.',
@@ -2412,7 +3155,7 @@ export default function App() {
               ],
             });
           } else if (!batRes?.ignored) {
-            showFloatingToast({
+            showCapsuleNotice({
               severity: 'info',
               title: 'Nên tắt tối ưu hóa pin',
               message: 'Chọn "Không được phép" tối ưu pin giúp trợ lý nền ít bị Android tạm dừng.',
@@ -2480,9 +3223,9 @@ export default function App() {
     speakAction('Đã tắt toàn bộ Micro. Đọc thông báo và giọng nói trợ lý vẫn hoạt động bình thường.');
   };
 
-  const runAutoStormCheck = async (forceTestAlert = false, speakOnSuccess = false) => {
+  const runAutoStormCheck = async (forceTestAlert = false, speakOnSuccess = false, allowWhenDisabled = false) => {
     const enabled = (settings.stormAlertEnabled ?? settings.weatherAlertEnabled) !== false;
-    if (!enabled && !forceTestAlert && !speakOnSuccess) return;
+    if (!enabled && !forceTestAlert && !speakOnSuccess && !allowWhenDisabled) return;
 
     const todayStr = new Date().toISOString().slice(0, 10);
     const pendingToday = orders.filter(
@@ -2508,17 +3251,34 @@ export default function App() {
         const nativePos = await nativeGetCurrentGps();
         if (nativePos?.ok && typeof nativePos.lat === 'number' && typeof nativePos.lon === 'number') {
           gpsCoords = { lat: nativePos.lat, lon: nativePos.lon };
+        } else {
+          // Capacitor's platform location adapter is the secondary fused/network path.
+          const networkPosition = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: false, timeout: 7000, maximumAge: 180000,
+          }).catch(() => null);
+          if (networkPosition && Number.isFinite(networkPosition.coords.latitude)
+              && Number.isFinite(networkPosition.coords.longitude)) {
+            gpsCoords = { lat: networkPosition.coords.latitude, lon: networkPosition.coords.longitude };
+          } else {
+            const precisePosition = await Geolocation.getCurrentPosition({
+              enableHighAccuracy: true, timeout: 9000, maximumAge: 180000,
+            }).catch(() => null);
+            if (precisePosition && Number.isFinite(precisePosition.coords.latitude)
+                && Number.isFinite(precisePosition.coords.longitude)) {
+              gpsCoords = { lat: precisePosition.coords.latitude, lon: precisePosition.coords.longitude };
+            }
+          }
         }
       }
     } catch {
       // Fall back cleanly
     }
 
-    if (!gpsCoords && typeof settings.shopLat === 'number' && typeof settings.shopLon === 'number') {
-      gpsCoords = { lat: settings.shopLat, lon: settings.shopLon };
+    const fallbackCity = settings.manualWeatherLocation?.trim() || ''; 
+    if (!gpsCoords && !fallbackCity) {
+      showCapsuleNotice({ severity: 'info', title: 'Đang định vị...', message: 'Chưa xác minh được vị trí qua mạng di động hoặc Wi-Fi. Giữ dữ liệu thời tiết đã lưu gần nhất.' });
+      return;
     }
-
-    const fallbackCity = settings.shopAddress?.trim() || 'TP. Hồ Chí Minh';
     let forecast: Awaited<ReturnType<typeof fetchDetailedRainForecast>> = null;
     try {
       forecast = await fetchDetailedRainForecast(fallbackCity, pendingToday, gpsCoords);
@@ -2527,27 +3287,14 @@ export default function App() {
     }
 
     if (!forecast) {
-      if (speakOnSuccess || forceTestAlert) {
-        const errMsg =
-          'Không lấy được dữ liệu dự báo thời tiết thực tế lúc này. Anh kiểm tra lại kết nối mạng, GPS hoặc địa điểm cửa hàng trong Cài đặt nhé.';
-        speakVietnamese(errMsg, {
-          volume: settings.assistantVolume,
-          persona: settings.voicePersona,
-          enabled: settings.assistantEnabled && settings.assistantReadAloud !== false,
-          interrupt: true,
+      setStormBadge(null);
+      setRainAlertMessage(null);
+      {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Chưa có dữ liệu thời tiết',
+          message: 'Không lấy được dự báo từ nguồn thời tiết của ứng dụng. Kiểm tra kết nối mạng hoặc quyền vị trí.',
         });
-        setWeather({
-          city: fallbackCity,
-          tempC: 0,
-          condition: 'Không có dữ liệu thời tiết',
-          humidity: 0,
-          windKmh: 0,
-          willRainSoon: false,
-          summary: errMsg,
-          checkedAt: new Date().toISOString(),
-        });
-        setStormBadge(null);
-        setRainAlertMessage(null);
       }
       return;
     }
@@ -2572,6 +3319,7 @@ export default function App() {
       city: forecast.city,
       tempC: forecast.tempC,
       condition: forecast.condition,
+      weatherCode: forecast.weatherCode ?? -1,
       humidity: forecast.humidity,
       windKmh: forecast.windKmh,
       willRainSoon: forecast.isHeavyRainOrStorm,
@@ -2579,7 +3327,7 @@ export default function App() {
         ? forecast.speechMessage
         : `Chưa có cảnh báo mưa bão tại ${forecast.city}. ${forecast.condition}, ${forecast.tempC}°C.${fishingSummary} Nguồn: ${forecast.sourceName || 'Open-Meteo'}.${forecast.fromCache ? ' Dữ liệu lấy từ bộ nhớ đệm, chưa xác minh trực tiếp.' : ''}`}`,
       checkedAt: new Date().toISOString(),
-      fromCache: forecast.fromCache,
+      fromCache: Boolean(forecast.fromCache),
       dataNote: forecast.fromCache ? 'Dữ liệu đã lưu ngoại tuyến; chưa xác minh mới nhất.' : undefined,
       sourceName: forecast.sourceName,
       officialAlerts: forecast.officialAlerts?.map((alert) => ({
@@ -2590,6 +3338,13 @@ export default function App() {
       })),
       fishing: forecast.fishing,
     });
+    saveStorageSafe('vl_weather_snapshot', {
+      city: forecast.city, tempC: forecast.tempC, condition: forecast.condition,
+      weatherCode: forecast.weatherCode ?? -1, humidity: forecast.humidity, windKmh: forecast.windKmh,
+      willRainSoon: forecast.isHeavyRainOrStorm, summary: forecast.speechMessage || forecast.condition,
+      checkedAt: new Date().toISOString(), fromCache: Boolean(forecast.fromCache),
+      sourceName: forecast.sourceName,
+    } satisfies WeatherState);
 
     if (forecast.isHeavyRainOrStorm) {
       const alertSig = `${forecast.city}|${forecast.badgeText}|${forecast.timeLabel}`;
@@ -2608,10 +3363,7 @@ export default function App() {
       const wasDismissed = !forceTestAlert && !speakOnSuccess && dismissedStormSigRef.current === alertSig;
       if (!wasDismissed) {
         setRainAlertMessage(forecast.speechMessage);
-        const shouldSpeakStorm =
-          forceTestAlert ||
-          speakOnSuccess ||
-          (enabled && lastStormSpokenSigRef.current !== alertSig);
+        const shouldSpeakStorm = forceTestAlert || speakOnSuccess;
         if (shouldSpeakStorm) {
           lastStormSpokenSigRef.current = alertSig;
           stormAutoRepeatCountRef.current = 0;
@@ -2639,27 +3391,31 @@ export default function App() {
           interrupt: true,
         });
       } else if (
-        enabled && !forecast.fromCache && !forecast.isHeavyRainOrStorm
+        enabled && !forecast.isHeavyRainOrStorm
         && (forecast.fishing?.score ?? 0) >= 85
         && forecast.fishing?.alertMessage
       ) {
         const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
         if (lastFishingAlertDayRef.current !== `${forecast.city}|${today}`) {
           lastFishingAlertDayRef.current = `${forecast.city}|${today}`;
-          speakVietnamese(forecast.fishing.alertMessage, {
-            volume: settings.assistantVolume,
-            persona: settings.voicePersona,
-            enabled: settings.assistantEnabled && settings.assistantReadAloud !== false,
-            interrupt: false,
-            isAlert: true,
+          showCapsuleNotice({
+            severity: 'info',
+            title: 'Gợi ý thời tiết',
+            message: 'Điều kiện dự báo có khung giờ thuận lợi cho câu cá.',
           });
         }
       }
     }
   };
 
-  // 24h Hourly Clock Announcement
+  // 24h Hourly Clock Announcement. Skip the current hour at cold start so
+  // opening/resuming the app never triggers an immediate automatic voice prompt.
+  const hourlyAnnouncementStartupSkippedRef = useRef(false);
   useEffect(() => {
+    if (!hourlyAnnouncementStartupSkippedRef.current) {
+      lastHourAnnouncedRef.current = new Date().getHours();
+      hourlyAnnouncementStartupSkippedRef.current = true;
+    }
     const id = window.setInterval(() => {
       if (!settings.assistantEnabled || settings.hourlyAnnouncementHours.length === 0) return;
       const now = new Date();
@@ -2688,6 +3444,8 @@ export default function App() {
           quietHoursEnabled: settings.proactiveQuietHoursEnabled === true,
           quietStartHour: Number(settings.proactiveQuietStartHour ?? 22),
           quietEndHour: Number(settings.proactiveQuietEndHour ?? 7),
+          bankTransferEnabled: settings.proactiveNotifGroups?.bank_transfer !== false,
+          depositDebtEnabled: settings.proactiveNotifGroups?.deposit_debt !== false,
         }).catch(() => {});
       }
     };
@@ -2713,7 +3471,7 @@ export default function App() {
       window.clearTimeout(initTimer);
       window.clearInterval(interval);
     };
-  }, [appReady, settings.stormAlertEnabled, settings.weatherAlertEnabled, settings.shopAddress]);
+  }, [appReady, settings.stormAlertEnabled, settings.weatherAlertEnabled, settings.manualWeatherLocation]);
 
   useEffect(() => {
     if (!settings.weatherAlertEnabled || !rainAlertMessage) return;
@@ -2721,7 +3479,7 @@ export default function App() {
     const id = window.setInterval(() => {
       if (stormAutoRepeatCountRef.current >= 2) return;
       stormAutoRepeatCountRef.current += 1;
-      speak(rainAlertMessage, undefined, undefined, true);
+      showCapsuleNotice({ severity: 'warning', title: 'Cảnh báo thời tiết', message: rainAlertMessage.split('. ')[0] });
     }, ms);
     return () => window.clearInterval(id);
   }, [
@@ -2742,23 +3500,20 @@ export default function App() {
       const first = expiring[0];
       const msg = `Hôm nay / sắp tới có ${expiring.length} máy đến hạn bảo hành (gần nhất: ${first.order.customerName} - ${first.order.productName}, hết hạn ${first.expiryDisplay}).`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'warning', title: 'Nhắc bảo hành', message: msg, details: msg });
-      window.setTimeout(() => {
-        if (settings.assistantEnabled) speak(msg);
-      }, 3200);
+      showCapsuleNotice({ severity: 'warning', title: 'Nhắc bảo hành', message: msg, details: msg });
     }
   }, [orders, settings.calendarWarrantySync]);
 
   const handleRefreshWeather = async () => {
     setWeatherLoading(true);
     try {
-      await runAutoStormCheck(false, true);
+      await runAutoStormCheck(false, false, true);
     } catch {
-      speakVietnamese('Không kiểm tra được thời tiết lúc này, anh kiểm tra lại mạng nhé.', {
-        volume: settings.assistantVolume,
-        persona: settings.voicePersona,
-        enabled: true,
-        interrupt: true,
+      setWeather(null);
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không lấy được thời tiết',
+        message: 'Nguồn thời tiết chưa phản hồi. Anh thử cập nhật lại khi có mạng.',
       });
     } finally {
       setWeatherLoading(false);
@@ -2792,7 +3547,7 @@ export default function App() {
     if (batch.syncedCount > 0) {
       const msg = `Đã đồng bộ ${batch.syncedCount} sự kiện lên Google Lịch: ${batch.syncedSummaries.join(', ')}.`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
+      showCapsuleNotice({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
       window.setTimeout(() => {
         setCalendarToast((cur) => (cur === msg ? null : cur));
       }, 6500);
@@ -2821,7 +3576,7 @@ export default function App() {
     if (!getGoogleAccessToken()) {
       const msg = `Đã lưu lịch đơn #${savedOrder.orderCode}: ${labelParts.join(' & ')}. Đăng nhập Google để tự động đồng bộ lên Google Lịch.`;
       setCalendarToast(msg);
-      showFloatingToast({
+      showCapsuleNotice({
         severity: 'info',
         title: 'Lịch giao máy & bảo hành',
         message: msg,
@@ -2836,7 +3591,7 @@ export default function App() {
               setSettings((prev) => ({ ...prev, ownerName: res.profile.displayName || prev.ownerName, googleEmail: res.profile.email || prev.googleEmail }));
               await flushPendingCalendarReminders();
             }).catch((err: unknown) => {
-              showFloatingToast({ severity: 'error', title: 'Google Lịch', message: err instanceof Error ? err.message : 'Chưa hoàn tất đăng nhập Google.' });
+              showCapsuleNotice({ severity: 'error', title: 'Google Lịch', message: err instanceof Error ? err.message : 'Chưa hoàn tất đăng nhập Google.' });
             });
           },
         }],
@@ -2857,7 +3612,7 @@ export default function App() {
       setGoogleAccessReady(false);
       const msg = `Đã lưu lịch đơn #${savedOrder.orderCode}: ${labelParts.join(' & ')}. Phiên Google đã hết hạn, bấm Đăng nhập Google để đồng bộ.`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'warning', title: 'Phiên Google hết hạn', message: msg, details: msg, actions: [{ label: 'Mở Cài đặt', primary: true, onClick: () => handleSelectTab('settings') }] });
+      showCapsuleNotice({ severity: 'warning', title: 'Phiên Google hết hạn', message: msg, details: msg, actions: [{ label: 'Mở Cài đặt', primary: true, onClick: () => handleSelectTab('settings') }] });
       return;
     }
 
@@ -2868,7 +3623,7 @@ export default function App() {
     if (batch.syncedCount > 0) {
       const msg = `Đã lưu & đồng bộ Google Lịch đơn #${savedOrder.orderCode}: ${batch.syncedSummaries.join(' & ')}.`;
       setCalendarToast(msg);
-      showFloatingToast({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
+      showCapsuleNotice({ severity: 'success', title: 'Google Lịch', message: msg, details: msg });
       if (settings.buttonVoicePromptsEnabled !== false) {
         window.setTimeout(() => {
           setCalendarToast((cur) => (cur === msg ? null : cur));
@@ -2876,10 +3631,51 @@ export default function App() {
       }
     } else if (batch.errorMessage) {
       setCalendarToast(batch.errorMessage);
-      showFloatingToast({ severity: 'warning', title: 'Google Lịch chưa đồng bộ', message: batch.errorMessage, details: batch.errorMessage });
+      showCapsuleNotice({ severity: 'warning', title: 'Google Lịch chưa đồng bộ', message: batch.errorMessage, details: batch.errorMessage });
     }
   };
 
+  const findCustomerForOrder = (order: Partial<Order>, rows: Customer[]) => {
+    const customerId = String(order.customerId || '').trim();
+    if (customerId) {
+      const byId = rows.find((customer) => customer.id === customerId);
+      if (byId) return byId;
+    }
+    const phone = normalizeVNPhone(String(order.phone || ''));
+    const placeholderPhone = normalizeVNPhone('0900000000');
+    if (phone && phone !== placeholderPhone) {
+      const phoneMatches = rows.filter((customer) =>
+        [customer.phone, ...(customer.phoneAliases || [])].some((value) =>
+          normalizeVNPhone(String(value || '')) === phone
+        )
+      );
+      // Legacy duplicate phone profiles are ambiguous; never attach an order to
+      // whichever one happens to appear first in the array.
+      return phoneMatches.length === 1 ? phoneMatches[0] : undefined;
+    }
+    const name = stripAccentsLower(String(order.customerName || '').trim());
+    if (!name) return undefined;
+    const sameNameCustomers = rows.filter((customer) =>
+      stripAccentsLower(customer.name || '') === name
+    );
+    // When no real phone number was supplied, link by name only if it is unique.
+    return sameNameCustomers.length === 1 ? sameNameCustomers[0] : undefined;
+  };
+  const findInventoryItemForOrder = (order: Partial<Order>, rows: InventoryItem[]) => {
+    const inventoryId = String(order.inventoryId || '').trim();
+    if (inventoryId) return rows.find((item) => item.id === inventoryId);
+    const productName = stripAccentsLower(String(order.productName || '').trim());
+    if (!productName) return undefined;
+    // Never guess a machine from a partial name. Product descriptions can overlap;
+    // inventory deductions require an explicit ID or one unambiguous exact name.
+    const exactMatches = rows.filter((item) => stripAccentsLower(item.name) === productName);
+    return exactMatches.length === 1 ? exactMatches[0] : undefined;
+  };
+
+  const getOrderQuantity = (order: Partial<Order>) => {
+    const value = Number(order.quantity);
+    return Number.isFinite(value) && value > 0 ? Math.max(1, Math.floor(value)) : 1;
+  };
   const createOrderRecord = (
     payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
     opts?: { skipActionTts?: boolean }
@@ -2890,9 +3686,28 @@ export default function App() {
       customerName: normalizeVietnamesePersonName(payload.customerName),
       address: normalizeVietnameseAddress(payload.address),
     };
+    const quantity = getOrderQuantity(normalizedPayload);
+    const inventoryRows = safeArray<InventoryItem>(inventory);
+    const inventoryCandidate = findInventoryItemForOrder(normalizedPayload, inventoryRows);
+    if (normalizedPayload.inventoryId && !inventoryCandidate) {
+      throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi lưu đơn.');
+    }
+    if (inventoryCandidate && Number(inventoryCandidate.stock || 0) < quantity) {
+      throw new Error(`Máy ${inventoryCandidate.name} không đủ tồn kho. Còn ${Math.max(0, Number(inventoryCandidate.stock || 0))} chiếc.`);
+    }
+    const deductFromInventory = Boolean(inventoryCandidate);
+    const customerRows = safeArray<Customer>(customers);
+    const matchedCustomer = findCustomerForOrder(normalizedPayload, customerRows);
+    const canCreateCustomer = Boolean(matchedCustomer)
+      || canCreateCustomerForOrderIdentity(normalizedPayload, customerRows);
+    const customerId = matchedCustomer?.id || (canCreateCustomer ? createBusinessRecordId('cus') : undefined);
     const newOrder: Order = {
       ...normalizedPayload,
-      id: `ord-${Date.now()}`,
+      customerId,
+      inventoryId: deductFromInventory ? inventoryCandidate?.id : undefined,
+      quantity,
+      stockDeducted: deductFromInventory,
+      id: createBusinessRecordId('ord'),
       orderCode,
       createdAt: new Date().toISOString(),
       status:
@@ -2903,17 +3718,15 @@ export default function App() {
             : 'pending',
     };
 
-    setOrders((prev) => [newOrder, ...prev]);
+    setOrders((prev) => [newOrder, ...safeArray<Order>(prev)]);
 
     const cleanPhone = normalizeVNPhone(normalizedPayload.phone);
     setCustomers((prev) => {
-      const idx = prev.findIndex(
-        (c) =>
-          (cleanPhone && normalizeVNPhone(c.phone) === cleanPhone) ||
-          stripAccentsLower(c.name) === stripAccentsLower(normalizedPayload.customerName)
-      );
+      const currentCustomers = safeArray<Customer>(prev);
+      if (!customerId) return currentCustomers;
+      const idx = currentCustomers.findIndex((customer) => customer.id === customerId);
       if (idx >= 0) {
-        const updated = [...prev];
+        const updated = [...currentCustomers];
         const existing = updated[idx];
         updated[idx] = {
           ...existing,
@@ -2930,7 +3743,7 @@ export default function App() {
       }
       return [
         {
-          id: `cus-${Date.now()}`,
+          id: customerId,
           name: normalizedPayload.customerName,
           phone: cleanPhone || '0900000000',
           address: normalizedPayload.address,
@@ -2941,20 +3754,17 @@ export default function App() {
           totalDebt: normalizedPayload.remainingAmount,
           orderCount: 1,
         },
-        ...prev,
+        ...currentCustomers,
       ];
     });
 
-    setInventory((prev) =>
-      prev.map((item) => {
-        const iNorm = stripAccentsLower(item.name);
-        const pNorm = stripAccentsLower(normalizedPayload.productName);
-        if ((iNorm === pNorm || iNorm.includes(pNorm) || pNorm.includes(iNorm)) && item.stock > 0) {
-          return { ...item, stock: item.stock - 1 };
-        }
-        return item;
-      })
-    );
+    if (deductFromInventory && inventoryCandidate) {
+      setInventory((prev) => safeArray<InventoryItem>(prev).map((item) =>
+        item.id === inventoryCandidate.id
+          ? { ...item, stock: Math.max(0, Number(item.stock || 0) - quantity) }
+          : item
+      ));
+    }
 
     if (networkStatus !== 'online') {
       setPendingSyncOrders((prev) =>
@@ -2985,7 +3795,7 @@ export default function App() {
     payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
     opts?: { skipActionTts?: boolean }
   ): Order | null => {
-    const existing = orders.find((o) => o.id === orderId);
+    const existing = safeArray<Order>(orders).find((o) => o.id === orderId);
     if (!existing) return null;
 
     const normalizedPayload = {
@@ -2993,9 +3803,63 @@ export default function App() {
       customerName: normalizeVietnamesePersonName(payload.customerName),
       address: normalizeVietnameseAddress(payload.address),
     };
+    const currentCustomers = safeArray<Customer>(customers);
+    const previousCustomer = findCustomerForOrder(existing, currentCustomers);
+    const matchedTargetCustomer = findCustomerForOrder(normalizedPayload, currentCustomers);
+    const updatePhone = normalizeVNPhone(String(normalizedPayload.phone || ''));
+    const placeholderPhone = normalizeVNPhone('0900000000');
+    const previousPhones = previousCustomer
+      ? [previousCustomer.phone, ...(previousCustomer.phoneAliases || [])]
+        .map((phone) => normalizeVNPhone(String(phone || '')))
+        .filter(Boolean)
+      : [];
+    const phoneStillMatchesPrevious = !updatePhone
+      || updatePhone === placeholderPhone
+      || previousPhones.includes(updatePhone);
+    const sameCustomerName = previousCustomer
+      && phoneStillMatchesPrevious
+      && stripAccentsLower(previousCustomer.name || '')
+        === stripAccentsLower(normalizedPayload.customerName || '');
+    const targetCustomer = matchedTargetCustomer || (sameCustomerName ? previousCustomer : undefined);
+    const canCreateTargetCustomer = Boolean(targetCustomer)
+      || canCreateCustomerForOrderIdentity(normalizedPayload, currentCustomers);
+    const targetCustomerId = targetCustomer?.id
+      || (canCreateTargetCustomer ? createBusinessRecordId('cus') : undefined);
+    const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
+      === stripAccentsLower(existing.productName || '');
+    const inventoryRows = safeArray<InventoryItem>(inventory);
+    // Use the tested reconciliation helper for React edits as well as Native.
+    // It restores ID-linked quantity, one legacy unmarked unit, and never guesses
+    // when an idless product name matches multiple inventory rows.
+    const oldInventoryCandidate = findInventoryItemForOrder(existing, inventoryRows);
+    const oldQuantity = oldInventoryCandidate
+      ? getReturnedOrderStockQuantity(existing, oldInventoryCandidate, inventoryRows)
+      : 0;
+    const oldInventory = oldQuantity > 0 ? oldInventoryCandidate : undefined;
+    const newQuantity = getOrderQuantity({ ...existing, ...normalizedPayload });
+    const requestedInventory = findInventoryItemForOrder({
+      ...normalizedPayload,
+      inventoryId: normalizedPayload.inventoryId
+        || (sameProductAsExisting ? existing.inventoryId || oldInventory?.id : undefined),
+    }, inventoryRows);
+    if (normalizedPayload.inventoryId && !requestedInventory) {
+      throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi cập nhật đơn.');
+    }
+    const availableForRequestedInventory = requestedInventory
+      ? Number(requestedInventory.stock || 0)
+        + (oldInventory?.id === requestedInventory.id ? oldQuantity : 0)
+      : 0;
+    if (requestedInventory && availableForRequestedInventory < newQuantity) {
+      throw new Error(`Máy ${requestedInventory.name} không đủ tồn kho để cập nhật đơn. Có thể dùng ${Math.max(0, availableForRequestedInventory)} chiếc.`);
+    }
+    const canDeductNewInventory = Boolean(requestedInventory);
     const updatedOrder: Order = {
       ...existing,
       ...normalizedPayload,
+      customerId: targetCustomerId,
+      inventoryId: canDeductNewInventory ? requestedInventory?.id : undefined,
+      quantity: newQuantity,
+      stockDeducted: canDeductNewInventory,
       status:
         payload.remainingAmount === 0
           ? 'paid'
@@ -3004,30 +3868,80 @@ export default function App() {
             : 'pending',
     };
 
-    setOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
-
-    const totalDelta = updatedOrder.totalPrice - existing.totalPrice;
-    const debtDelta = updatedOrder.remainingAmount - existing.remainingAmount;
-    const cleanPhone = normalizeVNPhone(updatedOrder.phone);
-
-    setCustomers((prev) =>
-      prev.map((c) => {
-        if (
-          normalizeVNPhone(c.phone) === cleanPhone ||
-          stripAccentsLower(c.name) === stripAccentsLower(updatedOrder.customerName)
-        ) {
-          return {
-            ...c,
-            name: updatedOrder.customerName,
-            address: updatedOrder.address || c.address,
-            lastProduct: updatedOrder.productName,
-            totalSpent: Math.max(0, c.totalSpent + totalDelta),
-            totalDebt: Math.max(0, c.totalDebt + debtDelta),
-          };
-        }
-        return c;
-      })
+    const nextOrders = safeArray<Order>(orders).map((order) =>
+      order.id === orderId ? updatedOrder : order
     );
+    setOrders(nextOrders);
+    const stockDeltas = new Map<string, number>();
+    if (oldInventory) stockDeltas.set(oldInventory.id, (stockDeltas.get(oldInventory.id) || 0) + oldQuantity);
+    if (canDeductNewInventory && requestedInventory) {
+      stockDeltas.set(requestedInventory.id, (stockDeltas.get(requestedInventory.id) || 0) - newQuantity);
+    }
+    if (stockDeltas.size > 0) {
+      setInventory((prev) => safeArray<InventoryItem>(prev).map((item) => {
+        const delta = stockDeltas.get(item.id) || 0;
+        return delta ? { ...item, stock: Math.max(0, Number(item.stock || 0) + delta) } : item;
+      }));
+    }
+
+    setCustomers((prev) => {
+      const rows = safeArray<Customer>(prev);
+      let working = rows;
+      if (!targetCustomerId) {
+        working = rows;
+      } else if (!working.some((customer) => customer.id === targetCustomerId)) {
+        working = [{
+          id: targetCustomerId,
+          name: updatedOrder.customerName,
+          phone: updatedOrder.phone || '0900000000',
+          address: updatedOrder.address,
+          lastProduct: '',
+          lastOrderCode: '',
+          lastOrderDate: '',
+          totalSpent: 0,
+          totalDebt: 0,
+          orderCount: 0,
+        }, ...working];
+      }
+      const affectedIds = new Set<string>([
+        ...(previousCustomer?.id ? [previousCustomer.id] : []),
+        ...(targetCustomerId ? [targetCustomerId] : []),
+      ]);
+      return working.map((customer) => {
+        if (!affectedIds.has(customer.id)) return customer;
+        const linkedOrders = nextOrders.filter((order) => {
+          if (order.customerId) return order.customerId === customer.id;
+          return Boolean(findCustomerForOrder(order, working));
+        });
+        const latest = [...linkedOrders].sort((left, right) =>
+          String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
+        )[0];
+        const updatedCustomer: Customer = {
+          ...customer,
+          totalSpent: linkedOrders.reduce((sum, order) => sum + Number(order.totalPrice || 0), 0),
+          totalDebt: linkedOrders.reduce((sum, order) => sum + Math.max(0, Number(order.remainingAmount || 0)), 0),
+          orderCount: linkedOrders.length,
+          lastProduct: latest?.productName || '',
+          lastOrderCode: latest?.orderCode || '',
+          lastOrderDate: latest?.createdAt || '',
+        };
+        if (customer.id === targetCustomerId) {
+          const oldPhone = String(customer.phone || '').trim();
+          const nextPhone = String(updatedOrder.phone || '').trim();
+          const aliases = [...(customer.phoneAliases || [])];
+          if (oldPhone && nextPhone && normalizeVNPhone(oldPhone) !== normalizeVNPhone(nextPhone)) {
+            if (!aliases.some((phone) => normalizeVNPhone(phone) === normalizeVNPhone(oldPhone))) {
+              aliases.push(oldPhone);
+            }
+          }
+          updatedCustomer.name = updatedOrder.customerName;
+          updatedCustomer.phone = nextPhone || oldPhone || '0900000000';
+          updatedCustomer.address = updatedOrder.address || customer.address;
+          updatedCustomer.phoneAliases = aliases;
+        }
+        return updatedCustomer;
+      });
+    });
 
     if (networkStatus !== 'online') {
       setPendingSyncOrders((prev) =>
@@ -3047,8 +3961,52 @@ export default function App() {
   };
 
   const handleDeleteOrder = (orderId: string) => {
-    const targetOrder = orders.find((o) => o.id === orderId);
-    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
+    if (!persistBusinessDeletionMarker('orders', orderId, googleProfile?.uid)) {
+      showCapsuleNotice({ severity: 'error', title: 'Chưa xóa đơn hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+      return;
+    }
+    const targetCustomer = targetOrder
+      ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
+      : undefined;
+    if (targetOrder) {
+      const inventoryRows = safeArray<InventoryItem>(inventory);
+      const linkedInventory = findInventoryItemForOrder(targetOrder, inventoryRows);
+      const returnedQuantity = linkedInventory
+        ? getReturnedOrderStockQuantity(targetOrder, linkedInventory, inventoryRows)
+        : 0;
+      if (linkedInventory && returnedQuantity > 0) {
+        setInventory((prev) => safeArray<InventoryItem>(prev).map((item) =>
+          item.id === linkedInventory.id
+            ? { ...item, stock: Math.max(0, Number(item.stock || 0) + returnedQuantity) }
+            : item
+        ));
+      }
+    }
+    const nextOrders = safeArray<Order>(orders).filter((order) => order.id !== orderId);
+    setOrders(nextOrders);
+    if (targetCustomer) {
+      setCustomers((prev) => safeArray<Customer>(prev).map((customer) => {
+        if (customer.id !== targetCustomer.id) return customer;
+        const linkedOrders = nextOrders.filter((order) =>
+          order.customerId
+            ? order.customerId === customer.id
+            : Boolean(findCustomerForOrder(order, prev))
+        );
+        const latest = [...linkedOrders].sort((left, right) =>
+          String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
+        )[0];
+        return {
+          ...customer,
+          totalSpent: linkedOrders.reduce((sum, order) => sum + Number(order.totalPrice || 0), 0),
+          totalDebt: linkedOrders.reduce((sum, order) => sum + Math.max(0, Number(order.remainingAmount || 0)), 0),
+          orderCount: linkedOrders.length,
+          lastProduct: latest?.productName || '',
+          lastOrderCode: latest?.orderCode || '',
+          lastOrderDate: latest?.createdAt || '',
+        };
+      }));
+    }
     setPendingSyncOrders((prev) => prev.filter((id) => id !== orderId));
     const nextReminders = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
     calendarRemindersRef.current = nextReminders;
@@ -3066,6 +4024,7 @@ export default function App() {
     setOrderPrefill({
       editingOrderId: targetOrder.id,
       editingOrderCode: targetOrder.orderCode,
+      inventoryId: targetOrder.inventoryId,
       customerName: targetOrder.customerName,
       phone: targetOrder.phone,
       address: targetOrder.address,
@@ -3087,6 +4046,7 @@ export default function App() {
       notes: targetOrder.notes,
       autoFillNotice: `Đang sửa lại đơn #${targetOrder.orderCode} (lưu sẽ cập nhật trực tiếp, không tạo trùng).`,
     });
+    setSalesSection('create');
     setActiveTab('orders');
     speakAction(`Mở sửa đơn ${targetOrder.orderCode} của ${targetOrder.customerName}`);
   };
@@ -3221,6 +4181,7 @@ export default function App() {
           setOrderPrefill({
             editingOrderId: targetOrder.id,
             editingOrderCode: targetOrder.orderCode,
+      inventoryId: targetOrder.inventoryId,
             customerName: targetOrder.customerName,
             phone: targetOrder.phone,
             address: targetOrder.address,
@@ -3240,6 +4201,7 @@ export default function App() {
             notes: targetOrder.notes,
             autoFillNotice: `Đang sửa lại đơn #${targetOrder.orderCode} (lưu sẽ cập nhật trực tiếp, không tạo trùng).`,
           });
+          setSalesSection('create');
           setActiveTab('orders');
           speak(`Mở lại đơn ${targetOrder.customerName} để anh sửa nhé.`);
           return;
@@ -3277,7 +4239,7 @@ export default function App() {
         label: savedOrder.orderCode,
         message: isEdit ? 'Đã cập nhật đơn' : 'Đã lưu',
       });
-      setActiveTab('customers');
+      handleSelectTab('customers');
       return;
     }
 
@@ -3473,14 +4435,19 @@ export default function App() {
 
     if (displayName || cleanPhone) {
       setCustomers((prev) => {
-        const exists = prev.some(
+        const currentCustomers = safeArray<Customer>(prev);
+        const placeholderPhone = normalizeVNPhone('0900000000');
+        const hasRealPhone = Boolean(cleanPhone && cleanPhone !== placeholderPhone);
+        const exists = currentCustomers.some(
           (c) =>
-            (cleanPhone && normalizeVNPhone(c.phone) === cleanPhone) ||
+            (hasRealPhone && [c.phone, ...(c.phoneAliases || [])].some((value) =>
+              normalizeVNPhone(String(value || '')) === cleanPhone
+            )) ||
             (displayName && stripAccentsLower(c.name) === stripAccentsLower(displayName))
         );
-        if (exists) return prev;
+        if (exists) return currentCustomers;
         const newCustomer: Customer = {
-          id: `cust-pro-${Date.now()}`,
+          id: createBusinessRecordId('cust-pro'),
           name: displayName || `Khách ${cleanPhone}`,
           phone: cleanPhone,
           address: '',
@@ -3491,7 +4458,7 @@ export default function App() {
           totalDebt: 0,
           orderCount: 0,
         };
-        return [newCustomer, ...prev];
+        return [newCustomer, ...currentCustomers];
       });
     }
 
@@ -3535,7 +4502,7 @@ export default function App() {
     setActiveProactiveBanner((cur) => (cur?.id === sug.id ? null : cur));
     setViewingProactiveOriginal((cur) => (cur?.id === sug.id ? null : cur));
 
-    showFloatingToast({
+    showCapsuleNotice({
       severity: 'success',
       message: 'Đã lưu khách & tạo nhắc nhở theo dõi.',
     });
@@ -3602,6 +4569,9 @@ export default function App() {
     if (!pending) return false;
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
     const normalized = stripAccentsLower(command);
+    const isMachinePaymentSuggestion =
+      pending.group === 'bank_transfer' || pending.group === 'deposit_debt';
+
     if (pending.possibleDuplicate) {
       if (/\b(trung|lap lai|da nhan|giong giao dich|giao dich cu)\b/.test(normalized)) {
         setActiveProactiveVoiceSuggestion(null);
@@ -3615,9 +4585,14 @@ export default function App() {
       }
     } else if (/\b(co|tao don|lap don|dong y|duoc|ok)\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
-      handleCreateOrderFromProactiveSuggestion(pending);
+      if (isMachinePaymentSuggestion) {
+        handleCreateOrderFromProactiveSuggestion(pending);
+      } else {
+        handleSaveCustomerReminderFromSuggestion(pending);
+      }
       return true;
     }
+
     if (/\b(de sau|de luc khac|luu lai|xu ly sau)\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       handleDeferProactiveSuggestion(pending.id);
@@ -3628,16 +4603,24 @@ export default function App() {
       handleDismissProactiveSuggestion(pending.id);
       return true;
     }
+
     if (!proactiveReplyRetryRef.current) {
       proactiveReplyRetryRef.current = true;
-      speakVietnamese(pending.possibleDuplicate ? 'Anh xác nhận đây là giao dịch mới hay giao dịch trùng đã nhận rồi ạ?' : 'Em chưa nghe rõ. Anh nói có để tạo đơn, hoặc để sau nhé.', {
-        volume: settingsRef.current.assistantVolume,
-        persona: settingsRef.current.voicePersona,
-        enabled: true,
-        interrupt: true,
-        channel: 'notification',
-        onEnd: () => setWakeTestSignal((v) => v + 1),
-      });
+      speakVietnamese(
+        pending.possibleDuplicate
+          ? 'Anh xác nhận đây là giao dịch mới hay giao dịch trùng đã nhận rồi ạ?'
+          : isMachinePaymentSuggestion
+            ? 'Em chưa nghe rõ. Anh nói có để tạo đơn máy, hoặc để sau nhé.'
+            : 'Em chưa nghe rõ. Anh nói có để lưu nhắc nhở, hoặc để sau nhé.',
+        {
+          volume: settingsRef.current.assistantVolume,
+          persona: settingsRef.current.voicePersona,
+          enabled: true,
+          interrupt: true,
+          channel: 'notification',
+          onEnd: () => setWakeTestSignal((v) => v + 1),
+        }
+      );
       proactiveReplyTimerRef.current = window.setTimeout(() => setActiveProactiveVoiceSuggestion(null), 12000);
       return true;
     }
@@ -3650,24 +4633,482 @@ export default function App() {
     proactiveSuggestionsRef.current = [];
     setProactiveSuggestions([]);
     setActiveProactiveBanner(null);
-    showFloatingToast({
+    showCapsuleNotice({
       severity: 'info',
       message: 'Đã dọn danh sách gợi ý thông báo.',
     });
   };
 
+
+  const persistNativeShellActionResult = (
+    action: string,
+    payload: Record<string, unknown>,
+    requestId?: string,
+  ) => {
+    try {
+      localStorage.setItem('vl_native_settings_action_result', JSON.stringify({
+        action,
+        payload: requestId ? { ...payload, requestId } : payload,
+        updatedAt: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      }));
+    } catch {
+      // Result status is best-effort UI feedback only; business data is stored separately.
+    }
+  };
+
+  const nativeShellActionHandlersRef = useRef<Record<string, (payload: unknown) => void>>({});
+  nativeShellActionHandlersRef.current = {
+    'history:clearAll': () => handleClearAllHistory(),
+    'history:replayLog': (payload) => {
+      if (payload && typeof payload === 'object') handleReplayHistoryLog(payload as NotificationLogEntry);
+    },
+    'history:createOrderFromSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') handleCreateOrderFromProactiveSuggestion(payload as ProactiveNotifSuggestion);
+    },
+    'history:saveReminderFromSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') handleSaveCustomerReminderFromSuggestion(payload as ProactiveNotifSuggestion);
+    },
+    'history:deferSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') {
+        const id = String((payload as { id?: unknown }).id || '');
+        if (id) handleDeferProactiveSuggestion(id);
+      }
+    },
+    'history:dismissSuggestion': (payload) => {
+      if (payload && typeof payload === 'object') {
+        const id = String((payload as { id?: unknown }).id || '');
+        if (id) handleDismissProactiveSuggestion(id);
+      }
+    },
+    'history:replaySuggestion': (payload) => {
+      if (payload && typeof payload === 'object') handleReplayProactiveSuggestion(payload as ProactiveNotifSuggestion);
+    },
+    'history:clearSuggestions': () => handleClearProactiveSuggestions(),
+    'notification:read': (payload) => {
+      if (payload && typeof payload === 'object') handleReadNotification(payload as NotificationItem);
+    },
+    'notification:markRead': (payload) => {
+      if (payload && typeof payload === 'object') handleMarkNotificationRead(payload as NotificationItem);
+    },
+    'notification:markAllRead': () => handleMarkAllNotificationsRead(),
+    'orders:saveBankAccount': (payload) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      const item = payload as Partial<BankAccountSaved>;
+      const bankId = String(item.bankId || '').trim().toLowerCase();
+      const bankName = String(item.bankName || '').trim();
+      const accountNumber = String(item.accountNumber || '').replace(/[^\d]/g, '');
+      const accountOwner = String(item.accountOwner || '').trim();
+      if (!bankId || !bankName || !accountNumber) return;
+      setSavedBank({ bankId, bankName, accountNumber, accountOwner });
+    },
+    'orders:syncCalendarReminders': (payload) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      const item = payload as { order?: unknown; isEdit?: unknown };
+      if (!item.order || typeof item.order !== 'object' || Array.isArray(item.order)) return;
+      const order = item.order as Order;
+      if (!String(order.id || '').trim()) return;
+      void syncWarrantyIfConfigured(order, Boolean(item.isEdit)).catch((error) => {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Lịch giao máy & bảo hành',
+          message: error instanceof Error ? error.message : 'Không cập nhật được lịch cho đơn Native.',
+        });
+      });
+    },
+    'orders:removeCalendarReminders': (payload) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      const orderId = String((payload as { orderId?: unknown }).orderId || '').trim();
+      if (!orderId) return;
+      const next = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
+      calendarRemindersRef.current = next;
+      setCalendarReminders(next);
+    },
+    'customers:syncGoogleCalendar': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { requestId?: unknown; orders?: unknown; allowPatchExisting?: unknown };
+      const requestId = String(item.requestId || '').trim();
+      if (!requestId) return;
+      void (async () => {
+        try {
+          const incoming = Array.isArray(item.orders) ? item.orders : [];
+          const orderRows = incoming.filter((candidate): candidate is Order =>
+            candidate !== null &&
+            typeof candidate === 'object' &&
+            !Array.isArray(candidate) &&
+            Boolean(String((candidate as { id?: unknown }).id || '').trim())
+          );
+          if (orderRows.length === 0) throw new Error('Khách hàng chưa có đơn hàng để đồng bộ lịch.');
+
+          if (!getGoogleAccessToken()) {
+            throw new Error('Chưa có phiên Google Calendar hợp lệ. Hãy kết nối Google bằng luồng hiện có trong Cài đặt rồi thử lại.');
+          }
+
+          const orderIds = new Set<string>();
+          let nextReminders = calendarRemindersRef.current;
+          for (const order of orderRows) {
+            const orderId = String(order.id || '').trim();
+            if (!orderId) continue;
+            orderIds.add(orderId);
+            nextReminders = upsertOrderCalendarReminders(order, nextReminders).allReminders;
+          }
+          if (orderIds.size === 0) throw new Error('Không xác định được mã đơn để đồng bộ lịch.');
+
+          calendarRemindersRef.current = nextReminders;
+          setCalendarReminders(nextReminders);
+          const targets = nextReminders.filter(
+            (reminder) => orderIds.has(reminder.orderId) && reminder.syncStatus !== 'synced'
+          );
+          if (targets.length === 0) {
+            persistNativeShellActionResult('customers:syncGoogleCalendar', {
+              ok: true,
+              syncedCount: 0,
+              needsConfirmCount: 0,
+              complete: true,
+              message: 'Lịch giao máy và bảo hành của khách này đã được đồng bộ đầy đủ.',
+            }, requestId);
+            return;
+          }
+
+          const batch = await syncRemindersBatch(targets, nextReminders, {
+            allowPatchExisting: Boolean(item.allowPatchExisting),
+            onProgress: ({ completed, total, currentTitle }) => {
+              persistNativeShellActionResult('customers:syncGoogleCalendar', {
+                complete: false,
+                message: `Đang đồng bộ Google Calendar (${completed}/${total}): ${currentTitle}`,
+              }, requestId);
+            },
+          });
+          calendarRemindersRef.current = batch.updatedAll;
+          setCalendarReminders(batch.updatedAll);
+          if (batch.authRequired) setGoogleAccessReady(false);
+
+          const message = batch.needsConfirmReminders.length > 0
+            ? 'Có ' + batch.needsConfirmReminders.length + ' sự kiện Google Lịch cũ đã thay đổi. Bấm xác nhận để cập nhật.'
+            : batch.syncedCount > 0
+              ? 'Đã đồng bộ ' + batch.syncedCount + ' lịch lên Google Calendar.'
+              : batch.authRequired
+                ? 'Phiên Google Calendar hết hạn hoặc chưa đủ quyền. Hãy đăng nhập Google lại.'
+                : batch.errorMessage || 'Không có lịch mới cần đồng bộ.';
+          persistNativeShellActionResult('customers:syncGoogleCalendar', {
+            ok: !batch.authRequired && batch.needsConfirmReminders.length === 0 && !batch.errorMessage,
+            syncedCount: batch.syncedCount,
+            needsConfirmCount: batch.needsConfirmReminders.length,
+            complete: true,
+            message,
+          }, requestId);
+        } catch (error) {
+          persistNativeShellActionResult('customers:syncGoogleCalendar', {
+            ok: false,
+            needsConfirmCount: 0,
+            complete: true,
+            message: error instanceof Error ? error.message : 'Không đồng bộ được Google Calendar.',
+          }, requestId);
+        }
+      })();
+    },
+    'customers:syncGoogleContacts': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { requestId?: unknown; name?: unknown; phone?: unknown };
+      const requestId = String(item.requestId || '').trim();
+      if (!requestId) return;
+      void syncCustomerToGoogleContacts(String(item.name || ''), String(item.phone || ''))
+        .then((result) => {
+          persistNativeShellActionResult('customers:syncGoogleContacts', {
+            ok: result.ok,
+            created: result.created,
+            alreadyExists: Boolean(result.alreadyExists),
+            message: result.message,
+          }, requestId);
+        })
+        .catch((error) => {
+          persistNativeShellActionResult('customers:syncGoogleContacts', {
+            ok: false,
+            message: error instanceof Error ? error.message : 'Không đồng bộ được Google Contacts.',
+          }, requestId);
+        });
+    },
+    'settings:saveServiceKeys': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      void saveServiceApiKeys(payload as Partial<ServiceApiKeys>).then((saved) => {
+        persistNativeShellActionResult('settings:saveServiceKeys', {
+          message: 'Đã lưu khóa dịch vụ phụ trợ.',
+          saved: Boolean(saved),
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:saveServiceKeys', {
+          message: error instanceof Error ? error.message : 'Không lưu được khóa dịch vụ.',
+        });
+      });
+    },
+    'settings:saveInvoiceTemplate': (payload) => {
+      const templateId = payload && typeof payload === 'object'
+        ? String((payload as { templateId?: unknown }).templateId || '')
+        : '';
+      if (!templateId) return;
+      try { localStorage.setItem('vl_invoice_template_v1', templateId); } catch {}
+      setSettings((previous) => ({ ...previous, defaultInvoiceTemplate: templateId as AppSettings['defaultInvoiceTemplate'] }));
+      persistNativeShellActionResult('settings:saveInvoiceTemplate', { message: 'Đã lưu mẫu hóa đơn.' });
+    },
+    'settings:saveWifiPrinter': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { name?: unknown; ip?: unknown; port?: unknown; lastConnectedAt?: unknown };
+      const ip = String(item.ip || '').trim();
+      const port = Number(item.port) || 9100;
+      if (!ip || !Number.isInteger(port) || port < 1 || port > 65535) {
+        persistNativeShellActionResult('settings:saveWifiPrinter', { message: 'Địa chỉ IP hoặc cổng máy in không hợp lệ.' });
+        return;
+      }
+      const saved = {
+        id: `wifi-${ip}-${port}`,
+        name: String(item.name || '').trim() || `Máy in ${ip}`,
+        ip,
+        port,
+        lastConnectedAt: String(item.lastConnectedAt || new Date().toISOString()),
+      };
+      try { localStorage.setItem('vl_saved_wifi_printer_v1', JSON.stringify(saved)); } catch {}
+      setSettings((previous) => {
+        const list = previous.wifiPrinters || [];
+        return {
+          ...previous,
+          defaultWifiPrinter: saved,
+          wifiPrinters: [saved, ...list.filter((p) => !(p.ip === ip && p.port === port))].slice(0, 6),
+        };
+      });
+      persistNativeShellActionResult('settings:saveWifiPrinter', { message: `Đã lưu máy in ${saved.name}.` });
+    },
+    'settings:scanWifiPrinters': (payload) => {
+      void nativeScanWifiPrinters().then((result) => {
+        persistNativeShellActionResult('settings:scanWifiPrinters', {
+          printers: result.printers || [],
+          error: result.error || '',
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:scanWifiPrinters', {
+          printers: [],
+          error: error instanceof Error ? error.message : 'Không quét được máy in.',
+        });
+      });
+    },
+    'settings:testWifiPrinter': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { ip?: unknown; port?: unknown };
+      const ip = String(item.ip || '').trim();
+      const port = Number(item.port) || 9100;
+      void nativeTestWifiPrinter(ip, port).then((result) => {
+        persistNativeShellActionResult('settings:testWifiPrinter', {
+          reachable: Boolean(result.reachable),
+          error: result.error || '',
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:testWifiPrinter', {
+          reachable: false,
+          error: error instanceof Error ? error.message : 'Không kiểm tra được máy in.',
+        });
+      });
+    },
+    'settings:smartBackup': () => {
+      void handleRunSmartBackup(true).then(() => {
+        persistNativeShellActionResult('settings:smartBackup', {
+          message: 'Đã tạo bản sao từ snapshot dữ liệu kinh doanh mới nhất. Kiểm tra trạng thái đồng bộ Google Drive.',
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:smartBackup', {
+          message: error instanceof Error ? error.message : 'Sao lưu thất bại.',
+        });
+      });
+    },
+    'settings:shareNativeDbBackup': () => {
+      void nativeSharePreMigrationDatabaseBackup().then((result) => {
+        persistNativeShellActionResult('settings:shareNativeDbBackup', {
+          message: result.shared
+            ? `Đã mở chia sẻ bản sao DB: ${result.fileName || 'DB backup'}.`
+            : result.error || 'Không tạo được bản sao DB Native.',
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:shareNativeDbBackup', {
+          message: error instanceof Error ? error.message : 'Không chia sẻ được bản sao DB.',
+        });
+      });
+    },
+    'settings:restoreBackup': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      void handleRestoreBackupFromSettings(payload as LocalDatabaseSnapshot)
+        .then(() => {
+          persistNativeShellActionResult('settings:restoreBackup', {
+            message: 'Đã khôi phục dữ liệu, đồng bộ Room Native và cập nhật toàn bộ thiết lập.',
+          });
+        })
+        .catch((error) => {
+          persistNativeShellActionResult('settings:restoreBackup', {
+            message: error instanceof Error ? error.message : 'Không khôi phục được bản sao.',
+          });
+        });
+    },
+    'invoice:savePrintFields': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      try {
+        localStorage.setItem('vl_invoice_fields_v1', JSON.stringify(payload));
+        persistNativeShellActionResult('invoice:savePrintFields', { message: 'Đã lưu tùy chọn in.' });
+      } catch (error) {
+        persistNativeShellActionResult('invoice:savePrintFields', {
+          message: error instanceof Error ? error.message : 'Không lưu được tùy chọn in.',
+        });
+      }
+    },
+    'invoice:printWifi': (payload) => {
+      void (async () => {
+        try {
+          if (!payload || typeof payload !== 'object') throw new Error('Thiếu dữ liệu hóa đơn.');
+          const item = payload as { order?: unknown; options?: unknown; printer?: { ip?: unknown; port?: unknown } };
+          if (!item.order || typeof item.order !== 'object') throw new Error('Đơn hàng không hợp lệ.');
+          const order = item.order as Order;
+          const rawOptions = (item.options && typeof item.options === 'object' ? item.options : {}) as Partial<PrintOptionsConfig>;
+          const options: PrintOptionsConfig = {
+            paperSize: rawOptions.paperSize || '80mm',
+            customWidthMm: Number(rawOptions.customWidthMm) || 80,
+            copies: rawOptions.copies === 2 ? 2 : 1,
+            includeImage: Boolean(rawOptions.includeImage),
+            includeSignature: rawOptions.includeSignature !== false,
+            includeBankLogo: Boolean(rawOptions.includeBankLogo),
+            templateId: rawOptions.templateId || 'standard',
+            fields: {
+              showWarranty: rawOptions.fields?.showWarranty !== false,
+              showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
+              showDeposit: rawOptions.fields?.showDeposit !== false,
+              showRemaining: rawOptions.fields?.showRemaining !== false,
+              showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
+            },
+          };
+          const saved = loadStorage<AppSettings['defaultWifiPrinter']>('vl_saved_wifi_printer_v1', settings.defaultWifiPrinter || null);
+          const ip = String(item.printer?.ip || saved?.ip || '').trim();
+          const port = Number(item.printer?.port || saved?.port || 9100);
+          if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
+          const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
+          const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: 1 });
+          persistNativeShellActionResult('invoice:printWifi', {
+            message: result.printed ? `Đã gửi hóa đơn ${order.orderCode || ''} tới ${ip}:${port}.` : result.error || 'Máy in không nhận lệnh.',
+          });
+        } catch (error) {
+          persistNativeShellActionResult('invoice:printWifi', {
+            message: error instanceof Error ? error.message : 'Không in được qua Wi-Fi.',
+          });
+        }
+      })();
+    },
+    'invoice:printBluetooth': (payload) => {
+      void (async () => {
+        try {
+          if (!payload || typeof payload !== 'object') throw new Error('Thiếu dữ liệu hóa đơn.');
+          const item = payload as { order?: unknown; options?: unknown };
+          if (!item.order || typeof item.order !== 'object') throw new Error('Đơn hàng không hợp lệ.');
+          const order = item.order as Order;
+          const rawOptions = (item.options && typeof item.options === 'object' ? item.options : {}) as Partial<PrintOptionsConfig>;
+          const options: PrintOptionsConfig = {
+            paperSize: rawOptions.paperSize || '80mm',
+            customWidthMm: Number(rawOptions.customWidthMm) || 80,
+            copies: rawOptions.copies === 2 ? 2 : 1,
+            includeImage: Boolean(rawOptions.includeImage),
+            includeSignature: rawOptions.includeSignature !== false,
+            includeBankLogo: Boolean(rawOptions.includeBankLogo),
+            templateId: rawOptions.templateId || 'standard',
+            fields: {
+              showWarranty: rawOptions.fields?.showWarranty !== false,
+              showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
+              showDeposit: rawOptions.fields?.showDeposit !== false,
+              showRemaining: rawOptions.fields?.showRemaining !== false,
+              showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
+            },
+          };
+          const result = await printOrderViaBluetooth({
+            printer: getSavedBluetoothPrinter(),
+            order,
+            ownerName: settings.ownerName || 'Trần Vĩ Lương',
+            options,
+          });
+          persistNativeShellActionResult('invoice:printBluetooth', { message: result.message });
+        } catch (error) {
+          persistNativeShellActionResult('invoice:printBluetooth', {
+            message: error instanceof Error ? error.message : 'Không in được qua Bluetooth.',
+          });
+        }
+      })();
+    },
+    'invoice:printAndroid': (payload) => {
+      void (async () => {
+        try {
+          if (!payload || typeof payload !== 'object') throw new Error('Thiếu dữ liệu hóa đơn.');
+          const item = payload as { order?: unknown; options?: unknown };
+          if (!item.order || typeof item.order !== 'object') throw new Error('Đơn hàng không hợp lệ.');
+          const order = item.order as Order;
+          const rawOptions = (item.options && typeof item.options === 'object' ? item.options : {}) as Partial<PrintOptionsConfig>;
+          const options: PrintOptionsConfig = {
+            paperSize: rawOptions.paperSize || 'A4',
+            customWidthMm: Number(rawOptions.customWidthMm) || 80,
+            copies: rawOptions.copies === 2 ? 2 : 1,
+            includeImage: Boolean(rawOptions.includeImage),
+            includeSignature: rawOptions.includeSignature !== false,
+            includeBankLogo: Boolean(rawOptions.includeBankLogo),
+            templateId: rawOptions.templateId || 'standard',
+            fields: {
+              showWarranty: rawOptions.fields?.showWarranty !== false,
+              showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
+              showDeposit: rawOptions.fields?.showDeposit !== false,
+              showRemaining: rawOptions.fields?.showRemaining !== false,
+              showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
+            },
+          };
+          const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
+          const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${options.paperSize === 'A5' ? 'A5' : options.paperSize === 'A4' ? 'A4' : '80mm auto'};margin:8mm}body{font-family:Arial,sans-serif;color:#111}pre{white-space:pre-wrap;font:12pt/1.45 monospace}</style></head><body><pre>${lines.map(escapeHtml).join('\n')}</pre></body></html>`;
+          const result = await nativePrintWithAndroidPrintManager({
+            title: `Hóa đơn ${order.orderCode || order.id}`,
+            html,
+            paperSize: options.paperSize,
+            orientation: 'portrait',
+          });
+          persistNativeShellActionResult('invoice:printAndroid', {
+            message: result.started ? 'Đã mở Android Print Manager.' : result.error || 'Không mở được trình in Android.',
+          });
+        } catch (error) {
+          persistNativeShellActionResult('invoice:printAndroid', {
+            message: error instanceof Error ? error.message : 'Không in được qua Android Print Manager.',
+          });
+        }
+      })();
+    },
+  };
+
+  useEffect(() => {
+    const handleNativeShellAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ action?: string; payload?: unknown }>).detail;
+      const action = String(detail?.action || '');
+      if (!action) return;
+      nativeShellActionHandlersRef.current[action]?.(detail?.payload);
+    };
+    window.addEventListener('vl-native-shell-action', handleNativeShellAction);
+    return () => window.removeEventListener('vl-native-shell-action', handleNativeShellAction);
+  }, []);
+
   const handleIncomingNotification = (
     item: NotificationItem,
-    opts?: { skipJsTts?: boolean; logLine?: string }
+    opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string }
   ) => {
+    const fromSystemStatusBar = opts?.source === 'native';
+    // Keep a searchable event log for History/Assistant Work, but never mirror
+    // Android status-bar notifications into the app's own toast capsule/inbox.
     upsertNotificationHistoryLog(item, { logLine: opts?.logLine });
-    const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
-    showFloatingToast({
-      severity: 'info',
-      title: item.appName || 'Thông báo mới',
-      message: capsuleMessage || 'Có thông báo mới.',
-      details: capsuleMessage || 'Có thông báo mới.',
-    });
+    if (!fromSystemStatusBar) {
+      const capsuleMessage = [item.sender, item.message].filter(Boolean).join(': ');
+      showCapsuleNotice({
+        severity: 'info',
+        title: item.appName || 'Thông báo mới',
+        message: capsuleMessage || 'Có thông báo mới.',
+        details: capsuleMessage || 'Có thông báo mới.',
+      });
+    }
 
     const proactiveCandidate = analyzeNotificationForProactivePrompt(
       item,
@@ -3705,7 +5146,7 @@ export default function App() {
       if (canVoiceNow) {
         const dispatchStatus = audioTaskManager.enqueueOrSpeakNotification({
           id: `${item.id}-proactive`,
-          signature: `proactive:${proactiveCandidate.fingerprint}`.slice(0, 140),
+          signature: `proactive:${String(proactiveCandidate.fingerprint || '')}`.slice(0, 140),
           text: proactiveCandidate.speechPrompt,
           speakFn: () => {
             speakVietnamese(proactiveCandidate.speechPrompt, {
@@ -3733,26 +5174,29 @@ export default function App() {
         deferReason,
         spokenAt,
       };
-      const nextList = [savedSuggestion, ...proactiveSuggestionsRef.current].slice(0, 120);
+      const nextList = [savedSuggestion, ...safeArray<ProactiveNotifSuggestion>(proactiveSuggestionsRef.current)].slice(0, 120);
       proactiveSuggestionsRef.current = nextList;
       setProactiveSuggestions(nextList);
       if (settingsRef.current.assistantEnabled && settingsRef.current.proactiveNotifVoiceEnabled !== false && !inQuiet) {
         setActiveProactiveVoiceSuggestion(savedSuggestion);
       }
-      if (!inQuiet) {
+      const isVerifiedMachinePayment = proactiveCandidate.group === 'bank_transfer' || proactiveCandidate.group === 'deposit_debt';
+      if (!inQuiet && (!fromSystemStatusBar || isVerifiedMachinePayment)) {
         setActiveProactiveBanner(savedSuggestion);
-        showFloatingToast({
+        showCapsuleNotice({
           severity: 'info',
           title: `${savedSuggestion.appName} · ${PROACTIVE_GROUP_LABELS[savedSuggestion.group]}`,
           message: savedSuggestion.shortSummary,
           details: savedSuggestion.speechPrompt,
           durationMs: 10000,
           actions: [
-            {
-              label: 'Tạo đơn',
-              primary: true,
-              onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
-            },
+            ...(isVerifiedMachinePayment
+              ? [{
+                  label: 'Tạo đơn máy',
+                  primary: true,
+                  onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
+                }]
+              : []),
             {
               label: 'Lưu khách & Nhắc',
               onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
@@ -3777,8 +5221,18 @@ export default function App() {
     };
     const isSelectedApp = () => {
       if (!item.packageName) return true;
-      const found = apps.find((a) => a.packageName === item.packageName);
-      return found ? Boolean(found.selected) : true;
+      const selectedForProfile = apps.find((a) =>
+        a.packageName === item.packageName &&
+        String(a.profileId || '0') === String(item.profileId || '0')
+      );
+      if (selectedForProfile) return Boolean(selectedForProfile.selected);
+      if (!item.profileId) {
+        // Legacy notifications predate Android user IDs; match any selected
+        // installed instance of that package rather than dropping history.
+        const legacyMatch = apps.find((a) => a.packageName === item.packageName && a.selected);
+        if (legacyMatch) return true;
+      }
+      return false;
     };
     const proactiveSilentMode = Boolean(
       proactiveCandidate && (
@@ -3797,7 +5251,7 @@ export default function App() {
 
     const queueNotificationSpeech = (speechText: string) => {
       if (!shouldSpeak || proactiveSpokenHandled) return;
-      const signature = stripAccentsLower(`${item.packageName || item.appName}|${item.sender}|${item.message}`).slice(
+      const signature = String(stripAccentsLower(`${item.packageName || item.appName}|${item.sender}|${item.message}`) || '').slice(
         0,
         140
       );
@@ -3817,11 +5271,13 @@ export default function App() {
       });
     };
 
-    if (settings.autoOrderFromBankEnabled !== false) {
+    if (!fromSystemStatusBar && settings.autoOrderFromBankEnabled !== false) {
       const parsed = parseIncomingTransferNotification(item, customers);
       if (parsed) {
-        setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
-        setIncomingTransferAlert(parsed);
+        if (!fromSystemStatusBar) {
+          setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
+          setIncomingTransferAlert(parsed);
+        }
         setShowExistingOrderPicker(false);
         const amountSpeech = formatVNMoneySpeech(parsed.amount);
         queueNotificationSpeech(
@@ -3833,7 +5289,9 @@ export default function App() {
       }
     }
 
-    setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
+    if (!fromSystemStatusBar) {
+      setNotifications((prev) => [{ ...item, readAloud: shouldSpeak }, ...prev]);
+    }
     const inquiry = detectCustomerInquiry({
       sender: item.sender,
       message: item.message,
@@ -3904,8 +5362,14 @@ export default function App() {
   };
 
   const handleReadAllUnreadNotifications = () => {
-    const selectedSet = new Set(apps.filter((a) => a.selected).map((a) => a.packageName));
-    const list = notifications.filter((n) => selectedSet.has(n.packageName));
+    const selectedSet = new Set(apps.filter((a) => a.selected).map((a) =>
+      `${String(a.profileId || '0')}:${a.packageName}`
+    ));
+    const legacySelectedSet = new Set(apps.filter((a) => a.selected).map((a) => a.packageName));
+    const list = notifications.filter((n) =>
+      selectedSet.has(`${String(n.profileId || '0')}:${n.packageName}`) ||
+      (!n.profileId && legacySelectedSet.has(n.packageName))
+    );
     if (list.length === 0) {
       speak('Hiện không có thông báo mới nào từ các ứng dụng đã chọn.');
       return;
@@ -3976,7 +5440,7 @@ export default function App() {
         onOpenWeb={() => handleSelectTab('web')}
       />
 
-      {/* Liquid Glass Top Header (Desktop 9-Tab Nav; hidden on mobile/tablet where bottom tab bar handles navigation) */}
+      {/* Liquid Glass Top Header (Desktop 7-Tab Nav; hidden on mobile/tablet where bottom tab bar handles navigation) */}
       <header
         className={`hidden lg:block shrink-0 z-30 px-2.5 sm:px-4 md:px-6 pt-safe ${
           isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''
@@ -4005,7 +5469,7 @@ export default function App() {
             </span>
           </button>
 
-          {/* Desktop 9-Tab 3D Icon Nav */}
+          {/* Desktop 7-Tab 3D Icon Nav */}
           <nav className="hidden lg:flex items-center gap-1 overflow-x-auto py-1">
             {tabs.map((tab) => {
               const active = activeTab === tab.id;
@@ -4069,6 +5533,29 @@ export default function App() {
               </button>
             )}
 
+            {googleProfile?.uid && isNativeAndroid() && (
+              <button type="button" disabled={!businessHydrationReady} title={businessHydrationError || (businessHydrationReady ? 'Mở giao diện Android Native' : 'Đang xác minh và đồng bộ dữ liệu bán hàng…')} onClick={() => {
+                // Pause all React-to-Room snapshot writes before the overlay starts.
+                // Native Compose becomes the active editor until its close event has
+                // refreshed Room back into React and re-enabled hydration.
+                setBusinessHydrationReady(false);
+                void nativeOpenNativeShell(googleProfile.uid, {
+                  vl_orders: orders,
+                  vl_customers: customers,
+                  vl_inventory: inventory,
+                }).then((opened) => {
+                  if (!opened) {
+                    setBusinessHydrationReady(true);
+                    showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: 'Không mở được Native Shell. Kiểm tra phiên Firebase đang đăng nhập.' });
+                  }
+                }).catch((error: unknown) => {
+                  setBusinessHydrationReady(true);
+                  showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: error instanceof Error ? error.message : 'Không mở được Native Shell.' });
+                });
+              }} className="btn-glass-secondary min-h-[38px] px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                {businessHydrationReady ? 'Mở Native Shell' : businessHydrationError ? 'Dữ liệu chưa đồng bộ' : 'Đang đồng bộ…'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleSelectTab('orders')}
@@ -4126,7 +5613,7 @@ export default function App() {
                     if (digits.length < 8) {
                       const msg = `Khách ${topC.name} chưa có số điện thoại hợp lệ.`;
                       speakAction(msg);
-                      showFloatingToast({
+                      showCapsuleNotice({
                         severity: 'warning',
                         title: 'Thiếu số điện thoại',
                         message: msg,
@@ -4147,6 +5634,7 @@ export default function App() {
                       customerName: learnedHabits.topCustomer!.name,
                       phone: learnedHabits.topCustomer!.phone,
                     });
+                    setSalesSection('create');
                     setActiveTab('orders');
                   }}
                   className="btn-glass-secondary min-h-[34px] px-3 text-xs font-bold cursor-pointer"
@@ -4180,253 +5668,315 @@ export default function App() {
               onEditOrder={handleEditOrderFromList}
               onDeleteOrder={handleDeleteOrder}
               onSpeakAction={speakAction}
+              onActivateAssistant={() => {
+                setWakeTestRemainder(undefined);
+                setWakeTestSignal((v) => v + 1);
+              }}
             />
           </div>
         )}
 
         {visitedTabs.includes('orders') && (
           <div className={activeTab === 'orders' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'orders'}>
-            <TabOrders
-              orders={orders}
-              customers={customers}
-              inventory={inventory}
-              savedBank={savedBank}
-              settings={settings}
-              learnedHabits={learnedHabits}
-              isActive={activeTab === 'orders'}
-              prefill={orderPrefill}
-              onClearPrefill={() => setOrderPrefill(null)}
-              onSaveOrder={handleSaveOrder}
-              onUpdateOrder={handleUpdateOrder}
-              onDeleteOrder={handleDeleteOrder}
-              onSaveBankAccount={setSavedBank}
-              onPreviewOrder={(ord) => {
-                setPreviewOpts({});
-                setPreviewOrder(ord);
-              }}
-              onSpeakAction={speakAction}
-              onSpeakUrgent={speakUrgent}
-              onAfterSaveOrder={handleAfterSaveOrder}
-              onReportAppError={reportAppError}
-              onOpenShopSettings={handleOpenShopSettings}
-            />
-          </div>
-        )}
-
-        {visitedTabs.includes('inventory') && (
-          <div className={activeTab === 'inventory' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'inventory'}>
-            <TabInventory
-              inventory={inventory}
-              orders={orders}
-              onAddItem={(item) => {
-                setInventory((prev) => [
-                  { ...item, id: `inv-${Date.now()}`, createdAt: new Date().toISOString() },
-                  ...prev,
-                ]);
-                dispatchActionTtsEvent('save', {
-                  entity: 'kho máy',
-                  label: item.name,
-                  message: `Đã lưu máy ${item.name} vào kho`,
-                });
-              }}
-              onUpdateItem={(id, item) => {
-                setInventory((prev) => prev.map((entry) => entry.id === id ? { ...entry, ...item } : entry));
-                dispatchActionTtsEvent('save', {
-                  entity: 'kho máy',
-                  label: item.name,
-                  message: `Đã cập nhật thông tin máy ${item.name} trong kho`,
-                });
-              }}
-              onDeleteItem={(id) => {
-                const targetItem = inventory.find((i) => i.id === id);
-                setInventory((prev) => prev.filter((i) => i.id !== id));
-                dispatchActionTtsEvent('delete', {
-                  entity: 'kho máy',
-                  label: targetItem?.name,
-                  message: targetItem ? `Đã xóa máy ${targetItem.name} khỏi kho` : 'Đã xóa máy khỏi kho',
-                });
-              }}
-              onQuickCreateOrder={(item) => {
-                setOrderPrefill({
-                  productName: item.name,
-                  productImage: item.imageUrl || item.imageUrls?.[0],
-                  totalPrice: item.price,
-                  warranty: item.warranty || '',
-                });
-                handleSelectTab('orders');
-              }}
-              onSpeakAction={speakAction}
-            />
-          </div>
-        )}
-
-        {visitedTabs.includes('customers') && (
-          <div className={activeTab === 'customers' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'customers'}>
-            <TabCustomers
-            customers={customers}
-            orders={orders}
-            calendarReminders={calendarReminders}
-            googleProfile={googleProfile}
-            hasGoogleAccessToken={googleAccessReady && Boolean(getGoogleAccessToken())}
-            shopAddress={settings.shopAddress}
-            shopLat={settings.shopLat}
-            shopLon={settings.shopLon}
-            shopAddressConfigured={Boolean(settings.shopAddressConfigured)}
-            onOpenShopSettings={handleOpenShopSettings}
-            onOrderForCustomer={(customer) => {
-              setOrderPrefill({
-                customerName: customer.name,
-                phone: customer.phone,
-                address: customer.address,
-              });
-              handleSelectTab('orders');
-            }}
-            onEditOrder={(ord) => handleEditOrderFromList(ord)}
-            onDeleteOrder={handleDeleteOrder}
-            onSpeakAction={speakAction}
-            onSyncCustomerCalendar={async (customer, options) => {
-              const cPhone = normalizeVNPhone(customer.phone || '');
-              const targets = calendarRemindersRef.current.filter((r) => {
-                const rPhone = normalizeVNPhone(r.phone || '');
-                const matchesCustomer =
-                  (cPhone && rPhone && cPhone === rPhone) ||
-                  stripAccentsLower(r.customerName) === stripAccentsLower(customer.name);
-                return matchesCustomer && r.syncStatus !== 'synced';
-              });
-              if (targets.length === 0) {
-                return {
-                  ok: true,
-                  syncedCount: 0,
-                  needsConfirmCount: 0,
-                  message: 'Tất cả lịch giao máy và bảo hành của khách này đã đồng bộ rồi ạ.',
-                };
-              }
-              const batch = await syncRemindersBatch(targets, calendarRemindersRef.current, {
-                allowPatchExisting: options?.allowPatchExisting,
-              });
-              calendarRemindersRef.current = batch.updatedAll;
-              setCalendarReminders(batch.updatedAll);
-              if (batch.authRequired) {
-                setGoogleAccessReady(false);
-                return {
-                  ok: false,
-                  authRequired: true,
-                  syncedCount: batch.syncedCount,
-                  needsConfirmCount: batch.needsConfirmReminders.length,
-                  message: 'Phiên Google Lịch cần đăng nhập lại để đồng bộ trực tiếp.',
-                };
-              }
-              if (batch.needsConfirmReminders.length > 0 && !options?.allowPatchExisting) {
-                return {
-                  ok: batch.syncedCount > 0,
-                  syncedCount: batch.syncedCount,
-                  needsConfirmCount: batch.needsConfirmReminders.length,
-                  message:
-                    batch.syncedCount > 0
-                      ? `Đã đồng bộ ${batch.syncedCount} sự kiện mới. Còn ${batch.needsConfirmReminders.length} sự kiện cũ đã sửa cần xác nhận cập nhật.`
-                      : `Có ${batch.needsConfirmReminders.length} sự kiện cũ vừa sửa, bấm Xác nhận cập nhật để ghi lên Google Lịch.`,
-                };
-              }
-              if (batch.syncedCount > 0) {
-                return {
-                  ok: true,
-                  syncedCount: batch.syncedCount,
-                  needsConfirmCount: 0,
-                  message: `Đã đồng bộ ${batch.syncedCount} sự kiện lên Google Lịch: ${batch.syncedSummaries.join(', ')}.`,
-                };
-              }
-              return {
-                ok: false,
-                syncedCount: 0,
-                needsConfirmCount: 0,
-                message: batch.errorMessage || 'Không thể đồng bộ lên Google Lịch lúc này.',
-              };
-            }}
-            onSignInAndSyncCustomer={async (customer) => {
-              try {
-                const res = await googleSignIn();
-                setGoogleProfile(res.profile);
-                setGoogleAccessReady(true);
-                setSettings((prev) => ({
-                  ...prev,
-                  ownerName: res.profile.displayName || prev.ownerName,
-                  googleEmail: res.profile.email || prev.googleEmail,
-                }));
-
-                const cPhone = normalizeVNPhone(customer.phone || '');
-                const customerTargets = calendarRemindersRef.current.filter((r) => {
-                  const rPhone = normalizeVNPhone(r.phone || '');
-                  const matchesCustomer =
-                    (cPhone && rPhone && cPhone === rPhone) ||
-                    stripAccentsLower(r.customerName) === stripAccentsLower(customer.name);
-                  return matchesCustomer && !r.googleEventId && r.syncStatus !== 'synced';
-                });
-                const allNewTargets = calendarRemindersRef.current.filter(
-                  (r) => !r.googleEventId && r.syncStatus !== 'synced'
-                );
-                const targets = allNewTargets.length > 0 ? allNewTargets : customerTargets;
-                if (targets.length === 0) {
-                  return {
-                    ok: true,
-                    syncedCount: 0,
-                    needsConfirmCount: 0,
-                    message: `Đã kết nối Google (${res.profile.email}). Tất cả sự kiện đã được đồng bộ.`,
-                  };
-                }
-                const batch = await syncRemindersBatch(targets, calendarRemindersRef.current, {
-                  allowPatchExisting: false,
-                });
-                calendarRemindersRef.current = batch.updatedAll;
-                setCalendarReminders(batch.updatedAll);
-                return {
-                  ok: batch.syncedCount > 0 || !batch.errorMessage,
-                  syncedCount: batch.syncedCount,
-                  needsConfirmCount: batch.needsConfirmReminders.length,
-                  message:
-                    batch.syncedCount > 0
-                      ? `Đã đăng nhập & đồng bộ ${batch.syncedCount} sự kiện lên Google Lịch (${batch.syncedSummaries.join(', ')}).`
-                      : batch.errorMessage || 'Đã đăng nhập Google thành công.',
-                };
-              } catch (err: unknown) {
-                return {
-                  ok: false,
-                  syncedCount: 0,
-                  needsConfirmCount: 0,
-                  message:
-                    err instanceof Error
-                      ? err.message
-                      : 'Chưa hoàn tất đăng nhập Google.',
-                };
-              }
-            }}
-            onSyncSingleReminder={async (reminder, allowPatchExisting) => {
-              const res = await syncReminderToGoogleCalendar(reminder, {
-                allowPatchExisting,
-              });
-              if (res.ok) {
-                const updated = calendarRemindersRef.current.map((r) =>
-                  r.id === reminder.id
-                    ? {
-                        ...r,
-                        syncStatus: 'synced' as const,
-                        googleEventId: res.eventId || r.googleEventId,
-                        googleEventUrl: res.eventUrl || r.googleEventUrl,
-                        lastError: undefined,
-                        updatedAt: new Date().toISOString(),
-                      }
-                    : r
-                );
-                calendarRemindersRef.current = updated;
-                setCalendarReminders(updated);
-                return { ok: true, message: res.message };
-              }
-              if (res.reason === 'AUTH_REQUIRED') {
-                setGoogleAccessReady(false);
-                return { ok: false, authRequired: true, message: res.message };
-              }
-              return { ok: false, message: res.message };
-            }}
-            />
+            <div className="mb-3 grid grid-cols-3 gap-2 rounded-2xl border border-white/60 bg-white/35 p-1.5 shadow-lg backdrop-blur-xl" role="tablist" aria-label="Danh mục bán hàng">
+              {([
+                { id: 'create', label: 'Tạo đơn' },
+                { id: 'customers', label: 'Khách hàng' },
+                { id: 'inventory', label: 'Kho hàng' },
+              ] as const).map((item) => (
+                <button key={item.id} type="button" role="tab" aria-selected={salesSection === item.id}
+                  onClick={() => setSalesSection(item.id)}
+                  className={`min-h-[40px] rounded-xl px-2 text-xs font-extrabold transition-all ${salesSection === item.id ? 'bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-500 text-white shadow-md' : 'bg-white/55 text-slate-700 hover:bg-white/80'}`}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {salesSection === 'create' && (
+              <TabOrders
+                            orders={orders}
+                            customers={customers}
+                            inventory={inventory}
+                            savedBank={savedBank}
+                            settings={settings}
+                            learnedHabits={learnedHabits}
+                            isActive={activeTab === 'orders' && salesSection === 'create'}
+                            prefill={orderPrefill}
+                            onClearPrefill={() => setOrderPrefill(null)}
+                            onSaveOrder={handleSaveOrder}
+                            onUpdateOrder={handleUpdateOrder}
+                            onDeleteOrder={handleDeleteOrder}
+                            onSaveBankAccount={setSavedBank}
+                            onPreviewOrder={(ord) => {
+                              setPreviewOpts({});
+                              setPreviewOrder(ord);
+                            }}
+                            onSpeakAction={speakAction}
+                            onSpeakUrgent={speakUrgent}
+                            onAfterSaveOrder={handleAfterSaveOrder}
+                            onReportAppError={reportAppError}
+                            onOpenShopSettings={handleOpenShopSettings}
+                          />
+            )}
+            {salesSection === 'inventory' && (
+              <TabInventory
+                            inventory={normalizeInventoryRecords(inventory)}
+                            orders={normalizeOrderRecords(orders)}
+                            onAddItem={(item) => {
+                              setInventory((prev) => [
+                                { ...item, id: createBusinessRecordId('inv'), createdAt: new Date().toISOString() },
+                                ...safeArray<InventoryItem>(prev),
+                              ]);
+                              dispatchActionTtsEvent('save', {
+                                entity: 'kho máy',
+                                label: item.name,
+                                message: `Đã lưu máy ${item.name} vào kho`,
+                              });
+                            }}
+                            onUpdateItem={(id, item) => {
+                              setInventory((prev) => safeArray<InventoryItem>(prev).map((entry) => entry.id === id ? { ...entry, ...item } : entry));
+                              dispatchActionTtsEvent('save', {
+                                entity: 'kho máy',
+                                label: item.name,
+                                message: `Đã cập nhật thông tin máy ${item.name} trong kho`,
+                              });
+                            }}
+                            onDeleteItem={(id) => {
+                              const targetItem = safeArray<InventoryItem>(inventory).find((i) => i.id === id);
+                              if (!targetItem) return;
+                              const itemName = stripAccentsLower(targetItem.name || '');
+                              const linkedOrders = safeArray<Order>(orders).filter((order) => {
+                                const linkedInventoryId = String(order.inventoryId || '').trim();
+                                if (linkedInventoryId) return linkedInventoryId === id;
+                                return stripAccentsLower(order.productName || '') === itemName;
+                              });
+                              if (linkedOrders.length > 0) {
+                                speakAction('Không thể xóa máy ' + targetItem.name + ' vì đang được gắn với ' + linkedOrders.length + ' đơn hàng. Hãy giữ máy trong kho để bảo toàn liên kết.');
+                                return;
+                              }
+                              if (!persistBusinessDeletionMarker('inventory', id, googleProfile?.uid)) {
+                                showCapsuleNotice({ severity: 'error', title: 'Chưa xóa máy', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+                                return;
+                              }
+                              setInventory((prev) => safeArray<InventoryItem>(prev).filter((i) => i.id !== id));
+                              dispatchActionTtsEvent('delete', {
+                                entity: 'kho máy',
+                                label: targetItem?.name,
+                                message: targetItem ? `Đã xóa máy ${targetItem.name} khỏi kho` : 'Đã xóa máy khỏi kho',
+                              });
+                            }}
+                            onQuickCreateOrder={(item) => {
+                              setOrderPrefill({
+                                productName: item.name,
+                                inventoryId: item.id,
+                                productImage: item.imageUrl || item.imageUrls?.[0],
+                                totalPrice: item.price,
+                                warranty: item.warranty || '',
+                              });
+                              setSalesSection('create');
+                              handleSelectTab('orders');
+                            }}
+                            onSpeakAction={speakAction}
+                          />
+            )}
+            {salesSection === 'customers' && (
+              <TabCustomers
+                          customers={normalizeCustomerRecords(customers)}
+                          orders={normalizeOrderRecords(orders)}
+                          calendarReminders={calendarReminders}
+                          googleProfile={googleProfile}
+                          hasGoogleAccessToken={googleAccessReady && Boolean(getGoogleAccessToken())}
+                          shopAddress={settings.shopAddress}
+                          shopLat={settings.shopLat}
+                          shopLon={settings.shopLon}
+                          shopAddressConfigured={Boolean(settings.shopAddressConfigured)}
+                          onOpenShopSettings={handleOpenShopSettings}
+                          onOrderForCustomer={(customer) => {
+                            setOrderPrefill({
+                              customerName: customer.name,
+                              phone: customer.phone,
+                              address: customer.address,
+                            });
+                            setSalesSection('create');
+                            handleSelectTab('orders');
+                          }}
+                          onEditOrder={(ord) => handleEditOrderFromList(ord)}
+                          onDeleteOrder={handleDeleteOrder}
+                          onDeleteCustomer={(customer) => {
+                            const customerName = stripAccentsLower(customer.name || '');
+                            const placeholderPhone = normalizeVNPhone('0900000000');
+                            const linkedOrders = safeArray<Order>(orders).filter((order) => {
+                              if (findCustomerForOrder(order, customers)?.id === customer.id) return true;
+                              const orderCustomerId = String(order.customerId || '').trim();
+                              const hasResolvableCustomerId = Boolean(
+                                orderCustomerId && customers.some((item) => item.id === orderCustomerId)
+                              );
+                              if (hasResolvableCustomerId) return false;
+                              const orderPhone = normalizeVNPhone(order.phone || '');
+                              const hasRealPhone = Boolean(orderPhone && orderPhone !== placeholderPhone);
+                              if (hasRealPhone) {
+                                const customerPhones = [customer.phone, ...(customer.phoneAliases || [])]
+                                  .map((value) => normalizeVNPhone(String(value || '')))
+                                  .filter(Boolean);
+                                return customerPhones.includes(orderPhone);
+                              }
+                              return stripAccentsLower(order.customerName || '') === customerName;
+                            });
+                            if (linkedOrders.length > 0) {
+                              speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết hoặc đơn cũ chưa xác định được hồ sơ. Hãy giữ hồ sơ để bảo toàn lịch sử.');
+                              return;
+                            }
+                            if (!persistBusinessDeletionMarker('customers', customer.id, googleProfile?.uid)) {
+                              showCapsuleNotice({ severity: 'error', title: 'Chưa xóa khách hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+                              return;
+                            }
+                            setCustomers((prev) => safeArray<Customer>(prev).filter((item) => item.id !== customer.id));
+                            speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '.');
+                          }}
+                          onSpeakAction={speakAction}
+                          onSyncCustomerCalendar={async (customer, options) => {
+                            const cPhone = normalizeVNPhone(customer.phone || '');
+                            const targets = calendarRemindersRef.current.filter((r) => {
+                              const rPhone = normalizeVNPhone(r.phone || '');
+                              const matchesCustomer =
+                                (cPhone && rPhone && cPhone === rPhone) ||
+                                stripAccentsLower(r.customerName) === stripAccentsLower(customer.name);
+                              return matchesCustomer && r.syncStatus !== 'synced';
+                            });
+                            if (targets.length === 0) {
+                              return {
+                                ok: true,
+                                syncedCount: 0,
+                                needsConfirmCount: 0,
+                                message: 'Tất cả lịch giao máy và bảo hành của khách này đã đồng bộ rồi ạ.',
+                              };
+                            }
+                            const batch = await syncRemindersBatch(targets, calendarRemindersRef.current, {
+                              allowPatchExisting: options?.allowPatchExisting,
+                            });
+                            calendarRemindersRef.current = batch.updatedAll;
+                            setCalendarReminders(batch.updatedAll);
+                            if (batch.authRequired) {
+                              setGoogleAccessReady(false);
+                              return {
+                                ok: false,
+                                authRequired: true,
+                                syncedCount: batch.syncedCount,
+                                needsConfirmCount: batch.needsConfirmReminders.length,
+                                message: 'Phiên Google Lịch cần đăng nhập lại để đồng bộ trực tiếp.',
+                              };
+                            }
+                            if (batch.needsConfirmReminders.length > 0 && !options?.allowPatchExisting) {
+                              return {
+                                ok: batch.syncedCount > 0,
+                                syncedCount: batch.syncedCount,
+                                needsConfirmCount: batch.needsConfirmReminders.length,
+                                message:
+                                  batch.syncedCount > 0
+                                    ? `Đã đồng bộ ${batch.syncedCount} sự kiện mới. Còn ${batch.needsConfirmReminders.length} sự kiện cũ đã sửa cần xác nhận cập nhật.`
+                                    : `Có ${batch.needsConfirmReminders.length} sự kiện cũ vừa sửa, bấm Xác nhận cập nhật để ghi lên Google Lịch.`,
+                              };
+                            }
+                            if (batch.syncedCount > 0) {
+                              return {
+                                ok: true,
+                                syncedCount: batch.syncedCount,
+                                needsConfirmCount: 0,
+                                message: `Đã đồng bộ ${batch.syncedCount} sự kiện lên Google Lịch: ${batch.syncedSummaries.join(', ')}.`,
+                              };
+                            }
+                            return {
+                              ok: false,
+                              syncedCount: 0,
+                              needsConfirmCount: 0,
+                              message: batch.errorMessage || 'Không thể đồng bộ lên Google Lịch lúc này.',
+                            };
+                          }}
+                          onSignInAndSyncCustomer={async (customer) => {
+                            try {
+                              const res = await googleSignIn();
+                              setGoogleProfile(res.profile);
+                              setGoogleAccessReady(true);
+                              setSettings((prev) => ({
+                                ...prev,
+                                ownerName: res.profile.displayName || prev.ownerName,
+                                googleEmail: res.profile.email || prev.googleEmail,
+                              }));
+              
+                              const cPhone = normalizeVNPhone(customer.phone || '');
+                              const customerTargets = calendarRemindersRef.current.filter((r) => {
+                                const rPhone = normalizeVNPhone(r.phone || '');
+                                const matchesCustomer =
+                                  (cPhone && rPhone && cPhone === rPhone) ||
+                                  stripAccentsLower(r.customerName) === stripAccentsLower(customer.name);
+                                return matchesCustomer && !r.googleEventId && r.syncStatus !== 'synced';
+                              });
+                              const allNewTargets = calendarRemindersRef.current.filter(
+                                (r) => !r.googleEventId && r.syncStatus !== 'synced'
+                              );
+                              const targets = allNewTargets.length > 0 ? allNewTargets : customerTargets;
+                              if (targets.length === 0) {
+                                return {
+                                  ok: true,
+                                  syncedCount: 0,
+                                  needsConfirmCount: 0,
+                                  message: `Đã kết nối Google (${res.profile.email}). Tất cả sự kiện đã được đồng bộ.`,
+                                };
+                              }
+                              const batch = await syncRemindersBatch(targets, calendarRemindersRef.current, {
+                                allowPatchExisting: false,
+                              });
+                              calendarRemindersRef.current = batch.updatedAll;
+                              setCalendarReminders(batch.updatedAll);
+                              return {
+                                ok: batch.syncedCount > 0 || !batch.errorMessage,
+                                syncedCount: batch.syncedCount,
+                                needsConfirmCount: batch.needsConfirmReminders.length,
+                                message:
+                                  batch.syncedCount > 0
+                                    ? `Đã đăng nhập & đồng bộ ${batch.syncedCount} sự kiện lên Google Lịch (${batch.syncedSummaries.join(', ')}).`
+                                    : batch.errorMessage || 'Đã đăng nhập Google thành công.',
+                              };
+                            } catch (err: unknown) {
+                              return {
+                                ok: false,
+                                syncedCount: 0,
+                                needsConfirmCount: 0,
+                                message:
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Chưa hoàn tất đăng nhập Google.',
+                              };
+                            }
+                          }}
+                          onSyncSingleReminder={async (reminder, allowPatchExisting) => {
+                            const res = await syncReminderToGoogleCalendar(reminder, {
+                              allowPatchExisting,
+                            });
+                            if (res.ok) {
+                              const updated = calendarRemindersRef.current.map((r) =>
+                                r.id === reminder.id
+                                  ? {
+                                      ...r,
+                                      syncStatus: 'synced' as const,
+                                      googleEventId: res.eventId || r.googleEventId,
+                                      googleEventUrl: res.eventUrl || r.googleEventUrl,
+                                      lastError: undefined,
+                                      updatedAt: new Date().toISOString(),
+                                    }
+                                  : r
+                              );
+                              calendarRemindersRef.current = updated;
+                              setCalendarReminders(updated);
+                              return { ok: true, message: res.message };
+                            }
+                            if (res.reason === 'AUTH_REQUIRED') {
+                              setGoogleAccessReady(false);
+                              return { ok: false, authRequired: true, message: res.message };
+                            }
+                            return { ok: false, message: res.message };
+                          }}
+                          />
+            )}
           </div>
         )}
 
@@ -4473,7 +6023,7 @@ export default function App() {
               onClearTodayNotifications={() => {
                 const todayIso = new Date().toISOString().slice(0, 10);
                 setNotifications((prev) =>
-                  prev.filter((n) => n.timestamp.slice(0, 10) !== todayIso)
+                  safeArray<NotificationItem>(prev).filter((n) => String(n?.timestamp || '').slice(0, 10) !== todayIso)
                 );
               }}
               onReadSingleNotification={handleReadNotification}
@@ -4512,6 +6062,7 @@ export default function App() {
               onSetActiveEmbed={setActiveEmbed}
               showMediaPlayer={showWebMediaPlayer}
               bottomNavHidden={webNavHidden}
+              assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleWebContentScroll}
             />
           </div>
@@ -4591,7 +6142,7 @@ export default function App() {
               return diag;
             }}
             onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
-            onRestoreBackup={handleApplyFullRestoreSnapshot}
+            onRestoreBackup={handleRestoreBackupFromSettings}
             onSpeakText={(t: string, persona?: AppSettings['voicePersona']) => speak(t, persona)}
             onDeleteHabit={(key: HabitKey) => {
               clearSingleHabitKey(key);
@@ -4654,9 +6205,10 @@ export default function App() {
         />
       </main>
 
-      {/* Mobile / Tablet 9-Tab Liquid Glass Bottom Bar — aligned horizontal baseline, 32px icons, 55px center circle +12px */}
+      {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
         ref={bottomNavRef}
+        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           position: 'fixed',
           left: 0,
@@ -4671,23 +6223,12 @@ export default function App() {
           willChange: 'transform, opacity',
           pointerEvents: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'none' : 'auto',
         }}
-        aria-hidden={keyboardOffset > 100}
-        className={`lg:hidden z-40 min-h-[88px] bg-white/80 text-slate-900 backdrop-blur-2xl border-t border-white/85 rounded-t-[24px] shadow-[0_-8px_32px_rgba(79,70,229,0.16),inset_0_1.5px_1px_rgba(255,255,255,0.9)] px-[2px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] transition-transform duration-150 overflow-visible ${
-          keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'pointer-events-none' : ''
-        }`}
+        aria-hidden={keyboardOffset > 100 || undefined}
       >
-        <div className="flex items-stretch justify-between w-full gap-[2px] sm:gap-[4px]">
+        <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             const isCenterAssistant = tab.id === 'assistant';
-            const flexWeightClass =
-              tab.id === 'notifications'
-                ? 'flex-[1.42_1_0%]'
-                : tab.id === 'customers'
-                  ? 'flex-[1.08_1_0%]'
-                  : isCenterAssistant
-                    ? 'flex-[1.48_1_0%]'
-                    : 'flex-[1_1_0%]';
 
             if (isCenterAssistant) {
               return (
@@ -4695,36 +6236,16 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => handleSelectTab(tab.id)}
-                  className={`${flexWeightClass} min-w-0 h-[78px] relative flex flex-col items-center justify-start pt-[6px] gap-[3px] px-[2px] rounded-2xl cursor-pointer transition-all duration-300 ${
-                    active
-                      ? 'bg-gradient-to-b from-purple-500/18 via-violet-500/12 to-fuchsia-400/18 border border-purple-400/75 shadow-[0_0_14px_rgba(126,34,206,0.34)]'
-                      : 'border border-transparent hover:bg-white/40'
-                  }`}
+                  aria-label={tab.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={`vl-bottom-nav-item vl-bottom-nav-center ${active ? 'is-active' : ''}`}
                 >
-                  <span className="relative h-[55px] w-[55px] flex items-end justify-center shrink-0">
-                    <span
-                      className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-[55px] h-[55px] rounded-full flex items-center justify-center transition-all duration-300 bg-gradient-to-br from-indigo-600 via-purple-600 to-fuchsia-600 border-2 border-purple-200/95 shadow-[0_0_20px_rgba(147,51,234,0.82),0_8px_18px_rgba(88,28,135,0.48)] ${
-                        active
-                          ? 'ring-2 ring-purple-300 shadow-[0_0_26px_rgba(126,34,206,0.95),0_10px_22px_rgba(88,28,135,0.55)]'
-                          : ''
-                      }`}
-                    >
-                      <Icon3D
-                        name="assistant"
-                        size={32}
-                        activeTint={active ? 'purple' : undefined}
-                      />
+                  <span className="vl-bottom-nav-orb-wrap">
+                    <span className="vl-bottom-nav-orb">
+                      <Icon3D name="assistant" size={36} activeTint="purple" />
                     </span>
                   </span>
-                  <span
-                    className={`text-[11px] leading-[1.06] tracking-[-0.03em] text-center whitespace-nowrap ${
-                      active
-                        ? 'font-bold text-[#581c87]'
-                        : 'font-semibold text-slate-800'
-                    }`}
-                  >
-                    {tab.label}
-                  </span>
+                  <span className="vl-bottom-nav-label vl-bottom-nav-center-label">Trợ lý AI</span>
                 </button>
               );
             }
@@ -4734,34 +6255,18 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
-                className={`${flexWeightClass} min-w-0 h-[70px] flex flex-col items-center justify-start pt-[6px] gap-[3px] px-[2px] rounded-2xl cursor-pointer transition-all duration-300 ${
-                  active
-                    ? 'bg-gradient-to-b from-purple-500/20 via-violet-500/15 to-fuchsia-400/20 backdrop-blur-md border border-purple-400/80 shadow-[0_0_16px_rgba(126,34,206,0.42),inset_0_1px_1px_rgba(255,255,255,0.85)]'
-                    : 'border border-transparent hover:bg-white/40'
-                }`}
+                aria-label={tab.id === 'notifications' ? 'Đọc tin' : tab.label}
+                aria-current={active ? 'page' : undefined}
+                className={`vl-bottom-nav-item ${active ? 'is-active' : ''}`}
               >
-                <span
-                  className={`h-[32px] w-[32px] rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${
-                    active
-                      ? 'ring-2 ring-purple-700/85 shadow-[0_0_12px_rgba(126,34,206,0.58)]'
-                      : ''
-                  }`}
-                >
+                <span className="vl-bottom-nav-icon">
                   <Icon3D
                     name={tab.icon}
-                    size={32}
+                    size={34}
                     activeTint={active ? 'purple' : undefined}
                   />
                 </span>
-                <span
-                  className={`text-[11px] tracking-[-0.035em] leading-[1.06] text-center whitespace-normal break-words max-w-full ${
-                    active
-                      ? 'font-bold text-[#581c87]'
-                      : 'font-semibold text-slate-800'
-                  }`}
-                >
-                  {tab.label}
-                </span>
+                <span className="vl-bottom-nav-label">{tab.id === 'notifications' ? 'Đọc tin' : tab.label}</span>
               </button>
             );
           })}
@@ -4871,6 +6376,7 @@ export default function App() {
                       ? 'Máy gì, giá bao nhiêu anh? (Đã điền khách và khoản cọc chuyển khoản từ thông báo ngân hàng)'
                       : 'Máy gì, giá bao nhiêu anh? (Đã điền khách và khoản cọc; anh chọn phương thức nhận tiền)',
                   });
+                  setSalesSection('create');
                   setActiveTab('orders');
                   speak('Máy gì, giá bao nhiêu anh?');
                 }}
@@ -4902,7 +6408,7 @@ export default function App() {
             {showExistingOrderPicker && (
               <div className="space-y-2 pt-2 border-t border-white/40 max-h-48 overflow-y-auto">
                 <p className="text-xs font-extrabold">Chọn đơn cũ để cộng tiền cọc:</p>
-                {orders.slice(0, 6).map((ord) => (
+                {safeArray<Order>(orders).slice(0, 6).map((ord) => (
                   <button
                     key={ord.id}
                     type="button"
@@ -4949,7 +6455,7 @@ export default function App() {
                 onClick={() => {
                   stopPostSaveListener();
                   setPostSaveReview(null);
-                  setActiveTab('customers');
+                  handleSelectTab('customers');
                 }}
                 aria-label="Đóng thẻ đọc lại đơn"
                 className="btn-glass-secondary min-h-[34px] px-3 text-xs font-bold flex items-center gap-1 cursor-pointer"
@@ -4974,7 +6480,7 @@ export default function App() {
                   stopPostSaveListener();
                   speak('Dạ vậy em lưu rồi nhé anh');
                   setPostSaveReview(null);
-                  setActiveTab('customers');
+                  handleSelectTab('customers');
                 }}
                 className="btn-glass-3d min-h-[40px] px-3.5 text-xs font-bold cursor-pointer"
               >
@@ -4989,6 +6495,7 @@ export default function App() {
                   setOrderPrefill({
                     editingOrderId: ord.id,
                     editingOrderCode: ord.orderCode,
+                    inventoryId: ord.inventoryId,
                     customerName: ord.customerName,
                     phone: ord.phone,
                     address: ord.address,
@@ -5008,6 +6515,7 @@ export default function App() {
                     notes: ord.notes,
                     autoFillNotice: `Đang sửa đơn #${ord.orderCode} (lưu sẽ cập nhật trực tiếp).`,
                   });
+                  setSalesSection('create');
                   setActiveTab('orders');
                 }}
                 className="btn-glass-secondary min-h-[40px] px-3.5 text-xs font-bold cursor-pointer"
@@ -5071,7 +6579,11 @@ export default function App() {
           onDeferLogin={() => {
             sessionStorage.setItem('vl_login_deferred_session', '1');
             setLoginRestoreModal(null);
-            speakAction('Anh đang dùng chế độ Offline, lần sau mở app em hỏi lại nhé.');
+            showCapsuleNotice({
+              severity: 'info',
+              title: 'Đã bỏ qua đăng nhập',
+              message: 'Dữ liệu vẫn lưu trên thiết bị. Có thể đăng nhập Google sau trong Cài đặt.',
+            });
           }}
           onSignedIn={(profile: GoogleUserProfile) => {
             setGoogleProfile(profile);
@@ -5261,15 +6773,7 @@ export default function App() {
         hideBubbleVisual={isNativeAndroid() && nativeBubbleOverlayActive}
       />
 
-      {exitToastVisible && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-24 lg:bottom-8 left-1/2 -translate-x-1/2 z-[120] px-5 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs sm:text-sm font-extrabold shadow-2xl border border-white/25 backdrop-blur-md whitespace-nowrap"
-        >
-          Bấm lần nữa để thoát
-        </div>
-      )}
+      {/* App-wide capsule is reserved for notifications; media playback never creates a floating pill. */}
       <FloatingToastBubble />
       <LiquidMediaPlayer
         activeTab={activeTab}

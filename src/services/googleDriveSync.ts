@@ -9,9 +9,17 @@ import {
   LocalBackupFileEntry,
   MonitoredApp,
   NotificationItem,
+  NotificationLogEntry,
   Order,
 } from '../types/app';
+import {
+  loadProactiveSuggestions,
+  ProactiveNotifSuggestion,
+  saveProactiveSuggestions,
+} from './proactiveNotificationAssistant';
 import { getGoogleAccessToken, saveGoogleAccessToken } from './googleAuth';
+import { isNativeAndroid, nativeGoogleDriveRequest } from '../utils/capacitorBridge';
+import { assertNativeBusinessRecordArrays } from '../utils/businessDataValidation';
 import { ClassificationConfig } from './classificationStore';
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
@@ -32,6 +40,8 @@ export interface LocalDatabaseSnapshot {
   savedBank?: BankAccountSaved;
   monitoredApps?: MonitoredApp[];
   notifications?: NotificationItem[];
+  notificationLogs?: NotificationLogEntry[];
+  proactiveSuggestions?: ProactiveNotifSuggestion[];
   chatMessages?: ChatMessage[];
   learnedHabits?: LearnedHabits | null;
   clearedHabitKeys?: string[];
@@ -135,6 +145,49 @@ export function parseBackupDateFromFileName(fileName: string): {
   };
 }
 
+const BACKUP_CREDENTIAL_KEY_NAMES = new Set([
+  'firebaseconfig',
+  'credential',
+  'credentials',
+  'secret',
+  'privatekey',
+  'password',
+  'passwordmasked',
+  'maskedpassword',
+]);
+
+function isBackupCredentialField(key: string): boolean {
+  const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  // Preserve the explicitly masked legacy display field; all actual credential
+  // fields are removed, including nested fields from older settings versions.
+  if (normalized === 'googlepasswordmasked'
+    || normalized === 'passwordmasked'
+    || normalized === 'maskedpassword') return false;
+
+  return normalized.includes('apikey')
+    || normalized.endsWith('token')
+    || BACKUP_CREDENTIAL_KEY_NAMES.has(normalized)
+    || normalized.endsWith('secret')
+    || normalized.endsWith('password');
+}
+
+function stripBackupCredentialFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripBackupCredentialFields);
+  if (!value || typeof value !== 'object') return value;
+
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, nestedValue] of Object.entries(value as Record<string, unknown>)) {
+    if (isBackupCredentialField(key)) continue;
+    sanitized[key] = stripBackupCredentialFields(nestedValue);
+  }
+  return sanitized;
+}
+
+/** Remove credential-shaped fields without changing unrelated business settings. */
+export function sanitizeBackupSettings<T>(settings: T): T {
+  return stripBackupCredentialFields(settings) as T;
+}
+
 export function collectLocalDatabase(): LocalDatabaseSnapshot {
   return {
     app: 'VĨ LƯƠNG BUSINESS',
@@ -143,10 +196,12 @@ export function collectLocalDatabase(): LocalDatabaseSnapshot {
     orders: safeJsonParse<Order[]>(localStorage.getItem('vl_orders'), []),
     customers: safeJsonParse<Customer[]>(localStorage.getItem('vl_customers'), []),
     inventory: safeJsonParse<InventoryItem[]>(localStorage.getItem('vl_inventory'), []),
-    settings: safeJsonParse<AppSettings | undefined>(localStorage.getItem('vl_settings'), undefined),
+    settings: sanitizeBackupSettings(safeJsonParse<AppSettings | undefined>(localStorage.getItem('vl_settings'), undefined)),
     savedBank: safeJsonParse<BankAccountSaved | undefined>(localStorage.getItem('vl_saved_bank'), undefined),
     monitoredApps: safeJsonParse<MonitoredApp[] | undefined>(localStorage.getItem('vl_monitored_apps'), undefined),
     notifications: safeJsonParse<NotificationItem[] | undefined>(localStorage.getItem('vl_notifications'), undefined),
+    notificationLogs: safeJsonParse<NotificationLogEntry[]>(localStorage.getItem('vl_notification_logs'), []),
+    proactiveSuggestions: loadProactiveSuggestions(),
     chatMessages: safeJsonParse<ChatMessage[] | undefined>(localStorage.getItem('vl_chat_messages'), undefined),
     learnedHabits: safeJsonParse<LearnedHabits | null | undefined>(localStorage.getItem('vl_learned_habits'), null),
     clearedHabitKeys: safeJsonParse<string[] | undefined>(localStorage.getItem('vl_cleared_habit_keys'), []),
@@ -165,7 +220,13 @@ function escapeCsvCell(value: string | number | undefined | null): string {
 }
 
 export function serializeDatabaseToJson(snapshot: LocalDatabaseSnapshot): string {
-  return JSON.stringify(snapshot, null, 2);
+  // Re-sanitize at the serialization boundary so callers that construct a
+  // snapshot directly cannot bypass credential filtering in collectLocalDatabase().
+  const safeSnapshot: LocalDatabaseSnapshot = {
+    ...snapshot,
+    settings: sanitizeBackupSettings(snapshot.settings),
+  };
+  return JSON.stringify(safeSnapshot, null, 2);
 }
 
 export function serializeDatabaseToCsv(snapshot: LocalDatabaseSnapshot): string {
@@ -347,15 +408,98 @@ export function upsertAndPruneLocalBackup(
   return { entry: newEntry, overwrittenToday, deletedDates };
 }
 
+function formatGoogleDriveApiError(status: number, rawBody: string, statusText: string): string {
+  let parsed: any = null;
+  try {
+    parsed = rawBody ? JSON.parse(rawBody) : null;
+  } catch {
+    parsed = null;
+  }
+
+  const apiError = parsed?.error || parsed;
+  const reasons = Array.isArray(apiError?.errors)
+    ? apiError.errors.map((item: any) => String(item?.reason || '')).filter(Boolean)
+    : [];
+  const details = Array.isArray(apiError?.details) ? apiError.details : [];
+  const detailReasons = details
+    .map((item: any) => String(item?.reason || item?.metadata?.reason || ''))
+    .filter(Boolean);
+  const allReasons = [...reasons, ...detailReasons];
+  const message = String(apiError?.message || '');
+
+  if (
+    status === 403 &&
+    (allReasons.includes('accessNotConfigured') ||
+      allReasons.includes('SERVICE_DISABLED') ||
+      /has not been used in project|is disabled/i.test(message))
+  ) {
+    return 'Google Drive API chưa được bật trong dự án Google Cloud đang kết nối. Chủ dự án cần mở Google Cloud Console → APIs & Services → Library → Google Drive API → Enable. Sau khi bật, chờ vài phút rồi thử kết nối lại.';
+  }
+
+  if (status === 403) {
+    return 'Google Drive từ chối quyền truy cập (403). Kiểm tra quyền Google Drive/OAuth của tài khoản rồi thử kết nối lại.';
+  }
+  if (status === 404) return 'Không tìm thấy tài nguyên Google Drive (404).';
+  if (status >= 500) return 'Máy chủ Google Drive đang gặp lỗi. Vui lòng thử lại sau.';
+  return `Google Drive gặp lỗi (${status}): ${message || statusText || 'Không rõ nguyên nhân'}`;
+}
+
 async function driveFetchJson<T>(url: string, init: RequestInit): Promise<T> {
+  if (isNativeAndroid()) {
+    const headers = init.headers as Record<string, string> | undefined;
+    const contentType = headers
+      ? Object.entries(headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1] || ''
+      : '';
+    const nativeResponse = await nativeGoogleDriveRequest({
+      url,
+      method: String(init.method || 'GET').toUpperCase(),
+      contentType,
+      body: typeof init.body === 'string' ? init.body : '',
+    });
+
+    const nativePayloadLimitExceeded = Boolean(
+      nativeResponse?.status === 0 && /giới hạn.*24/i.test(nativeResponse.error || '')
+    );
+    const nativeRedirect = Boolean(
+      nativeResponse && nativeResponse.status >= 300 && nativeResponse.status < 400
+    );
+    if (nativeResponse && !nativePayloadLimitExceeded && !nativeRedirect) {
+      if (nativeResponse.status === 401) {
+        await saveGoogleAccessToken(null);
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (!nativeResponse.ok) {
+        if (nativeResponse.status === 0) {
+          throw new Error(nativeResponse.error || 'Không thể kết nối Google Drive từ Android Native.');
+        }
+        throw new Error(formatGoogleDriveApiError(
+          nativeResponse.status,
+          nativeResponse.body || '',
+          nativeResponse.error || ''
+        ));
+      }
+      if (nativeResponse.status === 204 || !nativeResponse.body) {
+        return {} as T;
+      }
+      try {
+        return JSON.parse(nativeResponse.body) as T;
+      } catch {
+        throw new Error('Google Drive Native trả về dữ liệu JSON không hợp lệ.');
+      }
+    }
+    // For a payload beyond the Native bridge size cap, keep the previous
+    // WebView transport as a compatibility fallback; never discard a backup.
+  }
+
+  // Web and compatibility fallback: continue using the existing browser transport.
   const response = await fetch(url, init);
   if (response.status === 401) {
-    saveGoogleAccessToken(null);
+    void saveGoogleAccessToken(null);
     throw new Error('AUTH_REQUIRED');
   }
   if (!response.ok) {
     const errBody = await response.text().catch(() => '');
-    throw new Error(`Google Drive API lỗi (${response.status}): ${errBody || response.statusText}`);
+    throw new Error(formatGoogleDriveApiError(response.status, errBody, response.statusText));
   }
   if (response.status === 204) {
     return {} as T;
@@ -471,10 +615,11 @@ export async function uploadBackupToDrive(options: {
   format: 'json' | 'csv';
   customFileName?: string;
   overwriteFileId?: string;
+  snapshot?: LocalDatabaseSnapshot;
 }): Promise<DriveUploadResult> {
   const token = requireAccessToken();
   const folder = await ensureBackupFolder(options.folderName || DEFAULT_DRIVE_FOLDER_NAME);
-  const snapshot = collectLocalDatabase();
+  const snapshot = options.snapshot || collectLocalDatabase();
 
   const content =
     options.format === 'json'
@@ -605,10 +750,11 @@ async function pruneOldDriveBackups(folderName: string = DEFAULT_DRIVE_FOLDER_NA
 export async function runSmartBackup(options?: {
   uploadToDrive?: boolean;
   triggerFileDownload?: boolean;
+  snapshot?: LocalDatabaseSnapshot;
 }): Promise<SmartBackupResult> {
   const now = new Date();
   const parts = formatBackupDateParts(now);
-  const snapshot = collectLocalDatabase();
+  const snapshot = options?.snapshot || collectLocalDatabase();
   const totalRevenue = snapshot.orders.reduce((s, o) => s + (o.totalPrice || 0), 0);
 
   const localRes = upsertAndPruneLocalBackup(snapshot, now);
@@ -627,6 +773,7 @@ export async function runSmartBackup(options?: {
           folderName: DEFAULT_DRIVE_FOLDER_NAME,
           format: 'json',
           customFileName: parts.fileName,
+          snapshot,
         });
         driveUploaded = true;
         if (uploadRes.overwritten) overwrittenToday = true;
@@ -669,39 +816,81 @@ export function parseBackupSnapshotText(rawText: string): LocalDatabaseSnapshot 
   }
 
   if (
-    !Array.isArray(parsed.orders) &&
-    !Array.isArray(parsed.customers) &&
-    !Array.isArray(parsed.inventory)
+    !Array.isArray(parsed.orders)
+    || !Array.isArray(parsed.customers)
+    || !Array.isArray(parsed.inventory)
   ) {
-    throw new Error('File JSON không đúng cấu trúc dữ liệu VĨ LƯƠNG BUSINESS.');
+    throw new Error('File sao lưu không đầy đủ: bắt buộc phải có đủ đơn hàng, khách hàng và kho để tránh ghi đè dữ liệu bằng danh sách rỗng.');
   }
+  assertNativeBusinessRecordArrays({
+    vl_orders: parsed.orders,
+    vl_customers: parsed.customers,
+    vl_inventory: parsed.inventory,
+  });
 
   return {
     app: parsed.app || 'VĨ LƯƠNG BUSINESS',
     version: parsed.version || '1.0.0',
     exportedAt: parsed.exportedAt || new Date().toISOString(),
-    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-    customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-    inventory: Array.isArray(parsed.inventory) ? parsed.inventory : [],
+    orders: parsed.orders,
+    customers: parsed.customers,
+    inventory: parsed.inventory,
     settings: parsed.settings,
     savedBank: parsed.savedBank,
     monitoredApps: Array.isArray(parsed.monitoredApps) ? parsed.monitoredApps : undefined,
     notifications: Array.isArray(parsed.notifications) ? parsed.notifications : undefined,
+    notificationLogs: Array.isArray(parsed.notificationLogs) ? parsed.notificationLogs : undefined,
+    proactiveSuggestions: Array.isArray(parsed.proactiveSuggestions) ? parsed.proactiveSuggestions : undefined,
     chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : undefined,
     learnedHabits: parsed.learnedHabits !== undefined ? parsed.learnedHabits : undefined,
     clearedHabitKeys: Array.isArray(parsed.clearedHabitKeys) ? parsed.clearedHabitKeys : undefined,
     calendarReminders: Array.isArray(parsed.calendarReminders) ? parsed.calendarReminders : undefined,
+    classification: parsed.classification,
   };
 }
 
 export async function fetchDriveBackupPayload(fileId: string): Promise<LocalDatabaseSnapshot> {
-  const token = requireAccessToken();
+  // Keep the existing signed-in gate. On Android, the Native bridge attaches
+  // its Keystore-backed token internally so the raw token never enters this request.
+  requireAccessToken();
   const url = `${DRIVE_FILES_API}/${encodeURIComponent(fileId)}?alt=media`;
+
+  if (isNativeAndroid()) {
+    const nativeResponse = await nativeGoogleDriveRequest({
+      url,
+      method: 'GET',
+    });
+    const nativePayloadLimitExceeded = Boolean(
+      nativeResponse?.status === 0 && /giới hạn.*24/i.test(nativeResponse.error || '')
+    );
+    const nativeRedirect = Boolean(
+      nativeResponse && nativeResponse.status >= 300 && nativeResponse.status < 400
+    );
+    if (nativeResponse && !nativePayloadLimitExceeded && !nativeRedirect) {
+      if (nativeResponse.status === 401) {
+        await saveGoogleAccessToken(null);
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (!nativeResponse.ok) {
+        if (nativeResponse.status === 0) {
+          throw new Error(nativeResponse.error || 'Không thể tải bản sao lưu qua Google Drive Native.');
+        }
+        throw new Error(`Không thể tải file sao lưu (${nativeResponse.status}). ${nativeResponse.body || nativeResponse.error || ''}`);
+      }
+      return parseBackupSnapshotText(nativeResponse.body || '');
+    }
+    // Large backup download: fall through to the established browser transport
+    // instead of rejecting data that the old WebView implementation could handle.
+  }
+
+  // Browser fallback is retained for the web build and older compatible runtimes.
+  const token = getGoogleAccessToken();
+  if (!token) throw new Error('AUTH_REQUIRED');
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (response.status === 401) {
-    saveGoogleAccessToken(null);
+    await saveGoogleAccessToken(null);
     throw new Error('AUTH_REQUIRED');
   }
   if (!response.ok) {
@@ -713,11 +902,24 @@ export async function fetchDriveBackupPayload(fileId: string): Promise<LocalData
 }
 
 export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDatabaseSnapshot {
+  // Older Drive backups may contain credential-shaped fields added by a prior app
+  // version. Sanitize settings at restore as well as at export/serialization.
+  const safeSnapshot: LocalDatabaseSnapshot = {
+    ...snapshot,
+    settings: stripBackupCredentialFields(snapshot.settings) as AppSettings | undefined,
+  };
+  // Validate before the first localStorage write so malformed backup rows cannot
+  // partially overwrite the current account's business data.
+  assertNativeBusinessRecordArrays({
+    vl_orders: snapshot.orders,
+    vl_customers: snapshot.customers,
+    vl_inventory: snapshot.inventory,
+  });
   localStorage.setItem('vl_orders', JSON.stringify(snapshot.orders));
   localStorage.setItem('vl_customers', JSON.stringify(snapshot.customers));
   localStorage.setItem('vl_inventory', JSON.stringify(snapshot.inventory));
-  if (snapshot.settings) {
-    localStorage.setItem('vl_settings', JSON.stringify(snapshot.settings));
+  if (safeSnapshot.settings) {
+    localStorage.setItem('vl_settings', JSON.stringify(safeSnapshot.settings));
   }
   if (snapshot.savedBank) {
     localStorage.setItem('vl_saved_bank', JSON.stringify(snapshot.savedBank));
@@ -727,6 +929,12 @@ export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDa
   }
   if (snapshot.notifications) {
     localStorage.setItem('vl_notifications', JSON.stringify(snapshot.notifications));
+  }
+  if (snapshot.notificationLogs !== undefined) {
+    localStorage.setItem('vl_notification_logs', JSON.stringify(snapshot.notificationLogs));
+  }
+  if (snapshot.proactiveSuggestions !== undefined) {
+    saveProactiveSuggestions(snapshot.proactiveSuggestions);
   }
   if (snapshot.chatMessages) {
     localStorage.setItem('vl_chat_messages', JSON.stringify(snapshot.chatMessages));
@@ -740,7 +948,12 @@ export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDa
   if (snapshot.calendarReminders) {
     localStorage.setItem('vl_calendar_reminders', JSON.stringify(snapshot.calendarReminders));
   }
-  return snapshot;
+  // classification is included in the JSON backup; restore it to the same key
+  // consumed by classificationStore so custom customer/inventory groups survive restore.
+  if (snapshot.classification) {
+    localStorage.setItem('vl_classification_config', JSON.stringify(snapshot.classification));
+  }
+  return safeSnapshot;
 }
 
 export async function restoreFromGoogleDrive(fileId: string): Promise<LocalDatabaseSnapshot> {

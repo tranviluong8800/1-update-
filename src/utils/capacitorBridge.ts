@@ -4,6 +4,7 @@ import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { normalizeVNPhone } from './format';
+import { assertNativeBusinessRecordArrays } from './businessDataValidation';
 import {
   audioTaskManager,
   classifySpeechError,
@@ -12,6 +13,8 @@ import {
 
 export interface InstalledAppInfo {
   profileId?: string;
+  profileLabel?: string;
+  isClone?: boolean;
   packageName: string;
   name: string;
   isSystem: boolean;
@@ -23,6 +26,7 @@ export interface InstalledAppInfo {
 
 export interface NativeNotificationEvent {
   uniqueKey?: string;
+  profileId?: string;
   notifId?: number;
   postTime?: number;
   packageName: string;
@@ -146,6 +150,7 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   notificationListenerConnected: boolean;
   transitionHistory: AdaptiveVoiceTransitionEntry[];
   audioRecordHealthy?: boolean;
+  audioRecordDisabled?: boolean;
   audioRecordError?: string;
   audioRecordReadSuccessCount?: number;
   audioRecordZeroReadCount?: number;
@@ -170,8 +175,19 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   error?: string;
 }
 
+export interface NativeGoogleDrivePlugin {
+  saveAccessToken(options: { token: string; expiresInSeconds: number; accountUid: string }): Promise<{ saved: boolean; expiresAt?: number; accountUid?: string }>;
+  getAccessToken(): Promise<{ token: string; valid: boolean; expiresAt: number; accountUid: string }>;
+  clearAccessToken(): Promise<{ cleared: boolean }>;
+  request(options: { url: string; method?: string; contentType?: string; body?: string }): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string }>;
+}
+
 export interface ViLuongBridgePlugin {
+  notifyWebUiReady: () => Promise<{ ready: boolean }>;
+  openNativeShell?: (options: { uid: string }) => Promise<{ opened: boolean }>;
+  consumePendingNativeShellTab?: () => Promise<{ tab?: string }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
+  exportLogcatToFile?: () => Promise<{ saved: boolean; fileName?: string; path?: string; lineCount?: number; bytes?: number; error?: string }>;
   syncWeatherWidgetApiKey?: (options: { apiKey: string }) => Promise<{ ok: boolean }>;
   getWeatherWidgetStyle?: () => Promise<{ ok: boolean; style?: number; widgetCount?: number }>;
   setWeatherWidgetStyle?: (options: { style: number }) => Promise<{ ok: boolean; style?: number; widgetCount?: number }>;
@@ -183,6 +199,7 @@ export interface ViLuongBridgePlugin {
   requestLocationPermission: () => Promise<{ granted: boolean; permanentlyDenied?: boolean }>;
   openAppSettings: () => Promise<{ opened: boolean }>;
   requestContactsAndSmsPermissions: () => Promise<{ granted: boolean }>;
+  pickDeviceContact: () => Promise<{ selected: boolean; name?: string; phone?: string; cancelled?: boolean; empty?: boolean; error?: string }>;
   getPermissionStatuses: () => Promise<PermissionStatusesResult>;
   requestOverlayPermission: () => Promise<{ granted: boolean; opened?: boolean; usedFallback?: boolean }>;
   isOverlayPermissionGranted: () => Promise<{ granted: boolean }>;
@@ -190,7 +207,8 @@ export interface ViLuongBridgePlugin {
   isMicrophoneGranted: () => Promise<{ granted: boolean }>;
   requestMicrophonePermission: () => Promise<{ granted: boolean }>;
   setMonitoredPackages: (options: { packages: string[] }) => Promise<{ ok: boolean; count: number }>;
-  getInstalledApps: () => Promise<{ apps: InstalledAppInfo[]; profileCount?: number; profileScanNote?: string }>;
+  getInstalledApps: () => Promise<{ apps: InstalledAppInfo[]; profileCount?: number; currentProfileId?: string; profileScanNote?: string }>;
+  getInstalledAppInfo?: (options: { packageName: string; profileId?: string }) => Promise<InstalledAppInfo & { found?: boolean }>;
   requestIgnoreBatteryOptimization: () => Promise<{
     requested: boolean;
     opened?: boolean;
@@ -265,7 +283,7 @@ export interface ViLuongBridgePlugin {
     volume: number;
   }) => Promise<{ ok: boolean; service?: string; error?: string }>;
   controlNativeMusicPlayback?: (options: {
-    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume';
+    action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
     positionMs?: number;
     volume?: number;
     byUser?: boolean;
@@ -287,6 +305,7 @@ export interface ViLuongBridgePlugin {
     artist?: string;
     channel?: 'music' | 'video';
     playing: boolean;
+    loading?: boolean;
     positionMs?: number;
     durationMs?: number;
     hasNext?: boolean;
@@ -365,6 +384,16 @@ export interface ViLuongBridgePlugin {
     phone: string;
     hasPermission: boolean;
   }>;
+  requestWriteContactsPermission?: () => Promise<{ granted: boolean }>;
+  syncCustomerToPhoneContacts?: (options: { name: string; phone: string }) => Promise<{
+    created: boolean;
+    alreadyExists?: boolean;
+    contactName?: string;
+    permissionRequired?: boolean;
+    invalid?: boolean;
+    message?: string;
+    error?: string;
+  }>;
   sendSms: (options: { phone: string; message: string }) => Promise<{ sent: boolean }>;
   startWakeWordService: () => Promise<{ active: boolean }>;
   stopWakeWordService: () => Promise<{ active: boolean }>;
@@ -378,7 +407,7 @@ export interface ViLuongBridgePlugin {
   getAdaptiveVoiceDiagnostics: () => Promise<AdaptiveVoiceDiagnosticsSnapshot>;
   testOfflineKws: () => Promise<OfflineKwsTestResult>;
   stopOfflineKwsTest: () => Promise<{ ok: boolean; stopping: boolean }>;
-  setProactiveNotificationConfig: (options: { enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean; quietStartHour: number; quietEndHour: number }) => Promise<{ ok: boolean; enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean }>;
+  setProactiveNotificationConfig: (options: { enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean; quietStartHour: number; quietEndHour: number; bankTransferEnabled?: boolean; depositDebtEnabled?: boolean }) => Promise<{ ok: boolean; enabled: boolean; voiceEnabled: boolean; quietHoursEnabled: boolean }>;
   getBluetoothStatus: () => Promise<{
     supported: boolean;
     enabled: boolean;
@@ -447,7 +476,7 @@ export interface ViLuongBridgePlugin {
     base64: string;
     mimeType?: string;
   }) => Promise<{ saved: boolean; path?: string; error?: string }>;
-  downloadDirectMediaUrl: (options: { url: string; fileName: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
+  downloadDirectMediaUrl: (options: { url: string; fileName: string; mediaType?: 'image' | 'media'; referer?: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
   openWebDownloads?: () => Promise<{ opened: boolean; error?: string }>;
   openAppNotificationDetails: () => Promise<{ opened: boolean }>;
   isGpsEnabled: () => Promise<{ enabled: boolean }>;
@@ -542,6 +571,7 @@ export interface ViLuongBridgePlugin {
   getRecentNativeNotifications: () => Promise<{
     items: Array<{
       uniqueKey: string;
+      profileId?: string;
       notifId: number;
       postTime: number;
       packageName: string;
@@ -634,6 +664,8 @@ export interface ViLuongBridgePlugin {
   setEmbeddedBrowserDesktopMode?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   setEmbeddedBrowserAdBlockEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean }>;
   getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
+  evaluateEmbeddedBrowserJavaScript?: (options: { script: string }) => Promise<{ value?: string; ok?: boolean }>;
+  translateWebTexts?: (options: { texts: string[] }) => Promise<{ ok?: boolean; translated?: string[]; translatedCount?: number; error?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -659,6 +691,7 @@ export interface ViLuongBridgePlugin {
       | 'ambientNoiseDb'
       | 'pocketStateChanged'
       | 'mediaSessionAction'
+      | 'systemMediaVolumeChanged'
       | 'nativeMusicState'
       | 'nativeSpeechResult'
       | 'nativeSpeechError'
@@ -674,8 +707,114 @@ const ViLuongBridge = Capacitor.isNativePlatform()
   ? registerPlugin<ViLuongBridgePlugin>('ViLuongBridge')
   : null;
 
+const NativeGoogleDrive = Capacitor.isNativePlatform()
+  ? registerPlugin<NativeGoogleDrivePlugin>('NativeGoogleDrive')
+  : null;
+
+const NativeDataMigration = Capacitor.isNativePlatform() ? registerPlugin<NativeDataMigrationPlugin>('NativeDataMigration') : null;
+
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export interface NativeDatabaseBackupPlugin {
+  sharePreMigrationDatabaseBackup: () => Promise<{
+    captured: boolean;
+    shared: boolean;
+    schemaVersion?: number;
+    fileName?: string;
+    archiveSha256?: string;
+    tables?: string;
+    error?: string;
+  }>;
+}
+
+const NativeDatabaseBackup = Capacitor.isNativePlatform()
+  ? registerPlugin<NativeDatabaseBackupPlugin>('NativeDatabaseBackup')
+  : null;
+
+export async function nativeSharePreMigrationDatabaseBackup() {
+  if (!isNativeAndroid() || !NativeDatabaseBackup) {
+    return { captured: false, shared: false, error: 'Chức năng chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    return await NativeDatabaseBackup.sharePreMigrationDatabaseBackup();
+  } catch (error) {
+    return {
+      captured: false,
+      shared: false,
+      error: error instanceof Error ? error.message : 'Không thể chia sẻ bản sao DB.',
+    };
+  }
+}
+
+export interface NativeDataMigrationPlugin {
+  syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string }; replaceExisting?: boolean }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
+  syncRoomToLocalStorage: (options: { uid: string }) => Promise<{
+    records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> };
+    orderCount: number;
+    customerCount: number;
+    inventoryCount: number;
+    businessSnapshotReady: boolean;
+    businessDeletedIds: { orders: string[]; customers: string[]; inventory: string[] };
+  }>;
+}
+
+export async function nativeConsumePendingNativeShellTab(): Promise<string> {
+  if (!isNativeAndroid() || !ViLuongBridge?.consumePendingNativeShellTab) return '';
+  const result = await ViLuongBridge.consumePendingNativeShellTab();
+  const tab = String(result?.tab || '');
+  return ['orders', 'web', 'assistant', 'notifications', 'history', 'settings'].includes(tab) ? tab : '';
+}
+
+export async function nativeOpenNativeShell(uid: string, records: {
+  vl_orders: unknown[]; vl_customers: unknown[]; vl_inventory: unknown[];
+}): Promise<boolean> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !ViLuongBridge?.openNativeShell) return false;
+  // Publish the latest React lists before mounting Compose. Room stores the complete
+  // UID-scoped datasets, so deletions made in React are not resurrected in Native UI.
+  const synced = await nativeSyncBusinessRecordsToRoom(normalizedUid, records, true);
+  if (!synced) throw new Error('Không đồng bộ được dữ liệu bán hàng vào Room; Native Shell chưa được mở.');
+  const result = await ViLuongBridge.openNativeShell({ uid: normalizedUid });
+  return Boolean(result?.opened);
+}
+
+export async function nativeReadBusinessRecordsFromRoom(uid: string) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.syncRoomToLocalStorage({ uid: normalizedUid });
+}
+
+export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
+  vl_orders: unknown[]; vl_customers: unknown[]; vl_inventory: unknown[];
+}, replaceExisting = false): Promise<boolean> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return false;
+  // Never serialize a null/missing business collection as "null": Native may
+  // interpret that payload as an empty array during an authoritative Room replace.
+  assertNativeBusinessRecordArrays(records);
+  const result = await NativeDataMigration.syncLocalStorageToRoom({
+    uid: normalizedUid,
+    records: {
+      vl_orders: JSON.stringify(records.vl_orders),
+      vl_customers: JSON.stringify(records.vl_customers),
+      vl_inventory: JSON.stringify(records.vl_inventory),
+    },
+    replaceExisting,
+  });
+  return Boolean(result?.synced);
+}
+
+/** Tell native startup that React has rendered its first frame and completed app readiness. */
+export async function nativeNotifyWebUiReady(): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.notifyWebUiReady) return false;
+  try {
+    const result = await ViLuongBridge.notifyWebUiReady();
+    return Boolean(result?.ready);
+  } catch {
+    return false;
+  }
 }
 
 export function getBridge(): ViLuongBridgePlugin | null {
@@ -966,6 +1105,22 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
   return getBrowserSpeechRecCtor();
 }
 
+export async function nativePickDeviceContact(): Promise<{
+  selected: boolean;
+  name?: string;
+  phone?: string;
+  cancelled?: boolean;
+  empty?: boolean;
+  error?: string;
+} | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.pickDeviceContact) return null;
+  try {
+    return await ViLuongBridge.pickDeviceContact();
+  } catch (error) {
+    return { selected: false, error: error instanceof Error ? error.message : 'Không mở được danh bạ thiết bị.' };
+  }
+}
+
 export async function nativeLookupContactPhone(
   query: string,
   fallbackPhone = ''
@@ -980,6 +1135,27 @@ export async function nativeLookupContactPhone(
     return await ViLuongBridge.lookupContactPhone({ query, fallbackPhone });
   } catch {
     return null;
+  }
+}
+
+export async function nativeRequestWriteContactsPermission(): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.requestWriteContactsPermission) return false;
+  try {
+    const result = await ViLuongBridge.requestWriteContactsPermission();
+    return Boolean(result?.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeSyncCustomerToPhoneContacts(name: string, phone: string) {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncCustomerToPhoneContacts) {
+    return { created: false, error: 'Tính năng chỉ hỗ trợ trên ứng dụng Android.' };
+  }
+  try {
+    return await ViLuongBridge.syncCustomerToPhoneContacts({ name, phone });
+  } catch (error) {
+    return { created: false, error: error instanceof Error ? error.message : 'Không thể đồng bộ danh bạ.' };
   }
 }
 
@@ -1618,6 +1794,100 @@ export async function nativeRequestEnableBluetooth(): Promise<{
   }
 }
 
+export async function nativeSaveGoogleDriveAccessToken(
+  token: string,
+  expiresInSeconds: number,
+  accountUid: string
+): Promise<boolean> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return false;
+  try {
+    const result = await NativeGoogleDrive.saveAccessToken({ token, expiresInSeconds, accountUid });
+    return Boolean(result?.saved);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeGetGoogleDriveAccessToken(): Promise<{
+  token: string;
+  valid: boolean;
+  expiresAt: number;
+  accountUid: string;
+} | null> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return null;
+  try {
+    return await NativeGoogleDrive.getAccessToken();
+  } catch {
+    return null;
+  }
+}
+
+export async function nativeClearGoogleDriveAccessToken(): Promise<boolean> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return false;
+  try {
+    return Boolean((await NativeGoogleDrive.clearAccessToken()).cleared);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeGoogleDriveRequest(options: {
+  url: string;
+  method?: string;
+  contentType?: string;
+  body?: string;
+}): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string } | null> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return null;
+  try {
+    return await NativeGoogleDrive.request(options);
+  } catch (error) {
+    return {
+      status: 0,
+      ok: false,
+      body: '',
+      error: error instanceof Error ? error.message : 'Không gửi được yêu cầu Google Drive Native.',
+    };
+  }
+}
+
+export async function nativeGoogleCalendarRequest(options: {
+  url: string;
+  method?: string;
+  contentType?: string;
+  body?: string;
+}): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string } | null> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return null;
+  try {
+    return await NativeGoogleDrive.request(options);
+  } catch (error) {
+    return {
+      status: 0,
+      ok: false,
+      body: '',
+      error: error instanceof Error ? error.message : 'Không gửi được yêu cầu Google Calendar Native.',
+    };
+  }
+}
+
+export async function nativeGooglePeopleRequest(options: {
+  url: string;
+  method?: string;
+  contentType?: string;
+  body?: string;
+}): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string } | null> {
+  if (!isNativeAndroid() || !NativeGoogleDrive) return null;
+  try {
+    return await NativeGoogleDrive.request(options);
+  } catch (error) {
+    return {
+      status: 0,
+      ok: false,
+      body: '',
+      error: error instanceof Error ? error.message : 'Không gửi được yêu cầu Google Contacts Native.',
+    };
+  }
+}
+
 export async function nativeGetFirebaseAuthDiagnostics() {
   if (!ViLuongBridge?.getFirebaseAuthDiagnostics) return null;
   try {
@@ -1631,6 +1901,35 @@ export async function nativeGetInternetConnectivity() {
   if (!isNativeAndroid() || !ViLuongBridge?.getInternetConnectivity) return null;
   try {
     return await ViLuongBridge.getInternetConnectivity();
+  } catch {
+    return null;
+  }
+}
+
+export async function nativeGetInstalledAppInfo(
+  packageName: string,
+  profileId?: string
+): Promise<InstalledAppInfo | null> {
+  const cleanPackage = String(packageName || '').trim();
+  if (!cleanPackage || !ViLuongBridge?.getInstalledAppInfo) return null;
+  try {
+    const result = await ViLuongBridge.getInstalledAppInfo({
+      packageName: cleanPackage,
+      profileId,
+    });
+    if (!result || !result.packageName) return null;
+    return {
+      profileId: String(result.profileId || profileId || '0'),
+      profileLabel: result.profileLabel,
+      isClone: Boolean(result.isClone),
+      packageName: String(result.packageName),
+      name: String(result.name || result.packageName),
+      isSystem: Boolean(result.isSystem),
+      installed: result.installed !== false,
+      selected: false,
+      category: result.category || 'business',
+      iconBase64: result.iconBase64,
+    };
   } catch {
     return null;
   }
@@ -1883,6 +2182,39 @@ export async function nativeGoBackEmbeddedBrowser(): Promise<boolean> {
 export function nativeGoForwardEmbeddedBrowser(): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.goForwardEmbeddedBrowser) return;
   void ViLuongBridge.goForwardEmbeddedBrowser().catch(() => {});
+}
+
+export async function nativeTranslateWebTexts(texts: string[]): Promise<{
+  ok: boolean;
+  translated: string[];
+  translatedCount: number;
+  error?: string;
+} | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.translateWebTexts || !Array.isArray(texts) || !texts.length) return null;
+  try {
+    const result = await ViLuongBridge.translateWebTexts({ texts });
+    return {
+      ok: Boolean(result?.ok),
+      translated: Array.isArray(result?.translated) ? result.translated : [],
+      translatedCount: Number(result?.translatedCount || 0),
+      error: result?.error,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      translated: [],
+      translatedCount: 0,
+      error: error instanceof Error ? error.message : 'Không gọi được dịch vụ dịch native.',
+    };
+  }
+}
+
+export async function nativeEvaluateEmbeddedBrowserJavaScript(script: string): Promise<string> {
+  if (!isNativeAndroid() || !ViLuongBridge?.evaluateEmbeddedBrowserJavaScript || !script) return '';
+  try {
+    const result = await ViLuongBridge.evaluateEmbeddedBrowserJavaScript({ script });
+    return typeof result?.value === 'string' ? result.value : '';
+  } catch { return ''; }
 }
 
 export async function nativeGetCurrentEmbeddedVideoUrl(): Promise<string> {
@@ -2173,13 +2505,26 @@ export interface NativeMusicPlaybackSnapshot {
   artist?: string;
   audioPreviewUrl?: string;
   playing?: boolean;
+  wantsPlay?: boolean;
   loading?: boolean;
   positionMs?: number;
   durationMs?: number;
   index?: number;
   queueJson?: string;
   byUser?: boolean;
+  userPaused?: boolean;
+  explicitlyStopped?: boolean;
+  stoppedTrackId?: string;
   error?: string;
+}
+
+// Serialize Native Music start/stop/transport commands. A delayed previous
+// start must never overtake a newer track selection or a Stop command.
+let nativeMusicOperationQueue: Promise<void> = Promise.resolve();
+function runNativeMusicOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = nativeMusicOperationQueue.then(operation, operation);
+  nativeMusicOperationQueue = result.then(() => undefined, () => undefined);
+  return result;
 }
 
 export async function nativeStartMusicPlayback(options: {
@@ -2187,30 +2532,40 @@ export async function nativeStartMusicPlayback(options: {
   startIndex: number;
   volume: number;
 }): Promise<{ ok: boolean; error?: string }> {
-  if (!isNativeAndroid() || !ViLuongBridge?.startNativeMusicPlayback) return { ok: false, error: 'Native player chỉ có trên Android.' };
-  try {
-    const res = await ViLuongBridge.startNativeMusicPlayback({
-      tracksJson: JSON.stringify(options.tracks),
-      startIndex: options.startIndex,
-      volume: options.volume,
-    });
-    return { ok: Boolean(res?.ok), error: res?.error };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được Native Music Player.' };
-  }
+  return runNativeMusicOperation(async () => {
+    if (!isNativeAndroid() || !ViLuongBridge?.startNativeMusicPlayback || !ViLuongBridge?.controlNativeMusicPlayback) {
+      return { ok: false, error: 'Native player chỉ có trên Android.' };
+    }
+    try {
+      const stopped = await ViLuongBridge.controlNativeMusicPlayback({ action: 'stop' });
+      if (!stopped?.ok) {
+        return { ok: false, error: stopped?.error || 'Không giải phóng được phiên phát nhạc trước.' };
+      }
+      const res = await ViLuongBridge.startNativeMusicPlayback({
+        tracksJson: JSON.stringify(options.tracks),
+        startIndex: options.startIndex,
+        volume: options.volume,
+      });
+      return { ok: Boolean(res?.ok), error: res?.error };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được Native Music Player.' };
+    }
+  });
 }
 
 export async function nativeControlMusicPlayback(
-  action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume',
+  action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck',
   options: { positionMs?: number; volume?: number; byUser?: boolean } = {}
 ): Promise<boolean> {
-  if (!isNativeAndroid() || !ViLuongBridge?.controlNativeMusicPlayback) return false;
-  try {
-    const result = await ViLuongBridge.controlNativeMusicPlayback({ action, ...options });
-    return Boolean(result?.ok);
-  } catch {
-    return false;
-  }
+  return runNativeMusicOperation(async () => {
+    if (!isNativeAndroid() || !ViLuongBridge?.controlNativeMusicPlayback) return false;
+    try {
+      const result = await ViLuongBridge.controlNativeMusicPlayback({ action, ...options });
+      return Boolean(result?.ok);
+    } catch {
+      return false;
+    }
+  });
 }
 
 export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlaybackSnapshot | null> {
@@ -2227,6 +2582,7 @@ export function nativeUpdateMediaSession(options: {
   artist?: string;
   channel?: 'music' | 'video';
   playing: boolean;
+  loading?: boolean;
   positionMs?: number;
   durationMs?: number;
   hasNext?: boolean;
@@ -2393,7 +2749,7 @@ export async function nativeOpenWebDownloads(): Promise<{ opened: boolean; error
   }
 }
 
-export async function nativeDownloadDirectMediaUrl(options: { url: string; fileName: string }) {
+export async function nativeDownloadDirectMediaUrl(options: { url: string; fileName: string; mediaType?: 'image' | 'media'; referer?: string }) {
   if (!isNativeAndroid() || !ViLuongBridge?.downloadDirectMediaUrl) {
     return { started: false, error: 'Tải media trực tiếp chỉ khả dụng trong APK Android.' };
   }

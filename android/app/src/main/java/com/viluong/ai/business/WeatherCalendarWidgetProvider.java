@@ -53,7 +53,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         scheduleWeatherRefresh(context);
-        refreshAll(context, manager, ids);
+        // refreshWeatherAsync redraws every widget family, including these IDs.
         refreshWeatherAsync(context);
     }
 
@@ -91,8 +91,28 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     public static void refreshAll(Context context) {
         AppWidgetManager manager=AppWidgetManager.getInstance(context);
-        int[] ids=manager.getAppWidgetIds(new ComponentName(context,WeatherCalendarWidgetProvider.class));
-        refreshAll(context,manager,ids);
+        refreshProvider(context, manager, WeatherCalendarWidgetProvider.class,
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_STYLE, 0));
+        refreshProvider(context, manager, SplitGlassWeatherWidgetProvider.class, 1);
+        refreshProvider(context, manager, HeroCenterWeatherWidgetProvider.class, 2);
+        refreshProvider(context, manager, UltraClearWeatherWidgetProvider.class, 3);
+        refreshProvider(context, manager, HorizonWeatherWidgetProvider.class, 4);
+        // Refresh the separate flip-clock widget once, not once per legacy provider.
+        refreshFlipClockWidgets(context);
+    }
+
+    private static void refreshProvider(Context context, AppWidgetManager manager,
+                                        Class<? extends AppWidgetProvider> provider, int style) {
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
+        if (ids != null && ids.length > 0) {
+            refreshAll(context, manager, ids, Math.floorMod(style, STYLE_COUNT));
+        }
+    }
+
+    public static void refreshStyle(Context context, AppWidgetManager manager, int[] ids, int style) {
+        if (ids == null || ids.length == 0) return;
+        refreshAll(context, manager, ids, Math.floorMod(style, STYLE_COUNT));
+        refreshFlipClockWidgets(context);
     }
 
     /** Refresh the dedicated flip-clock widget instances without changing the five legacy styles. */
@@ -122,7 +142,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         return ids.length;
     }
 
-    private static void refreshAll(Context c, AppWidgetManager manager, int[] ids) {
+    private static void refreshAll(Context c, AppWidgetManager manager, int[] ids, int style) {
         LocalDate date=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         int[] lunar=VietnameseLunarCalendar.fromSolar(date);
         String holiday=VietnameseLunarCalendar.holidayLabel(date,lunar[0],lunar[1]);
@@ -134,27 +154,35 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         }
         String dow=date.format(DateTimeFormatter.ofPattern("EEE",new Locale("vi","VN")));
         SharedPreferences p=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
-        String cityLabel=p.getString(KEY_WEATHER_CITY, "").trim();
-        if (cityLabel.isEmpty()) cityLabel = "Vị trí chưa đồng bộ";
-        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+cityLabel;
-        String lunarText="✿ Âm lịch & ngày lễ Việt Nam · ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+holiday);
-        String weather=p.getString(KEY_WEATHER,"Chạm để cập nhật thời tiết");
-        String condition=p.getString(KEY_WEATHER_CONDITION,"");
-        int weatherCode=p.getInt(KEY_WEATHER_CODE,-1);
-        int currentTemp=p.getInt(KEY_WEATHER_TEMP,Integer.MIN_VALUE);
-        int highTemp=p.getInt(KEY_WEATHER_TEMP_MAX,Integer.MIN_VALUE);
-        int lowTemp=p.getInt(KEY_WEATHER_TEMP_MIN,Integer.MIN_VALUE);
+        long nowMs = System.currentTimeMillis();
+        long weatherSyncedAt = p.getLong("weather_app_synced_at", 0L);
+        boolean weatherFresh = weatherSyncedAt > 0L && nowMs >= weatherSyncedAt;
+        String cityLabel = weatherFresh ? normalizeLocationLabel(p.getString(KEY_WEATHER_CITY, "")) : "Đang định vị...";
+        if (weatherFresh && cityLabel.isEmpty()) cityLabel = "Vị trí hiện tại";
+        String solar=dow+", "+date.format(DateTimeFormatter.ofPattern("dd/MM"))+" · "+compactText(cityLabel, 24);
+        String lunarText="ÂL "+lunar[0]+"/"+lunar[1]+(lunar[3]==1?" nhuận":"")+(holiday.isEmpty()?"":" · "+compactText(holiday, 20));
+        String weather=p.getString(KEY_WEATHER,"");
+        String condition=weatherFresh ? p.getString(KEY_WEATHER_CONDITION,"") : "";
+        int weatherCode=weatherFresh ? p.getInt(KEY_WEATHER_CODE,-1) : -1;
+        int currentTemp=weatherFresh ? p.getInt(KEY_WEATHER_TEMP,Integer.MIN_VALUE) : Integer.MIN_VALUE;
+        int highTemp=weatherFresh ? p.getInt(KEY_WEATHER_TEMP_MAX,Integer.MIN_VALUE) : Integer.MIN_VALUE;
+        int lowTemp=weatherFresh ? p.getInt(KEY_WEATHER_TEMP_MIN,Integer.MIN_VALUE) : Integer.MIN_VALUE;
+        String weatherUpdated = weatherFresh
+                ? java.time.Instant.ofEpochMilli(weatherSyncedAt).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm"))
+                : "";
         String reminder=p.getString("reminder","Nhắc nợ · Lịch giao hàng");
-        int style=p.getInt(KEY_STYLE,0);
         for(int id:ids){
             int[] layouts={R.layout.widget_lunar_weather,R.layout.widget_weather_calendar_split,R.layout.widget_weather_calendar_hero,R.layout.widget_weather_calendar_clear,R.layout.widget_weather_calendar_horizon};
             RemoteViews v=new RemoteViews(c.getPackageName(),layouts[Math.floorMod(style,5)]);
             v.setTextViewText(R.id.widget_time,java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm")));
             v.setTextViewText(R.id.widget_solar,solar);
             v.setTextViewText(R.id.widget_lunar,lunarText);
-            String weatherSummary = currentTemp == Integer.MIN_VALUE ? compactWeatherLabel(weather) : currentTemp + "° · " + condition;
+            String weatherSummary = currentTemp == Integer.MIN_VALUE
+                    ? "Chưa có dữ liệu mới"
+                    : currentTemp + "° · " + compactText(condition, 14) + " · " + weatherUpdated;
             if (highTemp != Integer.MIN_VALUE || lowTemp != Integer.MIN_VALUE) {
-                weatherSummary += "  ↑" + (highTemp == Integer.MIN_VALUE ? "—" : highTemp) + "° ↓" + (lowTemp == Integer.MIN_VALUE ? "—" : lowTemp) + "°";
+                weatherSummary += " ↑" + (highTemp == Integer.MIN_VALUE ? "—" : highTemp) + "° ↓" + (lowTemp == Integer.MIN_VALUE ? "—" : lowTemp) + "°";
+                weatherSummary = compactText(weatherSummary, 30);
             }
             v.setTextViewText(R.id.widget_weather, weatherSummary);
             int hour=java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).getHour();
@@ -205,23 +233,28 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_flip_solar, solar);
         views.setTextViewText(R.id.widget_flip_lunar, lunarLabel);
 
-        String city = prefs.getString(KEY_WEATHER_CITY, "").trim();
+        long nowMs = System.currentTimeMillis();
+        long weatherSyncedAt = prefs.getLong("weather_app_synced_at", 0L);
+        boolean weatherFresh = weatherSyncedAt > 0L && nowMs >= weatherSyncedAt;
+        String city = weatherFresh ? prefs.getString(KEY_WEATHER_CITY, "").trim() : "";
+        String updatedAt = weatherFresh
+                ? java.time.Instant.ofEpochMilli(weatherSyncedAt).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm"))
+                : "";
         views.setTextViewText(R.id.widget_flip_city,
-                city.isEmpty() ? "Vị trí chưa đồng bộ" : city);
-        if (prefs.contains(KEY_WEATHER_TEMP)) {
-            views.setTextViewText(R.id.widget_flip_temperature,
-                    prefs.getInt(KEY_WEATHER_TEMP, 0) + "°");
+                city.isEmpty() ? "Đang định vị..." : city + " · " + updatedAt);
+        if (weatherFresh && prefs.contains(KEY_WEATHER_TEMP)) {
+            views.setTextViewText(R.id.widget_flip_temperature, prefs.getInt(KEY_WEATHER_TEMP, 0) + "°");
         } else {
             views.setTextViewText(R.id.widget_flip_temperature, "—°");
         }
-        String high = prefs.contains(KEY_WEATHER_TEMP_MAX)
+        String high = weatherFresh && prefs.contains(KEY_WEATHER_TEMP_MAX)
                 ? "↑ " + prefs.getInt(KEY_WEATHER_TEMP_MAX, 0) + "°" : "↑ —°";
-        String low = prefs.contains(KEY_WEATHER_TEMP_MIN)
+        String low = weatherFresh && prefs.contains(KEY_WEATHER_TEMP_MIN)
                 ? "↓ " + prefs.getInt(KEY_WEATHER_TEMP_MIN, 0) + "°" : "↓ —°";
         views.setTextViewText(R.id.widget_flip_high_low, high + "\n" + low);
 
-        int code = prefs.getInt(KEY_WEATHER_CODE, -1);
-        String condition = prefs.getString(KEY_WEATHER_CONDITION, "");
+        int code = weatherFresh ? prefs.getInt(KEY_WEATHER_CODE, -1) : -1;
+        String condition = weatherFresh ? prefs.getString(KEY_WEATHER_CONDITION, "") : "";
         if (code < 0 && condition.trim().isEmpty()) {
             // No successful weather response yet: do not show a guessed sun/cloud icon.
             views.setViewVisibility(R.id.widget_flip_weather_icon, android.view.View.INVISIBLE);
@@ -273,8 +306,10 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         if ((code == 0 || lower.contains("quang đãng") || lower.contains("clear") || lower.contains("nắng")) && (hour >= 18 || hour < 6)) {
             return R.drawable.widget_weather_night;
         }
-        if (code == 0 || lower.contains("nắng") || lower.contains("sunny")) return R.drawable.widget_weather_sun;
-        return R.drawable.widget_weather_sun_cloud;
+        if (code == 0 || lower.contains("nắng") || lower.contains("sunny") || lower.contains("quang đãng")) return R.drawable.widget_weather_sun;
+        if (code == 3 || lower.contains("âm u") || lower.contains("overcast") || lower.contains("u ám")) return R.drawable.widget_weather_overcast;
+        if (code == 1 || code == 2 || lower.contains("mây") || lower.contains("cloud")) return R.drawable.widget_weather_cloud;
+        return R.drawable.widget_weather_cloud;
     }
 
     /** Called by the app's own Open-Meteo forecast pipeline; no second weather API/key is required. */
@@ -282,10 +317,10 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
                                           int temperature, Integer high, Integer low, int weatherCode) {
         SharedPreferences.Editor editor = context.getApplicationContext()
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
-        if (city != null && !city.trim().isEmpty()) editor.putString(KEY_WEATHER_CITY, city.trim());
+        if (city != null && !city.trim().isEmpty()) editor.putString(KEY_WEATHER_CITY, normalizeLocationLabel(city));
         if (condition != null && !condition.trim().isEmpty()) editor.putString(KEY_WEATHER_CONDITION, condition.trim());
         editor.putInt(KEY_WEATHER_TEMP, temperature);
-        String displayCity = city == null ? "" : city.trim();
+        String displayCity = city == null ? "" : normalizeLocationLabel(city);
         String displayCondition = condition == null ? "" : condition.trim();
         if (!displayCity.isEmpty() && !displayCondition.isEmpty()) {
             editor.putString(KEY_WEATHER, displayCity + " · " + temperature + "°C · " + displayCondition);
@@ -296,6 +331,27 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
         editor.putLong("weather_app_synced_at", System.currentTimeMillis());
         editor.apply();
         refreshAll(context);
+    }
+
+    /** Normalize reverse-geocoded Vietnamese locality names before persisting/displaying them. */
+    private static String normalizeLocationLabel(String value) {
+        if (value == null) return "";
+        String normalized = value.trim().replaceAll("\\s+", " ");
+        normalized = normalized.replaceAll("(?i)^quận\\s*\\d*\\s*,?\\s*", "");
+        normalized = normalized.replaceAll("(?i)\\bquận\\s+", "");
+        normalized = normalized.replaceAll("(?i)^huyện\\s+", "");
+        normalized = normalized.replaceAll("(?i)^thành phố\\s+", "TP. ");
+        normalized = normalized.replaceAll("(?i)^tỉnh\\s+", "");
+        return compactText(normalized, 32);
+    }
+
+    /** Keep RemoteViews payloads short and free of line breaks/duplicate whitespace. */
+    private static String compactText(String value, int maxChars) {
+        if (value == null) return "";
+        String clean = value.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() <= maxChars) return clean;
+        if (maxChars <= 1) return clean.substring(0, Math.max(0, maxChars));
+        return clean.substring(0, maxChars - 1).trim() + "…";
     }
 
     private static String compactWeatherLabel(String weather) {
@@ -310,101 +366,15 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             return (temperature + " · " + description).trim();
         }
         if (weather.toLowerCase(new Locale("vi", "VN")).contains("chạm để cập nhật")) return "Chạm để cập nhật";
-        return weather;
+        return compactText(weather, 28);
     }
 
     public static void refreshWeather(Context c) { refreshWeatherAsync(c); }
 
-    private static void refreshWeatherAsync(Context c) {
-        if (!WEATHER_REFRESHING.compareAndSet(false, true)) return;
-        new Thread(() -> {
-            HttpURLConnection conn = null;
-            try {
-                LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-                Location loc = null;
-                try {
-                    if (lm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        AtomicReference<Location> found = new AtomicReference<>();
-                        CountDownLatch latch = new CountDownLatch(1);
-                        CancellationSignal cancel = new CancellationSignal();
-                        try {
-                            lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, cancel, c.getMainExecutor(), value -> {
-                                found.set(value);
-                                latch.countDown();
-                            });
-                            latch.await(2200, TimeUnit.MILLISECONDS);
-                        } catch (Exception ignored) {
-                            cancel.cancel();
-                        }
-                        loc = found.get();
-                    }
-                    if (loc == null && lm != null) loc = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
-                    if (loc == null && lm != null) loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-                } catch (SecurityException ignored) {
-                    return;
-                }
-                if (loc == null) return;
-
-                String url = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.getLatitude()
-                        + "&longitude=" + loc.getLongitude()
-                        + "&current=temperature_2m,weather_code"
-                        + "&daily=temperature_2m_max,temperature_2m_min"
-                        + "&forecast_days=1&timezone=Asia%2FHo_Chi_Minh";
-                conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(4500);
-                conn.setReadTimeout(4500);
-                conn.setRequestProperty("User-Agent", "ViLuongBusiness-FlipClockWidget/1.0");
-                if (conn.getResponseCode() != 200) return;
-
-                java.io.InputStream in = conn.getInputStream();
-                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                byte[] buffer = new byte[2048];
-                int count;
-                while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
-                JSONObject json = new JSONObject(out.toString("UTF-8"));
-                JSONObject current = json.getJSONObject("current");
-                JSONObject daily = json.getJSONObject("daily");
-                int temperature = (int) Math.round(current.getDouble("temperature_2m"));
-                int code = current.getInt("weather_code");
-                String condition = weatherLabelForCode(code);
-                SharedPreferences prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-                long appSyncAt = prefs.getLong("weather_app_synced_at", 0L);
-                if (appSyncAt > 0L && System.currentTimeMillis() - appSyncAt < 4L * 60L * 60L * 1000L) {
-                    refreshAll(c);
-                    refreshFlipClockWidgets(c);
-                    return;
-                }
-                String city = prefs.getString(KEY_WEATHER_CITY, "").trim();
-                if (city.isEmpty()) city = "Vị trí hiện tại";
-                SharedPreferences.Editor editor = prefs.edit()
-                        .putString(KEY_WEATHER_CITY, city)
-                        .putString(KEY_WEATHER_CONDITION, condition)
-                        .putInt(KEY_WEATHER_TEMP, temperature)
-                        .putInt(KEY_WEATHER_CODE, code)
-                        .putString(KEY_WEATHER, city + " · " + temperature + "°C · " + condition)
-                        .putLong("weather_cached_at", System.currentTimeMillis());
-                org.json.JSONArray highs = daily.optJSONArray("temperature_2m_max");
-                org.json.JSONArray lows = daily.optJSONArray("temperature_2m_min");
-                if (highs != null && highs.length() > 0 && !highs.isNull(0)) {
-                    editor.putInt(KEY_WEATHER_TEMP_MAX, (int) Math.round(highs.getDouble(0)));
-                } else {
-                    editor.remove(KEY_WEATHER_TEMP_MAX);
-                }
-                if (lows != null && lows.length() > 0 && !lows.isNull(0)) {
-                    editor.putInt(KEY_WEATHER_TEMP_MIN, (int) Math.round(lows.getDouble(0)));
-                } else {
-                    editor.remove(KEY_WEATHER_TEMP_MIN);
-                }
-                editor.apply();
-                refreshAll(c);
-                refreshFlipClockWidgets(c);
-            } catch (Exception ignored) {
-                // Keep the last successfully fetched app/widget weather snapshot; never invent values.
-            } finally {
-                if (conn != null) conn.disconnect();
-                WEATHER_REFRESHING.set(false);
-            }
-        }, "vl-widget-weather").start();
+    /** Widgets only project the app's verified weather snapshot; they never fetch a second forecast. */
+    private static void refreshWeatherAsync(Context context) {
+        // refreshAll already updates all legacy styles and the flip-clock widget.
+        refreshAll(context);
     }
 
     private static String weatherLabelForCode(int code) {

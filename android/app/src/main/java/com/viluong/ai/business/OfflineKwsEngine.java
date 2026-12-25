@@ -83,6 +83,40 @@ public final class OfflineKwsEngine {
         return instance;
     }
 
+    /** Read-only lookup; diagnostics must not create or initialize the KWS engine. */
+    public static OfflineKwsEngine getExistingInstance() {
+        return instance;
+    }
+
+
+    public synchronized void resetFailedInitialization() {
+        if (available) return;
+        if (recognizer != null) {
+            try { recognizer.close(); } catch (Throwable ignored) { }
+            recognizer = null;
+        }
+        if (model != null) {
+            try { model.close(); } catch (Throwable ignored) { }
+            model = null;
+        }
+        initializedAttempted = false;
+        engineDetail = "not_initialized";
+        statusReason = "KWS sẽ chỉ thử lại sau thao tác tắt rồi bật lại trợ lý.";
+        lastFeedError = "";
+    }
+
+    private void closeNativeResourcesLocked() {
+        available = false;
+        if (recognizer != null) {
+            try { recognizer.close(); } catch (Throwable ignored) { }
+            recognizer = null;
+        }
+        if (model != null) {
+            try { model.close(); } catch (Throwable ignored) { }
+            model = null;
+        }
+    }
+
     public boolean isAvailable() {
         return available && model != null && recognizer != null;
     }
@@ -109,14 +143,17 @@ public final class OfflineKwsEngine {
             }
             return isAvailable();
         }
-        if (initializedAttempted && !available && model == null) {
-            // Allow retry only if model wasn't loaded yet
+        if (initializedAttempted && !available) {
+            // One failed initialization is enough for this process lifetime.
+            // Explicit user OFF -> ON resets this guard; no repeated Vosk model loads.
+            return false;
         }
         initializedAttempted = true;
 
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS);
         } catch (Throwable t) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "native_lib_unavailable";
             statusReason = "Không nạp được thư viện native libvosk (" + t.getClass().getSimpleName() + ": " + safeMsg(t) + ").";
@@ -128,6 +165,7 @@ public final class OfflineKwsEngine {
         try {
             ensureAssetsUnpacked(context.getApplicationContext().getAssets(), ASSET_DIR, targetDir);
         } catch (Throwable t) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "asset_unpack_failed";
             statusReason = "Không giải nén được mô hình KWS Tiếng Việt từ assets: " + safeMsg(t);
@@ -145,6 +183,7 @@ public final class OfflineKwsEngine {
             }
             model = new Model(targetDir.getAbsolutePath());
         } catch (Throwable t) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "model_load_failed";
             statusReason = "Không tải được mô hình Vosk KWS (" + safeMsg(t) + ").";
@@ -188,6 +227,7 @@ public final class OfflineKwsEngine {
             engineDetail = "vosk-full-vi";
             statusReason = "Đang chạy Local KWS offline (Vosk Tiếng Việt toàn từ điển: vosk-model-small-vn-0.4).";
         } catch (Throwable fullErr) {
+            closeNativeResourcesLocked();
             available = false;
             engineDetail = "recognizer_init_failed";
             statusReason = "Khởi tạo Vosk Recognizer thất bại: " + safeMsg(fullErr);
@@ -250,7 +290,14 @@ public final class OfflineKwsEngine {
         } catch (Throwable t) {
             feedErrors++;
             lastFeedError = safeMsg(t);
-            Log.w(TAG, "OfflineKws feedAudio error: " + lastFeedError);
+            // A native/JNI failure during streaming is not recoverable by repeatedly
+            // calling acceptWaveForm on the same recognizer. Tear it down once and
+            // keep the caller on the existing Pre-VAD fallback until explicit OFF -> ON.
+            closeNativeResourcesLocked();
+            initializedAttempted = true;
+            engineDetail = "feed_runtime_failed";
+            statusReason = "KWS đã tự tắt sau lỗi native khi nhận âm thanh: " + lastFeedError;
+            Log.e(TAG, "Offline KWS disabled after runtime feed failure.", t);
         }
         return new KwsMatchResult(false, "", "");
     }
@@ -281,21 +328,9 @@ public final class OfflineKwsEngine {
     }
 
     public synchronized void release() {
-        available = false;
-        if (recognizer != null) {
-            try {
-                recognizer.close();
-            } catch (Exception ignored) {
-            }
-            recognizer = null;
-        }
-        if (model != null) {
-            try {
-                model.close();
-            } catch (Exception ignored) {
-            }
-            model = null;
-        }
+        // Keep initializedAttempted unchanged: a released/failed native engine
+        // cannot be initialized again until the explicit user OFF -> ON reset.
+        closeNativeResourcesLocked();
     }
 
     public static boolean matchesOfflineWakePhrase(String hypothesis, String customWakeWord) {

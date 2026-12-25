@@ -1,0 +1,111 @@
+# Giai đoạn 6A — Kiểm toán phạm vi quyền Android và side effects
+
+- Repo: `tranviluong8800/1-update-`
+- Branch: `fix/video-player`
+- Source HEAD: `06f95a99a416232fe8f3f20737d027c79fe2e8ad`
+- Audit-doc HEAD trước cập nhật: `28def21bb009a4942a743cfd7f7031e3a7580393`
+- Ngày: 2026-12-25 (UTC+7)
+- Chỉ static source review; không sửa Manifest, permission aliases, MainActivity hoặc Bridge.
+
+## 1. Ma trận quyền
+
+| Quyền/nhóm | Bằng chứng sử dụng | Đánh giá |
+|---|---|---|
+| RECORD_AUDIO | AiForegroundService kiểm tra trước AudioRecord; ViLuongBridgePlugin request alias microphone; RecognitionService/AudioCoordinator sử dụng mic | Cần thiết cho voice assistant; phải kiểm tra grant/revoke, foreground/background và không chạy hai mic engine |
+| POST_NOTIFICATIONS | Plugin request runtime API 33+; thông báo foreground/background | Hợp lý; test từ chối, revoke và notification channel |
+| BIND_NOTIFICATION_LISTENER_SERVICE | NotificationReaderService khai báo permission binding; trạng thái listener đọc từ Settings.Secure | Protected service; user bật riêng trong Android settings |
+| SYSTEM_ALERT_WINDOW | UI permission wizard mở trang overlay; used by floating bubble | Special access, nên giữ giải thích rõ và cho user bật/tắt |
+| REQUEST_IGNORE_BATTERY_OPTIMIZATIONS | Bridge mở cài đặt battery optimization; Assistant service background | Special access; yêu cầu đúng nhu cầu nền, test HONOR và không báo granted giả |
+| ACCESS_FINE/COARSE_LOCATION | Weather/Maps/location services; runtime request alias location | Cần runtime; chỉ yêu cầu khi user bật tính năng định vị |
+| READ_CONTACTS | findBestContactPhone/lookup contacts | Cần khi tra cứu contact; phân biệt với việc user chọn một contact qua system picker |
+| WRITE_CONTACTS | syncCustomerToPhoneContacts; alias contactsWrite | Cần khi user bật đồng bộ danh bạ |
+| CALL_PHONE | dialPhoneNumberInternal chọn ACTION_CALL nếu quyền đã cấp | Side effect gọi thật; nên yêu cầu xác nhận trong app cho lệnh AI/ngoài intent |
+| SEND_SMS | Native plugin sendSms gọi SmsManager trực tiếp khi có permission | Side effect gửi SMS; chưa tìm thấy call site frontend trực tiếp trong các file đã kiểm tra; cần xác minh trước khi giữ |
+| QUERY_ALL_PACKAGES | ViLuongBridgePlugin dùng getInstalledApplications/queryIntentActivities để dựng danh sách app | Cần cho chức năng quét/khởi chạy/monitored apps nhưng nhạy cảm; chỉ giữ app list local và giới hạn theo lựa chọn user |
+| CAMERA | setFlashlight() dùng CameraManager và request alias camera | Dùng cho đèn pin; tên quyền Camera có thể làm user hiểu là app chụp ảnh, UI phải giải thích đúng chức năng |
+| BLUETOOTH_CONNECT/SCAN | Bridge request runtime permission khi kết nối/quét máy in | Cần cho Bluetooth printer; test Android 12+ và khi revoke |
+| READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE / WRITE_EXTERNAL_STORAGE | Manifest khai báo; Native Inventory picker sử dụng system document picker/URI grants cho ảnh/video ở flow mới | Cần audit các flow legacy còn phụ thuộc quyền rộng; không xóa trước khi kiểm tra React/print/export |
+| FOREGROUND_SERVICE, FGS_MICROPHONE, FGS_MEDIA_PLAYBACK, WAKE_LOCK, RECEIVE_BOOT_COMPLETED | AiForegroundService, music playback, boot restoration | Cần cho background assistant/media và reboot recovery; test start/restart/OEM limits |
+| INTERNET / ACCESS_NETWORK_STATE | Network/API/Drive/browser | Cần cho hybrid/web/API; kết hợp với SEC-HTTP-01 để buộc app-owned API dùng HTTPS |
+
+## 2. Permission alias quá rộng
+
+`ViLuongBridgePlugin` khai báo:
+- `contactsSms` gồm `READ_CONTACTS`, `CALL_PHONE`, `SEND_SMS`.
+- `contactsWrite` gồm `READ_CONTACTS`, `WRITE_CONTACTS`.
+
+Hàm `isContactsAndSmsGrantedInternal()` chỉ đánh dấu hoàn tất nếu READ_CONTACTS, CALL_PHONE và SEND_SMS đều được cấp; `requestContactsAndSmsPermissions()` yêu cầu cả ba cùng lúc. Đây là phạm vi rộng hơn nhu cầu chỉ tra cứu danh bạ. Cần hỏi quyền riêng theo hành động (đọc danh bạ / đồng bộ / gọi / gửi SMS), không gom vào một onboarding step nếu không thực sự cần.
+
+## 3. Cuộc gọi có thể được khởi tạo trực tiếp
+
+`dialPhoneNumberInternal()` chọn `ACTION_CALL` khi CALL_PHONE được cấp, chỉ fallback sang `ACTION_DIAL` khi chưa có quyền. `nativeCallPhone()` gọi native `findAndCallContact()`; TabAssistant gọi nativeCallPhone ở nhánh local voice command và nhánh AI `call_contact`.
+
+Điều này không mặc định là sai: câu lệnh “Gọi cho X” rõ ràng có thể là user intent. Tuy nhiên, khi kết hợp với SEC-INTENT-01 (MainActivity exported nhận lệnh thoại chưa xác thực caller), một app ngoài có thể giả mạo lệnh gọi nếu command được nhận diện. Cần xác thực nguồn Intent và thêm user confirmation trước ACTION_CALL trong pipeline có thể bị gọi từ external event.
+
+## 4. SMS direct capability
+
+Native Plugin có `sendSms()` gọi `SmsManager.sendTextMessage()` khi SEND_SMS được cấp. Trong các frontend file đã kiểm tra (`App.tsx`, `TabAssistant.tsx`, `capacitorBridge.ts`) chưa tìm thấy call site trực tiếp; assistant hiện mở SMS composer và yêu cầu người dùng bấm Gửi. Không kết luận SMS direct method đang được sử dụng; cần kiểm tra dependency/call graph trước khi xóa hoặc giữ.
+
+## 5. Permission-protected exported services
+
+Các service exported quan trọng có manifest permission bảo vệ:
+- ViLuongVoiceInteractionService + SessionService: `BIND_VOICE_INTERACTION`.
+- ViLuongRecognitionService: `BIND_RECOGNITION_SERVICE`.
+- NotificationReaderService: `BIND_NOTIFICATION_LISTENER_SERVICE`.
+- QuickAssistantTileService + NotificationReaderTileService: `BIND_QUICK_SETTINGS_TILE`.
+
+Đây là positive controls. Trái lại, MainActivity exported để nhận ASSIST/VOICE_COMMAND không có permission gate; xem SEC-INTENT-01.
+
+## 6. Test matrix trước nghiệm thu
+
+1. Từng quyền denied/allowed/revoked khi app chạy và khi nền.
+2. Chỉ grant READ_CONTACTS; chỉ grant CALL_PHONE; chỉ grant SEND_SMS; đảm bảo UI không yêu cầu quá quyền không liên quan.
+3. Voice command call khi app được default assistant và khi không được chọn; third-party explicit Intent phải bị chặn.
+4. Notification Listener revoke; service rebind không giả báo enabled.
+5. Bluetooth scan/connect permission trên Android 12+ và HONOR MagicOS.
+6. SAF photo/video URI sau reboot/process death/backup restore; không dựa vào broad storage permission nếu chỉ cần URI grant.
+7. Camera permission chỉ xin khi gọi flashlight/camera feature, không xin lúc startup.
+8. Overlay/battery optimization prompt phải xuất hiện đúng lúc và có thể dùng app khi user từ chối.
+
+## 7. Trạng thái
+
+- Permission inventory: static audit completed.
+- User-facing runtime verification: NOT TESTED.
+- MainActivity exported voice command: OPEN P1, owner MainActivity/Bridge.
+- ContactsSms alias scope: OPEN P2.
+- Direct SmsManager call path: OPEN P2 (method exists; frontend call site not found in inspected TS files).
+- Không sửa code để tránh xung đột Giai đoạn 3/5.
+
+
+## 8. Cập nhật Native Customer screen tại HEAD 89e973d
+
+Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
+- Gọi dùng ACTION_DIAL: không yêu cầu CALL_PHONE và không tự khởi phát cuộc gọi từ màn hình Native Customers.
+- Lưu danh bạ dùng ACTION_INSERT: mở system contact editor, người dùng xác nhận và hoàn tất lưu; helper này không tự ghi ContactsProvider.
+- Zalo và bản đồ dùng ACTION_VIEW/URI.
+
+Đây là cách giảm quyền cho luồng khách hàng Native. Không suy ra CALL_PHONE/SEND_SMS có thể bỏ khỏi toàn app: TabAssistant/Bridge vẫn có direct call capability ở các luồng khác. Test Native Customer Screen khi CALL_PHONE/WRITE_CONTACTS bị từ chối và xác minh state khi quay lại từ system activity.
+
+
+## 9. Boot receiver exported surface
+
+Manifest exports BootCompletedReceiver without a receiver permission. It accepts standard protected boot/package-replaced actions plus vendor-specific android.intent.action.QUICKBOOT_POWERON. The receiver does not validate sender identity for the quickboot action; when preferences allow background voice and/or Notification Access, it attempts to start AiForegroundService. Android SDK documents BOOT_COMPLETED/LOCKED_BOOT_COMPLETED as system-protected actions, but QUICKBOOT_POWERON is not a standard public SDK action. Treat this as a potential P2 external-trigger surface until tested using a companion APK on target HONOR devices. It is not currently confirmed exploitable because OEM broadcast protection and background FGS restrictions may block the path.
+
+WidgetActionReceiver is explicitly exported=false; retain that as a positive control.
+
+
+## 9. Mở rộng thao tác Khách hàng Native sau HEAD 89e973d
+
+- `NativeCustomersScreen` sử dụng Android `ACTION_DIAL` và `ACTION_INSERT` cho cuộc gọi/danh bạ; hệ thống thực hiện thao tác sau khi người dùng xác nhận.
+- Lịch giao/bảo hành mở `CalendarContract.Events.CONTENT_URI` bằng `ACTION_INSERT`; không đọc hoặc ghi Calendar Provider trực tiếp, không yêu cầu `READ_CALENDAR`/`WRITE_CALENDAR` cho luồng này.
+- In hồ sơ dùng Android Print Manager/PrintDocumentAdapter; không thêm quyền storage rộng.
+- Google Contacts tái sử dụng People API HTTPS được allowlist ở Native Google request plugin và token Google đã lưu mã hóa; không gọi `ContactsContract` trực tiếp và không tạo bản ghi danh bạ từ app nếu người dùng chưa xác nhận.
+- Còn cần kiểm thử trên HONOR: quay lại foreground sau khi mở system editor, thu hồi quyền/đăng xuất Google, People API lỗi 401/403, bản in và Calendar provider không có trên máy. Đây là kiểm thử runtime, CI build không thay thế.
+
+## 10. Google Calendar direct API từ Native Customer — 25-12-2026
+
+- Native `NativeCustomersScreen` dispatch action `customers:syncGoogleCalendar` với các đơn Room của khách; App.tsx cập nhật reminder bằng `upsertOrderCalendarReminders` và gọi `syncRemindersBatch`.
+- HTTP requests đi qua Native Google request bridge/allowlist hiện có; OAuth scope `calendar.events` và token Android Keystore hiện có được tái sử dụng. Không thêm `READ_CALENDAR`/`WRITE_CALENDAR`, không đọc/ghi Calendar Provider.
+- Chỉ đồng bộ khi có token hợp lệ; nếu thiếu/hết hạn, UI báo người dùng kết nối lại qua luồng Google hiện hữu trong Settings, không tự bật đăng nhập hoặc đổi tài khoản.
+- Các event đã sync trước đó không tự PATCH: kết quả trả số lượng cần xác nhận, nút riêng gửi `allowPatchExisting=true` sau khi người dùng xác nhận.
+- Run #991 tại commit `af230a6035e742963720308ada8a8bb42a4ae573` SUCCESS: web lint/type-check/build, Capacitor sync, widget checks, signed Release, V2 signature, certificate/package/version verification và artifact upload. Đây chỉ là CI evidence; cần test trên HONOR: scope Calendar có sẵn/thiếu, token hết hạn, event mới, event cũ cần PATCH và nhấn “Để sau”/xác nhận.

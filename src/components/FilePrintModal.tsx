@@ -38,6 +38,8 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pdfCanvasRef = useRef<HTMLCanvasElement>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const pdfLoadingTaskRef = useRef<ReturnType<typeof pdfjsLib.getDocument> | null>(null);
+  const fileLoadGenerationRef = useRef(0);
 
   const [fileName, setFileName] = useState('');
   const [fileSizeLabel, setFileSizeLabel] = useState('');
@@ -46,7 +48,6 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
   const [rawTextContent, setRawTextContent] = useState('');
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfNumPages, setPdfNumPages] = useState(0);
-  const [pdfBase64, setPdfBase64] = useState('');
 
   const [paperSize, setPaperSize] = useState<FilePaperSize>('A4');
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
@@ -68,21 +69,69 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
     });
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    return () => {
+      fileLoadGenerationRef.current += 1;
+      pdfDocRef.current = null;
+      const loadingTask = pdfLoadingTaskRef.current;
+      pdfLoadingTaskRef.current = null;
+      if (loadingTask) void loadingTask.destroy().catch(() => undefined);
+    };
+  }, []);
+
   const renderPdfPageToCanvas = async (pageNum: number) => {
     const doc = pdfDocRef.current;
     const canvas = pdfCanvasRef.current;
     if (!doc || !canvas) return;
     try {
       const page = await doc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 1.5 });
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      try {
+        const viewport = page.getViewport({ scale: 1.5 });
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+      } finally {
+        page.cleanup();
+      }
     } catch {
       setErrorMsg('Không hiển thị được trang PDF này.');
     }
+  };
+
+  const renderPdfPagesToImages = async (): Promise<string[]> => {
+    const doc = pdfDocRef.current;
+    if (!doc) throw new Error('Không tìm thấy tài liệu PDF để in.');
+
+    const pageCount = doc.numPages;
+    const pageImages: string[] = [];
+
+    // Render sequentially to keep only one temporary canvas alive at a time.
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      const page = await doc.getPage(pageNumber);
+      const canvas = document.createElement('canvas');
+      try {
+        const viewport = page.getViewport({ scale: 1.4 });
+        const context = canvas.getContext('2d');
+        if (!context) {
+          throw new Error(`Không thể dựng trang PDF ${pageNumber}/${pageCount} để in.`);
+        }
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: context, viewport, canvas }).promise;
+        pageImages.push(canvas.toDataURL('image/jpeg', 0.88));
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
+      }
+    }
+
+    if (pageImages.length !== pageCount) {
+      throw new Error(`PDF có ${pageCount} trang nhưng chỉ dựng được ${pageImages.length} trang. Đã hủy in để tránh in thiếu.`);
+    }
+    return pageImages;
   };
 
   useEffect(() => {
@@ -92,7 +141,8 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
   }, [fileKind, pdfPage, pdfNumPages]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
     if (!file) return;
     setErrorMsg('');
     setStatusMsg('');
@@ -116,33 +166,48 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
       return;
     }
 
+    const generation = fileLoadGenerationRef.current + 1;
+    fileLoadGenerationRef.current = generation;
+    const previousLoadingTask = pdfLoadingTaskRef.current;
+    pdfLoadingTaskRef.current = null;
+    pdfDocRef.current = null;
+    if (previousLoadingTask) void previousLoadingTask.destroy().catch(() => undefined);
+    if (pdfCanvasRef.current) {
+      pdfCanvasRef.current.width = 0;
+      pdfCanvasRef.current.height = 0;
+    }
+
     setLoadingFile(true);
+    setFileKind(null);
     setFileName(file.name);
     setFileSizeLabel(`${Math.max(1, Math.round(file.size / 1024))} KB`);
     setImageDataUrl('');
     setRawTextContent('');
-    setPdfBase64('');
     setPdfNumPages(0);
     setPdfPage(1);
 
     try {
       if (isPdf) {
         const buf = await file.arrayBuffer();
+        if (generation !== fileLoadGenerationRef.current) return;
         const bytes = new Uint8Array(buf);
         const loadingTask = pdfjsLib.getDocument({ data: bytes });
+        pdfLoadingTaskRef.current = loadingTask;
         const doc = await loadingTask.promise;
+        if (generation !== fileLoadGenerationRef.current) {
+          await loadingTask.destroy().catch(() => undefined);
+          if (pdfLoadingTaskRef.current === loadingTask) pdfLoadingTaskRef.current = null;
+          return;
+        }
         pdfDocRef.current = doc;
         setPdfNumPages(doc.numPages);
         setFileKind('pdf');
 
-        // Also store base64 for Android native printing
-        const chunkSize = 0x8000;
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-        }
-        setPdfBase64(btoa(binary));
-        window.setTimeout(() => void renderPdfPageToCanvas(1), 60);
+        window.setTimeout(() => {
+          if (generation === fileLoadGenerationRef.current) {
+            void renderPdfPageToCanvas(1);
+          }
+        }, 60);
       } else if (isImg) {
         const reader = new FileReader();
         const resultUrl = await new Promise<string>((resolve, reject) => {
@@ -150,14 +215,21 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
           reader.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
           reader.readAsDataURL(file);
         });
+        if (generation !== fileLoadGenerationRef.current) return;
         setImageDataUrl(resultUrl);
         setFileKind('image');
       } else {
         const txt = await file.text();
+        if (generation !== fileLoadGenerationRef.current) return;
         setRawTextContent(txt);
         setFileKind('text');
       }
     } catch (err) {
+      if (generation !== fileLoadGenerationRef.current) return;
+      pdfDocRef.current = null;
+      const failedLoadingTask = pdfLoadingTaskRef.current;
+      pdfLoadingTaskRef.current = null;
+      if (failedLoadingTask) void failedLoadingTask.destroy().catch(() => undefined);
       setErrorMsg(
         err instanceof Error && err.message
           ? err.message
@@ -165,7 +237,7 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
       );
       setFileKind(null);
     } finally {
-      setLoadingFile(false);
+      if (generation === fileLoadGenerationRef.current) setLoadingFile(false);
     }
   };
 
@@ -180,20 +252,7 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         let htmlContent = '';
 
         if (fileKind === 'pdf' && pdfDocRef.current) {
-          const pageCount = Math.min(pdfDocRef.current.numPages, 12);
-          const pageImgs: string[] = [];
-          for (let p = 1; p <= pageCount; p += 1) {
-            const page = await pdfDocRef.current.getPage(p);
-            const vp = page.getViewport({ scale: 1.4 });
-            const c = document.createElement('canvas');
-            const cCtx = c.getContext('2d');
-            if (cCtx) {
-              c.width = vp.width;
-              c.height = vp.height;
-              await page.render({ canvasContext: cCtx, viewport: vp, canvas: c }).promise;
-              pageImgs.push(c.toDataURL('image/jpeg', 0.92));
-            }
-          }
+          const pageImgs = await renderPdfPagesToImages();
           const copyBlocks = Array.from({ length: copies })
             .map((_, cIdx) =>
               pageImgs
@@ -269,9 +328,14 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         bodyHtml = `<pre style="font-family:monospace;white-space:pre-wrap;font-size:13px;">${rawTextContent
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')}</pre>`;
-      } else if (fileKind === 'pdf' && pdfCanvasRef.current) {
-        const snap = pdfCanvasRef.current.toDataURL('image/png');
-        bodyHtml = `<img src="${snap}" style="max-width:100%;height:auto;display:block;margin:0 auto;" />`;
+      } else if (fileKind === 'pdf' && pdfDocRef.current) {
+        const pageImages = await renderPdfPagesToImages();
+        bodyHtml = pageImages
+          .map(
+            (src, pageIndex) =>
+              `<div style="${pageIndex > 0 ? 'page-break-before:always;' : ''}text-align:center;"><img src="${src}" style="max-width:100%;height:auto;display:block;margin:0 auto;" /></div>`
+          )
+          .join('');
       }
 
       const repeatedHtml = Array.from({ length: copies })
@@ -301,6 +365,12 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
           }, 1500);
         }
       }, 250);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể dựng toàn bộ tệp để in. Vui lòng thử lại.'
+      );
     } finally {
       setPrinting(false);
     }

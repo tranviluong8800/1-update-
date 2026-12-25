@@ -5,11 +5,21 @@ import android.app.KeyguardManager;
 import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
 import android.app.SearchManager;
+import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import java.util.function.Consumer;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.graphics.Rect;
+import android.media.AudioManager;
+import android.view.KeyEvent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,9 +33,12 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.DisplayCutoutCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
+import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
     public static final String EXTRA_LOCK_SCREEN_WAKE = "vl_lock_screen_wake";
@@ -45,18 +58,110 @@ public class MainActivity extends BridgeActivity {
 
     private Float originalVideoWindowBrightness = null;
     private boolean videoPictureInPictureRequested = false;
+    private boolean videoFullscreenWindowActive = false;
+    // Restore the device's previous cutout policy after video fullscreen exits.
+    // -1 means this Activity has not acquired the fullscreen cutout override.
+    private int savedVideoCutoutMode = -1;
+    private int savedContentPaddingLeft = -1;
+    private int savedContentPaddingTop = -1;
+    private int savedContentPaddingRight = -1;
+    private int savedContentPaddingBottom = -1;
+
+    private ActivityResultLauncher<Intent> embeddedBrowserFileChooserLauncher;
+    private ValueCallback<Uri[]> pendingEmbeddedBrowserFileChooser;
+    private ActivityResultLauncher<String[]> embeddedBrowserPermissionLauncher;
+    private Consumer<Boolean> pendingEmbeddedBrowserPermissionCallback;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
+    private volatile boolean startupConfigReady = false;
+    private volatile boolean webUiReady = false;
+    private volatile boolean startupInitStarted = false;
+    private volatile boolean activityResumed = false;
+    private volatile long lastServiceStartRequestAtMs = 0L;
+    private volatile Intent deferredWakeIntent = null;
+    private volatile WindowInsetsCompat lastWindowInsets = null;
 
 
-    /** Hide Android system bars while the in-app video player is fullscreen. */
+    /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
     public void setImmersiveVideoMode(boolean enabled) {
         runOnUiThread(() -> {
             try {
+                videoFullscreenWindowActive = enabled;
+                // These are separate native layers above the app WebView; hide them while
+                // the video player owns fullscreen, then restore their prior browser state.
+                EmbeddedBrowserManager.getInstance().setMediaFullscreenSuppressed(enabled);
+                FloatingBubbleService.setHiddenForMediaFullscreen(enabled);
+                android.util.Log.i("ViLuongMainActivity", "Video fullscreen=" + enabled
+                    + ", contentInsetsPadding=" + (findViewById(android.R.id.content) != null
+                        ? findViewById(android.R.id.content).getPaddingLeft() + ","
+                            + findViewById(android.R.id.content).getPaddingTop() + ","
+                            + findViewById(android.R.id.content).getPaddingRight() + ","
+                            + findViewById(android.R.id.content).getPaddingBottom()
+                        : "none"));
+                android.util.Log.i("ViLuongMainActivity", "Video fullscreen=" + enabled
+                    + ", contentInsetsPadding=" + (findViewById(android.R.id.content) != null
+                        ? findViewById(android.R.id.content).getPaddingLeft() + ","
+                            + findViewById(android.R.id.content).getPaddingTop() + ","
+                            + findViewById(android.R.id.content).getPaddingRight() + ","
+                            + findViewById(android.R.id.content).getPaddingBottom()
+                        : "none"));
                 Window window = getWindow();
                 if (window == null) return;
-                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+                View decor = window.getDecorView();
+                View content = findViewById(android.R.id.content);
+                if (enabled) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        WindowManager.LayoutParams params = window.getAttributes();
+                        if (savedVideoCutoutMode < 0) {
+                            savedVideoCutoutMode = params.layoutInDisplayCutoutMode;
+                        }
+                        // A landscape punch-hole/camera cutout can sit on a long edge.
+                        // SHORT_EDGES does not cover that case on Android 11+.
+                        params.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                            ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                            : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                        window.setAttributes(params);
+                    }
+                    if (content != null && savedContentPaddingLeft < 0) {
+                        savedContentPaddingLeft = content.getPaddingLeft();
+                        savedContentPaddingTop = content.getPaddingTop();
+                        savedContentPaddingRight = content.getPaddingRight();
+                        savedContentPaddingBottom = content.getPaddingBottom();
+                    }
+                    window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.BLACK));
+                    decor.setBackgroundColor(Color.BLACK);
+                    if (content != null) {
+                        content.setBackgroundColor(Color.BLACK);
+                        content.setPadding(0, 0, 0, 0);
+                    }
+                    try {
+                        View webView = getBridge() != null ? getBridge().getWebView() : null;
+                        if (webView != null) webView.setBackgroundColor(Color.BLACK);
+                    } catch (Throwable ignored) {}
+                } else {
+                    reapplySavedSystemBarAppearance();
+                    if (content != null && savedContentPaddingLeft >= 0) {
+                        content.setPadding(savedContentPaddingLeft, savedContentPaddingTop,
+                            savedContentPaddingRight, savedContentPaddingBottom);
+                    }
+                    savedContentPaddingLeft = -1;
+                    savedContentPaddingTop = -1;
+                    savedContentPaddingRight = -1;
+                    savedContentPaddingBottom = -1;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && savedVideoCutoutMode >= 0) {
+                        WindowManager.LayoutParams params = window.getAttributes();
+                        params.layoutInDisplayCutoutMode = savedVideoCutoutMode;
+                        window.setAttributes(params);
+                        savedVideoCutoutMode = -1;
+                    }
+                    if (content != null) ViewCompat.requestApplyInsets(content);
+                    try {
+                        View webView = getBridge() != null ? getBridge().getWebView() : null;
+                        if (webView != null) webView.setBackgroundColor(enabled ? Color.BLACK : Color.TRANSPARENT);
+                    } catch (Throwable ignored) {}
+                }
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
                 if (controller == null) return;
                 if (enabled) {
                     controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
@@ -140,20 +245,6 @@ public class MainActivity extends BridgeActivity {
             videoPictureInPictureRequested = false;
             android.util.Log.w("ViLuongMainActivity", "Could not enter video PiP", error);
             return false;
-        }
-    }
-
-    /**
-     * Automatically move a playing Web video into the system PiP window when
-     * the user leaves the app (for example, to open ChatGPT). Music playback
-     * does not trigger PiP; only the active video MediaSession is eligible.
-     */
-    @Override
-    public void onUserLeaveHint() {
-        super.onUserLeaveHint();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                && AiForegroundService.shouldAutoEnterVideoPictureInPicture()) {
-            enterVideoPictureInPicture();
         }
     }
 
@@ -269,8 +360,148 @@ public class MainActivity extends BridgeActivity {
             String statusHex = prefs.getString(KEY_STATUS_BAR_COLOR, DEFAULT_STATUS_BAR_HEX);
             String navHex = prefs.getString(KEY_NAV_BAR_COLOR, DEFAULT_NAV_BAR_HEX);
             boolean darkIcons = prefs.getBoolean(KEY_DARK_ICONS, true);
+            if (videoFullscreenWindowActive) {
+                Window window = getWindow();
+                if (window != null) window.getDecorView().setBackgroundColor(Color.BLACK);
+                View content = findViewById(android.R.id.content);
+                if (content != null) {
+                    content.setBackgroundColor(Color.BLACK);
+                    content.setPadding(0, 0, 0, 0);
+                }
+                return;
+            }
             applySystemBarAppearance(statusHex, navHex, darkIcons, false);
         } catch (Exception ignored) {
+        }
+    }
+
+    // The web capsule overlays the measured camera cutout; no vertical offset is applied.
+    private static final float PILL_OFFSET_DP = 0f;
+    private static final float PILL_HEIGHT_DP = 34f;
+
+    /**
+     * Publish display-cutout and content-safe geometry in WebView CSS pixels.
+     * Cutout bounds are window-relative; WebView screen coordinates are used
+     * to translate them into the WebView's own viewport coordinate space.
+     */
+    private void publishMagicCutoutMetrics(WindowInsetsCompat insets) {
+        if (insets == null || videoFullscreenWindowActive) return;
+        try {
+            android.webkit.WebView webView =
+                getBridge() != null ? getBridge().getWebView() : null;
+            if (webView == null) return;
+
+            float density = Math.max(0.1f,
+                getResources().getDisplayMetrics().density);
+
+            int[] wvLoc = new int[2];
+            webView.getLocationOnScreen(wvLoc);
+
+            Insets systemBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+            );
+            Insets cutoutInsets = insets.getInsets(
+                WindowInsetsCompat.Type.displayCutout()
+            );
+            float safeTopPx = Math.max(systemBars.top, cutoutInsets.top);
+            float safeTop = Math.max(0f, safeTopPx - wvLoc[1]) / density;
+
+            int viewportWidthPx = webView.getWidth() > 0
+                ? webView.getWidth()
+                : getResources().getDisplayMetrics().widthPixels;
+            float viewportWidth = viewportWidthPx / density;
+
+            DisplayCutoutCompat cutout = insets.getDisplayCutout();
+            Rect union = null;
+            if (cutout != null) {
+                List<Rect> bounds = cutout.getBoundingRects();
+                if (bounds != null) {
+                    for (Rect rect : bounds) {
+                        if (rect == null || rect.isEmpty()) continue;
+                        if (union == null) union = new Rect(rect);
+                        else union.union(rect);
+                    }
+                }
+            }
+
+            float cutoutTop = safeTop;
+            float cutoutBottom = safeTop;
+            float width = 0f;
+            float centerX = viewportWidth / 2f;
+            float cutoutLeft = 0f;
+            float cutoutRight = viewportWidth;
+            float cutoutCenterY = safeTop;
+
+            if (union != null) {
+                // Translate window-relative cutout bounds into WebView-local CSS coordinates.
+                cutoutLeft = (union.left - wvLoc[0]) / density;
+                cutoutRight = (union.right - wvLoc[0]) / density;
+                cutoutTop = (union.top - wvLoc[1]) / density;
+                cutoutBottom = (union.bottom - wvLoc[1]) / density;
+                width = cutoutRight - cutoutLeft;
+                centerX = cutoutLeft + width / 2f;
+                // Keep the vertical center fractional so odd-pixel cutouts stay exact.
+                cutoutCenterY = cutoutTop + (cutoutBottom - cutoutTop) / 2f;
+            }
+
+            // Match the collapsed app capsule to the actual display-cutout bounds in pixels.
+            // Keep the measured height and center (including half-pixel values) instead of a fixed 34dp.
+            float cutoutHeightPx = union != null
+                ? Math.max(0f, union.height())
+                : PILL_HEIGHT_DP * density;
+            float pillHeightPx = cutoutHeightPx;
+            float pillHeight = pillHeightPx / density;
+
+            float pillTop;
+            if (union != null) {
+                // Exact top/bottom match: centerY - measuredHeight / 2.
+                pillTop = cutoutCenterY - pillHeight / 2f;
+            } else {
+                // Preserve the safe fallback on devices where Android exposes no cutout bounds.
+                pillTop = cutoutCenterY + PILL_OFFSET_DP - pillHeight / 2f;
+                float minPillTop = Math.max(0f, safeTop - 4f);
+                float maxPillTop = safeTop + 14f;
+                pillTop = Math.max(minPillTop, Math.min(maxPillTop, pillTop));
+            }
+
+            // Preserve the existing content-safe band and its 6px breathing gap.
+            float contentSafeTop = Math.max(
+                safeTop,
+                pillTop + pillHeight + 6f
+            );
+
+            String script = String.format(Locale.US,
+                "(function(){var v={left:%.2f,top:%.2f,right:%.2f,bottom:%.2f,"
+                    + "width:%.2f,height:%.2f,centerX:%.2f,centerY:%.2f,"
+                    + "pillTop:%.2f,pillHeight:%.2f,pillHeightPx:%.2f,cutoutHeightPx:%.2f,"
+                    + "safeTop:%.2f,contentSafeTop:%.2f};"
+                    + "window.__MAGIC_CUTOUT__=v;"
+                    + "var r=document.documentElement;if(r){"
+                    + "r.style.setProperty('--cutout-top',v.top+'px');"
+                    + "r.style.setProperty('--cutout-height',v.height+'px');"
+                    + "r.style.setProperty('--cutout-width',v.width+'px');"
+                    + "r.style.setProperty('--cutout-center-x',v.centerX+'px');"
+                    + "r.style.setProperty('--cutout-center-y',v.centerY+'px');"
+                    + "r.style.setProperty('--pill-top',v.pillTop+'px');"
+                    + "r.style.setProperty('--pill-height',v.pillHeight+'px');"
+                    + "r.style.setProperty('--safe-top',v.safeTop+'px');"
+                    + "r.style.setProperty('--content-safe-top',v.contentSafeTop+'px');"
+                    + "}"
+                    + "try{window.dispatchEvent(new CustomEvent('magiccutoutchange',{detail:v}));}catch(e){}"
+                    + "try{console.log('CUTOUT_DEBUG',JSON.stringify(v));}catch(e){}"
+                    + "})();",
+                cutoutLeft, cutoutTop, cutoutRight, cutoutBottom,
+                width, Math.max(0f, cutoutBottom - cutoutTop),
+                centerX, cutoutCenterY, pillTop, pillHeight,
+                pillHeightPx, cutoutHeightPx, safeTop, contentSafeTop
+            );
+            webView.evaluateJavascript(script, null);
+        } catch (Throwable error) {
+            android.util.Log.w(
+                "ViLuongMainActivity",
+                "Could not publish MagicOS display cutout metrics",
+                error
+            );
         }
     }
 
@@ -284,12 +515,27 @@ public class MainActivity extends BridgeActivity {
             if (contentView != null) {
                 contentView.setBackgroundColor(Color.TRANSPARENT);
                 ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
+                    lastWindowInsets = windowInsets;
+                    publishMagicCutoutMetrics(windowInsets);
+                    if (videoFullscreenWindowActive) {
+                        Insets cutoutInsets = windowInsets.getInsets(
+                            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+                        );
+                        android.util.Log.i("ViLuongMainActivity", "Fullscreen cutout/system insets="
+                            + cutoutInsets.left + "," + cutoutInsets.top + ","
+                            + cutoutInsets.right + "," + cutoutInsets.bottom + " (bypassed)");
+                        view.setPadding(0, 0, 0, 0);
+                        view.setBackgroundColor(Color.BLACK);
+                        return WindowInsetsCompat.CONSUMED;
+                    }
                     Insets sysInsets = windowInsets.getInsets(
                         WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                     );
                     Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
                     int bottom = Math.max(sysInsets.bottom, imeInsets.bottom);
-                    view.setPadding(sysInsets.left, sysInsets.top, sysInsets.right, bottom);
+                    // Keep WebView origin at the physical screen top so the camera capsule can align with DisplayCutout.
+                    // App content receives the safe top through --safe-top in CSS instead of native child padding.
+                    view.setPadding(sysInsets.left, 0, sysInsets.right, bottom);
                     return WindowInsetsCompat.CONSUMED;
                 });
                 ViewCompat.requestApplyInsets(contentView);
@@ -335,8 +581,11 @@ public class MainActivity extends BridgeActivity {
 
                 String pendingVoiceCmd = intent.getStringExtra(EXTRA_PENDING_VOICE_COMMAND);
                 long wakeSessionId = intent.getLongExtra(EXTRA_WAKE_SESSION_ID, 0L);
+                AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+                boolean backgroundBubbleOwnsMic = existingCoordinator != null
+                    && existingCoordinator.isBackgroundBubbleMicOwned();
                 boolean skipAutoListen = intent.getBooleanExtra(EXTRA_SKIP_AUTO_LISTEN, false)
-                    || AudioCoordinator.getInstance(this).isBackgroundBubbleMicOwned();
+                    || backgroundBubbleOwnsMic;
 
                 setLockScreenOverlayActive(isLocked);
 
@@ -376,11 +625,21 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Regular launcher startup must not initialize microphone/KWS/TTS before
+     * React has drawn and completed its first readiness pass. VoiceInteraction,
+     * widget and boot entry points keep their independent native paths.
+     */
     private void startForegroundServiceOnlyIfMicGranted() {
         try {
-            if (isFinishing() || isDestroyed()) return;
-            AiForegroundService.loadConfig(this);
-            boolean needService = AiForegroundService.shouldRunForegroundServiceOnBoot(this);
+            if (isFinishing() || isDestroyed() || !activityResumed) return;
+            if (!startupConfigReady || !webUiReady) return;
+
+            boolean assistantNeedsService = AiForegroundService.isBackgroundAssistantToggleActive()
+                && AiForegroundService.lockScreenAssistantEnabled;
+            boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(getApplicationContext())
+                && NotificationReaderService.isNotificationAccessGranted(getApplicationContext());
+            boolean needService = assistantNeedsService || notificationReaderNeedsService;
             if (!needService) {
                 QuickAssistantTileService.requestTileSync(this);
                 ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "activity_resume");
@@ -392,6 +651,9 @@ public class MainActivity extends BridgeActivity {
                 ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "activity_resume");
                 return;
             }
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastServiceStartRequestAtMs < 4000L) return;
+            lastServiceStartRequestAtMs = now;
             Intent serviceIntent = new Intent(this, AiForegroundService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent);
@@ -400,7 +662,54 @@ public class MainActivity extends BridgeActivity {
             }
             QuickAssistantTileService.requestTileSync(this);
             ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "activity_resume");
-        } catch (Exception ignored) {
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Deferred foreground-service startup skipped", error);
+        }
+    }
+
+    /**
+     * Called by React only after appReady. Heavy native configuration/Firebase work
+     * is not even scheduled before this handshake.
+     */
+    public void onWebUiReady() {
+        runOnUiThread(() -> {
+            webUiReady = true;
+            startDeferredStartupInitialization();
+        });
+    }
+
+    private void startDeferredStartupInitialization() {
+        if (!webUiReady || startupInitStarted || isFinishing() || isDestroyed()) return;
+        startupInitStarted = true;
+        Thread startupThread = new Thread(() -> {
+            Context appContext = getApplicationContext();
+            try {
+                AiForegroundService.loadConfig(appContext);
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongMainActivity", "Deferred service config load failed", error);
+            }
+            boolean firebaseReady = ensureFirebaseInitializedSafely();
+            uiHandler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                startupConfigReady = true;
+                android.util.Log.i("ViLuongMainActivity",
+                    "Post-UI deferred FirebaseApp initialized: " + firebaseReady
+                        + " (package=" + getPackageName() + ")");
+                if (activityResumed) {
+                    uiHandler.removeCallbacks(pendingStartServiceRunnable);
+                    uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
+                }
+                Intent pending = deferredWakeIntent != null ? deferredWakeIntent : getIntent();
+                deferredWakeIntent = null;
+                handleWakeIntent(pending);
+            });
+        }, "VL-DeferredStartupInit");
+        startupThread.setDaemon(true);
+        try {
+            startupThread.start();
+        } catch (Throwable error) {
+            android.util.Log.e("ViLuongMainActivity", "Could not start deferred native initialization", error);
+            startupInitStarted = false;
         }
     }
 
@@ -420,18 +729,20 @@ public class MainActivity extends BridgeActivity {
 
     private boolean ensureFirebaseInitializedSafely() {
         try {
+            Context appContext = getApplicationContext();
+            if (appContext == null) return false;
             Class<?> firebaseAppCls = Class.forName("com.google.firebase.FirebaseApp");
-            Object apps = firebaseAppCls.getMethod("getApps", android.content.Context.class).invoke(null, this);
+            Object apps = firebaseAppCls.getMethod("getApps", android.content.Context.class).invoke(null, appContext);
             if (apps instanceof java.util.List && !((java.util.List<?>) apps).isEmpty()) {
                 return true;
             }
             Object initialized = firebaseAppCls
                 .getMethod("initializeApp", android.content.Context.class)
-                .invoke(null, this);
+                .invoke(null, appContext);
             if (initialized != null) {
                 return true;
             }
-            SharedPreferences capPrefs = getSharedPreferences("CapacitorStorage", MODE_PRIVATE);
+            SharedPreferences capPrefs = appContext.getSharedPreferences("CapacitorStorage", MODE_PRIVATE);
             String rawWebCfg = capPrefs.getString("vl_firebase_web_config_v1", null);
             String apiKey = "";
             String appId = "";
@@ -445,9 +756,9 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception ignored) {
                 }
             }
-            if (apiKey.isEmpty()) apiKey = getString(R.string.vl_fallback_firebase_api_key);
-            if (appId.isEmpty()) appId = getString(R.string.vl_fallback_firebase_app_id);
-            if (projectId.isEmpty()) projectId = getString(R.string.vl_fallback_firebase_project_id);
+            if (apiKey.isEmpty()) apiKey = appContext.getString(R.string.vl_fallback_firebase_api_key);
+            if (appId.isEmpty()) appId = appContext.getString(R.string.vl_fallback_firebase_app_id);
+            if (projectId.isEmpty()) projectId = appContext.getString(R.string.vl_fallback_firebase_project_id);
             if (!apiKey.isEmpty() && !appId.isEmpty() && !projectId.isEmpty()) {
                 Class<?> builderCls = Class.forName("com.google.firebase.FirebaseOptions$Builder");
                 Object builder = builderCls.getDeclaredConstructor().newInstance();
@@ -458,7 +769,7 @@ public class MainActivity extends BridgeActivity {
                 Class<?> optsCls = Class.forName("com.google.firebase.FirebaseOptions");
                 Object optInit = firebaseAppCls
                     .getMethod("initializeApp", android.content.Context.class, optsCls)
-                    .invoke(null, this, opts);
+                    .invoke(null, appContext, opts);
                 return optInit != null;
             }
             return false;
@@ -469,36 +780,73 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Capacitor requires native plugins to be registered before BridgeActivity creates the bridge.
+        // Keep this registration lightweight; Firebase and persisted service configuration are deferred.
         try {
-            AiForegroundService.loadConfig(this);
-        } catch (Exception ignored) {
-        }
-        try {
-            boolean firebaseReady = ensureFirebaseInitializedSafely();
             registerPlugin(ViLuongBridgePlugin.class);
+            registerPlugin(NativeDataMigrationPlugin.class);
+            registerPlugin(NativeDatabaseBackupPlugin.class);
+            registerPlugin(NativeGoogleDrivePlugin.class);
             registerOptionalPluginByName("com.capacitorjs.plugins.filesystem.FilesystemPlugin");
             registerOptionalPluginByName("io.capawesome.capacitorjs.plugins.firebase.authentication.FirebaseAuthenticationPlugin");
-            android.util.Log.i(
-                "ViLuongMainActivity",
-                "FirebaseApp initialized: " + firebaseReady + " (package=" + getPackageName() + ")"
-            );
-        } catch (Exception e) {
-            android.util.Log.w("ViLuongMainActivity", "Plugin init warning: " + e.getMessage());
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Plugin registration warning", error);
         }
+
+        // Capture any pre-existing native DB before BridgeActivity can initialize Room.
+        NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this);
+
         super.onCreate(savedInstanceState);
         try {
+            EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not restore Native Shell tab state", error);
+        }
+
+        embeddedBrowserFileChooserLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                ValueCallback<Uri[]> callback = pendingEmbeddedBrowserFileChooser;
+                pendingEmbeddedBrowserFileChooser = null;
+                if (callback == null) return;
+                Uri[] selected = result.getResultCode() == android.app.Activity.RESULT_OK
+                    ? WebChromeClient.FileChooserParams.parseResult(result.getResultCode(), result.getData())
+                    : null;
+                try { callback.onReceiveValue(selected); } catch (Throwable ignored) { }
+            }
+        );
+
+        embeddedBrowserPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestMultiplePermissions(),
+            result -> {
+                Consumer<Boolean> callback = pendingEmbeddedBrowserPermissionCallback;
+                pendingEmbeddedBrowserPermissionCallback = null;
+                boolean granted = result != null && !result.isEmpty();
+                if (granted) {
+                    for (Boolean value : result.values()) {
+                        if (!Boolean.TRUE.equals(value)) { granted = false; break; }
+                    }
+                }
+                if (callback != null) {
+                    try { callback.accept(granted); } catch (Throwable ignored) { }
+                }
+            }
+        );
+
+        try {
+            setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not route hardware volume keys to STREAM_MUSIC", error);
+        }
+        try {
             configurePreferredRefreshRate();
-        } catch (Exception e) {
-            android.util.Log.d("ViLuongMainActivity", "Refresh-rate preference unavailable: " + e.getMessage());
-        }
-        try {
             configureRealSystemBars();
-        } catch (Exception ignored) {
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Window setup warning", error);
         }
-        try {
-            handleWakeIntent(getIntent());
-        } catch (Exception ignored) {
-        }
+
+        // Heavy persisted configuration, Firebase reflection and service startup are
+        // scheduled by startDeferredStartupInitialization() only after React appReady.
     }
 
     /**
@@ -546,14 +894,35 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        try {
+            EmbeddedBrowserManager.getInstance().saveNativeShellTabStatesToBundle(outState);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not save Native Shell tab state", error);
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        activityResumed = true;
         try {
             configurePreferredRefreshRate();
         } catch (Exception e) {
             android.util.Log.d("ViLuongMainActivity", "Refresh-rate preference unavailable: " + e.getMessage());
         }
         reapplySavedSystemBarAppearance();
+        Runnable republishCutout = () -> {
+            WindowInsetsCompat latest = lastWindowInsets;
+            View content = findViewById(android.R.id.content);
+            if (latest == null && content != null) latest = ViewCompat.getRootWindowInsets(content);
+            publishMagicCutoutMetrics(latest);
+        };
+        // Re-apply after the WebView document has attached its JavaScript runtime.
+        uiHandler.postDelayed(republishCutout, 420L);
+        uiHandler.postDelayed(republishCutout, 1200L);
+        uiHandler.postDelayed(republishCutout, 2400L);
         ViLuongBridgePlugin.setAppInForeground(true);
         boolean lockedNow = isKeyguardCurrentlyLocked();
         if (!lockedNow) {
@@ -566,17 +935,23 @@ public class MainActivity extends BridgeActivity {
             // foreground Activity, avoiding a background startActivity that OEMs may drop.
             uiHandler.postDelayed(() -> ViLuongBridgePlugin.launchPendingYouTubeMediaIfUnlocked(this), 300L);
         }
-        try {
-            AudioCoordinator.getInstance(this).setAppInForeground(true);
-        } catch (Exception ignored) {
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        if (existingCoordinator != null) {
+            existingCoordinator.setAppInForeground(true);
         }
         try {
-            NotificationReaderService.ensureRebindIfPermitted(this);
-        } catch (Exception ignored) {
-        }
-        try {
+            uiHandler.postDelayed(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    NotificationReaderService.ensureRebindIfPermitted(getApplicationContext());
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Deferred notification listener rebind skipped", error);
+                }
+            }, 900L);
             uiHandler.removeCallbacks(pendingStartServiceRunnable);
-            uiHandler.postDelayed(pendingStartServiceRunnable, 350L);
+            if (startupConfigReady && webUiReady) {
+                uiHandler.postDelayed(pendingStartServiceRunnable, 450L);
+            }
         } catch (Exception ignored) {
         }
         try {
@@ -587,31 +962,128 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onPause() {
+        activityResumed = false;
         uiHandler.removeCallbacks(pendingStartServiceRunnable);
         try {
             EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
         } catch (Exception ignored) {
         }
         ViLuongBridgePlugin.setAppInForeground(false);
-        try {
-            AudioCoordinator.getInstance(this).setAppInForeground(false);
-        } catch (Exception ignored) {
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        if (existingCoordinator != null) {
+            existingCoordinator.setAppInForeground(false);
         }
         super.onPause();
     }
 
-    @Override
-    public void onDestroy() {
-        uiHandler.removeCallbacksAndMessages(null);
+    /** Launch Android's system document/photo picker for a website file input. */
+    public boolean launchEmbeddedBrowserFileChooser(
+        ValueCallback<Uri[]> callback,
+        WebChromeClient.FileChooserParams params
+    ) {
+        if (callback == null) return false;
         try {
-            AudioCoordinator.getInstance(this).onMainActivityDestroy();
-        } catch (Exception ignored) {
+            if (embeddedBrowserFileChooserLauncher == null || isFinishing() || isDestroyed()) {
+                callback.onReceiveValue(null);
+                return false;
+            }
+            ValueCallback<Uri[]> previous = pendingEmbeddedBrowserFileChooser;
+            pendingEmbeddedBrowserFileChooser = callback;
+            if (previous != null) previous.onReceiveValue(null);
+            Intent intent = params != null
+                ? params.createIntent()
+                : new Intent(Intent.ACTION_GET_CONTENT).setType("*/*");
+            embeddedBrowserFileChooserLauncher.launch(intent);
+            return true;
+        } catch (Throwable error) {
+            pendingEmbeddedBrowserFileChooser = null;
+            try { callback.onReceiveValue(null); } catch (Throwable ignored) { }
+            android.util.Log.w("ViLuongMainActivity", "Could not open website file picker", error);
+            return false;
+        }
+    }
+
+    /** Request only the camera/microphone permissions explicitly requested by an HTTPS page. */
+    public void requestEmbeddedBrowserPermissions(String[] permissions, Consumer<Boolean> callback) {
+        if (permissions == null || permissions.length == 0 || embeddedBrowserPermissionLauncher == null
+            || isFinishing() || isDestroyed()) {
+            if (callback != null) callback.accept(false);
+            return;
         }
         try {
-            EmbeddedBrowserManager.getInstance().destroy();
+            boolean allGranted = true;
+            for (String permission : permissions) {
+                if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                    allGranted = false;
+                    break;
+                }
+            }
+            if (allGranted) {
+                if (callback != null) callback.accept(true);
+                return;
+            }
+            Consumer<Boolean> previous = pendingEmbeddedBrowserPermissionCallback;
+            pendingEmbeddedBrowserPermissionCallback = callback;
+            if (previous != null) previous.accept(false);
+            embeddedBrowserPermissionLauncher.launch(permissions);
+        } catch (Throwable error) {
+            pendingEmbeddedBrowserPermissionCallback = null;
+            if (callback != null) callback.accept(false);
+            android.util.Log.w("ViLuongMainActivity", "Could not request website permissions", error);
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        ValueCallback<Uri[]> pendingFileCallback = pendingEmbeddedBrowserFileChooser;
+        pendingEmbeddedBrowserFileChooser = null;
+        Consumer<Boolean> pendingPermissionCallback = pendingEmbeddedBrowserPermissionCallback;
+        pendingEmbeddedBrowserPermissionCallback = null;
+        if (pendingPermissionCallback != null) {
+            try { pendingPermissionCallback.accept(false); } catch (Throwable ignored) { }
+        }
+        if (pendingFileCallback != null) {
+            try { pendingFileCallback.onReceiveValue(null); } catch (Throwable ignored) { }
+        }
+        activityResumed = false;
+        uiHandler.removeCallbacksAndMessages(null);
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        if (existingCoordinator != null) {
+            existingCoordinator.onMainActivityDestroy();
+        }
+        try {
+            EmbeddedBrowserManager.getInstance().destroy(this);
         } catch (Exception ignored) {
         }
         super.onDestroy();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        boolean handled = super.onKeyDown(keyCode, event);
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            uiHandler.postDelayed(() -> {
+                try { ViLuongBridgePlugin.emitSystemMediaVolumeChanged(this); }
+                catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Không đọc được STREAM_MUSIC khi nhấn phím âm lượng.", error);
+                }
+            }, 120L);
+        }
+        return handled;
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        boolean handled = super.onKeyUp(keyCode, event);
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            uiHandler.postDelayed(() -> {
+                try { ViLuongBridgePlugin.emitSystemMediaVolumeChanged(this); }
+                catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Không đọc được STREAM_MUSIC sau phím âm lượng.", error);
+                }
+            }, 120L);
+        }
+        return handled;
     }
 
     @Override
@@ -631,7 +1103,11 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleWakeIntent(intent);
+        if (startupConfigReady) {
+            handleWakeIntent(intent);
+        } else {
+            deferredWakeIntent = intent;
+        }
     }
 
     @Override

@@ -1,7 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { Contacts } from '@capacitor-community/contacts';
 import { VIETNAMESE_BANKS } from '../data/banks';
 import { OWNER_IDENTITY } from '../data/defaults';
 import {
@@ -17,10 +16,14 @@ import {
   RemainingMethod,
 } from '../types/app';
 import { stripAccentsLower } from '../utils/assistantEngine';
+import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from '../utils/businessDataNormalization';
+import { getReturnedOrderStockQuantity } from '../utils/orderStock';
 import {
   compressImageFileToDataUrl,
   formatMoneyInput,
+  formatShortVND,
   formatVND,
+  extractVNPhoneNumber,
   isValidVNPhone,
   normalizeVNPhoneInput,
   normalizeVietnameseAddress,
@@ -28,7 +31,7 @@ import {
   parseMoneyInput,
 } from '../utils/format';
 import { formatVNMoneySpeech } from '../utils/tts';
-import { createUnifiedSpeechRecCtor, nativeCallPhone, nativeOpenZalo } from '../utils/capacitorBridge';
+import { createUnifiedSpeechRecCtor, isNativeAndroid, nativeCallPhone, nativeOpenZalo, nativePickDeviceContact } from '../utils/capacitorBridge';
 import {
   matchCustomerDetails,
   parseVoiceOrderDraft,
@@ -46,6 +49,7 @@ import {
   ONLINE_AI_TIMEOUT_MS,
 } from '../services/apiKeyManager';
 import { audioTaskManager } from '../services/audioTaskManager';
+import { showCapsuleNotice } from '../services/toastBus';
 
 const ORDER_DRAFT_STORAGE_KEY = 'vl_order_draft';
 
@@ -58,6 +62,7 @@ interface OrderDraftState {
   phone: string;
   address: string;
   productName: string;
+  selectedInventoryId?: string;
   productImage: string;
   totalPriceStr: string;
   depositStr: string;
@@ -137,6 +142,7 @@ export interface OrderPrefill {
   phone?: string;
   address?: string;
   productName?: string;
+  inventoryId?: string;
   productImage?: string;
   totalPrice?: number;
   depositAmount?: number;
@@ -200,9 +206,9 @@ interface TabOrdersProps {
 }
 
 export const TabOrders: React.FC<TabOrdersProps> = ({
-  orders,
-  customers,
-  inventory,
+  orders: ordersInput,
+  customers: customersInput,
+  inventory: inventoryInput,
   savedBank,
   settings,
   learnedHabits,
@@ -220,6 +226,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   onReportAppError,
   onOpenShopSettings,
 }) => {
+  const orders = normalizeOrderRecords(ordersInput);
+  const customers = normalizeCustomerRecords(customersInput);
+  const inventory = normalizeInventoryRecords(inventoryInput);
   const initialDraftRef = useRef<Partial<OrderDraftState> | null>(undefined);
   if (initialDraftRef.current === undefined) {
     initialDraftRef.current = loadOrderDraft();
@@ -234,7 +243,27 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   );
   const [orderFormExpanded, setOrderFormExpanded] = useState(false);
   const [savedOrderColumns, setSavedOrderColumns] = useState<1 | 2 | 3>(1);
+  const [orderSearch, setOrderSearch] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  // Keep order detail independent from the transformed/scrolling tab container.
+  // Also prevent the app's global tab-swipe gesture from competing with modal scrolling.
+  useEffect(() => {
+    if (!selectedOrderId) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    const unregisterBack = registerBackModalHandler('orders-detail', () => {
+      setSelectedOrderId(null);
+      return true;
+    });
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      unregisterBack();
+    };
+  }, [selectedOrderId]);
   const [prefillNotice, setPrefillNotice] = useState<string>(
     initialDraft?.prefillNotice ?? ''
   );
@@ -249,6 +278,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const [phone, setPhone] = useState(initialDraft?.phone ?? '');
   const [address, setAddress] = useState(initialDraft?.address ?? '');
   const [productName, setProductName] = useState(initialDraft?.productName ?? '');
+  const [selectedInventoryId, setSelectedInventoryId] = useState(initialDraft?.selectedInventoryId || '');
   const [productImage, setProductImage] = useState(initialDraft?.productImage ?? '');
 
   const [totalPriceStr, setTotalPriceStr] = useState(initialDraft?.totalPriceStr ?? '0');
@@ -303,13 +333,20 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     });
   }, [activePaymentSheet]);
 
+  const closeContactPicker = useCallback(() => {
+    setContactPickerOpen(false);
+    setLoadingContacts(false);
+    setContactSearch('');
+    setContactError('');
+  }, []);
+
   useEffect(() => {
     if (!contactPickerOpen) return;
     return registerBackModalHandler('orders-contact-picker', () => {
-      setContactPickerOpen(false);
+      closeContactPicker();
       return true;
     });
-  }, [contactPickerOpen]);
+  }, [contactPickerOpen, closeContactPicker]);
 
   const applyPickedContact = (pickedName: string, pickedPhone: string) => {
     const normalizedPhone = normalizeVNPhoneInput(pickedPhone);
@@ -321,84 +358,61 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       setCustomerName(pickedName.trim());
       setFieldIssues((prev) => ({ ...prev, customerName: undefined }));
     }
-    setContactPickerOpen(false);
+    closeContactPicker();
     onSpeakAction(
       `Đã điền số ${pickedName ? `của ${pickedName}` : normalizedPhone} từ danh bạ`
     );
   };
 
   const handlePickPhoneFromContacts = async () => {
-    setContactError('');
-    setContactSearch('');
+    closeContactPicker();
     const shopList = customers
       .filter((c) => Boolean(c.phone && c.phone.trim()))
       .map((c) => ({ name: c.name, phone: c.phone }));
 
-    if (Capacitor.isNativePlatform()) {
+    if (isNativeAndroid()) {
       try {
-        const perm = await Contacts.checkPermissions();
-        if (perm.contacts !== 'granted') {
-          const req = await Contacts.requestPermissions();
-          if (req.contacts !== 'granted') {
-            setDeviceContacts(shopList);
-            setContactError('Chưa cấp quyền Danh bạ trên máy — đang hiển thị danh sách khách của shop.');
-            setContactPickerOpen(true);
-            return;
-          }
+        // Android's system picker returns only the contact explicitly selected
+        // by the user and does not require granting broad READ_CONTACTS access.
+        const picked = await nativePickDeviceContact();
+        if (picked?.selected && picked.phone?.trim()) {
+          applyPickedContact(picked.name || '', picked.phone);
+          return;
         }
+        if (picked?.cancelled) return;
 
-        // Try native OS 1-tap Contact Picker first
-        try {
-          const picked = await Contacts.pickContact({
-            projection: { name: true, phones: true },
-          });
-          const rawPhone = picked?.contact?.phones?.[0]?.number || '';
-          const rawName = picked?.contact?.name?.display || '';
-          if (rawPhone.trim()) {
-            applyPickedContact(rawName, rawPhone);
-            return;
-          }
-        } catch {
-          // Some ROMs require Contacts.getContacts list modal instead of OS pickContact
-        }
-
-        setLoadingContacts(true);
-        setContactPickerOpen(true);
-        const res = await Contacts.getContacts({
-          projection: { name: true, phones: true },
-        });
-        const list: Array<{ name: string; phone: string }> = [];
-        const seen = new Set<string>();
-        for (const c of res.contacts || []) {
-          const display = c.name?.display || 'Liên hệ';
-          for (const p of c.phones || []) {
-            const num = normalizeVNPhoneInput(p.number || '');
-            if (num && !seen.has(num)) {
-              seen.add(num);
-              list.push({ name: display, phone: num });
-            }
-          }
-        }
-        for (const sc of shopList) {
-          const num = normalizeVNPhoneInput(sc.phone);
-          if (num && !seen.has(num)) {
-            seen.add(num);
-            list.push({ name: sc.name, phone: num });
-          }
-        }
-        setDeviceContacts(list);
-      } catch {
+        const fallbackMessage = picked?.empty
+          ? 'Danh bạ máy chưa có số điện thoại — bạn có thể chọn khách cũ hoặc nhập số thủ công.'
+          : picked?.error
+            || 'Chưa chọn được liên hệ từ danh bạ máy — bạn có thể chọn khách cũ hoặc nhập số thủ công.';
         setDeviceContacts(shopList);
-        setContactError('Không đọc được danh bạ thiết bị — đang hiển thị danh sách khách của shop.');
+        setContactError(fallbackMessage);
         setContactPickerOpen(true);
-      } finally {
-        setLoadingContacts(false);
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Danh bạ thiết bị',
+          message: fallbackMessage,
+          durationMs: 3600,
+        });
+      } catch {
+        const fallbackMessage = 'Không mở được danh bạ máy — bạn vẫn có thể chọn khách cũ hoặc nhập số thủ công.';
+        setDeviceContacts(shopList);
+        setContactError(fallbackMessage);
+        setContactPickerOpen(true);
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Danh bạ thiết bị',
+          message: fallbackMessage,
+        });
       }
       return;
     }
 
-    // Web preview fallback: pick from saved shop customer contacts
+    // Web preview fallback: pick from saved shop customer contacts.
     setDeviceContacts(shopList);
+    setContactError(shopList.length
+      ? 'Bản xem trước chỉ hiển thị khách đã lưu trong cửa hàng.'
+      : 'Chưa có khách lưu sẵn — bạn có thể nhập tên và số điện thoại thủ công.');
     setContactPickerOpen(true);
   };
 
@@ -410,6 +424,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const liveDebounceRef = useRef<number | null>(null);
   const habitAutoPricedRef = useRef<string>('');
   const formRef = useRef<HTMLFormElement | null>(null);
+  const orderHistoryRef = useRef<HTMLDivElement | null>(null);
   const skipInitialLiveSpeechRef = useRef(true);
 
   const { pressingOrderId, bubbleAnchor, closeBubble, getCardHandlers, openBubbleForOrder } = useLongPressOrder();
@@ -465,6 +480,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       phone,
       address,
       productName,
+      selectedInventoryId,
       productImage,
       totalPriceStr,
       depositStr,
@@ -492,6 +508,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     phone,
     address,
     productName,
+    selectedInventoryId,
     productImage,
     totalPriceStr,
     depositStr,
@@ -511,6 +528,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   ]);
 
   const resetOrderForm = () => {
+    setOrderFormExpanded(false);
     setEditingOrderId(null);
     setEditingOrderCode(null);
     setPrefillNotice('');
@@ -523,6 +541,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setPhone('');
     setAddress('');
     setProductName('');
+    setSelectedInventoryId('');
     setProductImage('');
     setTotalPriceStr('0');
     setDepositStr('0');
@@ -561,6 +580,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         setPhone(prefill.phone || '');
         setAddress(normalizeVietnameseAddress(prefill.address || ''));
         setProductName(prefill.productName || '');
+        setSelectedInventoryId(prefill.inventoryId || '');
         setProductImage(prefill.productImage || '');
         setTotalPriceStr(
           prefill.totalPrice && prefill.totalPrice > 0 ? formatMoneyInput(prefill.totalPrice) : '0'
@@ -582,6 +602,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         if (prefill.phone !== undefined) setPhone(prefill.phone);
         if (prefill.address !== undefined) setAddress(prefill.address);
         if (prefill.productName !== undefined) setProductName(prefill.productName);
+        if (prefill.inventoryId !== undefined) setSelectedInventoryId(prefill.inventoryId);
         if (prefill.productImage !== undefined) setProductImage(prefill.productImage);
         if (prefill.totalPrice !== undefined) {
           setTotalPriceStr(prefill.totalPrice > 0 ? formatMoneyInput(prefill.totalPrice) : '0');
@@ -631,6 +652,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setPhone(order.phone || '');
     setAddress(normalizeVietnameseAddress(order.address || ''));
     setProductName(order.productName || '');
+    setSelectedInventoryId(order.inventoryId || '');
     setProductImage(order.productImage || '');
     setTotalPriceStr(order.totalPrice > 0 ? formatMoneyInput(order.totalPrice) : '0');
     setDepositStr(order.depositAmount > 0 ? formatMoneyInput(order.depositAmount) : '0');
@@ -677,6 +699,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setPaymentRemaining(order.paymentRemaining);
     setShippingPayment(order.shippingPayment);
     setShippingPaidBy(order.shippingPaidBy || 'customer');
+    setOrderFormExpanded(true);
     onSpeakAction(`Mở sửa đơn ${order.orderCode} của ${order.customerName}`);
     window.setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -731,7 +754,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       if (hasLetters || !isValidVNPhone(phone)) {
         issues.phone = {
           field: 'phone',
-          message: 'SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.',
+          message: 'SĐT Việt Nam chưa hợp lệ. Hỗ trợ 0..., +84..., 84..., 0084...; có thể nhập khoảng trắng hoặc dấu gạch nối.',
           speech: 'SĐT anh nhập chưa đúng định dạng Việt Nam',
         };
       }
@@ -885,7 +908,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       savedBank,
       null
     );
-    const phoneHit = content.match(/\b(0\d{9,10})\b/)?.[1];
+    const phoneHit = extractVNPhoneNumber(content);
     const matchedCust = draft?.customerName
       ? matchCustomerDetails(draft.customerName, customers)
       : null;
@@ -1128,7 +1151,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     if (!phone.trim()) {
       issues.phone = {
         field: 'phone',
-        message: 'Anh chưa nhập SĐT khách (SĐT phải đủ 10 số).',
+        message: 'Anh chưa nhập SĐT khách (hỗ trợ 0..., +84..., 84..., 0084...).',
         speech: 'SĐT anh nhập sai rồi, SĐT phải 10 số',
       };
     }
@@ -1153,6 +1176,43 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   };
 
   const executeOrderSave = () => {
+    const selectedName = stripAccentsLower(productName.trim());
+    const exactInventoryMatches = inventory.filter((item) =>
+      stripAccentsLower(item.name) === selectedName
+    );
+    const selectedInventory = selectedInventoryId
+      ? inventory.find((item) => item.id === selectedInventoryId)
+      : exactInventoryMatches.length === 1 ? exactInventoryMatches[0] : undefined;
+    if (selectedInventoryId && (
+      !selectedInventory
+      || stripAccentsLower(selectedInventory.name) !== selectedName
+    )) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Máy trong kho',
+        message: 'Máy đã chọn không còn khớp với tên máy. Vui lòng chọn lại máy từ Kho.',
+      });
+      return;
+    }
+    if (selectedInventory) {
+      const existingOrder = editingOrderId
+        ? orders.find((order) => order.id === editingOrderId)
+        : undefined;
+      const requiredQuantity = Math.max(1, Math.floor(Number(existingOrder?.quantity) || 1));
+      // Existing orders retain their saved quantity; new orders default to one unit.
+      // The returnedStock helper mirrors App.tsx reconciliation for the old deduction.
+      const returnedQuantity = getReturnedOrderStockQuantity(existingOrder, selectedInventory, inventory);
+      const availableQuantity = Number(selectedInventory.stock || 0) + returnedQuantity;
+      if (availableQuantity < requiredQuantity) {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Không đủ tồn kho',
+          message: `Máy ${selectedInventory.name} chỉ còn ${Math.max(0, availableQuantity)} chiếc, không đủ để lưu đơn này.`,
+        });
+        return;
+      }
+    }
+
     const finalDepositMethod = paymentDeposit?.method || depositMethod;
     const finalDepositAmount = paymentDeposit ? paymentDeposit.amount : depositAmount;
     const finalRemainingMethod = paymentRemaining?.method || remainingMethod;
@@ -1185,6 +1245,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       phone: phone.trim() || '0900000000',
       address: address.trim(),
       productName: productName.trim() || 'Máy chưa đặt tên',
+      inventoryId: inventory.some((item) =>
+        item.id === selectedInventoryId
+          && stripAccentsLower(item.name) === stripAccentsLower(productName.trim())
+      ) ? selectedInventoryId : undefined,
       productImage: productImage || undefined,
       totalPrice,
       depositAmount: finalDepositAmount,
@@ -1206,12 +1270,38 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     };
 
     const wasEdit = Boolean(editingOrderId && onUpdateOrder);
-    const saved =
-      wasEdit && editingOrderId && onUpdateOrder
+    let saved: Order | null = null;
+    try {
+      saved = wasEdit && editingOrderId && onUpdateOrder
         ? onUpdateOrder(editingOrderId, orderPayload, { skipActionTts: true })
         : onSaveOrder(orderPayload, { skipActionTts: true });
+    } catch (error) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không thể lưu đơn hàng',
+        message: error instanceof Error ? error.message : 'Vui lòng kiểm tra lại máy và số lượng tồn kho.',
+      });
+      return;
+    }
+    if (!saved) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không thể cập nhật đơn hàng',
+        message: 'Đơn hàng không còn tồn tại hoặc dữ liệu đã thay đổi. Vui lòng tải lại danh sách.',
+      });
+      return;
+    }
 
     resetOrderForm();
+
+    // The form collapses after a successful save. Move the viewport to the
+    // saved-order section after React commits the layout so Android WebView
+    // does not keep the old scroll anchor and visibly jump/shake.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        orderHistoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
 
     if (saved && onAfterSaveOrder) {
       onAfterSaveOrder(saved, wasEdit);
@@ -1228,7 +1318,29 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     if (issueList.length > 0 && !bypassedValidation) {
       setFieldIssues(issues);
       const firstIssue = issueList[0];
-      onSpeakUrgent(firstIssue.speech);
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Thông tin đơn hàng',
+        message: firstIssue.message,
+        actions: [
+          {
+            label: 'Sửa ngay',
+            primary: true,
+            onClick: () => {
+              setBypassedValidation(false);
+              focusField(firstIssue.field);
+            },
+          },
+          {
+            label: 'Vẫn lưu',
+            onClick: () => {
+              setBypassedValidation(true);
+              setFieldIssues({});
+              executeOrderSave();
+            },
+          },
+        ],
+      });
       focusField(firstIssue.field);
       return;
     }
@@ -1236,57 +1348,27 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     executeOrderSave();
   };
 
-  const renderFieldErrorBubble = (field: ValidationField) => {
-    const issue = fieldIssues[field];
-    if (!issue) return null;
-    return (
-      <div className="mt-1.5 p-2.5 rounded-2xl bg-red-500/20 border border-red-400/80 text-red-900 dark:text-red-100 text-[11px] font-extrabold space-y-2 shadow-lg backdrop-blur-md">
-        <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 flex-1">⚠️ {issue.message}</p>
-          <button
-            type="button"
-            onClick={() =>
-              setFieldIssues((prev) => {
-                const next = { ...prev };
-                delete next[field];
-                return next;
-              })
-            }
-            aria-label="Đóng cảnh báo trường"
-            className="w-6 h-6 rounded-full bg-red-500/20 hover:bg-red-500/35 flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setBypassedValidation(false);
-              focusField(field);
-            }}
-            className="btn-glass-secondary px-2.5 py-1 text-[11px] font-extrabold cursor-pointer"
-          >
-            Sửa ngay
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setBypassedValidation(true);
-              setFieldIssues({});
-              executeOrderSave();
-            }}
-            className="btn-glass-3d px-2.5 py-1 text-[11px] font-extrabold cursor-pointer"
-          >
-            Vẫn lưu - Tôi biết rồi
-          </button>
-        </div>
-      </div>
-    );
-  };
+  const renderFieldErrorBubble = (_field: ValidationField) => null;
 
   return (
     <div className="space-y-6">
+      {/* Compact toolbar: order form is opt-in, saved orders remain visible by default. */}
+      <div className="app-card p-3 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setOrderFormExpanded((value) => !value)} className="btn-glass-3d min-h-[42px] px-3.5 text-xs font-extrabold flex items-center gap-2">
+          <Icon3D name="orders" size={28} />
+          <span>{orderFormExpanded ? 'Đóng form' : '+ Tạo đơn mới'}</span>
+        </button>
+        <div className="min-w-[145px] flex-1">
+          <input type="search" value={orderSearch} onChange={(event) => setOrderSearch(event.target.value)} placeholder="Tìm tên, SĐT, mã đơn, máy..." aria-label="Tìm đơn đã lưu" className="app-input min-h-[42px] w-full rounded-xl px-3 text-xs" />
+        </div>
+        <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Số cột danh sách đơn đã lưu">
+          {([1, 2, 3] as const).map((columns) => (
+            <button key={columns} type="button" aria-pressed={savedOrderColumns === columns} onClick={() => setSavedOrderColumns(columns)} className={'min-h-[36px] min-w-[38px] rounded-lg border px-2 text-xs font-extrabold ' + (savedOrderColumns === columns ? 'border-violet-500 bg-violet-500 text-white shadow-md' : 'border-white/50 bg-white/35 app-text-muted')}>{columns}</button>
+          ))}
+        </div>
+      </div>
+      {orderFormExpanded && (
+        <>
       {/* AI Smart Order Parser Card */}
       <div className="app-card p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1338,13 +1420,11 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         {aiError && <p className="text-xs text-red-600 font-bold">{aiError}</p>}
       </div>
 
-      {/* Main Order Form & Saved Orders */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <form
           ref={formRef}
           noValidate
           onSubmit={handleSubmit}
-          className="lg:col-span-2 app-card p-5 md:p-6 space-y-5"
+          className="app-card p-3 md:p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/40 pb-3">
             <div className="flex items-center gap-3">
@@ -1382,34 +1462,21 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               <span className="text-xs app-text-muted font-semibold">
                 {editingOrderId ? 'Lưu đè vào đơn cũ (không tạo trùng)' : 'Lưu xong tự đọc lại đơn'}
               </span>
-              <button
-                type="button"
-                aria-expanded={orderFormExpanded}
-                onClick={() => setOrderFormExpanded((expanded) => !expanded)}
-                className="btn-glass-secondary min-h-[38px] shrink-0 px-3 text-xs font-extrabold"
-              >
-                {orderFormExpanded ? 'Thu gọn' : 'Nhập thông tin'}
-                <span className="ml-1" aria-hidden="true">{orderFormExpanded ? '⌃' : '⌄'}</span>
-              </button>
+              <button type="button" onClick={() => setOrderFormExpanded(false)} className="btn-glass-secondary min-h-[36px] shrink-0 px-3 text-xs font-extrabold">Thu gọn</button>
             </div>
           </div>
 
-          <div hidden={!orderFormExpanded} className="space-y-5">
+          <div className="space-y-3">
           {/* Fixed Seller Identity Auto-filled (Part 2) */}
-          <div className="app-card-muted px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <Icon3D name="bank" size={28} />
-              <span className="font-bold truncate">
-                Người bán (tự điền): <strong>{settings.ownerName || OWNER_IDENTITY.fullName}</strong> ·{' '}
-                {settings.shopAddress || OWNER_IDENTITY.shopAddress}
-              </span>
-            </div>
-            <span className="font-mono font-extrabold text-violet-700 dark:text-violet-300 shrink-0">
-              {savedBank.bankName} · {savedBank.accountNumber}
+          <div className="app-card-muted px-2.5 py-2 flex items-center gap-2 text-[11px] min-w-0">
+            <Icon3D name="bank" size={28} />
+            <span className="min-w-0 flex-1 truncate font-bold">
+              {settings.ownerName || OWNER_IDENTITY.fullName} · {(settings.shopAddress || OWNER_IDENTITY.shopAddress).replace(/\bQuận\s+/gi, '')}
             </span>
+            <span className="shrink-0 whitespace-nowrap font-mono font-extrabold text-violet-700 dark:text-violet-300">{savedBank.bankName} · {savedBank.accountNumber}</span>
           </div>
 
-          {prefillNotice && (
+          {prefillNotice && !editingOrderId && (
             <div className="p-3 rounded-2xl bg-violet-500/20 border border-white/70 text-xs font-extrabold text-violet-900 dark:text-violet-100">
               {prefillNotice}
             </div>
@@ -1474,7 +1541,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               {renderFieldErrorBubble('customerName')}
               {showNameSug && matchingCustomers.length > 0 && (
                 <div className="absolute z-20 left-0 right-0 top-full mt-1 app-card overflow-hidden">
-                  {matchingCustomers.slice(0, 4).map((c) => (
+                  {safeArray<Customer>(matchingCustomers).slice(0, 4).map((c) => (
                     <button
                       key={c.id}
                       type="button"
@@ -1562,7 +1629,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </div>
             {showAddressSug && uniqueAddresses.length > 0 && (
               <div className="absolute z-20 left-0 right-16 top-full mt-1 app-card overflow-hidden">
-                {uniqueAddresses.slice(0, 4).map((addr) => (
+                {safeArray<string>(uniqueAddresses).slice(0, 4).map((addr) => (
                   <button
                     key={addr}
                     type="button"
@@ -1584,9 +1651,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               <label className="text-xs font-bold">Tên máy & Hình ảnh máy</label>
               <select
                 aria-label="Chọn nhanh máy từ Kho"
-                value=""
+                value={selectedInventoryId}
                 onChange={(e) => {
                   const val = e.target.value;
+                  setSelectedInventoryId(val);
                   const foundInv = inventory.find((i) => i.id === val);
                   if (foundInv) {
                     setProductName(foundInv.name);
@@ -1624,6 +1692,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 value={productName}
                 onChange={(e) => {
                   setProductName(e.target.value);
+                  setSelectedInventoryId('');
                   setBypassedValidation(false);
                 }}
                 placeholder="VD: Máy chặt da, Máy gò mũi giày..."
@@ -1631,24 +1700,15 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                   fieldIssues.productName ? 'input-error-shake' : ''
                 }`}
               />
-              <label className="btn-glass-secondary min-h-[44px] px-3.5 flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap">
+              {productImage && <img src={productImage} alt="Ảnh máy" className="h-10 w-10 shrink-0 rounded-lg border border-white/70 object-cover" referrerPolicy="no-referrer" />}
+              <label className="btn-glass-secondary min-h-[40px] px-2.5 flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap">
                 <Icon3D name="camera" size={28} />
                 <span>{productImage ? 'Đổi ảnh' : 'Ảnh máy'}</span>
                 <input type="file" accept="image/*" onChange={handleProductImageUpload} className="hidden" />
               </label>
             </div>
             {renderFieldErrorBubble('productName')}
-            {productImage && (
-              <div className="flex items-center gap-3 pt-1">
-                <img
-                  src={productImage}
-                  alt="Ảnh máy đơn hàng"
-                  className="w-16 h-20 rounded-xl object-cover border border-white/70 shadow-sm"
-                  referrerPolicy="no-referrer"
-                />
-                <span className="text-xs app-text-muted">Ảnh sẽ tự động gắn vào Phiếu bán hàng khi in.</span>
-              </div>
-            )}
+            {productImage && <p className="text-[10px] app-text-muted">Ảnh sẽ tự động gắn vào Phiếu bán hàng khi in.</p>}
           </div>
 
           <div className="space-y-3">
@@ -1765,7 +1825,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <details className="app-card-muted rounded-2xl p-3">
+            <summary className="cursor-pointer list-none text-sm font-extrabold text-indigo-700 dark:text-indigo-200">Thêm chi tiết · Bảo hành &amp; Ghi chú ▾</summary>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
             <div className="space-y-1.5">
               <label className="text-xs font-bold">
                 Bảo hành (tự lưu &amp; đồng bộ Google Lịch)
@@ -1791,7 +1853,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 className="w-full min-h-[42px] px-3.5 text-sm app-input"
               />
             </div>
-          </div>
+            </div>
+          </details>
 
           <button
             type="submit"
@@ -1802,9 +1865,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
           </button>
           </div>
         </form>
-
-        {/* Order History Column */}
-        <div className="app-card p-5 space-y-4">
+        </>
+      )}
+      {/* Order History */}
+      <div ref={orderHistoryRef} className="app-card scroll-mt-4 p-3 md:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <Icon3D name="orders" size={36} />
@@ -1817,20 +1881,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 )}
               </div>
             </div>
-            <div className="flex shrink-0 items-center justify-end gap-1.5" role="group" aria-label="Số cột danh sách đơn đã lưu">
-              <span className="mr-1 text-[11px] font-semibold app-text-muted">Bố cục:</span>
-              {([1, 2, 3] as const).map((columns) => (
-                <button
-                  key={columns}
-                  type="button"
-                  aria-pressed={savedOrderColumns === columns}
-                  onClick={() => setSavedOrderColumns(columns)}
-                  className={`min-h-[32px] min-w-[54px] rounded-lg border px-2 text-[11px] font-extrabold transition-colors ${savedOrderColumns === columns ? 'border-violet-500 bg-violet-500 text-white shadow-md' : 'border-white/50 bg-white/35 app-text-muted'}`}
-                >
-                  {columns} cột
-                </button>
-              ))}
-            </div>
+
           </div>
 
           {orders.length === 0 ? (
@@ -1839,20 +1890,39 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </p>
           ) : (
             <div
-              className="grid max-h-[700px] overflow-y-auto pr-1 gap-3"
+              className={`saved-orders-grid saved-orders-grid-${savedOrderColumns} grid max-h-[min(700px,calc(100dvh-360px))] overflow-y-auto overflow-x-hidden pr-1 pb-safe`}
               style={{ gridTemplateColumns: `repeat(${savedOrderColumns}, minmax(0, 1fr))` }}
             >
-              {orders.map((order) => {
+              {orders.filter((order) => {
+                const q = orderSearch.trim().toLocaleLowerCase('vi-VN');
+                return !q || [order.orderCode, order.customerName, order.phone, order.productName, order.address].some((value) => String(value || '').toLocaleLowerCase('vi-VN').includes(q));
+              }).map((order) => {
                 const isPressing = pressingOrderId === order.id;
                 const isBubbleOpen = bubbleAnchor?.order.id === order.id;
+                const fullPrice = `${Math.round(Number.isFinite(order.totalPrice) ? order.totalPrice : 0).toLocaleString('vi-VN')}đ`;
+                const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address || order.customerName)}`;
+                const actionButtonClass = "flex min-h-[42px] min-w-0 flex-1 basis-[calc(33.333%-8px)] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1 text-[10px] font-bold shadow-sm transition active:scale-95";
+                const openMaps = () => window.open(mapsUrl, '_blank', 'noopener,noreferrer');
+                const printOrder = () => onPreviewOrder(order);
+                const editOrder = () => startEditingOrder(order);
+                const requestDelete = (event: React.MouseEvent<HTMLElement>) => {
+                  const card = event.currentTarget.closest("[data-order-card]") as HTMLElement | null;
+                  if (card) openBubbleForOrder(order, card);
+                };
+                const callOrder = () => void nativeCallPhone(order.phone, order.customerName);
+                const zaloOrder = () => void nativeOpenZalo(order.phone);
                 return (
-                  <div
+                  <article
                     key={order.id}
                     data-order-card="true"
+                    data-order-id={order.id}
                     {...getCardHandlers(order)}
-                    onClick={(event) => { if ((event.target as HTMLElement).closest("button, a, input, textarea, select")) return; setSelectedOrderId(order.id); }}
-                    className={`app-card-muted ${savedOrderColumns === 1 ? 'p-3.5' : 'p-2.5'} touch-callout-none transition-all duration-200 cursor-pointer border min-w-0 ${
-                      order.remainingAmount > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-transparent'
+                    onClick={(event) => {
+                      if ((event.target as HTMLElement).closest("button, a, input, textarea, select, summary")) return;
+                      setSelectedOrderId(order.id);
+                    }}
+                    className={`saved-order-card app-card-muted touch-callout-none relative flex min-w-0 flex-col overflow-hidden border transition-all duration-200 ${savedOrderColumns === 1 ? 'p-3' : savedOrderColumns === 2 ? 'p-2' : 'p-1.5'} cursor-pointer ${
+                      order.remainingAmount > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-white/50'
                     } ${
                       isPressing
                         ? 'scale-[0.98] ring-2 ring-purple-400/70'
@@ -1861,56 +1931,176 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           : ''
                     }`}
                   >
-                    <div className={`flex min-w-0 gap-3 ${savedOrderColumns === 3 ? 'flex-col' : 'flex-row items-center'}`}>
-                      <div className={`shrink-0 overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500 flex items-center justify-center ${savedOrderColumns === 3 ? 'aspect-[4/3] w-full' : savedOrderColumns === 2 ? 'h-24 w-24' : 'h-36 w-36'}`}>
-                        {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <Icon3D name="inventory" size={savedOrderColumns === 3 ? 36 : 48} />}
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="font-extrabold text-sm leading-snug break-words">{order.customerName}</p>
-                        <p className="text-xs app-text-muted font-mono tabular-nums">{order.phone}</p>
-                        <p className="text-xs font-semibold leading-snug break-words">{order.productName}</p>
-                        <p className="font-extrabold font-mono tabular-nums text-base text-blue-700 dark:text-blue-300">{formatVND(order.totalPrice)}</p>
-                      </div>
-                    </div>
-                    <div className="mt-3 grid grid-cols-6 gap-1.5" aria-label="Thao tác đơn hàng">
-                      <button type="button" title="Gọi" aria-label="Gọi" onClick={(e) => { e.stopPropagation(); void nativeCallPhone(order.phone, order.customerName); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-emerald-300/50 bg-emerald-500/15 text-emerald-700 shadow-sm"><Icon3D name="phone" size={28}/><span className="text-[9px] font-bold">Gọi</span></button>
-                      <button type="button" title="Zalo" aria-label="Zalo" onClick={(e) => { e.stopPropagation(); void nativeOpenZalo(order.phone); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-blue-300/50 bg-blue-500/15 text-blue-700 shadow-sm"><Icon3D name="zalo" size={28}/><span className="text-[9px] font-bold">Zalo</span></button>
-                      <button type="button" title="Maps" aria-label="Maps" onClick={(e) => { e.stopPropagation(); const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address || order.customerName)}`; window.open(url, '_blank', 'noopener,noreferrer'); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="address" size={28}/><span className="text-[9px] font-bold">Maps</span></button>
-                      <button type="button" title="In" aria-label="In phiếu" onClick={(e) => { e.stopPropagation(); onPreviewOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-indigo-300/50 bg-indigo-500/15 text-indigo-700 shadow-sm"><Icon3D name="print" size={28}/><span className="text-[9px] font-bold">In</span></button>
-                      <button type="button" title="Sửa" aria-label="Sửa đơn" onClick={(e) => { e.stopPropagation(); startEditingOrder(order); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-sky-300/50 bg-sky-500/15 text-sky-700 shadow-sm"><Icon3D name="edit" size={28}/><span className="text-[9px] font-bold">Sửa</span></button>
-                      <button type="button" title="Xóa" aria-label="Xóa đơn" onClick={(e) => { e.stopPropagation(); const card = e.currentTarget.closest("[data-order-card]") as HTMLElement | null; if (card) openBubbleForOrder(order, card); }} className="flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-300/50 bg-rose-500/15 text-rose-700 shadow-sm"><Icon3D name="trash" size={28}/><span className="text-[9px] font-bold">Xóa</span></button>
-                    </div>
-                  </div>
+                    {savedOrderColumns === 1 ? (
+                      <>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="saved-order-image saved-order-image-one shrink-0 overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500">
+                            {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={48} /></div>}
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="saved-order-customer saved-order-customer-one font-extrabold text-sm leading-snug">{order.customerName}</p>
+                            {order.address && <p className="saved-order-area text-[11px] app-text-muted leading-snug">{order.address}</p>}
+                            <p className="saved-order-phone text-xs app-text-muted font-mono tabular-nums">{order.phone}</p>
+                            <p className="saved-order-product saved-order-product-one text-xs font-semibold leading-snug">{order.productName}</p>
+                            <p className="saved-order-price saved-order-price-full font-extrabold font-mono tabular-nums text-base text-blue-700 dark:text-blue-300">{fullPrice}</p>
+                          </div>
+                        </div>
+                        <div className="saved-order-actions saved-order-actions-full saved-order-actions-slim mt-2 flex items-center gap-2" aria-label="Thao tác đơn hàng">
+                          <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }}><Icon3D name="phone" size={28}/><span>Gọi</span></button>
+                          <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }}><Icon3D name="zalo" size={28}/><span>Zalo</span></button>
+                          <button type="button" title="Maps" aria-label="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }}><Icon3D name="address" size={28}/><span>Maps</span></button>
+                          <button type="button" title="In phiếu" aria-label="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }}><Icon3D name="print" size={28}/><span>In</span></button>
+                          <details className="saved-order-more relative shrink-0">
+                            <summary aria-label="Sửa hoặc xóa đơn" title="Thêm thao tác">···</summary>
+                            <div className="saved-order-menu absolute bottom-full right-0 z-30 mb-2 grid min-w-[132px] gap-1 rounded-2xl border border-white/80 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-xl">
+                              <button type="button" onClick={(event) => { event.stopPropagation(); editOrder(); }}>Sửa đơn</button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); requestDelete(event); }}>Xóa đơn</button>
+                            </div>
+                          </details>
+                        </div>
+                      </>
+                    ) : savedOrderColumns === 2 ? (
+                      <>
+                        <div className="saved-order-image saved-order-image-two overflow-hidden rounded-xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500">
+                          {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={34} /></div>}
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-2">
+                          <p className="saved-order-customer saved-order-customer-two font-extrabold text-xs leading-snug">{order.customerName}{order.address ? <span className="font-semibold text-[10px] app-text-muted"> · {order.address}</span> : null}</p>
+                          <p className="saved-order-phone text-[10px] app-text-muted font-mono tabular-nums">{order.phone}</p>
+                          <p className="saved-order-product saved-order-product-two text-[11px] font-semibold leading-snug">{order.productName}</p>
+                          <p className="saved-order-price saved-order-price-compact mt-auto font-extrabold font-mono tabular-nums text-sm text-blue-700 dark:text-blue-300">{formatShortVND(order.totalPrice)}</p>
+                        </div>
+                        <div className="saved-order-actions saved-order-actions-compact mt-2 flex items-center gap-2">
+                          <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-emerald-300/50 bg-emerald-500/15 px-2 text-emerald-700"><Icon3D name="phone" size={28}/><span className="text-[10px] font-bold">Gọi</span></button>
+                          <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }} className="flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border border-blue-300/50 bg-blue-500/15 px-2 text-blue-700"><Icon3D name="zalo" size={28}/><span className="text-[10px] font-bold">Zalo</span></button>
+                          <details className="saved-order-more relative h-[38px] w-[42px] shrink-0">
+                            <summary aria-label="Thêm thao tác đơn hàng" title="Thêm thao tác" className="flex h-[38px] w-[42px] cursor-pointer list-none items-center justify-center rounded-xl border border-violet-300/60 bg-violet-500/15 p-0 text-violet-700"><span className="text-xl font-black leading-none" aria-hidden="true">···</span></summary>
+                            <div className="saved-order-menu absolute bottom-full right-0 z-30 mb-2 grid min-w-[132px] gap-1 rounded-2xl border border-white/80 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-xl">
+                              <button type="button" onClick={(event) => { event.stopPropagation(); openMaps(); }}>Maps</button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); printOrder(); }}>In phiếu</button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); editOrder(); }}>Sửa đơn</button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); requestDelete(event); }}>Xóa đơn</button>
+                            </div>
+                          </details>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="saved-order-image saved-order-image-three overflow-hidden rounded-xl border border-white/70 bg-gradient-to-br from-blue-500 to-violet-500">
+                          {order.productImage ? <img src={order.productImage} alt={order.productName} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={32} /></div>}
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col gap-1 pt-2">
+                          <p className="saved-order-customer saved-order-customer-three font-extrabold text-[11px] leading-snug">{order.customerName}</p>
+                          <p className="saved-order-price saved-order-price-compact mt-auto font-extrabold font-mono tabular-nums text-xs text-blue-700 dark:text-blue-300">{formatShortVND(order.totalPrice)}</p>
+                        </div>
+                        <button type="button" aria-label="Thao tác đơn hàng" title="Thêm thao tác" onClick={(event) => { event.stopPropagation(); setSelectedOrderId(order.id); }} className="absolute bottom-1.5 right-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-white/70 text-violet-700 shadow-md backdrop-blur-xl"><span className="text-base font-extrabold leading-none">···</span></button>
+                      </>
+                    )}
+                  </article>
                 );
               })}
             </div>
           )}
         </div>
-      </div>
 
-      {selectedOrderId && (
-        <div className="fixed inset-0 z-[120] overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-md" role="dialog" aria-modal="true">
+      {selectedOrderId && createPortal(
+        <div
+          className="vl-order-detail-overlay fixed inset-0 z-[2147482500] flex items-center justify-center bg-slate-950/60 backdrop-blur-md"
+          style={{
+            paddingTop: 'max(10px, env(safe-area-inset-top))',
+            paddingRight: '10px',
+            paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
+            paddingLeft: '10px',
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chi tiết đơn hàng"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedOrderId(null);
+          }}
+          onTouchStart={(event) => event.stopPropagation()}
+          onTouchMove={(event) => event.stopPropagation()}
+          onTouchEnd={(event) => event.stopPropagation()}
+          onTouchCancel={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerMove={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}
+          onWheel={(event) => event.stopPropagation()}
+        >
           {orders.filter((order) => order.id === selectedOrderId).map((order) => (
-            <div key={order.id} className="mx-auto min-h-full max-w-2xl rounded-[32px] border-2 border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
-              <div className="mb-3 flex items-center justify-between"><div><p className="text-xs font-bold text-slate-500">CHI TIẾT ĐƠN HÀNG</p><h2 className="text-xl font-extrabold">#{order.orderCode}</h2></div><button type="button" onClick={() => setSelectedOrderId(null)} className="btn-glass-secondary h-10 w-10 rounded-full">✕</button></div>
-              {order.productImage ? <img src={order.productImage} alt={order.productName} className="max-h-[42vh] w-full rounded-[26px] border-2 border-white object-contain bg-white/50"/> : <div className="flex h-48 items-center justify-center rounded-[26px] bg-gradient-to-br from-blue-500 to-violet-500"><Icon3D name="inventory" size={48}/></div>}
-              <section className="mt-4 rounded-[26px] border border-white bg-white/80 p-4 shadow-lg">
-                <h3 className="text-xl font-extrabold">{order.customerName}</h3><p className="text-sm">{order.phone}</p><p className="mt-2 font-bold">{order.productName}</p><p className="mt-2 text-2xl font-extrabold text-blue-700">{formatVND(order.totalPrice)}</p>
-                <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl bg-blue-50 p-3"><small>Tiền cọc</small><p className="font-bold">{formatVND(order.depositAmount)}</p></div><div className="rounded-2xl bg-blue-50 p-3"><small>Còn phải thu</small><p className="font-bold">{formatVND(order.remainingAmount)}</p></div></div>
-                {order.remainingAmount > 0 && <p className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 font-extrabold text-red-700">CHƯA THANH TOÁN · NỢ {formatVND(order.remainingAmount)}</p>}
-                {order.address && <p className="mt-2 text-sm"><b>Địa chỉ:</b> {order.address}</p>}{order.deliveryDate && <p className="mt-1 text-sm"><b>Ngày giao:</b> {order.deliveryDate}</p>}{order.warranty && <p className="mt-1 text-sm"><b>Bảo hành:</b> {order.warranty}</p>}{order.notes && <p className="mt-1 text-sm"><b>Ghi chú:</b> {order.notes}</p>}
-              </section>
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                <button type="button" onClick={() => void nativeCallPhone(order.phone, order.customerName)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Gọi</button>
-                <button type="button" onClick={() => void nativeOpenZalo(order.phone)} className="btn-glass-secondary min-h-[46px] rounded-2xl">Zalo</button>
-                <button type="button" onClick={() => window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName), '_blank', 'noopener,noreferrer')} className="btn-glass-secondary min-h-[46px] rounded-2xl">Maps</button>
-                <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[46px] rounded-2xl">In</button>
-                <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[46px] rounded-2xl">Sửa</button>
-                <button type="button" onClick={() => { setSelectedOrderId(null); const el=document.querySelector('[data-order-card="true"]') as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[46px] rounded-2xl">Xóa</button>
+            <div
+              key={order.id}
+              className="vl-order-detail-panel mx-auto flex w-full max-w-[680px] min-h-0 flex-col overflow-hidden rounded-[24px] border border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 text-slate-900 shadow-2xl"
+              style={{ maxHeight: 'calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)))' }}
+            >
+              <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/80 bg-white/65 px-4 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold tracking-wider text-slate-500">CHI TIẾT ĐƠN HÀNG</p>
+                  <h2 className="truncate text-lg font-extrabold">#{order.orderCode}</h2>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Đóng chi tiết đơn"
+                  onClick={() => setSelectedOrderId(null)}
+                  className="btn-glass-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                >
+                  <X size={18} />
+                </button>
+              </header>
+
+              <div className="vl-order-detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5"
+                style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
+                {order.productImage ? (
+                  <img
+                    src={order.productImage}
+                    alt={order.productName}
+                    className="mx-auto block w-full rounded-2xl border border-white/90 bg-white/60 object-contain"
+                    style={{ height: 'clamp(112px, 19dvh, 220px)' }}
+                  />
+                ) : (
+                  <div className="flex h-28 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-violet-500">
+                    <Icon3D name="inventory" size={36}/>
+                  </div>
+                )}
+                <section className="mt-2.5 rounded-2xl border border-white bg-white/85 p-3 shadow-md">
+                  <h3 className="text-lg font-extrabold leading-tight">{order.customerName}</h3>
+                  <p className="text-sm text-slate-600">{order.phone}</p>
+                  <p className="mt-1.5 text-sm font-bold leading-snug">{order.productName}</p>
+                  <p className="mt-1.5 text-2xl font-extrabold text-blue-700">{formatVND(order.totalPrice)}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-blue-50 p-2.5">
+                      <small className="text-xs text-slate-600">Tiền cọc</small>
+                      <p className="font-bold">{formatVND(order.depositAmount)}</p>
+                    </div>
+                    <div className="rounded-xl bg-blue-50 p-2.5">
+                      <small className="text-xs text-slate-600">Còn phải thu</small>
+                      <p className="font-bold">{formatVND(order.remainingAmount)}</p>
+                    </div>
+                  </div>
+                  {order.remainingAmount > 0 && (
+                    <p className="mt-2 rounded-xl border border-red-300 bg-red-50 p-2.5 text-sm font-extrabold text-red-700">
+                      CHƯA THANH TOÁN · NỢ {formatVND(order.remainingAmount)}
+                    </p>
+                  )}
+                  {order.address && <p className="mt-2 break-words text-sm"><b>Địa chỉ:</b> {order.address}</p>}
+                  {order.deliveryDate && <p className="mt-1 text-sm"><b>Ngày giao:</b> {order.deliveryDate}</p>}
+                  {order.warranty && <p className="mt-1 text-sm"><b>Bảo hành:</b> {order.warranty}</p>}
+                  {order.notes && <p className="mt-1 break-words text-sm"><b>Ghi chú:</b> {order.notes}</p>}
+                </section>
               </div>
+
+              <footer className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/80 bg-white/75 p-2.5">
+                <button type="button" onClick={() => void nativeCallPhone(order.phone, order.customerName)} className="btn-glass-secondary min-h-[42px] rounded-xl">Gọi</button>
+                <button type="button" onClick={() => void nativeOpenZalo(order.phone)} className="btn-glass-secondary min-h-[42px] rounded-xl">Zalo</button>
+                <button type="button" onClick={() => window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName), '_blank', 'noopener,noreferrer')} className="btn-glass-secondary min-h-[42px] rounded-xl">Maps</button>
+                <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[42px] rounded-xl">In</button>
+                <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[42px] rounded-xl">Sửa</button>
+                <button type="button" onClick={(event) => { setSelectedOrderId(null); const el=document.querySelector(`[data-order-card="true"][data-order-id="${order.id}"]`) as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[42px] rounded-xl">Xóa</button>
+              </footer>
             </div>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
       {/* Floating Long-Press Action Bubble (Sửa / Xóa đơn) */}
       <OrderActionBubble
@@ -1988,13 +2178,23 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
 
       {/* Contact Picker Modal (fallback or multi-select when Contacts.getContacts is used) */}
       {contactPickerOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="app-card max-w-md w-full p-5 space-y-3 max-h-[82vh] flex flex-col">
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-md pointer-events-auto"
+          role="presentation"
+          onClick={closeContactPicker}
+        >
+          <div
+            className="app-card max-w-md w-full p-5 space-y-3 max-h-[82vh] flex flex-col pointer-events-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chọn khách từ Danh bạ"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold">📒 Chọn khách từ Danh bạ</h3>
               <button
                 type="button"
-                onClick={() => setContactPickerOpen(false)}
+                onClick={closeContactPicker}
                 className="btn-glass-secondary px-3 py-1.5 text-xs font-bold cursor-pointer"
               >
                 Đóng
@@ -2014,7 +2214,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               {loadingContacts ? (
                 <p className="text-xs app-text-muted text-center py-4">Đang đọc danh bạ...</p>
               ) : (
-                deviceContacts
+                (Array.isArray(deviceContacts) ? deviceContacts : [])
+                  .filter((c) => Boolean(c && typeof c === 'object'))
                   .filter((c) => {
                     const q = stripAccentsLower(contactSearch);
                     if (!q) return true;

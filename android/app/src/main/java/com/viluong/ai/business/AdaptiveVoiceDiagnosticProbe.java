@@ -4,9 +4,7 @@ import android.Manifest;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
-import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.AudioRecord;
 import android.os.Build;
 import android.provider.Settings;
 
@@ -214,17 +212,9 @@ public final class AdaptiveVoiceDiagnosticProbe {
         return res;
     }
 
+    /** Passive compatibility method. Never invokes AudioRecord or opens the microphone. */
     public static boolean checkAudioRecordCapable() {
-        try {
-            int minBuf = AudioRecord.getMinBufferSize(
-                16000,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT
-            );
-            return minBuf > 0;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return false;
     }
 
     private static boolean isRoleAssistantHeld(Context appCtx) {
@@ -249,6 +239,24 @@ public final class AdaptiveVoiceDiagnosticProbe {
     }
 
     public static JSONObject collectSnapshotJson(Context context) {
+        try {
+            return collectSnapshotJsonSafe(context);
+        } catch (Throwable fatal) {
+            JSONObject fallback = new JSONObject();
+            try {
+                fallback.put("activeEngineMode", MODE_PAUSED);
+                fallback.put("activeEngineReason", "Chẩn đoán đã cô lập lỗi; không khởi tạo hoặc gọi lại AudioRecord/KWS.");
+                fallback.put("audioRecordHealthy", false);
+                fallback.put("audioRecordDisabled", true);
+                fallback.put("offlineKwsAvailable", false);
+                fallback.put("offlineKwsEngineDetail", "Snapshot an toàn không khả dụng.");
+                fallback.put("error", fatal.getMessage() != null ? fatal.getMessage() : fatal.getClass().getSimpleName());
+            } catch (Throwable ignored) { }
+            return fallback;
+        }
+    }
+
+    private static JSONObject collectSnapshotJsonSafe(Context context) {
         JSONObject root = new JSONObject();
         if (context == null) return root;
         Context appCtx = context.getApplicationContext();
@@ -257,7 +265,8 @@ public final class AdaptiveVoiceDiagnosticProbe {
         boolean micGranted = appCtx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         boolean roleAssistant = isRoleAssistantHeld(appCtx);
         boolean voiceInteractionBound = ViLuongVoiceInteractionService.isServiceConnected();
-        boolean audioRecordMinBufOk = checkAudioRecordCapable();
+        // Diagnostics are deliberately passive: never probe AudioRecord here.
+        boolean audioRecordMinBufOk = false;
 
         boolean supportsUnprocessed = false;
         try {
@@ -270,8 +279,19 @@ public final class AdaptiveVoiceDiagnosticProbe {
         } catch (Exception ignored) {
         }
 
-        OfflineKwsEngine kws = OfflineKwsEngine.getInstance();
-        AudioCoordinator coord = AudioCoordinator.getInstance(appCtx);
+        // Read an existing KWS instance only. This must never create Vosk or open the microphone.
+        OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+        JSONObject safeKwsSnapshot = existingKws != null
+            ? existingKws.getDiagnosticsJson()
+            : new JSONObject();
+        boolean kwsAvailable = existingKws != null && existingKws.isAvailable();
+        String kwsEngineDetail = existingKws != null ? existingKws.getEngineDetail() : "KWS chưa được khởi tạo.";
+        String kwsStatusReason = existingKws != null
+            ? existingKws.getStatusReason()
+            : "Chẩn đoán chỉ đọc trạng thái; không tự khởi tạo KWS.";
+
+        AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
+        boolean commandMicBusy = existingCoordinator != null && existingCoordinator.isCommandMicBusy();
 
         try {
             root.put("manufacturer", Build.MANUFACTURER != null ? Build.MANUFACTURER : "");
@@ -303,6 +323,7 @@ public final class AdaptiveVoiceDiagnosticProbe {
             root.put("hardwareMicrophoneFeature", dsp.hardwareMicrophoneFeature);
             root.put("supportsUnprocessedAudioSource", supportsUnprocessed);
             root.put("audioRecordMinBufferOk", audioRecordMinBufOk);
+            root.put("audioRecordDisabled", AiForegroundService.isAudioRecordDisabled());
 
             root.put("audioRecordHealthy", AiForegroundService.isAudioRecordHealthy());
             root.put("audioRecordError", AiForegroundService.getLastAudioRecordError());
@@ -311,16 +332,15 @@ public final class AdaptiveVoiceDiagnosticProbe {
             root.put("audioRecordReadErrorCount", AiForegroundService.getAudioRecordReadErrorCount());
             root.put("audioRecordOpenCount", AiForegroundService.getAudioRecordOpenCount());
             root.put("audioRecordActiveSource", AiForegroundService.getAudioRecordActiveSource());
-            root.put("offlineKwsDiagnostics", kws.getDiagnosticsJson());
-            root.put("wakeAudioRecordActive", coord.isWakeAudioRecordActive());
+            root.put("offlineKwsDiagnostics", safeKwsSnapshot);
+            root.put("wakeAudioRecordActive", AiForegroundService.isWakeAudioRecordActive());
             root.put("wakeLoopMonitoring", AiForegroundService.isMonitoringAudioActive());
             root.put("wakeListeningActuallyReady", AiForegroundService.isWaitingForWakeWordNow(appCtx));
-            root.put("speechRecognizerMode", coord.getMicMode().name());
-            root.put("commandMicBusy", coord.isCommandMicBusy());
-
-            root.put("offlineKwsAvailable", kws.isAvailable());
-            root.put("offlineKwsEngineDetail", kws.getEngineDetail());
-            root.put("offlineKwsStatusReason", kws.getStatusReason());
+            root.put("speechRecognizerMode", "PASSIVE_STATE_ONLY");
+            root.put("commandMicBusy", commandMicBusy);
+            root.put("offlineKwsAvailable", kwsAvailable);
+            root.put("offlineKwsEngineDetail", kwsEngineDetail);
+            root.put("offlineKwsStatusReason", kwsStatusReason);
             root.put("offlineKwsModelName", "vosk-model-small-vn-0.4");
             root.put("lastWakeTriggerAtMs", AiForegroundService.getLastWakeTriggerAtMs());
             root.put("lastWakeTranscript", AiForegroundService.getLastWakeTranscript());

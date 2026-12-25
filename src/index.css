@@ -5,6 +5,15 @@
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --cutout-top: env(safe-area-inset-top, 0px);
+    --cutout-height: 0px;
+    --cutout-width: 0px;
+    --cutout-center-x: 50vw;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --content-safe-top: max(var(--safe-top), 44px);
+    --pill-top: 8px;
+    --pill-height: 34px;
+    --notice-top: calc(var(--pill-top) + var(--pill-height) + 8px);
   }
 
   html, body, #root {
@@ -73,6 +82,7 @@
     min-height: 100vh;
     min-height: 100dvh;
     position: relative;
+    padding-top: var(--content-safe-top, 44px);
   }
 
   /* Specular Liquid Glass Card */
@@ -478,4 +488,922 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   aspect-ratio: auto !important;
   border: 0 !important;
   border-radius: 0 !important;
+}
+
+
+/* Video fullscreen viewport: keep the player edge-to-edge and prevent parent
+   transforms, popup sizing and the previous fixed 16:9 host from exposing gaps. */
+.vl-video-fullscreen-shell {
+  position: fixed !important;
+  inset: 0 !important;
+  /* Follow VisualViewport after Android WebView orientation/immersive changes. */
+  left: var(--vl-video-viewport-left, 0px) !important;
+  top: var(--vl-video-viewport-top, 0px) !important;
+  right: var(--vl-video-viewport-right, 0px) !important;
+  bottom: var(--vl-video-viewport-bottom, 0px) !important;
+  z-index: 2147483000 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  /* inset:0 is the sizing source of truth. Avoid 100vw/100dvh conflicts
+     when Android WebView recomputes its viewport after a landscape rotation. */
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  transform: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+.vl-video-fullscreen-shell > .vl-video-fullscreen-stage {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #000 !important;
+}
+
+.vl-video-fullscreen-host,
+.vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage > iframe {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: #000 !important;
+}
+
+.vl-video-fullscreen-shell > div:first-child {
+  position: absolute !important;
+  top: max(8px, env(safe-area-inset-top)) !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  z-index: 30 !important;
+  width: auto !important;
+}
+
+@media (orientation: portrait) {
+  .vl-video-fullscreen-shell .vl-video-fullscreen-host > iframe {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
+
+
+/* Fullscreen video owns a black edge-to-edge viewport; controls stay inside device safe areas. */
+html.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active #root {
+  background: #000 !important;
+  overscroll-behavior: none !important;
+}
+body.vl-video-fullscreen-active {
+  overflow: hidden !important;
+}
+
+/* Fullscreen player is reparented to body. Hide the app/browser surface and every
+   other body-level portal rather than relying on a higher z-index to cover them. */
+body.vl-video-fullscreen-active > :not([data-vl-video-player="true"]) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.vl-video-fullscreen-active > [data-vl-video-player="true"] {
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+.vl-video-fullscreen-shell > div:nth-child(3) {
+  left: max(0px, env(safe-area-inset-left)) !important;
+  right: max(0px, env(safe-area-inset-right)) !important;
+  padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+}
+
+
+/* Fullscreen video paints the complete WebView/root surface black. */
+html.vl-video-fullscreen-active,
+html.vl-video-fullscreen-active body,
+html.vl-video-fullscreen-active #root,
+html.vl-video-fullscreen-active .app-canvas,
+body.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active #root,
+body.vl-video-fullscreen-active .app-canvas,
+.vl-video-fullscreen-stage,
+.vl-video-fullscreen-host {
+  background: #000000 !important;
+  background-color: #000000 !important;
+}
+
+
+/* Saved order cards: stable responsive layouts for 1 / 2 / 3 columns. */
+.saved-orders-grid {
+  display: grid;
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+.saved-order-card {
+  box-sizing: border-box;
+  height: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.saved-order-image {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+.saved-order-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.saved-order-image-one {
+  width: 112px;
+  height: 112px;
+  aspect-ratio: 1 / 1;
+}
+.saved-order-image-two {
+  aspect-ratio: 16 / 10;
+}
+.saved-order-image-three {
+  aspect-ratio: 1 / 1;
+}
+.saved-order-customer,
+.saved-order-area,
+.saved-order-phone,
+.saved-order-product,
+.saved-order-price {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.saved-order-customer-one,
+.saved-order-area,
+.saved-order-phone,
+.saved-order-product-one {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-order-customer-two,
+.saved-order-product-two {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+}
+.saved-order-customer-three {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+}
+.saved-order-price {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.saved-order-actions-full {
+  align-items: stretch;
+  justify-content: flex-start;
+  row-gap: 8px;
+  column-gap: 8px;
+}
+.saved-order-actions-full > button {
+  flex: 1 1 76px;
+  max-width: 100%;
+}
+.saved-order-actions-compact > button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.saved-order-actions-compact > details {
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
+}
+.saved-order-more {
+  display: block;
+}
+.saved-order-more > summary {
+  list-style: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.saved-order-more > summary::-webkit-details-marker {
+  display: none;
+}
+.saved-order-menu {
+  max-height: min(260px, 45dvh);
+  overflow-y: auto;
+}
+.saved-order-menu > button {
+  min-height: 38px;
+  border-radius: 10px;
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+}
+.saved-order-menu > button:active {
+  background: rgba(99, 102, 241, 0.14);
+}
+.saved-orders-grid-1 .saved-order-card {
+  min-height: 150px;
+}
+.saved-orders-grid-2 .saved-order-card {
+  min-height: 290px;
+}
+.saved-orders-grid-3 .saved-order-card {
+  min-height: 174px;
+}
+.saved-orders-grid-3 .saved-order-card > .saved-order-image-three {
+  width: 100%;
+}
+@media (max-width: 380px) {
+  .saved-order-image-one {
+    width: 96px;
+    height: 96px;
+  }
+  .saved-order-actions-full > button {
+    flex-basis: 68px;
+  }
+  .saved-orders-grid-2 .saved-order-card {
+    min-height: 270px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .saved-order-card {
+    transition: none !important;
+  }
+}
+
+
+/* VĨ LƯƠNG — nine-slot blue/violet Liquid Glass navigation. */
+.vl-bottom-nav {
+  box-sizing: border-box;
+  min-height: 98px;
+  padding: 7px 5px max(8px, env(safe-area-inset-bottom));
+  overflow: visible;
+  isolation: isolate;
+  border: 1px solid rgba(157, 190, 255, 0.66);
+  border-bottom: 0;
+  border-radius: 27px 27px 0 0;
+  color: #f4f5ff;
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(173, 99, 255, 0.38), transparent 48%),
+    linear-gradient(112deg, rgba(8, 24, 91, 0.94), rgba(27, 19, 105, 0.94) 48%, rgba(7, 35, 103, 0.96));
+  box-shadow:
+    0 -7px 28px rgba(39, 65, 210, 0.34),
+    0 -1px 0 rgba(255,255,255,0.68) inset,
+    0 0 18px rgba(124, 82, 255, 0.28),
+    inset 0 1px 1px rgba(255,255,255,0.32);
+  -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  backdrop-filter: blur(24px) saturate(1.55);
+  transition: transform 180ms ease-out, opacity 120ms ease-out;
+}
+.vl-bottom-nav::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 26px 26px 0 0;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0.17), transparent 28%, transparent 70%, rgba(119,93,255,0.18)),
+    radial-gradient(ellipse at 50% 0%, rgba(90,155,255,0.18), transparent 62%);
+}
+.vl-bottom-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.18fr) repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.vl-bottom-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  height: 78px;
+  padding: 5px 1px 2px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 17px;
+  color: #eef2ff;
+  background: linear-gradient(150deg, rgba(255,255,255,0.075), rgba(86,104,255,0.035));
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.vl-bottom-nav-item.is-active {
+  border-color: rgba(210, 183, 255, 0.86);
+  color: #ffffff;
+  background: linear-gradient(160deg, rgba(98, 130, 255, 0.34), rgba(123, 53, 220, 0.36) 58%, rgba(53, 30, 133, 0.42));
+  box-shadow: 0 0 13px rgba(143, 99, 255, 0.56), inset 0 1px 2px rgba(255,255,255,0.46), inset 0 -5px 12px rgba(24,12,83,0.25);
+}
+.vl-bottom-nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  min-width: 0;
+  filter: drop-shadow(0 2px 5px rgba(0,0,0,0.4));
+}
+.vl-bottom-nav-label {
+  display: -webkit-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 23px;
+  overflow: hidden;
+  color: inherit;
+  font-size: clamp(9px, 2.65vw, 11px);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-align: center;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.vl-bottom-nav-center {
+  height: 91px;
+  margin-top: -15px;
+  padding-top: 0;
+  gap: 1px;
+  overflow: visible;
+  background: transparent;
+}
+.vl-bottom-nav-center.is-active {
+  border-color: rgba(213, 173, 255, 0.48);
+  background: linear-gradient(180deg, rgba(128, 74, 255, 0.18), transparent 76%);
+  box-shadow: 0 0 18px rgba(156, 81, 255, 0.34), inset 0 1px rgba(255,255,255,0.28);
+}
+.vl-bottom-nav-orb-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 66px;
+  width: 66px;
+  height: 66px;
+  margin-top: -5px;
+}
+.vl-bottom-nav-orb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border: 2px solid rgba(224, 204, 255, 0.98);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 24%, rgba(255,255,255,0.54), transparent 20%),
+    radial-gradient(circle at 50% 38%, #6844ed 0%, #3217a4 48%, #101b71 78%, #081344 100%);
+  box-shadow:
+    0 0 7px 2px rgba(224, 173, 255, 0.98),
+    0 0 19px 5px rgba(142, 73, 255, 0.78),
+    0 8px 16px rgba(0,0,0,0.48),
+    inset 0 2px 5px rgba(255,255,255,0.66),
+    inset 0 -7px 12px rgba(4, 8, 54, 0.6);
+}
+.vl-bottom-nav-center.is-active .vl-bottom-nav-orb {
+  box-shadow: 0 0 8px 3px rgba(235,196,255,1), 0 0 25px 8px rgba(157,83,255,0.94), 0 9px 17px rgba(0,0,0,0.52), inset 0 2px 5px rgba(255,255,255,0.7);
+}
+.vl-bottom-nav-center .vl-bottom-nav-label {
+  min-height: 18px;
+  color: #d8b7ff;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.vl-bottom-nav-hidden {
+  pointer-events: none !important;
+}
+@media (max-width: 380px) {
+  .vl-bottom-nav { padding-left: 3px; padding-right: 3px; }
+  .vl-bottom-nav-grid { gap: 1px; }
+  .vl-bottom-nav-item { border-radius: 13px; padding-left: 0; padding-right: 0; }
+  .vl-bottom-nav-icon { width: 30px; height: 32px; }
+  .vl-bottom-nav-label { font-size: 9px; letter-spacing: -0.045em; }
+  .vl-bottom-nav-orb-wrap { width: 60px; height: 62px; flex-basis: 62px; }
+  .vl-bottom-nav-orb { width: 57px; height: 57px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-bottom-nav, .vl-bottom-nav-item { transition: none !important; }
+}
+/* Fullscreen video must own the complete viewport without the app tab bar. */
+html.vl-video-fullscreen-active .vl-bottom-nav,
+body.vl-video-fullscreen-active .vl-bottom-nav,
+.vl-video-fullscreen-active .vl-bottom-nav {
+  display: none !important;
+}
+
+/* Keep the notification tab label readable inside its narrow ninth-slot cell. */
+.vl-bottom-nav-notifications-label {
+  display: block !important;
+  min-height: 23px;
+  overflow: visible !important;
+  white-space: normal;
+  text-overflow: clip !important;
+  -webkit-line-clamp: unset !important;
+  line-height: 1.05;
+}
+
+
+/* HONOR/MagicOS camera capsule: coordinates are supplied by Android WindowInsets. */
+.vl-camera-capsule-collapsed,
+.vl-camera-capsule-expanded {
+  isolation: isolate;
+  background: linear-gradient(115deg, rgba(10, 17, 54, .96), rgba(42, 38, 112, .94) 54%, rgba(72, 43, 133, .95));
+  -webkit-tap-highlight-color: transparent;
+}
+.vl-camera-capsule-expanded {
+  background: linear-gradient(115deg, rgba(255,255,255,.97), rgba(230,246,255,.96) 52%, rgba(245,237,255,.97));
+  color: #1e293b;
+}
+.vl-camera-capsule-collapsed::before,
+.vl-camera-capsule-expanded::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(110deg, rgba(83, 220, 255, .7), rgba(177, 119, 255, .85), rgba(83, 220, 255, .7));
+  opacity: .22;
+  transform: translateZ(0);
+}
+.vl-camera-capsule-collapsed.is-playing::before,
+.vl-camera-capsule-expanded.is-playing::before {
+  opacity: .55;
+  animation: vl-capsule-glow 5.5s ease-in-out infinite alternate;
+}
+.vl-camera-capsule-collapsed::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: inherit;
+  border: 1px solid rgba(255,255,255,.14);
+  pointer-events: none;
+}
+@keyframes vl-capsule-glow {
+  from { opacity: .28; transform: scale(.985) translateZ(0); }
+  to { opacity: .72; transform: scale(1.015) translateZ(0); }
+}
+.vl-capsule-equalizer {
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.vl-capsule-equalizer i {
+  display: block;
+  width: 3px;
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #8be9ff, #b89aff);
+  transform-origin: center;
+  animation: vl-capsule-eq .78s ease-in-out infinite alternate;
+}
+.vl-capsule-equalizer i:nth-child(2) { animation-delay: -.24s; }
+.vl-capsule-equalizer i:nth-child(3) { animation-delay: -.48s; }
+.vl-capsule-equalizer i:nth-child(4) { animation-delay: -.12s; }
+.vl-camera-capsule-collapsed.is-paused::before,
+.vl-camera-capsule-expanded.is-paused::before {
+  opacity: .16;
+  animation-play-state: paused;
+}
+.vl-camera-capsule-collapsed.is-paused .vl-capsule-equalizer i {
+  animation-play-state: paused;
+  opacity: .38;
+}
+@keyframes vl-capsule-marquee {
+  0%, 8% { transform: translateX(0); }
+  92%, 100% { transform: translateX(-50%); }
+}
+@keyframes vl-capsule-eq {
+  from { transform: scaleY(.35) translateZ(0); opacity: .62; }
+  to { transform: scaleY(1.65) translateZ(0); opacity: 1; }
+}
+.vl-capsule-marquee {
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 800;
+  color: #202044;
+}
+.vl-capsule-marquee-track {
+  display: inline-flex;
+  width: max-content;
+  max-width: none !important;
+  gap: 32px;
+  white-space: nowrap;
+}
+.vl-capsule-marquee-track > span {
+  display: inline-block;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.vl-capsule-marquee.is-overflowing .vl-capsule-marquee-track {
+  animation: vl-capsule-marquee 13s linear infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-camera-capsule-collapsed::before,
+  .vl-camera-capsule-expanded::before,
+  .vl-capsule-equalizer i { animation: none !important; }
+}
+
+html.vl-video-fullscreen-active .app-canvas,
+body.vl-video-fullscreen-active .app-canvas {
+  padding-top: 0 !important;
+}
+
+
+/* Liquid Glass flip clock — shared visual language with the Android home widget. */
+.vl-flip-card{position:relative;border-radius:30px;padding:16px;background:linear-gradient(155deg,rgba(255,255,255,.34),rgba(140,185,255,.16));backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1.5px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 1px rgba(255,255,255,.8),0 14px 34px rgba(18,42,88,.28);color:#fff;overflow:hidden}
+.vl-flip-top{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);align-items:center;gap:10px}
+.vl-flip-tile{position:relative;height:clamp(92px,17vw,118px);border-radius:22px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(248,251,255,.92) 49.5%,rgba(212,224,248,.88) 50.5%);color:#161b26;font-size:clamp(52px,11vw,68px);font-weight:700;letter-spacing:-2px;box-shadow:0 10px 22px rgba(15,23,42,.22);animation:vlFlipIn 340ms cubic-bezier(.22,1,.36,1)}
+.vl-flip-tile:after{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(15,23,42,.18)}
+.vl-ruby-mic{position:relative;z-index:4;width:58px;height:58px;border-radius:999px;border:2px solid rgba(255,225,235,.85);background:radial-gradient(circle at 30% 25%,#ff5c8a,#b91c4c 68%,#730d2d 100%);box-shadow:0 0 0 5px rgba(225,29,72,.22),0 10px 24px rgba(136,19,55,.55);display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
+.vl-ruby-mic:active{transform:scale(.94)}
+.vl-wx-overlay{position:absolute;left:50%;top:96px;transform:translateX(-50%);z-index:5;pointer-events:auto;filter:drop-shadow(0 8px 14px rgba(15,23,42,.32));border:0;background:transparent;padding:0;cursor:pointer}
+.vl-wx-overlay:disabled{opacity:.65}
+.vl-wx-ico{font-size:clamp(30px,7vw,46px);line-height:1}
+.vl-flip-bottom{margin-top:16px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.vl-meta-col{min-width:0;font-size:14px;line-height:1.35}
+.vl-solar{font-weight:600}.vl-lunar{opacity:.92}
+.vl-place-btn{margin-top:2px;padding:0;border:0;background:transparent;color:inherit;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:195px;cursor:pointer}
+.vl-temp-col{display:flex;align-items:center;gap:8px;flex-shrink:0;max-width:48%}
+.vl-temp-now{font-size:46px;font-weight:300;line-height:1}
+.vl-temp-range{display:flex;flex-direction:column;font-size:12px;line-height:1.25;max-width:110px;overflow-wrap:anywhere}
+@keyframes vlFlipIn{0%{transform:perspective(600px) rotateX(-55deg);opacity:.65}100%{transform:perspective(600px) rotateX(0);opacity:1}}
+@media(max-width:380px){.vl-flip-card{padding:12px}.vl-flip-top{gap:7px;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr)}.vl-ruby-mic{width:52px;height:52px}.vl-flip-bottom{gap:6px}.vl-temp-now{font-size:38px}}
+
+
+/* HONOR/MagicOS: reserve the camera/pill band for the app and chat content. */
+.app-canvas::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--content-safe-top, 44px);
+  z-index: 998;
+  pointer-events: none;
+  background: var(--app-bg, #ffffff);
+  background-attachment: fixed;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.vl-camera-pill {
+  position: fixed;
+  top: var(--notice-top, calc(var(--pill-top, 8px) + var(--pill-height, 34px) + 8px));
+  z-index: 999;
+  overflow: visible;
+  contain: layout paint;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: min(94vw, 460px);
+  max-width: 94vw;
+}
+.vl-camera-pill .vl-camera-capsule-expanded {
+  max-height: min(42dvh, 420px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--pill-height, 34px);
+  min-height: var(--pill-height, 34px);
+  max-height: var(--pill-height, 34px);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > img,
+.vl-camera-pill .vl-camera-capsule-collapsed > svg,
+.vl-camera-pill .vl-camera-capsule-collapsed > .vl-capsule-equalizer {
+  flex: 0 0 auto;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > span.vl-capsule-equalizer,
+.vl-camera-pill .vl-camera-capsule-collapsed > span.h-1\.5 {
+  flex: 0 0 auto;
+}
+
+.vl-camera-pill,
+.vl-camera-pill .vl-camera-capsule-collapsed,
+.vl-camera-pill .vl-camera-capsule-collapsed > span {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html.vl-video-fullscreen-active .app-canvas::before,
+body.vl-video-fullscreen-active .app-canvas::before {
+  display: none !important;
+}
+
+
+/* VĨ LƯƠNG BUSINESS — Liquid Glass Settings Hub */
+.settings-screen {
+  scroll-padding-top: 18px;
+}
+.settings-screen [id^="settings-"] {
+  scroll-margin-top: 18px;
+}
+.settings-screen .settings-hub {
+  isolation: isolate;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(125, 211, 252, 0.25), transparent 52%),
+    radial-gradient(110% 130% at 100% 0%, rgba(196, 181, 253, 0.28), transparent 50%),
+    linear-gradient(135deg, rgba(255,255,255,0.66), rgba(226,232,255,0.30) 48%, rgba(219,234,254,0.42));
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  backdrop-filter: blur(28px) saturate(1.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.88), 0 18px 44px rgba(45, 55, 110, 0.10);
+}
+.settings-screen .settings-category-tile {
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(22px) saturate(1.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82), 0 8px 22px rgba(45,55,110,0.08);
+}
+.settings-screen .settings-category-tile:focus-visible {
+  outline: 3px solid rgba(99,102,241,0.55);
+  outline-offset: 3px;
+}
+.settings-screen .settings-glass-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.64);
+  background:
+    linear-gradient(145deg, rgba(255,255,255,0.66), rgba(255,255,255,0.24) 54%, rgba(191,219,254,0.18));
+  -webkit-backdrop-filter: blur(24px) saturate(1.42);
+  backdrop-filter: blur(24px) saturate(1.42);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82), 0 14px 34px rgba(30,41,90,0.08);
+}
+.settings-screen .settings-glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent);
+  pointer-events: none;
+}
+.dark .settings-screen .settings-hub {
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(56,189,248,0.18), transparent 52%),
+    radial-gradient(110% 130% at 100% 0%, rgba(139,92,246,0.22), transparent 50%),
+    linear-gradient(135deg, rgba(30,41,75,0.78), rgba(15,23,42,0.72) 55%, rgba(30,41,75,0.62));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 44px rgba(0,0,0,0.22);
+}
+.dark .settings-screen .settings-category-tile {
+  border-color: rgba(255,255,255,0.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 10px 26px rgba(0,0,0,0.18);
+}
+.dark .settings-screen .settings-glass-card {
+  border-color: rgba(255,255,255,0.18);
+  background: linear-gradient(145deg, rgba(30,41,75,0.72), rgba(15,23,42,0.58) 58%, rgba(49,46,129,0.24));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 14px 34px rgba(0,0,0,0.18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-screen .settings-category-tile {
+    transition: none;
+  }
+}
+
+
+/* Compact single-column order actions: four primary glass controls + overflow menu. */
+.saved-order-actions-slim {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 38px;
+  gap: 6px !important;
+  align-items: center;
+}
+.saved-order-actions-slim > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 5px 2px;
+  border: 1px solid rgba(255,255,255,.76);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(255,255,255,.72), rgba(190,220,255,.34));
+  color: #253b75;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.82), 0 3px 10px rgba(54,83,160,.10);
+  font-size: 10px;
+  font-weight: 800;
+}
+.saved-order-actions-slim > button:active {
+  transform: scale(.96);
+}
+.saved-order-actions-slim .saved-order-more {
+  width: 38px;
+  height: 38px;
+}
+.saved-order-actions-slim .saved-order-more > summary {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(168,143,255,.55);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(174,150,255,.28), rgba(255,255,255,.72));
+  color: #6334bd;
+  font-size: 20px;
+  font-weight: 900;
+}
+.saved-order-actions-slim .saved-order-more > summary::-webkit-details-marker { display: none; }
+.saved-order-actions-slim .saved-order-menu { min-width: 142px; }
+@media (max-width: 360px) {
+  .saved-order-actions-slim { gap: 4px !important; grid-template-columns: repeat(4, minmax(0, 1fr)) 34px; }
+  .saved-order-actions-slim .saved-order-more,
+  .saved-order-actions-slim .saved-order-more > summary { width: 34px; }
+}
+
+
+/* Bottom navigation refinement — larger glass icons, strict single-line labels,
+   balanced seven-column spacing and a compact safe-area-aware footer. */
+.vl-bottom-nav {
+  min-height: 110px;
+  padding: 7px 2px max(7px, env(safe-area-inset-bottom));
+}
+.vl-bottom-nav-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.12fr) repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+.vl-bottom-nav-item {
+  height: 84px;
+  min-width: 0;
+  padding: 4px 0 3px;
+  gap: 3px;
+  overflow: hidden;
+}
+.vl-bottom-nav-icon {
+  flex: 0 1 40px;
+  width: min(40px, 100%);
+  height: 40px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vl-bottom-nav-icon > *,
+.vl-bottom-nav-icon svg {
+  max-width: 100%;
+}
+.vl-bottom-nav-label {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 13px;
+  max-height: 14px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-overflow: clip;
+  font-size: clamp(8px, 2.35vw, 10px);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  -webkit-line-clamp: unset;
+}
+.vl-bottom-nav-center {
+  height: 96px;
+  margin-top: -12px;
+  padding-top: 0;
+  gap: 0;
+}
+.vl-bottom-nav-orb-wrap {
+  flex: 0 0 70px;
+  width: 70px;
+  height: 70px;
+  max-width: 100%;
+  margin-top: -3px;
+}
+.vl-bottom-nav-orb {
+  width: 66px;
+  height: 66px;
+}
+.vl-bottom-nav-center .vl-bottom-nav-label,
+.vl-bottom-nav-center-label {
+  display: block;
+  min-height: 13px;
+  max-height: 14px;
+  white-space: nowrap;
+  font-size: clamp(8px, 2.2vw, 9px);
+  line-height: 1;
+}
+.vl-bottom-nav-notifications-label {
+  display: block !important;
+  min-height: 13px;
+  max-height: 14px;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+}
+@media (max-width: 380px) {
+  .vl-bottom-nav {
+    min-height: 106px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .vl-bottom-nav-grid { gap: 3px; }
+  .vl-bottom-nav-item {
+    height: 82px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .vl-bottom-nav-icon {
+    flex-basis: 38px;
+    width: 38px;
+    height: 38px;
+  }
+  .vl-bottom-nav-label {
+    font-size: 8px;
+    letter-spacing: -0.055em;
+  }
+  .vl-bottom-nav-orb-wrap {
+    flex-basis: 66px;
+    width: 66px;
+    height: 66px;
+  }
+  .vl-bottom-nav-orb {
+    width: 62px;
+    height: 62px;
+  }
+}
+@media (max-width: 340px) {
+  .vl-bottom-nav-grid { gap: 2px; }
+  .vl-bottom-nav-label { font-size: 7.5px; }
+  .vl-bottom-nav-icon {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
 }

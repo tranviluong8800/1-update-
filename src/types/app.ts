@@ -48,6 +48,11 @@ export interface InventoryItem {
 export interface Order {
   id: string;
   orderCode: string;
+  customerId?: string;
+  /** Native/React stock linkage. Optional for legacy orders created before inventory tracking. */
+  inventoryId?: string;
+  quantity?: number;
+  stockDeducted?: boolean;
   customerName: string;
   phone: string;
   address: string;
@@ -78,6 +83,8 @@ export interface Customer {
   id: string;
   name: string;
   phone: string;
+  /** Previous phone numbers retained to keep historical orders linked after an edit. */
+  phoneAliases?: string[];
   address: string;
   lastProduct: string;
   lastOrderCode: string;
@@ -116,6 +123,8 @@ export interface BankAccountSaved {
 
 export interface MonitoredApp {
   profileId?: string;
+  profileLabel?: string;
+  isClone?: boolean;
   packageName: string;
   name: string;
   category: 'social' | 'bank' | 'system' | 'business' | 'delivery' | 'weather' | 'calendar' | 'alarm';
@@ -127,6 +136,7 @@ export interface MonitoredApp {
 
 export interface NotificationItem {
   id: string;
+  profileId?: string;
   packageName: string;
   appName: string;
   sender: string;
@@ -365,6 +375,7 @@ export interface WeatherState {
   city: string;
   tempC: number;
   condition: string;
+  weatherCode?: number;
   humidity: number;
   windKmh: number;
   willRainSoon: boolean;
@@ -458,6 +469,7 @@ export interface AppSettings {
   firebaseSyncEnabled: boolean;
   driveBackupEnabled: boolean;
   autoBackupEnabled?: boolean;
+  autoSyncCustomersToContacts?: boolean;
   autoBackupHour?: number;
   lastBackupFileName?: string;
   lastBackupTime?: string;

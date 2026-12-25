@@ -12,10 +12,14 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentProviderOperation;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
@@ -30,12 +34,8 @@ import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
-import android.os.SystemClock;
 import android.media.AudioManager;
 import android.hardware.camera2.CameraManager;
-import android.media.MediaRecorder;
-import android.media.AudioRecord;
-import android.media.AudioFormat;
 import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
@@ -159,6 +159,13 @@ import org.json.JSONObject;
                 Manifest.permission.CALL_PHONE,
                 Manifest.permission.SEND_SMS
             }
+        ),
+        @Permission(
+            alias = "contactsWrite",
+            strings = {
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.WRITE_CONTACTS
+            }
         )
     }
 )
@@ -220,6 +227,18 @@ public class ViLuongBridgePlugin extends Plugin {
     @Override
     public void load() {
         super.load();
+        // Allow HTML5/YouTube iframe media playback to start from the app's
+        // explicit playback command instead of being blocked by WebView's
+        // default extra gesture gate. User controls and app audio arbitration
+        // still govern when playback is requested.
+        try {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null && webView.getSettings() != null) {
+                webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not configure WebView media playback gesture policy", error);
+        }
         activeInstance = this;
         AiForegroundService.loadConfig(getContext());
         flushPendingMediaSessionActions();
@@ -251,6 +270,9 @@ public class ViLuongBridgePlugin extends Plugin {
     protected void handleOnResume() {
         super.handleOnResume();
         try {
+            // Reconcile the in-app volume slider with STREAM_MUSIC after returning
+            // from another app or changing volume while Vĩ Lương was backgrounded.
+            emitSystemMediaVolumeChanged(getContext());
             QuickAssistantTileService.requestTileSync(getContext());
             NotificationReaderTileService.requestTileSync(getContext());
             AiForegroundService.reconcileBackgroundService(getContext(), "plugin_resume");
@@ -284,6 +306,21 @@ public class ViLuongBridgePlugin extends Plugin {
         String logLine,
         boolean spokenByNative
     ) {
+        emitNotificationEvent(uniqueKey, notifId, postTime, pkg, appName, sender, message, logLine, spokenByNative, "0");
+    }
+
+    public static void emitNotificationEvent(
+        String uniqueKey,
+        int notifId,
+        long postTime,
+        String pkg,
+        String appName,
+        String sender,
+        String message,
+        String logLine,
+        boolean spokenByNative,
+        String profileId
+    ) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null) {
             try {
@@ -291,6 +328,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 data.put("uniqueKey", uniqueKey);
                 data.put("notifId", notifId);
                 data.put("postTime", postTime);
+                data.put("profileId", profileId != null ? profileId : "0");
                 data.put("packageName", pkg);
                 data.put("appName", appName);
                 data.put("sender", sender);
@@ -375,6 +413,27 @@ public class ViLuongBridgePlugin extends Plugin {
                 inst.notifyListeners("nativeTtsState", data);
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    public static void emitSystemMediaVolumeChanged(Context context) {
+        if (context == null) return;
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst == null) return;
+        try {
+            AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) return;
+            int max = Math.max(1, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+            int current = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+            JSObject data = new JSObject();
+            data.put("value", Math.round(current * 100f / max));
+            data.put("index", current);
+            data.put("max", max);
+            data.put("stream", "STREAM_MUSIC");
+            data.put("timestamp", System.currentTimeMillis());
+            inst.notifyListeners("systemMediaVolumeChanged", data, true);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not emit STREAM_MUSIC volume change", error);
         }
     }
 
@@ -473,6 +532,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private static JSObject buildMediaSessionAction(String action, long positionMs) {
         JSObject data = new JSObject();
         data.put("action", action.trim());
+        data.put("channel", AiForegroundService.getMediaSessionChannel());
         if (positionMs >= 0L) data.put("positionMs", positionMs);
         data.put("timestamp", System.currentTimeMillis());
         return data;
@@ -556,6 +616,68 @@ public class ViLuongBridgePlugin extends Plugin {
             data.put("timestamp", System.currentTimeMillis());
             inst.notifyListeners("quickSettingsFeatureStateChanged", data, true);
         } catch (Throwable ignored) { }
+    }
+
+    @PluginMethod
+    public void consumePendingNativeShellTab(PluginCall call) {
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences("vl_native_shell_navigation", Context.MODE_PRIVATE);
+            String tab = prefs.getString("pending_tab", "");
+            if (tab == null) tab = "";
+            if (!tab.isEmpty()) prefs.edit().remove("pending_tab").commit();
+            JSObject result = new JSObject();
+            result.put("tab", tab);
+            call.resolve(result);
+        } catch (Throwable error) {
+            call.reject("Không đọc được yêu cầu chuyển màn hình Native Shell: " + error.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void openNativeShell(PluginCall call) {
+        String uid = call.getString("uid");
+        if (uid == null || uid.trim().isEmpty()) { call.reject("Không thể mở Native Shell khi chưa có UID Firebase đang đăng nhập."); return; }
+        String authenticatedUid = null;
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            if (user != null) authenticatedUid = (String) user.getClass().getMethod("getUid").invoke(user);
+        } catch (Throwable error) { Log.w(TAG, "Could not verify Firebase user for Native Shell", error); }
+        if (authenticatedUid == null || authenticatedUid.trim().isEmpty() || !uid.trim().equals(authenticatedUid.trim())) {
+            call.reject("UID không khớp phiên Firebase đang đăng nhập. Native Shell không được mở."); return;
+        }
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) { call.reject("Màn hình ứng dụng hiện tại không còn hoạt động."); return; }
+        try {
+            if (activity instanceof MainActivity) {
+                // Mount Compose over the current Capacitor Activity. The existing
+                // bridge, WebView, cookies and EmbeddedBrowserManager stay alive.
+                NativeShellOverlayHost.show((MainActivity) activity, uid.trim());
+            } else {
+                Intent intent = new Intent(activity, NativeShellActivity.class);
+                intent.putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid.trim());
+                activity.startActivity(intent);
+            }
+            JSObject result = new JSObject(); result.put("opened", true); call.resolve(result);
+        } catch (Throwable error) { Log.e(TAG, "Could not open Native Shell", error); call.reject("Không mở được Native Shell: " + error.getMessage()); }
+    }
+
+    @PluginMethod
+    public void notifyWebUiReady(PluginCall call) {
+        boolean ready = false;
+        try {
+            Activity activity = getActivity();
+            if (activity instanceof MainActivity && !activity.isFinishing() && !activity.isDestroyed()) {
+                ((MainActivity) activity).onWebUiReady();
+                ready = true;
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not signal Web UI readiness to MainActivity", error);
+        }
+        JSObject ret = new JSObject();
+        ret.put("ready", ready);
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -1033,10 +1155,79 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void startNativeMusicPlayback(PluginCall call) {
+        String tracksJson = call.getString("tracksJson", "[]");
+        int startIndex = call.getInt("startIndex", 0);
+        double volume = call.getDouble("volume", 1.0);
+        try {
+            Intent intent = new Intent(getContext(), NativeMusicPlaybackService.class);
+            intent.setAction("vl.music.START");
+            intent.putExtra("tracksJson", tracksJson);
+            intent.putExtra("startIndex", startIndex);
+            intent.putExtra("volume", (float) volume);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+            else getContext().startService(intent);
+            JSObject ret = new JSObject(); ret.put("ok", true); ret.put("service", "NativeMusicPlaybackService"); call.resolve(ret);
+        } catch (Throwable error) {
+            JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void controlNativeMusicPlayback(PluginCall call) {
+        String action = call.getString("action", "pause");
+        Intent intent = new Intent(getContext(), NativeMusicPlaybackService.class);
+        intent.putExtra("control", action);
+        intent.putExtra("positionMs", call.getLong("positionMs", 0L));
+        intent.putExtra("byUser", Boolean.TRUE.equals(call.getBoolean("byUser", false)));
+        Double volumeValue = call.getDouble("volume", 1.0);
+        intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 1.0f);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
+            else getContext().startService(intent);
+            JSObject ret = new JSObject(); ret.put("ok", true); call.resolve(ret);
+        } catch (Throwable error) {
+            JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void getNativeMusicPlaybackState(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences("vl_native_music_state", Context.MODE_PRIVATE);
+            String queueJson = prefs.getString("queue_json", "[]");
+            JSONArray queue = new JSONArray(queueJson);
+            int index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt("track_index", 0)));
+            JSONObject track = queue.optJSONObject(index);
+            boolean active = track != null;
+            ret.put("active", active);
+            ret.put("trackId", active ? track.optString("id", "") : "");
+            ret.put("title", active ? track.optString("title", "") : "");
+            ret.put("artist", active ? track.optString("artist", "") : "");
+            ret.put("audioPreviewUrl", active ? track.optString("audioPreviewUrl", "") : "");
+            ret.put("playing", active && prefs.getBoolean("is_playing", false));
+            ret.put("wantsPlay", active && prefs.getBoolean("wants_play", false));
+            ret.put("userPaused", prefs.getBoolean("user_paused", false));
+            ret.put("explicitlyStopped", prefs.getBoolean("explicitly_stopped", false));
+            ret.put("stoppedTrackId", prefs.getString("stopped_track_id", ""));
+            ret.put("positionMs", Math.max(0L, prefs.getLong("position_ms", 0L)));
+            ret.put("index", index);
+            ret.put("queueJson", queueJson);
+            ret.put("volume", prefs.getFloat("volume", 1f));
+        } catch (Throwable error) {
+            ret.put("active", false);
+            ret.put("error", "Không đọc được trạng thái nhạc nền: " + error.getMessage());
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void updateMediaSession(PluginCall call) {
         String title = call.getString("title", "");
         String artist = call.getString("artist", "");
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        boolean buffering = Boolean.TRUE.equals(call.getBoolean("loading", false));
         boolean video = "video".equalsIgnoreCase(call.getString("channel", "music"));
         boolean active = call.getData().has("active")
             ? Boolean.TRUE.equals(call.getBoolean("active", false))
@@ -1045,7 +1236,7 @@ public class ViLuongBridgePlugin extends Plugin {
         long durationMs = call.getLong("durationMs", 0L);
         boolean hasNext = Boolean.TRUE.equals(call.getBoolean("hasNext", false));
         boolean hasPrevious = Boolean.TRUE.equals(call.getBoolean("hasPrevious", false));
-        AiForegroundService.updateMediaSessionState(getContext(), active, playing, video, title, artist, positionMs, durationMs, hasNext, hasPrevious);
+        AiForegroundService.updateMediaSessionState(getContext(), active, playing, buffering, video, title, artist, positionMs, durationMs, hasNext, hasPrevious);
         JSObject ret = new JSObject();
         ret.put("ok", true);
         call.resolve(ret);
@@ -1180,44 +1371,111 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
-    private String extractAppIconBase64(PackageManager pm, ApplicationInfo appInfo) {
+    private static final String APP_ICON_CACHE_PREFS = "vl_app_icon_png_cache_v1";
+    private static final String APP_ICON_CACHE_INDEX = "__keys";
+    private static final int MAX_CACHED_APP_ICONS = 180;
+
+    private static String profileKey(int profileId, String packageName) {
+        return String.valueOf(profileId) + ":" + (packageName == null ? "" : packageName.trim());
+    }
+
+    private static int resolveProfileId(UserHandle profile, int fallback) {
+        if (profile == null) return fallback;
         try {
-            Drawable drawable = null;
-            try {
-                drawable = pm.getApplicationIcon(appInfo);
-            } catch (Throwable ignored) {
-            }
-            if (drawable == null) {
-                try {
-                    Intent launch = pm.getLaunchIntentForPackage(appInfo.packageName);
-                    if (launch != null && launch.getComponent() != null) {
-                        drawable = pm.getActivityIcon(launch.getComponent());
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            if (drawable == null) return "";
-            final int size = 40;
-            Bitmap bitmap;
+            Matcher matcher = Pattern.compile("UserHandle\\{(-?\\d+)\\}").matcher(String.valueOf(profile));
+            if (matcher.find()) return Math.max(0, Integer.parseInt(matcher.group(1)));
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
+    private String drawableToSmallPngBase64(Drawable drawable) {
+        if (drawable == null) return "";
+        Bitmap bitmap = null;
+        Bitmap sourceBitmap = null;
+        try {
+            final int size = 36;
             if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
-                Bitmap src = ((BitmapDrawable) drawable).getBitmap();
-                bitmap = Bitmap.createScaledBitmap(src, size, size, true);
+                sourceBitmap = ((BitmapDrawable) drawable).getBitmap();
+                bitmap = Bitmap.createScaledBitmap(sourceBitmap, size, size, true);
             } else {
                 bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(bitmap);
-                drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+                drawable.setBounds(0, 0, size, size);
                 drawable.draw(canvas);
             }
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.PNG, 85, baos);
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos);
             byte[] bytes = baos.toByteArray();
-            if (!bitmap.isRecycled()) {
-                bitmap.recycle();
-            }
+            if (bytes.length == 0) return "";
             return "data:image/png;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
         } catch (Throwable ignored) {
             return "";
+        } finally {
+            // Never recycle the PackageManager/LauncherApps bitmap itself.
+            if (bitmap != null && bitmap != sourceBitmap && !bitmap.isRecycled()) {
+                try { bitmap.recycle(); } catch (Throwable ignored) {}
+            }
         }
+    }
+
+    private String extractProfiledAppIconBase64(
+            Context context,
+            PackageManager pm,
+            ApplicationInfo appInfo,
+            LauncherActivityInfo launcherActivity,
+            String profileId
+    ) {
+        if (context == null || pm == null || appInfo == null || appInfo.packageName == null) return "";
+        String pkg = appInfo.packageName;
+        long lastUpdateTime = 0L;
+        try {
+            lastUpdateTime = pm.getPackageInfo(pkg, 0).lastUpdateTime;
+        } catch (Throwable ignored) {
+        }
+        String versionTag = String.valueOf(Math.max(0L, lastUpdateTime));
+        String cacheKey = "png_" + String.valueOf(profileId) + "_" + Integer.toHexString(pkg.hashCode()) + "_" + versionTag;
+        SharedPreferences cache = context.getSharedPreferences(APP_ICON_CACHE_PREFS, Context.MODE_PRIVATE);
+        String cached = cache.getString(cacheKey, "");
+        if (cached != null && cached.startsWith("data:image/png;base64,")) return cached;
+
+        Drawable drawable = null;
+        try {
+            // LauncherActivityInfo returns the icon for the specific Android user/profile,
+            // including the system badge used to distinguish a work/clone profile.
+            if (launcherActivity != null) drawable = launcherActivity.getBadgedIcon(0);
+        } catch (Throwable ignored) {
+        }
+        if (drawable == null) {
+            try { drawable = pm.getApplicationIcon(appInfo); } catch (Throwable ignored) {}
+        }
+        if (drawable == null) {
+            try {
+                Intent launch = pm.getLaunchIntentForPackage(pkg);
+                if (launch != null && launch.getComponent() != null) drawable = pm.getActivityIcon(launch.getComponent());
+            } catch (Throwable ignored) {
+            }
+        }
+
+        String encoded = drawableToSmallPngBase64(drawable);
+        if (!encoded.isEmpty()) {
+            try {
+                Set<String> keys = new HashSet<>(cache.getStringSet(APP_ICON_CACHE_INDEX, new HashSet<>()));
+                if (!keys.contains(cacheKey) && keys.size() >= MAX_CACHED_APP_ICONS) {
+                    String oldest = keys.iterator().next();
+                    keys.remove(oldest);
+                    cache.edit().remove(oldest).apply();
+                }
+                keys.add(cacheKey);
+                cache.edit().putString(cacheKey, encoded).putStringSet(APP_ICON_CACHE_INDEX, keys).apply();
+            } catch (Throwable ignored) {
+            }
+        }
+        return encoded;
+    }
+
+    private String extractAppIconBase64(PackageManager pm, ApplicationInfo appInfo) {
+        return extractProfiledAppIconBase64(getContext(), pm, appInfo, null, "0");
     }
 
     private boolean isRelevantCommunicationOrFinancePackage(String pkgLower) {
@@ -1400,8 +1658,11 @@ public class ViLuongBridgePlugin extends Plugin {
                 }
 
                 List<ApplicationInfo> allPackages = pm.getInstalledApplications(PackageManager.GET_META_DATA);
-                Map<String, ApplicationInfo> uniqueMap = new HashMap<>();
-                Map<String, Integer> profileIdMap = new HashMap<>();
+                Map<String, ApplicationInfo> appsByProfileKey = new HashMap<>();
+                Map<String, Integer> profileIdByKey = new HashMap<>();
+                Map<String, LauncherActivityInfo> launcherActivityByKey = new HashMap<>();
+                Map<String, UserHandle> userHandleByKey = new HashMap<>();
+
                 for (ApplicationInfo appInfo : allPackages) {
                     if (appInfo == null || appInfo.packageName == null) continue;
                     String pkg = appInfo.packageName;
@@ -1420,14 +1681,14 @@ public class ViLuongBridgePlugin extends Plugin {
                         || lower.equals("com.android.dialer");
 
                     if (isUserApp || isLaunchable || isKeySystemComm) {
-                        uniqueMap.put(pkg, appInfo);
-                        profileIdMap.put(pkg, currentProfileId);
+                        String key = profileKey(currentProfileId, pkg);
+                        appsByProfileKey.put(key, appInfo);
+                        profileIdByKey.put(key, currentProfileId);
                     }
                 }
 
-                // Include launchable apps from Android user profiles that LauncherApps explicitly exposes.
-                // Some OEM Dual Apps containers are private to the launcher and cannot be enumerated here;
-                // those limitations are reported instead of claiming that every clone was scanned.
+                // Enumerate each accessible Android user independently. Do not key by packageName:
+                // Android clone/work profiles can legitimately expose the same package more than once.
                 try {
                     LauncherApps launcherApps = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
                     if (launcherApps != null) {
@@ -1435,25 +1696,25 @@ public class ViLuongBridgePlugin extends Plugin {
                         if (profiles != null) {
                             accessibleProfileCount = profiles.size();
                             for (UserHandle profile : profiles) {
+                                final int profileId = resolveProfileId(profile, currentProfileId);
                                 try {
                                     List<LauncherActivityInfo> profileActivities = launcherApps.getActivityList(null, profile);
                                     if (profileActivities == null) continue;
                                     for (LauncherActivityInfo activity : profileActivities) {
                                         ApplicationInfo profileApp = activity.getApplicationInfo();
                                         if (profileApp == null || profileApp.packageName == null || profileApp.packageName.equals(selfPkg)) continue;
-                                        if (!uniqueMap.containsKey(profileApp.packageName)) {
-                                            uniqueMap.put(profileApp.packageName, profileApp);
-                                            int profileId = currentProfileId;
-                                            try {
-                                                Matcher profileMatcher = Pattern.compile("UserHandle\\{(-?\\d+)\\}").matcher(String.valueOf(profile));
-                                                if (profileMatcher.find()) profileId = Integer.parseInt(profileMatcher.group(1));
-                                            } catch (Throwable ignored) {
-                                            }
-                                            profileIdMap.put(profileApp.packageName, profileId);
+                                        String key = profileKey(profileId, profileApp.packageName);
+                                        if (!appsByProfileKey.containsKey(key)) {
+                                            appsByProfileKey.put(key, profileApp);
+                                            profileIdByKey.put(key, profileId);
+                                        }
+                                        if (!launcherActivityByKey.containsKey(key)) {
+                                            launcherActivityByKey.put(key, activity);
+                                            userHandleByKey.put(key, profile);
                                         }
                                     }
                                 } catch (SecurityException profileDenied) {
-                                    profileScanNote = "Android/MagicOS đã giới hạn truy cập một hồ sơ ứng dụng; ứng dụng kép trong hồ sơ đó có thể không xuất hiện.";
+                                    profileScanNote = "Android/MagicOS đã giới hạn truy cập một hồ sơ ứng dụng; bản kép trong hồ sơ đó có thể không xuất hiện.";
                                 } catch (Throwable profileError) {
                                     profileScanNote = "Không đọc được đầy đủ danh sách ứng dụng của một hồ sơ Android.";
                                 }
@@ -1469,72 +1730,90 @@ public class ViLuongBridgePlugin extends Plugin {
                 }
 
                 Set<String> scannedNow = new HashSet<>(scannedBefore);
-                scannedNow.addAll(uniqueMap.keySet());
+                scannedNow.addAll(appsByProfileKey.keySet());
                 prefs.edit().putStringSet("vl_scanned_package_names", scannedNow).apply();
 
+                int duplicatePackageCount = 0;
+                Map<String, Integer> packageProfileCounts = new HashMap<>();
+                for (String key : appsByProfileKey.keySet()) {
+                    int split = key.indexOf(':');
+                    String pkg = split >= 0 ? key.substring(split + 1) : key;
+                    packageProfileCounts.put(pkg, packageProfileCounts.getOrDefault(pkg, 0) + 1);
+                }
+                for (Integer count : packageProfileCounts.values()) {
+                    if (count != null && count > 1) duplicatePackageCount++;
+                }
                 if (profileScanNote.isEmpty()) {
-                    profileScanNote = "Đã kiểm tra " + accessibleProfileCount + " hồ sơ Android mà hệ thống cho phép truy cập. Ứng dụng kép dùng chung package có thể gộp thành một mục; quyền nhận thông báo phụ thuộc Android/MagicOS.";
+                    profileScanNote = "Đã quét " + appsByProfileKey.size() + " mục trong " + accessibleProfileCount
+                        + " hồ sơ Android có thể truy cập. Có " + duplicatePackageCount
+                        + " package xuất hiện ở nhiều hồ sơ; MagicOS có thể vẫn ẩn một số bản kép.";
                 }
 
-                List<ApplicationInfo> sorted = new ArrayList<>(uniqueMap.values());
-                Collections.sort(sorted, (a, b) -> {
-                    String la;
-                    String lb;
+                List<String> sortedKeys = new ArrayList<>(appsByProfileKey.keySet());
+                Collections.sort(sortedKeys, (keyA, keyB) -> {
+                    ApplicationInfo appA = appsByProfileKey.get(keyA);
+                    ApplicationInfo appB = appsByProfileKey.get(keyB);
+                    String labelA = keyA;
+                    String labelB = keyB;
                     try {
-                        CharSequence labelA = pm.getApplicationLabel(a);
-                        la = labelA != null ? labelA.toString() : a.packageName;
+                        LauncherActivityInfo launcherA = launcherActivityByKey.get(keyA);
+                        CharSequence rawA = launcherA != null ? launcherA.getLabel() : pm.getApplicationLabel(appA);
+                        if (rawA != null) labelA = rawA.toString();
                     } catch (Throwable ignored) {
-                        la = a.packageName != null ? a.packageName : "";
                     }
                     try {
-                        CharSequence labelB = pm.getApplicationLabel(b);
-                        lb = labelB != null ? labelB.toString() : b.packageName;
+                        LauncherActivityInfo launcherB = launcherActivityByKey.get(keyB);
+                        CharSequence rawB = launcherB != null ? launcherB.getLabel() : pm.getApplicationLabel(appB);
+                        if (rawB != null) labelB = rawB.toString();
                     } catch (Throwable ignored) {
-                        lb = b.packageName != null ? b.packageName : "";
                     }
-                    return la.compareToIgnoreCase(lb);
+                    int byName = labelA.compareToIgnoreCase(labelB);
+                    return byName != 0 ? byName : keyA.compareTo(keyB);
                 });
 
-                // Keep the Capacitor bridge payload compact. Serializing hundreds of
-                // PNG data-URLs at once can stall the WebView/UI even though PackageManager
-                // itself runs on BG_IO_EXECUTOR. The first batch gets real icons; the UI
-                // uses its category fallback for the remaining rows.
-                final int iconBudget = 48;
-                int iconCount = 0;
-                for (ApplicationInfo appInfo : sorted) {
+                for (String appKey : sortedKeys) {
                     try {
+                        ApplicationInfo appInfo = appsByProfileKey.get(appKey);
+                        if (appInfo == null || appInfo.packageName == null) continue;
                         String pkg = appInfo.packageName;
                         String lower = pkg.toLowerCase(Locale.ROOT);
+                        int profileId = profileIdByKey.getOrDefault(appKey, currentProfileId);
                         boolean isSystem = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-                        CharSequence rawLabel = pm.getApplicationLabel(appInfo);
+                        LauncherActivityInfo launcherActivity = launcherActivityByKey.get(appKey);
+                        CharSequence rawLabel = launcherActivity != null
+                            ? launcherActivity.getLabel()
+                            : pm.getApplicationLabel(appInfo);
                         String label = rawLabel != null ? rawLabel.toString().trim() : pkg;
                         if (label.isEmpty()) label = pkg;
 
                         boolean isPriorityComm = isRelevantCommunicationOrFinancePackage(lower);
-                        boolean isNewlyDiscovered = !scannedBefore.contains(pkg);
+                        boolean isNewlyDiscovered = !scannedBefore.contains(appKey) && !scannedBefore.contains(pkg);
                         boolean selected = hasSavedSelection
-                            ? (savedMonitored.contains(pkg) || (isNewlyDiscovered && isPriorityComm))
+                            ? (savedMonitored.contains(appKey) || savedMonitored.contains(pkg) || (isNewlyDiscovered && isPriorityComm))
                             : isPriorityComm;
+                        int packageProfiles = packageProfileCounts.getOrDefault(pkg, 1);
+                        boolean isClone = packageProfiles > 1 && profileId != currentProfileId;
+                        String profileLabel = profileId == currentProfileId
+                            ? (packageProfiles > 1 ? "Bản gốc • Hồ sơ chính" : "Hồ sơ chính")
+                            : (packageProfiles > 1 ? "Bản kép • Hồ sơ " + profileId : "Hồ sơ " + profileId);
 
                         JSObject obj = new JSObject();
-                        obj.put("profileId", String.valueOf(profileIdMap.getOrDefault(pkg, currentProfileId)));
+                        obj.put("profileId", String.valueOf(profileId));
+                        obj.put("profileLabel", profileLabel);
+                        obj.put("isClone", isClone);
                         obj.put("packageName", pkg);
                         obj.put("name", label);
                         obj.put("isSystem", isSystem);
                         obj.put("installed", true);
                         obj.put("selected", selected);
                         obj.put("category", detectAppCategory(lower, isSystem));
-                        if (iconCount < iconBudget) {
-                            String iconBase64 = extractAppIconBase64(pm, appInfo);
-                            if (!iconBase64.isEmpty()) {
-                                obj.put("iconBase64", iconBase64);
-                                iconCount++;
-                            }
-                        }
+                        String iconBase64 = extractProfiledAppIconBase64(ctx, pm, appInfo, launcherActivity, String.valueOf(profileId));
+                        if (!iconBase64.isEmpty()) obj.put("iconBase64", iconBase64);
                         appsArray.put(obj);
                     } catch (Throwable ignored) {
                     }
                 }
+                currentProfileId = Math.max(0, currentProfileId);
             } catch (Throwable scanError) {
                 profileScanNote = "Quét ứng dụng Android thất bại: " + (scanError.getMessage() == null ? scanError.getClass().getSimpleName() : scanError.getMessage());
             }
@@ -1542,7 +1821,106 @@ public class ViLuongBridgePlugin extends Plugin {
             JSObject ret = new JSObject();
             ret.put("apps", appsArray);
             ret.put("profileCount", accessibleProfileCount);
+            ret.put("currentProfileId", String.valueOf(Math.max(0, android.os.Process.myUid() / 100000)));
             ret.put("profileScanNote", profileScanNote);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void getInstalledAppInfo(PluginCall call) {
+        final String packageName = call.getString("packageName", "").trim();
+        final String requestedProfileId = call.getString("profileId", "");
+        if (packageName.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("found", false);
+            ret.put("error", "Thiếu package ứng dụng.");
+            call.resolve(ret);
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            Context ctx = getContext();
+            PackageManager pm = ctx.getPackageManager();
+            int currentProfileId = Math.max(0, android.os.Process.myUid() / 100000);
+            int profileId = currentProfileId;
+            try {
+                if (requestedProfileId != null && !requestedProfileId.isEmpty() && !"current".equals(requestedProfileId)) {
+                    profileId = Math.max(0, Integer.parseInt(requestedProfileId));
+                }
+            } catch (Exception ignored) {
+            }
+            ApplicationInfo appInfo = null;
+            LauncherActivityInfo launcherActivity = null;
+            if (profileId == currentProfileId) {
+                try {
+                    appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA);
+                } catch (Throwable ignored) {
+                }
+            } else {
+                try {
+                    LauncherApps launcherApps = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                    if (launcherApps != null) {
+                        List<UserHandle> profiles = launcherApps.getProfiles();
+                        if (profiles != null) {
+                            for (UserHandle profile : profiles) {
+                                if (resolveProfileId(profile, currentProfileId) != profileId) continue;
+                                // LauncherApps can resolve installed apps in a profile even when
+                                // that package has no launcher activity in the profile.
+                                try {
+                                    appInfo = launcherApps.getApplicationInfo(
+                                        packageName,
+                                        PackageManager.GET_META_DATA,
+                                        profile
+                                    );
+                                } catch (Throwable ignored) {
+                                }
+                                try {
+                                    List<LauncherActivityInfo> activities = launcherApps.getActivityList(packageName, profile);
+                                    if (activities != null && !activities.isEmpty()) {
+                                        launcherActivity = activities.get(0);
+                                        if (appInfo == null) appInfo = launcherActivity.getApplicationInfo();
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                                break;
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+
+            // If MagicOS hides the clone profile from LauncherApps, a recent
+            // NotificationListener event still provides its exact profile/package.
+            // Only use the current-profile icon as a best-effort label in that case.
+            if (appInfo == null && profileId == currentProfileId) {
+                try { appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA); } catch (Throwable ignored) {}
+            }
+            boolean foundInRequestedProfile = appInfo != null;
+            JSObject ret = new JSObject();
+            ret.put("profileId", String.valueOf(profileId));
+            ret.put("profileLabel", profileId == currentProfileId ? "Hồ sơ chính" : "Hồ sơ " + profileId);
+            ret.put("packageName", packageName);
+            ret.put("installed", foundInRequestedProfile);
+            ret.put("found", foundInRequestedProfile);
+            if (appInfo != null) {
+                boolean isSystem = (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                String name = packageName;
+                try {
+                    CharSequence raw = launcherActivity != null ? launcherActivity.getLabel() : pm.getApplicationLabel(appInfo);
+                    if (raw != null && raw.length() > 0) name = raw.toString();
+                } catch (Throwable ignored) {
+                }
+                ret.put("name", name);
+                ret.put("isSystem", isSystem);
+                ret.put("category", detectAppCategory(packageName.toLowerCase(Locale.ROOT), isSystem));
+                String icon = extractProfiledAppIconBase64(ctx, pm, appInfo, launcherActivity, String.valueOf(profileId));
+                if (!icon.isEmpty()) ret.put("iconBase64", icon);
+            } else {
+                ret.put("name", packageName);
+                ret.put("isSystem", false);
+                ret.put("category", detectAppCategory(packageName.toLowerCase(Locale.ROOT), false));
+            }
             call.resolve(ret);
         });
     }
@@ -1887,6 +2265,9 @@ public class ViLuongBridgePlugin extends Plugin {
             ret.put("value", Math.round(actual * 100f / max));
             ret.put("index", actual);
             ret.put("max", max);
+            if (stream == AudioManager.STREAM_MUSIC) {
+                emitSystemMediaVolumeChanged(getContext());
+            }
         } catch (Exception e) {
             ret.put("ok", false);
             ret.put("error", e.getMessage() != null ? e.getMessage() : "Không đổi được âm lượng hệ thống.");
@@ -2414,6 +2795,225 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    /**
+     * Opens Android's own contact picker. ACTION_PICK grants temporary access
+     * to the selected phone row, so the app does not need broad READ_CONTACTS
+     * permission merely to let the user choose one contact.
+     */
+    @PluginMethod
+    public void pickDeviceContact(PluginCall call) {
+        try {
+            // If broad read access was already granted, detect an empty phone
+            // book early. Otherwise keep the permission-free system picker path.
+            if (getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                == PackageManager.PERMISSION_GRANTED) {
+                Cursor countCursor = null;
+                try {
+                    countCursor = getContext().getContentResolver().query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        new String[]{ContactsContract.CommonDataKinds.Phone._ID},
+                        null, null, null
+                    );
+                    if (countCursor == null || countCursor.getCount() == 0) {
+                        JSObject empty = new JSObject();
+                        empty.put("selected", false);
+                        empty.put("empty", true);
+                        call.resolve(empty);
+                        return;
+                    }
+                } finally {
+                    if (countCursor != null) {
+                        try { countCursor.close(); } catch (Exception ignored) {}
+                    }
+                }
+            }
+            Intent intent = new Intent(
+                Intent.ACTION_PICK,
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            );
+            startActivityForResult(call, intent, "deviceContactPickerResult");
+        } catch (ActivityNotFoundException error) {
+            JSObject ret = new JSObject();
+            ret.put("selected", false);
+            ret.put("error", "Thiết bị không có ứng dụng Danh bạ để chọn liên hệ.");
+            call.resolve(ret);
+        } catch (Exception error) {
+            JSObject ret = new JSObject();
+            ret.put("selected", false);
+            ret.put("error", "Không mở được Danh bạ thiết bị.");
+            call.resolve(ret);
+        }
+    }
+
+    @ActivityCallback
+    private void deviceContactPickerResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject ret = new JSObject();
+        ret.put("selected", false);
+        if (result == null || result.getResultCode() != Activity.RESULT_OK
+            || result.getData() == null || result.getData().getData() == null) {
+            ret.put("cancelled", true);
+            call.resolve(ret);
+            return;
+        }
+
+        Cursor cursor = null;
+        try {
+            Uri selectedPhoneUri = result.getData().getData();
+            cursor = getContext().getContentResolver().query(
+                selectedPhoneUri,
+                new String[]{
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                },
+                null,
+                null,
+                null
+            );
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                String phone = cursor.getString(1);
+                if (phone != null && !phone.trim().isEmpty()) {
+                    ret.put("selected", true);
+                    ret.put("name", name != null ? name.trim() : "");
+                    ret.put("phone", phone.trim());
+                } else {
+                    ret.put("error", "Liên hệ này chưa có số điện thoại.");
+                }
+            } else {
+                ret.put("error", "Không đọc được thông tin liên hệ đã chọn.");
+            }
+        } catch (SecurityException error) {
+            ret.put("error", "Danh bạ từ chối quyền truy cập liên hệ đã chọn.");
+        } catch (Exception error) {
+            ret.put("error", "Không đọc được thông tin liên hệ đã chọn.");
+        } finally {
+            if (cursor != null) {
+                try { cursor.close(); } catch (Exception ignored) {}
+            }
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestWriteContactsPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            && (getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
+                || getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED)) {
+            requestPermissionForAlias("contactsWrite", call, "writeContactsPermissionCallback");
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            && getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+        call.resolve(ret);
+    }
+
+    @PermissionCallback
+    private void writeContactsPermissionCallback(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+            && getContext().checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+        call.resolve(ret);
+    }
+
+    private static String normalizeContactPhoneForMatch(String raw) {
+        if (raw == null) return "";
+        String digits = raw.replaceAll("[^0-9]", "");
+        if (digits.startsWith("0084")) digits = "0" + digits.substring(4);
+        else if (digits.startsWith("84") && digits.length() >= 10) digits = "0" + digits.substring(2);
+        return digits;
+    }
+
+    @PluginMethod
+    public void syncCustomerToPhoneContacts(PluginCall call) {
+        final String name = call.getString("name", "").trim();
+        final String phone = call.getString("phone", "").trim();
+        if (name.isEmpty() || phone.replaceAll("[^0-9]", "").length() < 8) {
+            JSObject ret = new JSObject();
+            ret.put("created", false);
+            ret.put("invalid", true);
+            ret.put("message", "Thiếu tên hoặc số điện thoại hợp lệ.");
+            call.resolve(ret);
+            return;
+        }
+        Context ctx = getContext();
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED
+            || ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("created", false);
+            ret.put("permissionRequired", true);
+            call.resolve(ret);
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            String wanted = normalizeContactPhoneForMatch(phone);
+            Cursor cursor = null;
+            try {
+                cursor = ctx.getContentResolver().query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[] {
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    },
+                    null,
+                    null,
+                    null
+                );
+                if (cursor != null) {
+                    while (cursor.moveToNext()) {
+                        String existingPhone = normalizeContactPhoneForMatch(
+                            cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER))
+                        );
+                        if (!wanted.isEmpty() && (
+                            wanted.equals(existingPhone)
+                            || (wanted.length() >= 9 && existingPhone.length() >= 9
+                                && wanted.substring(wanted.length() - 9).equals(existingPhone.substring(existingPhone.length() - 9)))
+                        )) {
+                            JSObject ret = new JSObject();
+                            ret.put("created", false);
+                            ret.put("alreadyExists", true);
+                            ret.put("contactName", cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)));
+                            ret.put("phone", phone);
+                            call.resolve(ret);
+                            return;
+                        }
+                    }
+                }
+
+                ArrayList<ContentProviderOperation> ops = new ArrayList<>();
+                ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
+                    .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null)
+                    .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null)
+                    .build());
+                ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name)
+                    .build());
+                ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                    .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                    .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE)
+                    .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, phone)
+                    .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
+                    .build());
+                ctx.getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
+                JSObject ret = new JSObject();
+                ret.put("created", true);
+                ret.put("name", name);
+                ret.put("phone", phone);
+                call.resolve(ret);
+            } catch (Exception error) {
+                JSObject ret = new JSObject();
+                ret.put("created", false);
+                ret.put("error", error.getMessage() != null ? error.getMessage() : "Không thể lưu liên hệ.");
+                call.resolve(ret);
+            } finally {
+                if (cursor != null) try { cursor.close(); } catch (Exception ignored) {}
+            }
+        });
+    }
+
     @PluginMethod
     public void lookupContactPhone(PluginCall call) {
         final String query = call.getString("query", "");
@@ -2560,8 +3160,11 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean quietEnabled = call.getBoolean("quietHoursEnabled", false);
         int quietStart = call.getInt("quietStartHour", 22);
         int quietEnd = call.getInt("quietEndHour", 7);
+        boolean bankTransferEnabled = call.getBoolean("bankTransferEnabled", true);
+        boolean depositDebtEnabled = call.getBoolean("depositDebtEnabled", true);
         NotificationReaderService.setProactiveAssistantEnabled(getContext(), enabled, voiceEnabled, quietEnabled, quietStart, quietEnd);
-        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); call.resolve(result);
+        NotificationReaderService.setProactiveAssistantGroupsEnabled(getContext(), bankTransferEnabled, depositDebtEnabled);
+        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); call.resolve(result);
     }
 
     @PluginMethod
@@ -2572,68 +3175,49 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void testOfflineKws(PluginCall call) {
-        offlineKwsTestStopRequested.set(false);
-        final Context appContext = getContext().getApplicationContext();
-        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            JSObject denied = new JSObject(); denied.put("ok", false); denied.put("code", "MIC_PERMISSION"); denied.put("message", "Chưa cấp quyền micro cho bài nghe thử."); call.resolve(denied); return;
+        // This compatibility endpoint is intentionally passive. Diagnostics/history must
+        // never open AudioRecord, initialize Vosk, or compete with the one background mic owner.
+        JSObject result = new JSObject();
+        try {
+            JSONObject snapshot = AdaptiveVoiceDiagnosticProbe.collectSnapshotJson(getContext());
+            result.put("ok", true);
+            result.put("detected", false);
+            result.put("audioReceived", false);
+            result.put("peakDb", 0);
+            result.put("transcript", "");
+            result.put("code", "PASSIVE_DIAGNOSTICS_ONLY");
+            result.put("message", "Chẩn đoán chỉ đọc trạng thái hiện có; không mở micro hoặc khởi tạo KWS để tránh tranh chấp AudioRecord.");
+            result.put("detail", snapshot.optString("activeEngineReason", "Không có snapshot trạng thái."));
+            result.put("audioRecordHealthy", snapshot.optBoolean("audioRecordHealthy", false));
+            result.put("audioRecordDisabled", snapshot.optBoolean("audioRecordDisabled", false));
+            result.put("audioRecordError", snapshot.optString("audioRecordError", ""));
+        } catch (Throwable error) {
+            result.put("ok", false);
+            result.put("detected", false);
+            result.put("code", "PASSIVE_SNAPSHOT_ERROR");
+            result.put("message", "Không đọc được trạng thái chẩn đoán an toàn: "
+                + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
         }
-        if (AiForegroundService.isMonitoringAudioActive() || AudioCoordinator.getInstance(appContext).isCommandMicBusy()) {
-            JSObject busy = new JSObject(); busy.put("ok", false); busy.put("code", "MIC_BUSY"); busy.put("message", "Micro đang được trợ lý sử dụng. Hãy tạm dừng phiên nghe nền hoặc kết thúc phiên lệnh rồi thử lại để tránh tranh chấp micro."); call.resolve(busy); return;
-        }
-        BG_IO_EXECUTOR.execute(() -> {
-            JSObject result = new JSObject(); AudioRecord recorder = null; OfflineKwsEngine engine = OfflineKwsEngine.getInstance();
-            try {
-                if (!engine.ensureInitialized(appContext, "OK trợ lý")) {
-                    result.put("ok", false); result.put("code", "MODEL_NOT_READY"); result.put("message", engine.getStatusReason()); result.put("detail", engine.getEngineDetail());
-                } else {
-                    engine.reset(); int rate = 16000;
-                    int minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                    if (minBuffer <= 0) throw new IllegalStateException("AudioRecord.getMinBufferSize trả mã " + minBuffer);
-                    int[] sources = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N ? new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.UNPROCESSED} : new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC};
-                    StringBuilder failures = new StringBuilder();
-                    for (int source : sources) {
-                        AudioRecord candidate = null;
-                        try {
-                            candidate = new AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuffer * 2, 8192));
-                            if (candidate.getState() == AudioRecord.STATE_INITIALIZED) { candidate.startRecording(); if (candidate.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) { recorder = candidate; break; } }
-                            failures.append("source ").append(source).append(" không khởi động; ");
-                        } catch (Throwable sourceError) { failures.append("source ").append(source).append(": ").append(sourceError.getMessage()).append("; "); }
-                        if (candidate != null) { try { candidate.release(); } catch (Exception ignored) {} }
-                    }
-                    if (recorder == null) throw new IllegalStateException("Không mở được AudioRecord. " + failures);
-                    short[] buffer = new short[1600]; long endAt = SystemClock.elapsedRealtime() + 6000L; double peakDb = 0.0; boolean audioReceived = false; boolean detected = false; String transcript = "";
-                    while (SystemClock.elapsedRealtime() < endAt && !detected && !offlineKwsTestStopRequested.get()) {
-                        int read = recorder.read(buffer, 0, buffer.length);
-                        if (read > 0) {
-                            double sum = 0.0; for (int i = 0; i < read; i++) sum += buffer[i] * (double) buffer[i];
-                            double rms = Math.sqrt(sum / read); double db = rms > 1 ? 20.0 * Math.log10(rms) : 0.0;
-                            if (db > peakDb) peakDb = db; if (rms > 8) audioReceived = true;
-                            OfflineKwsEngine.KwsMatchResult match = engine.feedAudio(buffer, read, "OK trợ lý");
-                            if (match.matched) { detected = true; transcript = match.transcript; }
-                        } else if (read < 0) throw new IllegalStateException("AudioRecord.read trả mã lỗi " + read + ".");
-                    }
-                    engine.reset(); result.put("ok", true); result.put("detected", detected); result.put("audioReceived", audioReceived); result.put("peakDb", Math.round(peakDb * 10.0) / 10.0); result.put("transcript", transcript);
-                    result.put("code", offlineKwsTestStopRequested.get() ? "STOPPED" : detected ? "WAKE_WORD_RECOGNIZED" : audioReceived ? "NO_MATCH" : "NO_AUDIO");
-                    result.put("message", offlineKwsTestStopRequested.get() ? "Đã dừng bài nghe thử." : detected ? "Vosk offline đã nhận diện: " + transcript : audioReceived ? "Micro đã thu được âm thanh nhưng chưa nhận diện ra câu gọi. Hãy nói 'OK trợ lý' với âm lượng bình thường và thử lại." : "Micro chưa thu được âm thanh đủ rõ trong 6 giây."); result.put("detail", engine.getEngineDetail());
-                }
-            } catch (Throwable t) {
-                result.put("ok", false); result.put("detected", false); result.put("code", "AUDIO_RECORD_ERROR"); result.put("message", "Lỗi micro/AudioRecord khi nghe thử: " + (t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName()));
-            } finally {
-                engine.reset(); if (recorder != null) { try { recorder.stop(); } catch (Exception ignored) {} try { recorder.release(); } catch (Exception ignored) {} }
-            }
-            getActivity().runOnUiThread(() -> call.resolve(result));
-        });
+        call.resolve(result);
     }
 
     @PluginMethod
     public void getAdaptiveVoiceDiagnostics(PluginCall call) {
+        JSObject ret = new JSObject();
         try {
             JSONObject snapshot = AdaptiveVoiceDiagnosticProbe.collectSnapshotJson(getContext());
             call.resolve(JSObject.fromJSONObject(snapshot));
-        } catch (Exception e) {
-            JSObject ret = new JSObject();
-            ret.put("error", e.getMessage());
-            call.resolve(ret);
+        } catch (Throwable fatal) {
+            // This read path must never propagate a ROM/audio-engine failure into the WebView.
+            try {
+                ret.put("error", fatal.getMessage() != null ? fatal.getMessage() : fatal.getClass().getSimpleName());
+                ret.put("activeEngineMode", AdaptiveVoiceDiagnosticProbe.MODE_PAUSED);
+                ret.put("activeEngineReason", "Snapshot không khả dụng; AudioRecord/KWS không được gọi lại.");
+                ret.put("audioRecordHealthy", false);
+                ret.put("audioRecordDisabled", true);
+                ret.put("offlineKwsAvailable", false);
+            } catch (Throwable ignored) {}
+            try { call.resolve(ret); } catch (Throwable ignored) {}
         }
     }
 
@@ -2649,8 +3233,14 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.resolve(ret);
                 return;
             }
-            boolean permGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+            boolean connectGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+            boolean scanGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+            boolean locationGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                || getContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || getContext().checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+            boolean permGranted = connectGranted && scanGranted && locationGranted;
             boolean enabled = false;
             try {
                 enabled = adapter.isEnabled();
@@ -2685,7 +3275,8 @@ public class ViLuongBridgePlugin extends Plugin {
                 return;
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                && (getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                    || getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED)) {
                 Activity activity = getActivity();
                 if (activity != null) {
                     ActivityCompat.requestPermissions(
@@ -2700,6 +3291,26 @@ public class ViLuongBridgePlugin extends Plugin {
                 ret.put("requested", false);
                 ret.put("permissionRequired", true);
                 ret.put("error", "Vui lòng cấp quyền Thiết bị ở gần (Bluetooth) rồi thử lại.");
+                call.resolve(ret);
+                return;
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                && getContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && getContext().checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                Activity activity = getActivity();
+                if (activity != null) {
+                    ActivityCompat.requestPermissions(
+                        activity,
+                        new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION },
+                        4103
+                    );
+                }
+                JSObject ret = new JSObject();
+                ret.put("supported", true);
+                ret.put("enabled", false);
+                ret.put("requested", false);
+                ret.put("permissionRequired", true);
+                ret.put("error", "Vui lòng cấp quyền Vị trí để Android tìm thiết bị Bluetooth ở gần.");
                 call.resolve(ret);
                 return;
             }
@@ -2822,32 +3433,174 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     @SuppressLint("MissingPermission")
     public void scanBluetoothPrinters(PluginCall call) {
-        JSArray devices = new JSArray();
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && getContext().checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+        final Context context = getContext().getApplicationContext();
+        final BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        final JSArray empty = new JSArray();
+        if (adapter == null) {
+            JSObject ret = new JSObject();
+            ret.put("supported", false);
+            ret.put("enabled", false);
+            ret.put("devices", empty);
+            ret.put("error", "Thiết bị không hỗ trợ Bluetooth.");
+            call.resolve(ret);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            boolean connect = context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+            boolean scan = context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+            if (!connect || !scan) {
                 JSObject ret = new JSObject();
-                ret.put("devices", devices);
+                ret.put("supported", true);
+                ret.put("enabled", false);
+                ret.put("devices", empty);
                 ret.put("permissionDenied", true);
+                ret.put("error", "Cần cấp quyền Thiết bị ở gần (Bluetooth: Quét và Kết nối) để tìm máy in.");
                 call.resolve(ret);
                 return;
             }
-            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-            if (adapter != null && adapter.isEnabled()) {
-                Set<BluetoothDevice> bonded = adapter.getBondedDevices();
-                if (bonded != null) {
-                    for (BluetoothDevice device : bonded) {
-                        JSObject obj = new JSObject();
-                        obj.put("name", device.getName() != null ? device.getName() : "Bluetooth Printer");
-                        obj.put("address", device.getAddress());
-                        devices.put(obj);
-                    }
+        } else if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("supported", true);
+            ret.put("devices", empty);
+            ret.put("permissionDenied", true);
+            ret.put("error", "Android cần quyền Vị trí khi quét thiết bị Bluetooth trên phiên bản này.");
+            call.resolve(ret);
+            return;
+        }
+        try {
+            if (!adapter.isEnabled()) {
+                JSObject ret = new JSObject();
+                ret.put("supported", true);
+                ret.put("enabled", false);
+                ret.put("devices", empty);
+                ret.put("error", "Bluetooth đang tắt. Hãy bật Bluetooth rồi quét lại.");
+                call.resolve(ret);
+                return;
+            }
+            final Map<String, JSONObject> discovered = new java.util.LinkedHashMap<>();
+            Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+            if (bonded != null) {
+                for (BluetoothDevice device : bonded) {
+                    String address = device.getAddress();
+                    if (address == null || address.trim().isEmpty()) continue;
+                    JSONObject item = new JSONObject();
+                    item.put("name", device.getName() != null ? device.getName() : "Máy in Bluetooth");
+                    item.put("address", address);
+                    item.put("paired", true);
+                    discovered.put(address, item);
                 }
             }
-        } catch (Exception ignored) {
+            // Cancel any previous discovery before registering this request's receiver;
+            // otherwise the old ACTION_DISCOVERY_FINISHED can prematurely finish this scan.
+            try { if (adapter.isDiscovering()) adapter.cancelDiscovery(); }
+            catch (Throwable error) { Log.w(TAG, "Could not cancel previous Bluetooth discovery", error); }
+            final Handler handler = new Handler(Looper.getMainLooper());
+            final AtomicBoolean completed = new AtomicBoolean(false);
+            final AtomicBoolean discoveryStarted = new AtomicBoolean(false);
+            // Use a holder because the receiver callback needs its own reference for cleanup.
+            final BroadcastReceiver[] receiverRef = new BroadcastReceiver[1];
+            receiverRef[0] = new BroadcastReceiver() {
+                @Override public void onReceive(Context ignored, Intent intent) {
+                    if (intent == null) return;
+                    String action = intent.getAction();
+                    if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+                        BluetoothDevice device;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
+                        } else {
+                            device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                        }
+                        if (device == null) return;
+                        try {
+                            String address = device.getAddress();
+                            if (address == null || address.trim().isEmpty()) return;
+                            JSONObject item = discovered.get(address);
+                            if (item == null) item = new JSONObject();
+                            item.put("name", device.getName() != null ? device.getName() : "Thiết bị Bluetooth");
+                            item.put("address", address);
+                            item.put("paired", device.getBondState() == BluetoothDevice.BOND_BONDED);
+                            discovered.put(address, item);
+                        } catch (Throwable error) {
+                            Log.w(TAG, "Could not read discovered Bluetooth device", error);
+                        }
+                    } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
+                        // Ignore a delayed finish broadcast from the scan we cancelled before registration.
+                        if (discoveryStarted.get() && !adapter.isDiscovering()) {
+                            finishBluetoothPrinterScan(context, adapter, receiverRef[0], handler, completed, discovered, call, null);
+                        }
+                    }
+                }
+            };
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(BluetoothDevice.ACTION_FOUND);
+            filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiverRef[0], filter, Context.RECEIVER_EXPORTED);
+            } else {
+                context.registerReceiver(receiverRef[0], filter);
+            }
+            handler.postDelayed(() -> finishBluetoothPrinterScan(
+                context, adapter, receiverRef[0], handler, completed, discovered, call,
+                "Hết thời gian quét Bluetooth; đã trả về các thiết bị tìm được."
+            ), 16000L);
+            try {
+                boolean started = adapter.startDiscovery();
+                if (started) {
+                    discoveryStarted.set(true);
+                } else {
+                    finishBluetoothPrinterScan(context, adapter, receiverRef[0], handler, completed, discovered, call,
+                        "Android không khởi động được quá trình quét Bluetooth.");
+                }
+            } catch (Throwable error) {
+                finishBluetoothPrinterScan(context, adapter, receiverRef[0], handler, completed, discovered, call,
+                    "Không thể quét Bluetooth: " + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
+            }
+        } catch (SecurityException error) {
+            JSObject ret = new JSObject();
+            ret.put("supported", true);
+            ret.put("devices", empty);
+            ret.put("permissionDenied", true);
+            ret.put("error", "Android từ chối quyền quét Bluetooth: " + error.getMessage());
+            call.resolve(ret);
+        } catch (Throwable error) {
+            JSObject ret = new JSObject();
+            ret.put("supported", true);
+            ret.put("devices", empty);
+            ret.put("error", "Lỗi quét máy in Bluetooth: " + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
+            call.resolve(ret);
+        }
+    }
+
+    private void finishBluetoothPrinterScan(
+            Context context,
+            BluetoothAdapter adapter,
+            BroadcastReceiver receiver,
+            Handler handler,
+            AtomicBoolean completed,
+            Map<String, JSONObject> discovered,
+            PluginCall call,
+            String scanError) {
+        if (!completed.compareAndSet(false, true)) return;
+        handler.removeCallbacksAndMessages(null);
+        try { context.unregisterReceiver(receiver); } catch (Throwable ignored) {}
+        try { if (adapter.isDiscovering()) adapter.cancelDiscovery(); } catch (Throwable ignored) {}
+        JSArray devices = new JSArray();
+        for (JSONObject item : discovered.values()) {
+            try {
+                JSObject device = new JSObject();
+                device.put("name", item.optString("name", "Máy in Bluetooth"));
+                device.put("address", item.optString("address", ""));
+                device.put("paired", item.optBoolean("paired", false));
+                devices.put(device);
+            } catch (Throwable ignored) {}
         }
         JSObject ret = new JSObject();
+        ret.put("supported", true);
+        ret.put("enabled", true);
+        ret.put("discoveryCompleted", scanError == null);
         ret.put("devices", devices);
+        if (scanError != null) ret.put("error", scanError);
         call.resolve(ret);
     }
 
@@ -3176,6 +3929,9 @@ public class ViLuongBridgePlugin extends Plugin {
     public void downloadDirectMediaUrl(PluginCall call) {
         String rawUrl = call.getString("url", "").trim();
         String requestedName = call.getString("fileName", "media-download").trim();
+        String mediaType = call.getString("mediaType", "media").trim().toLowerCase(java.util.Locale.ROOT);
+        String referer = call.getString("referer", "").trim();
+        boolean imageDownload = "image".equals(mediaType);
         JSObject ret = new JSObject();
         try {
             Uri uri = Uri.parse(rawUrl);
@@ -3193,8 +3949,8 @@ public class ViLuongBridgePlugin extends Plugin {
                 ret.put("started", false); ret.put("error", "Nguồn là nền tảng/luồng phát được bảo vệ hoặc streaming phân mảnh; ứng dụng không tải hay ghép luồng này."); call.resolve(ret); return;
             }
             boolean directMedia = path.matches(".*\\.(mp4|webm|mov|mp3|m4a|aac|wav|ogg|jpg|jpeg|png|webp|gif|avif)$");
-            if (!directMedia) {
-                ret.put("started", false); ret.put("error", "Chỉ hỗ trợ URL tệp media trực tiếp (video/nhạc/hình ảnh). Không tải trang HTML hoặc cache tạm."); call.resolve(ret); return;
+            if (!directMedia && !imageDownload) {
+                ret.put("started", false); ret.put("error", "Chỉ hỗ trợ URL tệp media trực tiếp (video/nhạc/hình ảnh)."); call.resolve(ret); return;
             }
             Context context = getContext();
             DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -3207,9 +3963,16 @@ public class ViLuongBridgePlugin extends Plugin {
             if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
             String userAgent = System.getProperty("http.agent");
             if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
-            request.addRequestHeader("Referer", uri.getScheme() + "://" + uri.getAuthority() + "/");
+            String safeReferer = referer;
+            if (!safeReferer.matches("(?i)^https?://[^\\s]+$")) safeReferer = uri.getScheme() + "://" + uri.getAuthority() + "/";
+            request.addRequestHeader("Referer", safeReferer);
             String safeName = requestedName.replaceAll("[^A-Za-z0-9._-]", "_");
-            if (safeName.isEmpty()) safeName = "media-download" + path.substring(path.lastIndexOf('.'));
+            if (safeName.isEmpty()) safeName = imageDownload ? "web-image-" + System.currentTimeMillis() + ".jpg" : "media-download";
+            if (imageDownload) {
+                String lowerName = safeName.toLowerCase(java.util.Locale.ROOT);
+                String imageMime = lowerName.endsWith(".png") ? "image/png" : lowerName.endsWith(".webp") ? "image/webp" : lowerName.endsWith(".gif") ? "image/gif" : lowerName.endsWith(".avif") ? "image/avif" : lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") ? "image/jpeg" : "image/*";
+                request.setMimeType(imageMime);
+            }
             request.setTitle(safeName);
             request.setDescription("Đang tải media về thư mục Download/ViLuongAI");
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + safeName);
@@ -3235,6 +3998,100 @@ public class ViLuongBridgePlugin extends Plugin {
         ret.put("ok", true);
         ret.put("enabled", enabled);
         call.resolve(ret);
+    }
+
+    /**
+     * Export the logcat entries Android makes visible to this app.
+     * Ordinary third-party apps cannot read unrestricted system logs without
+     * the privileged READ_LOGS permission; this method does not request it.
+     */
+    @PluginMethod
+    public void exportLogcatToFile(PluginCall call) {
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject ret = new JSObject();
+            Process logProcess = null;
+            try {
+                StringBuilder logText = new StringBuilder(256 * 1024);
+                logText.append("=== VĨ LƯƠNG BUSINESS LOGCAT ===\n")
+                    .append("Thời gian xuất: ")
+                    .append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new java.util.Date()))
+                    .append("\nPackage: ").append(getContext().getPackageName())
+                    .append("\nThiết bị: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                    .append("\nAndroid: ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")")
+                    .append("\nGiới hạn: Android chỉ cung cấp các dòng log mà ứng dụng bên thứ ba được phép đọc; file không bảo đảm chứa log hệ thống riêng tư của ứng dụng khác.")
+                    .append("\n\n");
+
+                logProcess = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "4000")
+                    .redirectErrorStream(true)
+                    .start();
+                int lineCount = 0;
+                int charLimit = 8 * 1024 * 1024;
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(logProcess.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (logText.length() >= charLimit) {
+                            logText.append("\n[Đã dừng ghi vì đạt giới hạn dung lượng 8 MB.]\n");
+                            break;
+                        }
+                        logText.append(line).append('\n');
+                        lineCount++;
+                    }
+                }
+                int exitCode = logProcess.waitFor();
+                if (lineCount == 0) {
+                    logText.append("[Không đọc được dòng logcat nào. Android/OEM có thể đã giới hạn quyền đọc log của ứng dụng.]\n");
+                }
+                if (exitCode != 0) {
+                    logText.append("\n[logcat kết thúc với mã ").append(exitCode).append("]\n");
+                }
+
+                String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new java.util.Date());
+                String fileName = "VILUONG_LOGCAT_" + stamp + ".txt";
+                Uri savedUri = null;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/VILUONG_BUSINESS_LOGS");
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    savedUri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (savedUri == null) throw new IllegalStateException("Không tạo được tệp trong thư mục Tải xuống.");
+                    try (OutputStream output = getContext().getContentResolver().openOutputStream(savedUri, "w")) {
+                        if (output == null) throw new IllegalStateException("Không mở được tệp để ghi logcat.");
+                        output.write(logText.toString().getBytes(StandardCharsets.UTF_8));
+                        output.flush();
+                    }
+                    ContentValues ready = new ContentValues();
+                    ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    getContext().getContentResolver().update(savedUri, ready, null, null);
+                    ret.put("path", "Download/VILUONG_BUSINESS_LOGS/" + fileName);
+                } else {
+                    File downloads = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (downloads == null) throw new IllegalStateException("Bộ nhớ ngoài của ứng dụng không khả dụng.");
+                    File folder = new File(downloads, "VILUONG_BUSINESS_LOGS");
+                    if (!folder.exists() && !folder.mkdirs()) throw new IllegalStateException("Không tạo được thư mục lưu logcat.");
+                    File target = new File(folder, fileName);
+                    try (OutputStream output = new FileOutputStream(target)) {
+                        output.write(logText.toString().getBytes(StandardCharsets.UTF_8));
+                        output.flush();
+                    }
+                    ret.put("path", target.getAbsolutePath());
+                }
+                ret.put("saved", true);
+                ret.put("fileName", fileName);
+                ret.put("lineCount", lineCount);
+                ret.put("bytes", logText.toString().getBytes(StandardCharsets.UTF_8).length);
+            } catch (Throwable error) {
+                ret.put("saved", false);
+                ret.put("error", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
+                Log.e(TAG, "Không thể xuất file logcat", error);
+            } finally {
+                if (logProcess != null) {
+                    try { logProcess.destroy(); } catch (Throwable ignored) {}
+                }
+            }
+            try { call.resolve(ret); } catch (Throwable ignored) {}
+        });
     }
 
     @PluginMethod
@@ -3405,7 +4262,7 @@ public class ViLuongBridgePlugin extends Plugin {
             }
 
             Location best = null;
-            for (String provider : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER}) {
+            for (String provider : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER}) {
                 try {
                     if (lm.isProviderEnabled(provider)) {
                         Location loc = lm.getLastKnownLocation(provider);
@@ -3457,11 +4314,12 @@ public class ViLuongBridgePlugin extends Plugin {
                 public void onProviderDisabled(String provider) {}
             };
 
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, listener, Looper.getMainLooper());
-            }
+            // Prefer Wi-Fi / cellular network positioning first; GPS is a fallback.
             if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
                 lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0, 0, listener, Looper.getMainLooper());
+            }
+            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0, listener, Looper.getMainLooper());
             }
 
             handler.postDelayed(() -> {
@@ -4166,6 +5024,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 jsItem.put("notifId", item.optInt("notifId", 0));
                 jsItem.put("postTime", item.optLong("postTime", 0L));
                 jsItem.put("packageName", item.optString("packageName", ""));
+                jsItem.put("profileId", item.optString("profileId", "0"));
                 jsItem.put("appName", item.optString("appName", ""));
                 jsItem.put("sender", item.optString("sender", ""));
                 jsItem.put("message", item.optString("message", ""));
@@ -4562,7 +5421,7 @@ public class ViLuongBridgePlugin extends Plugin {
 
         if (out.length() == 0) {
             try {
-                Pattern p = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([a-zA-Z0-9_-]{11})\".*?\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:\\\\.|[^\"\\\\])*)\"");
+                Pattern p = Pattern.compile("\"videoRenderer\":\\{\"videoId\":\"([a-zA-Z0-9_-]{11})\".*?\"title\":\\{\"runs\":\\[\\{\"text\":\"((?:\\.|[^\"\\\\])*)\"");
                 Matcher m = p.matcher(html);
                 while (m.find() && out.length() < limit) {
                     String vid = m.group(1);
@@ -5224,6 +6083,7 @@ public class ViLuongBridgePlugin extends Plugin {
     public void setMediaFullscreenActive(PluginCall call) {
         boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
         FloatingBubbleService.setHiddenForMediaFullscreen(active);
+        EmbeddedBrowserManager.getInstance().setUnifiedMediaFullscreenWindowState(getActivity(), active);
         JSObject ret = new JSObject(); ret.put("ok", true); ret.put("active", active); call.resolve(ret);
     }
 
@@ -5321,6 +6181,100 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * Translate a bounded batch of page text outside the WebView renderer.
+     * Running the request natively avoids website CSP connect-src and browser
+     * CORS restrictions that can silently block translation fetch() calls.
+     */
+    static String translateWebTextToVietnamese(String source) {
+        if (source == null || source.trim().isEmpty() || source.length() > 4500) return "";
+        HttpURLConnection connection = null;
+        BufferedReader reader = null;
+        try {
+            String endpoint = "https://translate.googleapis.com/translate_a/single"
+                + "?client=gtx&sl=auto&tl=vi&dt=t&q="
+                + URLEncoder.encode(source.trim(), "UTF-8");
+            connection = (HttpURLConnection) new URL(endpoint).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(7000);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) return "";
+            reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder body = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null && body.length() < 120000) body.append(line);
+            JSONArray root = new JSONArray(body.toString());
+            JSONArray segments = root.optJSONArray(0);
+            if (segments == null) return "";
+            StringBuilder translated = new StringBuilder();
+            for (int i = 0; i < segments.length(); i++) {
+                JSONArray segment = segments.optJSONArray(i);
+                if (segment != null) translated.append(segment.optString(0, ""));
+            }
+            return translated.toString().trim();
+        } catch (Exception ignored) {
+            return "";
+        } finally {
+            if (reader != null) {
+                try { reader.close(); } catch (Exception ignored) {}
+            }
+            if (connection != null) {
+                try { connection.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    @PluginMethod
+    public void translateWebTexts(PluginCall call) {
+        final JSArray sourceTexts = call.getArray("texts");
+        if (sourceTexts == null || sourceTexts.length() == 0) {
+            JSObject empty = new JSObject();
+            empty.put("ok", false);
+            empty.put("translated", new JSArray());
+            empty.put("translatedCount", 0);
+            empty.put("error", "Không có nội dung cần dịch.");
+            call.resolve(empty);
+            return;
+        }
+        if (sourceTexts.length() > 20) {
+            call.reject("Mỗi lượt dịch chỉ nhận tối đa 20 đoạn văn bản.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSArray translated = new JSArray();
+            int translatedCount = 0;
+            for (int i = 0; i < sourceTexts.length(); i++) {
+                String source = sourceTexts.optString(i, "");
+                String value = translateWebTextToVietnamese(source);
+                translated.put(value);
+                if (!value.isEmpty()) translatedCount++;
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", translatedCount > 0);
+            ret.put("translated", translated);
+            ret.put("translatedCount", translatedCount);
+            if (translatedCount == 0) {
+                ret.put("error", "Máy chủ dịch không trả về nội dung.");
+            }
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void evaluateEmbeddedBrowserJavaScript(PluginCall call) {
+        String script = call.getString("script", "");
+        if (script == null || script.trim().isEmpty() || script.length() > 120000) {
+            JSObject ret = new JSObject(); ret.put("ok", false); ret.put("value", ""); call.resolve(ret); return;
+        }
+        EmbeddedBrowserManager.getInstance().evaluatePageJavaScript(script, value -> {
+            JSObject ret = new JSObject(); ret.put("ok", true); ret.put("value", value == null ? "" : value); call.resolve(ret);
+        });
+    }
+
     @PluginMethod
     public void getCurrentEmbeddedVideoUrl(PluginCall call) {
         EmbeddedBrowserManager.getInstance().getCurrentVideoUrl(url -> {
@@ -5378,7 +6332,6 @@ public class ViLuongBridgePlugin extends Plugin {
     public void syncWeatherWidgetApiKey(PluginCall call) {
         String key = call.getString("apiKey", "").trim();
         WidgetSecretStore.save(getContext(), key);
-        WeatherCalendarWidgetProvider.refreshAll(getContext());
         WeatherCalendarWidgetProvider.refreshWeather(getContext());
         JSObject ret = new JSObject();
         ret.put("ok", true);
@@ -5443,5 +6396,79 @@ public class ViLuongBridgePlugin extends Plugin {
         ret.put("ok", true);
         call.resolve(ret);
     }
+
+    /**
+     * Reads HONOR Global Reach device eligibility data from the official KitProvider.
+     *
+     * This only performs the documented device-side UUID/business-switch query.
+     * It does NOT publish a capsule: scenario registration and the event payload
+     * must come from the authorized HONOR developer documentation for this app.
+     */
+    @PluginMethod
+    public void queryHonorGlobalReachDevice(PluginCall call) {
+        final Context appContext = getContext().getApplicationContext();
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("provider", "content://com.hihonor.brain.kitservice.provider.KitProvider");
+
+            try {
+                Uri providerUri = Uri.parse(
+                    "content://com.hihonor.brain.kitservice.provider.KitProvider"
+                );
+                Bundle params = new Bundle();
+                ArrayList<String> queryParams = new ArrayList<>(1);
+                queryParams.add("uuid");
+                params.putStringArrayList("queryParamList", queryParams);
+
+                ContentResolver resolver = appContext.getContentResolver();
+                Bundle result = resolver.call(
+                    providerUri,
+                    "queryBusinessData",
+                    "globalReach",
+                    params
+                );
+
+                if (result == null || result.isEmpty()) {
+                    ret.put("reason", "empty_provider_response");
+                    call.resolve(ret);
+                    return;
+                }
+
+                boolean enabled = result.getBoolean("result", false);
+                ret.put("businessEnabled", enabled);
+
+                if (!enabled) {
+                    ret.put("reason", "honor_global_reach_disabled_or_not_authorized");
+                    call.resolve(ret);
+                    return;
+                }
+
+                String uuid = result.getString("uuid");
+                if (uuid == null || uuid.trim().isEmpty()) {
+                    ret.put("reason", "uuid_missing");
+                    call.resolve(ret);
+                    return;
+                }
+
+                ret.put("ok", true);
+                ret.put("uuid", uuid.trim());
+
+                Object expiry = result.get("expireTime");
+                if (expiry != null) {
+                    ret.put("expireTime", String.valueOf(expiry));
+                }
+                ret.put("reason", "device_query_success_scenario_required");
+                call.resolve(ret);
+            } catch (SecurityException error) {
+                ret.put("reason", "kit_service_access_denied");
+                ret.put("detail", error.getMessage() != null ? error.getMessage() : "");
+                call.resolve(ret);
+            } catch (Throwable error) {
+                ret.put("reason", "kit_provider_query_failed");
+                ret.put("detail", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
+                call.resolve(ret);
             }
-                
+        });
+    }
+}

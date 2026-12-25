@@ -113,6 +113,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
   const [transportTab, setTransportTab] = useState<'bluetooth' | 'wifi'>('bluetooth');
   const [step, setStep] = useState<PrintStep>(1);
   const [btEnabled, setBtEnabled] = useState(false);
+  const [btPermissionGranted, setBtPermissionGranted] = useState(true);
   const [btSupported, setBtSupported] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [devices, setDevices] = useState<SavedBluetoothPrinter[]>([]);
@@ -151,27 +152,35 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     checkBluetoothAvailability().then((info) => {
       setBtSupported(info.supported);
       setBtEnabled(info.enabled);
-      if (saved && info.enabled) {
+      const permissionGranted = info.permissionGranted !== false;
+      setBtPermissionGranted(permissionGranted);
+      if (saved && info.enabled && permissionGranted) {
         setConnectedPrinter(saved);
         setDevices([saved]);
         setStatusMsg(`Đã kết nối với ${saved.name} ✓`);
         setStep(3);
-      } else if (info.enabled) {
+      } else if (info.enabled && permissionGranted) {
         setConnectedPrinter(null);
         setDevices(saved ? [saved] : []);
         setStatusMsg('Bluetooth đang bật. Bấm quét để tìm máy in.');
         setStep(2);
       } else {
         setConnectedPrinter(null);
-        setDevices([]);
+        setDevices(saved ? [saved] : []);
         setStep(1);
         setStatusMsg(
-          info.requiresConnectPermission
-            ? 'Ứng dụng cần quyền Thiết bị ở gần (Bluetooth) để kiểm tra và bật Bluetooth.'
-            : 'Bluetooth đang tắt.'
+          !permissionGranted
+            ? 'Bluetooth đã bật hoặc sẵn sàng, nhưng ứng dụng cần quyền Thiết bị ở gần để quét và kết nối máy in.'
+            : info.requiresConnectPermission
+              ? 'Ứng dụng cần quyền Thiết bị ở gần (Bluetooth) để kiểm tra và bật Bluetooth.'
+              : 'Bluetooth đang tắt.'
         );
         if (speakPrompts !== false && transportTab === 'bluetooth') {
-          onSpeakAction('Anh chưa bật Bluetooth. Anh có muốn bật Bluetooth không?');
+          onSpeakAction(
+            !permissionGranted
+              ? 'Ứng dụng cần quyền Thiết bị ở gần để quét máy in. Anh có muốn cấp quyền không?'
+              : 'Anh chưa bật Bluetooth. Anh có muốn bật Bluetooth không?'
+          );
           autoListenTimer = window.setTimeout(() => {
             handleListenBtYesNo();
           }, 2600);
@@ -288,6 +297,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
         return merged;
       });
       setStatusMsg(`Tìm thấy ${res.devices.length} thiết bị máy in Bluetooth.`);
+      if (res.error) setErrorMsg(res.error);
       if (speakPrompts) {
         onSpeakAction(
           `Đã tìm thấy máy in ${res.devices[0].name}, vui lòng bấm vào để kết nối`
@@ -305,13 +315,24 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
 
   const handleToggleBluetooth = async () => {
     setErrorMsg('');
-    if (!btEnabled) {
-      setStatusMsg('Đang gửi yêu cầu bật Bluetooth hệ thống...');
+    if (!btEnabled || !btPermissionGranted) {
+      setStatusMsg(
+        btEnabled
+          ? 'Đang yêu cầu quyền Thiết bị ở gần để quét máy in...'
+          : 'Đang gửi yêu cầu bật Bluetooth hệ thống...'
+      );
       const res = await requestEnableSystemBluetooth();
+      if (res.permissionRequired) {
+        const reason = res.error || 'Hãy cấp quyền Thiết bị ở gần rồi quét lại.';
+        setStatusMsg('');
+        setErrorMsg(reason);
+        return;
+      }
       if (res.enabled) {
         setBtEnabled(true);
+        setBtPermissionGranted(true);
         setStep(2);
-        setStatusMsg('Bluetooth đã bật. Đang quét máy in...');
+        setStatusMsg('Bluetooth đã sẵn sàng. Đang quét máy in...');
         if (speakPrompts !== false) {
           onSpeakAction('Bluetooth đã bật, đang quét tìm máy in.');
         }
@@ -371,7 +392,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
           txt.includes('bật') ||
           txt.includes('ok')
         ) {
-          if (!btEnabled) void handleToggleBluetooth();
+          if (!btEnabled || !btPermissionGranted) void handleToggleBluetooth();
           else {
             setStep(2);
             runScan();
@@ -395,6 +416,12 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
 
   const handleConnectPrinter = async (printer: SavedBluetoothPrinter) => {
     setErrorMsg('');
+    if (printer.paired === false) {
+      const reason = 'Máy in chưa ghép đôi. Hãy ghép đôi thiết bị trong Cài đặt Bluetooth rồi quay lại quét.';
+      setErrorMsg(reason);
+      openSystemBluetoothSettings();
+      return;
+    }
     const res = await connectToBluetoothPrinter(printer);
     if (!res.connected) {
       setErrorMsg(res.error || 'Không kết nối được với máy in.');
@@ -692,7 +719,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
             <div className="app-card-muted p-4 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-extrabold">Cần bật Bluetooth để kết nối máy in</p>
+                  <p className="text-sm font-extrabold">{btPermissionGranted ? 'Cần bật Bluetooth để kết nối máy in' : 'Cần cấp quyền Bluetooth để quét máy in'}</p>
                   <p className="text-xs font-bold app-text-muted">
                     Trạng thái:{' '}
                     <span className={btEnabled ? 'text-emerald-600' : 'text-amber-600'}>
@@ -711,7 +738,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!btEnabled) {
+                    if (!btEnabled || !btPermissionGranted) {
                       handleToggleBluetooth();
                     } else {
                       setStep(2);
@@ -721,7 +748,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                   className="btn-glass-3d flex-1 min-h-[46px] px-4 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Icon3D name="bluetooth" size={28} />
-                  <span>{btEnabled ? 'Có — Quét máy in' : 'Có — Bật Bluetooth'}</span>
+                  <span>{!btPermissionGranted ? 'Có — Cấp quyền Bluetooth' : btEnabled ? 'Có — Quét máy in' : 'Có — Bật Bluetooth'}</span>
                 </button>
 
                 <button
@@ -838,7 +865,8 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-extrabold truncate">{printer.name}</p>
                             <p className="text-[11px] font-mono app-text-muted truncate">
-                              MAC: {printer.address} · Sóng {printer.signal || 90}%
+                              MAC: {printer.address} · {printer.signal && printer.signal > 0 ? `Sóng ${printer.signal}%` : 'Chưa đo tín hiệu'}
+                              {printer.paired === false ? ' · Chưa ghép đôi' : ''}
                             </p>
                           </div>
                         </div>
@@ -847,10 +875,10 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                           type="button"
                           onClick={() => handleConnectPrinter(printer)}
                           className={`${
-                            isConnected ? 'btn-glass-secondary' : 'btn-glass-3d'
+                            isConnected || printer.paired === false ? 'btn-glass-secondary' : 'btn-glass-3d'
                           } min-h-[38px] px-3.5 text-xs font-bold cursor-pointer shrink-0`}
                         >
-                          {isConnected ? 'Đã kết nối ✓' : 'Kết nối'}
+                          {isConnected ? 'Đã kết nối ✓' : printer.paired === false ? 'Ghép đôi' : 'Kết nối'}
                         </button>
                       </div>
                     );

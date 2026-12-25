@@ -34,6 +34,7 @@ import org.json.JSONObject;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Persistent 24/7 Foreground Service for background wake-word listening ("OK trợ lý" / "Hey Vĩ Lương"),
@@ -48,7 +49,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static final String PREFS_NAME = "vl_wake_service_prefs";
     private static final String KEY_ASSISTANT_ENABLED = "assistant_master_enabled";
     private static final String KEY_LOCK_ENABLED = "lock_screen_assistant_enabled";
-    private static final String KEY_WAKE_WORD_ENABLED = "wake_word_master_enabled";
+    private static final String KEY_WAKE_WORD_ENABLED = "assistant_enabled";
+    // Preserve the previous key while existing installs migrate to assistant_enabled.
+    private static final String KEY_WAKE_WORD_ENABLED_LEGACY = "wake_word_master_enabled";
     private static final String KEY_MIC_PAUSED = "assistant_mic_manually_paused";
     private static final String KEY_TING_SOUND_ENABLED = "ting_sound_enabled";
     private static final String KEY_POCKET_DETECTION_ENABLED = "pocket_detection_enabled";
@@ -56,6 +59,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static final String KEY_MIN_NOISE_DB = "min_noise_db";
     private static final String KEY_BUBBLE_TIMEOUT_MS = "bubble_silence_timeout_ms";
     private static final String KEY_CUSTOM_WAKE_WORD = "custom_wake_word";
+    private static final String KEY_AUDIO_RECORD_DISABLED = "audio_record_disabled_after_hardware_error";
+    private static final String KEY_AUDIO_RECORD_ERROR = "audio_record_last_hardware_error";
+    // A leftover marker means the process died while native mic/KWS code was active.
+    private static final String KEY_AUDIO_ENGINE_ACTIVE = "audio_engine_active_on_unclean_exit";
     public static volatile String customWakeWord = "OK trợ lý";
 
     public static final String EXTRA_FROM_BOOT = "vl_from_boot";
@@ -85,6 +92,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
     private static volatile boolean mediaActive = false;
     private static volatile boolean mediaPlaying = false;
+    private static volatile boolean mediaBuffering = false;
     private static volatile boolean mediaVideo = false;
     private static volatile boolean videoPipEligible = false;
     private static volatile String mediaTitle = "";
@@ -100,6 +108,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private boolean notifKeepAliveScheduled = false;
 
     private static volatile boolean audioRecordHealthy = false;
+    private static volatile boolean audioRecordDisabled = false;
+    private static volatile boolean audioStartupGuardChecked = false;
     private static volatile String lastAudioRecordError = "";
     private static volatile long lastWakeTriggerAtMs = 0L;
     private static volatile String lastWakeTranscript = "";
@@ -114,6 +124,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private volatile boolean monitoringAudio = false;
     private volatile boolean wakeCheckInProgress = false;
     private Thread audioMonitorThread;
+    private final AtomicReference<AudioRecord> activeWakeRecorder = new AtomicReference<>();
 
     private SensorManager sensorManager;
     private Sensor proximitySensor;
@@ -138,6 +149,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
         return audioRecordHealthy;
     }
 
+    public static boolean isAudioRecordDisabled() {
+        return audioRecordDisabled;
+    }
+
     public static String getLastAudioRecordError() {
         return lastAudioRecordError != null ? lastAudioRecordError : "";
     }
@@ -150,6 +165,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
     public static boolean isMonitoringAudioActive() {
         AiForegroundService svc = activeService;
         return svc != null && svc.monitoringAudio;
+    }
+
+    public static boolean isWakeAudioRecordActive() {
+        AiForegroundService svc = activeService;
+        return svc != null && svc.activeWakeRecorder.get() != null;
     }
 
     public static long getLastWakeTriggerAtMs() {
@@ -219,9 +239,35 @@ public class AiForegroundService extends Service implements SensorEventListener 
         if (context == null) return;
         try {
             SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            audioRecordDisabled = prefs.getBoolean(KEY_AUDIO_RECORD_DISABLED, false);
+            lastAudioRecordError = prefs.getString(KEY_AUDIO_RECORD_ERROR, "");
+            if (!audioStartupGuardChecked) {
+                audioStartupGuardChecked = true;
+                if (prefs.getBoolean(KEY_AUDIO_ENGINE_ACTIVE, false)) {
+                    audioRecordDisabled = true;
+                    lastAudioRecordError = "Lần chạy trước kết thúc bất thường khi AudioRecord/KWS đang hoạt động. Đã khóa mic nền để ngăn crash lặp; hãy tắt rồi bật lại Trợ lý nghe nền để thử lại.";
+                    try {
+                        prefs.edit()
+                            .putBoolean(KEY_AUDIO_RECORD_DISABLED, true)
+                            .putString(KEY_AUDIO_RECORD_ERROR, lastAudioRecordError)
+                            .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                            .commit();
+                    } catch (Throwable persistError) {
+                        Log.w(TAG, "Could not persist unclean audio shutdown guard", persistError);
+                    }
+                    Log.e(TAG, "Unclean AudioRecord/KWS shutdown detected; automatic microphone restart is disabled.");
+                    AdaptiveVoiceDiagnosticProbe.recordTransition(
+                        AdaptiveVoiceDiagnosticProbe.MODE_PAUSED,
+                        lastAudioRecordError
+                    );
+                }
+            }
             assistantMasterEnabled = prefs.getBoolean(KEY_ASSISTANT_ENABLED, true);
             lockScreenAssistantEnabled = prefs.getBoolean(KEY_LOCK_ENABLED, true);
-            wakeWordMasterEnabled = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, lockScreenAssistantEnabled);
+            wakeWordMasterEnabled = prefs.getBoolean(
+                KEY_WAKE_WORD_ENABLED,
+                prefs.getBoolean(KEY_WAKE_WORD_ENABLED_LEGACY, lockScreenAssistantEnabled)
+            );
             micManuallyPaused = prefs.getBoolean(KEY_MIC_PAUSED, false);
             tingSoundEnabled = prefs.getBoolean(KEY_TING_SOUND_ENABLED, true);
             pocketDetectionEnabled = prefs.getBoolean(KEY_POCKET_DETECTION_ENABLED, false);
@@ -303,6 +349,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
         long silenceTimeoutMs,
         String wakeWord
     ) {
+        boolean wasWakeFeatureActive = assistantMasterEnabled && wakeWordMasterEnabled && !micManuallyPaused;
+        boolean willWakeFeatureBeActive = masterEnabled && wakeMasterEnabled && !micPaused;
         assistantMasterEnabled = masterEnabled;
         lockScreenAssistantEnabled = lockEnabled;
         wakeWordMasterEnabled = wakeMasterEnabled;
@@ -322,6 +370,27 @@ public class AiForegroundService extends Service implements SensorEventListener 
             String cleaned = wakeWord.replaceAll("\\s+", " ").trim();
             customWakeWord = (cleaned.length() >= 2 && cleaned.length() <= 40) ? cleaned : "OK trợ lý";
         }
+        if (wasWakeFeatureActive && !willWakeFeatureBeActive) {
+            // An explicit user OFF is the supported recovery gesture after an
+            // unclean AudioRecord/KWS exit. Clear the crash latch here as well as
+            // in the Quick Settings path so the in-app switch behaves identically.
+            audioRecordDisabled = false;
+            audioRecordHealthy = false;
+            lastAudioRecordError = "";
+            OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+            if (existingKws != null) existingKws.resetFailedInitialization();
+            if (context != null) {
+                try {
+                    context.getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                        .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
+                        .putString(KEY_AUDIO_RECORD_ERROR, "")
+                        .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                        .commit();
+                } catch (Throwable resetError) {
+                    Log.w(TAG, "Could not clear audio crash latch after explicit user OFF", resetError);
+                }
+            }
+        }
         if (context != null) {
             try {
                 SharedPreferences prefs = context.getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -329,6 +398,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     .putBoolean(KEY_ASSISTANT_ENABLED, assistantMasterEnabled)
                     .putBoolean(KEY_LOCK_ENABLED, lockScreenAssistantEnabled)
                     .putBoolean(KEY_WAKE_WORD_ENABLED, wakeWordMasterEnabled)
+                    .putBoolean(KEY_WAKE_WORD_ENABLED_LEGACY, wakeWordMasterEnabled)
                     .putBoolean(KEY_MIC_PAUSED, micManuallyPaused)
                     .putBoolean(KEY_TING_SOUND_ENABLED, tingSoundEnabled)
                     .putBoolean(KEY_POCKET_DETECTION_ENABLED, pocketDetectionEnabled)
@@ -418,12 +488,103 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
+    private void markAudioEngineActiveForCrashGuard() {
+        try {
+            getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(KEY_AUDIO_ENGINE_ACTIVE, true)
+                .commit();
+        } catch (Throwable error) {
+            // If the crash guard cannot be persisted, still allow the normal guarded
+            // Java failure path; never let a preference failure crash microphone startup.
+            Log.w(TAG, "Could not persist audio-engine active marker", error);
+        }
+    }
+
+    private void clearAudioEngineActiveCrashGuard() {
+        try {
+            getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                .commit();
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not clear audio-engine active marker", error);
+        }
+    }
+
+    private void disableAudioRecordEngine(String reason) {
+        audioRecordHealthy = false;
+        audioRecordDisabled = true;
+        monitoringAudio = false;
+        // A recorder/driver failure disables both capture and its dependent KWS
+        // native model for this process/session. The worker's finally block will
+        // observe the cleared reference and will not release the recorder twice.
+        // The worker owns the AudioRecord object and releases it in its finally
+        // block. Stop only to unblock read(); never release a recorder from a
+        // different thread while its read() call may still be in progress.
+        AudioRecord recorder = activeWakeRecorder.get();
+        if (recorder != null) {
+            try {
+                if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
+            } catch (Throwable stopError) {
+                Log.w(TAG, "AudioRecord stop after hardware failure was rejected", stopError);
+            }
+        }
+        OfflineKwsEngine kws = OfflineKwsEngine.getExistingInstance();
+        if (kws != null) {
+            try { kws.release(); } catch (Throwable releaseError) {
+                Log.w(TAG, "Could not release offline KWS after AudioRecord failure", releaseError);
+            }
+        }
+        Thread worker = audioMonitorThread;
+        if (worker != null && worker != Thread.currentThread()) worker.interrupt();
+        lastAudioRecordError = reason != null ? reason : "AudioRecord gặp lỗi phần cứng không xác định.";
+        audioRecordActiveSource = "Đã tắt do lỗi phần cứng";
+        try {
+            getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(KEY_AUDIO_RECORD_DISABLED, true)
+                .putString(KEY_AUDIO_RECORD_ERROR, lastAudioRecordError)
+                .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                .commit();
+        } catch (Throwable persistError) {
+            Log.w(TAG, "Could not persist AudioRecord disabled state", persistError);
+        }
+        AdaptiveVoiceDiagnosticProbe.recordTransition(
+            AdaptiveVoiceDiagnosticProbe.MODE_PAUSED,
+            lastAudioRecordError + " — engine đã tắt sạch, không tự thử lại."
+        );
+        Log.e(TAG, "AudioRecord engine disabled until the user explicitly toggles background listening OFF then ON: " + lastAudioRecordError);
+        try { ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_disabled"); }
+        catch (Throwable ignored) { }
+    }
+
+    private static void releaseAudioRecordSafely(AudioRecord recorder) {
+        if (recorder == null) return;
+        try {
+            if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
+        } catch (Throwable ignored) { }
+        try { recorder.release(); } catch (Throwable ignored) { }
+    }
+
     private void stopWakeAudioLoopAndReleaseMic() {
         monitoringAudio = false;
         audioRecordHealthy = false;
         Thread t = audioMonitorThread;
-        if (t != null) {
-            t.interrupt();
+        if (t != null) t.interrupt();
+
+        // AudioRecord has exactly one release owner: the capture worker's finally.
+        // stop() is thread-safe as an unblock signal, while release() from this
+        // caller could race the worker's blocking read() and crash vendor drivers.
+        AudioRecord recorder = activeWakeRecorder.get();
+        if (recorder != null) {
+            try {
+                if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
+            } catch (Throwable stopError) {
+                Log.w(TAG, "AudioRecord stop during worker shutdown was rejected", stopError);
+            }
+            if (t == null || !t.isAlive()) {
+                if (activeWakeRecorder.compareAndSet(recorder, null)) {
+                    releaseAudioRecordSafely(recorder);
+                }
+            }
         }
     }
 
@@ -450,6 +611,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
         String safeReason = (reason != null && !reason.trim().isEmpty()) ? reason.trim() : (enabled ? "toggle_on" : "toggle_off");
 
         if (!enabled) {
+            // Explicit user OFF -> ON is the only retry path after a hardware init failure.
+            audioRecordDisabled = false;
+            try {
+                appCtx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
+                    .putString(KEY_AUDIO_RECORD_ERROR, "")
+                    .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                    .commit();
+            } catch (Exception ignored) { }
+            OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+            if (existingKws != null) existingKws.resetFailedInitialization();
             wakeListenerPaused = true;
             AiForegroundService activeSvc = activeService;
             if (activeSvc != null) {
@@ -589,7 +761,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean notifPerm = NotificationReaderService.isNotificationAccessGranted(appCtx);
         boolean notifConnected = NotificationReaderService.isListenerConnected();
         boolean waitingActually = isWaitingForWakeWordNow(appCtx);
-        OfflineKwsEngine kws = OfflineKwsEngine.getInstance();
+        // Status polling is read-only: never instantiate Vosk/KWS from settings or diagnostics.
+        OfflineKwsEngine kws = OfflineKwsEngine.getExistingInstance();
+        JSONObject kwsSnapshot = kws != null ? kws.getDiagnosticsJson() : new JSONObject();
 
         try {
             obj.put("enabled", isBackgroundAssistantToggleActive());
@@ -609,13 +783,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
             obj.put("audioRecordOpenCount", audioRecordOpenCount);
             obj.put("audioRecordActiveSource", audioRecordActiveSource);
             obj.put("wakeLoopMonitoring", isMonitoringAudioActive());
-            obj.put("offlineKwsDiagnostics", kws.getDiagnosticsJson());
+            obj.put("offlineKwsDiagnostics", kwsSnapshot);
             obj.put("waitingForWakeWord", waitingActually);
             obj.put("activeEngineMode", micGranted ? AdaptiveVoiceDiagnosticProbe.getCurrentMode() : AdaptiveVoiceDiagnosticProbe.MODE_PERMISSION_MISSING);
             obj.put("activeEngineReason", micGranted ? AdaptiveVoiceDiagnosticProbe.getCurrentModeReason() : "Ứng dụng chưa được cấp quyền sử dụng Micro (RECORD_AUDIO).");
-            obj.put("offlineKwsAvailable", kws.isAvailable());
-            obj.put("offlineKwsEngineDetail", kws.getEngineDetail());
-            obj.put("offlineKwsStatusReason", kws.getStatusReason());
+            obj.put("offlineKwsAvailable", kws != null && kws.isAvailable());
+            obj.put("offlineKwsEngineDetail", kws != null ? kws.getEngineDetail() : "KWS chưa được khởi tạo.");
+            obj.put("offlineKwsStatusReason", kws != null ? kws.getStatusReason() : "Chẩn đoán chỉ đọc trạng thái; không tự khởi tạo KWS.");
             obj.put("notificationListenerGranted", notifPerm);
             obj.put("notificationListenerConnected", notifConnected);
             obj.put("customWakeWord", customWakeWord);
@@ -747,28 +921,43 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean hasNext,
         boolean hasPrevious
     ) {
-        mediaActive = active;
-        mediaPlaying = playing;
-        mediaVideo = active && video;
-        mediaTitle = title != null ? title : "";
-        mediaArtist = artist != null ? artist : "";
-        mediaPositionMs = Math.max(0L, positionMs);
-        mediaDurationMs = Math.max(0L, durationMs);
-        mediaHasNext = active && hasNext;
-        mediaHasPrevious = active && hasPrevious;
+        updateMediaSessionState(context, active, playing, false, video, title, artist, positionMs, durationMs, hasNext, hasPrevious);
+    }
+
+    public static void updateMediaSessionState(
+        Context context,
+        boolean active,
+        boolean playing,
+        boolean buffering,
+        boolean video,
+        String title,
+        String artist,
+        long positionMs,
+        long durationMs,
+        boolean hasNext,
+        boolean hasPrevious
+    ) {
+        // Media-session publishing is intentionally disabled for both in-app
+        // music and video. Do not start a foreground service just to publish
+        // a system media card; remove any stale card left by an older build.
+        mediaActive = false;
+        mediaPlaying = false;
+        mediaBuffering = false;
+        mediaVideo = false;
+        mediaTitle = "";
+        mediaArtist = "";
+        mediaPositionMs = 0L;
+        mediaDurationMs = 0L;
+        mediaHasNext = false;
+        mediaHasPrevious = false;
+        videoPipEligible = false;
         AiForegroundService svc = activeService;
         if (svc != null && svc.mainHandler != null) {
-            svc.mainHandler.post(svc::syncMediaSessionOnMain);
-            return;
-        }
-        if (active && context != null && (ViLuongBridgePlugin.isAppInForeground() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S)) {
+            svc.mainHandler.post(svc::clearMediaSessionOnMain);
+        } else if (context != null) {
             try {
-                Intent intent = new Intent(context.getApplicationContext(), AiForegroundService.class);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.getApplicationContext().startForegroundService(intent);
-                } else {
-                    context.getApplicationContext().startService(intent);
-                }
+                NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(MEDIA_NOTIF_ID);
             } catch (Exception ignored) {
             }
         }
@@ -783,6 +972,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
         return mediaActive && mediaPlaying && mediaVideo && videoPipEligible;
     }
 
+    /** Channel snapshot attached to transport actions so JS never guesses ownership. */
+    public static String getMediaSessionChannel() {
+        return mediaVideo ? "video" : "music";
+    }
+
     public static void clearMediaSessionState() {
         clearMediaSessionState(activeService);
     }
@@ -790,6 +984,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     public static void clearMediaSessionState(Context context) {
         mediaActive = false;
         mediaPlaying = false;
+        mediaBuffering = false;
         mediaVideo = false;
         videoPipEligible = false;
         mediaTitle = "";
@@ -942,21 +1137,15 @@ public class AiForegroundService extends Service implements SensorEventListener 
         super.onCreate();
         activeService = this;
         loadConfig(this);
-        AudioCoordinator.getInstance(this).refreshTtsConfigFromPrefs();
+        // Keep onCreate limited to lightweight service bookkeeping. AudioCoordinator/TTS,
+        // sensors and microphone capture are activated only after foreground promotion.
         mainHandler = new Handler(Looper.getMainLooper());
         try {
             createNotificationChannel();
         } catch (Exception ignored) {
         }
-        try {
-            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-            if (pm != null) {
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ViLuongAI::KeepAliveWakeLock");
-                wakeLock.acquire(12 * 60 * 60 * 1000L);
-            }
-        } catch (Exception ignored) {
-        }
-        syncProximitySensorRegistrationOnMain();
+        // WakeLock and sensor work are deferred until onStartCommand promotes
+        // this service and the persisted feature switches have been loaded.
         if (mediaActive) {
             syncMediaSessionOnMain();
         }
@@ -1088,150 +1277,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private synchronized void syncMediaSessionOnMain() {
-        if (!mediaActive || mediaTitle.isEmpty()) {
-            clearMediaSessionOnMain();
-            return;
-        }
-        try {
-            if (mediaSession == null) {
-                mediaSession = new MediaSession(this, "ViLuongMediaSession");
-                // Publish a real Android transport session so System UI can expose
-                // lock-screen controls and supported OEM media surfaces (including HONOR).
-                mediaSession.setFlags(
-                    MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
-                        | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
-                );
-                mediaSession.setCallback(new MediaSession.Callback() {
-                    @Override
-                    public void onPlay() {
-                        ViLuongBridgePlugin.emitMediaSessionAction("play");
-                    }
-
-                    @Override
-                    public void onPause() {
-                        ViLuongBridgePlugin.emitMediaSessionAction("pause");
-                    }
-
-                    @Override
-                    public void onSkipToNext() {
-                        ViLuongBridgePlugin.emitMediaSessionAction("next");
-                    }
-
-                    @Override
-                    public void onSkipToPrevious() {
-                        ViLuongBridgePlugin.emitMediaSessionAction("prev");
-                    }
-
-                    @Override
-                    public void onStop() {
-                        ViLuongBridgePlugin.emitMediaSessionAction("close");
-                    }
-
-                    @Override
-                    public void onSeekTo(long pos) {
-                        ViLuongBridgePlugin.emitMediaSessionAction("seek", pos);
-                    }
-                });
-            }
-
-            MediaMetadata.Builder metaBuilder = new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaArtist.isEmpty() ? "VĨ LƯƠNG MUSIC" : mediaArtist);
-            if (mediaDurationMs > 0L) {
-                metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs);
-            }
-            mediaSession.setMetadata(metaBuilder.build());
-
-            long actions = PlaybackState.ACTION_PLAY
-                | PlaybackState.ACTION_PAUSE
-                | PlaybackState.ACTION_PLAY_PAUSE
-                | PlaybackState.ACTION_SEEK_TO
-                | PlaybackState.ACTION_STOP;
-            if (mediaHasNext) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
-            if (mediaHasPrevious) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
-            PlaybackState pbState = new PlaybackState.Builder()
-                .setActions(actions)
-                .setState(
-                    mediaPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                    mediaPositionMs,
-                    mediaPlaying ? 1.0f : 0.0f
-                )
-                .build();
-            mediaSession.setPlaybackState(pbState);
-            mediaSession.setActive(true);
-
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel ch = new NotificationChannel(
-                    MEDIA_CHANNEL_ID,
-                    "Trình phát nhạc Vĩ Lương",
-                    NotificationManager.IMPORTANCE_LOW
-                );
-                ch.setDescription("Điều khiển phát nhạc nền và khóa màn hình.");
-                ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-                nm.createNotificationChannel(ch);
-            }
-
-            int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
-                : PendingIntent.FLAG_UPDATE_CURRENT;
-
-            PendingIntent openPi = PendingIntent.getActivity(
-                this, 200, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), piFlags
-            );
-            PendingIntent prevPi = PendingIntent.getService(
-                this, 201, new Intent(this, AiForegroundService.class).setAction(ACTION_MEDIA_PREV), piFlags
-            );
-            PendingIntent playPausePi = PendingIntent.getService(
-                this, 202, new Intent(this, AiForegroundService.class).setAction(ACTION_MEDIA_PLAY_PAUSE), piFlags
-            );
-            PendingIntent nextPi = PendingIntent.getService(
-                this, 203, new Intent(this, AiForegroundService.class).setAction(ACTION_MEDIA_NEXT), piFlags
-            );
-            PendingIntent closePi = PendingIntent.getService(
-                this, 204, new Intent(this, AiForegroundService.class).setAction(ACTION_MEDIA_CLOSE), piFlags
-            );
-            mediaSession.setSessionActivity(openPi);
-
-            Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, MEDIA_CHANNEL_ID)
-                : new Notification.Builder(this);
-
-            nb.setContentTitle(mediaTitle)
-                .setContentText(mediaArtist.isEmpty() ? (mediaPlaying ? "Đang phát nhạc" : "Đã tạm dừng") : mediaArtist)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentIntent(openPi)
-                .setCategory(Notification.CATEGORY_TRANSPORT)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setShowWhen(false)
-                // Keep the media notification available while paused so lock-screen
-                // controls can resume playback until the user explicitly closes it.
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                ;
-            if (mediaHasPrevious) {
-                nb.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Trước", prevPi).build());
-            }
-            nb.addAction(new Notification.Action.Builder(
-                    mediaPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
-                    mediaPlaying ? "Tạm dừng" : "Phát",
-                    playPausePi
-                ).build());
-            if (mediaHasNext) {
-                nb.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Tiếp", nextPi).build());
-            }
-            nb.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Đóng", closePi).build());
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                nb.setStyle(new Notification.MediaStyle()
-                    .setMediaSession(mediaSession.getSessionToken())
-                    .setShowActionsInCompactView(mediaHasPrevious && mediaHasNext ? new int[] {0, 1, 2} : new int[] {0, 1}));
-            }
-            nm.notify(MEDIA_NOTIF_ID, nb.build());
-        } catch (Exception e) {
-            Log.w(TAG, "syncMediaSession error: " + e.getMessage());
-        }
+        // Deliberately do not publish a system MediaSession or media notification.
+        // HONOR Magic Capsule displays an intrusive live-media card as soon as
+        // a session becomes active, including while a player is only preparing.
+        // Playback and all in-app controls remain owned by the Web/native player.
+        clearMediaSessionOnMain();
     }
 
     private synchronized void clearMediaSessionOnMain() {
@@ -1310,7 +1360,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 }
                 foregroundStarted = true;
                 micFgsActive = false;
-            } catch (Exception ignored2) {
+            } catch (Throwable fallbackError) {
+                foregroundStarted = false;
+                micFgsActive = false;
+                Log.e(TAG, "Both microphone and mediaPlayback foreground promotion failed; service will stop instead of entering a sticky crash loop.", fallbackError);
             }
         }
     }
@@ -1324,6 +1377,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
             String action = intent != null ? intent.getAction() : null;
 
             ensureForegroundStartedSafely(fromBoot, action);
+            if (!foregroundStarted) {
+                Log.e(TAG, "Foreground promotion failed; stopping this startId to prevent Android's foreground-service timeout crash.");
+                try { stopForeground(true); } catch (Throwable ignored) { }
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            ensureKeepAliveWakeLockHeld();
             if (isBackgroundAssistantToggleActive()
                     && isWakeWordListeningActive()
                     && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -1356,6 +1416,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 ViLuongBridgePlugin.emitMediaSessionAction("close");
                 mediaActive = false;
                 mediaPlaying = false;
+                mediaBuffering = false;
                 mediaTitle = "";
                 mediaArtist = "";
                 mediaPositionMs = 0L;
@@ -1371,8 +1432,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 startLowPowerNoiseGateLoop();
             }
             refreshPersistentNotificationOnMain();
-        } catch (Exception e) {
-            Log.e(TAG, "onStartCommand error", e);
+        } catch (Throwable e) {
+            Log.e(TAG, "onStartCommand aborted safely", e);
+            if (!foregroundStarted) {
+                try { stopForeground(true); } catch (Throwable ignored) { }
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
         }
         return START_STICKY;
     }
@@ -1421,13 +1487,14 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
-    /** Try vendor-compatible capture sources in order; some ROMs reject VOICE_RECOGNITION but accept MIC. */
+    /** Prefer the Android speech-recognition capture path, then fall back safely for vendor ROMs. */
     private AudioRecord createStartedWakeRecorder(int rate, int minBufferBytes) {
-        // HONOR/EMUI ROMs may reject VOICE_RECOGNITION for ordinary third-party apps
-        // while allowing the standard MIC source. Try MIC first, then compatibility fallbacks.
+        // VOICE_RECOGNITION is the capture source intended for speech input and may
+        // provide the device's speech-oriented processing. Some HONOR/EMUI builds
+        // reject it for third-party apps, so retain MIC and UNPROCESSED fallbacks.
         int[] sources = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-            ? new int[]{MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.UNPROCESSED}
-            : new int[]{MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION};
+            ? new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.UNPROCESSED}
+            : new int[]{MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC};
         StringBuilder failures = new StringBuilder();
         for (int source : sources) {
             AudioRecord candidate = null;
@@ -1445,6 +1512,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
                             : source == MediaRecorder.AudioSource.VOICE_RECOGNITION
                                 ? "VOICE_RECOGNITION"
                                 : source == MediaRecorder.AudioSource.UNPROCESSED ? "UNPROCESSED" : String.valueOf(source);
+                        Log.i(TAG, "AUDIO_RECORD_OPEN_OK source=" + audioRecordActiveSource
+                            + " sampleRate=" + rate + " minBufferBytes=" + minBufferBytes
+                            + " bufferBytes=" + Math.max(minBufferBytes * 2, 8192));
                         return candidate;
                     }
                     failures.append("source=").append(source).append(" không vào RECORDING; ");
@@ -1452,16 +1522,21 @@ public class AiForegroundService extends Service implements SensorEventListener 
             } catch (Throwable t) {
                 failures.append("source=").append(source).append(" ").append(t.getClass().getSimpleName()).append(": ").append(t.getMessage()).append("; ");
             }
+            Log.w(TAG, "AUDIO_RECORD_SOURCE_REJECTED source=" + source);
             if (candidate != null) {
                 try { candidate.stop(); } catch (Exception ignored) {}
                 try { candidate.release(); } catch (Exception ignored) {}
             }
         }
+        Log.e(TAG, "AUDIO_RECORD_OPEN_FAILED " + failures);
         throw new IllegalStateException("Không khởi tạo được AudioRecord với VOICE_RECOGNITION/MIC/UNPROCESSED. " + failures);
     }
 
-    private void startLowPowerNoiseGateLoop() {
-        if (monitoringAudio || !isWakeWordListeningActive()) return;
+    private synchronized void startLowPowerNoiseGateLoop() {
+        // Atomic check+claim prevents concurrent config, resume and tile callbacks
+        // from opening more than one AudioRecord capture worker.
+        if (monitoringAudio || (audioMonitorThread != null && audioMonitorThread.isAlive())
+                || audioRecordDisabled || !isWakeWordListeningActive()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                 && !micFgsActive
                 && !ViLuongBridgePlugin.isAppInForeground()) {
@@ -1484,6 +1559,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
         monitoringAudio = true;
         audioMonitorThread = new Thread(() -> {
+            try {
+            // Persist before calling AudioRecord/JNI. If a vendor driver or Vosk
+            // crashes the process instead of throwing, the next launch will not retry.
+            markAudioEngineActiveForCrashGuard();
             int sampleRate = 16000;
             int minBuf = AudioRecord.getMinBufferSize(
                 sampleRate,
@@ -1491,37 +1570,16 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 AudioFormat.ENCODING_PCM_16BIT
             );
             if (minBuf <= 0) {
-                monitoringAudio = false;
-                audioRecordHealthy = false;
-                lastAudioRecordError = "AudioRecord.getMinBufferSize trả về " + minBuf;
-                AdaptiveVoiceDiagnosticProbe.recordTransition(
-                    AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
-                    lastAudioRecordError
-                );
-                ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_minbuf_error");
+                disableAudioRecordEngine("AudioRecord.getMinBufferSize trả về " + minBuf + ".");
                 return;
             }
 
-            AdaptiveVoiceDiagnosticProbe.DspProbeResult dspProbe = AdaptiveVoiceDiagnosticProbe.probeDspCapability(this);
+            // Vosk/JNI model extraction and loading are intentionally deferred until
+            // AudioRecord has opened and entered RECORDING successfully. This avoids
+            // loading a large native model during service/activity startup on fragile ROMs.
             OfflineKwsEngine kwsEngine = OfflineKwsEngine.getInstance();
-            boolean kwsReady = kwsEngine.ensureInitialized(this, customWakeWord);
-            if (dspProbe.dspHotwordUsableByThisApp && kwsReady) {
-                AdaptiveVoiceDiagnosticProbe.recordTransition(
-                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
-                    "SoundTrigger hiện diện nhưng ưu tiên KWS an toàn (" + kwsEngine.getStatusReason() + ")"
-                );
-            } else if (kwsReady) {
-                AdaptiveVoiceDiagnosticProbe.recordTransition(
-                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
-                    dspProbe.detailReason + " → " + kwsEngine.getStatusReason()
-                );
-            } else {
-                AdaptiveVoiceDiagnosticProbe.recordTransition(
-                    AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
-                    "KWS offline chưa khả dụng (" + kwsEngine.getStatusReason() + ") → chuyển sang Pre-VAD Noise Gate."
-                );
-            }
-
+            boolean kwsReady = false;
+            boolean kwsInitAttempted = false;
             AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
             double ambientNoiseFloorDb = 28.0;
 
@@ -1551,16 +1609,47 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 String kwsMatchedRemainder = "";
                 try {
                     recorder = createStartedWakeRecorder(sampleRate, minBuf);
+                    activeWakeRecorder.set(recorder);
 
                     audioRecordHealthy = true;
                     lastAudioRecordError = "";
                     coordinator.setWakeAudioRecordActive(true);
                     ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "wake_loop_recording");
 
-                    kwsReady = kwsEngine.ensureInitialized(this, customWakeWord);
-                    if (kwsReady) {
-                        kwsEngine.reset();
+                    if (!kwsInitAttempted) {
+                        kwsInitAttempted = true;
+                        try {
+                            AdaptiveVoiceDiagnosticProbe.DspProbeResult dspProbe =
+                                AdaptiveVoiceDiagnosticProbe.probeDspCapability(this);
+                            kwsReady = kwsEngine.ensureInitialized(this, customWakeWord);
+                            if (dspProbe.dspHotwordUsableByThisApp && kwsReady) {
+                                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
+                                    "SoundTrigger hiện diện nhưng ưu tiên KWS an toàn (" + kwsEngine.getStatusReason() + ")"
+                                );
+                            } else if (kwsReady) {
+                                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                    AdaptiveVoiceDiagnosticProbe.MODE_SOFTWARE_KWS,
+                                    dspProbe.detailReason + " → " + kwsEngine.getStatusReason()
+                                );
+                            } else {
+                                AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                    AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
+                                    "KWS offline chưa khả dụng (" + kwsEngine.getStatusReason() + ") → chuyển sang Pre-VAD Noise Gate."
+                                );
+                            }
+                        } catch (Throwable kwsError) {
+                            kwsReady = false;
+                            try { kwsEngine.release(); } catch (Throwable ignored) { }
+                            AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
+                                "KWS/JNI không an toàn trên thiết bị này; dùng Pre-VAD Noise Gate: "
+                                    + (kwsError.getMessage() != null ? kwsError.getMessage() : kwsError.getClass().getSimpleName())
+                            );
+                            Log.w(TAG, "Offline KWS disabled; retaining the existing AudioRecord noise-gate fallback.", kwsError);
+                        }
                     }
+                    if (kwsReady) kwsEngine.reset();
 
                     short[] buf = new short[1600];
                     int hotFrames = 0;
@@ -1619,52 +1708,43 @@ public class AiForegroundService extends Service implements SensorEventListener 
                                     triggeredVoiceGate = true;
                                     break;
                                 }
+                                if (!kwsEngine.isAvailable()) {
+                                    // Stop using the failed native recognizer immediately.
+                                    // The same open AudioRecord now continues with the
+                                    // existing Pre-VAD noise gate; no Vosk retry loop.
+                                    kwsReady = false;
+                                    AdaptiveVoiceDiagnosticProbe.recordTransition(
+                                        AdaptiveVoiceDiagnosticProbe.MODE_NOISE_GATE_FALLBACK,
+                                        kwsEngine.getStatusReason()
+                                    );
+                                    Log.w(TAG, "Offline KWS disabled after runtime failure; continuing with noise gate.");
+                                }
                             }
                         } else if (read == 0) {
                             audioRecordZeroReadCount++;
                             zeroReadStreak++;
                             if (zeroReadStreak >= 50) {
-                                audioRecordHealthy = false;
-                                lastAudioRecordError = "AudioRecord liên tục trả về 0 (không có frame âm thanh trong khoảng 1 giây).";
-                                AdaptiveVoiceDiagnosticProbe.recordTransition(AdaptiveVoiceDiagnosticProbe.MODE_ERROR, lastAudioRecordError);
+                                disableAudioRecordEngine("AudioRecord liên tục trả về 0 trong khoảng 1 giây.");
                                 break;
                             }
                             try { Thread.sleep(20); } catch (InterruptedException interrupted) { break; }
                         } else if (read < 0) {
                             audioRecordReadErrorCount++;
-                            audioRecordHealthy = false;
-                            lastAudioRecordError = "Lỗi đọc luồng AudioRecord (code=" + read + ").";
-                            AdaptiveVoiceDiagnosticProbe.recordTransition(
-                                AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
-                                lastAudioRecordError
-                            );
-                            ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_read_error");
+                            disableAudioRecordEngine("Lỗi đọc luồng AudioRecord (code=" + read + ").");
                             break;
                         }
                     }
-                } catch (Exception ex) {
-                    audioRecordHealthy = false;
-                    lastAudioRecordError = "Lỗi AudioRecord: " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-                    AdaptiveVoiceDiagnosticProbe.recordTransition(
-                        AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
-                        lastAudioRecordError
-                    );
-                    ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "audiorecord_exception");
-                    try {
-                        Thread.sleep(700);
-                    } catch (InterruptedException ignored2) {
-                        break;
+                } catch (Throwable ex) {
+                    if (monitoringAudio && !Thread.currentThread().isInterrupted()) {
+                        disableAudioRecordEngine("AudioRecord/KWS gặp lỗi khi khởi tạo hoặc đọc: "
+                            + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()));
+                        Log.e(TAG, "AudioRecord engine disabled after hardware/runtime failure.", ex);
+                    } else {
+                        Log.i(TAG, "Audio capture stopped by lifecycle/user request; not classified as hardware failure.");
                     }
                 } finally {
-                    if (recorder != null) {
-                        try {
-                            recorder.stop();
-                        } catch (Exception ignored) {
-                        }
-                        try {
-                            recorder.release();
-                        } catch (Exception ignored) {
-                        }
+                    if (recorder != null && activeWakeRecorder.compareAndSet(recorder, null)) {
+                        releaseAudioRecordSafely(recorder);
                     }
                     coordinator.setWakeAudioRecordActive(false);
                 }
@@ -1694,10 +1774,34 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 );
             }
             QuickAssistantTileService.requestTileSync(this);
-            ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, "wake_loop_stopped");
+            ViLuongBridgePlugin.emitAssistantBackgroundStateChanged(this, audioRecordDisabled ? "audiorecord_disabled" : "wake_loop_stopped");
+            } catch (Throwable fatal) {
+                if (monitoringAudio && !Thread.currentThread().isInterrupted()) {
+                    disableAudioRecordEngine("Không thể khởi tạo voice engine: "
+                        + (fatal.getMessage() != null ? fatal.getMessage() : fatal.getClass().getSimpleName()));
+                    Log.e(TAG, "Voice/KWS initialization failed; audio engine disabled safely.", fatal);
+                } else {
+                    Log.i(TAG, "Voice engine worker stopped during lifecycle cleanup.", fatal);
+                }
+                // Do not instantiate AudioCoordinator/KWS from the failure handler.
+                try { QuickAssistantTileService.requestTileSync(this); } catch (Throwable ignored) {}
+            } finally {
+                monitoringAudio = false;
+                if (audioRecordDisabled) audioRecordHealthy = false;
+                // This executes on a normal stop/failure path. A process-level native
+                // crash skips finally and deliberately leaves the marker for next boot.
+                clearAudioEngineActiveCrashGuard();
+            }
         }, "ViLuongAdaptiveWakeKws");
         audioMonitorThread.setDaemon(true);
-        audioMonitorThread.start();
+        try {
+            audioMonitorThread.start();
+        } catch (Throwable startError) {
+            monitoringAudio = false;
+            audioMonitorThread = null;
+            disableAudioRecordEngine("Không thể tạo worker AudioRecord/KWS: "
+                + (startError.getMessage() != null ? startError.getMessage() : startError.getClass().getSimpleName()));
+        }
     }
 
     private void runWakeWordRecognitionWindow() {
@@ -1837,7 +1941,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         foregroundStarted = false;
         micFgsActive = false;
         notifKeepAliveScheduled = false;
-        monitoringAudio = false;
+        stopWakeAudioLoopAndReleaseMic();
         inPocketPaused = false;
         micWasEnabledBeforePocket = false;
         if (sensorManager != null && proximityListenerRegistered) {

@@ -1,0 +1,401 @@
+# Giai đoạn 6A — Kiểm toán ranh giới bảo mật, HTTP và Android Auto Backup
+
+- Repository: `tranviluong8800/1-update-`
+- Branch: `fix/video-player`
+- HEAD mã nguồn tham chiếu: `412a0e6c896489018b732b66703e241d36252ea7`
+- HEAD tài liệu trước audit này: `3c8f8ce1fc8562eb67db6daeac49a47e15b53abe`
+- Ngày: 2026-12-25 (UTC+7)
+- Phạm vi: static source review; không thay đổi AndroidManifest, Network Security Config, DB schema, token/API vault hay backup behavior.
+
+## Kết luận điều hành
+
+| Finding | Mức độ | Trạng thái |
+|---|---|---|
+| SEC-HTTP-01 — Cleartext HTTP được bật ở base-config toàn cục | P1 / HIGH | CONFIRMED |
+| SEC-BACKUP-01 — Android Auto Backup bật, chưa có rule giới hạn SharedPreferences/DB/external app files | P1 / HIGH | CONFIRMED CONFIGURATION; cần đo dataset/runtime |
+| SEC-KEY-RESTORE-01 — Room ciphertext dựa trên Android Keystore, có rủi ro không giải mã được sau khi restore sang installation/thiết bị khác | P1 / HIGH AVAILABILITY | CONFIRMED DESIGN RISK; runtime test REQUIRED |
+| SEC-PII-DB-01 — Các cột summary PII trong Room lưu plaintext | P1 / HIGH | CONFIRMED |
+| SEC-DRIVE-01 — Native Google Drive request có HTTPS host/path allowlist và không tự follow redirect | POSITIVE CONTROL | CONFIRMED |
+
+Không tự ý tắt cleartext, Auto Backup hoặc đổi khóa trong lượt này. Những thay đổi này có thể ảnh hưởng WebView/browser, restore thiết bị và dữ liệu kinh doanh; cần inventory/test và migration có rollback trước.
+
+---
+
+## 1. SEC-HTTP-01 — Cleartext HTTP được cho phép ở phạm vi rộng
+
+**P1 / HIGH — source confirmed**
+
+### Bằng chứng
+
+- `android/app/src/main/AndroidManifest.xml`:
+  - `android:usesCleartextTraffic="true"`
+  - `android:networkSecurityConfig="@xml/network_security_config"`
+- `android/app/src/main/res/xml/network_security_config.xml`:
+  - `<base-config cleartextTrafficPermitted="true">`
+  - Không có `domain-config` để khoanh vùng ngoại lệ.
+- `base-config` là cấu hình mặc định cho các host không được một domain-config khác bao phủ. Vì vậy các request dùng HTTP trong các host không có override sẽ được cho phép; đây không phải ngoại lệ cho một API host duy nhất.
+- Native Google Drive transport có kiểm soát riêng: `NativeGoogleDrivePlugin.isAllowedDriveUrl()` chỉ nhận HTTPS với host/path Google Drive/Calendar/People được allowlist; `setInstanceFollowRedirects(false)` ngăn tự động theo redirect có thể mang Authorization header.
+
+### Tác động
+
+HTTP không dùng TLS để bảo vệ bí mật/toàn vẹn trên đường truyền. Request/response tới host dùng HTTP có thể bị quan sát hoặc sửa bởi thành phần trên đường truyền. WebView/browser cho phép người dùng mở URL tùy ý nên chưa thể kết luận mọi kết nối thực tế đều là app-owned API; cần tách browser-content policy khỏi endpoint nghiệp vụ/đăng nhập/backup.
+
+Android Developers ghi rõ từ Android 9 (API 28), cleartext mặc định bị tắt; nếu cần bật cho domain thì có thể opt-in bằng domain-config. Tài liệu khuyến cáo tránh bật cleartext cho mọi domain bằng base-config khi có thể. [Android Network Security Configuration](https://developer.android.com/privacy-and-security/security-config?authuser=131)
+
+### Hành động đề xuất khi chủ sở hữu nguồn bàn giao
+
+1. Rà soát runtime network log/URL và phân biệt app API, printer LAN, browser user-entered, media/content hosts.
+2. Bảo đảm endpoint do ứng dụng sở hữu (auth, dữ liệu khách hàng/đơn hàng, API AI, Google, backup, payment) chỉ dùng HTTPS.
+3. Chỉ tạo ngoại lệ HTTP theo từng domain/device service đã chứng minh bắt buộc; không đổi toàn cục trước khi kiểm tra WebView, browser, máy in LAN và media.
+4. Thêm CI/static check ngăn app-owned production endpoint dùng `http://`; log không ghi token/query nhạy cảm.
+
+### Test bắt buộc
+
+- HTTPS API, redirect, token header và certificate failures.
+- Máy in Wi-Fi LAN/thiết bị nội bộ nào đang yêu cầu HTTP.
+- Người dùng mở trang HTTP trong NativeWebScreen/WebView và hành vi mixed content.
+- HTTP endpoint nội bộ không được nhận Authorization/token Google.
+- Kiểm thử proxy/interception trên test device; không dùng token thật.
+
+---
+
+## 2. SEC-BACKUP-01 — Android Auto Backup không có rule giới hạn nội dung
+
+**P1 / HIGH — configuration confirmed; actual dataset/runtime pending**
+
+### Bằng chứng
+
+- Manifest bật `android:allowBackup="true"`.
+- Không khai báo `android:fullBackupContent` hoặc `android:dataExtractionRules` trong `<application>`.
+- Không có file backup/data-extraction rule trong `android/app/src/main/res/xml/` tại HEAD được kiểm tra.
+- Android Auto Backup mặc định bao gồm SharedPreferences, files trong internal app storage, database trong `getDatabasePath()`, và external app files trong `getExternalFilesDir()`.
+- Android 12+ dùng data-extraction-rules để kiểm soát cloud backup và device transfer; tài liệu nói mode không có rule section thì được bật cho toàn bộ nội dung mặc định (trừ cache/no-backup). [Android Auto Backup](https://developer.android.com/identity/data/autobackup?authuser=0)
+
+### Các vùng dữ liệu có thể nằm trong phạm vi
+
+| Vị trí | Bằng chứng source | Rủi ro |
+|---|---|---|
+| Room DB `viluong_business_native.db` | `NativeBusinessDatabase.getInstance()` dùng `Room.databaseBuilder(..., "viluong_business_native.db")` | Có dữ liệu tóm tắt khách hàng/đơn hàng plaintext trong các cột Room; payload JSON đầy đủ được AES-GCM mã hóa riêng |
+| SharedPreferences `vl_secure_api_vault` | `ViLuongBridgePlugin.saveSecureApiKeys()` | AES-GCM thành công thì value được mã hóa; nếu AES/GCM lỗi, code fallback ghi plaintext payload và set `is_enc=false` |
+| SharedPreferences `viluong_google_drive_auth_v1` | `NativeGoogleDrivePlugin.prefs()` | Access token được AES-GCM; IV/ciphertext/expiry/UID vẫn nằm trong vùng SharedPreferences có thể backup |
+| Capacitor Preferences | `apiKeyManager.ts`, `serviceKeys.ts` | Config/key còn được lưu vào Preferences ngoài Native vault; cần kiểm tra backing file thực tế và chính sách backup |
+| External app files | `NativeDatabaseBackupPlugin.captureBeforeRoomOpen()` | Archive `VILUONG_BUSINESS_DB_PRE_ROOM_*.zip` được đặt trong `getExternalFilesDir(DIRECTORY_DOWNLOADS)/VILUONG_BUSINESS_DB_BACKUP`, là vùng Auto Backup mặc định bao gồm |
+
+### Tác động
+
+- Android system backup là cơ chế riêng, không đồng nghĩa Google Drive JSON backup của ứng dụng. Người dùng có thể có thêm bản sao tự động của DB, preferences và ZIP DB dù không bấm “Sao lưu thông minh”.
+- Bản ZIP DB trước di trú nằm trong external app files; nó không nằm trong `getNoBackupFilesDir()`, vì vậy cần kiểm tra có bị backup lặp cùng database gốc hay không.
+- Room business tables có các cột tóm tắt không được mã hóa ở cấp cột:
+  - Orders: orderCode, customerName, phone, productName, totalPrice, depositAmount, remainingAmount, status, deliveryDate, createdAt.
+  - Customers: name, phone, address, totalSpent, totalDebt, orderCount.
+  - Inventory: name, price, stock, createdAt.
+  Các cột `payloadIv/payloadCiphertext` lưu JSON đầy đủ được mã hóa, nhưng summary columns vẫn là plaintext trong SQLite.
+- Android Auto Backup được end-to-end encrypted trên Android 9+ khi có PIN/pattern/password. Điều đó bảo vệ backup transport/storage nhưng không thay thế việc chọn đúng dữ liệu, cũng không mã hóa các summary columns trong DB tại thiết bị. [Android Auto Backup](https://developer.android.com/identity/data/autobackup?authuser=0)
+
+### Hành động đề xuất
+
+1. Lập danh sách dữ liệu cần backup/không được backup; không disable toàn bộ Auto Backup trước khi xác định luồng khôi phục người dùng đang phụ thuộc.
+2. Tạo rule riêng cho Android 11 trở xuống (`fullBackupContent`) và Android 12+ (`dataExtractionRules`) với chính sách cloud backup và device transfer rõ ràng.
+3. Loại trừ API-key plaintext fallback, credentials/tokens nếu chưa có cơ chế restore an toàn, pre-Room raw DB ZIP và archive trùng lặp.
+4. Quyết định backup Room DB trực tiếp hay chỉ backup dữ liệu đã mã hóa/đã xác minh qua cơ chế app-managed; không để đồng thời backup DB và ZIP DB không cần thiết.
+5. Nếu vẫn backup Room DB, đánh giá bỏ summary PII plaintext hoặc bảo vệ ở cấp dữ liệu; giữ index/query behavior bằng thiết kế tương thích.
+6. Kiểm tra giới hạn Auto Backup 25 MB; ảnh base64 trong payload Room và pre-Room DB ZIP có thể khiến backup mặc định vượt quota.
+
+### Test bắt buộc
+
+- Chạy Auto Backup trên test device và kiểm tra log/backup transport; không dùng tài khoản thực.
+- Liệt kê chính xác files/SharedPreferences/DB được backup.
+- Restore cùng thiết bị, thiết bị mới, Android 11, Android 12+ và HONOR/MagicOS.
+- Kiểm tra API keys/tokens không bị khôi phục thành plaintext ngoài ý muốn.
+- Kiểm tra Room DB restore có cùng schema, records, key availability và không làm mất dữ liệu.
+- Xác minh ZIP backup trong external app files có bị nhân đôi vào cloud backup hay không.
+
+---
+
+## 3. SEC-KEY-RESTORE-01 — Android Keystore key không portable cùng DB backup
+
+**P1 / HIGH AVAILABILITY — design risk; runtime test required**
+
+### Bằng chứng
+
+- `NativePayloadCipher` dùng alias `viluong_room_payload_v1` và AES/GCM/NoPadding với key trong AndroidKeyStore.
+- `NativeGoogleDrivePlugin` lưu Google access token bằng AES/GCM với alias `viluong_google_drive_token_v1`; code này không có plaintext fallback.
+- `ViLuongBridgePlugin` API-key vault dùng alias `ViLuongApiVaultAesKey`, nhưng fallback plaintext nếu encryption throws (xem `DATA_COVERAGE_AUDIT.md`).
+- Android Keystore giữ key material non-exportable; Auto Backup có thể restore file DB/preferences nhưng không nên giả định key hardware/device-bound gốc đi cùng dữ liệu. [Android Keystore](https://developer.android.com/privacy-and-security/keystore?authuser=131)
+- Nếu alias không còn sau cài lại/chuyển thiết bị, `getOrCreateKey()` có thể tạo key mới; key mới không giải mã ciphertext tạo bằng key cũ.
+
+### Tác động
+
+Restore DB ciphertext sang installation/thiết bị khác có thể dẫn tới payload không giải mã được. Không được kết luận restore tự hoạt động chỉ vì file DB đã được backup. Đây là rủi ro sẵn sàng/toàn vẹn dữ liệu, cần xác minh trên đúng API level/OEM.
+
+### Hành động đề xuất
+
+- Không backup ciphertext theo cách khiến app báo restore thành công trước khi xác minh khả năng giải mã.
+- Thiết kế data-encryption key portable với cơ chế wrapping/recovery do người dùng xác nhận; không export Android Keystore key không-exportable.
+- Nếu dùng account-derived recovery key/passphrase, cần threat model, KDF, versioning, authenticated encryption và quy trình mất passphrase.
+- Phân tách device-only keys và cloud-restorable payloads; migration không ghi đè DB gốc.
+- Thêm health check key alias/read-back/decrypt sample sau restore trước khi bật Native Shell.
+
+### Test bắt buộc
+
+1. Backup/restore cùng installation, không xóa app.
+2. Backup, gỡ/cài lại, restore trên cùng thiết bị.
+3. Chuyển sang thiết bị Android khác cùng tài khoản Google.
+4. Test Keystore key alias mất/invalidated; verify app không regenerate key rồi âm thầm báo dữ liệu hợp lệ.
+5. Test read-back giải mã một record mẫu ở mỗi bảng; lỗi phải hiển thị rõ, không overwrite source/legacy data.
+
+---
+
+## 4. SEC-PII-DB-01 — Các cột summary của Room chứa PII plaintext
+
+**P1 / HIGH — source confirmed**
+
+Các entity `NativeOrderEntity`, `NativeCustomerEntity`, `NativeInventoryEntity` lưu payload đầy đủ dưới `payloadIv/payloadCiphertext`; tuy nhiên các cột query/index được lưu riêng ở plaintext để lọc/sắp xếp và dựng UI nhanh. Các cột này chứa tên/điện thoại/địa chỉ khách, mã/tên đơn/sản phẩm, totals/status/delivery date và thông tin kho.
+
+Đây không phải lỗi khi đã chủ động chọn schema summary, nhưng phải tính vào threat model và chính sách backup. Mã hóa payload JSON không đồng nghĩa toàn bộ DB đã được mã hóa. Index trên phone/name/orderCode cũng có thể chứa giá trị tương ứng.
+
+### Hành động đề xuất
+
+- Phân loại từng cột summary: bỏ khỏi schema/derive lúc đọc hay phải giữ để sort/search.
+- Cân nhắc tokenized index (HMAC keyed index) hoặc query trong app nếu cần tìm kiếm private; không thay schema khi chưa test hiệu năng.
+- Không xuất raw SQLite/ZIP ngoài app-managed encrypted export.
+- Test forensic backup trên bản sao; không thao tác database gốc.
+
+---
+
+## 5. SEC-DRIVE-01 — Native Google Drive transport có kiểm soát tích cực
+
+**POSITIVE CONTROL — confirmed**
+
+- `NativeGoogleDrivePlugin.request()` chỉ nhận HTTPS.
+- `isAllowedDriveUrl()` allowlist host/path cụ thể cho `www.googleapis.com` Drive/Calendar và `people.googleapis.com` People endpoints.
+- `setInstanceFollowRedirects(false)` tránh tự động chuyển Authorization header theo redirect.
+- Token lưu AES/GCM AndroidKeyStore; khi lỗi mã hóa, code reject thay vì fallback plaintext.
+
+Giữ allowlist và không mở rộng bằng wildcard host.
+
+---
+
+## 6. Phân loại và thứ tự xử lý
+
+| ID | Mức độ | Chủ sở hữu source (ước lượng) | Phạm vi xử lý sau khi bàn giao |
+|---|---|---|---|
+| SEC-HTTP-01 | P1 / HIGH | Android networking / WebView / browser | Endpoint inventory và per-domain policy; không sửa global flag trước compatibility test |
+| SEC-BACKUP-01 | P1 / HIGH | Android Manifest/resources + backup owner | Rule cloud/D2D, test included data, bảo toàn backup hiện hữu |
+| SEC-KEY-RESTORE-01 | P1 / HIGH availability | NativePayloadCipher / Room backup | Portable key wrapping/recovery design, không silently regenerate key |
+| SEC-PII-DB-01 | P1 / HIGH | Room schema owner (Giai đoạn 3) | Data classification/column minimization/index strategy |
+| SEC-DRIVE-01 | POSITIVE CONTROL | Native Google Drive transport | Giữ HTTPS allowlist/no redirect |
+
+### Ràng buộc phối hợp
+
+Không sửa `AndroidManifest.xml`, `network_security_config.xml`, entity/database/backup plugin, ViLuongBridgePlugin hoặc NativeGoogleDrivePlugin trong lượt này vì các vùng có thể giao thoa với Giai đoạn 3/5 và ảnh hưởng WebView/restore. Chỉ ghi nhận và chuyển findings cho đúng owner.
+
+## 7. Nguồn tham chiếu chính thức
+
+- Android Network Security Configuration — cleartext policy, base-config/domain-config: https://developer.android.com/privacy-and-security/security-config?authuser=131
+- Android Auto Backup — file locations mặc định, allowBackup, backup rules và data-extraction-rules: https://developer.android.com/identity/data/autobackup?authuser=0
+- Android Keystore — non-exportable key material and usage restrictions: https://developer.android.com/privacy-and-security/keystore?authuser=131
+
+
+
+## 8. SEC-INTENT-01 — Exported MainActivity nhận lệnh thoại qua Intent không kiểm chứng caller
+
+**P1 / HIGH — source path confirmed; third-party runtime test required**
+
+### Bằng chứng
+
+1. `AndroidManifest.xml` khai báo `.MainActivity` với `android:exported="true"` và không có `android:permission`; các intent-filter nhận `android.intent.action.ASSIST` và `android.intent.action.VOICE_COMMAND`.
+2. `MainActivity.java` công khai hằng tên extra `vl_pending_voice_command`. Trong `handleWakeIntent()`, với action ASSIST/VOICE_COMMAND, Activity đọc `EXTRA_PENDING_VOICE_COMMAND`; nếu text không rỗng, gọi `ViLuongBridgePlugin.emitNativeVoiceCommand()`.
+3. Cùng đường xử lý được gọi từ `onNewIntent()`, và khi app cold-start/deferred-start thì intent được lưu trong `deferredWakeIntent` rồi gọi `handleWakeIntent(pending)` sau khi startup config ready.
+4. `emitNativeVoiceCommand()` phát event `nativeVoiceCommand` hoặc lưu command pending nếu JS bridge chưa sẵn sàng.
+5. `App.tsx` nhận event và đặt `pendingAssistantCommand`; `TabAssistant.tsx` tiêu thụ externalCommand rồi gọi `handleSend(cmd, { source: 'voice' })`.
+
+### Tác động / giới hạn kết luận
+
+Android định nghĩa `android:exported=true` là cho phép app khác khởi chạy component; intent-filter không phải ranh giới xác thực cho explicit intent. Vì vậy một app khác có thể nhắm tới Activity đã exported bằng exact component và gửi action/extras tương ứng. Android Developers khuyến nghị bảo vệ exported components bằng permission thích hợp hoặc giữ component private nếu không cần app khác truy cập. [Android exported component risk](https://developer.android.com/privacy-and-security/risks/android-exported?authuser=557) · [Restrict access to Android components](https://mas.owasp.org/MASTG/best-practices/MASTG-BEST-0052/)
+
+Source flow hiện không cho thấy:
+- kiểm tra UID/package của caller;
+- xác minh component được chọn làm Android default assistant/RoleManager;
+- permission riêng trên MainActivity;
+- phân biệt command do hệ thống speech service gửi với command do app bất kỳ gửi.
+
+Nếu assistant đang bật và bridge sẵn sàng, chuỗi xử lý đưa text ngoài vào command/AI pipeline hiện hữu. Tác động cụ thể phụ thuộc handler từng lệnh; không kết luận mọi câu lệnh đều tự động gửi SMS/gọi điện hoặc ghi dữ liệu mà không qua xác nhận. Nhưng việc khởi phát pipeline lệnh từ một external sender không được xác thực là rủi ro bảo mật cần xử lý.
+
+### Hành động đề xuất khi Giai đoạn 3 bàn giao
+
+1. Phân tách intent nhận diện hệ thống (ASSIST/VOICE_COMMAND) khỏi internal app command. Không coi extra text hoặc triggerSource là chứng thực.
+2. Xác minh app đang là default assistant / nguồn gọi được hệ thống ủy quyền trước khi chấp nhận command extras; kiểm tra API/cách triển khai phù hợp Android versions và HONOR.
+3. Dùng private component hoặc signature-protected path cho lệnh nội bộ do app tạo ra; giữ exported entrypoint tối thiểu cần thiết cho system assistant.
+4. Mọi thao tác thay đổi dữ liệu, nhắn tin, gọi điện, xoá dữ liệu cần giữ xác nhận người dùng và quyền Android; không tự động thực thi do một Intent ngoài app.
+5. Log nguồn gọi an toàn (không ghi nội dung lệnh nhạy cảm), không ghi nhận command text từ caller không xác thực.
+
+### Test bắt buộc
+
+- Dùng test companion APK gửi explicit intent tới MainActivity với ACTION_ASSIST/ACTION_VOICE_COMMAND và extra command, cả khi app đang chạy, đang nền, cold start và lock screen.
+- Lệnh từ app ngoài không xác thực phải bị từ chối hoặc chỉ hiển thị yêu cầu tương tác người dùng; không chạy pipeline lệnh.
+- Chọn VĨ LƯƠNG BUSINESS làm default assistant rồi test thao tác thật từ hệ thống/Google Assistant/HONOR; chức năng hợp lệ vẫn hoạt động.
+- Test attacker app có quyền normal/dangerous khác nhau; đảm bảo không cần quyền đặc biệt mới khai thác được.
+- Test command có dấu nháy, unicode, chuỗi rất dài, command giả lập thao tác tài chính và delete; không được bỏ qua confirmation.
+
+**Trạng thái:** OPEN / P1 / cần phối hợp với owner MainActivity + voice bridge. Không sửa source trong Giai đoạn 6A.
+
+
+## 9. PERM-SCOPE-01 — Permission grouping và direct-call side effect
+
+**P1 / HIGH (kết hợp SEC-INTENT-01); P2 permission minimization — source confirmed**
+
+### Bằng chứng
+
+- Capacitor permission alias `contactsSms` nhóm ba quyền riêng biệt: `READ_CONTACTS`, `CALL_PHONE`, `SEND_SMS`. `isContactsAndSmsGrantedInternal()` chỉ trả true khi cả ba quyền đã được cấp; `requestContactsAndSmsPermissions()` yêu cầu cả ba trong cùng một request.
+- Alias `contactsWrite` là cặp `READ_CONTACTS` + `WRITE_CONTACTS`, tách riêng cho đồng bộ danh bạ.
+- `findAndCallContact()` tra số rồi gọi `dialPhoneNumberInternal()`. Hàm này chọn `ACTION_CALL` khi `CALL_PHONE` granted và fallback sang `ACTION_DIAL` nếu chưa có quyền.
+- `TabAssistant.handleSend()` gọi `nativeCallPhone()` khi lệnh cục bộ là `call_contact` và nguồn lệnh là voice; nhánh AI action `call_contact` cũng gọi nativeCallPhone.
+- `sendSms()` Native Plugin có thể gọi `SmsManager.sendTextMessage()` nếu `SEND_SMS` granted. Trong các frontend file đã kiểm tra (`App.tsx`, `TabAssistant.tsx`, `capacitorBridge.ts`), chưa tìm thấy call site tới method trực tiếp này; luồng SMS trợ lý đang dùng `nativeOpenSmsComposer()` để người dùng tự bấm Gửi.
+
+### Tác động
+
+- Nếu permission alias `contactsSms` được dùng, người dùng có thể phải cấp CALL_PHONE/SEND_SMS chỉ để mở chức năng danh bạ; cần tách quyền theo từng hành động và hỏi đúng lúc.
+- Kết hợp SEC-INTENT-01, một intent ngoài app giả mạo câu lệnh gọi có thể đi vào assistant pipeline; nếu CALL_PHONE được cấp, nhánh gọi dùng ACTION_CALL trực tiếp thay vì mở dialer xác nhận. Đây là tác động bảo mật thực tế cần ưu tiên kiểm thử.
+- Direct SMS method vẫn là capability có side effect, nhưng chưa xác nhận có frontend call site; không coi đây là đường khai thác đã được chứng minh.
+
+### Hành động đề xuất
+
+1. Tách quyền READ_CONTACTS / WRITE_CONTACTS / CALL_PHONE / SEND_SMS theo use case; không dùng một alias rộng nếu tính năng chỉ cần danh bạ.
+2. Yêu cầu explicit confirmation in-app trước ACTION_CALL khi command đi từ AI/Intent; không chỉ dựa vào raw voice extra.
+3. Chỉ giữ direct SmsManager capability nếu có use case cần thiết; buộc user confirmation per message, validate phone/length/encoding và có audit event; nếu không dùng thì loại khỏi bridge sau khi xác minh không có dependency.
+4. Phân biệt voice command do người dùng/system assistant phát ra với external app launch; RoleManager status được hiển thị trong UI hiện tại không tương đương xác thực caller trong MainActivity.
+5. Audit `QUERY_ALL_PACKAGES`: source dùng `getInstalledApplications()` để dựng danh sách app theo dõi/khởi chạy; cần giữ dữ liệu app list ở local, giải thích mục đích, giới hạn kết quả ở những app user chọn và kiểm tra yêu cầu chính sách phân phối.
+6. Kiểm tra permission photo/storage: Native picker đang dùng SAF URI grants cho nhiều ảnh/video; cần chứng minh quyền READ_MEDIA_IMAGES/legacy storage còn cần cho chức năng nào trước khi giữ hoặc bỏ.
+
+### Positive controls đã thấy
+
+- RECORD_AUDIO, CAMERA, Bluetooth, notification permission được kiểm tra/quản lý ở các method cụ thể.
+- Notification Listener service có `BIND_NOTIFICATION_LISTENER_SERVICE`.
+- VoiceInteraction/Session services có `BIND_VOICE_INTERACTION`; RecognitionService có `BIND_RECOGNITION_SERVICE`.
+- Quick Settings tiles có `BIND_QUICK_SETTINGS_TILE`.
+- MainActivity là exported public entrypoint duy nhất trong nhóm này chưa có permission gate; widgets/BootCompletedReceiver được export để phục vụ framework/system lifecycle.
+
+### Test bắt buộc
+
+- Companion APK giả mạo ACTION_VOICE_COMMAND với lệnh gọi điện: phải bị chặn trước khi xử lý.
+- User nói “Gọi cho X” thông qua hệ thống Assistant được chọn: giữ chức năng, nhưng xác nhận trước cuộc gọi.
+- Deny READ_CONTACTS nhưng grant CALL_PHONE; grant contacts but deny CALL_PHONE; grant SEND_SMS individually; verify UI still works per feature.
+- Verify SMS composer remains the default and SmsManager direct method has no unintended call path.
+- Test permission revocation while activity/service backgrounded; app must fail closed.
+
+**Trạng thái:** OPEN; phối hợp MainActivity/Bridge/TabAssistant owner (Giai đoạn 3/5). Không sửa code trong 6A.
+
+
+## 11. SEC-LOG-01 — Media query bị ghi vào Logcat và SharedPreferences
+
+**P2 / PRIVACY — source confirmed**
+
+### Bằng chứng
+- ViLuongBridgePlugin.queueYouTubeUntilUnlock() ghi safeQuery, video ID, fallback URL và timestamp vào SharedPreferences vl_pending_media_unlock.
+- Cùng method ghi toàn bộ safeQuery trong Log.w với nhãn LOCKED_MEDIA_DEFERRED.
+- Android Auto Backup mặc định bao gồm SharedPreferences khi không có rule loại trừ; xem SEC-BACKUP-01.
+- Trong các Native service đã rà soát, chưa thấy raw notification body, API key hoặc voice transcript trong Logcat. NotificationReaderService chỉ log package/id/reason khi nội dung trống/redacted; NativeDataMigrationPlugin, NativeGoogleDrivePlugin và NativeSalesRepository không có log calls trong các file đã kiểm tra.
+
+### Tác động
+Media query có thể chứa nội dung tìm kiếm riêng tư. Logcat có thể được thu thập trong quá trình chẩn đoán; SharedPreferences transient có thể đi vào Android Auto Backup. Chưa có bằng chứng query này chứa token, nhưng vẫn là user-intent text cần sanitize.
+
+### Hành động đề xuất
+1. Thay full query trong Logcat bằng metadata như độ dài, source enum và status.
+2. Xem vl_pending_media_unlock là state tạm/device-only; clear sau launch/cancel và expire sau thời hạn hợp lý.
+3. Không log fallback URL có query parameters hoặc user identifiers.
+4. Exclude transient preferences khỏi cloud Auto Backup theo policy sau khi test restore.
+
+**Trạng thái:** OPEN / P2. Không sửa ViLuongBridgePlugin trong 6A vì Giai đoạn 3/5 đang sở hữu bridge.
+
+
+## 12. SEC-BOOT-01 — Exported BootCompletedReceiver accepts a vendor-specific QUICKBOOT action
+
+**P2 / POTENTIAL EXTERNAL TRIGGER — static path confirmed; runtime exploitability not confirmed**
+
+### Bằng chứng
+- AndroidManifest khai báo BootCompletedReceiver với android:exported=true, không có android:permission.
+- Receiver xử lý ACTION_BOOT_COMPLETED, ACTION_LOCKED_BOOT_COMPLETED, ACTION_MY_PACKAGE_REPLACED và chuỗi android.intent.action.QUICKBOOT_POWERON.
+- Ba action chuẩn đầu tiên được Android SDK mô tả là system broadcasts/protected actions; ACTION_BOOT_COMPLETED yêu cầu RECEIVE_BOOT_COMPLETED để nhận và chỉ system mới được gửi protected broadcast. Android SDK reference không liệt kê QUICKBOOT_POWERON là action chuẩn.
+- Receiver không kiểm tra sender UID/package hay nguồn broadcast trước khi chạy nhánh QUICKBOOT_POWERON.
+- Với QUICKBOOT_POWERON, code load config và gọi AiForegroundService.shouldRunForegroundServiceOnBoot(). Điều kiện true nếu background assistant toggle đang bật cùng lockScreenAssistantEnabled, hoặc Notification Access đang được cấp; sau đó receiver gọi startForegroundService(AiForegroundService) với EXTRA_FROM_BOOT.
+- AiForegroundService chỉ là internal service exported=false; tuy nhiên receiver có thể là entrypoint để yêu cầu service khởi động.
+
+### Đánh giá
+
+Không kết luận đây chắc chắn là khai thác được: QUICKBOOT_POWERON được một số OEM dùng cho quick reboot/fast boot; Android SDK không cung cấp guarantee về protection level của chuỗi OEM này, và background FGS restrictions có thể chặn việc khởi động tùy Android version/device state. Tuy vậy, do receiver exported và không có permission gate/caller validation, cần test xem third-party APK có thể explicit-broadcast action này để đánh thức service ngoài ý muốn hay không.
+
+### Test bắt buộc
+1. Companion APK gửi explicit broadcast tới BootCompletedReceiver với QUICKBOOT_POWERON khi app target ở nền.
+2. Test khi background assistant OFF, ON + lockScreenAssistantEnabled, Notification Access granted, và từng tổ hợp riêng.
+3. Ghi lại FGS start result/exception trên Android 12/14/15+ và HONOR MagicOS.
+4. Gửi ACTION_BOOT_COMPLETED / ACTION_LOCKED_BOOT_COMPLETED / ACTION_MY_PACKAGE_REPLACED giả: phải bị Android chặn do protected-broadcast policy.
+5. Xác minh không khởi động mic/FGS ngoài ý muốn và không thay đổi trạng thái user preferences.
+
+### Hành động đề xuất
+- Nếu QUICKBOOT action không thật sự cần trên HONOR/OEM mục tiêu, loại bỏ khỏi receiver sau khi xác minh boot recovery chuẩn.
+- Nếu cần, giới hạn theo permission hoặc xác thực nguồn OEM đã có thể kiểm tra; không làm hỏng AUTO START hợp lệ.
+- Giữ WidgetActionReceiver exported=false (positive control).
+
+**Trạng thái:** OPEN / P2 / runtime validation required. Không sửa manifest/receiver trong Giai đoạn 6A.
+
+## SEC-PACKAGE-01 — Broad installed-app visibility and Google Play policy eligibility
+
+**P1 / PLAY DISTRIBUTION GATE — permission and call path confirmed; policy eligibility requires product declaration review**
+
+### Bằng chứng source
+- AndroidManifest declares `android.permission.QUERY_ALL_PACKAGES` and also has targeted `<queries>` entries for known bank, messaging, maps, media and utility packages.
+- `ViLuongBridgePlugin.getInstalledApps()` uses `PackageManager.getInstalledApplications(GET_META_DATA)`, `queryIntentActivities(ACTION_MAIN/CATEGORY_LAUNCHER)` and `LauncherApps.getProfiles()/getActivityList(null, profile)` to enumerate installed/launchable apps visible to the app.
+- Results populate the Notifications app scanner; users choose monitored apps. Scanned package names are persisted in SharedPreferences `vl_scanned_package_names`.
+- `App.tsx` hydrates app state at startup, `TabNotifications` calls `getInstalledApps()` for the scanner, and `openAppByName()` enumerates installed applications to resolve app names.
+- Source therefore uses broad visibility for user-facing app discovery/launch, not only a fixed set of targeted package queries.
+
+### Google Play policy assessment — conditional on Play distribution
+Google Play classifies installed-app inventory as personal and sensitive data. `QUERY_ALL_PACKAGES` is restricted; broad visibility is allowed only when necessary for a core user-facing feature requiring awareness/interoperability with any or all apps. Developers must submit a Play Console restricted-permission declaration explaining the core use case and why a less intrusive method is insufficient. Targeted `<queries>` is preferred when adequate.
+
+The app's primary business workflows are orders, customers, inventory and invoicing; app scanning/notification monitoring/open-by-name are supporting functions. The product owner must decide whether broad inventory is genuinely core to the intended distribution. **This static audit does not prove a policy violation**, because the distribution channel, Play listing and Play Console declaration have not been inspected.
+
+Official references:
+- Google Play restricted permission `QUERY_ALL_PACKAGES`: https://support.google.com/googleplay/android-developer/answer/10158779
+- Android package visibility and targeted `<queries>`: https://developer.android.com/training/package-visibility
+
+### Privacy and remediation review
+- Package inventory can reveal use of banking, messaging, media and personal apps.
+- `vl_scanned_package_names` is app-usage metadata stored in SharedPreferences; classify it as device-only or backup-eligible and define retention.
+- Verify only user-selected apps are used for Notification Listener filtering; do not upload all scanned packages to AI, Analytics or Drive without clear necessity/disclosure.
+- For Play distribution, prepare the restricted-permission declaration/walkthrough. If broad visibility cannot be justified as core functionality, use targeted queries and a user-mediated selection path.
+
+### Tests
+1. Compare Android 11+ with `QUERY_ALL_PACKAGES` and targeted `<queries>`; measure app-picker, app launch, notification monitor and multi-profile behavior.
+2. Known packages in `<queries>` remain discoverable when broad visibility is unavailable.
+3. App outside the targeted set is reported as unsupported or selected through a supported Android-mediated path.
+4. Uninstall apps/profiles and verify stale package entries are removed or ignored.
+5. If Google Play distribution is intended, record declaration status/approved use case before submission.
+
+**Status:** OPEN / P1 for Play distribution readiness; conditional policy review, not a confirmed violation.
+## SEC-CONTACTS-01 — Google Contacts OAuth scope and customer-data synchronization
+
+**P2 / PRIVACY & SCOPE — source confirmed; consent and real-account behavior require test**
+
+### Bằng chứng
+- `src/services/googleAuth.ts` requests OAuth scope `https://www.googleapis.com/auth/contacts`.
+- Native customer profile dispatches `customers:syncGoogleContacts` through the existing App.tsx bridge.
+- `syncCustomerToGoogleContacts()` searches Google People API by phone using `people:searchContacts` with readMask `names,phoneNumbers`; a normalized matching phone returns `alreadyExists` and existing contact data is deliberately left unchanged.
+- If no match is found, it calls `people:createContact` with only the selected customer name and phone.
+- Android requests go through the Native HTTPS allowlist to `people.googleapis.com`; this path uses Google OAuth, not Android `READ_CONTACTS/WRITE_CONTACTS`.
+
+### Assessment
+- This differs from the system contact editor (`ACTION_INSERT`), where the user completes the save locally.
+- OAuth scope `contacts` is Google account-level read/write contact access; explain it and invoke only after the user explicitly chooses Google Contacts sync.
+- Do not export full People API search responses or the entire Google address book into Room/Drive; process only the selected customer.
+- Existing matching contacts are intentionally not overwritten, but phone matching needs normalization and idempotency tests.
+
+### Required tests
+1. Sign in without Contacts scope, invoke sync: clear re-consent error; no partial contact created.
+2. Existing phone formats (0xxx, 84, +84, 0084, spaces and hyphens): report alreadyExists; do not alter name/phone/address.
+3. Missing contact: create one; repeated sync creates no duplicate.
+4. Multiple contacts with shared/alias numbers: deterministic handling; unresolved match asks user rather than overwriting.
+5. Switch Google accounts; sync must use the currently signed-in account only.
+6. Denied People API, expired token or API disabled: clear failure state and busy UI reset.
+
+**Status:** OPEN / P2. No source changes in 6A.

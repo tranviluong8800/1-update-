@@ -14,21 +14,21 @@ import {
   Play,
   SkipBack,
   SkipForward,
+  Sun,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { AssistantPlaceCard } from '../types/app';
-import { audioTaskManager, MediaPlaybackController } from '../services/audioTaskManager';
+import { audioTaskManager } from '../services/audioTaskManager';
 import {
-  _updateChannelTelemetry,
+  setMediaViewMode,
   getMediaPlayerState,
-  markChannelPlaybackEnded,
   MediaPlayerState,
-  nextVideoTrack,
   openChannelInExternal,
   playMusicTrackList,
   playVideoTrackList,
+  nextVideoTrack,
   prevMusicTrack,
   prevVideoTrack,
   nextMusicTrack,
@@ -36,10 +36,11 @@ import {
   seekVideoTo,
   stopMusic,
   stopVideo,
-  subscribeMediaPlayerCommands,
+  pauseVideo,
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
   toggleVideoPlayPause,
+  setMediaFullscreenOwner,
 } from '../services/mediaPlayerStore';
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
@@ -53,20 +54,16 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
-  nativeSetImmersiveVideoMode,
-  nativeSetVideoOrientation,
-  nativeSetMediaFullscreenActive,
+  isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
   AssistantMiniBrowser,
   AssistantMiniBrowserHandle,
 } from './AssistantMiniBrowser';
 import { Icon3D } from './Icon3D';
-import {
-  formatMediaClock,
-  loadYouTubeIframeApi,
-  YTPlayerInstance,
-} from './LiquidMediaPlayer';
+import { VideoPlayerSurface } from './VideoPlayerSurface';
+import { formatMediaClock } from './LiquidMediaPlayer';
+import { useVideoPlayerEngine } from './useVideoPlayerEngine';
 
 export interface ActiveEmbedState {
   type: 'maps_search' | 'maps_directions' | 'youtube';
@@ -91,10 +88,12 @@ interface TabWebProps {
   onSetActiveEmbed: React.Dispatch<React.SetStateAction<ActiveEmbedState | null>>;
   showMediaPlayer?: boolean;
   bottomNavHidden?: boolean;
+  assistantMovieSessionActive?: boolean;
   onUserScroll?: () => void;
 }
 
 const AUTO_HIDE_AFTER_END_MS = 10_000;
+const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
 
 export const TabWeb: React.FC<TabWebProps> = ({
   isTabActive,
@@ -106,6 +105,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   onSetActiveEmbed,
   showMediaPlayer = true,
   bottomNavHidden = false,
+  assistantMovieSessionActive = false,
   onUserScroll,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() =>
@@ -119,54 +119,53 @@ export const TabWeb: React.FC<TabWebProps> = ({
   );
   const [videoFullscreen, setVideoFullscreen] = useState(false);
   const [videoFullscreenControlsVisible, setVideoFullscreenControlsVisible] = useState(true);
+  const [videoControlsInteracting, setVideoControlsInteracting] = useState(false);
+  const [videoControlsActivityVersion, setVideoControlsActivityVersion] = useState(0);
   // YouTube does not expose manual quality selection through its IFrame API.
   // This mode passes touch input through to YouTube's own quality/settings UI.
   const [videoNativeQualityMode, setVideoNativeQualityMode] = useState(false);
+  const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
+  const [availableVideoPlaybackRates, setAvailableVideoPlaybackRates] = useState<number[]>([1]);
+  const videoLongPressRef = useRef<{ timer: number; activated: boolean; previousRate: number } | null>(null);
   const videoFullscreenHideTimerRef = useRef<number | null>(null);
   // Keep fullscreen controls visible for the entire duration of an active drag.
   const videoControlsInteractingRef = useRef(false);
   const [videoSeekDraft, setVideoSeekDraft] = useState<number | null>(null);
-  const [videoPlayerVolume, setVideoPlayerVolume] = useState<number>(() => {
-    try {
-      const value = Number(localStorage.getItem('vl_web_video_volume_v1'));
-      return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
-    } catch { return 20; }
-  });
-  const videoLastAudibleVolumeRef = useRef<number>((() => {
-    try {
-      const saved = Number(localStorage.getItem('vl_web_video_last_audible_volume_v1'));
-      if (Number.isFinite(saved) && saved > 0) return Math.max(1, Math.min(100, Math.round(saved)));
-    } catch { /* ignore */ }
-    return videoPlayerVolume > 0 ? videoPlayerVolume : 20;
-  })());
+  const [videoBrightnessDraft, setVideoBrightnessDraft] = useState<number | null>(null);
+  const [videoMuted, setVideoMuted] = useState(false);
+  const videoMutedRef = useRef(false);
+  const videoGestureFeedbackTimerRef = useRef<number | null>(null);
+  const videoLastAudibleVolumeRef = useRef<number>(savedVolume);
   const videoGestureRef = useRef<{
     startX: number; startY: number; lastX: number; lastY: number;
     left: number; top: number; width: number; height: number; startTime: number; duration: number;
-    startVolume: number; startBrightness: number; brightnessReady: boolean; mode: 'seek' | 'brightness' | 'volume' | null;
+    startVolume: number; startBrightness: number; brightnessReady: boolean; controlsWereVisible?: boolean; mode: 'seek' | 'brightness' | 'volume' | 'hold' | null;
   } | null>(null);
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
-  const [musicPopupOpen, setMusicPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
-  const [musicPopupCollapsed, setMusicPopupCollapsed] = useState(false);
   const videoPopupDragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, x: 0, y: 0 });
   const videoPopupRef = useRef<HTMLElement | null>(null);
+  const browserFullscreenOwnedRef = useRef(false);
+  const videoFullscreenRef = useRef(videoFullscreen);
+  videoFullscreenRef.current = videoFullscreen;
   const videoPipPlaceholderRef = useRef<Comment | null>(null);
   const [systemPipActive, setSystemPipActive] = useState(false);
   const [musicHideCountdownSec, setMusicHideCountdownSec] = useState<number | null>(null);
   const [videoHideCountdownSec, setVideoHideCountdownSec] = useState<number | null>(null);
 
-  const videoYtHostRef = useRef<HTMLDivElement | null>(null);
-  const videoYtPlayerRef = useRef<YTPlayerInstance | null>(null);
-  const videoYtReadyRef = useRef(false);
-  const videoResumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
-  const activeVideoTrackRef = useRef(playerState.video.currentTrack);
-  const isVideoPlayingRef = useRef(false);
-  // Distinguish an assistant/notification pause from a pause initiated by the
-  // user through YouTube's own iframe controls.
-  const videoPauseRequestedByInterruptRef = useRef(false);
-
-  activeVideoTrackRef.current = playerState.video.currentTrack;
-  isVideoPlayingRef.current = playerState.video.isPlaying;
+  const {
+    hostRef: videoYtHostRef,
+    playerRef: videoYtPlayerRef,
+    readyRef: videoYtReadyRef,
+    activeTrackRef: activeVideoTrackRef,
+    isPlayingRef: isVideoPlayingRef,
+    stopEngine: stopVideoYtEngine,
+    applyVolume: applyVolumeToVideoEngine,
+    retryCurrentVideo: retryVideoYtEngine,
+  } = useVideoPlayerEngine({
+    playerState, savedVolume, videoMuted, videoPlaybackRate,
+    setVideoPlaybackRate, setAvailableVideoPlaybackRates,
+  });
 
   useEffect(() => {
     const bridge = getBridge();
@@ -219,6 +218,32 @@ export const TabWeb: React.FC<TabWebProps> = ({
       placeholder.remove();
     }
     videoPipPlaceholderRef.current = null;
+  }, []);
+
+  // The Native Shell covers this legacy React tree. Pause only the video channel
+  // and dismiss its floating/fullscreen controls so hidden video cannot keep playing.
+  // Music is intentionally untouched and may continue through the existing native service.
+  useEffect(() => {
+    const handleNativeShellOpen = () => {
+      pauseVideo(false);
+      setVideoPopupOpen(false);
+      setVideoPopupCollapsed(false);
+      setVideoFullscreen(false);
+      setUnifiedVideoFullscreen(false);
+      setVideoNativeQualityMode(false);
+      setVideoSeekDraft(null);
+      setVideoBrightnessDraft(null);
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+      if (videoGestureFeedbackTimerRef.current !== null) {
+        window.clearTimeout(videoGestureFeedbackTimerRef.current);
+        videoGestureFeedbackTimerRef.current = null;
+      }
+    };
+    window.addEventListener('vl:native-shell-open', handleNativeShellOpen);
+    return () => window.removeEventListener('vl:native-shell-open', handleNativeShellOpen);
   }, []);
 
   useEffect(() => {
@@ -298,21 +323,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
     return () => window.clearInterval(interval);
   }, [playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
 
-  // Allow automatic system PiP only while the Web tab itself is visible and
-  // its video is actually playing. This avoids showing the wrong app tab in PiP
-  // when the user has switched to Orders/Assistant but the video engine persists.
+  // System PiP is intentionally opt-in only through the explicit player menu.
   useEffect(() => {
-    nativeSetVideoPictureInPictureEligible(
-      Boolean(isTabActive && playerState.activeChannel === 'video' && playerState.video.isPlaying)
-    );
+    nativeSetVideoPictureInPictureEligible(false);
     return () => nativeSetVideoPictureInPictureEligible(false);
-  }, [isTabActive, playerState.activeChannel, playerState.video.isPlaying]);
+  }, []);
 
   // Back hardware support for video fullscreen in Tab Web (clean exit without black screen)
   useEffect(() => {
     if (!videoFullscreen || !isTabActive) return;
     return registerBackModalHandler('tab-web-video-fullscreen', () => {
-      setVideoFullscreen(false);
+      setUnifiedVideoFullscreen(false);
       return true;
     });
   }, [videoFullscreen, isTabActive]);
@@ -321,13 +342,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     setVideoPopupOpen(false);
     setVideoPopupCollapsed(false);
-    setVideoFullscreen(false);
+    setUnifiedVideoFullscreen(false);
     videoPopupDragRef.current.x = 0;
     videoPopupDragRef.current.y = 0;
   }, [playerState.video.currentTrack?.id]);
   useEffect(() => {
-    setMusicPopupOpen(false);
-    setMusicPopupCollapsed(false);
     videoPopupDragRef.current.x = 0;
     videoPopupDragRef.current.y = 0;
   }, [playerState.music.currentTrack?.id]);
@@ -335,16 +354,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (playerState.activeChannel !== 'video') {
       setVideoPopupOpen(false);
       setVideoPopupCollapsed(false);
-      setVideoFullscreen(false);
-    }
-    if (playerState.activeChannel !== 'music') {
-      setMusicPopupOpen(false);
-      setMusicPopupCollapsed(false);
+      setUnifiedVideoFullscreen(false);
     }
   }, [playerState.activeChannel]);
 
   const handleVideoPopupPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button,input,a')) return;
+    if ((e.target as HTMLElement).closest('button,input,select,label,a,summary,details')) return;
     const d = videoPopupDragRef.current;
     d.active = true; d.startX = e.clientX; d.startY = e.clientY; d.originX = d.x; d.originY = d.y;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -369,74 +384,135 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoPopupDragRef.current.active = false;
   };
 
+  // One lease covers both the floating video popup and fullscreen view.
+  // Depend on the combined state so popup <-> fullscreen transitions do not
+  // briefly release and reacquire Android's fullscreen ownership.
+  const videoUiOwnsFullscreen = videoPopupOpen || videoFullscreen;
+  useEffect(() => {
+    setMediaFullscreenOwner('video-ui', videoUiOwnsFullscreen);
+    return () => setMediaFullscreenOwner('video-ui', false);
+  }, [videoUiOwnsFullscreen]);
+
   useEffect(() => {
     if (!isTabActive || !playerState.video.currentTrack) {
-      setVideoFullscreen(false);
+      setUnifiedVideoFullscreen(false);
     }
   }, [isTabActive, playerState.video.currentTrack]);
 
-  const stopVideoYtEngine = () => {
-    if (videoYtPlayerRef.current) {
-      try {
-        videoYtPlayerRef.current.stopVideo();
-      } catch {
-        // Ignore
-      }
-      try {
-        videoYtPlayerRef.current.destroy();
-      } catch {
-        // Ignore
-      }
-      videoYtPlayerRef.current = null;
-      videoYtReadyRef.current = false;
-    }
-    if (videoYtHostRef.current) {
-      videoYtHostRef.current.innerHTML = '';
-    }
-  };
-
-  const applyVolumeToVideoEngine = (_effectiveMediaVolume: number) => {
-    // The video player's own slider is independent from the app-wide media volume.
-    // Do not clamp it to the global volume: that made the in-player slider unable to raise sound.
-    const playerVolume = Math.max(0, Math.min(100, Math.round(videoPlayerVolume)));
-    if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-      try {
-        videoYtPlayerRef.current.setVolume(playerVolume);
-        if (playerVolume <= 0) videoYtPlayerRef.current.mute?.();
-        else videoYtPlayerRef.current.unMute?.();
-      } catch {
-        // Ignore
-      }
-    }
-  };
-
+  // When an Assistant-launched movie session ends, remove fixed player layers
+  // before the source tab becomes interactive again. Playback state is untouched.
   useEffect(() => {
-    try {
-      localStorage.setItem('vl_web_video_volume_v1', String(videoPlayerVolume));
-      if (videoPlayerVolume > 0) {
-        videoLastAudibleVolumeRef.current = videoPlayerVolume;
-        localStorage.setItem('vl_web_video_last_audible_volume_v1', String(videoPlayerVolume));
-      }
-    } catch { /* ignore */ }
-    applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-  }, [videoPlayerVolume]);
-
-  const revealVideoFullscreenControls = () => {
-    setVideoFullscreenControlsVisible(true);
+    if (assistantMovieSessionActive || isTabActive) return;
+    setVideoPopupOpen(false);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(false);
+    setVideoNativeQualityMode(false);
+    setVideoSeekDraft(null);
+    setVideoBrightnessDraft(null);
     if (videoFullscreenHideTimerRef.current !== null) {
       window.clearTimeout(videoFullscreenHideTimerRef.current);
       videoFullscreenHideTimerRef.current = null;
     }
-    if (videoFullscreen && isVideoPlayingRef.current && !videoNativeQualityMode && !videoControlsInteractingRef.current) {
-      videoFullscreenHideTimerRef.current = window.setTimeout(() => {
-        // A slider drag or button interaction must never lose its controls midway.
-        if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
-      }, 3000);
+    videoControlsInteractingRef.current = false;
+  }, [assistantMovieSessionActive, isTabActive]);
+
+  useEffect(() => {
+    if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
+    videoMutedRef.current = videoMuted || savedVolume <= 0;
+    applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
+  }, [savedVolume, videoMuted]);
+
+  const enterVideoFullscreen = (event?: React.SyntheticEvent<HTMLButtonElement>) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    // Ignore the synthetic click that Android WebView may dispatch after the
+    // touch pointer-up already switched the player to fullscreen.
+    if (videoFullscreen) return;
+    const surface = videoPopupRef.current;
+    // Request fullscreen directly in the tap handler so Android WebView can
+    // validate the user gesture; CSS/native fullscreen remains the fallback.
+    if (surface && typeof surface.requestFullscreen === 'function' && document.fullscreenElement !== surface) {
+      try {
+        const requestResult = surface.requestFullscreen();
+        if (requestResult && typeof requestResult.catch === 'function') {
+          void requestResult.catch((error) => {
+            console.warn('[TabWeb] Browser fullscreen request rejected; using native/CSS fullscreen fallback.', error);
+          });
+        }
+      } catch (error) {
+        console.warn('[TabWeb] Browser fullscreen request failed; using native/CSS fullscreen fallback.', error);
+      }
     }
+    setVideoPopupOpen(true);
+    setVideoPopupCollapsed(false);
+    setUnifiedVideoFullscreen(true);
+  };
+
+  const openVideoPopup = (event?: React.SyntheticEvent<HTMLButtonElement>) => {
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (videoPopupOpen) return;
+    setVideoPopupOpen(true);
+    setVideoPopupCollapsed(false);
+  };
+
+  function setUnifiedVideoFullscreen(active: boolean): void {
+    setVideoFullscreen(active);
+    if (active) {
+      setVideoFullscreenControlsVisible(true);
+      window.requestAnimationFrame(() => revealVideoFullscreenControls());
+    } else {
+      videoControlsInteractingRef.current = false;
+      setVideoControlsInteracting(false);
+      setVideoFullscreenControlsVisible(true);
+      if (typeof document !== 'undefined' && document.fullscreenElement === videoPopupRef.current) {
+        // This is an app-requested exit. Suppress the resulting fullscreenchange
+        // event so it cannot be mistaken for a user-initiated browser exit.
+        browserFullscreenOwnedRef.current = false;
+        try {
+          const exitResult = document.exitFullscreen?.();
+          if (exitResult && typeof exitResult.catch === 'function') void exitResult.catch(() => {});
+        } catch { /* CSS/native fullscreen fallback remains available. */ }
+      }
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+    }
+  }
+
+  useEffect(() => {
+    const handleBrowserFullscreenChange = () => {
+      const surface = videoPopupRef.current;
+      const stillOwnedByVideo = Boolean(surface && document.fullscreenElement === surface);
+      if (stillOwnedByVideo) {
+        browserFullscreenOwnedRef.current = true;
+        return;
+      }
+
+      // Only collapse React/native fullscreen when this video previously owned
+      // the browser Fullscreen API. CSS/native fallback has no fullscreenElement
+      // and must remain active until its own exit path runs.
+      if (!browserFullscreenOwnedRef.current) return;
+      browserFullscreenOwnedRef.current = false;
+      if (videoFullscreenRef.current) setUnifiedVideoFullscreen(false);
+    };
+
+    document.addEventListener('fullscreenchange', handleBrowserFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleBrowserFullscreenChange);
+      browserFullscreenOwnedRef.current = false;
+    };
+  }, []);
+
+  const revealVideoFullscreenControls = () => {
+    setVideoFullscreenControlsVisible(true);
+    setVideoControlsActivityVersion((value) => value + 1);
   };
 
   const beginVideoControlsInteraction = () => {
     videoControlsInteractingRef.current = true;
+    setVideoControlsInteracting(true);
     setVideoFullscreenControlsVisible(true);
     if (videoFullscreenHideTimerRef.current !== null) {
       window.clearTimeout(videoFullscreenHideTimerRef.current);
@@ -447,73 +523,92 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const endVideoControlsInteraction = () => {
     if (!videoControlsInteractingRef.current) return;
     videoControlsInteractingRef.current = false;
+    setVideoControlsInteracting(false);
     revealVideoFullscreenControls();
+  };
+
+  const applyVideoPlaybackRate = (rate: number, reportFailure = false): boolean => {
+    const player = videoYtPlayerRef.current;
+    const safeRate = Number.isFinite(rate) ? rate : 1;
+    const supportedRates = player?.getAvailablePlaybackRates?.() || availableVideoPlaybackRates;
+    if (!player || !videoYtReadyRef.current || typeof player.setPlaybackRate !== 'function') {
+      if (reportFailure) {
+        console.warn('[TabWeb][YouTube] Không thể đổi tốc độ: IFrame API chưa sẵn sàng hoặc không có setPlaybackRate.');
+        showFloatingToast({ severity: 'warning', title: 'YouTube chưa đổi được tốc độ', message: 'Trình phát chưa sẵn sàng điều khiển tốc độ. Thử lại sau khi video phát ổn định.' });
+      }
+      return false;
+    }
+    if (!supportedRates.includes(safeRate)) {
+      if (reportFailure) {
+        console.warn('[TabWeb][YouTube] Nguồn không hỗ trợ tốc độ yêu cầu.', { requestedRate: safeRate, supportedRates });
+        showFloatingToast({ severity: 'warning', title: 'Nguồn YouTube không hỗ trợ tốc độ này', message: `Các mức nguồn hỗ trợ: ${supportedRates.map((value) => `${value}x`).join(', ') || 'chỉ tốc độ mặc định'}. Có thể mở ⚙ của YouTube để kiểm tra.` });
+      }
+      return false;
+    }
+    try {
+      player.setPlaybackRate(safeRate);
+      setVideoPlaybackRate(safeRate);
+      window.setTimeout(() => {
+        if (videoYtPlayerRef.current !== player || !videoYtReadyRef.current) return;
+        let actualRate: number | undefined;
+        try { actualRate = player.getPlaybackRate?.(); } catch { actualRate = undefined; }
+        if (typeof actualRate === 'number' && Math.abs(actualRate - safeRate) > 0.01) {
+          console.warn('[TabWeb][YouTube] YouTube không áp dụng tốc độ được yêu cầu.', { requestedRate: safeRate, actualRate, supportedRates });
+          if (reportFailure) {
+            showFloatingToast({ severity: 'warning', title: 'YouTube từ chối đổi tốc độ', message: `Đã yêu cầu ${safeRate}x nhưng nguồn vẫn phát ở ${actualRate}x. Dùng ⚙ → Tốc độ phát của YouTube nếu có.` });
+          }
+        }
+      }, 650);
+      return true;
+    } catch (error) {
+      console.warn('[TabWeb][YouTube] setPlaybackRate thất bại.', error);
+      if (reportFailure) {
+        showFloatingToast({ severity: 'warning', title: 'Không đổi được tốc độ YouTube', message: 'Nguồn phát hoặc iframe đã từ chối lệnh đổi tốc độ. Hãy thử menu ⚙ của YouTube.' });
+      }
+      return false;
+    }
+  };
+
+  const clearVideoLongPress = (restoreRate: boolean) => {
+    const hold = videoLongPressRef.current;
+    if (!hold) return;
+    window.clearTimeout(hold.timer);
+    videoLongPressRef.current = null;
+    if (restoreRate && hold.activated) applyVideoPlaybackRate(hold.previousRate);
   };
 
   useEffect(() => {
     if (!videoFullscreen) {
       videoControlsInteractingRef.current = false;
+      setVideoControlsInteracting(false);
       setVideoFullscreenControlsVisible(true);
       setVideoNativeQualityMode(false);
-      if (videoFullscreenHideTimerRef.current !== null) {
-        window.clearTimeout(videoFullscreenHideTimerRef.current);
-        videoFullscreenHideTimerRef.current = null;
-      }
       return;
     }
     revealVideoFullscreenControls();
+  }, [videoFullscreen]);
+
+  // Single owner for fullscreen auto-hide: pauses while the user is touching
+  // controls and restarts the full delay after the interaction ends.
+  useEffect(() => {
+    if (videoFullscreenHideTimerRef.current !== null) {
+      window.clearTimeout(videoFullscreenHideTimerRef.current);
+      videoFullscreenHideTimerRef.current = null;
+    }
+    if (!videoFullscreen || !videoFullscreenControlsVisible || videoNativeQualityMode || videoControlsInteracting) return;
+    videoFullscreenHideTimerRef.current = window.setTimeout(() => {
+      videoFullscreenHideTimerRef.current = null;
+      if (!videoControlsInteractingRef.current) setVideoFullscreenControlsVisible(false);
+    }, 5000);
     return () => {
       if (videoFullscreenHideTimerRef.current !== null) {
         window.clearTimeout(videoFullscreenHideTimerRef.current);
         videoFullscreenHideTimerRef.current = null;
       }
     };
-  }, [videoFullscreen, playerState.video.isPlaying, videoNativeQualityMode]);
+  }, [videoFullscreen, videoFullscreenControlsVisible, videoNativeQualityMode, videoControlsInteracting, videoControlsActivityVersion]);
 
 
-  useEffect(() => {
-    if (videoFullscreen) {
-      void nativeSetImmersiveVideoMode(true);
-      void nativeSetVideoOrientation('landscape');
-      void nativeSetMediaFullscreenActive(true);
-    } else {
-      void nativeSetImmersiveVideoMode(false);
-      void nativeSetVideoOrientation('auto');
-      void nativeSetMediaFullscreenActive(false);
-      void nativeSetVideoScreenBrightness(-1);
-    }
-  }, [videoFullscreen]);
-
-  // Move the fullscreen player out of transformed/overflow-clipped tab containers.
-  // Restore it to its exact React-owned position when fullscreen ends.
-  const videoFullscreenPlaceholderRef = useRef<Comment | null>(null);
-  useEffect(() => {
-    const playerNode = videoPopupRef.current;
-    if (!playerNode || typeof document === 'undefined') return;
-    if (videoFullscreen) {
-      if (playerNode.parentNode !== document.body) {
-        const placeholder = document.createComment('vl-video-player-home');
-        playerNode.parentNode?.insertBefore(placeholder, playerNode);
-        videoFullscreenPlaceholderRef.current = placeholder;
-        document.body.appendChild(playerNode);
-      }
-    } else {
-      const placeholder = videoFullscreenPlaceholderRef.current;
-      if (placeholder?.parentNode) {
-        placeholder.parentNode.insertBefore(playerNode, placeholder);
-        placeholder.parentNode.removeChild(placeholder);
-      }
-      videoFullscreenPlaceholderRef.current = null;
-    }
-    return () => {
-      const placeholder = videoFullscreenPlaceholderRef.current;
-      if (placeholder?.parentNode && playerNode.parentNode === document.body) {
-        placeholder.parentNode.insertBefore(playerNode, placeholder);
-        placeholder.parentNode.removeChild(placeholder);
-      }
-      videoFullscreenPlaceholderRef.current = null;
-    };
-  }, [videoFullscreen]);
 
   const handleDownloadCurrentVideo = async () => {
     const url = await nativeGetCurrentEmbeddedVideoUrl();
@@ -541,7 +636,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   const openNativeVideoQualityControls = () => {
     if (!videoFullscreen) {
-      setVideoFullscreen(true);
+      setUnifiedVideoFullscreen(true);
       setVideoPopupOpen(true);
       setVideoPopupCollapsed(false);
     }
@@ -564,19 +659,92 @@ export const TabWeb: React.FC<TabWebProps> = ({
     event.preventDefault();
     const rect = target.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    setVideoSeekDraft(null);
+    setVideoBrightnessDraft(null);
+    let startTime = playerState.video.currentTimeSec;
+    let duration = playerState.video.durationSec || playerState.video.currentTrack?.durationSec || 0;
+    const livePlayer = videoYtPlayerRef.current;
+    if (livePlayer && videoYtReadyRef.current) {
+      try {
+        const liveTime = livePlayer.getCurrentTime?.();
+        const liveDuration = livePlayer.getDuration?.();
+        if (Number.isFinite(liveTime) && liveTime >= 0) startTime = liveTime;
+        if (Number.isFinite(liveDuration) && liveDuration > 0) duration = liveDuration;
+      } catch { /* Use the latest store telemetry when the iframe is transitioning. */ }
+    }
     const gesture = {
       startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY,
       left: rect.left, top: rect.top, width: rect.width, height: rect.height,
-      startTime: playerState.video.currentTimeSec, duration: Math.max(1, playerState.video.durationSec || 1),
-      startVolume: videoPlayerVolume, startBrightness: 50, brightnessReady: false, mode: null as 'seek' | 'brightness' | 'volume' | null,
+      startTime: Math.max(0, startTime), duration: Math.max(0, duration),
+      startVolume: savedVolume, startBrightness: 50, brightnessReady: true,
+      controlsWereVisible: videoFullscreenControlsVisible,
+      mode: null as 'seek' | 'brightness' | 'volume' | 'hold' | null,
     };
     videoGestureRef.current = gesture;
+    if (videoFullscreen && !videoNativeQualityMode && event.pointerType !== 'mouse') {
+      const hold = { timer: 0, activated: false, previousRate: videoPlaybackRate };
+      hold.timer = window.setTimeout(() => {
+        if (videoGestureRef.current !== gesture || gesture.mode) return;
+        const fastRate = [...availableVideoPlaybackRates].filter((rate) => rate > 1).sort((a, b) => b - a)[0];
+        if (!fastRate) {
+          console.warn('[TabWeb][YouTube] Nguồn không công bố tốc độ phát nhanh.', { availableVideoPlaybackRates });
+          showFloatingToast({ severity: 'warning', title: 'Nguồn không hỗ trợ phát nhanh', message: 'Video này chỉ công bố tốc độ 1x. Không thể ép tốc độ 2x bằng điều khiển ứng dụng.' });
+          return;
+        }
+        const applied = applyVideoPlaybackRate(fastRate, true);
+        if (!applied) return;
+        hold.activated = true;
+        gesture.mode = 'hold';
+      }, 450);
+      videoLongPressRef.current = hold;
+    }
     try { target.setPointerCapture(event.pointerId); } catch { /* ignore */ }
     void nativeGetVideoScreenBrightness().then((brightness) => {
       if (videoGestureRef.current !== gesture || brightness === null) return;
-      gesture.startBrightness = brightness;
-      gesture.brightnessReady = true;
+      // Replace the safe 50% fallback only before the user's finger has moved.
+      if (gesture.lastX === gesture.startX && gesture.lastY === gesture.startY) {
+        gesture.startBrightness = brightness;
+      }
     });
+  };
+
+  // Android WebView may dispatch touch events without a reliable pointer-capture
+  // lifecycle over the fullscreen video layer. Route native TouchEvents through
+  // the same gesture state machine; touch PointerEvents are ignored below to
+  // prevent handling one physical gesture twice.
+  const handleVideoTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!videoFullscreen || videoNativeQualityMode || event.changedTouches.length !== 1) return;
+    const touch = event.changedTouches[0];
+    const pointerLike = {
+      currentTarget: event.currentTarget, target: event.target,
+      clientX: touch.clientX, clientY: touch.clientY, pointerType: 'touch',
+      pointerId: -1, preventDefault: () => event.preventDefault(),
+    } as unknown as React.PointerEvent<HTMLDivElement>;
+    beginVideoControlsInteraction();
+    handleVideoGestureStart(pointerLike);
+  };
+
+  const handleVideoTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!videoGestureRef.current || event.changedTouches.length !== 1) return;
+    event.preventDefault();
+    const touch = event.changedTouches[0];
+    handleVideoGestureMove({
+      currentTarget: event.currentTarget, target: event.target,
+      clientX: touch.clientX, clientY: touch.clientY, pointerType: 'touch',
+      pointerId: -1, preventDefault: () => event.preventDefault(),
+    } as unknown as React.PointerEvent<HTMLDivElement>);
+  };
+
+  const handleVideoTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!videoGestureRef.current) return;
+    const touch = event.changedTouches[0];
+    handleVideoGestureEnd({
+      currentTarget: event.currentTarget, target: event.target,
+      clientX: touch?.clientX ?? videoGestureRef.current.lastX,
+      clientY: touch?.clientY ?? videoGestureRef.current.lastY,
+      pointerType: 'touch', pointerId: -1,
+      preventDefault: () => event.preventDefault(),
+    } as unknown as React.PointerEvent<HTMLDivElement>);
   };
 
   const handleVideoGestureMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -586,16 +754,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
     if (!gesture.mode && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
+      clearVideoLongPress(false);
       const localStartX = gesture.startX - gesture.left;
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
+      if (gesture.mode === 'volume') audioTaskManager.beginUserMediaVolumeDrag();
     }
-    if (gesture.mode === 'brightness' && gesture.brightnessReady) {
+    if (gesture.mode === 'seek' && gesture.duration > 0) {
+      const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+      setVideoSeekDraft(next);
+    } else if (gesture.mode === 'brightness' && gesture.brightnessReady) {
       const next = Math.max(1, Math.min(100, gesture.startBrightness - (dy / gesture.height) * 100));
+      setVideoBrightnessDraft(Math.round(next));
       void nativeSetVideoScreenBrightness(next);
     } else if (gesture.mode === 'volume') {
       const next = Math.max(0, Math.min(100, Math.round(gesture.startVolume - (dy / gesture.height) * 100)));
-      if (next > 0) videoLastAudibleVolumeRef.current = next;
-      setVideoPlayerVolume(next);
+      if (next > 0) {
+        videoLastAudibleVolumeRef.current = next;
+        videoMutedRef.current = false;
+        setVideoMuted(false);
+      } else {
+        videoMutedRef.current = true;
+        setVideoMuted(true);
+      }
+      audioTaskManager.setUserMediaVolume(next);
     }
     gesture.lastX = event.clientX;
     gesture.lastY = event.clientY;
@@ -604,294 +785,36 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const handleVideoGestureEnd = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = videoGestureRef.current;
     videoGestureRef.current = null;
-    if (gesture?.mode === 'seek') {
+    if (gesture?.mode === 'volume') audioTaskManager.endUserMediaVolumeDrag();
+    clearVideoLongPress(true);
+    if (gesture?.mode === 'seek' && gesture.duration > 0) {
       const dx = event.clientX - gesture.startX;
       const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+      setVideoSeekDraft(null);
       seekVideoTo(next);
+    } else if (gesture?.mode === 'brightness') {
+      setVideoBrightnessDraft((current) => current);
     } else if (gesture && !gesture.mode && videoFullscreen) {
       // A simple tap reveals the fullscreen controls; it must not unexpectedly
       // toggle playback. Play/pause remains an explicit button action.
       revealVideoFullscreenControls();
     }
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+    if (videoGestureFeedbackTimerRef.current !== null) window.clearTimeout(videoGestureFeedbackTimerRef.current);
+    if (gesture?.mode === 'seek' || gesture?.mode === 'brightness' || gesture?.mode === 'volume') {
+      videoGestureFeedbackTimerRef.current = window.setTimeout(() => {
+        setVideoSeekDraft(null);
+        setVideoBrightnessDraft(null);
+        videoGestureFeedbackTimerRef.current = null;
+      }, 900);
+    }
     if (videoFullscreen) {
+      // Every completed touch (tap, swipe or long-press) reveals controls and
+      // restarts the single 5-second hide timer. Never hide synchronously on tap.
       endVideoControlsInteraction();
       revealVideoFullscreenControls();
     }
   };
-
-  // Mount dedicated Video Player YouTube IFrame engine (completely separate from Music Player)
-  useEffect(() => {
-    const track = playerState.video.currentTrack;
-    if (!track || !track.playableInApp || track.isSearchOnly || !track.youtubeVideoId) {
-      stopVideoYtEngine();
-      videoResumeSnapshotRef.current = null;
-      return;
-    }
-    // Only the active channel may own the single shared media controller.
-    // Re-run this effect on channel changes so interrupt/volume controls never
-    // remain attached to a paused player from the previous channel.
-    if (playerState.activeChannel !== 'video') {
-      stopVideoYtEngine();
-      return;
-    }
-    // Keep the single YouTube iframe and its media controller mounted while
-    // another app tab is selected. The parent Web tab is hidden by App.tsx, but
-    // tearing this iframe down here stopped background audio and left Android's
-    // MediaSession pointing at a player that no longer existed. Reuse the same
-    // player when Web becomes visible again; only a track/channel change releases it.
-    if (videoResumeSnapshotRef.current?.trackId !== track.id) {
-      videoResumeSnapshotRef.current = null;
-    }
-    const resumeSnapshot = videoResumeSnapshotRef.current;
-
-    let cancelled = false;
-    stopVideoYtEngine();
-
-    const controller: MediaPlaybackController = {
-      kind: 'movie',
-      isPlaying: () => isVideoPlayingRef.current,
-      pauseForInterrupt: () => {
-        if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-          try {
-            videoPauseRequestedByInterruptRef.current = true;
-            videoYtPlayerRef.current.pauseVideo();
-          } catch {
-            videoPauseRequestedByInterruptRef.current = false;
-          }
-        }
-      },
-      resumeFromInterrupt: () => {
-        if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-          try {
-            videoPauseRequestedByInterruptRef.current = false;
-            videoYtPlayerRef.current.playVideo();
-          } catch {
-            // Ignore
-          }
-        }
-      },
-      applyEffectiveVolume: (effectiveVol0To100) => {
-        applyVolumeToVideoEngine(effectiveVol0To100);
-      },
-      stopAndRelease: stopVideoYtEngine,
-    };
-    audioTaskManager.registerMediaController(controller);
-
-    const mountYt = async () => {
-      const YT = await loadYouTubeIframeApi();
-      if (cancelled || !videoYtHostRef.current) return;
-      if (!YT?.Player) {
-        _updateChannelTelemetry('video', {
-          isLoading: false,
-          isPlaying: false,
-          errorMessage: 'Không tải được trình phát YouTube trong ứng dụng. Bấm "Mở trên YouTube" để xem ngay.',
-        });
-        return;
-      }
-
-      const mountEl = document.createElement('div');
-      mountEl.className = 'w-full h-full';
-      videoYtHostRef.current.innerHTML = '';
-      videoYtHostRef.current.appendChild(mountEl);
-
-      try {
-        videoYtPlayerRef.current = new YT.Player(mountEl, {
-          videoId: track.youtubeVideoId!,
-          width: '100%',
-          height: '100%',
-          playerVars: {
-            autoplay: 1,
-            playsinline: 1,
-            enablejsapi: 1,
-            rel: 0,
-            modestbranding: 1,
-            // Use YouTube's native controls for quality selection. The IFrame API
-            // no longer supports getAvailableQualityLevels/setPlaybackQuality.
-            controls: 1,
-            origin: window.location.origin,
-          },
-          events: {
-            onReady: (e) => {
-              if (cancelled) return;
-              videoYtReadyRef.current = true;
-              applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-              try {
-                const iframe = e.target.getIframe?.();
-                if (iframe) {
-                  iframe.style.width = '100%';
-                  iframe.style.height = '100%';
-                  iframe.style.position = 'absolute';
-                  iframe.style.inset = '0';
-                  iframe.style.border = '0';
-                }
-              } catch { /* Native controls remain available even if iframe sizing fails. */ }
-              try {
-                const dur = e.target.getDuration();
-                if (Number.isFinite(dur) && dur > 0) {
-                  _updateChannelTelemetry('video', { durationSec: dur });
-                }
-                if (resumeSnapshot && resumeSnapshot.trackId === track.id) {
-                  if (resumeSnapshot.currentTimeSec > 0) {
-                    e.target.seekTo(resumeSnapshot.currentTimeSec, true);
-                  }
-                  videoResumeSnapshotRef.current = null;
-                  if (resumeSnapshot.wasPlaying) e.target.playVideo();
-                  else e.target.pauseVideo();
-                } else {
-                  e.target.playVideo();
-                }
-              } catch {
-                // Autoplay blocked
-              }
-            },
-            onStateChange: (e) => {
-              if (cancelled) return;
-              // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
-              if (e.data === 1) {
-                videoPauseRequestedByInterruptRef.current = false;
-                const dur = e.target.getDuration();
-                // Keep the shared audio arbiter in sync with the real YouTube
-                // player. Assistant/notification interruptions rely on this flag
-                // to pause and later resume the currently active media controller.
-                audioTaskManager.notifyMediaPlaybackState(true, false);
-                _updateChannelTelemetry('video', {
-                  isPlaying: true,
-                  isLoading: false,
-                  durationSec: Number.isFinite(dur) && dur > 0 ? dur : undefined,
-                  errorMessage: null,
-                  endedAtMs: null,
-                });
-              } else if (e.data === 3) {
-                _updateChannelTelemetry('video', { isLoading: true });
-              } else if (e.data === 2) {
-                const wasPausedByInterrupt = videoPauseRequestedByInterruptRef.current;
-                videoPauseRequestedByInterruptRef.current = false;
-                // Pauses from the iframe's own controls are user intent. Do not
-                // let the next assistant interruption resume a manually paused video.
-                audioTaskManager.notifyMediaPlaybackState(false, !wasPausedByInterrupt);
-                _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
-              } else if (e.data === 0) {
-                audioTaskManager.notifyMediaPlaybackState(false, false);
-                const curV = getMediaPlayerState().video;
-                if (curV.queue.length > 1 && curV.currentIndex < curV.queue.length - 1) {
-                  _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
-                  nextVideoTrack();
-                } else {
-                  markChannelPlaybackEnded('video');
-                }
-              }
-            },
-            onError: () => {
-              if (cancelled) return;
-              audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', {
-                isPlaying: false,
-                isLoading: false,
-                errorMessage: 'Video này hạn chế nhúng trực tiếp hoặc cần mạng ổn định. Dùng nút "Mở trên YouTube" để xem ngay.',
-              });
-            },
-          },
-        });
-      } catch {
-        _updateChannelTelemetry('video', {
-          isLoading: false,
-          isPlaying: false,
-          errorMessage: 'Không khởi tạo được trình phát video YouTube.',
-        });
-      }
-    };
-
-    void mountYt();
-
-    return () => {
-      cancelled = true;
-      // Save position before releasing the iframe. The video surface is rebuilt
-      // when the user returns to Web, without restarting from 00:00.
-      if (videoYtPlayerRef.current && videoYtReadyRef.current) {
-        try {
-          const currentTimeSec = videoYtPlayerRef.current.getCurrentTime();
-          videoResumeSnapshotRef.current = {
-            trackId: track.id,
-            currentTimeSec: Number.isFinite(currentTimeSec) && currentTimeSec >= 0 ? currentTimeSec : 0,
-            wasPlaying: isVideoPlayingRef.current,
-          };
-        } catch {
-          videoResumeSnapshotRef.current = {
-            trackId: track.id,
-            currentTimeSec: getMediaPlayerState().video.currentTimeSec || 0,
-            wasPlaying: isVideoPlayingRef.current,
-          };
-        }
-      }
-      audioTaskManager.unregisterMediaController(controller);
-      stopVideoYtEngine();
-    };
-  }, [playerState.video.currentTrack?.id, playerState.activeChannel]);
-
-  // Poll playback position & duration for Video seek bar
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const track = activeVideoTrackRef.current;
-      if (!track || !videoYtPlayerRef.current || !videoYtReadyRef.current) return;
-      try {
-        const cur = videoYtPlayerRef.current.getCurrentTime();
-        const dur = videoYtPlayerRef.current.getDuration();
-        if (Number.isFinite(cur) && cur >= 0) {
-          _updateChannelTelemetry('video', {
-            currentTimeSec: cur,
-            durationSec: Number.isFinite(dur) && dur > 0 ? dur : undefined,
-          });
-        }
-      } catch {
-        // Ignore transient poll errors
-      }
-    }, 450);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Subscribe to Video channel commands ONLY
-  useEffect(() => {
-    return subscribeMediaPlayerCommands((cmd) => {
-      if (cmd.target !== 'video') return;
-      const track = activeVideoTrackRef.current;
-
-      if (cmd.type === 'stop') {
-        stopVideoYtEngine();
-        return;
-      }
-
-      if (!track || !videoYtPlayerRef.current || !videoYtReadyRef.current) return;
-      if (cmd.type === 'play') {
-        // A transport/UI play command is an explicit user choice; clear any
-        // previous manual-pause latch before the YouTube state callback arrives.
-        audioTaskManager.notifyMediaPlaybackState(true, Boolean(cmd.byUser));
-        try {
-          applyVolumeToVideoEngine(audioTaskManager.getEffectiveMediaVolume());
-          videoYtPlayerRef.current.playVideo();
-        } catch {
-          // Ignore
-        }
-      } else if (cmd.type === 'pause') {
-        // Preserve a user's deliberate pause so assistant/notification
-        // interruptions never unexpectedly resume the video afterward.
-        audioTaskManager.notifyMediaPlaybackState(false, Boolean(cmd.byUser));
-        try {
-          videoYtPlayerRef.current.pauseVideo();
-          _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
-        } catch {
-          // Ignore
-        }
-      } else if (cmd.type === 'seek') {
-        try {
-          videoYtPlayerRef.current.seekTo(cmd.seconds, true);
-          _updateChannelTelemetry('video', { currentTimeSec: cmd.seconds });
-        } catch {
-          // Ignore
-        }
-      }
-    });
-  }, []);
 
   const music = playerState.music;
   const video = playerState.video;
@@ -903,7 +826,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   return (
     <div className="space-y-4 pb-3">
       {/* ======================== 1. TRÌNH PHÁT NHẠC (CHỈ HIỆN KHI ĐANG PHÁT / ĐƯỢC MỞ) ======================== */}
-      {showMediaPlayer && musicTrack && (
+      {showMediaPlayer && musicTrack && playerState.activeChannel === 'music' && playerState.musicViewMode !== 'full' && (
         <section
           aria-label="Trình phát nhạc"
           className="app-card p-4 space-y-3.5 border border-sky-300/60"
@@ -927,7 +850,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setMusicPopupOpen(true); setMusicPopupCollapsed(false); }}
+                onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setMediaViewMode('full'); }}
                 aria-label="Hiện popup nhạc"
                 title="Hiện popup nhạc"
                 className="btn-glass-secondary min-h-[36px] px-3 text-xs font-bold text-blue-700 dark:text-blue-200 cursor-pointer flex items-center gap-1"
@@ -1070,9 +993,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 max={100}
                 step={1}
                 value={savedVolume}
-                onChange={(e) =>
-                  audioTaskManager.setUserMediaVolume(Number(e.target.value))
-                }
+                onPointerDown={() => audioTaskManager.beginUserMediaVolumeDrag()}
+                onPointerUp={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onPointerCancel={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onBlur={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onChange={(e) => {
+                  const next = Math.max(0, Math.min(100, Math.round(Number(e.target.value))));
+                  audioTaskManager.setUserMediaVolume(next);
+                }}
                 aria-label="Âm lượng trình phát nhạc"
                 className="h-1.5 flex-1 cursor-pointer accent-sky-500"
               />
@@ -1145,22 +1073,18 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
             </div>
           )}
-          <section
+          <VideoPlayerSurface
             ref={videoPopupRef}
+            fullscreen={videoFullscreen}
             data-no-tab-swipe="true"
             aria-label={videoPopupOpen ? "Popup trình phát video Liquid Glass" : "Trình phát video trong tab Web"}
             data-vl-video-player="true"
             className={videoFullscreen
-              ? 'fixed inset-0 z-[2147483000] m-0 h-[100dvh] w-[100vw] max-h-[100dvh] overflow-hidden rounded-none border-0 bg-black p-0 text-white'
+              ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupOpen
-                ? 'fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[96dvh] overflow-y-auto rounded-[30px] border border-cyan-100/35 bg-gradient-to-br from-[#07152f]/96 via-[#142d5d]/94 to-[#31245e]/94 p-2.5 text-white shadow-[0_24px_80px_rgba(3,8,25,.68),inset_0_1px_18px_rgba(255,255,255,.16)] backdrop-blur-3xl'
+                ? 'fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-screen max-h-[100dvh] max-w-none flex-col overflow-y-auto rounded-none border-0 bg-black p-2 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white shadow-none'
                 : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
-            style={videoPopupOpen && !videoFullscreen
-              ? {
-                  transform: `translate(calc(-50% + ${videoPopupDragRef.current.x}px), calc(-50% + ${videoPopupDragRef.current.y}px))`,
-                  ...(videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : {}),
-                }
-              : videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : undefined}
+            style={videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : undefined}
           >
             <div
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
@@ -1168,16 +1092,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
-              className={`flex flex-wrap items-center justify-between gap-2 px-2 pb-2 transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-xl bg-slate-950/65 backdrop-blur-xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
-              <div className="min-w-0">
-                <div className={`truncate text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video</div>
-                <div className={`truncate text-[11px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-700'}`}>{videoTrack.title}</div>
+              <div className="min-w-0 flex-1">
+                <div className={`truncate whitespace-nowrap text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video · {videoTrack.title}</div>
               </div>
-              <div className="flex flex-wrap shrink-0 items-center justify-end gap-1.5">
-                <button type="button" onClick={() => void handleDownloadCurrentVideo()} aria-label="Tải video nếu nguồn cung cấp tệp trực tiếp" title="Tải video (chỉ nguồn có tệp trực tiếp)" className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-amber-700">
-                  <Download className="h-4 w-4" /><span>Tải video</span>
-                </button>
+              <div className="relative z-[60] flex shrink-0 items-center justify-end gap-1 pointer-events-auto">
                 {videoFullscreen && videoTrack.youtubeVideoId && (
                   <button
                     type="button"
@@ -1186,83 +1106,133 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       if (videoNativeQualityMode) {
                         setVideoNativeQualityMode(false);
                         revealVideoFullscreenControls();
-                      } else {
-                        openNativeVideoQualityControls();
-                      }
+                      } else openNativeVideoQualityControls();
                     }}
-                    aria-label={videoNativeQualityMode ? "Đóng điều khiển chất lượng YouTube" : "Mở cài đặt chất lượng video của YouTube"}
-                    title={videoNativeQualityMode ? "Quay lại điều khiển Vĩ Lương" : "Chọn chất lượng từ trình phát YouTube"}
-                    className="flex min-h-[36px] items-center gap-1 rounded-full border border-white/25 bg-slate-900/90 px-3 text-[11px] font-extrabold text-white shadow-lg"
-                  >
-                    <span>⚙</span><span>{videoNativeQualityMode ? 'Xong' : 'Chất lượng'}</span>
-                  </button>
+                    aria-label={videoNativeQualityMode ? "Đóng điều khiển chất lượng YouTube" : "Mở cài đặt chất lượng video"}
+                    className="flex h-9 items-center gap-1 rounded-full border border-white/25 bg-slate-900/90 px-2.5 text-[11px] font-extrabold text-white shadow-lg"
+                  ><span>⚙</span><span>Chất lượng</span></button>
                 )}
-                <button type="button" onClick={() => {
-                  if (!videoPopupOpen) {
-                    setMusicPopupOpen(false);
-                    setMusicPopupCollapsed(false);
-                    setVideoPopupOpen(true);
-                    setVideoPopupCollapsed(false);
-                  }
-                  setVideoFullscreen((value) => !value);
-                }} aria-label={videoFullscreen ? 'Thoát toàn màn hình video' : 'Toàn màn hình video'} title={videoFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'} className="btn-glass-secondary flex min-h-[36px] items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700">
-                  {videoFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                  <span>{videoFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
-                </button>
-                {videoPopupOpen && (
+                {videoFullscreen ? (
                   <>
-                    <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} aria-label="Phát video nổi trên ứng dụng khác" title="Nổi trên ứng dụng khác" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Maximize2 className="h-4 w-4" /></button>
-                    <button type="button" onClick={() => { setVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Thu nhỏ popup video vào viên nang" title="Thu nhỏ vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button>
-                    <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setVideoFullscreen(false); }} aria-label="Đóng popup video, tiếp tục phát trong tab" title="Đóng popup (không dừng video)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg"><Headphones className="h-4 w-4" /></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/70 bg-white/80 px-2.5 text-[11px] font-extrabold text-blue-900 shadow-lg"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
-                )}
-                {!videoPopupOpen && (
-                  <button type="button" onClick={() => { setMusicPopupOpen(false); setMusicPopupCollapsed(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} aria-label="Hiện popup video" title="Hiện popup video" className="btn-glass-secondary flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-bold text-blue-700">
-                    <Maximize2 className="h-4 w-4" /> Popup
-                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onPointerDown={(event) => {
+                        // Handle the action on the initial native pointer event.
+                        // Android WebView/OEM gesture layers can swallow the later click.
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (event.isPrimary) enterVideoFullscreen(event);
+                      }}
+                      aria-label="Toàn màn hình video"
+                      title="Toàn màn hình"
+                      className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700 pointer-events-auto touch-manipulation"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                      <span>Toàn màn hình</span>
+                    </button>
+                    {!videoPopupOpen && (
+                      <button
+                        type="button"
+                        onPointerDown={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          if (event.isPrimary) openVideoPopup(event);
+                        }}
+                        aria-label="Mở Popup video"
+                        title="Popup"
+                        className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-bold text-blue-700 pointer-events-auto touch-manipulation"
+                      >
+                        <Maximize2 className="h-4 w-4" />
+                        <span>Popup</span>
+                      </button>
+                    )}
+                    <details className="relative">
+                      <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border border-white/50 bg-slate-900/80 text-white shadow-lg">⋯</summary>
+                      <div className="absolute right-0 top-10 z-50 min-w-[170px] rounded-xl border border-white/30 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur-xl">
+                        <button type="button" onClick={() => void handleDownloadCurrentVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Download className="mr-2 inline h-3.5 w-3.5" />Tải video (nếu nguồn cho phép)</button>
+                        {videoPopupOpen && <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
+                      </div>
+                    </details>
+                    {videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
+                  </>
                 )}
               </div>
             </div>
 
             <div
               className={videoFullscreen
-                ? 'relative flex h-[100dvh] min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-inner'
+                ? 'vl-video-fullscreen-stage absolute inset-0 flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-none'
                 : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}
             >
               <div
                 ref={videoYtHostRef}
                 className={videoFullscreen
-                  ? 'relative max-h-full max-w-full shrink-0 overflow-hidden bg-black'
+                  ? 'vl-video-fullscreen-host absolute inset-0 h-full w-full overflow-hidden bg-black'
                   : 'absolute inset-0 h-full w-full overflow-hidden bg-black'}
-                style={videoFullscreen
-                  ? {
-                      width: 'min(100vw, calc(100dvh * 16 / 9))',
-                      height: 'min(100dvh, calc(100vw * 9 / 16))',
-                    }
-                  : undefined}
               />
+              {videoFullscreen && (videoSeekDraft !== null || videoBrightnessDraft !== null) && (
+                <div className="pointer-events-none absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/25 bg-slate-950/85 px-5 py-3 text-center text-white shadow-2xl backdrop-blur-xl">
+                  {videoSeekDraft !== null ? (
+                    <>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-white/65">Đang tua</div>
+                      <div className="mt-1 text-2xl font-black tabular-nums">{formatMediaClock(videoSeekDraft)}</div>
+                      <div className="mt-0.5 text-[10px] text-white/70">Thả tay để chuyển tới vị trí này</div>
+                    </>
+                  ) : (
+                    <>
+                      <Sun className="mx-auto h-6 w-6" />
+                      <div className="mt-1 text-2xl font-black tabular-nums">{videoBrightnessDraft}%</div>
+                      <div className="text-[10px] text-white/70">Độ sáng màn hình</div>
+                    </>
+                  )}
+                </div>
+              )}
               <div
-                className="absolute inset-0 z-10 touch-none select-none"
+                className="absolute inset-0 z-20 touch-none select-none"
                 style={{
-                  touchAction: videoNativeQualityMode ? 'auto' : 'none',
+                  touchAction: videoFullscreen && !videoNativeQualityMode ? 'none' : 'auto',
                   WebkitUserSelect: 'none',
-                  pointerEvents: videoNativeQualityMode ? 'none' : 'auto',
+                  // Outside fullscreen, never sit above the cross-origin YouTube iframe:
+                  // otherwise native play/pause, settings and iframe gestures are swallowed.
+                  pointerEvents: videoFullscreen && !videoNativeQualityMode ? 'auto' : 'none',
                 }}
-                onClick={() => { if (videoFullscreen && !videoNativeQualityMode) revealVideoFullscreenControls(); }}
                 onPointerDown={(event) => {
-                  if (videoFullscreen && !videoNativeQualityMode) {
-                    beginVideoControlsInteraction();
-                  }
+                  if (event.pointerType === 'touch') return;
+                  if (videoFullscreen && !videoNativeQualityMode) beginVideoControlsInteraction();
                   handleVideoGestureStart(event);
                 }}
-                onPointerMove={handleVideoGestureMove}
-                onPointerUp={handleVideoGestureEnd}
-                onPointerCancel={() => {
+                onPointerMove={(event) => { if (event.pointerType !== 'touch') handleVideoGestureMove(event); }}
+                onPointerUp={(event) => { if (event.pointerType !== 'touch') handleVideoGestureEnd(event); }}
+                onPointerCancel={(event) => {
+                  if (event.pointerType === 'touch') return;
                   videoGestureRef.current = null;
+                  clearVideoLongPress(true);
+                  setVideoSeekDraft(null);
+                  setVideoBrightnessDraft(null);
                   endVideoControlsInteraction();
                 }}
-                onLostPointerCapture={() => {
+                onLostPointerCapture={(event) => {
+                  if (event.pointerType === 'touch') return;
                   videoGestureRef.current = null;
+                  clearVideoLongPress(true);
+                  setVideoSeekDraft(null);
+                  setVideoBrightnessDraft(null);
+                  endVideoControlsInteraction();
+                }}
+                onTouchStart={handleVideoTouchStart}
+                onTouchMove={handleVideoTouchMove}
+                onTouchEnd={handleVideoTouchEnd}
+                onTouchCancel={() => {
+                  videoGestureRef.current = null;
+                  clearVideoLongPress(true);
+                  setVideoSeekDraft(null);
+                  setVideoBrightnessDraft(null);
                   endVideoControlsInteraction();
                 }}
                 aria-label={videoNativeQualityMode ? undefined : "Vuốt ngang để tua, vuốt dọc bên trái để chỉnh sáng, bên phải để chỉnh âm lượng"}
@@ -1275,10 +1245,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
               {!video.isPlaying && !video.isLoading && (
                 <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
-              <div className={`absolute bottom-2 right-2 z-20 flex gap-1.5 transition-opacity duration-300 ${videoFullscreen ? (videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none opacity-0') : ''}`}>
-                <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{videoTrack.sourceLabel || 'Video'}</span>
-                <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
-              </div>
+              {!videoFullscreen && (
+                <div className="absolute bottom-2 right-2 z-20 flex gap-1.5">
+                  <span className="rounded-full border border-white/50 bg-slate-900/60 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-xl">{formatMediaClock(video.durationSec)}</span>
+                </div>
+              )}
             </div>
 
             <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible && !videoNativeQualityMode ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
@@ -1298,17 +1269,60 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 </div>
 
               </div>
-              {video.errorMessage && <p className="mt-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>}
+              {video.errorMessage && (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 flex-1 text-[10px] font-semibold text-rose-700">{video.errorMessage}</p>
+                  <button
+                    type="button"
+                    disabled={video.isLoading}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      retryVideoYtEngine();
+                    }}
+                    className="shrink-0 rounded-full border border-rose-300/70 bg-rose-500/10 px-2.5 py-1 text-[10px] font-extrabold text-rose-700 disabled:opacity-50"
+                    aria-label="Thử tải lại trình phát video"
+                  >
+                    {video.isLoading ? 'Đang thử lại...' : 'Thử lại'}
+                  </button>
+                </div>
+              )}
               <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
               <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <div className="flex items-center gap-1.5 text-[10px]">
-                  <button type="button" onClick={() => setVideoPlayerVolume((current) => { if (current > 0) { videoLastAudibleVolumeRef.current = current; return 0; } return Math.max(1, videoLastAudibleVolumeRef.current || 80); })} onPointerDown={(event) => event.stopPropagation()} aria-label={videoPlayerVolume > 0 ? "Tắt tiếng video" : "Bật tiếng video"} title={videoPlayerVolume > 0 ? "Tắt tiếng" : "Bật tiếng"} className="rounded-full p-1 text-white">{videoPlayerVolume > 0 ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}</button>
-                  <input type="range" min={0} max={100} value={videoPlayerVolume} onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); endVideoControlsInteraction(); }} onPointerCancel={endVideoControlsInteraction} onTouchStart={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); }} onTouchEnd={endVideoControlsInteraction} onChange={(event) => { const next = Number(event.target.value); if (next > 0) videoLastAudibleVolumeRef.current = next; setVideoPlayerVolume(next); }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
-                  {videoPlayerVolume}%
+                  {videoFullscreen && (
+                    <label className="flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 text-[10px] font-bold text-white">
+                      <span>Tốc độ</span>
+                      <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[76px] bg-transparent text-white outline-none">
+                        {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <button type="button" onClick={() => {
+                    const nextMuted = !(videoMuted || savedVolume <= 0);
+                    if (nextMuted) {
+                      if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
+                      videoMutedRef.current = true;
+                      setVideoMuted(true);
+                      audioTaskManager.setUserMediaVolume(0);
+                    } else {
+                      const restored = Math.max(0, Math.min(100, Math.round(videoLastAudibleVolumeRef.current)));
+                      videoMutedRef.current = false;
+                      setVideoMuted(false);
+                      audioTaskManager.setUserMediaVolume(restored);
+                    }
+                  }} onPointerDown={(event) => event.stopPropagation()} aria-label={videoMuted || savedVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || savedVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="rounded-full p-1 text-white">{videoMuted || savedVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+                  <input type="range" min={0} max={100} step={1} value={Math.max(0, Math.min(100, savedVolume))} onPointerDown={(event) => { event.stopPropagation(); audioTaskManager.beginUserMediaVolumeDrag(); beginVideoControlsInteraction(); }} onPointerUp={(event) => { event.stopPropagation(); audioTaskManager.endUserMediaVolumeDrag(); endVideoControlsInteraction(); }} onPointerCancel={(event) => { event.stopPropagation(); audioTaskManager.endUserMediaVolumeDrag(); endVideoControlsInteraction(); }} onBlur={() => audioTaskManager.endUserMediaVolumeDrag()} onTouchStart={(event) => { event.stopPropagation(); audioTaskManager.beginUserMediaVolumeDrag(); beginVideoControlsInteraction(); }} onTouchEnd={(event) => { event.stopPropagation(); audioTaskManager.endUserMediaVolumeDrag(); endVideoControlsInteraction(); }} onChange={(event) => {
+                    const next = Math.max(0, Math.min(100, Math.round(Number(event.target.value))));
+                    if (next > 0) { videoLastAudibleVolumeRef.current = next; videoMutedRef.current = false; setVideoMuted(false); }
+                    else { videoMutedRef.current = true; setVideoMuted(true); }
+                    audioTaskManager.setUserMediaVolume(next);
+                  }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
+                  {savedVolume}%
                 </div>
               </div>
-              {videoFullscreen && <div className={`mt-1 text-center text-[9px] font-semibold ${videoPopupOpen ? 'text-slate-300' : 'text-slate-600'}`}>Vuốt ngang: tua · Vuốt dọc trái: độ sáng · Vuốt dọc phải: âm lượng</div>}
+
             </div>
 
 
@@ -1320,36 +1334,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
             {!videoFullscreen && <div className="flex justify-center pt-2"><button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button></div>}
               </div>
             </div>
-          </section>
+          </VideoPlayerSurface>
         </>
-      )}
-
-      {/* Music popup is opt-in; closing/collapsing it never stops the music engine. */}
-      {showMediaPlayer && musicTrack && playerState.activeChannel === 'music' && musicPopupOpen && (
-        musicPopupCollapsed ? (
-          <div data-no-tab-swipe="true" className="fixed left-1/2 top-2 z-[120] -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/50 bg-slate-950/85 px-3 py-2 text-white shadow-[0_8px_32px_rgba(0,0,0,.45)] backdrop-blur-2xl">
-            <span className="h-2 w-2 rounded-full bg-fuchsia-300 shadow-[0_0_10px_#e879f9]" />
-            <span className="max-w-[42vw] truncate text-[11px] font-bold">{musicTrack.title}</span>
-            <button type="button" onClick={() => setMusicPopupCollapsed(false)} aria-label="Mở lại popup nhạc" className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-cyan-100"><Headphones className="h-4 w-4" /></button>
-            <button type="button" onClick={() => toggleMusicPlayPause(true)} aria-label={music.isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{music.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
-          </div>
-        ) : (
-          <section ref={videoPopupRef} data-no-tab-swipe="true" style={{ transform: `translate(calc(-50% + ${videoPopupDragRef.current.x}px), calc(-50% + ${videoPopupDragRef.current.y}px))` }} className="fixed left-1/2 top-1/2 z-[120] w-[min(94vw,760px)] max-h-[92dvh] overflow-y-auto rounded-[30px] border-[3px] border-white/70 bg-gradient-to-br from-[#f3f8ff]/95 via-[#c9dcff]/90 to-[#8eaef0]/95 p-2.5 text-slate-900 shadow-[0_24px_80px_rgba(0,0,0,.5),inset_0_2px_14px_rgba(255,255,255,.95)] backdrop-blur-3xl">
-            <div onPointerDown={handleVideoPopupPointerDown} onPointerMove={handleVideoPopupPointerMove} onPointerUp={handleVideoPopupPointerUp} onPointerCancel={handleVideoPopupPointerCancel} onLostPointerCapture={handleVideoPopupPointerCancel} className="flex cursor-grab touch-none items-center justify-between gap-2 px-2 pb-2 active:cursor-grabbing">
-              <div className="min-w-0"><div className="text-sm font-black text-slate-900">🎵 Nhạc xưởng giày da</div><div className="truncate text-[11px] font-semibold text-slate-700">{musicTrack.title}</div></div>
-              <div className="flex shrink-0 gap-1.5"><button type="button" onClick={() => setMusicPopupCollapsed(true)} aria-label="Thu nhỏ popup nhạc vào viên nang" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-blue-900 shadow-lg"><Headphones className="h-5 w-5" /></button><button type="button" onClick={() => { setMusicPopupOpen(false); setMusicPopupCollapsed(false); }} aria-label="Đóng popup, tiếp tục phát nhạc trong tab" title="Đóng popup (không dừng nhạc)" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/65 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button></div>
-            </div>
-            <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-[22px] border-2 border-white/90 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 shadow-inner">
-              {musicTrack.thumbnailUrl ? <img src={musicTrack.thumbnailUrl} alt={musicTrack.title} className="absolute inset-0 h-full w-full object-cover opacity-80" /> : <Music2 className="h-24 w-24 text-cyan-200" />}
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-slate-950/20" />
-              <div className="absolute left-3 top-3 rounded-full border border-white/50 bg-slate-900/55 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xl">♫ {formatMediaClock(music.currentTimeSec)} · {musicTrack.title}</div>
-              <div className="absolute bottom-3 left-3 right-3 h-8 overflow-hidden rounded-full opacity-90" style={{background:'linear-gradient(90deg,#06b6d4,#3b82f6,#d946ef,#f59e0b)', maskImage:'linear-gradient(transparent,black,transparent)'}} />
-              <button type="button" onClick={() => toggleMusicPlayPause(true)} aria-label={music.isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'} className="relative z-10 flex h-20 w-20 items-center justify-center rounded-full border-4 border-white/85 bg-white/55 text-blue-700 shadow-[0_0_32px_rgba(255,255,255,.7)] backdrop-blur-xl">{music.isPlaying ? <Pause className="h-10 w-10" /> : <Play className="ml-1 h-10 w-10 fill-current" />}</button>
-            </div>
-            <div className="px-2 pt-2"><div className="truncate text-[13px] font-black text-slate-900">{musicTrack.title}</div><div className="truncate text-[11px] text-slate-700">{musicTrack.artist || musicTrack.sourceLabel || 'VĨ LƯƠNG BUSINESS'}</div><input type="range" min={0} max={music.durationSec ?? 0} step={0.5} value={music.durationSec ? Math.min(music.currentTimeSec, music.durationSec) : 0} disabled={!music.durationSec} onChange={(e) => seekMusicTo(Number(e.target.value))} aria-label="Tua nhạc" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" /><div className="flex justify-end text-[11px] font-bold tabular-nums text-slate-800">{formatMediaClock(music.currentTimeSec)} / {formatMediaClock(music.durationSec)}</div></div>
-            <div className="mt-1 flex items-center justify-center gap-3 border-t border-white/60 pt-2"><button type="button" disabled={music.queue.length < 2} onClick={() => prevMusicTrack()} aria-label="Bài trước" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipBack className="h-5 w-5" /></button><button type="button" onClick={() => toggleMusicPlayPause(true)} aria-label={music.isPlaying ? 'Tạm dừng nhạc' : 'Phát nhạc'} className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-400 to-blue-700 text-white shadow-xl">{music.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button><button type="button" disabled={music.queue.length < 2} onClick={() => nextMusicTrack()} aria-label="Bài tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipForward className="h-5 w-5" /></button></div>
-          </section>
-        )
       )}
 
       {/* ======================== 3. BẢN ĐỒ TÌM ĐƯỜNG GOOGLE MAPS VỚI GPS THỰC ======================== */}
@@ -1550,6 +1536,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         isTabActive={isTabActive}
         fullScreenMode
         bottomNavHidden={bottomNavHidden}
+        disableBackHandler={assistantMovieSessionActive}
         onContentScroll={onUserScroll}
         onClose={onCloseMiniBrowser}
         onStatusToast={(msg) =>

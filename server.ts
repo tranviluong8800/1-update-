@@ -1800,8 +1800,21 @@ NGUYÊN TẮC BẮT BUỘC:
   // OpenStreetMap Nominatim Geocoding (with progressive Vietnamese address fallback + cache)
   const osmGeocodeCache = new Map<
     string,
-    { lat: number; lon: number; displayName: string; approximate: boolean }
+    { lat: number; lon: number; displayName: string; approximate: boolean; savedAt: number }
   >();
+  const OSM_GEOCODE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  let lastOsmPublicRequestAt = 0;
+  let osmPublicRequestQueue: Promise<void> = Promise.resolve();
+
+  async function waitForOsmPublicService(): Promise<void> {
+    const scheduled = osmPublicRequestQueue.then(async () => {
+      const waitMs = Math.max(0, 1100 - (Date.now() - lastOsmPublicRequestAt));
+      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+      lastOsmPublicRequestAt = Date.now();
+    });
+    osmPublicRequestQueue = scheduled.catch(() => {});
+    await scheduled;
+  }
 
   function normalizeVietnameseAddress(raw: string): string {
     return raw
@@ -1846,6 +1859,7 @@ NGUYÊN TẮC BẮT BUỘC:
     if (Number.isFinite(latParam) && Number.isFinite(lonParam)) {
       try {
         const revUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latParam}&lon=${lonParam}&accept-language=vi`;
+        await waitForOsmPublicService();
         const resp = await fetch(revUrl, {
           headers: { 'User-Agent': 'ViLuongBusinessApp/1.0 (contact@viluong.business)' },
           signal: AbortSignal.timeout(15000),
@@ -1878,9 +1892,16 @@ NGUYÊN TẮC BẮT BUỘC:
 
     const cacheKey = q.toLowerCase();
     const cached = osmGeocodeCache.get(cacheKey);
-    if (cached) {
-      return res.json({ ok: true, ...cached });
+    if (cached && Date.now() - cached.savedAt <= OSM_GEOCODE_CACHE_TTL_MS) {
+      return res.json({
+        ok: true,
+        lat: cached.lat,
+        lon: cached.lon,
+        displayName: cached.displayName,
+        approximate: cached.approximate,
+      });
     }
+    if (cached) osmGeocodeCache.delete(cacheKey);
 
     const candidates = buildAddressFallbackCandidates(q);
     for (let i = 0; i < candidates.length; i += 1) {
@@ -1888,6 +1909,7 @@ NGUYÊN TẮC BẮT BUỘC:
       try {
         const nomUrl =
           `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&countrycodes=vn&accept-language=vi&q=${encodeURIComponent(candidate)}`;
+        await waitForOsmPublicService();
         const resp = await fetch(nomUrl, {
           headers: { 'User-Agent': 'ViLuongBusinessApp/1.0 (contact@viluong.business)' },
           signal: AbortSignal.timeout(15000),
@@ -1906,7 +1928,11 @@ NGUYÊN TẮC BẮT BUỘC:
             displayName: hit.display_name || candidate,
             approximate: i > 0,
           };
-          osmGeocodeCache.set(cacheKey, parsed);
+          if (osmGeocodeCache.size >= 1000) {
+            const oldestKey = osmGeocodeCache.keys().next().value;
+            if (oldestKey) osmGeocodeCache.delete(oldestKey);
+          }
+          osmGeocodeCache.set(cacheKey, { ...parsed, savedAt: Date.now() });
           return res.json({ ok: true, ...parsed });
         }
       } catch {
@@ -1971,6 +1997,12 @@ NGUYÊN TẮC BẮT BUỘC:
         : rawProfile === 'foot'
           ? 'walking'
           : 'driving';
+    const routingServer =
+      rawProfile === 'bike'
+        ? 'https://routing.openstreetmap.de/routed-bike'
+        : rawProfile === 'foot'
+          ? 'https://routing.openstreetmap.de/routed-foot'
+          : 'https://routing.openstreetmap.de/routed-car';
 
     if (
       !Number.isFinite(fromLat) ||
@@ -1983,7 +2015,8 @@ NGUYÊN TẮC BẮT BUỘC:
 
     try {
       const osrmUrl =
-        `https://router.project-osrm.org/route/v1/${osrmProfile}/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson&steps=true`;
+        `${routingServer}/route/v1/driving/${fromLon},${fromLat};${toLon},${toLat}?overview=full&geometries=geojson&steps=true`;
+      await waitForOsmPublicService();
       const resp = await fetch(osrmUrl, {
         headers: { 'User-Agent': 'ViLuongBusinessApp/1.0' },
         signal: AbortSignal.timeout(15000),

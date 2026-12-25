@@ -24,16 +24,24 @@ import {
   seekMusicTo,
   setMediaViewMode,
   stopMusic,
+  clearMusicStateFromNative,
   stopVideo,
   subscribeMediaPlayerCommands,
   subscribeMediaPlayerState,
   toggleMusicPlayPause,
   toggleVideoPlayPause,
+  setMediaFullscreenOwner,
 } from '../services/mediaPlayerStore';
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
+import { createYouTubeIframeApiLoader } from '../utils/youtubeIframeApiLoader';
+import type {
+  YouTubeIframeApiDocument,
+  YouTubeIframeApiWindow,
+} from '../utils/youtubeIframeApiLoader';
 import { TabId } from '../types/app';
+import { isNativeAndroid, nativeStartMusicPlayback, nativeControlMusicPlayback, nativeGetMusicPlaybackState } from '../utils/capacitorBridge';
 
 export interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -42,6 +50,7 @@ export interface YTPlayerInstance {
   stopVideo: () => void;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   setVolume: (volume: number) => void;
+  getVolume?: () => number;
   mute?: () => void;
   unMute?: () => void;
   isMuted?: () => boolean;
@@ -52,6 +61,9 @@ export interface YTPlayerInstance {
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
+  getAvailablePlaybackRates?: () => number[];
+  getPlaybackRate?: () => number;
+  setPlaybackRate?: (rate: number) => void;
   destroy: () => void;
 }
 
@@ -67,6 +79,7 @@ export interface YTGlobal {
         onReady?: (e: { target: YTPlayerInstance }) => void;
         onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
         onError?: (e: { data: number }) => void;
+        onPlaybackRateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
       };
     }
   ) => YTPlayerInstance;
@@ -79,38 +92,18 @@ declare global {
   }
 }
 
-let ytApiPromise: Promise<YTGlobal | null> | null = null;
+const loadYouTubeIframeApiAttempt = createYouTubeIframeApiLoader<YTGlobal>(9000, 2);
 
 export function loadYouTubeIframeApi(): Promise<YTGlobal | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);
   if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (ytApiPromise) return ytApiPromise;
 
-  ytApiPromise = new Promise((resolve) => {
-    const timeout = window.setTimeout(() => resolve(window.YT?.Player ? window.YT : null), 9000);
-    const prevReady = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timeout);
-      try {
-        prevReady?.();
-      } catch {
-        // Ignore
-      }
-      resolve(window.YT?.Player ? window.YT : null);
-    };
-    const existing = document.querySelector('script[src*="youtube.com/iframe_api"]');
-    if (!existing) {
-      const script = document.createElement('script');
-      script.src = 'https://www.youtube.com/iframe_api';
-      script.async = true;
-      script.onerror = () => {
-        window.clearTimeout(timeout);
-        resolve(null);
-      };
-      document.head.appendChild(script);
-    }
-  });
-  return ytApiPromise;
+  // A timeout/network failure clears the shared in-flight attempt so a later
+  // play request can inject the API script again instead of reusing null forever.
+  return loadYouTubeIframeApiAttempt(
+    window as unknown as YouTubeIframeApiWindow<YTGlobal>,
+    document as unknown as YouTubeIframeApiDocument,
+  );
 }
 
 export function formatMediaClock(seconds: number | null | undefined): string {
@@ -149,6 +142,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   // Mark pauses initiated by the assistant/notification separately from
   // pauses made directly in the YouTube iframe.
   const musicPauseRequestedByInterruptRef = useRef(false);
+  const nativeMusicReadyRef = useRef(false);
+  const nativeMusicStartPendingCountRef = useRef(0);
   activeMusicTrackRef.current = playerState.music.currentTrack;
   isMusicPlayingRef.current = playerState.music.isPlaying;
 
@@ -158,21 +153,83 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       setSavedVolume(snap.savedMediaVolume);
       setIsDucked(snap.isDucked);
     });
+    let nativeMusicHandle: { remove: () => Promise<void> } | null = null;
+    if (isNativeAndroid()) {
+      void import('../utils/capacitorBridge').then(async ({ getBridge }) => {
+        const bridge = getBridge();
+        if (!bridge) return;
+        nativeMusicHandle = await bridge.addListener('nativeMusicState', (data: any) => {
+          if (!data) return;
+          if (data.active === false) {
+            if (data.byUser) {
+              const current = getMediaPlayerState().music.currentTrack;
+              if (data.stoppedTrackId && current && data.stoppedTrackId !== current.id) return;
+              nativeMusicReadyRef.current = false;
+              clearMusicStateFromNative(data.stoppedTrackId);
+            }
+            return;
+          }
+          if (!getMediaPlayerState().music.currentTrack) return;
+          const active = getMediaPlayerState().music.currentTrack;
+          if (data.trackId && data.trackId !== active?.id) return;
+          _updateChannelTelemetry('music', {
+            isPlaying: Boolean(data.playing),
+            isLoading: Boolean(data.loading),
+            currentTimeSec: Math.max(0, Number(data.positionMs || 0) / 1000),
+            durationSec: Number(data.durationMs) > 0 ? Number(data.durationMs) / 1000 : active?.durationSec || null,
+            errorMessage: data.error || null,
+          });
+          audioTaskManager.notifyMediaPlaybackState(Boolean(data.playing), Boolean(data.byUser));
+        });
+        const initialNativeState = await nativeGetMusicPlaybackState();
+        if (initialNativeState?.explicitlyStopped) {
+          nativeMusicReadyRef.current = false;
+          clearMusicStateFromNative(initialNativeState.stoppedTrackId);
+          return;
+        }
+        const currentTrack = getMediaPlayerState().music.currentTrack;
+        if (initialNativeState?.active && currentTrack && initialNativeState.trackId === currentTrack.id) {
+          nativeMusicReadyRef.current = true;
+          void nativeControlMusicPlayback(audioTaskManager.isDucked() ? 'duck' : 'unduck');
+          _updateChannelTelemetry('music', {
+            isPlaying: Boolean(initialNativeState.playing),
+            isLoading: Boolean(initialNativeState.wantsPlay && !initialNativeState.playing),
+            currentTimeSec: Math.max(0, Number(initialNativeState.positionMs || 0) / 1000),
+            durationSec: currentTrack.durationSec || null,
+            errorMessage: initialNativeState.error || null,
+          });
+          audioTaskManager.notifyMediaPlaybackState(
+            Boolean(initialNativeState.playing),
+            Boolean(initialNativeState.userPaused)
+          );
+        }
+      });
+    }
     return () => {
       unsubState();
       unsubAudio();
+      if (nativeMusicHandle) void nativeMusicHandle.remove();
     };
   }, []);
 
   useEffect(() => {
     if (playerState.musicViewMode !== 'full') return;
-    return registerBackModalHandler('liquid-media-player-full', () => {
+    setMediaFullscreenOwner('music-ui', true);
+    const unregisterBack = registerBackModalHandler('liquid-media-player-full', () => {
       setMediaViewMode('mini');
       return true;
     });
+    return () => {
+      unregisterBack();
+      setMediaFullscreenOwner('music-ui', false);
+    };
   }, [playerState.musicViewMode]);
 
   const stopMusicEngines = () => {
+    musicPauseRequestedByInterruptRef.current = false;
+    const nativeSessionMayExist = nativeMusicReadyRef.current || nativeMusicStartPendingCountRef.current > 0;
+    nativeMusicReadyRef.current = false;
+    if (nativeSessionMayExist) void nativeControlMusicPlayback('stop');
     const audio = audioRef.current;
     if (audio) {
       try {
@@ -204,12 +261,23 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
   const applyVolumeToMusicEngine = (effectiveVol0To100: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(effectiveVol0To100)));
+    const activeTrack = activeMusicTrackRef.current;
+    if (isNativeAndroid() && activeTrack?.audioPreviewUrl) {
+      if (!nativeMusicReadyRef.current) return;
+      // User volume remains owned exclusively by STREAM_MUSIC. Apply only the
+      // temporary speech duck inside MediaPlayer, independently of Audio Focus.
+      void nativeControlMusicPlayback(audioTaskManager.isDucked() ? 'duck' : 'unduck');
+      return;
+    }
     if (audioRef.current) {
       audioRef.current.volume = clamped / 100;
     }
     if (ytPlayerRef.current && ytReadyRef.current) {
+      // On Android, STREAM_MUSIC owns the user's level. Use YouTube's own
+      // gain only for temporary speech ducking; never apply saved volume twice.
+      const androidTransientGain = audioTaskManager.isDucked() ? 20 : 100;
       try {
-        ytPlayerRef.current.setVolume(clamped);
+        ytPlayerRef.current.setVolume(isNativeAndroid() ? androidTransientGain : clamped);
       } catch {
         // Ignore
       }
@@ -231,7 +299,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       kind: 'music',
       isPlaying: () => isMusicPlayingRef.current,
       pauseForInterrupt: () => {
-        if (track.audioPreviewUrl && audioRef.current) {
+        if (track.audioPreviewUrl && isNativeAndroid()) {
+          musicPauseRequestedByInterruptRef.current = true;
+          void nativeControlMusicPlayback('pause');
+        } else if (track.audioPreviewUrl && audioRef.current) {
           audioRef.current.pause();
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           try {
@@ -243,7 +314,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         }
       },
       resumeFromInterrupt: () => {
-        if (track.audioPreviewUrl && audioRef.current) {
+        if (track.audioPreviewUrl && isNativeAndroid()) {
+          musicPauseRequestedByInterruptRef.current = false;
+          void nativeControlMusicPlayback('play');
+        } else if (track.audioPreviewUrl && audioRef.current) {
           void audioRef.current.play().catch(() => {});
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           try {
@@ -261,18 +335,44 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     audioTaskManager.registerMediaController(controller);
 
     let ytStartupTimer: number | null = null;
-    if (track.audioPreviewUrl && audioRef.current) {
+    if (track.audioPreviewUrl && isNativeAndroid()) {
+      const nativeTracks = playerState.music.queue
+        .filter((item) => item.audioPreviewUrl)
+        .map((item) => ({
+          id: item.id, title: item.title, artist: item.artist,
+          audioPreviewUrl: item.audioPreviewUrl!, durationSec: item.durationSec,
+        }));
+      const nativeIndex = Math.max(0, nativeTracks.findIndex((item) => item.id === track.id));
+      nativeMusicStartPendingCountRef.current += 1;
+      void nativeStartMusicPlayback({
+        tracks: nativeTracks, startIndex: nativeIndex,
+        // The Native service uses unity player gain; AudioTaskManager owns STREAM_MUSIC.
+        volume: 1,
+      }).then((result) => {
+        nativeMusicStartPendingCountRef.current = Math.max(0, nativeMusicStartPendingCountRef.current - 1);
+        if (cancelled) return;
+        if (!result.ok) {
+          nativeMusicReadyRef.current = false;
+          _updateChannelTelemetry('music', {
+            isPlaying: false, isLoading: false,
+            errorMessage: result.error || 'Không khởi chạy được trình phát nhạc Android.',
+          });
+          return;
+        }
+        nativeMusicReadyRef.current = true;
+        // Apply the current assistant/notification duck state only after the
+        // native service has accepted the queue and entered its playback lifecycle.
+        applyVolumeToMusicEngine(audioTaskManager.getEffectiveMediaVolume());
+      });
+    } else if (track.audioPreviewUrl && audioRef.current) {
       const audio = audioRef.current;
       audio.src = track.audioPreviewUrl;
       audio.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
       audio.play().catch(() => {
-        if (!cancelled) {
-          _updateChannelTelemetry('music', {
-            isPlaying: false,
-            isLoading: false,
-            errorMessage: 'Trình duyệt chặn tự phát. Vui lòng chạm nút Phát.',
-          });
-        }
+        if (!cancelled) _updateChannelTelemetry('music', {
+          isPlaying: false, isLoading: false,
+          errorMessage: 'Trình duyệt chặn tự phát. Vui lòng chạm nút Phát.',
+        });
       });
     } else if (track.youtubeVideoId) {
       const videoId = track.youtubeVideoId;
@@ -338,7 +438,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               ytReadyRef.current = true;
               const eff = audioTaskManager.getEffectiveMediaVolume();
               try {
-                e.target.setVolume(eff);
+                e.target.setVolume(isNativeAndroid() ? 100 : eff);
                 const realDur = e.target.getDuration();
                 if (Number.isFinite(realDur) && realDur > 0) {
                   _updateChannelTelemetry('music', { durationSec: realDur });
@@ -449,9 +549,15 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         return;
       }
       if (!track) return;
+      if (isNativeAndroid() && track.audioPreviewUrl) {
+        if (cmd.type === 'play') void nativeControlMusicPlayback('play', { byUser: cmd.byUser });
+        else if (cmd.type === 'pause') void nativeControlMusicPlayback('pause', { byUser: cmd.byUser });
+        else if (cmd.type === 'seek') void nativeControlMusicPlayback('seek', { positionMs: Math.round(cmd.seconds * 1000) });
+        return;
+      }
       if (cmd.type === 'play') {
         if (track.audioPreviewUrl && audioRef.current) {
-          audioRef.current.volume = audioTaskManager.getEffectiveMediaVolume() / 100;
+          applyVolumeToMusicEngine(audioTaskManager.getEffectiveMediaVolume());
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
           void audioRef.current.play().catch(() => {
             _updateChannelTelemetry('music', {
@@ -462,7 +568,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           audioTaskManager.notifyMediaPlaybackState(true, cmd.byUser);
           try {
-            ytPlayerRef.current.setVolume(audioTaskManager.getEffectiveMediaVolume());
+            applyVolumeToMusicEngine(audioTaskManager.getEffectiveMediaVolume());
             ytPlayerRef.current.playVideo();
           } catch {
             // Ignore
@@ -553,15 +659,15 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       {/* Mini media status and controls are rendered by the single camera capsule. */}
 
       {/* Optional Full Music Modal if triggered when navigating isn't wired */}
-      {musicTrack && playerState.musicViewMode === 'full' && (
+      {musicTrack && playerState.activeChannel === 'music' && playerState.musicViewMode === 'full' && (
         <div
           data-no-tab-swipe="true"
-          className="fixed inset-0 z-[80] flex flex-col justify-end bg-slate-950/75 p-3 backdrop-blur-xl sm:items-center sm:justify-center"
+          className="fixed inset-0 z-[2147483000] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden bg-black p-0 text-white"
           onClick={() => setMediaViewMode('mini')}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-3xl border border-white/25 bg-gradient-to-b from-slate-900/95 via-slate-900/92 to-slate-950/98 p-4 text-white shadow-2xl"
+            className="flex h-full max-h-[100dvh] w-full max-w-none flex-col overflow-y-auto rounded-none border-0 bg-black p-3 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white shadow-none"
           >
             <div className="flex items-center justify-between gap-2 pb-3">
               <button
@@ -667,6 +773,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 max={100}
                 step={1}
                 value={savedVolume}
+                onPointerDown={() => audioTaskManager.beginUserMediaVolumeDrag()}
+                onPointerUp={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onPointerCancel={() => audioTaskManager.endUserMediaVolumeDrag()}
+                onBlur={() => audioTaskManager.endUserMediaVolumeDrag()}
                 onChange={(e) => audioTaskManager.setUserMediaVolume(Number(e.target.value))}
                 aria-label="Âm lượng nhạc"
                 className="h-1.5 flex-1 cursor-pointer accent-sky-400"

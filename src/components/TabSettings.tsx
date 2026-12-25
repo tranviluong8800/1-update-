@@ -1,9 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
   Clipboard,
   Code2,
+  Cloud,
+  Database,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Volume2,
   Crosshair,
   Download,
   ExternalLink,
@@ -50,6 +57,7 @@ import {
   formatErrorHistoryForCopy,
   subscribeErrorHistory,
   triggerOpenDiagnosticsDrawer,
+  showCapsuleNotice,
 } from '../services/toastBus';
 import { LocalDatabaseSnapshot } from '../services/googleDriveSync';
 import {
@@ -102,12 +110,10 @@ import {
   getBridge,
   isNativeAndroid,
   nativeGetAdaptiveVoiceDiagnostics,
-  nativeTestOfflineKws,
-  nativeStopOfflineKwsTest,
-  OfflineKwsTestResult,
   nativeGetCurrentGps,
   nativeGetDefaultAssistantStatus,
   nativeGetFirebaseAuthDiagnostics,
+  nativeGetGoogleDriveAccessToken,
   nativeGetNativeTtsVoices,
   nativeOpenAppSettings,
   nativeOpenBatteryOptimizationSettings,
@@ -118,6 +124,7 @@ import {
   nativePrintOverWifi,
   nativeRequestDefaultAssistantRole,
   nativeScanWifiPrinters,
+  nativeSharePreMigrationDatabaseBackup,
   nativeSetNativeTtsVoiceConfig,
   nativeSetPocketDetectionConfig,
   nativeTestWifiPrinter,
@@ -125,6 +132,8 @@ import {
 import { osmGeocodeAddress, osmReverseGeocode } from '../utils/osmRouting';
 import { compressImageFileToDataUrl, formatVND, normalizeVietnameseAddress, normalizeVietnamesePersonName } from '../utils/format';
 import { HabitKey } from '../utils/habitEngine';
+import { getCurrentGoogleUser } from '../services/googleAuth';
+import { getNativeSnapshotStatus, NativeSnapshotResult } from '../services/nativeDataMigration';
 import {
   dispatchActionTtsEvent,
   downloadAndPlayVoicePersona,
@@ -167,7 +176,7 @@ interface TabSettingsProps {
     customers?: Customer[];
     inventory?: InventoryItem[];
     settings?: Partial<AppSettings>;
-  }) => void;
+  }) => void | Promise<void>;
   onSpeakText: (text: string, overridePersona?: AppSettings['voicePersona']) => void;
   onDeleteHabit?: (key: HabitKey) => void;
   onClearAllHabits?: () => void;
@@ -215,6 +224,69 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   onRefreshAdaptiveVoiceDiagnostics,
 }) => {
   const [aiHealth, setAiHealth] = useState<LiveAiStatusSnapshot>(() => getLastLiveAiStatus());
+  const [nativeMigrationStatus, setNativeMigrationStatus] = useState<NativeSnapshotResult | null>(null);
+  const [nativeMigrationLoading, setNativeMigrationLoading] = useState(false);
+  const [nativeMigrationError, setNativeMigrationError] = useState('');
+  const [nativeDriveTokenStatus, setNativeDriveTokenStatus] = useState<{
+    valid: boolean;
+    expiresAt: number;
+    accountUid: string;
+  } | null>(null);
+  const [nativeDriveStatusLoading, setNativeDriveStatusLoading] = useState(false);
+  const [nativeDriveStatusError, setNativeDriveStatusError] = useState('');
+
+  const refreshNativeDriveStatus = useCallback(async () => {
+    if (!isNativeAndroid()) {
+      setNativeDriveTokenStatus(null);
+      return;
+    }
+    setNativeDriveStatusLoading(true);
+    setNativeDriveStatusError('');
+    try {
+      const result = await nativeGetGoogleDriveAccessToken();
+      if (!result) {
+        setNativeDriveTokenStatus(null);
+        setNativeDriveStatusError('Chưa đọc được kho token Native. Cần kiểm tra plugin trong APK.');
+      } else {
+        // Keep only status metadata in React state. Never retain or display the token here.
+        setNativeDriveTokenStatus({
+          valid: Boolean(result.valid),
+          expiresAt: Number(result.expiresAt || 0),
+          accountUid: String(result.accountUid || ''),
+        });
+      }
+    } catch (error) {
+      setNativeDriveTokenStatus(null);
+      setNativeDriveStatusError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setNativeDriveStatusLoading(false);
+    }
+  }, []);
+
+  const refreshNativeMigrationStatus = useCallback(async (uid?: string) => {
+    const targetUid = uid || getCurrentGoogleUser()?.uid;
+    if (!targetUid || !isNativeAndroid()) {
+      setNativeMigrationStatus(null);
+      return;
+    }
+    setNativeMigrationLoading(true);
+    setNativeMigrationError('');
+    try {
+      const status = await getNativeSnapshotStatus(targetUid);
+      setNativeMigrationStatus(status);
+    } catch (error) {
+      setNativeMigrationError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setNativeMigrationLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isNativeAndroid()) void refreshNativeMigrationStatus();
+  }, [refreshNativeMigrationStatus]);
+  useEffect(() => {
+    if (isNativeAndroid()) void refreshNativeDriveStatus();
+  }, [refreshNativeDriveStatus]);
   const [exportingZip, setExportingZip] = useState(false);
   const [exportingStarterZip, setExportingStarterZip] = useState(false);
   const [showStructureViewer, setShowStructureViewer] = useState(false);
@@ -238,6 +310,17 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   const [keyManagerConfig, setKeyManagerConfig] = useState<ApiKeyManagerConfig>(() =>
     loadApiKeyManagerConfig()
   );
+  useEffect(() => {
+    const stats = getApiKeySummaryStats();
+    if (stats.allExhausted && stats.enabledCount > 0) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'API Key tạm hết hạn mức',
+        message: `Cả ${stats.enabledCount} khe API Key đang cooldown hoặc lỗi. Kiểm tra key hoặc đặt lại trạng thái.`,
+      });
+    }
+  }, [keyManagerConfig]);
+
   const [slotVisibility, setSlotVisibility] = useState<Record<string, boolean>>({});
   const [slotNotice, setSlotNotice] = useState<
     Record<string, { testing?: boolean; ok?: boolean; message?: string }>
@@ -535,8 +618,8 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     useState<AdaptiveVoiceDiagnosticsSnapshot | null>(null);
   const [refreshingVoiceDiag, setRefreshingVoiceDiag] = useState(false);
   const [voiceDiagCopyStatus, setVoiceDiagCopyStatus] = useState('');
-  const [testingOfflineKws, setTestingOfflineKws] = useState(false);
-  const [offlineKwsTestResult, setOfflineKwsTestResult] = useState<OfflineKwsTestResult | null>(null);
+  const [savingLogcat, setSavingLogcat] = useState(false);
+  const [sharingDatabaseBackup, setSharingDatabaseBackup] = useState(false);
   const [togglingBgAssistant, setTogglingBgAssistant] = useState(false);
 
   const effectiveVoiceDiag = adaptiveVoiceDiagnostics || localVoiceDiag;
@@ -563,6 +646,9 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       if (nativeBgStatus.micPaused) {
         return 'Micro đang tạm dừng';
       }
+      if (effectiveVoiceDiag?.audioRecordDisabled) {
+        return 'AudioRecord đã tự tắt an toàn sau lỗi; không tự thử lại. Tắt rồi bật lại trợ lý nếu muốn thử lại.';
+      }
       if (nativeBgStatus.waitingForWakeWord) {
         const modeLabel =
           nativeBgStatus.activeEngineMode === 'DSP_HARDWARE'
@@ -588,6 +674,9 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         ? await onRefreshAdaptiveVoiceDiagnostics()
         : await nativeGetAdaptiveVoiceDiagnostics();
       if (next) setLocalVoiceDiag(next);
+    } catch (error) {
+      console.warn('[Diagnostics] Không tải được snapshot an toàn:', error);
+      setVoiceDiagCopyStatus('Không tải được chẩn đoán; lịch sử lỗi vẫn hoạt động độc lập.');
     } finally {
       setRefreshingVoiceDiag(false);
     }
@@ -601,6 +690,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       `Engine: ${effectiveVoiceDiag.activeEngineMode} — ${effectiveVoiceDiag.activeEngineDetail}`,
       `AudioRecord đang thu: ${effectiveVoiceDiag.wakeAudioRecordActive ? 'Có' : 'Không'}`,
       `AudioRecord khỏe: ${effectiveVoiceDiag.audioRecordHealthy ? 'Có' : 'Không'}`,
+      `AudioRecord đã vô hiệu: ${effectiveVoiceDiag.audioRecordDisabled ? 'Có' : 'Không'}`,
       `Lỗi AudioRecord: ${effectiveVoiceDiag.audioRecordError || effectiveVoiceDiag.audioRecordProbeError || 'Không có'}`,
       `Mở recorder: ${effectiveVoiceDiag.audioRecordOpenCount ?? 0}`,
       `Nguồn mic: ${effectiveVoiceDiag.audioRecordActiveSource || 'Chưa xác định'}`,
@@ -625,8 +715,68 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     try {
       await navigator.clipboard.writeText(report);
       setVoiceDiagCopyStatus('Đã sao chép nhật ký KWS.');
+      showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép nhật ký KWS vào clipboard.' });
     } catch {
       setVoiceDiagCopyStatus('Không sao chép được. Hãy chụp màn hình phần chẩn đoán.');
+    }
+  };
+
+  const handleSaveLogcat = async () => {
+    if (savingLogcat) return;
+    setSavingLogcat(true);
+    try {
+      const bridge = getBridge();
+      if (!isNativeAndroid() || !bridge?.exportLogcatToFile) {
+        showCapsuleNotice({ severity: 'warning', title: 'Xuất Logcat', message: 'Chức năng này chỉ khả dụng trong APK Android.' });
+        return;
+      }
+      const result = await bridge.exportLogcatToFile();
+      if (result?.saved) {
+        const sizeKb = Math.max(1, Math.round((result.bytes || 0) / 1024));
+        setVoiceDiagCopyStatus(`Đã lưu ${result.fileName || 'file logcat'} · ${result.lineCount || 0} dòng · ${sizeKb} KB`);
+        showCapsuleNotice({
+          severity: 'success',
+          title: 'Đã lưu Logcat',
+          message: `Tệp ${result.fileName} đã lưu trong Download/VILUONG_BUSINESS_LOGS.`,
+        });
+      } else {
+        const reason = result?.error || 'Android không trả về tệp logcat.';
+        setVoiceDiagCopyStatus(`Không lưu được Logcat: ${reason}`);
+        showCapsuleNotice({ severity: 'error', title: 'Lưu Logcat thất bại', message: reason });
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Không thể xuất Logcat.';
+      setVoiceDiagCopyStatus(`Không lưu được Logcat: ${reason}`);
+      showCapsuleNotice({ severity: 'error', title: 'Lưu Logcat thất bại', message: reason });
+    } finally {
+      setSavingLogcat(false);
+    }
+  };
+
+  const handleSharePreMigrationDatabaseBackup = async () => {
+    if (sharingDatabaseBackup) return;
+    const confirmed = window.confirm(
+      'Bản sao DB có thể chứa thông tin khách hàng, đơn hàng và dữ liệu kinh doanh. Chỉ chia sẻ cho nơi nhận đáng tin cậy. Tiếp tục mở bảng chia sẻ?'
+    );
+    if (!confirmed) return;
+    setSharingDatabaseBackup(true);
+    try {
+      const result = await nativeSharePreMigrationDatabaseBackup();
+      if (result?.shared) {
+        showCapsuleNotice({
+          severity: 'success',
+          title: 'Đã mở chia sẻ bản sao DB',
+          message: `Schema v${result.schemaVersion ?? 'không xác định'} · ${result.fileName || 'DB backup'} · SHA-256 ${(result.archiveSha256 || '').slice(0, 16)}…`,
+        });
+      } else {
+        const reason = result?.error || 'Chưa có bản sao DB được chụp trước Room.';
+        showCapsuleNotice({ severity: 'warning', title: 'Chưa xuất được DB', message: reason });
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Không thể chia sẻ bản sao DB.';
+      showCapsuleNotice({ severity: 'error', title: 'Xuất DB thất bại', message: reason });
+    } finally {
+      setSharingDatabaseBackup(false);
     }
   };
 
@@ -644,6 +794,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         `Thiết bị: ${effectiveVoiceDiag.manufacturer} ${effectiveVoiceDiag.model} / SDK ${effectiveVoiceDiag.sdkInt}`,
         `Engine: ${effectiveVoiceDiag.activeEngineMode} — ${effectiveVoiceDiag.activeEngineDetail}`,
         `AudioRecord khỏe: ${effectiveVoiceDiag.audioRecordHealthy ? 'Có' : 'Không'}`,
+        `AudioRecord đã vô hiệu: ${effectiveVoiceDiag.audioRecordDisabled ? 'Có' : 'Không'}`,
         `AudioRecord lỗi: ${effectiveVoiceDiag.audioRecordError || effectiveVoiceDiag.audioRecordProbeError || 'Không có'}`,
         `KWS sẵn sàng: ${effectiveVoiceDiag.kwsAvailable ? 'Có' : 'Không'}`,
         `KWS lý do: ${effectiveVoiceDiag.kwsStatusReason || ''}`,
@@ -662,33 +813,21 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       });
       if (result?.shared) {
         setCopiedErrorHistory(false);
+        showCapsuleNotice({ severity: 'success', title: 'Báo cáo lỗi', message: 'Đã mở bảng chia sẻ báo cáo chẩn đoán.' });
       } else {
         await navigator.clipboard.writeText(report);
         setCopiedErrorHistory(true);
+        showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép báo cáo chẩn đoán.' });
       }
     } catch {
       try {
         await navigator.clipboard.writeText(report);
         setCopiedErrorHistory(true);
+        showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép báo cáo chẩn đoán.' });
       } catch {
+        showCapsuleNotice({ severity: 'warning', title: 'Báo cáo lỗi', message: 'Không mở được chia sẻ hoặc clipboard.' });
         // Android share sheet or clipboard unavailable.
       }
-    }
-  };
-
-  const handleStopOfflineKws = async () => {
-    await nativeStopOfflineKwsTest();
-  };
-
-  const handleTestOfflineKws = async () => {
-    if (testingOfflineKws) return;
-    setTestingOfflineKws(true);
-    setOfflineKwsTestResult(null);
-    try {
-      const result = await nativeTestOfflineKws();
-      setOfflineKwsTestResult(result);
-    } finally {
-      setTestingOfflineKws(false);
     }
   };
 
@@ -891,6 +1030,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       ...prev,
       [slot.id]: { ok: true, message: 'Đã lưu an toàn vào bộ nhớ máy.' },
     }));
+    showCapsuleNotice({ severity: 'success', title: 'API Key', message: `Đã lưu an toàn khe ${slot.slotIndex} trên thiết bị.` });
     void probeOnlineAiConnectivity({ forceLiveTest: false, resetCooldown: true });
     dispatchActionTtsEvent('save', {
       entity: 'API Key',
@@ -908,6 +1048,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
           ...prev,
           [slot.id]: { ok: false, message: 'Bộ nhớ tạm đang trống.' },
         }));
+        showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Bộ nhớ tạm đang trống.' });
         return;
       }
       const nextSlot = { ...slot, apiKey: trimmed };
@@ -917,6 +1058,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         ...prev,
         [slot.id]: { ok: true, message: 'Đã dán và lưu key.' },
       }));
+      showCapsuleNotice({ severity: 'success', title: 'API Key', message: `Đã dán và lưu key khe ${slot.slotIndex}.` });
       dispatchActionTtsEvent('save', {
         entity: 'API Key',
         label: `khe ${slot.slotIndex}`,
@@ -927,6 +1069,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         ...prev,
         [slot.id]: { ok: false, message: 'Không đọc được clipboard, anh dán thủ công vào ô nhập.' },
       }));
+      showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Không đọc được clipboard. Anh dán thủ công vào ô nhập.' });
     }
   };
 
@@ -938,12 +1081,18 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       ...prev,
       [slot.id]: { testing: true, message: 'Đang kiểm tra kết nối...' },
     }));
+    showCapsuleNotice({ severity: 'info', title: 'API Key', message: `Đang kiểm tra kết nối khe ${slot.slotIndex}...` });
     const res = await testApiKeySlot(target);
     setKeyManagerConfig(res.config);
     setSlotNotice((prev) => ({
       ...prev,
       [slot.id]: { testing: false, ok: res.ok, message: res.message },
     }));
+    showCapsuleNotice({
+      severity: res.ok ? 'success' : 'error',
+      title: `API Key khe ${slot.slotIndex}`,
+      message: res.message,
+    });
   };
 
   useEffect(() => {
@@ -1030,40 +1179,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     });
   };
 
-  const handleFirebaseSync = () => {
-    const snapshot = {
-      projectId: settings.firebaseProjectId,
-      googleEmail: settings.googleEmail,
-      syncedAt: new Date().toISOString(),
-      orders,
-      customers,
-      inventory,
-      settings,
-    };
-    localStorage.setItem('vl_firebase_cloud_snapshot', JSON.stringify(snapshot));
-    onUpdateSettings({ lastSyncedAt: snapshot.syncedAt });
-    setSyncMessage(
-      `Đã đồng bộ ${orders.length} đơn, ${customers.length} khách, ${inventory.length} máy lên ${settings.firebaseProjectId}.`
-    );
-    dispatchActionTtsEvent('update', {
-      entity: 'đám mây',
-      message: 'Đã đồng bộ dữ liệu lên đám mây thành công',
-    });
-  };
-
-  const handleFirebaseRestore = () => {
-    const raw = localStorage.getItem('vl_firebase_cloud_snapshot');
-    if (!raw) {
-      setSyncMessage('Chưa có bản đồng bộ Firebase nào được lưu.');
-      return;
-    }
-    const parsed = JSON.parse(raw);
-    onRestoreBackup(parsed);
-    setSyncMessage(
-      `Đã khôi phục dữ liệu từ bản đồng bộ lúc ${new Date(parsed.syncedAt).toLocaleString('vi-VN')}.`
-    );
-  };
-
   const handleExportJsonBackup = () => {
     const payload = {
       app: 'VĨ LƯƠNG BUSINESS',
@@ -1091,13 +1206,15 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        onRestoreBackup(parsed);
+        await onRestoreBackup(parsed);
         setSyncMessage('Đã khôi phục toàn bộ dữ liệu từ file JSON.');
-      } catch {
-        setSyncMessage('File sao lưu không hợp lệ.');
+      } catch (error) {
+        setSyncMessage(error instanceof Error
+          ? `Không thể khôi phục: ${error.message}`
+          : 'File sao lưu không hợp lệ.');
       }
     };
     reader.readAsText(file);
@@ -1111,13 +1228,66 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     { id: 'frosted', name: 'Viền Sáng Thủy Tinh', desc: 'Kính mờ phản quang tối', preview: 'bg-gradient-to-br from-slate-900 to-indigo-950 border-sky-300/70' },
   ];
 
+  const settingsCategories = [
+    { id: 'settings-shop', title: 'Cửa hàng', subtitle: 'Tên, số điện thoại, địa chỉ', icon: Store, tone: 'from-sky-400/30 to-cyan-300/10' },
+    { id: 'settings-ai', title: 'AI & API Key', subtitle: 'Trợ lý, nhà cung cấp, kết nối', icon: Sparkles, tone: 'from-violet-500/30 to-fuchsia-400/10' },
+    { id: 'settings-cloud', title: 'Đồng bộ & Sao lưu', subtitle: 'Google, Firebase, dữ liệu', icon: Cloud, tone: 'from-blue-500/30 to-indigo-400/10' },
+    { id: 'settings-voice', title: 'Giọng nói & Micro', subtitle: 'TTS, đánh thức, chạy nền', icon: Volume2, tone: 'from-cyan-400/30 to-blue-400/10' },
+    { id: 'settings-print', title: 'In ấn', subtitle: 'Máy in, mẫu hóa đơn, file', icon: Printer, tone: 'from-indigo-400/30 to-violet-400/10' },
+    { id: 'settings-diagnostics', title: 'Chẩn đoán lỗi', subtitle: `${errorHistory.length} mục nhật ký hiện có`, icon: ShieldCheck, tone: 'from-rose-400/25 to-orange-300/10' },
+    { id: 'settings-brand', title: 'Thương hiệu', subtitle: 'Logo và chữ ký', icon: Database, tone: 'from-amber-400/25 to-orange-300/10' },
+    { id: 'settings-appearance', title: 'Giao diện', subtitle: '5 chế độ Liquid Glass', icon: Palette, tone: 'from-fuchsia-400/25 to-blue-400/10' },
+    { id: 'settings-system', title: 'Hệ thống', subtitle: 'Thông tin ứng dụng & công cụ', icon: Smartphone, tone: 'from-slate-400/25 to-sky-400/10' },
+  ];
+
+  const jumpToSettingsCategory = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="settings-screen space-y-6">
+      <section className="settings-hub relative overflow-hidden rounded-[28px] border border-white/50 p-4 sm:p-5">
+        <div className="settings-hub-glow pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-violet-400/25 blur-3xl" />
+        <div className="settings-hub-glow pointer-events-none absolute -bottom-20 -left-10 h-44 w-44 rounded-full bg-cyan-400/20 blur-3xl" />
+        <div className="relative flex items-center justify-between gap-3 mb-4">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.22em] font-black text-sky-700 dark:text-sky-200">VĨ LƯƠNG BUSINESS</p>
+            <h2 className="text-lg sm:text-xl font-black tracking-tight">Trung tâm cài đặt</h2>
+            <p className="text-xs app-text-muted mt-1">Chọn nhóm chức năng để đi thẳng đến phần cần chỉnh.</p>
+          </div>
+          <div className="settings-hub-mark grid place-items-center h-12 w-12 rounded-2xl border border-white/60 bg-white/25 shadow-lg shadow-indigo-500/10">
+            <Sparkles className="h-6 w-6 text-indigo-600 dark:text-cyan-200" />
+          </div>
+        </div>
+        <div className="relative grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {settingsCategories.map((category) => {
+            const CategoryIcon = category.icon;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => jumpToSettingsCategory(category.id)}
+                className={`settings-category-tile group relative min-h-[82px] overflow-hidden rounded-2xl border border-white/55 bg-gradient-to-br ${category.tone} p-3 text-left shadow-lg shadow-slate-900/5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]`}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="grid h-9 w-9 place-items-center rounded-xl border border-white/60 bg-white/35 shadow-inner backdrop-blur-xl">
+                    <CategoryIcon className="h-[18px] w-[18px] text-slate-800 dark:text-white drop-shadow-sm" strokeWidth={2.2} />
+                  </span>
+                  <span className="text-slate-600/70 dark:text-white/70 text-xs">↗</span>
+                </span>
+                <span className="mt-2 block text-xs font-black tracking-tight">{category.title}</span>
+                <span className="mt-0.5 block text-[10px] leading-snug app-text-muted">{category.subtitle}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Cài đặt > Địa chỉ cửa hàng */}
       <form
-        id="shop-address-section"
+        id="settings-shop"
+        className="app-card p-5 space-y-4 border border-blue-300/60 settings-glass-card"
         onSubmit={handleSaveShopLocation}
-        className="app-card p-5 space-y-4 border border-blue-300/60"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1229,7 +1399,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       </form>
 
       {/* Trợ Lý Liquid 3D — Quản lý 7 khe API Key */}
-      <div className="app-card p-5 space-y-4">
+      <div id="settings-ai" className="app-card p-5 space-y-4 settings-glass-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Icon3D name="smartphone" size={48} />
@@ -1333,11 +1503,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                 </div>
               </div>
 
-              {stats.allExhausted && (
-                <div className="p-2.5 rounded-xl bg-rose-500/20 border border-rose-400/70 text-xs font-bold text-rose-800 dark:text-rose-200">
-                  ⚠️ Cả {stats.enabledCount} khe API Key đang tạm nghỉ (Cooldown) hoặc lỗi key. Anh kiểm tra lại key hoặc bấm &ldquo;Đặt lại trạng thái&rdquo;.
-                </div>
-              )}
             </div>
           );
         })()}
@@ -1526,18 +1691,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                     </div>
                   </div>
 
-                  {(notice?.message || slot.lastError) && (
-                    <p
-                      className={`text-[11px] font-bold ${
-                        notice?.ok
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-amber-700 dark:text-amber-300'
-                      }`}
-                    >
-                      {notice?.message || slot.lastError}
-                    </p>
-                  )}
-
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
                       type="button"
@@ -1589,26 +1742,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         {/* 4 Clean Reusable Service API Key Cards */}
         <div className="space-y-3 pt-2 border-t border-white/40">
           <div>
-            <h3 className="text-sm font-extrabold">API Key Dịch Vụ Chuyên Biệt (Lưu bảo mật trong máy)</h3>
+            <h3 className="text-sm font-extrabold">API Key dịch vụ bổ trợ (không trùng hệ thống AI)</h3>
             <p className="text-[11px] app-text-muted">
-              Hỗ trợ 1 chạm Dán từ bộ nhớ tạm (@capacitor/clipboard) và Lưu cục bộ (@capacitor/preferences).
+              Các key phụ cho thời tiết, tìm nhạc YouTube và bản đồ. Gemini được quản lý duy nhất trong hệ thống 7 khe API phía trên.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <ApiKeyCard
-              title="1. Google Gemini API Key"
-              badge="Trợ lý AI chính"
-              description="Dùng cho hỏi đáp thông minh, tóm tắt đơn và xử lý lệnh nâng cao."
-              value={serviceKeys.gemini}
-              placeholder="AIzaSy..."
-              portalUrl="https://aistudio.google.com/apikey"
-              onSave={async (val) => {
-                await saveServiceApiKeys({ gemini: val });
-                void probeOnlineAiConnectivity({ forceLiveTest: true, resetCooldown: true });
-              }}
-            />
-            <ApiKeyCard
-              title="2. OpenWeatherMap API Key"
+              title="1. OpenWeatherMap API Key"
               badge="Thời tiết TTS"
               description="Tùy chọn nâng cao (mặc định dùng Open-Meteo miễn phí không cần key)."
               value={serviceKeys.openWeather}
@@ -1619,7 +1760,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               }}
             />
             <ApiKeyCard
-              title="3. YouTube Data v3 API Key"
+              title="2. YouTube Data v3 API Key"
               badge="Tìm & phát nhạc"
               description="Tăng độ chính xác khi tìm bài hát YouTube bằng giọng nói."
               value={serviceKeys.youtube}
@@ -1630,7 +1771,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               }}
             />
             <ApiKeyCard
-              title="4. Google Maps Platform API Key"
+              title="3. Google Maps Platform API Key"
               badge="Bản đồ SDK"
               description="Mở lớp Google Maps SDK trong modal bản đồ (mặc định OpenStreetMap miễn phí)."
               value={serviceKeys.googleMaps}
@@ -1647,11 +1788,18 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       {/* Real Google Drive Sync Service Panel */}
       <GoogleDriveSyncPanel
         settings={settings}
+        customers={customers}
         onUpdateSettings={onUpdateSettings}
         onRestoreBackup={onRestoreBackup}
         onSpeakText={(t) => onSpeakText(t)}
-        onSignedInProfile={onSignedInProfile}
-        onSignedOutProfile={onSignedOutProfile}
+        onSignedInProfile={(profile) => {
+          onSignedInProfile?.(profile);
+          void refreshNativeMigrationStatus(profile.uid);
+        }}
+        onSignedOutProfile={() => {
+          onSignedOutProfile?.();
+          setNativeMigrationStatus(null);
+        }}
         onRunSmartBackupNow={onRunSmartBackupNow}
         onOpenRestoreModal={onOpenRestoreModal}
       />
@@ -1678,23 +1826,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-<div className="space-y-1">
+          <div className="grid grid-cols-1 gap-3">
+            <div className="space-y-1">
               <label className="text-xs font-bold">Gmail đồng bộ</label>
               <input
                 type="email"
                 value={settings.googleEmail}
                 onChange={(e) => onUpdateSettings({ googleEmail: e.target.value })}
                 className="w-full min-h-[44px] px-3.5 text-sm app-input"
-              />
-            </div>
-<div className="space-y-1">
-              <label className="text-xs font-bold">Firebase Project ID</label>
-              <input
-                type="text"
-                value={settings.firebaseProjectId}
-                onChange={(e) => onUpdateSettings({ firebaseProjectId: e.target.value })}
-                className="w-full min-h-[44px] px-3.5 text-sm font-mono app-input"
               />
             </div>
           </div>
@@ -1774,31 +1913,16 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         </div>
 
         {/* Cloud Sync + Drive + Chinese ROM Battery Optimization */}
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-cloud" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex items-center gap-3">
             <Icon3D name="sync" size={48} />
             <div>
-              <h2 className="text-base font-extrabold">Đồng bộ Đám mây & Tối ưu pin ROM TQ</h2>
-              <p className="text-xs app-text-muted">Firebase · File JSON nội bộ · Chạy ngầm 24/7</p>
+              <h2 className="text-base font-extrabold">Sao lưu JSON thủ công & Tối ưu pin ROM TQ</h2>
+              <p className="text-xs app-text-muted">Xuất/nhập JSON ngoại tuyến · Thiết lập chạy nền cho HONOR</p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={handleFirebaseSync}
-              className="btn-glass-3d min-h-[44px] px-4 text-xs font-bold flex items-center gap-2 cursor-pointer"
-            >
-              <Icon3D name="sync" size={28} />
-              <span>Đồng bộ ngay</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleFirebaseRestore}
-              className="btn-glass-secondary min-h-[44px] px-4 text-xs font-bold cursor-pointer"
-            >
-              Khôi phục Firebase
-            </button>
             <button
               type="button"
               onClick={handleExportJsonBackup}
@@ -1817,13 +1941,8 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
           {syncMessage && (
             <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{syncMessage}</p>
           )}
-          {settings.lastSyncedAt && (
-            <p className="text-xs app-text-muted">
-              Lần đồng bộ gần nhất: {new Date(settings.lastSyncedAt).toLocaleString('vi-VN')}
-            </p>
-          )}
 
-          {/* Cấu hình khóa Firebase Web */}
+          {/* Cấu hình Firebase Web — giữ nguyên cấu hình và chẩn đoán */}
           <div className="app-card-muted p-4 space-y-3 border border-indigo-300/60">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2161,7 +2280,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       </div>
 
       {/* Row 2: Audio Volume Sliders + TTS Voice Personas */}
-      <div className="app-card p-5 space-y-5">
+      <div id="settings-voice" className="app-card p-5 space-y-5 settings-glass-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Icon3D name="volume" size={48} />
@@ -2847,7 +2966,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   Chẩn đoán Adaptive Hybrid Voice Engine (DSP vs Local KWS)
                 </p>
                 <p className="text-[11px] app-text-muted">
-                  Kiểm tra thực tế phần cứng SoundTrigger/DSP, quyền đặc quyền Android và bộ nhận diện câu gọi ngoại tuyến Vosk tiếng Việt.
+                  Đọc snapshot thụ động về SoundTrigger/DSP và quyền Android. Màn hình này không mở micro, AudioRecord hoặc khởi tạo KWS.
                 </p>
               </div>
               {isNativeAndroid() && (
@@ -2905,8 +3024,8 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                       </strong>
                     </p>
                     <p>
-                      Quyền Mic: <strong>{effectiveVoiceDiag.recordAudioGranted ? 'Đã cấp ✓' : 'CHƯA CẤP ✕'}</strong> ·{' '}
-                      AudioRecord: <strong>{effectiveVoiceDiag.audioRecordProbeOk ? 'OK ✓' : effectiveVoiceDiag.audioRecordProbeError || 'Lỗi'}</strong> ·{' '}
+                      Quyền Mic: <strong>{effectiveVoiceDiag.recordAudioGranted ? 'Đã cấp' : 'Chưa cấp'}</strong> ·{' '}
+                      AudioRecord: <strong>{effectiveVoiceDiag.audioRecordDisabled ? 'Đã cô lập sau lỗi' : 'Không kiểm tra trực tiếp tại màn này'}</strong> ·{' '}
                       VoiceInteractionService: <strong>{effectiveVoiceDiag.voiceInteractionServiceConnected ? 'Đang kết nối' : 'Chưa'}</strong>
                     </p>
                   </div>
@@ -2920,7 +3039,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
                 <div className="rounded-xl border border-sky-300/60 bg-sky-500/5 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold">KWS Diagnostic · Theo dõi thu âm thực tế</p>
+                    <p className="text-xs font-extrabold">Chẩn đoán thụ động · Không mở micro</p>
                     <button type="button" onClick={() => void handleCopyVoiceDiagnostics()} className="btn-glass-secondary min-h-[32px] px-2.5 text-[10px] font-bold">
                       Sao chép nhật ký
                     </button>
@@ -2949,7 +3068,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                     </div>
                   </div>
                   <p className="text-[10px] app-text-muted">
-                    Micro nền: {effectiveVoiceDiag.wakeAudioRecordActive ? 'đang giữ AudioRecord' : 'không giữ AudioRecord'} ·
+                    Micro nền: {effectiveVoiceDiag.audioRecordDisabled ? 'đã vô hiệu an toàn' : 'không được thăm dò từ màn chẩn đoán'} ·
                     Vòng nghe: {effectiveVoiceDiag.wakeLoopMonitoring ? 'đang chạy' : 'đã dừng'} ·
                     Sẵn sàng gọi: {effectiveVoiceDiag.wakeListeningActuallyReady ? 'có' : 'chưa'}
                   </p>
@@ -2967,26 +3086,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   {voiceDiagCopyStatus && <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">{voiceDiagCopyStatus}</p>}
                 </div>
 
-                <div className="rounded-xl border border-violet-300/60 bg-violet-500/5 p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold">Thử nghe tiếng Việt ngoại tuyến (Vosk)</p>
-                      <p className="text-[11px] app-text-muted">Không cần API Key hoặc Internet · Nói “OK trợ lý” trong 6 giây.</p>
-                    </div>
-                    <button type="button" onClick={() => void (testingOfflineKws ? handleStopOfflineKws() : handleTestOfflineKws())} className={`min-h-[38px] px-3 text-xs font-extrabold ${testingOfflineKws ? 'btn-glass-secondary' : 'btn-glass-3d'}`}>
-                      {testingOfflineKws ? '■ Dừng nghe thử' : '🎙 Nghe thử'}
-                    </button>
-                  </div>
-                  {offlineKwsTestResult && (
-                    <div className={`rounded-lg p-2.5 text-xs font-semibold ${offlineKwsTestResult.ok && offlineKwsTestResult.detected ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200' : 'bg-amber-500/15 text-amber-800 dark:text-amber-200'}`}>
-                      <p>{offlineKwsTestResult.message}</p>
-                      {typeof offlineKwsTestResult.peakDb === 'number' && <p className="mt-1">Mức âm thanh đỉnh: {offlineKwsTestResult.peakDb} dB</p>}
-                      {offlineKwsTestResult.detail && <p className="mt-1 opacity-80">Engine: {offlineKwsTestResult.detail}</p>}
-                    </div>
-                  )}
-                </div>
-
-                {effectiveVoiceDiag.transitionHistory && effectiveVoiceDiag.transitionHistory.length > 0 && (
+                                {effectiveVoiceDiag.transitionHistory && effectiveVoiceDiag.transitionHistory.length > 0 && (
                   <div className="p-2.5 rounded-xl bg-white/45 dark:bg-slate-900/30 border border-white/55 space-y-1">
                     <p className="text-[10px] font-extrabold uppercase tracking-wide app-text-muted">
                       Nhật ký chuyển chế độ gần đây ({effectiveVoiceDiag.transitionHistory.length})
@@ -3063,6 +3163,10 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               min={0}
               max={100}
               value={settings.mediaVolume}
+              onPointerDown={() => audioTaskManager.beginUserMediaVolumeDrag()}
+              onPointerUp={() => audioTaskManager.endUserMediaVolumeDrag()}
+              onPointerCancel={() => audioTaskManager.endUserMediaVolumeDrag()}
+              onBlur={() => audioTaskManager.endUserMediaVolumeDrag()}
               onChange={(e) => {
                 const nextVol = audioTaskManager.setUserMediaVolume(Number(e.target.value));
                 onUpdateSettings({ mediaVolume: nextVol });
@@ -3378,7 +3482,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
       {/* In ấn: 20 Mẫu hóa đơn, Máy in Wi-Fi / LAN & In từ File trên điện thoại */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-print" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Icon3D name="print" size={48} />
@@ -3616,7 +3720,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         </div>
 
         {/* Lịch sử lỗi & Chẩn đoán hệ thống */}
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-diagnostics" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-300/60 flex items-center justify-center shrink-0">
@@ -3627,7 +3731,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   Lịch sử lỗi &amp; Chẩn đoán ({errorHistory.length})
                 </h2>
                 <p className="text-xs app-text-muted">
-                  Tự lưu mọi cảnh báo AI, lưu file, máy in bằng tiếng Việt để xem lại hoặc sao chép
+                  Ghi nhận lỗi JavaScript, Promise, React và cảnh báo/lỗi trong ứng dụng; lưu cục bộ để xem lại hoặc sao chép
                 </p>
               </div>
             </div>
@@ -3647,6 +3751,24 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Chia sẻ báo cáo</span>
               </button>
+              <button
+                type="button"
+                disabled={savingLogcat}
+                onClick={() => void handleSaveLogcat()}
+                className="btn-glass-secondary min-h-[36px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{savingLogcat ? 'Đang xuất Logcat...' : 'Lưu file Logcat (.txt)'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={sharingDatabaseBackup}
+                onClick={() => void handleSharePreMigrationDatabaseBackup()}
+                className="btn-glass-3d min-h-[36px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>{sharingDatabaseBackup ? 'Đang chuẩn bị DB...' : 'Chia sẻ bản sao DB trước Room'}</span>
+              </button>
               {errorHistory.length > 0 && (
                 <>
                   <button
@@ -3656,6 +3778,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                         await navigator.clipboard.writeText(formatErrorHistoryForCopy(errorHistory));
                         setCopiedErrorHistory(true);
                         window.setTimeout(() => setCopiedErrorHistory(false), 2000);
+                        showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: 'Đã sao chép lịch sử lỗi.' });
                       } catch {
                         // Ignore clipboard failure
                       }
@@ -3676,6 +3799,98 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               )}
             </div>
           </div>
+
+          {isNativeAndroid() && (
+            <div className="app-card-muted rounded-2xl border border-sky-300/40 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-extrabold">Kho dữ liệu Native · Room</p>
+                  <p className="text-[11px] app-text-muted">Kiểm tra bản sao dữ liệu theo UID Google, không cần ADB hoặc Logcat.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={nativeMigrationLoading}
+                  onClick={() => void refreshNativeMigrationStatus()}
+                  className="btn-glass-secondary min-h-[36px] px-3 text-[11px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${nativeMigrationLoading ? 'animate-spin' : ''}`} />
+                  {nativeMigrationLoading ? 'Đang kiểm tra...' : 'Kiểm tra Room'}
+                </button>
+              </div>
+              {nativeMigrationError ? (
+                <p className="text-xs font-semibold text-rose-600 dark:text-rose-300">{nativeMigrationError}</p>
+              ) : (nativeMigrationStatus?.found || nativeMigrationStatus?.hasPendingStaging) ? (
+                <>
+                  <p className={`text-xs font-extrabold ${nativeMigrationStatus.hasPendingStaging ? 'text-amber-600 dark:text-amber-300' : nativeMigrationStatus.verified ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'}`}>
+                    {nativeMigrationStatus.hasPendingStaging ? 'Có dữ liệu chờ hoàn tất nhập' : nativeMigrationStatus.verified ? 'Đã xác minh bản sao Native' : 'Có dữ liệu nhưng chưa xác minh'}
+                  </p>
+                  {Boolean(nativeMigrationStatus.stagingCount) && (
+                    <p className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                      Còn {nativeMigrationStatus.stagingCount} dòng dữ liệu đang nằm trong vùng tạm. Bản nhập gần nhất có thể chưa hoàn tất; không coi trạng thái xác minh cũ là xác nhận cho phần dữ liệu đang chờ.
+                    </p>
+                  )}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      ['Tổng khóa', nativeMigrationStatus.count],
+                      ['Đơn hàng', nativeMigrationStatus.orderCount ?? 0],
+                      ['Khách hàng', nativeMigrationStatus.customerCount ?? 0],
+                      ['Kho hàng', nativeMigrationStatus.inventoryCount ?? 0],
+                    ].map(([label, value]) => (
+                      <div key={String(label)} className="rounded-xl border border-white/50 bg-white/35 dark:bg-slate-900/25 p-2">
+                        <p className="text-[10px] app-text-muted">{label}</p>
+                        <p className="text-base font-black tabular-nums">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] app-text-muted">
+                    Room schema v{nativeMigrationStatus.schemaVersion ?? 0}
+                    {nativeMigrationStatus.updatedAt ? ` · ${new Date(nativeMigrationStatus.updatedAt).toLocaleString('vi-VN')}` : ''}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs app-text-muted">
+                  {nativeMigrationLoading ? 'Đang đọc trạng thái...' : 'Chưa có bản sao Room cho tài khoản Google hiện tại.'}
+                </p>
+              )}
+            </div>
+          )}
+
+          {isNativeAndroid() && (
+            <div className="app-card-muted rounded-2xl border border-violet-300/40 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-extrabold">Google Drive · Native Keystore</p>
+                  <p className="text-[11px] app-text-muted">Kiểm tra token đã mã hóa trong Android Keystore. Không hiển thị token.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={nativeDriveStatusLoading}
+                  onClick={() => void refreshNativeDriveStatus()}
+                  className="btn-glass-secondary min-h-[36px] px-3 text-[11px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${nativeDriveStatusLoading ? 'animate-spin' : ''}`} />
+                  {nativeDriveStatusLoading ? 'Đang kiểm tra...' : 'Kiểm tra Drive'}
+                </button>
+              </div>
+              {nativeDriveStatusError ? (
+                <p className="text-xs font-semibold text-rose-600 dark:text-rose-300">{nativeDriveStatusError}</p>
+              ) : nativeDriveTokenStatus?.valid ? (
+                <>
+                  <p className="text-xs font-extrabold text-emerald-600 dark:text-emerald-300">Có token Drive Native còn hạn</p>
+                  <p className="text-[11px] app-text-muted">
+                    Hết hạn lúc {new Date(nativeDriveTokenStatus.expiresAt).toLocaleString('vi-VN')}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs font-semibold text-amber-600 dark:text-amber-300">
+                  Chưa có token Drive còn hạn. Đăng nhập Google và cấp quyền Drive để kết nối lại.
+                </p>
+              )}
+              <p className="text-[10px] app-text-muted">
+                Trạng thái này chỉ xác nhận token còn hạn trong kho Native, chưa thay thế phép thử upload/restore thực tế.
+              </p>
+            </div>
+          )}
 
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {errorHistory.length === 0 ? (
@@ -3711,7 +3926,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
       {/* Row 3: Logo & Signature Trần Vĩ Lương + 5 Themes + Capacitor */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="app-card p-5 space-y-4">
+        <div id="settings-brand" className="app-card p-5 space-y-4 settings-glass-card">
           <div className="flex items-center gap-3">
             <Icon3D name="signature" size={48} />
             <div>
@@ -3809,7 +4024,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
         {/* 5 Themes + Capacitor APK Info */}
         <div className="space-y-6">
-          <div className="app-card p-5 space-y-4">
+          <div id="settings-appearance" className="app-card p-5 space-y-4 settings-glass-card">
             <div className="flex items-center gap-3">
               <Icon3D name="palette" size={48} />
               <div>
@@ -3850,7 +4065,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </div>
           </div>
 
-          <div className="app-card p-5 space-y-3">
+          <div id="settings-system" className="app-card p-5 space-y-3 settings-glass-card">
             <div className="flex items-center gap-3">
               <Icon3D name="smartphone" size={48} />
               <div>
@@ -3950,6 +4165,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                             await navigator.clipboard.writeText(content);
                             setCopiedStructureFile(true);
                             window.setTimeout(() => setCopiedStructureFile(false), 2000);
+                            showCapsuleNotice({ severity: 'success', title: 'Sao chép', message: `Đã sao chép ${activeStructureFile}.` });
                             dispatchActionTtsEvent('save', {
                               entity: 'mã tệp cấu trúc',
                               message: `Đã sao chép ${activeStructureFile}`,

@@ -82,6 +82,9 @@ public class FloatingBubbleService extends Service {
     private static final String KEY_POS_X = "bubble_pos_x";
     private static final String KEY_POS_Y = "bubble_pos_y";
     private static final String KEY_HONOR_CAPSULE_POSITION_MIGRATED = "honor_capsule_position_migrated";
+    private static final float PILL_OFFSET_DP = 6f;
+    private static final float PILL_HEIGHT_DP = 34f;
+    private static final int PILL_BUBBLE_GAP_DP = 8;
     private static final String WAKE_ALERT_CHANNEL_ID = "viluong_ai_wake_alert";
     private static final int WAKE_ALERT_NOTIFICATION_ID = 1009;
 
@@ -1883,6 +1886,51 @@ public class FloatingBubbleService extends Service {
     // -------------------------------------------------------------------------
 
     @SuppressLint("ClickableViewAccessibility")
+    /**
+     * Initial anchor below the physical display cutout and compact camera pill.
+     * User-dragged coordinates remain authoritative after the one-time migration.
+     */
+    private int getHonorBubbleTopY() {
+        final int fallback = dp(56);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return fallback;
+
+        try {
+            WindowManager wm = getSystemService(WindowManager.class);
+            if (wm == null) return fallback;
+
+            android.view.WindowMetrics metrics = wm.getCurrentWindowMetrics();
+            if (metrics == null) return fallback;
+
+            android.view.WindowInsets windowInsets = metrics.getWindowInsets();
+            if (windowInsets == null) return fallback;
+
+            android.view.DisplayCutout cutout = windowInsets.getDisplayCutout();
+            if (cutout == null) return fallback;
+
+            int cutoutBottomPx = 0;
+            java.util.List<android.graphics.Rect> bounds = cutout.getBoundingRects();
+            if (bounds == null || bounds.isEmpty()) return fallback;
+
+            for (android.graphics.Rect rect : bounds) {
+                if (rect != null && !rect.isEmpty()) {
+                    cutoutBottomPx = Math.max(cutoutBottomPx, rect.bottom);
+                }
+            }
+            if (cutoutBottomPx <= 0) return fallback;
+
+            int offsetPx = dp(Math.round(PILL_OFFSET_DP));
+            int pillHeightPx = dp(Math.round(PILL_HEIGHT_DP));
+            int gapPx = dp(PILL_BUBBLE_GAP_DP);
+
+            // Orb is centered under the pill, not beside it.
+            int calculatedY = cutoutBottomPx + offsetPx + pillHeightPx + gapPx;
+            return Math.max(fallback, calculatedY);
+        } catch (Throwable error) {
+            Log.w(TAG, "Unable to calculate HONOR camera-pill bubble anchor", error);
+            return fallback;
+        }
+    }
+
     private void ensureOverlayAttachedOnMain() {
         if (windowManager == null) {
             return;
@@ -2079,7 +2127,7 @@ public class FloatingBubbleService extends Service {
             ? Math.max(0, (dm.widthPixels - orbContainerSize) / 2)
             : dp(14);
         int defaultY = isHonorWinRt2
-            ? dp(56) // approx. 8dp below the measured capsule bottom (~48dp)
+            ? getHonorBubbleTopY()
             : Math.max(dp(90), dm.heightPixels / 5);
 
         if (
