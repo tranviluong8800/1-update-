@@ -51,6 +51,13 @@ assert.ok(order.includes('NativeInventoryNameMatcher.normalize(orderSearch)'), '
 assert.ok(order.includes('itemsIndexed(filteredOrders'), 'The Native order list must render the filtered Room records.');
 assert.ok(order.includes('Tìm mã đơn, khách hàng, SĐT, máy'), 'Native order search must expose the same main identifiers as React.');
 assert.ok(order.includes('ActivityResultContracts.OpenDocument()'), 'Native order image selection must match the single-image React order field.');
+assert.ok(order.includes('var productImageProcessing by remember'), 'Native order form must expose product-image processing state.');
+assert.ok(order.includes('val orderImageScope = rememberCoroutineScope()'), 'Native order image processing must use a lifecycle-aware Compose coroutine.');
+assert.ok(order.includes('compressNativeInventoryImage(context, uri)'), 'Native order must keep the existing compressed-image persistence format.');
+assert.ok(order.includes('val encoded = withContext(Dispatchers.IO)'), 'Native order image decoding and JPEG compression must run on IO.');
+assert.ok(order.includes('takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'Native order picker must retain image read permission while background compression runs.');
+assert.ok(order.includes('enabled=!productImageProcessing'), 'Native order form must prevent overlapping product-image compression.');
+
 assert.ok(order.includes('selectedOrderDetailId=order.string("id")'), 'Each Native order card must open its full detail view.');
 assert.ok(order.includes('Text("Chi tiết")'), 'Native order cards must expose the detail action.');
 for (const field of ['orderCode', 'customerName', 'phone', 'address', 'productName', 'quantity', 'inventoryId', 'totalPrice', 'depositAmount', 'remainingAmount', 'shippingFee', 'shippingPaidBy', 'deliveryDate', 'warranty', 'status', 'notes']) {
@@ -72,4 +79,4 @@ assert.ok(app.includes("'orders:saveBankAccount': (payload) =>"), 'The Web shell
 assert.ok(app.includes('setSavedBank({ bankId, bankName, accountNumber, accountOwner })'), 'The Native action must update the shared saved-bank React state.');
 assert.ok(app.includes("saveStorageSafe('vl_saved_bank', savedBank)"), 'The shared saved-bank state must persist through the existing storage key.');
 
-console.log('Native order saved-bank parity regression: 58 assertions passed.');
+console.log('Native order saved-bank parity regression: 64 assertions passed.');
