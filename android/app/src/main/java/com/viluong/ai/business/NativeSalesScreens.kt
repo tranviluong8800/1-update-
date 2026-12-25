@@ -56,6 +56,13 @@ import java.util.Locale
 import java.util.UUID
 
 internal data class NativeCustomerPrefill(val name: String, val phone: String, val address: String)
+internal data class NativeInventoryPrefill(
+    val inventoryId: String,
+    val name: String,
+    val price: Double,
+    val imageUrls: List<String>,
+    val warranty: String
+)
 
 private fun matchesNativeCustomerPhone(customer: JSONObject, phone: String): Boolean {
     if (NativeCustomerPhoneMatcher.matches(customer.optString("phone", ""), phone)) return true
@@ -344,7 +351,9 @@ internal fun NativeCreateOrderScreen(
     prefill: NativeCustomerPrefill?,
     onPrefillConsumed: () -> Unit,
     editOrderPrefill: JSONObject?,
-    onEditOrderPrefillConsumed: () -> Unit
+    onEditOrderPrefillConsumed: () -> Unit,
+    inventoryPrefill: NativeInventoryPrefill?,
+    onInventoryPrefillConsumed: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as? MainActivity
@@ -439,6 +448,20 @@ internal fun NativeCreateOrderScreen(
             editingId=""; editingSnapshot=null; productName=""; productImage=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
             depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
             onPrefillConsumed()
+        }
+    }
+    LaunchedEffect(inventoryPrefill) {
+        val selected = inventoryPrefill
+        if (selected != null) {
+            editingId = ""
+            editingSnapshot = null
+            inventoryId = selected.inventoryId
+            productName = selected.name
+            price = selected.price.toLong().toString()
+            productImage = selected.imageUrls.firstOrNull().orEmpty()
+            warranty = selected.warranty
+            quantity = "1"
+            onInventoryPrefillConsumed()
         }
     }
 
@@ -1185,7 +1208,7 @@ private data class NativeInventoryTemplate(
 )
 
 @Composable
-internal fun NativeInventoryScreen(uid: String) {
+internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInventoryPrefill) -> Unit) {
     val context=LocalContext.current;val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
     val executor=remember{NativeSalesRepository.sharedExecutor()};val main=remember{Handler(Looper.getMainLooper())}
     var inventory by remember{mutableStateOf(listOf<JSONObject>())};var orders by remember{mutableStateOf(listOf<JSONObject>())}
@@ -1371,6 +1394,18 @@ internal fun NativeInventoryScreen(uid: String) {
                         }
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Button(onClick={
+                            val selectedImages = item.optJSONArray("imageUrls")?.let { array ->
+                                (0 until array.length()).map { index -> array.optString(index) }.filter { it.isNotBlank() }
+                            }.orEmpty().ifEmpty { item.string("imageUrl").takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty() }
+                            onQuickCreateOrder(NativeInventoryPrefill(
+                                inventoryId=item.string("id"),
+                                name=item.string("name"),
+                                price=item.number("price"),
+                                imageUrls=selectedImages,
+                                warranty=item.string("warranty")
+                            ))
+                        },modifier=Modifier.weight(1f)){Text("Tạo đơn")}
                         OutlinedButton(onClick={
                             editing=item;name=item.string("name");price=item.number("price").toLong().toString()
                             stock=stockText(item.optDouble("stock",0.0));condition=item.string("condition")
