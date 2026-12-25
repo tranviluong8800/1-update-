@@ -137,6 +137,7 @@ import {
   formatBackupDateParts,
   LocalDatabaseSnapshot,
   overwriteLocalDatabase,
+  sanitizeBackupSettings,
   runSmartBackup,
 } from './services/googleDriveSync';
 import { saveClassificationConfig } from './services/classificationStore';
@@ -2814,10 +2815,13 @@ export default function App() {
     if (restoredOrders) setOrders(restoredOrders);
     if (restoredCustomers) setCustomers(restoredCustomers);
     if (restoredInventory) setInventory(restoredInventory);
-    if (full.settings) {
-      setSettings((prev) => ({ ...prev, ...full.settings }));
-      if (typeof full.settings.assistantVolume === 'number' && Number.isFinite(full.settings.assistantVolume)) {
-        setGlobalAssistantVolume(full.settings.assistantVolume);
+    const restoredSettings = full.settings
+      ? sanitizeBackupSettings(full.settings as Partial<AppSettings>)
+      : undefined;
+    if (restoredSettings) {
+      setSettings((prev) => ({ ...prev, ...restoredSettings }));
+      if (typeof restoredSettings.assistantVolume === 'number' && Number.isFinite(restoredSettings.assistantVolume)) {
+        setGlobalAssistantVolume(restoredSettings.assistantVolume);
       }
     }
     if (full.savedBank) setSavedBank(full.savedBank);

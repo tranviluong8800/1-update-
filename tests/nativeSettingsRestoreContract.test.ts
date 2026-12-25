@@ -27,6 +27,8 @@ check(applyMetadata.includes('restoreClearedHabitKeys(full.clearedHabitKeys)'),
   'Native Settings restore must apply cleared habit keys');
 check(applyMetadata.includes('saveClassificationConfig(full.classification)'),
   'Native Settings restore must restore classification configuration');
+check(applyMetadata.includes('sanitizeBackupSettings(full.settings as Partial<AppSettings>)'),
+  'Native Settings restore must sanitize credential-shaped settings before applying React state');
 check(applyMetadata.includes('applyClearedHabitKeysToSnapshot(full.learnedHabits, clearedHabitKeys)'),
   'Restored learned habits must respect the restored cleared-key set');
 

@@ -183,6 +183,11 @@ function stripBackupCredentialFields(value: unknown): unknown {
   return sanitized;
 }
 
+/** Remove credential-shaped fields without changing unrelated business settings. */
+export function sanitizeBackupSettings<T>(settings: T): T {
+  return stripBackupCredentialFields(settings) as T;
+}
+
 export function collectLocalDatabase(): LocalDatabaseSnapshot {
   return {
     app: 'VĨ LƯƠNG BUSINESS',
@@ -191,7 +196,7 @@ export function collectLocalDatabase(): LocalDatabaseSnapshot {
     orders: safeJsonParse<Order[]>(localStorage.getItem('vl_orders'), []),
     customers: safeJsonParse<Customer[]>(localStorage.getItem('vl_customers'), []),
     inventory: safeJsonParse<InventoryItem[]>(localStorage.getItem('vl_inventory'), []),
-    settings: stripBackupCredentialFields(safeJsonParse<AppSettings | undefined>(localStorage.getItem('vl_settings'), undefined)) as AppSettings | undefined,
+    settings: sanitizeBackupSettings(safeJsonParse<AppSettings | undefined>(localStorage.getItem('vl_settings'), undefined)),
     savedBank: safeJsonParse<BankAccountSaved | undefined>(localStorage.getItem('vl_saved_bank'), undefined),
     monitoredApps: safeJsonParse<MonitoredApp[] | undefined>(localStorage.getItem('vl_monitored_apps'), undefined),
     notifications: safeJsonParse<NotificationItem[] | undefined>(localStorage.getItem('vl_notifications'), undefined),
@@ -219,7 +224,7 @@ export function serializeDatabaseToJson(snapshot: LocalDatabaseSnapshot): string
   // snapshot directly cannot bypass credential filtering in collectLocalDatabase().
   const safeSnapshot: LocalDatabaseSnapshot = {
     ...snapshot,
-    settings: stripBackupCredentialFields(snapshot.settings) as AppSettings | undefined,
+    settings: sanitizeBackupSettings(snapshot.settings),
   };
   return JSON.stringify(safeSnapshot, null, 2);
 }
