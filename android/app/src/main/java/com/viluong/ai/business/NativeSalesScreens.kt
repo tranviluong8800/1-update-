@@ -863,10 +863,15 @@ internal fun NativeCustomersScreen(
         customer.optJSONArray("phoneAliases")?.let { aliases ->
             for(index in 0 until aliases.length()) knownPhones.add(aliases.optString(index,""))
         }
-        if(orderPhone.isNotEmpty()) return knownPhones.any { known ->
+        val hasRealPhone = orderPhone.isNotEmpty()
+            && !NativeCustomerPhoneMatcher.matches(orderPhone, "0900000000")
+        if(hasRealPhone) return knownPhones.any { known ->
             NativeCustomerPhoneMatcher.matches(known, orderPhone)
         }
-        return order.string("customerName").trim().equals(customer.string("name").trim(),true)
+        val orderName = order.string("customerName").trim()
+        val customerName = customer.string("name").trim()
+        if(orderName.isEmpty() || !orderName.equals(customerName,true)) return false
+        return customers.count { it.string("name").trim().equals(orderName,true) } == 1
     }
     val filtered=customers.filter { customer ->
         customer.string("name").contains(query,true) ||
