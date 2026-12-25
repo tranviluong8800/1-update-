@@ -143,3 +143,16 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Guard #306 SUCCESS tại commit `5d51d914c56f488a8d87efca9bdf1482f507d9a7`: 11 nhóm Bun test PASS, 0 FAIL; toàn bộ Native JVM data-integrity guards PASS. Release #1482 đang chạy trên đúng HEAD; chờ Gradle Release, V2 signing, package/version và artifact xác nhận.
 - QUICKBOOT_POWERON do OEM phát hay không và việc tự khởi động trên HONOR/MagicOS vẫn cần kiểm thử thiết bị; không tuyên bố runtime đã xác minh.
 - **Giai đoạn 3 vẫn IN PROGRESS.**
+
+
+
+## Chốt vòng kiểm thử Assistant Work — một cửa sổ nghe 10 giây, dừng mic đúng phiên — 26-12-2026
+
+- Assistant Work chỉ mở phiên nghe sau khi TTS prompt kết thúc; một batch History chỉ cho một prompt sở hữu mic. Nếu mic đang nghe lệnh khác, gợi ý được lưu chờ, không chen vào phiên hiện tại.
+- Chỉ có một cửa sổ nghe 10 giây, không hỏi lại và không gia hạn. Hết giờ hoặc câu trả lời không rõ thì lưu trạng thái deferred, không tự mở phiên nghe thứ hai.
+- Thao tác Tạo đơn máy / Lưu khách & Nhắc / Không / Để sau hủy timer, đánh dấu trạng thái trước; callback TTS đang xếp hàng sẽ bỏ qua nếu gợi ý đã được xử lý.
+- App gửi stop signal tới đúng `FloatingAssistantBubble` — mic owner đang dùng — để gọi `endAssistantSession`, không tạo SpeechRecognizer/AudioRecord thứ hai. Ref đồng bộ giữ ownership tức thời, tránh closure state cũ làm bỏ sót lệnh dừng.
+- Regression `nativeAssistantWorkHistoryScan.test.ts`: 43 assertions gồm source History, restore/no replay, queue một prompt, một cửa sổ 10 giây, xác nhận Có/Không, dừng mic và bỏ TTS cũ sau dismiss.
+- Guard #323 SUCCESS tại commit `254c4918e0821b710de43f638f4831423f971990`: 11 nhóm Bun test PASS, 0 FAIL; toàn bộ Native JVM data-integrity guards PASS. Release #1499 đang chạy trên đúng commit, chờ signed APK/V2/package/version/artifact.
+- Vẫn cần kiểm tra thực tế trên HONOR BRT-AN00: notification listener, TTS prompt, mic stop đúng 10 giây, nút Không, nền/khóa màn hình và process-death. CI source guards không thay thế kiểm thử thiết bị.
+- **Giai đoạn 3 vẫn IN PROGRESS.**
