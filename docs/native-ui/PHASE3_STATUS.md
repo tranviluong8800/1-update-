@@ -156,3 +156,14 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Guard #323 SUCCESS tại commit `254c4918e0821b710de43f638f4831423f971990`: 11 nhóm Bun test PASS, 0 FAIL; toàn bộ Native JVM data-integrity guards PASS. Release #1499 đang chạy trên đúng commit, chờ signed APK/V2/package/version/artifact.
 - Vẫn cần kiểm tra thực tế trên HONOR BRT-AN00: notification listener, TTS prompt, mic stop đúng 10 giây, nút Không, nền/khóa màn hình và process-death. CI source guards không thay thế kiểm thử thiết bị.
 - **Giai đoạn 3 vẫn IN PROGRESS.**
+
+
+
+## Cập nhật riêng tư History thông báo và Logcat — 26-12-2026
+
+- `NotificationReaderService` chỉ ghi metadata vào Logcat (package/profile/notification ID, độ dài message, có/không sender); không ghi nội dung ngân hàng, số dư, số điện thoại hay tin nhắn. Nội dung thật vẫn được lưu History và TTS hoạt động như cũ.
+- Cache native `recent_notifications_json` và `last_notification_spoken` tách khỏi `vl_bridge_prefs` sang `vl_notification_recent_private.xml`; migration chạy trước BridgeActivity/WebView và khi service record/read/replay. Chỉ xóa bản cũ sau commit + read-back; lỗi migration thì dùng file cũ để không mất History.
+- Backup legacy và Android 12+ loại trừ file cache private mới; không loại trừ toàn bộ `vl_bridge_prefs.xml` vì file đó còn Reader/TTS/Quick Settings. Cache mới không backup, History hiển thị của app vẫn giữ nguyên.
+- Regression: Logcat privacy 9 assertions; recent-cache migration 21; backup exclusions 27. Guard #338 SUCCESS tại commit `186e80fbf04d7dd7bb70beb50786754dd0cc588d`, 11 Bun groups PASS, 0 FAIL, toàn bộ Native JVM data-integrity guards PASS. Release #1514 đang chạy trên commit đó.
+- **Rủi ro còn mở:** backup hệ thống có thể chạy sau update nhưng trước lần mở app đầu tiên, lúc đó `vl_bridge_prefs.xml` cũ có thể còn cache notification. Cần kiểm tra backup/restore thực tế và quyết định app-update migration hook; Logcat forensic trên HONOR/MagicOS cũng chưa được xác minh.
+- **Giai đoạn 3 vẫn IN PROGRESS.**
