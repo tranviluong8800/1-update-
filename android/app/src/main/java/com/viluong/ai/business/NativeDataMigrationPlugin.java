@@ -56,9 +56,14 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeMigrationDao dao = database().migrationDao();
             assertRoomHasNoPublishedData(uid);
-            NativeSnapshotImportGuard.requireNoPendingStaging(dao.countStaging(uid));
+            // Staging may be a partial previous transfer. The caller has already
+            // collected the complete, still-untouched WebView snapshot before begin.
+            // It is safe to replace staging only while no Room data/state is published.
+            int staleStagingCount = dao.countStaging(uid);
+            if (staleStagingCount > 0) dao.clearStaging(uid);
             JSObject result = new JSObject();
             result.put("started", true);
+            result.put("replacedStagingCount", staleStagingCount);
             call.resolve(result);
         });
     }
