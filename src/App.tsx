@@ -1055,6 +1055,8 @@ export default function App() {
     const refreshFromNativeRoom = async () => {
       if (disposed || refreshInFlight) return;
       refreshInFlight = true;
+      setBusinessHydrationReady(false);
+      setBusinessHydrationError('');
       try {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (disposed) return;
@@ -1068,8 +1070,16 @@ export default function App() {
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
         saveStorageSafe('vl_inventory', nextInventory);
+        setBusinessHydrationReady(true);
+        setBusinessHydrationError('');
       } catch (error) {
-        if (!disposed) console.warn('[VĨ LƯƠNG] Không thể đồng bộ dữ liệu từ Native Room về React:', error);
+        if (!disposed) {
+          setBusinessHydrationReady(false);
+          setBusinessHydrationError(error instanceof Error
+            ? error.message
+            : 'Không thể đồng bộ dữ liệu từ Native Room về React.');
+          console.warn('[VĨ LƯƠNG] Không thể đồng bộ dữ liệu từ Native Room về React:', error);
+        }
       } finally {
         refreshInFlight = false;
       }
