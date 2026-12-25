@@ -138,12 +138,22 @@ public final class NativeSalesRepository {
         JSONObject customer = find(customers, id);
         if (customer == null) return;
         for (JSONObject order : orders) {
+            String orderCustomerId = order.optString("customerId", "").trim();
+            JSONObject explicitCustomer = orderCustomerId.isEmpty() ? null : find(customers, orderCustomerId);
+            if (explicitCustomer != null) {
+                if (id.equals(orderCustomerId)) {
+                    throw new IllegalStateException("Khách hàng đang có đơn hàng; không thể xóa để tránh mất liên kết lịch sử.");
+                }
+                // A resolvable stable customer ID is authoritative even when legacy
+                // phone numbers happen to be shared by another profile.
+                continue;
+            }
             String orderName = order.optString("customerName", "").trim();
             boolean legacyContactLink = hasRealCustomerPhone(order.optString("phone", ""))
                 ? matchesCustomerPhone(customer, order.optString("phone", ""))
                 : !orderName.isEmpty()
                     && orderName.equalsIgnoreCase(customer.optString("name", "").trim());
-            if (sameCustomer(order, customer, customers) || legacyContactLink) {
+            if (legacyContactLink) {
                 throw new IllegalStateException("Khách hàng đang có đơn hàng hoặc đơn cũ trùng tên chưa xác định được hồ sơ; không thể xóa để tránh mất liên kết lịch sử.");
             }
         }
