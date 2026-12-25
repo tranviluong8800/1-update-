@@ -58,12 +58,16 @@ const voiceStart = app.indexOf('const beginProactiveVoiceReply = (sug: Proactive
 const voiceEnd = app.indexOf('const handleReplayProactiveSuggestion', voiceStart);
 const voice = app.slice(voiceStart, voiceEnd);
 assert.ok(voice.includes('window.setTimeout(') && voice.includes('10000'), 'Assistant Work voice reply must time out after ten seconds.');
-assert.ok(!voice.includes('12000'), 'Assistant Work must not keep listening beyond the ten-second window.');
+assert.ok((voice.match(/window\\.setTimeout\\(/g) || []).length === 1, 'Assistant Work must open exactly one listening window.');
+assert.ok(voice.includes('handleDeferProactiveSuggestion(sug.id)'), 'A ten-second timeout must save the suggestion as deferred.');
+assert.ok(!voice.includes('Anh Lương, anh muốn tạo đơn hay để sau ạ?'), 'Timeout must not start a second voice prompt.');
 const replyStart = app.indexOf('const handleProactiveVoiceReply = (command: string): boolean => {');
 const replyEnd = app.indexOf('proactiveReplyHandlerRef.current = handleProactiveVoiceReply;', replyStart);
 const reply = app.slice(replyStart, replyEnd);
-assert.ok(reply.includes('10000') && !reply.includes('12000'), 'The retry listening window must also stop after ten seconds.');
+assert.ok(!reply.includes('proactiveReplyRetryRef') && !reply.includes('speakVietnamese(') && !reply.includes('window.setTimeout('), 'Unclear speech must not reopen or extend the ten-second listening window.');
+assert.ok(reply.includes('handleDeferProactiveSuggestion(pending.id)'), 'Unclear speech must save the suggestion for manual confirmation.');
+assert.ok(!app.includes('proactiveReplyRetryRef'), 'The Assistant Work retry state must be removed when only one listening window is allowed.');
 assert.ok(app.includes('if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized))'), 'A spoken No must dismiss the pending suggestion.');
 assert.ok(app.includes("const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry("), 'Notification Reader must not generate customer inquiry prompts itself.');
 
-console.log('Assistant Work History scan and Reader separation: 31 assertions passed.');
+console.log('Assistant Work History scan and Reader separation: 35 assertions passed.');
