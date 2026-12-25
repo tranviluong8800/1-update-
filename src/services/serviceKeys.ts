@@ -209,6 +209,7 @@ export async function initServiceApiKeys(): Promise<ServiceApiKeys> {
 export async function saveServiceApiKeys(
   patch: Partial<ServiceApiKeys>
 ): Promise<ServiceApiKeys> {
+  if (isNativeAndroid()) await initApiKeyManagerVault();
   const current = loadServiceApiKeys();
   const next = normalizeKeys({ ...current, ...patch });
 
