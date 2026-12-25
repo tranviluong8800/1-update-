@@ -70,6 +70,8 @@ import {
   nativeReadBusinessRecordsFromRoom,
   nativeSyncBusinessRecordsToRoom,
   nativeGetCurrentGps,
+  nativeGetNativeTtsVoices,
+  nativeSetNativeTtsVoiceConfig,
   nativeOpenZalo,
   nativeGetPocketDetectionState,
   nativeGetRecentNativeNotifications,
@@ -491,6 +493,60 @@ export default function App() {
   );
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
+
+  useEffect(() => {
+    const writeNativeTtsResult = (key: string, payload: Record<string, unknown>) => {
+      try {
+        localStorage.setItem(key, JSON.stringify({ ...payload, updatedAt: new Date().toISOString() }));
+      } catch {}
+    };
+    const handleNativeTtsCatalog = () => {
+      void (async () => {
+        const catalog = await nativeGetNativeTtsVoices();
+        if (!catalog) throw new Error('Không lấy được danh sách giọng đọc Android.');
+        writeNativeTtsResult('vl_native_settings_tts_catalog', catalog as unknown as Record<string, unknown>);
+        writeNativeTtsResult('vl_native_settings_tts_result', {
+          message: catalog.ready
+            ? 'Đã quét ' + catalog.engines.length + ' engine và ' + catalog.voices.length + ' giọng đọc.'
+            : 'Đã lấy danh sách; engine TTS đang khởi tạo hoặc chưa sẵn sàng.',
+        });
+      })().catch((failure) => {
+        writeNativeTtsResult('vl_native_settings_tts_result', {
+          message: failure instanceof Error ? failure.message : 'Không quét được danh sách giọng đọc.',
+        });
+      });
+    };
+    const handleNativeTtsApply = (event: Event) => {
+      const detail = (event as CustomEvent<{ engine?: string; voiceName?: string }>).detail;
+      const engine = String(detail?.engine || '').trim();
+      const voiceName = String(detail?.voiceName || '').trim();
+      void (async () => {
+        const result = await nativeSetNativeTtsVoiceConfig({
+          ttsEngine: engine,
+          nativeVoiceName: voiceName,
+        });
+        if (!result?.ok) throw new Error('Không thể áp dụng engine/giọng đọc Android.');
+        setSettings((previous) => ({
+          ...previous,
+          nativeTtsEngine: engine,
+          nativeTtsVoiceName: voiceName,
+        }));
+        writeNativeTtsResult('vl_native_settings_tts_result', {
+          message: 'Đã áp dụng giọng đọc Android: ' + (voiceName || 'mặc định') + '.',
+        });
+      })().catch((failure) => {
+        writeNativeTtsResult('vl_native_settings_tts_result', {
+          message: failure instanceof Error ? failure.message : 'Không áp dụng được giọng đọc Android.',
+        });
+      });
+    };
+    window.addEventListener('vl-native-settings-tts-catalog', handleNativeTtsCatalog);
+    window.addEventListener('vl-native-settings-tts-apply', handleNativeTtsApply);
+    return () => {
+      window.removeEventListener('vl-native-settings-tts-catalog', handleNativeTtsCatalog);
+      window.removeEventListener('vl-native-settings-tts-apply', handleNativeTtsApply);
+    };
+  }, []);
 
   useEffect(() => {
     const handleNativeMediaVolume = (event: Event) => {

@@ -448,6 +448,15 @@ internal fun NativeSettingsScreen(uid: String) {
     var tingSoundEnabled by remember { mutableStateOf(true) }
     var preferOnlineAi by remember { mutableStateOf(true) }
     var shareSpeechRateWithNotifications by remember { mutableStateOf(true) }
+    var nativeTtsEngine by remember { mutableStateOf("") }
+    var nativeTtsVoiceName by remember { mutableStateOf("") }
+    var ttsEngines by remember { mutableStateOf(listOf<JSONObject>()) }
+    var ttsVoices by remember { mutableStateOf(listOf<JSONObject>()) }
+    var ttsCatalogStatus by remember { mutableStateOf("") }
+    var ttsCatalogBusy by remember { mutableStateOf(false) }
+    var ttsEngineMenuExpanded by remember { mutableStateOf(false) }
+    var ttsVoiceMenuExpanded by remember { mutableStateOf(false) }
+    var lastTtsCatalogToken by remember { mutableStateOf("") }
     var googleEmail by remember { mutableStateOf("") }
     var googleAuthStatus by remember { mutableStateOf("") }
     var googleAuthBusy by remember { mutableStateOf(false) }
@@ -703,6 +712,8 @@ internal fun NativeSettingsScreen(uid: String) {
             tingSoundEnabled = saved.optBoolean("tingSoundEnabled", true)
             preferOnlineAi = saved.optString("onlinePriorityMode", "prefer_online") != "auto"
             shareSpeechRateWithNotifications = saved.optBoolean("shareSpeechRateWithNotifications", true)
+            nativeTtsEngine = saved.optString("nativeTtsEngine", "")
+            nativeTtsVoiceName = saved.optString("nativeTtsVoiceName", "")
             googleEmail = saved.optString("googleEmail", "")
             assistantEnabled = saved.optBoolean("assistantEnabled", assistantEnabled)
             wakeEnabled = saved.optBoolean("backgroundAssistantEverywhere", saved.optBoolean("wakeWordEnabled", wakeEnabled))
@@ -785,6 +796,36 @@ internal fun NativeSettingsScreen(uid: String) {
 
     LaunchedEffect(activity) {
         while (true) {
+            readNativeWebStorage(activity, "vl_native_settings_tts_catalog") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastTtsCatalogToken) {
+                        lastTtsCatalogToken = token
+                        ttsEngines = result.optJSONArray("engines")?.let { array ->
+                            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let { item -> JSONObject(item.toString()) } }
+                        } ?: emptyList()
+                        ttsVoices = result.optJSONArray("voices")?.let { array ->
+                            (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let { item -> JSONObject(item.toString()) } }
+                        } ?: emptyList()
+                        ttsCatalogBusy = false
+                        ttsCatalogStatus = result.optString("message", "")
+                        if (nativeTtsEngine.isBlank()) nativeTtsEngine = result.optString("preferredEngine", result.optString("currentEngine", ""))
+                        if (nativeTtsVoiceName.isBlank()) nativeTtsVoiceName = result.optString("selectedVoiceName", result.optString("activeVoiceName", ""))
+                    }
+                }
+            }
+            readNativeWebStorage(activity, "vl_native_settings_tts_result") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastTtsCatalogToken) {
+                        lastTtsCatalogToken = token
+                        ttsCatalogStatus = result.optString("message", "")
+                        ttsCatalogBusy = false
+                    }
+                }
+            }
             readNativeWebStorage(activity, "vl_native_settings_drive_result") { raw ->
                 if (raw.isNotBlank()) {
                     val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
@@ -1516,6 +1557,89 @@ internal fun NativeSettingsScreen(uid: String) {
             )
             Text("Tốc độ đọc: ${"%.2f".format(speechRate)}x", color = TextPrimary, fontSize = 12.sp)
             Slider(speechRate, { speechRate = it; saveWebSettings(JSONObject().put("speechRate", it.toDouble())) }, valueRange = 0.6f..1.6f)
+            Text("Giọng đọc hệ thống Android", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedButton(
+                onClick = {
+                    ttsCatalogBusy = true
+                    ttsCatalogStatus = "Đang quét engine và giọng đọc trên máy..."
+                    dispatchNativeWebEvent(activity, "vl-native-settings-tts-catalog", JSONObject())
+                },
+                enabled = !ttsCatalogBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (ttsCatalogBusy) "Đang quét..." else "Quét giọng đọc Android")
+            }
+            if (ttsEngines.isNotEmpty()) {
+                Box {
+                    OutlinedButton(onClick = { ttsEngineMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(ttsEngines.firstOrNull { it.optString("name") == nativeTtsEngine }?.optString("label")
+                            ?: "Engine: " + nativeTtsEngine.ifBlank { "Mặc định hệ thống" })
+                    }
+                    DropdownMenu(expanded = ttsEngineMenuExpanded, onDismissRequest = { ttsEngineMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Mặc định hệ thống") },
+                            onClick = { nativeTtsEngine = ""; ttsEngineMenuExpanded = false }
+                        )
+                        ttsEngines.forEach { engine ->
+                            DropdownMenuItem(
+                                text = { Text(engine.optString("label", engine.optString("name"))) },
+                                onClick = {
+                                    nativeTtsEngine = engine.optString("name")
+                                    ttsEngineMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            if (ttsVoices.isNotEmpty()) {
+                Box {
+                    OutlinedButton(onClick = { ttsVoiceMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        val selected = ttsVoices.firstOrNull { it.optString("name") == nativeTtsVoiceName }
+                        Text(selected?.let { it.optString("name") + " · " + it.optString("locale") }
+                            ?: "Giọng: mặc định hệ thống")
+                    }
+                    DropdownMenu(expanded = ttsVoiceMenuExpanded, onDismissRequest = { ttsVoiceMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Giọng mặc định hệ thống") },
+                            onClick = { nativeTtsVoiceName = ""; ttsVoiceMenuExpanded = false }
+                        )
+                        ttsVoices.take(60).forEach { voice ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        voice.optString("name") + " · " + voice.optString("locale") +
+                                            if (voice.optBoolean("isVietnamese")) " · Tiếng Việt" else ""
+                                    )
+                                },
+                                onClick = {
+                                    nativeTtsVoiceName = voice.optString("name")
+                                    ttsVoiceMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    saveWebSettings(
+                        JSONObject()
+                            .put("nativeTtsEngine", nativeTtsEngine)
+                            .put("nativeTtsVoiceName", nativeTtsVoiceName)
+                    )
+                    dispatchNativeWebEvent(
+                        activity,
+                        "vl-native-settings-tts-apply",
+                        JSONObject().put("engine", nativeTtsEngine).put("voiceName", nativeTtsVoiceName)
+                    )
+                    ttsCatalogStatus = "Đang áp dụng engine và giọng đọc..."
+                    ttsCatalogBusy = true
+                },
+                enabled = !ttsCatalogBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Áp dụng giọng hệ thống") }
+            if (ttsCatalogStatus.isNotBlank()) Text(ttsCatalogStatus, color = TextMuted, fontSize = 10.sp)
             Text("Kiểu giọng đọc", color = TextPrimary, fontSize = 12.sp)
             Box {
                 OutlinedButton(onClick = { voicePersonaMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
