@@ -2843,24 +2843,68 @@ export default function App() {
         // When signed out, only the local snapshot is accessible. Never try to
         // read another account's UID-scoped Room data without an authenticated UID.
         if (uid) {
-          const room = await nativeReadBusinessRecordsFromRoom(uid);
-          if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
           const localDeletedIds = readBusinessDeletionMarkers(uid);
-          const deletedOrderIds = new Set([...(room.businessDeletedIds?.orders || []), ...localDeletedIds.orders]);
-          const deletedCustomerIds = new Set([...(room.businessDeletedIds?.customers || []), ...localDeletedIds.customers]);
-          const deletedInventoryIds = new Set([...(room.businessDeletedIds?.inventory || []), ...localDeletedIds.inventory]);
-          backupSnapshot = {
-            ...localSnapshot,
-            orders: normalizeOrderRecords(safeArray<unknown>(room.records.vl_orders)
-              .filter((row) => row && typeof row === 'object'
-                && !deletedOrderIds.has(String((row as { id?: string }).id || '')))),
-            customers: normalizeCustomerRecords(safeArray<unknown>(room.records.vl_customers)
-              .filter((row) => row && typeof row === 'object'
-                && !deletedCustomerIds.has(String((row as { id?: string }).id || '')))),
-            inventory: normalizeInventoryRecords(safeArray<unknown>(room.records.vl_inventory)
-              .filter((row) => row && typeof row === 'object'
-                && !deletedInventoryIds.has(String((row as { id?: string }).id || '')))),
-          };
+          const deletionSets = (roomDeleted?: { orders?: string[]; customers?: string[]; inventory?: string[] }) => ({
+            orders: new Set([...(roomDeleted?.orders || []), ...localDeletedIds.orders]),
+            customers: new Set([...(roomDeleted?.customers || []), ...localDeletedIds.customers]),
+            inventory: new Set([...(roomDeleted?.inventory || []), ...localDeletedIds.inventory]),
+          });
+          if (nativeShellSessionBaselineRef.current) {
+            const room = await nativeReadBusinessRecordsFromRoom(uid);
+            if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
+            const deleted = deletionSets(room.businessDeletedIds);
+            const mergeBackupRows = <T extends { id?: string }>(
+              roomRows: unknown,
+              localRows: unknown,
+              deletedIds: Set<string>,
+              localChangedDuringNative: boolean
+            ): T[] => {
+              const merged = new Map<string, T>();
+              const add = (values: unknown) => {
+                safeArray<unknown>(values).forEach((candidate, index) => {
+                  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
+                  const row = candidate as T;
+                  const id = String(row.id || 'row-' + index);
+                  if (!deletedIds.has(id)) merged.set(id, row);
+                });
+              };
+              add(roomRows);
+              if (localChangedDuringNative) add(localRows);
+              return Array.from(merged.values());
+            };
+            const baseline = nativeShellSessionBaselineRef.current;
+            backupSnapshot = {
+              ...localSnapshot,
+              orders: normalizeOrderRecords(mergeBackupRows<Order>(
+                room.records.vl_orders, ordersRef.current, deleted.orders,
+                Boolean(baseline && ordersRef.current !== baseline.orders)
+              )),
+              customers: normalizeCustomerRecords(mergeBackupRows<Customer>(
+                room.records.vl_customers, customersRef.current, deleted.customers,
+                Boolean(baseline && customersRef.current !== baseline.customers)
+              )),
+              inventory: normalizeInventoryRecords(mergeBackupRows<InventoryItem>(
+                room.records.vl_inventory, inventoryRef.current, deleted.inventory,
+                Boolean(baseline && inventoryRef.current !== baseline.inventory)
+              )),
+            };
+          } else {
+            if (!businessHydrationReady) {
+              throw new Error('Dữ liệu Native đang đồng bộ. Chưa thể sao lưu an toàn; hãy thử lại sau khi đồng bộ hoàn tất.');
+            }
+            const deleted = deletionSets();
+            const filterLocalRows = <T extends { id?: string }>(values: unknown, deletedIds: Set<string>): T[] =>
+              safeArray<unknown>(values).filter((candidate) =>
+                candidate && typeof candidate === 'object' && !Array.isArray(candidate)
+                  && !deletedIds.has(String((candidate as T).id || ''))
+              ) as T[];
+            backupSnapshot = {
+              ...localSnapshot,
+              orders: normalizeOrderRecords(filterLocalRows<Order>(ordersRef.current, deleted.orders)),
+              customers: normalizeCustomerRecords(filterLocalRows<Customer>(customersRef.current, deleted.customers)),
+              inventory: normalizeInventoryRecords(filterLocalRows<InventoryItem>(inventoryRef.current, deleted.inventory)),
+            };
+          }
         }
       }
       const res = await runSmartBackup({
