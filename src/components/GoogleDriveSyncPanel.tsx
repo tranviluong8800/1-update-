@@ -30,7 +30,7 @@ import {
   Order,
 } from '../types/app';
 import { dispatchActionTtsEvent } from '../utils/tts';
-import { nativeRequestWriteContactsPermission, nativeSyncCustomerToPhoneContacts } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeRequestWriteContactsPermission, nativeSyncCustomerToPhoneContacts } from '../utils/capacitorBridge';
 import { Icon3D } from './Icon3D';
 import { LiquidToggle } from './LiquidControls';
 
@@ -136,7 +136,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
   const [statusMessage, setStatusMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
-    if (settings?.autoSyncCustomersToContacts !== true || !customers.length) return;
+    if (isNativeAndroid() || settings?.autoSyncCustomersToContacts !== true || !customers.length) return;
     let cancelled = false;
     const syncPendingCustomers = async () => {
       const pending = customers.filter((customer) => {

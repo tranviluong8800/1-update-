@@ -440,6 +440,10 @@ internal fun NativeSettingsScreen(uid: String) {
     var printerStatus by remember { mutableStateOf("") }
     var backupStatus by remember { mutableStateOf("") }
     var autoBackupEnabled by remember { mutableStateOf(true) }
+    var autoSyncCustomersToContacts by remember { mutableStateOf(false) }
+    var contactSyncBusy by remember { mutableStateOf(false) }
+    var contactSyncStatus by remember { mutableStateOf("") }
+    var lastContactSyncResultToken by remember { mutableStateOf("") }
     var buttonVoicePromptsEnabled by remember { mutableStateOf(true) }
     var readOrderBackAfterSave by remember { mutableStateOf(true) }
     var autoOrderFromBankEnabled by remember { mutableStateOf(true) }
@@ -704,6 +708,7 @@ internal fun NativeSettingsScreen(uid: String) {
             shopLat = if (saved.has("shopLat") && !saved.isNull("shopLat")) saved.optDouble("shopLat") else null
             shopLon = if (saved.has("shopLon") && !saved.isNull("shopLon")) saved.optDouble("shopLon") else null
             autoBackupEnabled = saved.optBoolean("autoBackupEnabled", true)
+            autoSyncCustomersToContacts = saved.optBoolean("autoSyncCustomersToContacts", false)
             buttonVoicePromptsEnabled = saved.optBoolean("buttonVoicePromptsEnabled", saved.optBoolean("actionVoiceFeedback", true))
             readOrderBackAfterSave = saved.optBoolean("readOrderBackAfterSave", true)
             autoOrderFromBankEnabled = saved.optBoolean("autoOrderFromBankEnabled", true)
@@ -796,6 +801,18 @@ internal fun NativeSettingsScreen(uid: String) {
 
     LaunchedEffect(activity) {
         while (true) {
+            readNativeWebStorage(activity, "vl_native_settings_contact_sync_result") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastContactSyncResultToken) {
+                        lastContactSyncResultToken = token
+                        contactSyncBusy = false
+                        autoSyncCustomersToContacts = result.optBoolean("enabled", autoSyncCustomersToContacts)
+                        contactSyncStatus = result.optString("message", "")
+                    }
+                }
+            }
             readNativeWebStorage(activity, "vl_native_settings_tts_catalog") { raw ->
                 if (raw.isNotBlank()) {
                     val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
@@ -1376,6 +1393,26 @@ internal fun NativeSettingsScreen(uid: String) {
 
         GlassPanel {
             Text("TỰ ĐỘNG HÓA & PHẢN HỒI", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tự đồng bộ khách hàng vào Danh bạ", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Xin quyền Danh bạ trước khi bật; số đã tồn tại không tạo trùng.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = autoSyncCustomersToContacts,
+                    enabled = !contactSyncBusy,
+                    onCheckedChange = { next ->
+                        contactSyncBusy = true
+                        contactSyncStatus = if (next) "Đang xin quyền Danh bạ..." else "Đang tắt đồng bộ..."
+                        dispatchNativeWebEvent(
+                            activity,
+                            "vl-native-settings-contact-sync-toggle",
+                            JSONObject().put("enabled", next)
+                        )
+                    }
+                )
+            }
+            if (contactSyncStatus.isNotBlank()) Text(contactSyncStatus, color = TextMuted, fontSize = 10.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Nói khi bấm nút", color = TextPrimary, fontWeight = FontWeight.SemiBold)

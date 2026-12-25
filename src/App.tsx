@@ -72,6 +72,8 @@ import {
   nativeGetCurrentGps,
   nativeGetNativeTtsVoices,
   nativeSetNativeTtsVoiceConfig,
+  nativeRequestWriteContactsPermission,
+  nativeSyncCustomerToPhoneContacts,
   nativeOpenZalo,
   nativeGetPocketDetectionState,
   nativeGetRecentNativeNotifications,
@@ -429,6 +431,7 @@ export default function App() {
   const ordersRef = useRef(orders);
   const customersRef = useRef(customers);
   const inventoryRef = useRef(inventory);
+  const processedNativeContactSyncKeysRef = useRef(new Set<string>());
   const nativeShellSessionBaselineRef = useRef<{
     orders: Order[];
     customers: Customer[];
@@ -493,6 +496,92 @@ export default function App() {
   );
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
+
+  useEffect(() => {
+    const writeContactSyncResult = (payload: Record<string, unknown>) => {
+      try {
+        localStorage.setItem('vl_native_settings_contact_sync_result', JSON.stringify({
+          ...payload,
+          updatedAt: new Date().toISOString(),
+        }));
+      } catch {}
+    };
+    const handleNativeContactSyncToggle = (event: Event) => {
+      const detail = (event as CustomEvent<{ enabled?: unknown }>).detail;
+      const enabled = detail?.enabled === true;
+      void (async () => {
+        if (enabled) {
+          const granted = await nativeRequestWriteContactsPermission();
+          if (!granted) {
+            writeContactSyncResult({
+              enabled: false,
+              ok: false,
+              message: 'Chưa được cấp quyền ghi Danh bạ. Chưa bật đồng bộ tự động.',
+            });
+            return;
+          }
+          processedNativeContactSyncKeysRef.current.clear();
+        }
+        setSettings((previous) => ({ ...previous, autoSyncCustomersToContacts: enabled }));
+        writeContactSyncResult({
+          enabled,
+          ok: true,
+          message: enabled
+            ? 'Đã bật đồng bộ khách hàng vào Danh bạ.'
+            : 'Đã tắt đồng bộ khách hàng vào Danh bạ.',
+        });
+      })().catch((failure) => {
+        writeContactSyncResult({
+          enabled: false,
+          ok: false,
+          message: failure instanceof Error ? failure.message : 'Không cập nhật được cài đặt Danh bạ.',
+        });
+      });
+    };
+    window.addEventListener('vl-native-settings-contact-sync-toggle', handleNativeContactSyncToggle);
+    return () => window.removeEventListener('vl-native-settings-contact-sync-toggle', handleNativeContactSyncToggle);
+  }, []);
+
+  useEffect(() => {
+    if (!appReady || !businessHydrationReady || !isNativeAndroid() ||
+        settings.autoSyncCustomersToContacts !== true || !customers.length) return;
+    let cancelled = false;
+    const syncPendingCustomers = async () => {
+      let created = 0;
+      let alreadyExists = 0;
+      let failed = 0;
+      for (const customer of customers) {
+        const name = String(customer.name || '').trim();
+        const phone = String(customer.phone || '').trim();
+        const digits = phone.replace(/[^0-9]/g, '');
+        if (!name || digits.length < 8) continue;
+        const key = customer.id + '|' + name.toLocaleLowerCase('vi-VN') + '|' + digits;
+        if (processedNativeContactSyncKeysRef.current.has(key)) continue;
+        if (cancelled) return;
+        processedNativeContactSyncKeysRef.current.add(key);
+        const result = await nativeSyncCustomerToPhoneContacts(name, phone);
+        if (cancelled) return;
+        if (result.created) created += 1;
+        else if (result.alreadyExists) alreadyExists += 1;
+        else {
+          processedNativeContactSyncKeysRef.current.delete(key);
+          failed += 1;
+        }
+      }
+      if (!created && !alreadyExists && !failed) return;
+      try {
+        localStorage.setItem('vl_native_settings_contact_sync_result', JSON.stringify({
+          enabled: true,
+          ok: failed === 0,
+          message: 'Đồng bộ Danh bạ: thêm ' + created + ', đã tồn tại ' + alreadyExists +
+            ', chưa đồng bộ được ' + failed + '.',
+          updatedAt: new Date().toISOString(),
+        }));
+      } catch {}
+    };
+    void syncPendingCustomers();
+    return () => { cancelled = true; };
+  }, [appReady, businessHydrationReady, customers, settings.autoSyncCustomersToContacts]);
 
   useEffect(() => {
     const writeNativeTtsResult = (key: string, payload: Record<string, unknown>) => {
