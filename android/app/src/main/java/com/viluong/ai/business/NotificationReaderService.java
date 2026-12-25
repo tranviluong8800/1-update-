@@ -459,6 +459,41 @@ public class NotificationReaderService extends NotificationListenerService {
         }
     }
 
+    private static String mergeRecentNotificationJson(String currentJson, String legacyJson) throws Exception {
+        JSONArray current = new JSONArray(currentJson);
+        JSONArray legacy = new JSONArray(legacyJson);
+        List<JSONObject> merged = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+
+        // Current private-cache records win on duplicate IDs; legacy-only records
+        // are retained so a rollback to an older app version cannot lose new History.
+        for (int sourceIndex = 0; sourceIndex < 2; sourceIndex++) {
+            JSONArray source = sourceIndex == 0 ? current : legacy;
+            for (int i = 0; i < source.length(); i++) {
+                JSONObject item = source.optJSONObject(i);
+                if (item == null) continue;
+                String key = item.optString("uniqueKey", "");
+                if (key.isEmpty()) {
+                    key = item.optString("packageName", "") + "|"
+                            + item.optLong("timestamp", 0L) + "|"
+                            + item.optString("sender", "") + "|"
+                            + item.optString("message", "");
+                }
+                if (seen.add(key)) merged.add(item);
+            }
+        }
+
+        merged.sort((left, right) -> Long.compare(
+                right.optLong("timestamp", 0L),
+                left.optLong("timestamp", 0L)
+        ));
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < merged.size() && i < MAX_STORED_RECENT; i++) {
+            result.put(merged.get(i));
+        }
+        return result.toString();
+    }
+
     /**
      * Move the legacy notification text cache out of the mixed settings file.
      * The old copy is removed only after the private cache has been committed
@@ -490,7 +525,19 @@ public class NotificationReaderService extends NotificationListenerService {
                         && !legacySpoken.equals(recent.getString(KEY_LAST_NOTIFICATION_SPOKEN, null))) {
                     return false;
                 }
-            } else if (hasLegacySpoken && legacySpoken != null
+            } else if (hasLegacyJson) {
+                if (!isValidRecentNotificationsJson(legacyJson)) return false;
+                String mergedJson = mergeRecentNotificationJson(currentJson, legacyJson);
+                if (!mergedJson.equals(currentJson)) {
+                    if (!recent.edit().putString(KEY_RECENT_NOTIF_JSON, mergedJson).commit()) {
+                        return false;
+                    }
+                    currentJson = recent.getString(KEY_RECENT_NOTIF_JSON, null);
+                    if (!mergedJson.equals(currentJson)) return false;
+                }
+            }
+
+            if (hasLegacySpoken && legacySpoken != null
                     && (currentSpoken == null || currentSpoken.isEmpty())) {
                 if (!recent.edit().putString(KEY_LAST_NOTIFICATION_SPOKEN, legacySpoken).commit()) {
                     return false;
