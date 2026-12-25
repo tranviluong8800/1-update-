@@ -5760,12 +5760,17 @@ export default function App() {
       });
     }
 
-    const proactiveCandidate = analyzeNotificationForProactivePrompt(
-      item,
-      customers,
-      settingsRef.current,
-      proactiveSuggestionsRef.current
-    );
+    // System status-bar notifications belong to Notification Reader: persist them
+    // to History and honor the configured Reader/TTS mode, but do not start Assistant
+    // Work or create-order prompts from the Reader event itself.
+    const proactiveCandidate = fromSystemStatusBar
+      ? null
+      : analyzeNotificationForProactivePrompt(
+          item,
+          customers,
+          settingsRef.current,
+          proactiveSuggestionsRef.current
+        );
     let proactiveSpokenHandled = false;
     if (proactiveCandidate) {
       const audioSnap = audioTaskManager.getSnapshot();
