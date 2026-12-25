@@ -583,6 +583,16 @@ async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
   const secureCfg = secureResult?.payload
     ? parseStoredApiKeyConfig(secureResult.payload)
     : null;
+  if (secureResult?.payload?.trim() && !secureCfg) {
+    // GCM may succeed while the payload is malformed or from an unknown version.
+    // Do not overwrite the only encrypted copy or delete legacy recovery copies.
+    nativeApiKeyConfigCache = usableStoredKeyCount(localCfg) >= usableStoredKeyCount(prefsCfg)
+      ? localCfg
+      : (prefsCfg || localCfg);
+    notifyNativeApiVaultError('Nội dung API vault không đúng định dạng. Đã giữ nguyên bản mã hóa và bản khôi phục cũ.');
+    listeners.forEach((cb) => cb(nativeApiKeyConfigCache as ApiKeyManagerConfig));
+    return nativeApiKeyConfigCache;
+  }
   let selected = usableStoredKeyCount(localCfg) > usableStoredKeyCount(secureCfg)
     ? localCfg
     : (secureCfg || localCfg);
