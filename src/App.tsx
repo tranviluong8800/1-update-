@@ -4966,17 +4966,17 @@ export default function App() {
       pending.group === 'bank_transfer' || pending.group === 'deposit_debt';
 
     if (pending.possibleDuplicate) {
-      if (/\\b(trung|lap lai|da nhan|giong giao dich|giao dich cu)\\b/.test(normalized)) {
+      if (/\b(trung|lap lai|da nhan|giong giao dich|giao dich cu)\b/.test(normalized)) {
         setActiveProactiveVoiceSuggestion(null);
         handleDeferProactiveSuggestion(pending.id);
         return true;
       }
-      if (/\\b(giao dich moi|moi|khac|tao don|lap don)\\b/.test(normalized)) {
+      if (/\b(giao dich moi|moi|khac|tao don|lap don)\b/.test(normalized)) {
         setActiveProactiveVoiceSuggestion(null);
         handleCreateOrderFromProactiveSuggestion(pending);
         return true;
       }
-    } else if (/\\b(co|tao don|lap don|dong y|duoc|ok)\\b/.test(normalized)) {
+    } else if (/\b(co|tao don|lap don|dong y|duoc|ok)\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       if (isMachinePaymentSuggestion) {
         handleCreateOrderFromProactiveSuggestion(pending);
@@ -4986,12 +4986,12 @@ export default function App() {
       return true;
     }
 
-    if (/\\b(de sau|de luc khac|luu lai|xu ly sau)\\b/.test(normalized)) {
+    if (/\b(de sau|de luc khac|luu lai|xu ly sau)\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       handleDeferProactiveSuggestion(pending.id);
       return true;
     }
-    if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized)) {
+    if (/\b(khong|khong can|bo qua|huy)\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       handleDismissProactiveSuggestion(pending.id);
       return true;
