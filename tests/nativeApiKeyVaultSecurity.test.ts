@@ -48,6 +48,7 @@ assert.ok(serviceKeys.includes('verified.payload !== payload'), 'Service-key vau
 assert.ok(serviceKeys.includes('secure?.decryptFailed'), 'Service-key decrypt failure must preserve the existing vault and legacy recovery data.');
 assert.ok(serviceKeys.includes("if (!parsedValue || typeof parsedValue !== 'object' || Array.isArray(parsedValue))"), 'Malformed decrypted service vault content must not trigger a destructive migration.');
 assert.ok(serviceKeys.includes('await initApiKeyManagerVault()'), 'Service-key migration must wait for AI-key vault hydration before synchronizing Gemini.');
+assert.ok(serviceKeys.includes('if (isNativeAndroid()) await initApiKeyManagerVault();'), 'Saving a service Gemini key must wait for AI vault hydration to avoid a stale overwrite.');
 assert.ok(serviceKeys.includes('Preferences.remove({ key: SERVICE_KEYS_STORAGE_KEY })'), 'Service-key migration must clear the legacy Preferences mirror after verification.');
 
 assert.ok(bridge.includes('saveSecureServiceApiKeys'), 'Capacitor bridge must expose encrypted service-key writes.');
@@ -73,4 +74,4 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 41 assertions passed.');
+console.log('Android API-key vault security and migration: 42 assertions passed.');
