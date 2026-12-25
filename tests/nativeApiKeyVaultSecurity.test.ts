@@ -106,7 +106,7 @@ assert.ok(nativeBridge.includes('ViLuongServiceApiVaultAesKey'), 'Service keys m
 assert.ok(nativeBridge.includes('getOrCreateServiceVaultSecretKey()'), 'Service-key writes must use the dedicated isolated Keystore key.');
 assert.ok(nativeBridge.includes('getExistingServiceVaultSecretKey()'), 'Service-key reads must require the original dedicated Keystore key.');
 assert.ok(nativeBridge.includes('Could not decrypt the existing service API vault entry'), 'Service vault decrypt errors must leave ciphertext untouched.');
-assert.ok(nativeBridge.includes('Android did not commit the encrypted service-key vault'), 'Service vault writes must require durable SharedPreferences commit.');
+assert.ok(nativeBridge.includes('Android did not stage the encrypted service-key vault'), 'Service vault writes must durably stage ciphertext before publishing it.');
 assert.ok(nativeBridge.includes('Android did not publish the verified encrypted API-key vault'), 'AI vault must publish only after staged ciphertext is decrypted and verified.');
 assert.ok(nativeBridge.includes('Android did not publish the verified encrypted service-key vault'), 'Service vault must publish only after staged ciphertext is decrypted and verified.');
 assert.ok(nativeBridge.includes('API_VAULT_KEY + "_staging"'), 'AI vault must stage writes without overwriting the previous active ciphertext.');
