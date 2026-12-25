@@ -33,6 +33,7 @@ assert.ok(androidHandler.includes('options.includeBankLogo'), 'Android Print Man
 assert.ok(androidHandler.includes('options.includeSignature'), 'Android Print Manager must honor the signature option.');
 assert.ok(androidHandler.includes('options.copies === 2'), 'Android Print Manager must honor the selected number of copies.');
 assert.ok(app.includes('INVOICE_TEMPLATES.find((template) => template.id === options.templateId)'), 'Android Print Manager must resolve the selected template metadata.');
+assert.ok(androidHandler.includes('const templateMeta = INVOICE_TEMPLATES.find((template) => template.id === options.templateId)'), 'Template metadata must be resolved inside the Android Print Manager handler, not only the Wi-Fi printer handler.');
 assert.ok(app.includes("template-' + templateMeta.id"), 'Android Print Manager must apply a template-specific CSS class.');
 assert.ok(app.includes('escapeHtml(templateMeta.headingText)'), 'Android Print Manager must display the selected template heading.');
 assert.ok(app.includes('.template-thermal_k80 pre,.template-thermal_k58 pre'), 'Thermal templates must use compact receipt styling.');
@@ -40,4 +41,4 @@ assert.ok(app.includes('.template-shipping_cod_label .invoice-copy'), 'COD shipp
 
 assert.ok(bridge.includes('copies?: number;'), 'The Native Wi-Fi bridge must accept a copy count.');
 
-console.log('Native invoice print parity: 21 assertions passed.');
+console.log('Native invoice print parity: 22 assertions passed.');

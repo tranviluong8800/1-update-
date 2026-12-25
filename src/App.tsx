@@ -5534,9 +5534,6 @@ export default function App() {
           const ip = String(item.printer?.ip || saved?.ip || '').trim();
           const port = Number(item.printer?.port || saved?.port || 9100);
           if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
-          const templateMeta = INVOICE_TEMPLATES.find((template) => template.id === options.templateId) || INVOICE_TEMPLATES[0];
-          const templateClass = 'template-' + templateMeta.id;
-          const templateAccent = /^#[0-9a-f]{6}$/i.test(templateMeta.accentHex) ? templateMeta.accentHex : '#1e3a8a';
           const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
           const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: options.copies });
           persistNativeShellActionResult('invoice:printWifi', {
@@ -5613,6 +5610,9 @@ export default function App() {
               showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
             },
           };
+          const templateMeta = INVOICE_TEMPLATES.find((template) => template.id === options.templateId) || INVOICE_TEMPLATES[0];
+          const templateClass = 'template-' + templateMeta.id;
+          const templateAccent = /^#[0-9a-f]{6}$/i.test(templateMeta.accentHex) ? templateMeta.accentHex : '#1e3a8a';
           const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
           const escapeHtml = (value: string) => value
             .replace(/&/g, '&amp;')
@@ -5701,8 +5701,8 @@ export default function App() {
               .template-bilingual_en_vi pre{font-family:Arial,sans-serif;font-size:10.5pt}
               .invoice-copy{page-break-after:always;break-after:page;position:relative}
               .invoice-copy:last-child{page-break-after:auto;break-after:auto}
-              .invoice-header{display:flex;align-items:center;gap:14px;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:14px}
-              .invoice-header h1{font-size:18px;margin:0 0 4px}.invoice-header p{font-size:11px;margin:0;color:#475569}
+              .invoice-header{display:flex;align-items:center;gap:14px;border-bottom:2px solid var(--invoice-accent);padding-bottom:10px;margin-bottom:14px}
+              .invoice-header h1{font-size:18px;margin:0 0 4px;color:var(--invoice-accent)}.invoice-header p{font-size:11px;margin:0;color:#475569}
               .brand-logo{width:58px;height:58px;object-fit:contain;border-radius:8px}
               .product-image{display:block;max-width:120px;max-height:145px;object-fit:contain;margin:8px auto}
               .bank-logos{display:flex;gap:8px;align-items:center;margin:10px 0}.bank-logo{width:28px;height:28px;object-fit:contain}
