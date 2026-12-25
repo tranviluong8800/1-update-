@@ -53,9 +53,6 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
   // import the older WebView mirror over newer Native CRUD on a later login.
   const existingStatus = await NativeDataMigration.getLegacySnapshotStatus({ uid });
   if (existingStatus.verified) return;
-  if (existingStatus.hasPendingStaging || (existingStatus.stagingCount ?? 0) > 0) {
-    throw new Error('Room đang có lô di trú chưa hoàn tất; giữ nguyên staging và dữ liệu hiện tại để tránh ghi đè.');
-  }
   const hasPublishedRoomData = Boolean(
     existingStatus.found
     || (existingStatus.roomRecordCount ?? 0) > 0
@@ -63,6 +60,41 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
     || (existingStatus.roomCustomerCount ?? 0) > 0
     || (existingStatus.roomInventoryCount ?? 0) > 0
   );
+
+  if (existingStatus.hasPendingStaging || (existingStatus.stagingCount ?? 0) > 0) {
+    // A process may stop after the final batch was staged but before Room
+    // publishes it. Finish only a complete first import; never clear staging.
+    if (hasPublishedRoomData) {
+      throw new Error('Room có dữ liệu đã công bố cùng staging chưa hoàn tất; giữ nguyên toàn bộ để tránh ghi đè.');
+    }
+    const recovered = await NativeDataMigration.finishLegacySnapshot({ uid });
+    const recoveredStatus = await NativeDataMigration.getLegacySnapshotStatus({ uid });
+    const restored = await NativeDataMigration.readLegacySnapshot({ uid });
+    if (
+      !recovered.saved
+      || !recoveredStatus.found
+      || !recoveredStatus.verified
+      || recovered.count !== recoveredStatus.count
+      || recovered.checksum !== recoveredStatus.checksum
+      || !restored.records
+      || restored.count !== recovered.count
+      || restored.checksum !== recovered.checksum
+    ) {
+      throw new Error('Không thể xác minh lô di trú đang chờ; staging và dữ liệu Room được giữ nguyên.');
+    }
+    const expectedOrders = parseArrayLength(restored.records.vl_orders, 'đơn hàng');
+    const expectedCustomers = parseArrayLength(restored.records.vl_customers, 'khách hàng');
+    const expectedInventory = parseArrayLength(restored.records.vl_inventory, 'hàng tồn kho');
+    if (
+      recoveredStatus.orderCount !== expectedOrders
+      || recoveredStatus.customerCount !== expectedCustomers
+      || recoveredStatus.inventoryCount !== expectedInventory
+    ) {
+      throw new Error('Lô di trú đã phục hồi nhưng số lượng dữ liệu nghiệp vụ không khớp; cần kiểm tra bản sao.');
+    }
+    return;
+  }
+
   if (hasPublishedRoomData) {
     throw new Error('Room đã có dữ liệu nhưng chưa có trạng thái di trú hợp lệ; đã giữ nguyên Room và không nhập đè từ WebView.');
   }
