@@ -543,7 +543,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!appReady || !businessHydrationReady || !isNativeAndroid() ||
+    if (!businessHydrationReady || !isNativeAndroid() ||
         settings.autoSyncCustomersToContacts !== true || !customers.length) return;
     let cancelled = false;
     const syncPendingCustomers = async () => {
