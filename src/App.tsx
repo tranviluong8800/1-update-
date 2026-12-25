@@ -2815,6 +2815,15 @@ export default function App() {
     if (full.savedBank) setSavedBank(full.savedBank);
     if (Array.isArray(full.monitoredApps)) setApps(full.monitoredApps);
     if (Array.isArray(full.notifications)) setNotifications(full.notifications);
+    if (Array.isArray(full.notificationLogs)) {
+      setNotificationLogs(pruneNotificationLogs(
+        full.notificationLogs,
+        settings.historyRetentionMonths ?? 3
+      ));
+    }
+    if (Array.isArray(full.proactiveSuggestions)) {
+      setProactiveSuggestions(full.proactiveSuggestions);
+    }
     if (Array.isArray(full.chatMessages)) setMessages(full.chatMessages);
 
     const nextOrders = restoredOrders ?? normalizeOrderRecords(orders);

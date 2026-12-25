@@ -9,8 +9,14 @@ import {
   LocalBackupFileEntry,
   MonitoredApp,
   NotificationItem,
+  NotificationLogEntry,
   Order,
 } from '../types/app';
+import {
+  loadProactiveSuggestions,
+  ProactiveNotifSuggestion,
+  saveProactiveSuggestions,
+} from './proactiveNotificationAssistant';
 import { getGoogleAccessToken, saveGoogleAccessToken } from './googleAuth';
 import { isNativeAndroid, nativeGoogleDriveRequest } from '../utils/capacitorBridge';
 import { ClassificationConfig } from './classificationStore';
@@ -33,6 +39,8 @@ export interface LocalDatabaseSnapshot {
   savedBank?: BankAccountSaved;
   monitoredApps?: MonitoredApp[];
   notifications?: NotificationItem[];
+  notificationLogs?: NotificationLogEntry[];
+  proactiveSuggestions?: ProactiveNotifSuggestion[];
   chatMessages?: ChatMessage[];
   learnedHabits?: LearnedHabits | null;
   clearedHabitKeys?: string[];
@@ -148,6 +156,8 @@ export function collectLocalDatabase(): LocalDatabaseSnapshot {
     savedBank: safeJsonParse<BankAccountSaved | undefined>(localStorage.getItem('vl_saved_bank'), undefined),
     monitoredApps: safeJsonParse<MonitoredApp[] | undefined>(localStorage.getItem('vl_monitored_apps'), undefined),
     notifications: safeJsonParse<NotificationItem[] | undefined>(localStorage.getItem('vl_notifications'), undefined),
+    notificationLogs: safeJsonParse<NotificationLogEntry[]>(localStorage.getItem('vl_notification_logs'), []),
+    proactiveSuggestions: loadProactiveSuggestions(),
     chatMessages: safeJsonParse<ChatMessage[] | undefined>(localStorage.getItem('vl_chat_messages'), undefined),
     learnedHabits: safeJsonParse<LearnedHabits | null | undefined>(localStorage.getItem('vl_learned_habits'), null),
     clearedHabitKeys: safeJsonParse<string[] | undefined>(localStorage.getItem('vl_cleared_habit_keys'), []),
@@ -848,6 +858,12 @@ export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDa
   }
   if (snapshot.notifications) {
     localStorage.setItem('vl_notifications', JSON.stringify(snapshot.notifications));
+  }
+  if (snapshot.notificationLogs !== undefined) {
+    localStorage.setItem('vl_notification_logs', JSON.stringify(snapshot.notificationLogs));
+  }
+  if (snapshot.proactiveSuggestions !== undefined) {
+    saveProactiveSuggestions(snapshot.proactiveSuggestions);
   }
   if (snapshot.chatMessages) {
     localStorage.setItem('vl_chat_messages', JSON.stringify(snapshot.chatMessages));
