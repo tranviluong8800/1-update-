@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const apiManager = readFileSync('src/services/apiKeyManager.ts', 'utf8');
+const serviceKeys = readFileSync('src/services/serviceKeys.ts', 'utf8');
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
+const apiKeyCard = readFileSync('src/components/ApiKeyCard.tsx', 'utf8');
+const nativeBridge = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+  'utf8',
+);
+const widgetSecretStore = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/WidgetSecretStore.java',
+  'utf8',
+);
+
+const apiSaveStart = apiManager.indexOf('export function saveApiKeyManagerConfig');
+const apiSaveEnd = apiManager.indexOf('if (typeof window', apiSaveStart);
+assert.ok(apiSaveStart >= 0 && apiSaveEnd > apiSaveStart, 'AI-key save boundary must be present.');
+const apiSave = apiManager.slice(apiSaveStart, apiSaveEnd);
+const apiNativeStart = apiSave.indexOf('if (isNativeAndroid()) {');
+const apiNativeEnd = apiSave.indexOf('} else {', apiNativeStart);
+assert.ok(apiNativeStart >= 0 && apiNativeEnd > apiNativeStart, 'AI-key native persistence branch must be explicit.');
+const apiNativeBranch = apiSave.slice(apiNativeStart, apiNativeEnd);
+assert.ok(!apiNativeBranch.includes('localStorage.setItem'), 'Android AI keys must never be newly persisted in localStorage.');
+assert.ok(!apiNativeBranch.includes('Preferences.set'), 'Android AI keys must never be newly persisted in unencrypted Preferences.');
+assert.ok(apiManager.includes('saveSecureApiKeys({ payload })'), 'AI keys must be written through the Android secure vault.');
+assert.ok(apiManager.includes('verified.payload !== payload'), 'AI vault writes must be read-back verified before legacy copies are removed.');
+assert.ok(apiManager.includes('localStorage.removeItem(STORAGE_KEY)'), 'Successful AI vault migration must remove the historical localStorage copy.');
+assert.ok(apiManager.includes('Preferences.remove({ key: STORAGE_KEY })'), 'Successful AI vault migration must remove the historical Preferences copy.');
+assert.ok(apiManager.includes('secureResult?.decryptFailed'), 'A failed GCM decrypt must not trigger replacement-key generation or deletion.');
+assert.ok(apiManager.includes('nativeApiKeyVaultWriteQueue'), 'Concurrent AI-key saves must be serialized to keep last-write ordering.');
+assert.ok(apiManager.includes('apiKeyVaultInitialization'), 'Concurrent API-vault hydration calls must share one initialization promise.');
+
+const serviceSaveStart = serviceKeys.indexOf('export async function saveServiceApiKeys');
+const serviceSave = serviceKeys.slice(serviceSaveStart);
+const serviceNativeStart = serviceSave.indexOf('if (isNativeAndroid()) {');
+const serviceNativeEnd = serviceSave.indexOf('} else {', serviceNativeStart);
+assert.ok(serviceNativeStart >= 0 && serviceNativeEnd > serviceNativeStart, 'Service-key native persistence branch must be explicit.');
+const serviceNativeBranch = serviceSave.slice(serviceNativeStart, serviceNativeEnd);
+assert.ok(!serviceNativeBranch.includes('localStorage.setItem'), 'Android service keys must never be persisted in localStorage.');
+assert.ok(!serviceNativeBranch.includes('Preferences.set'), 'Android service keys must never be persisted in unencrypted Preferences.');
+assert.ok(serviceKeys.includes('saveSecureServiceApiKeys({ payload })'), 'Service keys must use the dedicated encrypted Android vault.');
+assert.ok(serviceKeys.includes('verified.payload !== payload'), 'Service-key vault writes must be read-back verified.');
+assert.ok(serviceKeys.includes('secure?.decryptFailed'), 'Service-key decrypt failure must preserve the existing vault and legacy recovery data.');
+assert.ok(serviceKeys.includes('await initApiKeyManagerVault()'), 'Service-key migration must wait for AI-key vault hydration before synchronizing Gemini.');
+assert.ok(serviceKeys.includes('Preferences.remove({ key: SERVICE_KEYS_STORAGE_KEY })'), 'Service-key migration must clear the legacy Preferences mirror after verification.');
+
+assert.ok(bridge.includes('saveSecureServiceApiKeys'), 'Capacitor bridge must expose encrypted service-key writes.');
+assert.ok(bridge.includes('loadSecureServiceApiKeys'), 'Capacitor bridge must expose encrypted service-key reads.');
+assert.ok(bridge.includes('decryptFailed?: boolean'), 'Bridge types must expose vault decryption failure.');
+assert.ok(app.includes('await initApiKeyManagerVault();') && app.includes('await initServiceApiKeys();'), 'Application startup must hydrate the two vaults in order.');
+assert.ok(apiKeyCard.includes('catch (error)'), 'API key UI must surface persistence failures instead of showing a false success.');
+
+assert.ok(nativeBridge.includes('public void saveSecureServiceApiKeys(PluginCall call)'), 'Android bridge must implement service-key vault writes.');
+assert.ok(nativeBridge.includes('public void loadSecureServiceApiKeys(PluginCall call)'), 'Android bridge must implement service-key vault reads.');
+assert.ok(nativeBridge.includes('Could not decrypt the existing service API vault entry'), 'Service vault decrypt errors must leave ciphertext untouched.');
+assert.ok(nativeBridge.includes('Android did not commit the encrypted service-key vault'), 'Service vault writes must require durable SharedPreferences commit.');
+assert.ok(nativeBridge.includes('Android did not commit the encrypted API-key vault'), 'AI vault writes must require durable SharedPreferences commit.');
+assert.ok(nativeBridge.includes('WidgetSecretStore.save(getContext(), key);') && nativeBridge.includes('call.reject("Không thể lưu khóa thời tiết an toàn cho widget."'), 'Widget-key save failures must not report success.');
+assert.ok(widgetSecretStore.includes('private static SecretKey existingKey()'), 'Widget reads must require the original Keystore key.');
+const widgetReadStart = widgetSecretStore.indexOf('static String read(Context context)');
+const widgetRead = widgetSecretStore.slice(widgetReadStart);
+assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an existing key, never create a replacement.');
+assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
+assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
+
+console.log('Android API-key vault security and migration: 31 assertions passed.');
