@@ -33,6 +33,18 @@ assert.ok(native.includes('fun refresh() {'), 'Native Notification screen must k
 assert.ok(native.includes('loadSharedNotificationSettings()'), 'Native Notification screen must refresh mode settings when the Activity resumes.');
 assert.ok(native.includes('NotificationReaderService.setReaderEnabled(context, enabled, "native_screen")'), 'The reader switch must control only NotificationReaderService and not Assistant wake listening.');
 assert.ok(native.includes('item.optBoolean("readAloud", item.optBoolean("read", false))'), 'Native item conversion must preserve a stored read marker instead of forcibly resetting it to unread.');
+assert.ok(native.includes('readNativeWebStorage(activity, "vl_monitored_apps")'), 'Native Notification screen must load the existing monitored-app list.');
+assert.ok(native.includes('var monitoredApps by remember'), 'Native Notification screen must keep monitored apps in Compose state.');
+assert.ok(native.includes('val selectedCount = monitoredApps.count'), 'Native Notification screen must show the number of selected installed apps.');
+assert.ok(native.includes('monitoredApps.forEachIndexed'), 'Native Notification screen must render the current monitored-app list.');
+assert.ok(native.includes('enabled = installed'), 'Uninstalled app entries must not be selectable as active notification sources.');
+assert.ok(native.includes('JSONObject(current.toString()).put("selected", selected)'), 'Native app selection must preserve all app metadata while changing only the selected flag.');
+assert.ok(native.includes('"vl-native-monitored-apps-updated"'), 'Native app selection must publish through the dedicated App state event.');
+assert.ok(native.includes('JSONObject().put("apps", array)'), 'Native app selection event must carry the complete monitored-app list.');
+assert.ok(app.includes("window.addEventListener('vl-native-monitored-apps-updated', handleNativeMonitoredAppsUpdated)"), 'App must subscribe to the Native monitored-app selection event.');
+assert.ok(app.includes('setApps(next)'), 'App must update its shared monitored-app state from Native selection.');
+assert.ok(app.includes("saveStorageSafe('vl_monitored_apps', apps)"), 'Native selection must persist to the existing vl_monitored_apps key through App state.');
+
 
 assert.ok(app.includes("settings.notificationReadMode || 'selected'"), 'App must consume the Native-selected mode.');
 assert.ok(app.includes('Boolean(settings.readNotificationsDuringDnd)'), 'App must consume the Native DND setting.');
@@ -53,4 +65,4 @@ assert.ok(service.includes('"important".equals(readMode)'), 'Native service must
 assert.ok(service.includes('"off".equals(readMode)'), 'Native service must continue to support notification reading off mode.');
 assert.ok(service.includes('readDuringDnd'), 'Native service must continue to respect the DND setting.');
 
-console.log('Native Notification read-mode and DND parity: 32 assertions passed.');
+console.log('Native Notification read-mode and DND parity: 43 assertions passed.');
