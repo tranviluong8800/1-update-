@@ -46,7 +46,6 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
   const [rawTextContent, setRawTextContent] = useState('');
   const [pdfPage, setPdfPage] = useState(1);
   const [pdfNumPages, setPdfNumPages] = useState(0);
-  const [pdfBase64, setPdfBase64] = useState('');
 
   const [paperSize, setPaperSize] = useState<FilePaperSize>('A4');
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
@@ -121,7 +120,6 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
     setFileSizeLabel(`${Math.max(1, Math.round(file.size / 1024))} KB`);
     setImageDataUrl('');
     setRawTextContent('');
-    setPdfBase64('');
     setPdfNumPages(0);
     setPdfPage(1);
 
@@ -135,13 +133,6 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         setPdfNumPages(doc.numPages);
         setFileKind('pdf');
 
-        // Also store base64 for Android native printing
-        const chunkSize = 0x8000;
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-        }
-        setPdfBase64(btoa(binary));
         window.setTimeout(() => void renderPdfPageToCanvas(1), 60);
       } else if (isImg) {
         const reader = new FileReader();
@@ -180,20 +171,35 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         let htmlContent = '';
 
         if (fileKind === 'pdf' && pdfDocRef.current) {
-          const pageCount = Math.min(pdfDocRef.current.numPages, 12);
+          const pageCount = pdfDocRef.current.numPages;
           const pageImgs: string[] = [];
+
+          // Render every PDF page sequentially so long documents are never silently truncated.
+          // Reuse only one temporary canvas and release each PDF page's render resources.
           for (let p = 1; p <= pageCount; p += 1) {
             const page = await pdfDocRef.current.getPage(p);
-            const vp = page.getViewport({ scale: 1.4 });
-            const c = document.createElement('canvas');
-            const cCtx = c.getContext('2d');
-            if (cCtx) {
-              c.width = vp.width;
-              c.height = vp.height;
-              await page.render({ canvasContext: cCtx, viewport: vp, canvas: c }).promise;
-              pageImgs.push(c.toDataURL('image/jpeg', 0.92));
+            const canvas = document.createElement('canvas');
+            try {
+              const viewport = page.getViewport({ scale: 1.4 });
+              const context = canvas.getContext('2d');
+              if (!context) {
+                throw new Error(`Không thể dựng trang PDF ${p}/${pageCount} để in.`);
+              }
+              canvas.width = viewport.width;
+              canvas.height = viewport.height;
+              await page.render({ canvasContext: context, viewport, canvas }).promise;
+              pageImgs.push(canvas.toDataURL('image/jpeg', 0.88));
+            } finally {
+              canvas.width = 0;
+              canvas.height = 0;
+              page.cleanup();
             }
           }
+
+          if (pageImgs.length !== pageCount) {
+            throw new Error(`PDF có ${pageCount} trang nhưng chỉ dựng được ${pageImgs.length} trang. Đã hủy in để tránh in thiếu.`);
+          }
+
           const copyBlocks = Array.from({ length: copies })
             .map((_, cIdx) =>
               pageImgs
@@ -301,6 +307,12 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
           }, 1500);
         }
       }, 250);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Không thể dựng toàn bộ tệp để in. Vui lòng thử lại.'
+      );
     } finally {
       setPrinting(false);
     }
