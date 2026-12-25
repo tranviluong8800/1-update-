@@ -98,7 +98,9 @@ function mergeLatestCalendarReminderInputs(
     );
   }
   const mergedAll = Array.from(merged.values());
-  const mergedById = new Map(mergedAll.map((reminder) => [reminder.id, reminder]));
+  const mergedById = new Map<string, CalendarReminderRecord>(
+    mergedAll.map((reminder) => [reminder.id, reminder])
+  );
   return {
     allReminders: mergedAll,
     targets: targets.map((target) => mergedById.get(target.id) || target),
@@ -126,8 +128,12 @@ function reconcileCalendarRemindersAfterBatch(
     return Array.from(updatedMap.values());
   }
 
-  const initialById = new Map(initialReminders.map((reminder) => [reminder.id, reminder]));
-  const persistedById = new Map(persisted.map((reminder) => [reminder.id, reminder]));
+  const initialById = new Map<string, CalendarReminderRecord>(
+    initialReminders.map((reminder) => [reminder.id, reminder])
+  );
+  const persistedById = new Map<string, CalendarReminderRecord>(
+    persisted.map((reminder) => [reminder.id, reminder])
+  );
   const changedDuringSync: CalendarReminderRecord[] = [];
 
   // Keep order/customer deletions made while network requests were in flight.

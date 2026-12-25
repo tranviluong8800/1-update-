@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 mock.module("../src/services/googleAuth", () => ({
   getGoogleAccessToken: () => "test-google-access-token",
@@ -17,6 +17,34 @@ const {
 } = await import("../src/services/googleCalendar");
 
 const originalFetch = globalThis.fetch;
+const originalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+const localStorageValues = new Map();
+
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: {
+    getItem(key) {
+      return localStorageValues.has(String(key)) ? localStorageValues.get(String(key)) : null;
+    },
+    setItem(key, value) {
+      localStorageValues.set(String(key), String(value));
+    },
+    removeItem(key) {
+      localStorageValues.delete(String(key));
+    },
+    clear() {
+      localStorageValues.clear();
+    },
+  },
+});
+
+afterAll(() => {
+  if (originalLocalStorageDescriptor) {
+    Object.defineProperty(globalThis, "localStorage", originalLocalStorageDescriptor);
+  } else {
+    delete globalThis.localStorage;
+  }
+});
 
 function reminder(id, title) {
   return {
