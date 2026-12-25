@@ -900,7 +900,6 @@ export default function App() {
   const [activeProactiveVoiceSuggestion, setActiveProactiveVoiceSuggestion] = useState<ProactiveNotifSuggestion | null>(null);
   const [nativeBubbleOverlayActive, setNativeBubbleOverlayActive] = useState(false);
   const proactiveReplyTimerRef = useRef<number | null>(null);
-  const proactiveReplyRetryRef = useRef(false);
   const proactiveReplyHandlerRef = useRef<((command: string) => boolean) | null>(null);
   useEffect(() => () => { if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current); }, []);
   const [proactiveSuggestions, setProactiveSuggestions] = useState<ProactiveNotifSuggestion[]>(
@@ -4926,25 +4925,17 @@ export default function App() {
     const currentSuggestion = proactiveSuggestionsRef.current.find((item) => item.id === sug.id);
     if (currentSuggestion && currentSuggestion.status !== 'pending') return;
     setActiveProactiveVoiceSuggestion(sug);
-    proactiveReplyRetryRef.current = false;
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
     setWakeTestRemainder(undefined);
     setWakeTestSignal((v) => v + 1);
+    // One Assistant Work confirmation window only: stop listening after ten seconds.
     proactiveReplyTimerRef.current = window.setTimeout(() => {
-      if (proactiveReplyRetryRef.current) {
-        setActiveProactiveVoiceSuggestion(null);
-        return;
-      }
-      proactiveReplyRetryRef.current = true;
-      speakVietnamese('Anh Lương, anh muốn tạo đơn hay để sau ạ?', {
-        volume: settingsRef.current.assistantVolume,
-        persona: settingsRef.current.voicePersona,
-        enabled: settingsRef.current.assistantEnabled,
-        interrupt: true,
-        channel: 'notification',
-        onEnd: () => setWakeTestSignal((v) => v + 1),
+      proactiveReplyTimerRef.current = null;
+      handleDeferProactiveSuggestion(sug.id);
+      showCapsuleNotice({
+        severity: 'info',
+        message: 'Chưa nhận được phản hồi trong 10 giây. Gợi ý vẫn được lưu để anh xử lý sau.',
       });
-      proactiveReplyTimerRef.current = window.setTimeout(() => setActiveProactiveVoiceSuggestion(null), 10000);
     }, 10000);
   };
 
@@ -4975,17 +4966,17 @@ export default function App() {
       pending.group === 'bank_transfer' || pending.group === 'deposit_debt';
 
     if (pending.possibleDuplicate) {
-      if (/\b(trung|lap lai|da nhan|giong giao dich|giao dich cu)\b/.test(normalized)) {
+      if (/\\b(trung|lap lai|da nhan|giong giao dich|giao dich cu)\\b/.test(normalized)) {
         setActiveProactiveVoiceSuggestion(null);
         handleDeferProactiveSuggestion(pending.id);
         return true;
       }
-      if (/\b(giao dich moi|moi|khac|tao don|lap don)\b/.test(normalized)) {
+      if (/\\b(giao dich moi|moi|khac|tao don|lap don)\\b/.test(normalized)) {
         setActiveProactiveVoiceSuggestion(null);
         handleCreateOrderFromProactiveSuggestion(pending);
         return true;
       }
-    } else if (/\b(co|tao don|lap don|dong y|duoc|ok)\b/.test(normalized)) {
+    } else if (/\\b(co|tao don|lap don|dong y|duoc|ok)\\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       if (isMachinePaymentSuggestion) {
         handleCreateOrderFromProactiveSuggestion(pending);
@@ -4995,39 +4986,25 @@ export default function App() {
       return true;
     }
 
-    if (/\b(de sau|de luc khac|luu lai|xu ly sau)\b/.test(normalized)) {
+    if (/\\b(de sau|de luc khac|luu lai|xu ly sau)\\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       handleDeferProactiveSuggestion(pending.id);
       return true;
     }
-    if (/\b(khong|khong can|bo qua|huy)\b/.test(normalized)) {
+    if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized)) {
       setActiveProactiveVoiceSuggestion(null);
       handleDismissProactiveSuggestion(pending.id);
       return true;
     }
 
-    if (!proactiveReplyRetryRef.current) {
-      proactiveReplyRetryRef.current = true;
-      speakVietnamese(
-        pending.possibleDuplicate
-          ? 'Anh xác nhận đây là giao dịch mới hay giao dịch trùng đã nhận rồi ạ?'
-          : isMachinePaymentSuggestion
-            ? 'Em chưa nghe rõ. Anh nói có để tạo đơn máy, hoặc để sau nhé.'
-            : 'Em chưa nghe rõ. Anh nói có để lưu nhắc nhở, hoặc để sau nhé.',
-        {
-          volume: settingsRef.current.assistantVolume,
-          persona: settingsRef.current.voicePersona,
-          enabled: true,
-          interrupt: true,
-          channel: 'notification',
-          onEnd: () => setWakeTestSignal((v) => v + 1),
-        }
-      );
-      proactiveReplyTimerRef.current = window.setTimeout(() => setActiveProactiveVoiceSuggestion(null), 10000);
-      return true;
-    }
+    // Do not reopen the microphone or extend the ten-second window on unclear speech.
     setActiveProactiveVoiceSuggestion(null);
-    return false;
+    handleDeferProactiveSuggestion(pending.id);
+    showCapsuleNotice({
+      severity: 'info',
+      message: 'Em chưa nghe rõ. Gợi ý vẫn được lưu để anh chọn Tạo đơn máy hoặc Không.',
+    });
+    return true;
   };
   proactiveReplyHandlerRef.current = handleProactiveVoiceReply;
 
