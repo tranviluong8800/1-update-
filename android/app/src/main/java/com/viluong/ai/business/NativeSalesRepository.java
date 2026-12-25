@@ -67,7 +67,7 @@ public final class NativeSalesRepository {
             JSONObject linkedCustomer = find(customers, linkedCustomerId);
             String nextPhone = order.optString("phone", "").trim();
             boolean stillSameCustomer = linkedCustomer != null && (
-                !nextPhone.isEmpty()
+                hasRealCustomerPhone(nextPhone)
                     ? matchesCustomerPhone(linkedCustomer, nextPhone)
                     : linkedCustomer.optString("name", "").trim()
                         .equalsIgnoreCase(order.optString("customerName", "").trim())
