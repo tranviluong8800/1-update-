@@ -1599,9 +1599,10 @@ private fun NativeInventoryImagePreview(
             decodeNativeInventoryBitmap(context, imageUrl)
         }
     }
-    if (bitmap != null) {
+    val decodedBitmap = bitmap
+    if (decodedBitmap != null) {
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = decodedBitmap.asImageBitmap(),
             contentDescription = description,
             contentScale = ContentScale.Crop,
             modifier = modifier.clip(RoundedCornerShape(12.dp))
