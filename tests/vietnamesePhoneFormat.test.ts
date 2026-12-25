@@ -37,7 +37,7 @@ const spokenPhoneInputs = [
   'SĐT (+84) 901-234-567',
 ];
 for (const input of spokenPhoneInputs) {
-  assert.equal(extractVNPhoneNumber(input), '+84901234567', \`Failed to extract from \${input}\`);
+  assert.equal(extractVNPhoneNumber(input), '+84901234567', 'Failed to extract from ' + input);
 }
 assert.equal(extractVNPhoneNumber('Mã đơn 1234567890'), '');
 assert.equal(extractVNPhoneNumber('SĐT 1901234567'), '');
