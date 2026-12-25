@@ -367,6 +367,7 @@ internal fun NativeCreateOrderScreen(
     var inventory by remember { mutableStateOf(listOf<JSONObject>()) }
     var customers by remember { mutableStateOf(listOf<JSONObject>()) }
     var customerSearch by remember { mutableStateOf("") }
+    var orderSearch by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf("") }
     var editingSnapshot by remember { mutableStateOf<JSONObject?>(null) }
     var customerName by remember { mutableStateOf("") }
@@ -495,6 +496,18 @@ internal fun NativeCreateOrderScreen(
             warranty = selected.warranty
             quantity = "1"
             onInventoryPrefillConsumed()
+        }
+    }
+    val filteredOrders = remember(orders, orderSearch) {
+        val key = NativeInventoryNameMatcher.normalize(orderSearch)
+        if (key.isBlank()) orders else orders.filter { order ->
+            listOf(
+                order.string("orderCode"),
+                order.string("customerName"),
+                order.string("phone"),
+                order.string("productName"),
+                order.string("address")
+            ).any { NativeInventoryNameMatcher.normalize(it).contains(key) }
         }
     }
 
@@ -776,10 +789,19 @@ internal fun NativeCreateOrderScreen(
         }
         item {
             GlassPanel {
-                Text("Đơn đã lưu (${orders.size})",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("Đơn đã lưu (${orders.size})",color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
+                    OutlinedTextField(
+                        value=orderSearch,
+                        onValueChange={orderSearch=it},
+                        modifier=Modifier.fillMaxWidth(),
+                        label={Text("Tìm mã đơn, khách hàng, SĐT, máy")},
+                        singleLine=true
+                    )
+                }
             }
         }
-        itemsIndexed(orders, key = { index, order ->
+        itemsIndexed(filteredOrders, key = { index, order ->
             (order.string("id").takeIf { it.isNotBlank() } ?: "order") + "-" + index
         }) { _, order ->
             GlassPanel {
@@ -811,6 +833,15 @@ internal fun NativeCreateOrderScreen(
                         }) { Text("Xóa",color=Color(0xFFB3261E)) }
                     }
                 }
+            }
+        }
+        if (filteredOrders.isEmpty()) {
+            item {
+                Text(
+                    if (orders.isEmpty()) "Chưa có đơn hàng." else "Không tìm thấy đơn phù hợp.",
+                    color=TextMuted,
+                    modifier=Modifier.padding(18.dp)
+                )
             }
         }
     }
