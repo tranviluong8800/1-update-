@@ -29,6 +29,16 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.util.Rational;
+import android.util.Base64;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -48,6 +58,10 @@ public class MainActivity extends BridgeActivity {
     public static final String EXTRA_SKIP_AUTO_LISTEN = "vl_skip_auto_listen";
     public static final String EXTRA_PENDING_VOICE_COMMAND = "vl_pending_voice_command";
     public static final String EXTRA_WAKE_SESSION_ID = "vl_wake_session_id";
+    private static final String EXTRA_INTERNAL_WAKE_TIMESTAMP = "vl_internal_wake_ts";
+    private static final String EXTRA_INTERNAL_WAKE_SIGNATURE = "vl_internal_wake_sig";
+    private static final String INTERNAL_WAKE_KEY_ALIAS = "ViLuongInternalWakeHmacV1";
+    private static final long INTERNAL_WAKE_AUTH_TTL_MS = 15L * 60L * 1000L;
 
     private static final String PREFS_SYSTEM_BARS = "viluong_system_bars";
     private static final String KEY_STATUS_BAR_COLOR = "status_bar_color";
@@ -553,16 +567,134 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Sign internal voice intents so other exported-component callers cannot inject commands. */
+    public static void authorizeInternalWakeIntent(Intent intent) {
+        if (intent == null) return;
+        try {
+            long timestamp = System.currentTimeMillis();
+            intent.putExtra(EXTRA_INTERNAL_WAKE_TIMESTAMP, timestamp);
+            String material = buildInternalWakeMaterial(intent, timestamp);
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(getOrCreateInternalWakeKey());
+            byte[] signature = mac.doFinal(material.getBytes(StandardCharsets.UTF_8));
+            intent.putExtra(
+                EXTRA_INTERNAL_WAKE_SIGNATURE,
+                Base64.encodeToString(signature, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING)
+            );
+        } catch (Exception error) {
+            throw new IllegalStateException("Unable to authenticate internal voice intent.", error);
+        }
+    }
+
+    private boolean isAuthorizedInternalWakeIntent(Intent intent) {
+        if (intent == null) return false;
+        try {
+            long timestamp = intent.getLongExtra(EXTRA_INTERNAL_WAKE_TIMESTAMP, 0L);
+            long age = System.currentTimeMillis() - timestamp;
+            if (timestamp <= 0L || age < 0L || age > INTERNAL_WAKE_AUTH_TTL_MS) return false;
+            String provided = intent.getStringExtra(EXTRA_INTERNAL_WAKE_SIGNATURE);
+            if (provided == null || provided.isEmpty()) return false;
+
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            if (!store.containsAlias(INTERNAL_WAKE_KEY_ALIAS)) return false;
+            Key stored = store.getKey(INTERNAL_WAKE_KEY_ALIAS, null);
+            if (!(stored instanceof SecretKey)) return false;
+
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init((SecretKey) stored);
+            byte[] expected = mac.doFinal(buildInternalWakeMaterial(intent, timestamp).getBytes(StandardCharsets.UTF_8));
+            byte[] actual = Base64.decode(provided, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            return MessageDigest.isEqual(expected, actual);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static SecretKey getOrCreateInternalWakeKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(INTERNAL_WAKE_KEY_ALIAS)) {
+            Key stored = store.getKey(INTERNAL_WAKE_KEY_ALIAS, null);
+            if (stored instanceof SecretKey) return (SecretKey) stored;
+            throw new java.security.KeyStoreException("Internal wake authentication key is unavailable.");
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(
+            INTERNAL_WAKE_KEY_ALIAS,
+            KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY
+        )
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .build());
+        return generator.generateKey();
+    }
+
+    private static String buildInternalWakeMaterial(Intent intent, long timestamp) {
+        StringBuilder value = new StringBuilder(512);
+        appendWakeAuthField(value, intent.getAction());
+        appendWakeAuthField(value, intent.getStringExtra(EXTRA_PENDING_VOICE_COMMAND));
+        appendWakeAuthField(value, intent.getStringExtra(EXTRA_WAKE_REMAINDER));
+        appendWakeAuthField(value, intent.getStringExtra(SearchManager.QUERY));
+        appendWakeAuthField(value, intent.getStringExtra(Intent.EXTRA_TEXT));
+        appendWakeAuthField(value, intent.getStringExtra(EXTRA_ASSISTANT_TRIGGER));
+        appendWakeAuthField(value, Long.toString(intent.getLongExtra(EXTRA_WAKE_SESSION_ID, 0L)));
+        appendWakeAuthField(value, Boolean.toString(intent.getBooleanExtra(EXTRA_LOCK_SCREEN_WAKE, false)));
+        appendWakeAuthField(value, Boolean.toString(intent.getBooleanExtra(EXTRA_WAKE_WORD_DETECTED, false)));
+        appendWakeAuthField(value, Boolean.toString(intent.getBooleanExtra(EXTRA_SKIP_AUTO_LISTEN, false)));
+        appendWakeAuthField(value, Long.toString(timestamp));
+        return value.toString();
+    }
+
+    private static void appendWakeAuthField(StringBuilder target, String field) {
+        if (field == null) {
+            target.append("-1:");
+            return;
+        }
+        target.append(field.length()).append(':').append(field);
+    }
+
+    private static boolean hasExternalCommandText(Intent intent) {
+        if (intent == null) return false;
+        String[] values = new String[] {
+            intent.getStringExtra(EXTRA_PENDING_VOICE_COMMAND),
+            intent.getStringExtra(EXTRA_WAKE_REMAINDER),
+            intent.getStringExtra(SearchManager.QUERY),
+            intent.getStringExtra(Intent.EXTRA_TEXT)
+        };
+        for (String value : values) {
+            if (value != null && !value.trim().isEmpty()) return true;
+        }
+        return false;
+    }
+
     private void handleWakeIntent(Intent intent) {
         try {
             String action = intent != null ? intent.getAction() : null;
             boolean isSystemAssistAction = Intent.ACTION_ASSIST.equals(action)
                 || Intent.ACTION_VOICE_COMMAND.equals(action);
-            boolean hasLockWakeExtra = intent != null && intent.getBooleanExtra(EXTRA_LOCK_SCREEN_WAKE, false);
+            boolean trustedInternalWake = isAuthorizedInternalWakeIntent(intent);
+            if (hasExternalCommandText(intent) && !trustedInternalWake) {
+                // Do not pass caller-controlled text into the assistant/AI command pipeline.
+                intent.removeExtra(EXTRA_PENDING_VOICE_COMMAND);
+                intent.removeExtra(EXTRA_WAKE_REMAINDER);
+                intent.removeExtra(SearchManager.QUERY);
+                intent.removeExtra(Intent.EXTRA_TEXT);
+                android.util.Log.w("ViLuongMainActivity", "REJECTED_UNTRUSTED_VOICE_INTENT: command text ignored");
+            }
+            if (trustedInternalWake) {
+                // One-shot: a delivered internal command cannot be replayed via the same Intent.
+                intent.removeExtra(EXTRA_INTERNAL_WAKE_TIMESTAMP);
+                intent.removeExtra(EXTRA_INTERNAL_WAKE_SIGNATURE);
+            }
+            boolean hasLockWakeExtra = trustedInternalWake
+                && intent != null
+                && intent.getBooleanExtra(EXTRA_LOCK_SCREEN_WAKE, false);
             boolean isLocked = isKeyguardCurrentlyLocked();
 
             if (hasLockWakeExtra || isSystemAssistAction) {
-                String triggerSource = intent.getStringExtra(EXTRA_ASSISTANT_TRIGGER);
+                String triggerSource = trustedInternalWake
+                    ? intent.getStringExtra(EXTRA_ASSISTANT_TRIGGER)
+                    : null;
                 if (triggerSource == null || triggerSource.trim().isEmpty()) {
                     if (Intent.ACTION_ASSIST.equals(action)) {
                         triggerSource = "system_assist";
@@ -579,8 +711,12 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
 
-                String pendingVoiceCmd = intent.getStringExtra(EXTRA_PENDING_VOICE_COMMAND);
-                long wakeSessionId = intent.getLongExtra(EXTRA_WAKE_SESSION_ID, 0L);
+                String pendingVoiceCmd = trustedInternalWake
+                    ? intent.getStringExtra(EXTRA_PENDING_VOICE_COMMAND)
+                    : null;
+                long wakeSessionId = trustedInternalWake
+                    ? intent.getLongExtra(EXTRA_WAKE_SESSION_ID, 0L)
+                    : 0L;
                 AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
                 boolean backgroundBubbleOwnsMic = existingCoordinator != null
                     && existingCoordinator.isBackgroundBubbleMicOwned();
@@ -604,11 +740,13 @@ public class MainActivity extends BridgeActivity {
                     isSystemAssistAction
                         || intent.getBooleanExtra(EXTRA_WAKE_WORD_DETECTED, false)
                 );
-                String wakeRemainder = intent.getStringExtra(EXTRA_WAKE_REMAINDER);
-                if (wakeRemainder == null || wakeRemainder.trim().isEmpty()) {
+                String wakeRemainder = trustedInternalWake
+                    ? intent.getStringExtra(EXTRA_WAKE_REMAINDER)
+                    : null;
+                if (trustedInternalWake && (wakeRemainder == null || wakeRemainder.trim().isEmpty())) {
                     wakeRemainder = intent.getStringExtra(SearchManager.QUERY);
                 }
-                if (wakeRemainder == null || wakeRemainder.trim().isEmpty()) {
+                if (trustedInternalWake && (wakeRemainder == null || wakeRemainder.trim().isEmpty())) {
                     wakeRemainder = intent.getStringExtra(Intent.EXTRA_TEXT);
                 }
 
