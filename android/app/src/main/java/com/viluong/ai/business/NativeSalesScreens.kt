@@ -19,6 +19,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.util.Base64
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -1592,7 +1594,11 @@ private fun NativeInventoryImagePreview(
     description: String = "Ảnh máy trong kho"
 ) {
     val context = LocalContext.current
-    val bitmap = remember(imageUrl) { decodeNativeInventoryBitmap(context, imageUrl) }
+    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, key1 = imageUrl) {
+        value = withContext(Dispatchers.IO) {
+            decodeNativeInventoryBitmap(context, imageUrl)
+        }
+    }
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
