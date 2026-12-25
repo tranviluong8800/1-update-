@@ -655,7 +655,7 @@ internal fun NativeCustomersScreen(
     var activeGoogleCalendarRequestId by remember{mutableStateOf("")}
 
     fun syncCustomerToGoogleContacts(customer: JSONObject) {
-        if(googleContactsBusy) return
+        if(googleContactsBusy || googleCalendarBusy) return
         if(customer.string("phone").isBlank()) {
             googleContactsStatus = "Khách hàng chưa có số điện thoại."
             return
