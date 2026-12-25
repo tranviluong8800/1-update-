@@ -1009,12 +1009,16 @@ export default function App() {
     const uid = String(googleProfile?.uid || '').trim();
     if (!appReady || !uid || !isNativeAndroid()) return;
     let cancelled = false;
+    const ordersAtHydrationStart = ordersRef.current;
+    const customersAtHydrationStart = customersRef.current;
+    const inventoryAtHydrationStart = inventoryRef.current;
     setBusinessHydrationReady(false);
     setBusinessHydrationError('');
     const mergeById = <T extends { id?: string }>(
       localRows: unknown,
       roomRows: unknown,
-      deletedIds: string[] = []
+      deletedIds: string[] = [],
+      preferLatestLocal = false
     ): T[] => {
       const merged = new Map<string, T>();
       const deleted = new Set(deletedIds);
@@ -1029,8 +1033,13 @@ export default function App() {
           merged.set(id, row);
         });
       };
-      addRows(localRows, 'local');
-      addRows(roomRows, 'room');
+      if (preferLatestLocal) {
+        addRows(roomRows, 'room');
+        addRows(localRows, 'local');
+      } else {
+        addRows(localRows, 'local');
+        addRows(roomRows, 'room');
+      }
       return Array.from(merged.values());
     };
     void (async () => {
@@ -1046,13 +1055,16 @@ export default function App() {
           inventory: [...(roomDeletedIds?.inventory || []), ...localDeletedIds.inventory],
         };
         const nextOrders = normalizeOrderRecords(mergeById<Order>(
-          ordersRef.current, rows?.vl_orders, deletedIds.orders
+          ordersRef.current, rows?.vl_orders, deletedIds.orders,
+          ordersRef.current !== ordersAtHydrationStart
         ));
         const nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
-          customersRef.current, rows?.vl_customers, deletedIds.customers
+          customersRef.current, rows?.vl_customers, deletedIds.customers,
+          customersRef.current !== customersAtHydrationStart
         ));
         const nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
-          inventoryRef.current, rows?.vl_inventory, deletedIds.inventory
+          inventoryRef.current, rows?.vl_inventory, deletedIds.inventory,
+          inventoryRef.current !== inventoryAtHydrationStart
         ));
         const synced = await nativeSyncBusinessRecordsToRoom(uid, {
           vl_orders: nextOrders,
