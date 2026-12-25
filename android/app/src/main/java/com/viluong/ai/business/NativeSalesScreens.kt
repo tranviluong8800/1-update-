@@ -978,7 +978,7 @@ internal fun NativeCreateOrderScreen(
                                         .clip(RoundedCornerShape(11.dp))
                                         .background(runCatching {
                                             Color(android.graphics.Color.parseColor(bank.color))
-                                        }.getOrDefault(GlassViolet)),
+                                        }.getOrDefault(Color(0xFF8B55E8)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(bank.code.take(4), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
