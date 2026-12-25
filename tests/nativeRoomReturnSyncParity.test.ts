@@ -91,8 +91,11 @@ assert.ok(importStart >= 0 && importEnd > importStart, 'Native JSON import must 
 const importFlow = settings.slice(importStart, importEnd);
 assert.ok(importFlow.includes('val snapshot = JSONObject(raw)'), 'Native JSON import must parse the whole backup object.');
 assert.ok(importFlow.includes('pendingRestoreJson = snapshot'), 'Native JSON import must retain all metadata fields until the user confirms.');
-assert.ok(importFlow.includes('val restoreSnapshot = JSONObject(snapshot.toString())'), 'Restore confirmation must clone the complete snapshot, not only its business arrays.');
-assert.ok(importFlow.includes('.put("payload", restoreSnapshot)'), 'Native JSON restore must forward classification and cleared habit metadata with its business records.');
+const confirmationStart = settings.indexOf('pendingRestoreJson?.let { snapshot ->', importStart);
+assert.ok(confirmationStart > importStart, 'Native import must show a confirmation dialog before applying the backup.');
+const confirmationFlow = settings.slice(confirmationStart);
+assert.ok(confirmationFlow.includes('val restoreSnapshot = JSONObject(snapshot.toString())'), 'Restore confirmation must clone the complete snapshot, not only its business arrays.');
+assert.ok(confirmationFlow.includes('.put("payload", restoreSnapshot)'), 'Native JSON restore must forward classification and cleared habit metadata with its business records.');
 
 
 
