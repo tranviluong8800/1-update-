@@ -354,25 +354,15 @@ jobs:
           chmod +x android/gradlew
 
       - name: Test Native customer phone matching
-        working-directory: android
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in 1 2 3; do
-            log_file="$RUNNER_TEMP/native-customer-unit-tests.log"
-            if ./gradlew :app:testDebugUnitTest --no-daemon 2>&1 | tee "$log_file"; then
-              exit 0
-            fi
-            if ! grep -Eqi 'status code 429|Too Many Requests|Could not GET .*maven|Read timed out|Connection reset' "$log_file"; then
-              exit 1
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Native customer unit tests could not download Maven dependencies after 3 attempts."
-              exit 1
-            fi
-            echo "Maven Central transient network error; retrying unit tests (attempt $((attempt + 1))/3)."
-            sleep $((attempt * 20))
-          done
+          test_classes="$(mktemp -d)"
+          trap 'rm -rf "$test_classes"' EXIT
+          javac -d "$test_classes" \
+            android/app/src/main/java/com/viluong/ai/business/NativeCustomerPhoneMatcher.java \
+            android/app/src/test/java/com/viluong/ai/business/NativeCustomerPhoneMatcherTest.java
+          java -cp "$test_classes" com.viluong.ai.business.NativeCustomerPhoneMatcherTest
 
       - name: Prepare fixed Android signing keystore
         env:

@@ -1,19 +1,23 @@
 package com.viluong.ai.business;
 
-import org.junit.Test;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-
+/** Standalone JVM checks; deliberately avoids a Maven/JUnit dependency in CI. */
 public final class NativeCustomerPhoneMatcherTest {
-    @Test
-    public void matchesLocalAndInternationalVietnameseFormats() {
+    private static int assertions;
+
+    public static void main(String[] args) {
+        matchesLocalAndInternationalVietnameseFormats();
+        rejectsDifferentAndIncompleteNumbers();
+        allowsExactShortIdentifiersOnlyWhenTheyAreIdentical();
+        System.out.println("Native customer phone matcher: " + assertions + " assertions passed.");
+    }
+
+    private static void matchesLocalAndInternationalVietnameseFormats() {
         assertTrue(NativeCustomerPhoneMatcher.matches("0901234567", "+84901234567"));
         assertTrue(NativeCustomerPhoneMatcher.matches("090 123 4567", "090-123-4567"));
         assertTrue(NativeCustomerPhoneMatcher.matches("84901234567", "0084901234567"));
     }
 
-    @Test
-    public void rejectsDifferentAndIncompleteNumbers() {
+    private static void rejectsDifferentAndIncompleteNumbers() {
         assertFalse(NativeCustomerPhoneMatcher.matches("0901234567", "0901234568"));
         assertFalse(NativeCustomerPhoneMatcher.matches("12345678", "22345678"));
         assertFalse(NativeCustomerPhoneMatcher.matches("", "0901234567"));
@@ -21,9 +25,18 @@ public final class NativeCustomerPhoneMatcherTest {
         assertFalse(NativeCustomerPhoneMatcher.matches("0901234567", null));
     }
 
-    @Test
-    public void allowsExactShortIdentifiersOnlyWhenTheyAreIdentical() {
+    private static void allowsExactShortIdentifiersOnlyWhenTheyAreIdentical() {
         assertTrue(NativeCustomerPhoneMatcher.matches("12345678", "12 345 678"));
         assertFalse(NativeCustomerPhoneMatcher.matches("12345678", "12345679"));
+    }
+
+    private static void assertTrue(boolean value) {
+        assertions++;
+        if (!value) throw new AssertionError("Expected phone numbers to match.");
+    }
+
+    private static void assertFalse(boolean value) {
+        assertions++;
+        if (value) throw new AssertionError("Expected phone numbers not to match.");
     }
 }
