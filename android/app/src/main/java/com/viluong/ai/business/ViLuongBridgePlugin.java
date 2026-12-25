@@ -4809,6 +4809,81 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    private static final String SERVICE_API_VAULT_PREFS = "vl_secure_service_api_vault";
+    private static final String SERVICE_API_VAULT_KEY = "service_keys_enc";
+
+    @PluginMethod
+    public void saveSecureServiceApiKeys(PluginCall call) {
+        String payload = call.getString("payload", "");
+        SharedPreferences prefs = getContext().getSharedPreferences(SERVICE_API_VAULT_PREFS, Context.MODE_PRIVATE);
+        try {
+            SecretKey key = getOrCreateVaultSecretKey();
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, key);
+            byte[] iv = cipher.getIV();
+            byte[] cipherBytes = cipher.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            byte[] combined = new byte[1 + iv.length + cipherBytes.length];
+            combined[0] = (byte) iv.length;
+            System.arraycopy(iv, 0, combined, 1, iv.length);
+            System.arraycopy(cipherBytes, 0, combined, 1 + iv.length, cipherBytes.length);
+            String encoded = Base64.encodeToString(combined, Base64.NO_WRAP);
+            boolean committed = prefs.edit()
+                .putString(SERVICE_API_VAULT_KEY, encoded)
+                .putBoolean("is_enc", true)
+                .commit();
+            if (!committed) throw new IllegalStateException("Android did not commit the encrypted service-key vault.");
+        } catch (Exception error) {
+            Log.e("ViLuongBridge", "Could not encrypt service API keys; preserving the existing vault entry.", error);
+            call.reject("Không thể mã hóa khóa dịch vụ bằng Android Keystore. Dữ liệu đã lưu trước đó được giữ nguyên.", error);
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("saved", true);
+        ret.put("encrypted", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void loadSecureServiceApiKeys(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(SERVICE_API_VAULT_PREFS, Context.MODE_PRIVATE);
+        String raw = prefs.getString(SERVICE_API_VAULT_KEY, "");
+        boolean isEnc = prefs.getBoolean("is_enc", false);
+        String resultPayload = "";
+        boolean decryptFailed = false;
+        if (raw != null && !raw.isEmpty()) {
+            if (!isEnc) {
+                resultPayload = raw;
+            } else {
+                try {
+                    byte[] combined = Base64.decode(raw, Base64.NO_WRAP);
+                    if (combined.length < 14) throw new IllegalArgumentException("Encrypted service-key vault entry is truncated.");
+                    int ivLen = combined[0] & 0xFF;
+                    if (ivLen < 12 || combined.length <= 1 + ivLen) {
+                        throw new IllegalArgumentException("Encrypted service-key vault entry has an invalid IV or payload.");
+                    }
+                    byte[] iv = new byte[ivLen];
+                    byte[] cipherBytes = new byte[combined.length - 1 - ivLen];
+                    System.arraycopy(combined, 1, iv, 0, ivLen);
+                    System.arraycopy(combined, 1 + ivLen, cipherBytes, 0, cipherBytes.length);
+                    SecretKey key = getExistingVaultSecretKey();
+                    Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                    cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
+                    byte[] plain = cipher.doFinal(cipherBytes);
+                    resultPayload = new String(plain, StandardCharsets.UTF_8);
+                } catch (Exception error) {
+                    decryptFailed = true;
+                    Log.w("ViLuongBridge", "Could not decrypt the existing service API vault entry; it was left unchanged.", error);
+                    resultPayload = "";
+                }
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("payload", resultPayload);
+        ret.put("encrypted", isEnc);
+        ret.put("decryptFailed", decryptFailed);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void requestAddQuickSettingsTile(PluginCall call) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
