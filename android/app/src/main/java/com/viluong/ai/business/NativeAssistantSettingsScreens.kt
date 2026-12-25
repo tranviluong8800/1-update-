@@ -392,6 +392,7 @@ internal fun NativeSettingsScreen(uid: String) {
     var readAloud by remember { mutableStateOf(true) }
     var antiSelfAudio by remember { mutableStateOf(true) }
     var assistantVolume by remember { mutableStateOf(0.9f) }
+    var mediaVolume by remember { mutableStateOf(75f) }
     var speechRate by remember { mutableStateOf(1f) }
     var voicePersona by remember { mutableStateOf("gentle_girl") }
     var voicePitch by remember { mutableStateOf(1.12f) }
@@ -619,6 +620,7 @@ internal fun NativeSettingsScreen(uid: String) {
             readAloud = saved.optBoolean("assistantReadAloud", true)
             antiSelfAudio = saved.optBoolean("antiSelfAudioEnabled", true)
             assistantVolume = saved.optDouble("assistantVolume", 0.9).toFloat().coerceIn(0f, 1f)
+            mediaVolume = saved.optDouble("mediaVolume", 75.0).toFloat().coerceIn(0f, 100f)
             speechRate = saved.optDouble("speechRate", 1.0).toFloat().coerceIn(0.6f, 1.6f)
             voicePersona = saved.optString("voicePersona", "gentle_girl").takeIf {
                 it in setOf("gentle_girl", "northern_standard", "deep_male", "stephen_chow", "kid_cheerful")
@@ -1393,6 +1395,15 @@ internal fun NativeSettingsScreen(uid: String) {
             Slider(sensitivityBoost, { sensitivityBoost = it }, valueRange = -40f..80f, onValueChangeFinished = { persistNativeVoiceConfig(nextSensitivity = sensitivityBoost.toInt()) })
             Text("Âm lượng Trợ lý: ${(assistantVolume * 100).toInt()}%", color = TextPrimary, fontSize = 12.sp)
             Slider(assistantVolume, { assistantVolume = it; saveWebSettings(JSONObject().put("assistantVolume", it.toDouble())) }, valueRange = 0f..1f)
+            Text("Âm lượng Media / Phát nhạc: ${mediaVolume.toInt()}%", color = TextPrimary, fontSize = 12.sp)
+            Slider(
+                value = mediaVolume,
+                onValueChange = { next ->
+                    mediaVolume = next
+                    dispatchNativeWebEvent(activity, "vl-native-settings-media-volume", JSONObject().put("volume", next.toInt()))
+                },
+                valueRange = 0f..100f
+            )
             Text("Tốc độ đọc: ${"%.2f".format(speechRate)}x", color = TextPrimary, fontSize = 12.sp)
             Slider(speechRate, { speechRate = it; saveWebSettings(JSONObject().put("speechRate", it.toDouble())) }, valueRange = 0.6f..1.6f)
             Text("Kiểu giọng đọc", color = TextPrimary, fontSize = 12.sp)

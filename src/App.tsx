@@ -493,6 +493,21 @@ export default function App() {
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
 
   useEffect(() => {
+    const handleNativeMediaVolume = (event: Event) => {
+      const detail = (event as CustomEvent<{ volume?: unknown }>).detail;
+      const requested = Number(detail?.volume);
+      if (!Number.isFinite(requested)) return;
+      const clamped = Math.max(0, Math.min(100, Math.round(requested)));
+      const nextVolume = audioTaskManager.setUserMediaVolume(clamped);
+      setSettings((previous) => previous.mediaVolume === nextVolume
+        ? previous
+        : { ...previous, mediaVolume: nextVolume });
+    };
+    window.addEventListener('vl-native-settings-media-volume', handleNativeMediaVolume);
+    return () => window.removeEventListener('vl-native-settings-media-volume', handleNativeMediaVolume);
+  }, []);
+
+  useEffect(() => {
     const handleNativeGoogleConnect = () => {
       const saveResult = (ok: boolean, message: string, email = '') => {
         try {
