@@ -80,6 +80,21 @@ function preferLatestCalendarReminder(
   };
 }
 
+function readCalendarReminderSnapshot(): {
+  available: boolean;
+  records: CalendarReminderRecord[];
+} {
+  try {
+    const raw = localStorage.getItem(CALENDAR_REMINDERS_STORAGE_KEY);
+    if (raw === null) return { available: false, records: [] };
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { available: false, records: [] };
+    return { available: true, records: parsed as CalendarReminderRecord[] };
+  } catch {
+    return { available: false, records: [] };
+  }
+}
+
 function mergeLatestCalendarReminderInputs(
   targets: CalendarReminderRecord[],
   allReminders: CalendarReminderRecord[]
@@ -87,15 +102,20 @@ function mergeLatestCalendarReminderInputs(
   targets: CalendarReminderRecord[];
   allReminders: CalendarReminderRecord[];
 } {
+  const snapshot = readCalendarReminderSnapshot();
+  // A present local snapshot is authoritative, including an intentionally empty list.
+  // Do not resurrect deleted reminders from a stale React/native caller snapshot.
+  const seed = snapshot.available ? snapshot.records : allReminders;
   const merged = new Map<string, CalendarReminderRecord>(
-    loadCalendarReminders().map((reminder) => [reminder.id, reminder])
+    seed.map((reminder) => [reminder.id, reminder])
   );
-  for (const reminder of allReminders) {
-    const persisted = merged.get(reminder.id);
-    merged.set(
-      reminder.id,
-      persisted ? preferLatestCalendarReminder(reminder, persisted) : reminder
-    );
+  if (snapshot.available) {
+    for (const reminder of allReminders) {
+      const persisted = merged.get(reminder.id);
+      if (persisted) {
+        merged.set(reminder.id, preferLatestCalendarReminder(reminder, persisted));
+      }
+    }
   }
   const mergedAll = Array.from(merged.values());
   const mergedById = new Map<string, CalendarReminderRecord>(
@@ -103,7 +123,10 @@ function mergeLatestCalendarReminderInputs(
   );
   return {
     allReminders: mergedAll,
-    targets: targets.map((target) => mergedById.get(target.id) || target),
+    targets: targets.flatMap((target) => {
+      const latest = mergedById.get(target.id);
+      return latest ? [latest] : [];
+    }),
   };
 }
 

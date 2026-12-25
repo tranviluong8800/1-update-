@@ -88,6 +88,7 @@ describe("Google Calendar batch sync progress", () => {
       reminder("delivery-1", "Giao máy đơn 1"),
       reminder("delivery-2", "Giao máy đơn 2"),
     ];
+    saveCalendarReminders(targets);
     const progress = [];
 
     const result = await syncRemindersBatch(targets, targets, {
@@ -111,6 +112,7 @@ describe("Google Calendar batch sync progress", () => {
       reminder("delivery-auth-1", "Giao máy cần quyền"),
       reminder("delivery-auth-2", "Giao máy chưa được gửi"),
     ];
+    saveCalendarReminders(targets);
     const progress = [];
 
     const result = await syncRemindersBatch(targets, targets, {
@@ -136,6 +138,7 @@ describe("Google Calendar batch sync progress", () => {
       reminder("delivery-error-1", "Giao máy lỗi tạm thời"),
       reminder("delivery-error-2", "Giao máy tiếp theo"),
     ];
+    saveCalendarReminders(targets);
     const progress = [];
 
     const result = await syncRemindersBatch(targets, targets, {
@@ -183,6 +186,43 @@ describe("Google Calendar batch sync progress", () => {
     expect(secondResult.syncedCount).toBe(0);
     expect(requestCount).toBe(1);
     expect(secondResult.updatedAll.find((item) => item.id === target.id)?.syncStatus).toBe("synced");
+  });
+
+  test("does not resurrect a reminder deleted while its batch is queued", async () => {
+    const blocker = reminder("delivery-queue-blocker", "Giao máy đang chạy");
+    const deleted = reminder("delivery-queue-deleted", "Lịch vừa bị xóa");
+    saveCalendarReminders([blocker, deleted]);
+
+    let requestCount = 0;
+    let notifyRequestStarted;
+    const requestStarted = new Promise((resolve) => {
+      notifyRequestStarted = resolve;
+    });
+    let releaseRequest;
+    const responseGate = new Promise((resolve) => {
+      releaseRequest = resolve;
+    });
+    globalThis.fetch = async () => {
+      requestCount += 1;
+      notifyRequestStarted();
+      await responseGate;
+      return successfulResponse("event-blocker");
+    };
+
+    const first = syncRemindersBatch([blocker], [blocker, deleted]);
+    await requestStarted;
+    const second = syncRemindersBatch([deleted], [blocker, deleted]);
+
+    // The user deletes the queued order before its request reaches Google.
+    saveCalendarReminders([blocker]);
+    releaseRequest();
+
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(firstResult.updatedAll.map((item) => item.id)).toEqual([blocker.id]);
+    expect(secondResult.updatedAll.map((item) => item.id)).toEqual([blocker.id]);
+    expect(secondResult.syncedCount).toBe(0);
+    expect(requestCount).toBe(1);
+    expect(loadCalendarReminders().map((item) => item.id)).toEqual([blocker.id]);
   });
 
   test("preserves order edits made while Calendar network request is in flight", async () => {
