@@ -7,6 +7,161 @@ export const CALENDAR_REMINDERS_STORAGE_KEY = 'vl_calendar_reminders';
 
 const GOOGLE_CALENDAR_FETCH_TIMEOUT_MS = 125_000;
 
+let calendarSyncQueueTail: Promise<void> = Promise.resolve();
+let calendarSyncQueueDepth = 0;
+
+async function withCalendarSyncQueue<T>(
+  operation: () => Promise<T>,
+  onWaiting?: () => void
+): Promise<T> {
+  const previous = calendarSyncQueueTail.catch(() => undefined);
+  let releaseSlot: () => void = () => {};
+  const slot = new Promise<void>((resolve) => {
+    releaseSlot = resolve;
+  });
+  calendarSyncQueueTail = previous.then(() => slot);
+
+  const isWaiting = calendarSyncQueueDepth > 0;
+  calendarSyncQueueDepth += 1;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  if (isWaiting && onWaiting) {
+    const emitWaiting = () => {
+      try {
+        onWaiting();
+      } catch {
+        // Progress reporting must never block a Calendar sync.
+      }
+    };
+    emitWaiting();
+    heartbeat = setInterval(emitWaiting, 30_000);
+  }
+
+  await previous;
+  if (heartbeat !== undefined) clearInterval(heartbeat);
+
+  try {
+    return await operation();
+  } finally {
+    calendarSyncQueueDepth = Math.max(0, calendarSyncQueueDepth - 1);
+    releaseSlot();
+  }
+}
+
+function sameCalendarReminderSnapshot(
+  left: CalendarReminderRecord,
+  right: CalendarReminderRecord
+): boolean {
+  return left.orderId === right.orderId &&
+    left.type === right.type &&
+    left.targetDateIso === right.targetDateIso &&
+    left.title === right.title &&
+    left.description === right.description &&
+    left.location === right.location;
+}
+
+function preferLatestCalendarReminder(
+  incoming: CalendarReminderRecord,
+  persisted: CalendarReminderRecord
+): CalendarReminderRecord {
+  const incomingUpdatedAt = Date.parse(incoming.updatedAt || '');
+  const persistedUpdatedAt = Date.parse(persisted.updatedAt || '');
+  if (!Number.isFinite(incomingUpdatedAt) || incomingUpdatedAt <= persistedUpdatedAt) {
+    return persisted;
+  }
+
+  const contentChanged = !sameCalendarReminderSnapshot(incoming, persisted);
+  const eventId = incoming.googleEventId || persisted.googleEventId;
+  return {
+    ...incoming,
+    googleEventId: eventId,
+    googleEventUrl: incoming.googleEventUrl || persisted.googleEventUrl,
+    syncStatus: contentChanged && eventId ? 'pending' : incoming.syncStatus,
+    lastError: contentChanged && eventId ? undefined : incoming.lastError,
+  };
+}
+
+function mergeLatestCalendarReminderInputs(
+  targets: CalendarReminderRecord[],
+  allReminders: CalendarReminderRecord[]
+): {
+  targets: CalendarReminderRecord[];
+  allReminders: CalendarReminderRecord[];
+} {
+  const merged = new Map<string, CalendarReminderRecord>(
+    loadCalendarReminders().map((reminder) => [reminder.id, reminder])
+  );
+  for (const reminder of allReminders) {
+    const persisted = merged.get(reminder.id);
+    merged.set(
+      reminder.id,
+      persisted ? preferLatestCalendarReminder(reminder, persisted) : reminder
+    );
+  }
+  const mergedAll = Array.from(merged.values());
+  const mergedById = new Map(mergedAll.map((reminder) => [reminder.id, reminder]));
+  return {
+    allReminders: mergedAll,
+    targets: targets.map((target) => mergedById.get(target.id) || target),
+  };
+}
+
+function reconcileCalendarRemindersAfterBatch(
+  initialReminders: CalendarReminderRecord[],
+  updatedMap: Map<string, CalendarReminderRecord>
+): CalendarReminderRecord[] {
+  let rawSnapshot: string | null = null;
+  try {
+    rawSnapshot = localStorage.getItem(CALENDAR_REMINDERS_STORAGE_KEY);
+  } catch {
+    return Array.from(updatedMap.values());
+  }
+  if (rawSnapshot === null) return Array.from(updatedMap.values());
+
+  let persisted: CalendarReminderRecord[];
+  try {
+    const parsed: unknown = JSON.parse(rawSnapshot);
+    if (!Array.isArray(parsed)) return Array.from(updatedMap.values());
+    persisted = parsed as CalendarReminderRecord[];
+  } catch {
+    return Array.from(updatedMap.values());
+  }
+
+  const initialById = new Map(initialReminders.map((reminder) => [reminder.id, reminder]));
+  const persistedById = new Map(persisted.map((reminder) => [reminder.id, reminder]));
+  const changedDuringSync: CalendarReminderRecord[] = [];
+
+  // Keep order/customer deletions made while network requests were in flight.
+  for (const initial of initialReminders) {
+    if (!persistedById.has(initial.id)) updatedMap.delete(initial.id);
+  }
+
+  // Preserve new reminders and edits made while this batch was awaiting Google.
+  for (const latest of persisted) {
+    const initial = initialById.get(latest.id);
+    const synced = updatedMap.get(latest.id);
+    if (!initial || !synced) {
+      if (!synced) updatedMap.set(latest.id, latest);
+      continue;
+    }
+
+    if (!sameCalendarReminderSnapshot(latest, initial)) {
+      const eventId = synced.googleEventId || latest.googleEventId;
+      const updated: CalendarReminderRecord = {
+        ...latest,
+        googleEventId: eventId,
+        googleEventUrl: synced.googleEventUrl || latest.googleEventUrl,
+        syncStatus: 'pending',
+        lastError: eventId
+          ? 'Thông tin sự kiện đã thay đổi trong lúc đồng bộ; cần xác nhận cập nhật lên Google Lịch.'
+          : latest.lastError,
+      };
+      updatedMap.set(latest.id, updated);
+      if (eventId) changedDuringSync.push(updated);
+    }
+  }
+  return changedDuringSync;
+}
+
 async function fetchGoogleCalendarWithTimeout(
   url: string,
   options: RequestInit
@@ -356,7 +511,7 @@ export function buildGoogleCalendarPrefillUrl(reminder: CalendarReminderRecord):
   )}&location=${encodeURIComponent(reminder.location)}`;
 }
 
-export async function syncReminderToGoogleCalendar(
+async function syncReminderToGoogleCalendarInternal(
   reminder: CalendarReminderRecord,
   options?: { allowPatchExisting?: boolean }
 ): Promise<CalendarSyncResult> {
@@ -521,7 +676,20 @@ export async function syncReminderToGoogleCalendar(
   }
 }
 
-export async function syncRemindersBatch(
+export function syncReminderToGoogleCalendar(
+  reminder: CalendarReminderRecord,
+  options?: { allowPatchExisting?: boolean }
+): Promise<CalendarSyncResult> {
+  return withCalendarSyncQueue(async () => {
+    const latest = loadCalendarReminders().find((item) => item.id === reminder.id);
+    const current = latest
+      ? preferLatestCalendarReminder(reminder, latest)
+      : reminder;
+    return syncReminderToGoogleCalendarInternal(current, options);
+  });
+}
+
+async function syncRemindersBatchInternal(
   targets: CalendarReminderRecord[],
   allReminders: CalendarReminderRecord[],
   options?: {
@@ -545,7 +713,7 @@ export async function syncRemindersBatch(
       continue;
     }
 
-    const res = await syncReminderToGoogleCalendar(current, options);
+    const res = await syncReminderToGoogleCalendarInternal(current, options);
     processedCount += 1;
     if (res.ok) {
       syncedCount += 1;
@@ -586,19 +754,48 @@ export async function syncRemindersBatch(
     if (res.reason === 'AUTH_REQUIRED') break;
   }
 
+  const changedDuringSync = reconcileCalendarRemindersAfterBatch(allReminders, updatedMap);
+  for (const reminder of changedDuringSync) {
+    if (!needsConfirmReminders.some((item) => item.id === reminder.id)) {
+      needsConfirmReminders.push(reminder);
+    }
+  }
+
   const updatedAll = Array.from(updatedMap.values()).sort((a, b) =>
     a.targetDateIso.localeCompare(b.targetDateIso)
   );
+  const retainedIds = new Set(updatedAll.map((reminder) => reminder.id));
+  const finalNeedsConfirm = needsConfirmReminders.filter((reminder) => retainedIds.has(reminder.id));
   saveCalendarReminders(updatedAll);
 
   return {
     updatedAll,
     syncedCount,
-    needsConfirmReminders,
+    needsConfirmReminders: finalNeedsConfirm,
     authRequired,
     errorMessage,
     syncedSummaries,
   };
+}
+
+export function syncRemindersBatch(
+  targets: CalendarReminderRecord[],
+  allReminders: CalendarReminderRecord[],
+  options?: {
+    allowPatchExisting?: boolean;
+    onProgress?: (progress: { completed: number; total: number; currentTitle: string }) => void;
+  }
+): Promise<BatchCalendarSyncResult> {
+  return withCalendarSyncQueue(async () => {
+    const latest = mergeLatestCalendarReminderInputs(targets, allReminders);
+    return syncRemindersBatchInternal(latest.targets, latest.allReminders, options);
+  }, options?.onProgress
+    ? () => options.onProgress?.({
+        completed: 0,
+        total: targets.length,
+        currentTitle: 'Đang chờ lượt đồng bộ Google Calendar...',
+      })
+    : undefined);
 }
 
 /**

@@ -9,7 +9,12 @@ mock.module("../src/utils/capacitorBridge", () => ({
   nativeGoogleCalendarRequest: async () => null,
 }));
 
-const { syncRemindersBatch } = await import("../src/services/googleCalendar");
+const {
+  syncRemindersBatch,
+  saveCalendarReminders,
+  loadCalendarReminders,
+  CALENDAR_REMINDERS_STORAGE_KEY,
+} = await import("../src/services/googleCalendar");
 
 const originalFetch = globalThis.fetch;
 
@@ -43,6 +48,7 @@ function successfulResponse(id) {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  localStorage.removeItem(CALENDAR_REMINDERS_STORAGE_KEY);
 });
 
 describe("Google Calendar batch sync progress", () => {
@@ -112,4 +118,85 @@ describe("Google Calendar batch sync progress", () => {
     expect(result.errorMessage).toBeTruthy();
     expect(progress.map((value) => value.completed)).toEqual([1, 2]);
   });
+
+  test("serializes overlapping batches and prevents duplicate Calendar event creation", async () => {
+    const target = reminder("delivery-shared", "Giao máy dùng chung");
+    saveCalendarReminders([target]);
+
+    let requestCount = 0;
+    let notifyRequestStarted;
+    const requestStarted = new Promise((resolve) => {
+      notifyRequestStarted = resolve;
+    });
+    let releaseRequest;
+    const responseGate = new Promise((resolve) => {
+      releaseRequest = resolve;
+    });
+    globalThis.fetch = async () => {
+      requestCount += 1;
+      notifyRequestStarted();
+      await responseGate;
+      return successfulResponse("event-shared");
+    };
+
+    const first = syncRemindersBatch([target], [target]);
+    await requestStarted;
+    const queuedProgress = [];
+    const second = syncRemindersBatch([target], [target], {
+      onProgress: (value) => queuedProgress.push(value),
+    });
+
+    expect(requestCount).toBe(1);
+    expect(queuedProgress[0]?.completed).toBe(0);
+    releaseRequest();
+
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    expect(firstResult.syncedCount).toBe(1);
+    expect(secondResult.syncedCount).toBe(0);
+    expect(requestCount).toBe(1);
+    expect(secondResult.updatedAll.find((item) => item.id === target.id)?.syncStatus).toBe("synced");
+  });
+
+  test("preserves order edits made while Calendar network request is in flight", async () => {
+    const original = reminder("delivery-edited-in-flight", "Giao máy thông tin cũ");
+    saveCalendarReminders([original]);
+
+    let notifyRequestStarted;
+    const requestStarted = new Promise((resolve) => {
+      notifyRequestStarted = resolve;
+    });
+    let releaseRequest;
+    const responseGate = new Promise((resolve) => {
+      releaseRequest = resolve;
+    });
+    globalThis.fetch = async () => {
+      notifyRequestStarted();
+      await responseGate;
+      return successfulResponse("event-created-from-old-snapshot");
+    };
+
+    const pending = syncRemindersBatch([original], [original]);
+    await requestStarted;
+
+    const edited = {
+      ...original,
+      targetDateIso: "2027-01-20",
+      targetDateDisplay: "20/01/2027",
+      title: "Giao máy đã cập nhật",
+      description: "Thông tin đơn hàng mới",
+      updatedAt: new Date(Date.now() + 1000).toISOString(),
+    };
+    saveCalendarReminders([edited]);
+    releaseRequest();
+
+    const result = await pending;
+    const latest = result.updatedAll.find((item) => item.id === original.id);
+    expect(latest?.targetDateIso).toBe("2027-01-20");
+    expect(latest?.title).toBe("Giao máy đã cập nhật");
+    expect(latest?.syncStatus).toBe("pending");
+    expect(latest?.googleEventId).toBe("event-created-from-old-snapshot");
+    expect(result.needsConfirmReminders.some((item) => item.id === original.id)).toBe(true);
+    expect(loadCalendarReminders().find((item) => item.id === original.id)?.title).toBe("Giao máy đã cập nhật");
+  });
+
 });
