@@ -39,6 +39,6 @@ public final class NativeInventoryNameMatcherTest {
             "machine-b", "", "May Ep Nhiet 8 Tang", false, false, 1, ids, names
         ), "A different machine is not credited");
 
-        System.out.println("Native inventory stock reconciliation: 8 assertions passed.");
+        System.out.println("Native inventory stock reconciliation: 9 assertions passed.");
     }
 }

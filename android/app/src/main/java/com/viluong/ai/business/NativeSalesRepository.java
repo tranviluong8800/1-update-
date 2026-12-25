@@ -104,6 +104,9 @@ public final class NativeSalesRepository {
             )) {
             inventoryId = oldInventoryId;
         }
+        // Persist an ID inferred from a unique legacy name. Later edits, renames,
+        // and deletes can then use the stable inventory ID instead of name matching.
+        if (!inventoryId.isEmpty()) order.put("inventoryId", inventoryId);
         int quantity = Math.max(1, order.optInt("quantity", 1));
         adjustStock(inventory, oldInventoryId, oldQuantity);
         adjustStock(inventory, inventoryId, -quantity);
