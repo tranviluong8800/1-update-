@@ -427,6 +427,14 @@ internal fun NativeSettingsScreen(uid: String) {
     var printerStatus by remember { mutableStateOf("") }
     var backupStatus by remember { mutableStateOf("") }
     var autoBackupEnabled by remember { mutableStateOf(true) }
+    var buttonVoicePromptsEnabled by remember { mutableStateOf(true) }
+    var readOrderBackAfterSave by remember { mutableStateOf(true) }
+    var autoOrderFromBankEnabled by remember { mutableStateOf(true) }
+    var stormAlertsEnabled by remember { mutableStateOf(true) }
+    var calendarWarrantySync by remember { mutableStateOf(true) }
+    var tingSoundEnabled by remember { mutableStateOf(true) }
+    var preferOnlineAi by remember { mutableStateOf(true) }
+    var shareSpeechRateWithNotifications by remember { mutableStateOf(true) }
     var googleEmail by remember { mutableStateOf("") }
     var googleAuthStatus by remember { mutableStateOf("") }
     var googleAuthBusy by remember { mutableStateOf(false) }
@@ -595,6 +603,14 @@ internal fun NativeSettingsScreen(uid: String) {
             shopLat = if (saved.has("shopLat") && !saved.isNull("shopLat")) saved.optDouble("shopLat") else null
             shopLon = if (saved.has("shopLon") && !saved.isNull("shopLon")) saved.optDouble("shopLon") else null
             autoBackupEnabled = saved.optBoolean("autoBackupEnabled", true)
+            buttonVoicePromptsEnabled = saved.optBoolean("buttonVoicePromptsEnabled", saved.optBoolean("actionVoiceFeedback", true))
+            readOrderBackAfterSave = saved.optBoolean("readOrderBackAfterSave", true)
+            autoOrderFromBankEnabled = saved.optBoolean("autoOrderFromBankEnabled", true)
+            stormAlertsEnabled = saved.optBoolean("stormAlertEnabled", true) && saved.optBoolean("weatherAlertEnabled", true)
+            calendarWarrantySync = saved.optBoolean("calendarWarrantySync", true)
+            tingSoundEnabled = saved.optBoolean("tingSoundEnabled", true)
+            preferOnlineAi = saved.optString("onlinePriorityMode", "prefer_online") != "auto"
+            shareSpeechRateWithNotifications = saved.optBoolean("shareSpeechRateWithNotifications", true)
             googleEmail = saved.optString("googleEmail", "")
             assistantEnabled = saved.optBoolean("assistantEnabled", assistantEnabled)
             wakeEnabled = saved.optBoolean("backgroundAssistantEverywhere", saved.optBoolean("wakeWordEnabled", wakeEnabled))
@@ -1203,6 +1219,114 @@ internal fun NativeSettingsScreen(uid: String) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Chia sẻ bản sao DB Native trước di trú") }
             if (backupStatus.isNotBlank()) Text(backupStatus, color = GlassCyan, fontSize = 11.sp)
+        }
+
+        GlassPanel {
+            Text("TỰ ĐỘNG HÓA & PHẢN HỒI", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nói khi bấm nút", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Bật/tắt phản hồi giọng nói cho các nút thao tác.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = buttonVoicePromptsEnabled,
+                    onCheckedChange = { next ->
+                        buttonVoicePromptsEnabled = next
+                        saveWebSettings(JSONObject().put("actionVoiceFeedback", next).put("buttonVoicePromptsEnabled", next))
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Đọc lại đơn sau khi lưu", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Đọc thông tin đơn mới sau khi lưu thành công.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = readOrderBackAfterSave,
+                    onCheckedChange = { next ->
+                        readOrderBackAfterSave = next
+                        saveWebSettings(JSONObject().put("readOrderBackAfterSave", next))
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Tự tạo đơn từ thông báo ngân hàng", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Chỉ kích hoạt luồng phân tích giao dịch đã có.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = autoOrderFromBankEnabled,
+                    onCheckedChange = { next ->
+                        autoOrderFromBankEnabled = next
+                        saveWebSettings(JSONObject().put("autoOrderFromBankEnabled", next))
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Cảnh báo mưa bão", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Bật/tắt cảnh báo thời tiết hiện có.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = stormAlertsEnabled,
+                    onCheckedChange = { next ->
+                        stormAlertsEnabled = next
+                        saveWebSettings(JSONObject().put("stormAlertEnabled", next).put("weatherAlertEnabled", next))
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Đồng bộ bảo hành lên Google Lịch", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Dùng OAuth và Calendar sync hiện có.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = calendarWarrantySync,
+                    onCheckedChange = { next ->
+                        calendarWarrantySync = next
+                        saveWebSettings(JSONObject().put("calendarWarrantySync", next))
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Âm thanh ting khi nghe", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Âm báo đầu vào của dịch vụ giọng nói.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = tingSoundEnabled,
+                    onCheckedChange = { next ->
+                        tingSoundEnabled = next
+                        saveWebSettings(JSONObject().put("tingSoundEnabled", next))
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Chia sẻ tốc độ đọc với thông báo", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Dùng chung tốc độ TTS của trợ lý và Notification Reader.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = shareSpeechRateWithNotifications,
+                    onCheckedChange = { next ->
+                        shareSpeechRateWithNotifications = next
+                        saveWebSettings(JSONObject().put("shareSpeechRateWithNotifications", next))
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ưu tiên gọi AI Online trước", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Tắt để dùng chế độ cân bằng Online và nội bộ.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = preferOnlineAi,
+                    onCheckedChange = { next ->
+                        preferOnlineAi = next
+                        saveWebSettings(JSONObject().put("onlinePriorityMode", if (next) "prefer_online" else "auto").put("apiSaverMode", !next))
+                    }
+                )
+            }
         }
 
         GlassPanel {
