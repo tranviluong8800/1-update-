@@ -35,6 +35,11 @@ assert.ok(apiManager.includes('Preferences.remove({ key: STORAGE_KEY })'), 'Succ
 assert.ok(apiManager.indexOf('verified.payload !== payload') < apiManager.indexOf('localStorage.removeItem(STORAGE_KEY)'), 'AI legacy plaintext must remain until encrypted read-back verification succeeds.');
 assert.ok(apiManager.includes('secureResult?.decryptFailed'), 'A failed GCM decrypt must not trigger replacement-key generation or deletion.');
 assert.ok(apiManager.includes('if (secureResult?.payload?.trim() && !secureCfg)'), 'Malformed decrypted AI vault content must not overwrite the encrypted vault or recovery copies.');
+const selectionStart = apiManager.indexOf('let selected: ApiKeyManagerConfig;');
+const selectionEnd = apiManager.indexOf('// If a user edit raced hydration', selectionStart);
+const selectionCode = apiManager.slice(selectionStart, selectionEnd);
+assert.ok(selectionCode.includes('if (secureCfg && secureResult?.encrypted === true)'), 'A verified encrypted AI vault must be authoritative over stale plaintext copies.');
+assert.ok(selectionCode.indexOf('selected = secureCfg;') < selectionCode.indexOf('usableStoredKeyCount(prefsCfg)'), 'Stale Preferences must not resurrect intentionally deleted API keys after secure migration.');
 assert.ok(apiManager.includes('nativeApiKeyVaultWriteQueue'), 'Concurrent AI-key saves must be serialized to keep last-write ordering.');
 assert.ok(apiManager.includes('export async function flushNativeApiKeyVaultWrites()'), 'Native API-key UI must be able to await durable vault completion.');
 assert.ok(apiManager.includes('if (nativeApiKeyVaultWriteError)'), 'Queued vault failures must be returned to the waiting save flow.');
@@ -139,4 +144,4 @@ const migrationFailureBranch = migrationFailure.slice(0, migrationFailureEnd);
 assert.ok(migrationFailureEnd >= 0 && !migrationFailureBranch.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
 
 
-console.log('Android API-key vault security and migration: 68 assertions passed.');
+console.log('Android API-key vault security and migration: 70 assertions passed.');
