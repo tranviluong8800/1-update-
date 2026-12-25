@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   assertNativeBusinessRecordArrays,
+  parseBusinessDeletionMarkers,
   parseNativeBusinessArrayLength,
 } from '../src/utils/businessDataValidation.ts';
 
@@ -66,5 +67,26 @@ parseLengthRejects('null', 'đơn hàng');
 parseLengthRejects('{ }', 'đơn hàng');
 parseLengthRejects('"[]"', 'đơn hàng');
 parseLengthRejects('{invalid', 'đơn hàng');
+
+const markerAccepts = (raw: string | null, expected: unknown) => {
+  assert.deepEqual(parseBusinessDeletionMarkers(raw), expected);
+  assertions += 1;
+};
+const markerRejects = (raw: string) => {
+  assert.throws(() => parseBusinessDeletionMarkers(raw), TypeError);
+  assertions += 1;
+};
+
+markerAccepts(null, { orders: [], customers: [], inventory: [] });
+markerAccepts('{"orders":[" ord-1 ","ord-1"],"customers":[]}', {
+  orders: ['ord-1'],
+  customers: [],
+  inventory: [],
+});
+markerRejects('null');
+markerRejects('[]');
+markerRejects('{invalid');
+markerRejects('{"orders":"not-an-array"}');
+markerRejects('{"inventory":[{"id":"object"}]}');
 
 console.log(`Native business dataset guard: ${assertions} assertions passed.`);

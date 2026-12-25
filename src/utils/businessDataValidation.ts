@@ -72,3 +72,52 @@ export function parseNativeBusinessArrayLength(raw: string | undefined, label: s
   }
   return parsed.length;
 }
+
+export interface BusinessDeletionMarkers {
+  orders: string[];
+  customers: string[];
+  inventory: string[];
+}
+
+/**
+ * Parse per-account tombstones fail-closed. Missing fields stay backward
+ * compatible, but malformed fields must never become empty lists because
+ * that could let stale Room/WebView rows resurrect deleted business records.
+ */
+export function parseBusinessDeletionMarkers(raw: string | null): BusinessDeletionMarkers {
+  const empty: BusinessDeletionMarkers = { orders: [], customers: [], inventory: [] };
+  if (raw === null || raw.trim() === '') return empty;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new TypeError('Dấu xóa dữ liệu bán hàng không phải JSON hợp lệ.');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new TypeError('Cấu trúc dấu xóa dữ liệu bán hàng không hợp lệ.');
+  }
+
+  const source = parsed as Record<string, unknown>;
+  const normalize = (value: unknown, key: keyof BusinessDeletionMarkers): string[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) {
+      throw new TypeError(`Danh sách dấu xóa ${key} không hợp lệ; dừng đồng bộ để tránh khôi phục nhầm bản ghi đã xóa.`);
+    }
+    const ids: string[] = [];
+    for (const item of value) {
+      if (typeof item !== 'string' && typeof item !== 'number') {
+        throw new TypeError(`ID dấu xóa ${key} không hợp lệ; dừng đồng bộ để bảo toàn dữ liệu.`);
+      }
+      const id = String(item).trim();
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+    return ids;
+  };
+
+  return {
+    orders: normalize(source.orders, 'orders'),
+    customers: normalize(source.customers, 'customers'),
+    inventory: normalize(source.inventory, 'inventory'),
+  };
+}

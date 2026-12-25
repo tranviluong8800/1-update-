@@ -189,6 +189,7 @@ import {
 } from './components/GoogleLoginRestoreModal';
 import { LockScreenPermissionsModal } from './components/LockScreenPermissionsModal';
 import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from './utils/businessDataNormalization';
+import { parseBusinessDeletionMarkers } from './utils/businessDataValidation';
 import { buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
 import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
 
@@ -229,19 +230,9 @@ function businessDeletionMarkersStorageKey(uid?: string): string {
 }
 
 function readBusinessDeletionMarkers(uid?: string): BusinessDeletionMarkers {
-  const empty: BusinessDeletionMarkers = { orders: [], customers: [], inventory: [] };
   try {
     const raw = localStorage.getItem(businessDeletionMarkersStorageKey(uid));
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw) as Partial<BusinessDeletionMarkers>;
-    const normalize = (value: unknown) => Array.isArray(value)
-      ? Array.from(new Set(value.map((id) => String(id ?? '').trim()).filter(Boolean)))
-      : [];
-    return {
-      orders: normalize(parsed.orders),
-      customers: normalize(parsed.customers),
-      inventory: normalize(parsed.inventory),
-    };
+    return parseBusinessDeletionMarkers(raw);
   } catch (error) {
     throw new Error('Không đọc được dấu xóa dữ liệu bán hàng đã lưu cục bộ: '
       + (error instanceof Error ? error.message : 'Dữ liệu không hợp lệ.'));
