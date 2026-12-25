@@ -759,6 +759,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handleApiVaultError = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Kho API Key bảo mật',
+        message: String(detail?.message || 'Không lưu được API Key vào Android Keystore.'),
+      });
+    };
+    window.addEventListener('vl-native-api-vault-error', handleApiVaultError);
+    return () => window.removeEventListener('vl-native-api-vault-error', handleApiVaultError);
+  }, []);
+
+  useEffect(() => {
     const handleNativeServiceKeysUpdate = (event: Event) => {
       const patch = (event as CustomEvent<Partial<ServiceApiKeys>>).detail;
       if (!patch || typeof patch !== 'object') return;
