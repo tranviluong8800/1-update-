@@ -138,7 +138,7 @@ public final class NativeSalesRepository {
         JSONObject customer = find(customers, id);
         if (customer == null) return;
         for (JSONObject order : orders) {
-            if (sameCustomer(order, customer)) throw new IllegalStateException("Khách hàng đang có đơn hàng; không thể xóa để tránh mất liên kết lịch sử.");
+            if (sameCustomer(order, customer, customers)) throw new IllegalStateException("Khách hàng đang có đơn hàng; không thể xóa để tránh mất liên kết lịch sử.");
         }
         remove(customers, id);
         persist(uid, orders, customers, inventory(uid));
@@ -187,20 +187,34 @@ public final class NativeSalesRepository {
         boolean customerProfileReference = reference.has("name") && !reference.has("orderCode");
         JSONObject customer = null;
         String referenceCustomerId = reference.optString("customerId", "").trim();
+        if (customerProfileReference && referenceCustomerId.isEmpty()) {
+            referenceCustomerId = reference.optString("id", "").trim();
+        }
+        boolean hasRealPhone = hasRealCustomerPhone(phone);
         for (JSONObject item : customers) {
             boolean idMatch = !referenceCustomerId.isEmpty()
                 && referenceCustomerId.equals(item.optString("id", "").trim());
-            boolean phoneMatch = !phone.isEmpty() && matchesCustomerPhone(item, phone);
-            boolean nameMatch = phone.isEmpty()
-                && name.equalsIgnoreCase(item.optString("name", "").trim());
+            boolean phoneMatch = hasRealPhone && matchesCustomerPhone(item, phone);
+            boolean nameMatch = !hasRealPhone
+                && referenceCustomerId.isEmpty()
+                && name.equalsIgnoreCase(item.optString("name", "").trim())
+                && countCustomersByName(customers, name) == 1;
             if (idMatch || phoneMatch || nameMatch) { customer = item; break; }
         }
         if (customer == null) {
+            // A deleted legacy order must not recreate an unidentifiable customer.
+            // It is safe to create a new profile only for an order still in the list,
+            // and then attach that exact order to the new stable customer ID.
+            String referenceOrderId = customerProfileReference ? "" : reference.optString("id", "").trim();
+            JSONObject liveReferenceOrder = referenceOrderId.isEmpty() ? null : find(orders, referenceOrderId);
+            if (!customerProfileReference && liveReferenceOrder == null) return;
+
             customer = new JSONObject();
-            String requestedCustomerId = reference.optString("customerId", "").trim();
-            customer.put("id", requestedCustomerId.isEmpty()
+            String requestedCustomerId = referenceCustomerId;
+            String stableId = requestedCustomerId.isEmpty()
                 ? "cus-" + UUID.randomUUID()
-                : requestedCustomerId);
+                : requestedCustomerId;
+            customer.put("id", stableId);
             customer.put("name", name);
             customer.put("phone", phone);
             customer.put("address", reference.optString("address", ""));
@@ -208,11 +222,12 @@ public final class NativeSalesRepository {
             customer.put("lastOrderCode", "");
             customer.put("lastOrderDate", "");
             customers.add(customer);
+            if (liveReferenceOrder != null) liveReferenceOrder.put("customerId", stableId);
         }
         String stableCustomerId = customer.optString("id", "").trim();
         if (!stableCustomerId.isEmpty()) {
             for (JSONObject order : orders) {
-                if (sameCustomer(order, customer)) {
+                if (sameCustomer(order, customer, customers)) {
                     order.put("customerId", stableCustomerId);
                 }
             }
@@ -221,7 +236,7 @@ public final class NativeSalesRepository {
         int count = 0;
         JSONObject latest = null;
         for (JSONObject order : orders) {
-            if (!sameCustomer(order, customer)) continue;
+            if (!sameCustomer(order, customer, customers)) continue;
             spent += order.optDouble("totalPrice", 0);
             debt += Math.max(0, order.optDouble("remainingAmount", 0));
             count++;
@@ -250,16 +265,34 @@ public final class NativeSalesRepository {
         }
     }
 
-    private boolean sameCustomer(JSONObject order, JSONObject customer) {
+    private boolean sameCustomer(JSONObject order, JSONObject customer,
+                                 List<JSONObject> customers) {
         String orderCustomerId = order.optString("customerId", "").trim();
         String customerId = customer.optString("id", "").trim();
         if (!orderCustomerId.isEmpty() && !customerId.isEmpty()) {
             return orderCustomerId.equals(customerId);
         }
         String orderPhone = order.optString("phone", "").trim();
-        if (!orderPhone.isEmpty()) return matchesCustomerPhone(customer, orderPhone);
-        return customer.optString("name", "").trim()
-            .equalsIgnoreCase(order.optString("customerName", "").trim());
+        if (hasRealCustomerPhone(orderPhone)) return matchesCustomerPhone(customer, orderPhone);
+        String name = order.optString("customerName", "").trim();
+        return !name.isEmpty()
+            && name.equalsIgnoreCase(customer.optString("name", "").trim())
+            && countCustomersByName(customers, name) == 1;
+    }
+
+    private boolean hasRealCustomerPhone(String phone) {
+        String normalized = phone == null ? "" : phone.trim();
+        return !normalized.isEmpty()
+            && !NativeCustomerPhoneMatcher.matches(normalized, "0900000000");
+    }
+
+    private int countCustomersByName(List<JSONObject> customers, String name) {
+        if (name == null || name.trim().isEmpty()) return 0;
+        int count = 0;
+        for (JSONObject customer : customers) {
+            if (name.trim().equalsIgnoreCase(customer.optString("name", "").trim())) count++;
+        }
+        return count;
     }
 
     private boolean matchesCustomerPhone(JSONObject customer, String phone) {
