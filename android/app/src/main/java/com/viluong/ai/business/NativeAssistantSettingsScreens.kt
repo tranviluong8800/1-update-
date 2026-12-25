@@ -130,6 +130,8 @@ internal fun requestNativeBackupSnapshot(activity: MainActivity?, callback: (Str
               savedBank: read('vl_saved_bank', null),
               monitoredApps: read('vl_monitored_apps', null),
               notifications: read('vl_notifications', null),
+              notificationLogs: read('vl_notification_logs', []),
+              proactiveSuggestions: read('vl_proactive_notifs_v1', []),
               chatMessages: read('vl_chat_messages', null),
               learnedHabits: read('vl_learned_habits', null),
               clearedHabitKeys: read('vl_cleared_habit_keys', []),
