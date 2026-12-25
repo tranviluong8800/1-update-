@@ -20,6 +20,7 @@ type Args = {
 export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates }: Args) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
+  const forcePlayOnRetryRef = useRef(false);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
   const resumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
@@ -125,10 +126,13 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               try {
                 const duration = event.target.getDuration();
                 if (Number.isFinite(duration) && duration > 0) _updateChannelTelemetry('video', { durationSec: duration });
+                const forcePlayAfterRetry = forcePlayOnRetryRef.current;
+                forcePlayOnRetryRef.current = false;
                 if (resumeSnapshot?.trackId === track.id) {
                   if (resumeSnapshot.currentTimeSec > 0) event.target.seekTo(resumeSnapshot.currentTimeSec, true);
                   resumeSnapshotRef.current = null;
-                  if (resumeSnapshot.wasPlaying) event.target.playVideo(); else event.target.pauseVideo();
+                  if (resumeSnapshot.wasPlaying || forcePlayAfterRetry) event.target.playVideo();
+                  else event.target.pauseVideo();
                 } else event.target.playVideo();
               } catch { /* Autoplay may be blocked. */ }
             },
@@ -211,6 +215,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   }), []);
 
   const retryCurrentVideo = () => {
+    forcePlayOnRetryRef.current = true;
     _updateChannelTelemetry('video', {
       isLoading: true,
       isPlaying: false,

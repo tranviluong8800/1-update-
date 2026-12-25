@@ -11,6 +11,10 @@ assert.match(engine, /\[playerState\.video\.currentTrack\?\.id, playerState\.act
   'Changing retry generation must tear down and remount the same current video');
 assert.match(engine, /const retryCurrentVideo = \(\) => \{[\s\S]*?isLoading: true,[\s\S]*?errorMessage: null,[\s\S]*?setRetryVersion\(\(version\) => version \+ 1\)/,
   'Retry action must reset failure telemetry and remount the player');
+assert.match(engine, /forcePlayOnRetryRef\.current = true/,
+  'A deliberate retry must restore playback intent after player teardown');
+assert.match(engine, /resumeSnapshot\.wasPlaying \|\| forcePlayAfterRetry/,
+  'Retry must seek to the previous position and resume instead of remaining paused');
 assert.match(engine, /stopEngine, applyVolume, retryCurrentVideo/,
   'The player hook must expose the retry action');
 
