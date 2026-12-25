@@ -44,7 +44,7 @@ assert.ok(screen.includes('deferReason: String? = null'), 'Native defer must pre
 assert.ok(screen.includes('updatedRaw.put("deferReason", deferReason)'), 'Native History detail must show the same defer reason as React.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")'), 'Native defer must retain the existing user-selected reason.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "reminded")'), 'Saving a reminder must immediately update its Native History status.');
-assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred")'), 'Deferring a suggestion must immediately update its Native History status.');
+assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")'), 'Deferring a suggestion must immediately update its Native History status and reason.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "dismissed")'), 'Dismissing a suggestion must immediately update its Native History status.');
 assert.ok(screen.includes('fun openNativeOrderFromSuggestion(row: NativeHistoryRow)'), 'Native History must route create-order actions through one shared handler.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "ordered")'), 'Opening the order form must immediately update the suggestion status.');
