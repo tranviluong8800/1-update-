@@ -775,7 +775,9 @@ export default function App() {
     const handleNativeServiceKeysUpdate = (event: Event) => {
       const patch = (event as CustomEvent<Partial<ServiceApiKeys>>).detail;
       if (!patch || typeof patch !== 'object') return;
-      void saveServiceApiKeys(patch);
+      void saveServiceApiKeys(patch).catch(() => {
+        // The service-key module already emits a global, user-visible vault warning.
+      });
     };
     window.addEventListener('vl-native-service-api-keys-updated', handleNativeServiceKeysUpdate);
     return () => window.removeEventListener('vl-native-service-api-keys-updated', handleNativeServiceKeysUpdate);
