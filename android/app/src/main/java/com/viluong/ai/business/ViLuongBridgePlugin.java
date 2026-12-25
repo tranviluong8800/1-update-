@@ -4750,11 +4750,42 @@ public class ViLuongBridgePlugin extends Plugin {
             System.arraycopy(iv, 0, combined, 1, iv.length);
             System.arraycopy(cipherBytes, 0, combined, 1 + iv.length, cipherBytes.length);
             String encoded = Base64.encodeToString(combined, Base64.NO_WRAP);
-            boolean committed = prefs.edit()
-                .putString(API_VAULT_KEY, encoded)
-                .putBoolean("is_enc", true)
+            final String stagingKey = API_VAULT_KEY + "_staging";
+            boolean staged = prefs.edit()
+                .putString(stagingKey, encoded)
+                .putBoolean("is_enc_staging", true)
                 .commit();
-            if (!committed) throw new IllegalStateException("Android did not commit the encrypted API-key vault.");
+            if (!staged) throw new IllegalStateException("Android did not stage the encrypted API-key vault.");
+
+            String stagedValue = prefs.getString(stagingKey, "");
+            if (!prefs.getBoolean("is_enc_staging", false) || stagedValue == null || stagedValue.isEmpty()) {
+                throw new IllegalStateException("Staged API-key vault entry is missing.");
+            }
+            byte[] stagedCombined = Base64.decode(stagedValue, Base64.NO_WRAP);
+            if (stagedCombined.length < 14) throw new IllegalArgumentException("Staged API-key vault entry is truncated.");
+            int stagedIvLength = stagedCombined[0] & 0xFF;
+            if (stagedIvLength < 12 || stagedCombined.length <= 1 + stagedIvLength) {
+                throw new IllegalArgumentException("Staged API-key vault IV or ciphertext is invalid.");
+            }
+            byte[] stagedIv = new byte[stagedIvLength];
+            byte[] stagedCipherBytes = new byte[stagedCombined.length - 1 - stagedIvLength];
+            System.arraycopy(stagedCombined, 1, stagedIv, 0, stagedIv.length);
+            System.arraycopy(stagedCombined, 1 + stagedIvLength, stagedCipherBytes, 0, stagedCipherBytes.length);
+            Cipher verifyCipher = Cipher.getInstance("AES/GCM/NoPadding");
+            verifyCipher.init(Cipher.DECRYPT_MODE, getExistingVaultSecretKey(), new GCMParameterSpec(128, stagedIv));
+            String verifiedPayload = new String(verifyCipher.doFinal(stagedCipherBytes), StandardCharsets.UTF_8);
+            if (!payload.equals(verifiedPayload)) {
+                throw new IllegalStateException("Staged API-key vault did not match the submitted payload.");
+            }
+
+            // Publish only after durable staging and decrypt/read-back verification.
+            boolean committed = prefs.edit()
+                .putString(API_VAULT_KEY, stagedValue)
+                .putBoolean("is_enc", true)
+                .remove(stagingKey)
+                .remove("is_enc_staging")
+                .commit();
+            if (!committed) throw new IllegalStateException("Android did not publish the verified encrypted API-key vault.");
         } catch (Exception error) {
             Log.e("ViLuongBridge", "Could not encrypt API keys; preserving the existing vault entry.", error);
             call.reject("Không thể mã hóa API Key bằng Android Keystore. Dữ liệu đã lưu trước đó được giữ nguyên.", error);
@@ -4810,7 +4841,11 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void clearSecureApiKeys(PluginCall call) {
         SharedPreferences prefs = getContext().getSharedPreferences(API_VAULT_PREFS, Context.MODE_PRIVATE);
-        prefs.edit().clear().apply();
+        boolean cleared = prefs.edit().clear().commit();
+        if (!cleared) {
+            call.reject("Không thể xóa API Key khỏi Android Keystore.");
+            return;
+        }
         JSObject ret = new JSObject();
         ret.put("cleared", true);
         call.resolve(ret);
@@ -4872,11 +4907,42 @@ public class ViLuongBridgePlugin extends Plugin {
             System.arraycopy(iv, 0, combined, 1, iv.length);
             System.arraycopy(cipherBytes, 0, combined, 1 + iv.length, cipherBytes.length);
             String encoded = Base64.encodeToString(combined, Base64.NO_WRAP);
-            boolean committed = prefs.edit()
-                .putString(SERVICE_API_VAULT_KEY, encoded)
-                .putBoolean("is_enc", true)
+            final String stagingKey = SERVICE_API_VAULT_KEY + "_staging";
+            boolean staged = prefs.edit()
+                .putString(stagingKey, encoded)
+                .putBoolean("is_enc_staging", true)
                 .commit();
-            if (!committed) throw new IllegalStateException("Android did not commit the encrypted service-key vault.");
+            if (!staged) throw new IllegalStateException("Android did not stage the encrypted service-key vault.");
+
+            String stagedValue = prefs.getString(stagingKey, "");
+            if (!prefs.getBoolean("is_enc_staging", false) || stagedValue == null || stagedValue.isEmpty()) {
+                throw new IllegalStateException("Staged service-key vault entry is missing.");
+            }
+            byte[] stagedCombined = Base64.decode(stagedValue, Base64.NO_WRAP);
+            if (stagedCombined.length < 14) throw new IllegalArgumentException("Staged service-key vault entry is truncated.");
+            int stagedIvLength = stagedCombined[0] & 0xFF;
+            if (stagedIvLength < 12 || stagedCombined.length <= 1 + stagedIvLength) {
+                throw new IllegalArgumentException("Staged service-key vault IV or ciphertext is invalid.");
+            }
+            byte[] stagedIv = new byte[stagedIvLength];
+            byte[] stagedCipherBytes = new byte[stagedCombined.length - 1 - stagedIvLength];
+            System.arraycopy(stagedCombined, 1, stagedIv, 0, stagedIv.length);
+            System.arraycopy(stagedCombined, 1 + stagedIvLength, stagedCipherBytes, 0, stagedCipherBytes.length);
+            Cipher verifyCipher = Cipher.getInstance("AES/GCM/NoPadding");
+            verifyCipher.init(Cipher.DECRYPT_MODE, getExistingServiceVaultSecretKey(), new GCMParameterSpec(128, stagedIv));
+            String verifiedPayload = new String(verifyCipher.doFinal(stagedCipherBytes), StandardCharsets.UTF_8);
+            if (!payload.equals(verifiedPayload)) {
+                throw new IllegalStateException("Staged service-key vault did not match the submitted payload.");
+            }
+
+            // Publish only after durable staging and decrypt/read-back verification.
+            boolean committed = prefs.edit()
+                .putString(SERVICE_API_VAULT_KEY, stagedValue)
+                .putBoolean("is_enc", true)
+                .remove(stagingKey)
+                .remove("is_enc_staging")
+                .commit();
+            if (!committed) throw new IllegalStateException("Android did not publish the verified encrypted service-key vault.");
         } catch (Exception error) {
             Log.e("ViLuongBridge", "Could not encrypt service API keys; preserving the existing vault entry.", error);
             call.reject("Không thể mã hóa khóa dịch vụ bằng Android Keystore. Dữ liệu đã lưu trước đó được giữ nguyên.", error);
