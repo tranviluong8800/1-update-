@@ -111,6 +111,19 @@ internal fun NativeCustomerMapDialog(
             const status = document.getElementById('status');
             const stepsBox = document.getElementById('steps');
 
+            function escapePopupText(value) {
+              return String(value == null ? '' : value).replace(/[&<>"']/g, character => {
+                const entities = {
+                  '&': '&amp;',
+                  '<': '&lt;',
+                  '>': '&gt;',
+                  '"': '&quot;',
+                  "'": '&#39;'
+                };
+                return entities[character] || character;
+              });
+            }
+
             const OSM_CACHE_KEY = 'vl_native_osm_cache_v1';
             function readCache(key, maxAgeMs) {
               try {
@@ -220,8 +233,8 @@ internal fun NativeCustomerMapDialog(
                     ? await geocode(shopText)
                     : {lat:10.7445,lon:106.6122,label:'Cửa hàng mặc định Bình Tân, TP.HCM'};
                 destination = await geocode(destinationText);
-                originMarker = L.marker([origin.lat,origin.lon]).addTo(map).bindPopup('Cửa hàng: ' + origin.label);
-                destinationMarker = L.marker([destination.lat,destination.lon]).addTo(map).bindPopup('Khách hàng: ' + destination.label);
+                originMarker = L.marker([origin.lat,origin.lon]).addTo(map).bindPopup('Cửa hàng: ' + escapePopupText(origin.label));
+                destinationMarker = L.marker([destination.lat,destination.lon]).addTo(map).bindPopup('Khách hàng: ' + escapePopupText(destination.label));
                 map.on('click', async function(event) {
                   destination = {
                     lat:event.latlng.lat,
