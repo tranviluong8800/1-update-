@@ -16,7 +16,7 @@ assert.ok(widgetProvider.includes('private static final String PREFS = "vl_weath
 assert.ok(secretStore.includes('private static String migrateLegacyCiphertext(Context context, String raw)'), 'Legacy encrypted widget credentials must have an explicit migration path.');
 assert.ok(secretStore.indexOf('String expected = decrypt(raw)') < secretStore.indexOf('target.edit().putString(FIELD, raw).commit()'), 'Legacy ciphertext must decrypt before it is copied into the isolated vault.');
 assert.ok(secretStore.indexOf('target.edit().putString(FIELD, raw).commit()') < secretStore.indexOf('String verified = decrypt(target.getString(FIELD, ""))'), 'Migrated widget ciphertext must be read back and decrypted.');
-assert.ok(secretStore.indexOf('String verified = decrypt(target.getString(FIELD, ""))') < secretStore.indexOf('removeLegacySecret(context)'), 'The old widget preference may be cleared only after verification.');
+assert.ok(secretStore.indexOf('String verified = decrypt(target.getString(FIELD, ""))') < secretStore.indexOf('removeLegacySecretBestEffort(context)'), 'The old widget preference may be cleared only after verification.');
 const widgetReadStart = secretStore.indexOf('static String read(Context context)');
 const widgetRead = secretStore.slice(widgetReadStart);
 assert.ok(widgetRead.includes('existingKey()') || widgetRead.includes('migrateLegacyCiphertext(context, legacyCiphertext)'), 'Widget credential reads must use the existing device Keystore key.');
@@ -24,4 +24,9 @@ assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget credential reads mus
 assert.ok(secretStore.includes('target.edit().putString(FIELD, encoded).commit()'), 'New widget credentials must be committed to the dedicated vault.');
 assert.ok(secretStore.includes('if (!clean.equals(verified))'), 'New widget credential writes must be read-back verified.');
 assert.ok(secretStore.includes('removeLegacySecret(context);'), 'Verified migration/save must remove the old mixed-preference secret.');
-console.log('Native widget secret isolation and migration: 12 assertions passed.');
+assert.ok(secretStore.includes('putBoolean(CLEARED_FIELD, true)'), 'Clearing a widget key must persist a tombstone before legacy cleanup.');
+assert.ok(secretStore.includes('if (target.getBoolean(CLEARED_FIELD, false))'), 'A tombstone must prevent an uncleared legacy credential from being resurrected.');
+assert.ok(secretStore.includes('return expected;'), 'A readable legacy key must remain usable if writing the new vault fails.');
+assert.ok(secretStore.includes('removeLegacySecretBestEffort(Context context)'), 'Legacy cleanup failures must not make a verified new or legacy key unusable.');
+
+console.log('Native widget secret isolation and migration: 16 assertions passed.');
