@@ -177,6 +177,9 @@ public class ViLuongBridgePlugin extends Plugin {
     private static final String PENDING_MEDIA_QUERY = "query";
     private static final String PENDING_MEDIA_VIDEO_ID = "video_id";
     private static final String PENDING_MEDIA_URL = "fallback_url";
+    // Keep deferred playback useful after a short lock-screen delay without retaining
+    // private search text indefinitely in app preferences.
+    private static final long PENDING_MEDIA_TTL_MS = 24L * 60L * 60L * 1000L;
     private static final ExecutorService BT_PRINT_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean offlineKwsTestStopRequested = new AtomicBoolean(false);
     private static final ExecutorService BG_IO_EXECUTOR = Executors.newFixedThreadPool(2);
@@ -5619,7 +5622,8 @@ public class ViLuongBridgePlugin extends Plugin {
             .putString(PENDING_MEDIA_URL, safeUrl)
             .putLong("saved_at", System.currentTimeMillis())
             .apply();
-        Log.w("ViLuongMedia", "LOCKED_MEDIA_DEFERRED: isKeyguardLocked=true, targetPackage=com.google.android.youtube, query=" + safeQuery + ", pendingSaved=true, spokenFallbackQueued=true");
+        // Search text is user-intent data: never write it to Logcat.
+        Log.i("ViLuongMedia", "LOCKED_MEDIA_DEFERRED: isKeyguardLocked=true, targetPackage=com.google.android.youtube, queryLength=" + safeQuery.length() + ", hasVideoId=" + !safeVideoId.isEmpty() + ", pendingSaved=true, spokenFallbackQueued=true");
         try {
             AudioCoordinator.getInstance(ctx).enqueueAssistantSpeech(
                 "Em chưa thể mở nhạc khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé. Em đã lưu lệnh và sẽ tiếp tục mở nhạc sau khi mở khóa.",
@@ -5637,7 +5641,16 @@ public class ViLuongBridgePlugin extends Plugin {
         String query = prefs.getString(PENDING_MEDIA_QUERY, "");
         String videoId = prefs.getString(PENDING_MEDIA_VIDEO_ID, "");
         String url = prefs.getString(PENDING_MEDIA_URL, "");
+        long savedAt = prefs.getLong("saved_at", 0L);
         if ((query == null || query.trim().isEmpty()) && (videoId == null || videoId.trim().isEmpty())) return;
+        // Expire new-format deferred requests after 24 hours. A missing timestamp is
+        // treated as a legacy record and is consumed once for upgrade compatibility.
+        if (savedAt > 0L && System.currentTimeMillis() - savedAt > PENDING_MEDIA_TTL_MS) {
+            prefs.edit().remove(PENDING_MEDIA_QUERY).remove(PENDING_MEDIA_VIDEO_ID)
+                .remove(PENDING_MEDIA_URL).remove("saved_at").apply();
+            Log.i("ViLuongMedia", "Deferred YouTube request expired after lock-screen timeout");
+            return;
+        }
         // Clear first to avoid duplicate launches if onResume fires more than once.
         prefs.edit().remove(PENDING_MEDIA_QUERY).remove(PENDING_MEDIA_VIDEO_ID).remove(PENDING_MEDIA_URL).remove("saved_at").apply();
         MusicLaunchResult result = launchYouTubeMediaInternal(activity, videoId, query, url);
