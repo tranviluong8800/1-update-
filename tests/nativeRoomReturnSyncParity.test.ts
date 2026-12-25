@@ -75,6 +75,25 @@ assert.ok(nativeExport.includes('backupRepository.inventory(uid)'), 'Native JSON
 assert.ok(nativeExport.includes('snapshot.put("orders", toJsonArray(roomOrders))'), 'Native JSON export must replace stale WebView order data with Room data.');
 assert.ok(nativeExport.includes('snapshot.put("customers", toJsonArray(roomCustomers))'), 'Native JSON export must replace stale WebView customer data with Room data.');
 assert.ok(nativeExport.includes('snapshot.put("inventory", toJsonArray(roomInventory))'), 'Native JSON export must replace stale WebView inventory data with Room data.');
+const settingsSnapshotStart = settings.indexOf('internal fun requestNativeBackupSnapshot(');
+const settingsSnapshotEnd = settings.indexOf('private fun parseNativeChatMessages(', settingsSnapshotStart);
+assert.ok(settingsSnapshotStart >= 0 && settingsSnapshotEnd > settingsSnapshotStart, 'Native Settings must build a complete JSON backup snapshot.');
+const settingsSnapshot = settings.slice(settingsSnapshotStart, settingsSnapshotEnd);
+assert.ok(settingsSnapshot.includes("clearedHabitKeys: read('vl_cleared_habit_keys', [])"), 'Native JSON export must include cleared habit keys.');
+assert.ok(settingsSnapshot.includes("classification: read('vl_classification_config', null)"), 'Native JSON export must include custom customer and inventory classification.');
+assert.ok(settingsSnapshot.includes("learnedHabits: read('vl_learned_habits', null)"), 'Native JSON export must include learned assistant habits.');
+assert.ok(settingsSnapshot.includes("calendarReminders: read('vl_calendar_reminders', null)"), 'Native JSON export must include calendar reminders.');
+assert.ok(settingsSnapshot.includes('stripBackupCredentials(read(\'vl_settings\', null))'), 'Native JSON export must recursively scrub secret-shaped settings fields.');
+
+const importStart = settings.indexOf('val openBackupLauncher = rememberLauncherForActivityResult(');
+const importEnd = settings.indexOf('fun sendSettingsAction(', importStart);
+assert.ok(importStart >= 0 && importEnd > importStart, 'Native JSON import must use the app document picker.');
+const importFlow = settings.slice(importStart, importEnd);
+assert.ok(importFlow.includes('val snapshot = JSONObject(raw)'), 'Native JSON import must parse the whole backup object.');
+assert.ok(importFlow.includes('pendingRestoreJson = snapshot'), 'Native JSON import must retain all metadata fields until the user confirms.');
+assert.ok(importFlow.includes('val restoreSnapshot = JSONObject(snapshot.toString())'), 'Restore confirmation must clone the complete snapshot, not only its business arrays.');
+assert.ok(importFlow.includes('.put("payload", restoreSnapshot)'), 'Native JSON restore must forward classification and cleared habit metadata with its business records.');
 
 
-console.log('Native Room ↔ React ↔ localStorage return-sync regression: 42 assertions passed.');
+
+console.log('Native Room ↔ React ↔ localStorage return-sync regression: 52 assertions passed.');
