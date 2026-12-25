@@ -39,7 +39,27 @@ public class NativeGoogleDrivePlugin extends Plugin {
     private static final int MAX_BODY_BYTES = 24 * 1024 * 1024;
     private static final int MAX_RESPONSE_BYTES = 24 * 1024 * 1024;
 
+    // Keep large Drive backup/restore requests from blocking interactive Calendar or Contacts sync.
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService calendarIo = Executors.newSingleThreadExecutor(
+        runnable -> new Thread(runnable, "vl-google-calendar-io")
+    );
+    private final ExecutorService peopleIo = Executors.newSingleThreadExecutor(
+        runnable -> new Thread(runnable, "vl-google-people-io")
+    );
+
+    private ExecutorService executorForRequest(String requestUrl) {
+        Uri uri = Uri.parse(requestUrl);
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.US);
+        String path = uri.getPath() == null ? "" : uri.getPath();
+
+        if ("people.googleapis.com".equals(host)) return peopleIo;
+        if ("www.googleapis.com".equals(host) &&
+            (path.equals("/calendar/v3/calendars") || path.startsWith("/calendar/v3/calendars/"))) {
+            return calendarIo;
+        }
+        return io;
+    }
 
     private SharedPreferences prefs() {
         return getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
@@ -137,7 +157,7 @@ public class NativeGoogleDrivePlugin extends Plugin {
             return;
         }
 
-        io.execute(() -> {
+        executorForRequest(requestUrl).execute(() -> {
             HttpURLConnection connection = null;
             try {
                 String token = readValidToken();
