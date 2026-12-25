@@ -30,7 +30,9 @@ public final class NativeBusinessRecordGuardTest {
         rejected(orders, " ord-1 ", "đơn hàng", 3);
         rejected(orders, "", "đơn hàng", 4);
         rejected(orders, "   ", "đơn hàng", 5);
-        rejected(orders, null, "đơn hàng", 6);
+        rejected(orders, " ord-3", "đơn hàng", 6);
+        rejected(orders, "ord-4 ", "đơn hàng", 7);
+        rejected(orders, null, "đơn hàng", 8);
 
         // The same ID is valid in a different entity collection/table.
         accepted(new HashSet<>(), "ord-1", "khách hàng", 0);

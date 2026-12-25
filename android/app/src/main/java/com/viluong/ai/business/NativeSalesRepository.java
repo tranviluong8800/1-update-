@@ -454,8 +454,12 @@ public final class NativeSalesRepository {
     }
 
     private String required(JSONObject value, String key) {
-        String result = value.optString(key, "").trim();
+        String raw = value.optString(key, "");
+        String result = raw.trim();
         if (result.isEmpty()) throw new IllegalArgumentException("Thiếu " + key + ".");
+        if (!raw.equals(result)) {
+            throw new IllegalArgumentException(key + " chứa khoảng trắng đầu/cuối; từ chối lưu để bảo toàn liên kết Room.");
+        }
         return result;
     }
 

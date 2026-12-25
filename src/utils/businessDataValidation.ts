@@ -39,9 +39,12 @@ export function assertNativeBusinessRecordArrays(
       ) {
         throw new TypeError(`Bản ghi ${key} tại vị trí ${index} thiếu ID hợp lệ.`);
       }
-      const id = String(rawId).trim();
-      if (!id) {
+      const id = String(rawId);
+      if (!id.trim()) {
         throw new TypeError(`Bản ghi ${key} tại vị trí ${index} có ID rỗng.`);
+      }
+      if (id !== id.trim()) {
+        throw new TypeError(`Bản ghi ${key} tại vị trí ${index} có ID chứa khoảng trắng đầu/cuối.`);
       }
       if (seenIds.has(id)) {
         throw new TypeError(`Danh sách ${key} có ID trùng lặp (${id}); từ chối đồng bộ để tránh ghi đè bản ghi.`);
