@@ -35,6 +35,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
 
       let viewportFrame: number | null = null;
       let viewportObserver: ResizeObserver | null = null;
+      let viewportSyncActive = true;
       const visualViewport = window.visualViewport;
       const orientation = window.screen?.orientation;
 
@@ -63,7 +64,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       };
 
       const scheduleViewportSync = () => {
-        if (viewportFrame !== null) return;
+        if (!viewportSyncActive || viewportFrame !== null) return;
         viewportFrame = window.requestAnimationFrame(() => {
           viewportFrame = null;
           syncFullscreenViewport();
@@ -71,6 +72,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       };
 
       const removeViewportSync = () => {
+        viewportSyncActive = false;
         if (viewportFrame !== null) {
           window.cancelAnimationFrame(viewportFrame);
           viewportFrame = null;
