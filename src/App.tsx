@@ -242,16 +242,18 @@ function readBusinessDeletionMarkers(uid?: string): BusinessDeletionMarkers {
   }
 }
 
-function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, uid?: string): void {
+function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, uid?: string): boolean {
   const normalizedId = String(id || '').trim();
-  if (!normalizedId) return;
+  if (!normalizedId) return false;
   try {
     const storageKey = businessDeletionMarkersStorageKey(uid);
     const markers = readBusinessDeletionMarkers(uid);
     if (!markers[kind].includes(normalizedId)) markers[kind].push(normalizedId);
     localStorage.setItem(storageKey, JSON.stringify(markers));
+    return true;
   } catch (error) {
     console.warn('[VĨ LƯƠNG] Không lưu được dấu xóa dữ liệu cục bộ:', error);
+    return false;
   }
 }
 
@@ -3721,7 +3723,10 @@ export default function App() {
 
   const handleDeleteOrder = (orderId: string) => {
     const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
-    persistBusinessDeletionMarker('orders', orderId, googleProfile?.uid);
+    if (!persistBusinessDeletionMarker('orders', orderId, googleProfile?.uid)) {
+      showCapsuleNotice({ severity: 'error', title: 'Chưa xóa đơn hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+      return;
+    }
     const targetCustomer = targetOrder
       ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
       : undefined;
@@ -5573,7 +5578,10 @@ export default function App() {
                                 speakAction('Không thể xóa máy ' + targetItem.name + ' vì đang được gắn với ' + linkedOrders.length + ' đơn hàng. Hãy giữ máy trong kho để bảo toàn liên kết.');
                                 return;
                               }
-                              persistBusinessDeletionMarker('inventory', id, googleProfile?.uid);
+                              if (!persistBusinessDeletionMarker('inventory', id, googleProfile?.uid)) {
+                                showCapsuleNotice({ severity: 'error', title: 'Chưa xóa máy', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+                                return;
+                              }
                               setInventory((prev) => safeArray<InventoryItem>(prev).filter((i) => i.id !== id));
                               dispatchActionTtsEvent('delete', {
                                 entity: 'kho máy',
@@ -5635,7 +5643,10 @@ export default function App() {
                               speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết hoặc đơn cũ chưa xác định được hồ sơ. Hãy giữ hồ sơ để bảo toàn lịch sử.');
                               return;
                             }
-                            persistBusinessDeletionMarker('customers', customer.id, googleProfile?.uid);
+                            if (!persistBusinessDeletionMarker('customers', customer.id, googleProfile?.uid)) {
+                              showCapsuleNotice({ severity: 'error', title: 'Chưa xóa khách hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+                              return;
+                            }
                             setCustomers((prev) => safeArray<Customer>(prev).filter((item) => item.id !== customer.id));
                             speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '.');
                           }}
