@@ -27,6 +27,11 @@ assert.ok(inventory.includes('adjustInventoryStock(item.string("id"),1)'), 'Inve
 assert.ok(inventory.includes('current.put("stock", nextStock)'), 'Stock adjustment must write the latest Room value, not a stale card snapshot.');
 assert.ok(inventory.includes('(currentStock + delta).coerceIn(0.0, 999999.0)'), 'Quick stock changes must preserve fractional values and clamp to valid bounds.');
 assert.ok(inventory.includes('imageUrls.filterIndexed { imageIndex, _ -> imageIndex != index }'), 'Users must be able to remove one image without clearing the whole image set.');
+assert.ok(inventory.includes('ActivityResultContracts.OpenDocument()'), 'Native inventory video selection must use the document picker.');
+assert.ok(inventory.includes('takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'Native inventory must retain read permission for the selected video after process restart.');
+assert.ok(inventory.includes('videoUrl = uri.toString()'), 'The persistent document URI must be written into the existing inventory JSON field.');
+assert.ok(inventory.includes('.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'The external video player must receive explicit read access to the selected document.');
+
 assert.ok(inventory.includes('imageUrls = (imageUrls + converted).distinct().take(8)'), 'Image selection must remain capped at eight unique images.');
 assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?:"{}")'), 'Inventory edits must start from the original JSON row to retain fields not yet exposed in Native UI.');
 assert.ok(inventory.includes('repo.saveInventory(uid,row)'), 'Native inventory edits must persist through the Room repository.');
@@ -60,4 +65,4 @@ const shell = readFileSync(
 assert.ok(shell.includes('VlSalesSection.INVENTORY -> NativeInventoryScreen(uid, onQuickCreateOrder)'), 'The Sales shell must wire the inventory action into navigation.');
 assert.ok(shell.includes('orderInventoryPrefill = item'), 'The shell must retain the selected inventory prefill until the order form consumes it.');
 
-console.log('Native inventory parity regression: 45 assertions passed.');
+console.log('Native inventory parity regression: 49 assertions passed.');
