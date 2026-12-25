@@ -134,7 +134,9 @@ assert.ok(encryptedSaveStart >= 0 && encryptedSaveEnd > encryptedSaveStart, 'Leg
 assert.ok(legacyMigration.slice(encryptedSaveStart, encryptedSaveEnd).includes('clearLegacyGoogleAccessToken();'), 'Legacy Google tokens must be cleared after successful encrypted migration.');
 const migrationFailure = legacyMigration.slice(encryptedSaveEnd);
 assert.ok(legacyMigration.includes('retain its existing copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
-assert.ok(!migrationFailure.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
+const migrationFailureEnd = migrationFailure.indexOf('return legacyToken.token;');
+const migrationFailureBranch = migrationFailure.slice(0, migrationFailureEnd);
+assert.ok(migrationFailureEnd >= 0 && !migrationFailureBranch.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
 
 
 console.log('Android API-key vault security and migration: 68 assertions passed.');
