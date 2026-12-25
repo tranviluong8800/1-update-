@@ -119,6 +119,27 @@ internal fun requestNativeBackupSnapshot(activity: MainActivity?, callback: (Str
                 return raw == null ? fallback : JSON.parse(raw);
               } catch (_) { return fallback; }
             };
+            const credentialNames = new Set([
+              'firebaseconfig', 'credential', 'credentials', 'secret',
+              'privatekey', 'password', 'passwordmasked', 'maskedpassword'
+            ]);
+            const stripBackupCredentials = (value) => {
+              if (Array.isArray(value)) return value.map(stripBackupCredentials);
+              if (!value || typeof value !== 'object') return value;
+              const clean = {};
+              Object.entries(value).forEach(([key, nested]) => {
+                const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+                const isMaskedPassword = normalized === 'googlepasswordmasked'
+                  || normalized === 'passwordmasked' || normalized === 'maskedpassword';
+                const isCredential = !isMaskedPassword && (
+                  normalized.includes('apikey') || normalized.endsWith('token')
+                  || credentialNames.has(normalized) || normalized.endsWith('secret')
+                  || normalized.endsWith('password')
+                );
+                if (!isCredential) clean[key] = stripBackupCredentials(nested);
+              });
+              return clean;
+            };
             return JSON.stringify({
               app: 'VĨ LƯƠNG BUSINESS',
               version: '1.0.0',
@@ -126,7 +147,7 @@ internal fun requestNativeBackupSnapshot(activity: MainActivity?, callback: (Str
               orders: read('vl_orders', []),
               customers: read('vl_customers', []),
               inventory: read('vl_inventory', []),
-              settings: read('vl_settings', null),
+              settings: stripBackupCredentials(read('vl_settings', null)),
               savedBank: read('vl_saved_bank', null),
               monitoredApps: read('vl_monitored_apps', null),
               notifications: read('vl_notifications', null),
