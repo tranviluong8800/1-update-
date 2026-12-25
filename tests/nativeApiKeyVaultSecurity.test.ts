@@ -34,6 +34,7 @@ assert.ok(apiManager.includes('secureResult?.decryptFailed'), 'A failed GCM decr
 assert.ok(apiManager.includes('if (secureResult?.payload?.trim() && !secureCfg)'), 'Malformed decrypted AI vault content must not overwrite the encrypted vault or recovery copies.');
 assert.ok(apiManager.includes('nativeApiKeyVaultWriteQueue'), 'Concurrent AI-key saves must be serialized to keep last-write ordering.');
 assert.ok(apiManager.includes('apiKeyVaultInitialization'), 'Concurrent API-vault hydration calls must share one initialization promise.');
+assert.ok(apiManager.includes('ứng dụng sẽ thử lại khi cầu nối sẵn sàng'), 'A temporarily unavailable Capacitor bridge must not permanently suppress later vault hydration retries.');
 
 const serviceSaveStart = serviceKeys.indexOf('export async function saveServiceApiKeys');
 const serviceSave = serviceKeys.slice(serviceSaveStart);
@@ -74,4 +75,4 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 42 assertions passed.');
+console.log('Android API-key vault security and migration: 43 assertions passed.');
