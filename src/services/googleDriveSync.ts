@@ -689,10 +689,11 @@ async function pruneOldDriveBackups(folderName: string = DEFAULT_DRIVE_FOLDER_NA
 export async function runSmartBackup(options?: {
   uploadToDrive?: boolean;
   triggerFileDownload?: boolean;
+  snapshot?: LocalDatabaseSnapshot;
 }): Promise<SmartBackupResult> {
   const now = new Date();
   const parts = formatBackupDateParts(now);
-  const snapshot = collectLocalDatabase();
+  const snapshot = options?.snapshot || collectLocalDatabase();
   const totalRevenue = snapshot.orders.reduce((s, o) => s + (o.totalPrice || 0), 0);
 
   const localRes = upsertAndPruneLocalBackup(snapshot, now);
