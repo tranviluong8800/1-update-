@@ -1054,24 +1054,69 @@ export default function App() {
           customers: [...(roomDeletedIds?.customers || []), ...localDeletedIds.customers],
           inventory: [...(roomDeletedIds?.inventory || []), ...localDeletedIds.inventory],
         };
-        const nextOrders = normalizeOrderRecords(mergeById<Order>(
+        let nextOrders = normalizeOrderRecords(mergeById<Order>(
           ordersRef.current, rows?.vl_orders, deletedIds.orders,
           ordersRef.current !== ordersAtHydrationStart
         ));
-        const nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
+        let nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
           customersRef.current, rows?.vl_customers, deletedIds.customers,
           customersRef.current !== customersAtHydrationStart
         ));
-        const nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
+        let nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
           inventoryRef.current, rows?.vl_inventory, deletedIds.inventory,
           inventoryRef.current !== inventoryAtHydrationStart
         ));
-        const synced = await nativeSyncBusinessRecordsToRoom(uid, {
-          vl_orders: nextOrders,
-          vl_customers: nextCustomers,
-          vl_inventory: nextInventory,
-        }, true);
-        if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
+
+        // A React mutation can complete while the first Room replacement is running.
+        // Re-read live refs and durable delete markers after each write; repeat until
+        // the snapshot being committed matches the latest React state.
+        let snapshotStable = false;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const ordersBeforeSync = ordersRef.current;
+          const customersBeforeSync = customersRef.current;
+          const inventoryBeforeSync = inventoryRef.current;
+          const markersBeforeSync = readBusinessDeletionMarkers();
+          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+            vl_orders: nextOrders,
+            vl_customers: nextCustomers,
+            vl_inventory: nextInventory,
+          }, true);
+          if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
+          if (cancelled) return;
+
+          const markersAfterSync = readBusinessDeletionMarkers();
+          const currentDeletedIds = {
+            orders: [...deletedIds.orders, ...markersAfterSync.orders],
+            customers: [...deletedIds.customers, ...markersAfterSync.customers],
+            inventory: [...deletedIds.inventory, ...markersAfterSync.inventory],
+          };
+          const liveOrders = ordersRef.current;
+          const liveCustomers = customersRef.current;
+          const liveInventory = inventoryRef.current;
+          const changedDuringSync =
+            liveOrders !== ordersBeforeSync
+            || liveCustomers !== customersBeforeSync
+            || liveInventory !== inventoryBeforeSync
+            || JSON.stringify(markersBeforeSync) !== JSON.stringify(markersAfterSync);
+
+          if (!changedDuringSync) {
+            snapshotStable = true;
+            break;
+          }
+
+          nextOrders = normalizeOrderRecords(mergeById<Order>(
+            liveOrders, nextOrders, currentDeletedIds.orders, true
+          ));
+          nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
+            liveCustomers, nextCustomers, currentDeletedIds.customers, true
+          ));
+          nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
+            liveInventory, nextInventory, currentDeletedIds.inventory, true
+          ));
+        }
+        if (!snapshotStable) {
+          throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể khóa snapshot an toàn. Hãy thử lại.');
+        }
         if (cancelled) return;
         clearBusinessDeletionMarkers();
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
