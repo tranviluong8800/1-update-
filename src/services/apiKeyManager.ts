@@ -487,6 +487,7 @@ function hasUsableStoredKeys(config: ApiKeyManagerConfig | null | undefined): bo
 async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
   if (hydratedFromNative) return loadApiKeyManagerConfig();
   hydratedFromNative = true;
+  const revisionAtStart = nativeApiKeyConfigRevision;
 
   const localCfg = (() => {
     try {
@@ -558,7 +559,6 @@ async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
     return nativeApiKeyConfigCache;
   }
 
-  const revisionAtStart = nativeApiKeyConfigRevision;
   let secureResult: Awaited<ReturnType<typeof bridge.loadSecureApiKeys>>;
   try {
     secureResult = await bridge.loadSecureApiKeys();
