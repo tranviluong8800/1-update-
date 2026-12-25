@@ -227,7 +227,9 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
     } catch (err) {
       if (generation !== fileLoadGenerationRef.current) return;
       pdfDocRef.current = null;
+      const failedLoadingTask = pdfLoadingTaskRef.current;
       pdfLoadingTaskRef.current = null;
+      if (failedLoadingTask) void failedLoadingTask.destroy().catch(() => undefined);
       setErrorMsg(
         err instanceof Error && err.message
           ? err.message
