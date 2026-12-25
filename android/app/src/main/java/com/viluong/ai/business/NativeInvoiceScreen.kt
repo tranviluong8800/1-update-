@@ -48,7 +48,7 @@ private fun nativeInvoiceMoney(value: Double): String =
     java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN")).format(value) + " đ"
 
 @Composable
-internal fun NativeInvoiceScreen(uid: String) {
+internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     val context = LocalContext.current
     val activity = context as? MainActivity
     val repository = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
@@ -107,6 +107,10 @@ internal fun NativeInvoiceScreen(uid: String) {
             "vl-native-shell-action",
             JSONObject().put("action", action).put("payload", payload)
         )
+    }
+
+    LaunchedEffect(initialOrderId) {
+        if (initialOrderId.isNotBlank()) selectedOrderId = initialOrderId
     }
 
     LaunchedEffect(uid) {

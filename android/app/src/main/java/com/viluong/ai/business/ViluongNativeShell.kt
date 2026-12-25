@@ -168,6 +168,7 @@ internal fun ViluongNativeTheme(content: @Composable () -> Unit) {
 internal fun ViluongNativeShell(firebaseUid: String) {
     var selectedTab by rememberSaveable { mutableStateOf(VlMainTab.OVERVIEW) }
     var selectedSalesSection by rememberSaveable { mutableStateOf(VlSalesSection.CREATE) }
+    var selectedInvoiceOrderId by rememberSaveable { mutableStateOf("") }
     var orderPrefill by remember { mutableStateOf<NativeCustomerPrefill?>(null) }
     var orderEditPrefill by remember { mutableStateOf<JSONObject?>(null) }
     var orderInventoryPrefill by remember { mutableStateOf<NativeInventoryPrefill?>(null) }
@@ -206,10 +207,15 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                             orderEditPrefill = JSONObject(order.toString())
                             selectedSalesSection = VlSalesSection.CREATE
                             selectedTab = VlMainTab.SALES
+                        },
+                        onOpenInvoice = { order ->
+                            selectedInvoiceOrderId = order.optString("id")
+                            selectedSalesSection = VlSalesSection.INVOICE
+                            selectedTab = VlMainTab.SALES
                         }
                     )
                     VlMainTab.SALES -> SalesScreen(
-                        firebaseUid, selectedSalesSection, orderPrefill, orderEditPrefill, orderInventoryPrefill,
+                        firebaseUid, selectedSalesSection, orderPrefill, orderEditPrefill, orderInventoryPrefill, selectedInvoiceOrderId,
                         onPrefillConsumed = { orderPrefill = null },
                         onEditOrderPrefillConsumed = { orderEditPrefill = null },
                         onInventoryPrefillConsumed = { orderInventoryPrefill = null },
@@ -2067,7 +2073,8 @@ private fun OverviewScreen(
     uid: String,
     onNavigate: (VlMainTab) -> Unit,
     onOpenSalesSection: (VlSalesSection) -> Unit,
-    onEditOrder: (org.json.JSONObject) -> Unit
+    onEditOrder: (org.json.JSONObject) -> Unit,
+    onOpenInvoice: (org.json.JSONObject) -> Unit
 ) {
     val context = LocalContext.current
     val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
@@ -2311,7 +2318,39 @@ private fun OverviewScreen(
                                 order.optString("productName", "") + " · " + vnd(order.optDouble("totalPrice", 0.0)),
                                 color = TextMuted, fontSize = 11.sp
                             )
-                            Text("Chạm để mở và sửa đơn", color = GlassCyan, fontSize = 9.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    "Sửa",
+                                    color = GlassCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        onEditOrder(org.json.JSONObject(order.toString()))
+                                    }.padding(vertical = 5.dp)
+                                )
+                                Text(
+                                    "Zalo",
+                                    color = GlassCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        dispatchNativeWebEvent(
+                                            context as? MainActivity,
+                                            "vl-native-overview-open-zalo",
+                                            JSONObject().put("phone", order.optString("phone"))
+                                        )
+                                    }.padding(vertical = 5.dp)
+                                )
+                                Text(
+                                    "In phiếu",
+                                    color = GlassCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        onOpenInvoice(org.json.JSONObject(order.toString()))
+                                    }.padding(vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -2343,6 +2382,7 @@ private fun SalesScreen(
     prefill: NativeCustomerPrefill?,
     editOrderPrefill: JSONObject?,
     inventoryPrefill: NativeInventoryPrefill?,
+    invoiceOrderId: String,
     onPrefillConsumed: () -> Unit,
     onEditOrderPrefillConsumed: () -> Unit,
     onInventoryPrefillConsumed: () -> Unit,
@@ -2386,7 +2426,7 @@ private fun SalesScreen(
                 )
                 VlSalesSection.CUSTOMERS -> NativeCustomersScreen(uid, onSellMore, onEditOrder)
                 VlSalesSection.INVENTORY -> NativeInventoryScreen(uid, onQuickCreateOrder)
-                VlSalesSection.INVOICE -> NativeInvoiceScreen(uid)
+                VlSalesSection.INVOICE -> NativeInvoiceScreen(uid, initialOrderId = invoiceOrderId)
             }
         }
     }

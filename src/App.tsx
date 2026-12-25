@@ -5618,11 +5618,18 @@ export default function App() {
   useEffect(() => {
     const refreshWeatherFromNative = () => { void handleRefreshWeather(); };
     const replayNotificationFromNative = () => { void handleReplayLastNotificationTenTimes(); };
+    const openZaloFromNative = (event: Event) => {
+      const detail = (event as CustomEvent<{ phone?: unknown }>).detail;
+      const phone = String(detail?.phone || '').trim();
+      if (phone) void nativeOpenZalo(phone);
+    };
     window.addEventListener('vl-native-overview-refresh-weather', refreshWeatherFromNative);
     window.addEventListener('vl-native-overview-replay-notification', replayNotificationFromNative);
+    window.addEventListener('vl-native-overview-open-zalo', openZaloFromNative);
     return () => {
       window.removeEventListener('vl-native-overview-refresh-weather', refreshWeatherFromNative);
       window.removeEventListener('vl-native-overview-replay-notification', replayNotificationFromNative);
+      window.removeEventListener('vl-native-overview-open-zalo', openZaloFromNative);
     };
   }, [handleRefreshWeather, handleReplayLastNotificationTenTimes]);
 
