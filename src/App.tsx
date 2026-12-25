@@ -3447,10 +3447,15 @@ export default function App() {
       address: normalizeVietnameseAddress(payload.address),
     };
     const quantity = getOrderQuantity(normalizedPayload);
-    const inventoryCandidate = findInventoryItemForOrder(normalizedPayload, safeArray<InventoryItem>(inventory));
-    const deductFromInventory = Boolean(
-      inventoryCandidate && Number(inventoryCandidate.stock || 0) >= quantity
-    );
+    const inventoryRows = safeArray<InventoryItem>(inventory);
+    const inventoryCandidate = findInventoryItemForOrder(normalizedPayload, inventoryRows);
+    if (normalizedPayload.inventoryId && !inventoryCandidate) {
+      throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi lưu đơn.');
+    }
+    if (inventoryCandidate && Number(inventoryCandidate.stock || 0) < quantity) {
+      throw new Error(`Máy ${inventoryCandidate.name} không đủ tồn kho. Còn ${Math.max(0, Number(inventoryCandidate.stock || 0))} chiếc.`);
+    }
+    const deductFromInventory = Boolean(inventoryCandidate);
     const matchedCustomer = findCustomerForOrder(normalizedPayload, safeArray<Customer>(customers));
     const customerId = matchedCustomer?.id || `cus-${Date.now()}`;
     const newOrder: Order = {
@@ -3579,7 +3584,9 @@ export default function App() {
     // was already reduced by the legacy name matcher, so do not deduct it twice
     // when the same product is edited.
     const preserveLegacyInventoryState = !existing.inventoryId
-      && existing.stockDeducted === undefined && sameProductAsExisting;
+      && existing.stockDeducted === undefined
+      && sameProductAsExisting
+      && !normalizedPayload.inventoryId;
     const requestedInventory = preserveLegacyInventoryState ? undefined : findInventoryItemForOrder({
       ...normalizedPayload,
       inventoryId: normalizedPayload.inventoryId || (sameProductAsExisting ? existing.inventoryId : undefined),
@@ -3590,11 +3597,17 @@ export default function App() {
       : undefined;
     const oldQuantity = getOrderQuantity(existing);
     const newQuantity = getOrderQuantity({ ...existing, ...normalizedPayload });
-    const canDeductNewInventory = Boolean(requestedInventory && (
-      Number(requestedInventory.stock || 0)
+    if (normalizedPayload.inventoryId && !requestedInventory) {
+      throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi cập nhật đơn.');
+    }
+    const availableForRequestedInventory = requestedInventory
+      ? Number(requestedInventory.stock || 0)
         + (oldInventory?.id === requestedInventory.id ? oldQuantity : 0)
-        >= newQuantity
-    ));
+      : 0;
+    if (requestedInventory && availableForRequestedInventory < newQuantity) {
+      throw new Error(`Máy ${requestedInventory.name} không đủ tồn kho để cập nhật đơn. Có thể dùng ${Math.max(0, availableForRequestedInventory)} chiếc.`);
+    }
+    const canDeductNewInventory = Boolean(requestedInventory);
     const updatedOrder: Order = {
       ...existing,
       ...normalizedPayload,
