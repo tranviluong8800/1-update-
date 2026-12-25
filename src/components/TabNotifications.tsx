@@ -767,7 +767,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
     { key: 'lockScreen', label: 'Màn hình khóa', desc: 'Đọc khi tắt màn hình', icon: 'shield' },
     { key: 'gps', label: 'Vị trí GPS', desc: 'Thời tiết chính xác', icon: 'address' },
     { key: 'installedApps', label: 'Ứng dụng đã cài', desc: 'Quét app thật trên máy', icon: 'scan' },
-    { key: 'contactsAndSms', label: 'Danh bạ & SMS', desc: 'Gọi điện & nhắn tin', icon: 'phone' },
+    { key: 'contactsAndSms', label: 'Danh bạ', desc: 'Chỉ cần quyền đọc liên hệ; gọi và SMS mở ứng dụng hệ thống', icon: 'phone' },
   ];
 
   const currentReadMode: NotificationReadMode = settings.notificationReadMode || 'selected';
