@@ -3199,6 +3199,29 @@ export default function App() {
     }
   };
 
+  const findCustomerForOrder = (order: Partial<Order>, rows: Customer[]) => {
+    const customerId = String(order.customerId || '').trim();
+    if (customerId) {
+      const byId = rows.find((customer) => customer.id === customerId);
+      if (byId) return byId;
+    }
+    const phone = normalizeVNPhone(String(order.phone || ''));
+    const placeholderPhone = normalizeVNPhone('0900000000');
+    if (phone && phone !== placeholderPhone) {
+      return rows.find((customer) =>
+        [customer.phone, ...(customer.phoneAliases || [])].some((value) =>
+          normalizeVNPhone(String(value || '')) === phone
+        )
+      );
+    }
+    const name = stripAccentsLower(String(order.customerName || '').trim());
+    if (!name) return undefined;
+    return rows.find((customer) =>
+      stripAccentsLower(customer.name || '') === name
+        && (!normalizeVNPhone(customer.phone || '')
+          || normalizeVNPhone(customer.phone || '') === placeholderPhone)
+    );
+  };
   const findInventoryItemForOrder = (order: Partial<Order>, rows: InventoryItem[]) => {
     const inventoryId = String(order.inventoryId || '').trim();
     if (inventoryId) return rows.find((item) => item.id === inventoryId);
@@ -3228,8 +3251,11 @@ export default function App() {
     const deductFromInventory = Boolean(
       inventoryCandidate && Number(inventoryCandidate.stock || 0) >= quantity
     );
+    const matchedCustomer = findCustomerForOrder(normalizedPayload, safeArray<Customer>(customers));
+    const customerId = matchedCustomer?.id || `cus-${Date.now()}`;
     const newOrder: Order = {
       ...normalizedPayload,
+      customerId,
       inventoryId: deductFromInventory ? inventoryCandidate?.id : undefined,
       quantity,
       stockDeducted: deductFromInventory,
@@ -3249,11 +3275,7 @@ export default function App() {
     const cleanPhone = normalizeVNPhone(normalizedPayload.phone);
     setCustomers((prev) => {
       const currentCustomers = safeArray<Customer>(prev);
-      const idx = currentCustomers.findIndex(
-        (c) =>
-          (cleanPhone && normalizeVNPhone(c.phone) === cleanPhone) ||
-          stripAccentsLower(c.name) === stripAccentsLower(normalizedPayload.customerName)
-      );
+      const idx = currentCustomers.findIndex((customer) => customer.id === customerId);
       if (idx >= 0) {
         const updated = [...currentCustomers];
         const existing = updated[idx];
@@ -3272,7 +3294,7 @@ export default function App() {
       }
       return [
         {
-          id: `cus-${Date.now()}`,
+          id: customerId,
           name: normalizedPayload.customerName,
           phone: cleanPhone || '0900000000',
           address: normalizedPayload.address,
