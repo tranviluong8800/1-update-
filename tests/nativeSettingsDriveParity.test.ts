@@ -8,6 +8,9 @@ const native = readFileSync(
 const app = readFileSync('src/App.tsx', 'utf8');
 const drive = readFileSync('src/services/googleDriveSync.ts', 'utf8');
 
+assert.ok(native.includes('Sao lưu tự động lúc 23:00'), 'Native Settings must expose the existing daily auto-backup schedule.');
+assert.ok(native.includes('saveWebSettings(JSONObject().put("autoBackupEnabled", next))'), 'The Native switch must update the shared App scheduler setting.');
+assert.ok(native.includes('autoBackupEnabled = saved.optBoolean("autoBackupEnabled", true)'), 'The Native switch must reflect the persisted auto-backup setting.');
 assert.ok(native.includes('Tải danh sách bản sao Drive'), 'Native Settings must expose Drive backup listing.');
 assert.ok(native.includes('vl-native-settings-drive-action'), 'Native Settings must dispatch Drive actions through the shared App bridge.');
 assert.ok(native.includes('pendingDriveFile?.let'), 'Drive restore/delete must require an explicit confirmation dialog.');

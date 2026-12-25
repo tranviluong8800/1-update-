@@ -426,6 +426,7 @@ internal fun NativeSettingsScreen(uid: String) {
     var serviceKeyStatus by remember { mutableStateOf("") }
     var printerStatus by remember { mutableStateOf("") }
     var backupStatus by remember { mutableStateOf("") }
+    var autoBackupEnabled by remember { mutableStateOf(true) }
     var googleEmail by remember { mutableStateOf("") }
     var googleAuthStatus by remember { mutableStateOf("") }
     var googleAuthBusy by remember { mutableStateOf(false) }
@@ -593,6 +594,7 @@ internal fun NativeSettingsScreen(uid: String) {
             shopAddress = saved.optString("shopAddress", "")
             shopLat = if (saved.has("shopLat") && !saved.isNull("shopLat")) saved.optDouble("shopLat") else null
             shopLon = if (saved.has("shopLon") && !saved.isNull("shopLon")) saved.optDouble("shopLon") else null
+            autoBackupEnabled = saved.optBoolean("autoBackupEnabled", true)
             googleEmail = saved.optString("googleEmail", "")
             assistantEnabled = saved.optBoolean("assistantEnabled", assistantEnabled)
             wakeEnabled = saved.optBoolean("backgroundAssistantEverywhere", saved.optBoolean("wakeWordEnabled", wakeEnabled))
@@ -1110,6 +1112,19 @@ internal fun NativeSettingsScreen(uid: String) {
         GlassPanel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("SAO LƯU & KHÔI PHỤC", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sao lưu tự động lúc 23:00", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Dùng bộ lập lịch chung hiện có của ứng dụng; có thể tắt bất cứ lúc nào.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = autoBackupEnabled,
+                    onCheckedChange = { next ->
+                        autoBackupEnabled = next
+                        saveWebSettings(JSONObject().put("autoBackupEnabled", next))
+                    }
+                )
+            }
             }
             Text("Xuất/nhập bản sao JSON của dữ liệu ứng dụng; không đưa API Key vào tệp sao lưu.", color = TextMuted, fontSize = 11.sp)
             Text(
