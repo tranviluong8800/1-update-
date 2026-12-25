@@ -1,0 +1,111 @@
+export interface YouTubeIframeApiWindow<TApi extends { Player?: unknown }> {
+  YT?: TApi;
+  onYouTubeIframeAPIReady?: (() => void) | null;
+}
+
+export interface YouTubeIframeApiScript {
+  src: string;
+  async: boolean;
+  onerror: ((event: Event) => unknown) | null;
+  remove(): void;
+}
+
+export interface YouTubeIframeApiDocument {
+  querySelector(selector: string): YouTubeIframeApiScript | null;
+  createElement(tagName: 'script'): YouTubeIframeApiScript;
+  head: {
+    appendChild(script: YouTubeIframeApiScript): unknown;
+  };
+}
+
+/**
+ * Creates a single-flight YouTube IFrame API loader.
+ * Failed/expired attempts are discarded so the next play request can retry.
+ */
+export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
+  timeoutMs = 9000,
+) {
+  let pendingPromise: Promise<TApi | null> | null = null;
+
+  return function load(
+    windowLike: YouTubeIframeApiWindow<TApi>,
+    documentLike: YouTubeIframeApiDocument,
+  ): Promise<TApi | null> {
+    if (windowLike.YT?.Player) return Promise.resolve(windowLike.YT);
+    if (pendingPromise) return pendingPromise;
+
+    let attempt!: Promise<TApi | null>;
+    attempt = new Promise<TApi | null>((resolve) => {
+      let settled = false;
+      let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      let script: YouTubeIframeApiScript | null = null;
+      const previousReady = windowLike.onYouTubeIframeAPIReady;
+
+      const restoreReadyHandler = () => {
+        if (windowLike.onYouTubeIframeAPIReady === handleReady) {
+          windowLike.onYouTubeIframeAPIReady = previousReady;
+        }
+      };
+
+      const finish = (api: TApi | null, retryable: boolean) => {
+        if (settled) return;
+        settled = true;
+        if (timeoutId !== null) clearTimeout(timeoutId);
+
+        if (retryable) {
+          // Defer until the current Promise has been assigned to pendingPromise.
+          void Promise.resolve().then(() => {
+            if (pendingPromise === attempt) pendingPromise = null;
+          });
+        }
+        resolve(api);
+      };
+
+      const handleReady = () => {
+        try {
+          previousReady?.();
+        } catch {
+          // A third-party ready callback must not block our loader.
+        }
+        const api = windowLike.YT?.Player ? windowLike.YT : null;
+        restoreReadyHandler();
+        finish(api, api === null);
+      };
+
+      windowLike.onYouTubeIframeAPIReady = handleReady;
+      timeoutId = setTimeout(() => {
+        const api = windowLike.YT?.Player ? windowLike.YT : null;
+        if (!api) {
+          restoreReadyHandler();
+          // Remove a script which never completed so a later attempt can retry.
+          try { script?.remove(); } catch { /* Ignore a detached script. */ }
+        }
+        finish(api, api === null);
+      }, Math.max(1, timeoutMs));
+
+      try {
+        script = documentLike.querySelector('script[src*="youtube.com/iframe_api"]');
+        if (!script) {
+          script = documentLike.createElement('script');
+          script.src = 'https://www.youtube.com/iframe_api';
+          script.async = true;
+        }
+        script.onerror = () => {
+          try { script?.remove(); } catch { /* Ignore a detached script. */ }
+          restoreReadyHandler();
+          finish(null, true);
+        };
+        if (!script.parentNode) {
+          documentLike.head.appendChild(script);
+        }
+      } catch {
+        try { script?.remove(); } catch { /* Ignore setup cleanup failures. */ }
+        restoreReadyHandler();
+        finish(null, true);
+      }
+    });
+
+    pendingPromise = attempt;
+    return attempt;
+  };
+}

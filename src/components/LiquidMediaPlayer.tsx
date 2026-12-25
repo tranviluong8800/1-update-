@@ -35,6 +35,11 @@ import {
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
+import {
+  createYouTubeIframeApiLoader,
+  YouTubeIframeApiDocument,
+  YouTubeIframeApiWindow,
+} from '../utils/youtubeIframeApiLoader';
 import { TabId } from '../types/app';
 import { isNativeAndroid, nativeStartMusicPlayback, nativeControlMusicPlayback, nativeGetMusicPlaybackState } from '../utils/capacitorBridge';
 
@@ -87,38 +92,18 @@ declare global {
   }
 }
 
-let ytApiPromise: Promise<YTGlobal | null> | null = null;
+const loadYouTubeIframeApiAttempt = createYouTubeIframeApiLoader<YTGlobal>();
 
 export function loadYouTubeIframeApi(): Promise<YTGlobal | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);
   if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (ytApiPromise) return ytApiPromise;
 
-  ytApiPromise = new Promise((resolve) => {
-    const timeout = window.setTimeout(() => resolve(window.YT?.Player ? window.YT : null), 9000);
-    const prevReady = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timeout);
-      try {
-        prevReady?.();
-      } catch {
-        // Ignore
-      }
-      resolve(window.YT?.Player ? window.YT : null);
-    };
-    const existing = document.querySelector('script[src*="youtube.com/iframe_api"]');
-    if (!existing) {
-      const script = document.createElement('script');
-      script.src = 'https://www.youtube.com/iframe_api';
-      script.async = true;
-      script.onerror = () => {
-        window.clearTimeout(timeout);
-        resolve(null);
-      };
-      document.head.appendChild(script);
-    }
-  });
-  return ytApiPromise;
+  // A timeout/network failure clears the shared in-flight attempt so a later
+  // play request can inject the API script again instead of reusing null forever.
+  return loadYouTubeIframeApiAttempt(
+    window as unknown as YouTubeIframeApiWindow<YTGlobal>,
+    document as unknown as YouTubeIframeApiDocument,
+  );
 }
 
 export function formatMediaClock(seconds: number | null | undefined): string {
