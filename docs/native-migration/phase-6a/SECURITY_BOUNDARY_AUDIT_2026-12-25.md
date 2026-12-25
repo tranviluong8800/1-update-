@@ -441,3 +441,46 @@ These are source/CI results, **not runtime device evidence**. The legacy plainte
 - SEC-KEY-RESTORE-01 remains OPEN: Room payload and encrypted Google Drive/API credentials depend on device-local Keystore keys. The secure API-key code preserves readable legacy fallbacks when available, but does not make ciphertext portable across reinstall/device migration.
 - SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain PII in plaintext while complete JSON payloads are encrypted. Do not change schema or query semantics until a reversible migration and performance tests exist.
 - SEC-HTTP-01, exported-intent validation, QUERY_ALL_PACKAGES scope and runtime log/backup forensic tests remain subject to their existing audit/test requirements.
+
+
+
+## Addendum 3 — Native credential, backup and intent boundary hardening (26-12-2026)
+
+Source HEAD at the time of this addendum: `6497542a9528ff8352b77d92d7e426f1bdda0b33`.
+
+### Source changes now present
+
+- Android API-key manager and service-key writes use separate AES-GCM Android Keystore vaults. Native saves stage ciphertext, commit it, decrypt/read it back, compare the exact payload, and publish the new entry only after verification. The verified encrypted AI vault is authoritative even when it contains intentionally empty/deleted slots; stale plaintext mirrors cannot resurrect deleted keys.
+- Legacy localStorage/Capacitor Preferences copies are migration inputs only. The migration removes those mirrors after a successful encrypted read-back. If the bridge or decryption is unavailable, the existing legacy recovery copy is retained and a warning is raised; no fresh plaintext fallback is written on Android.
+- Google Drive OAuth tokens use a dedicated encrypted SharedPreferences vault, account-UID binding, read-back verification and an existing-key-only decrypt path. A failed Keystore save keeps the token in memory for the current session and does not create a new plaintext localStorage copy.
+- Widget weather credentials use a dedicated SharedPreferences file and separate AES-GCM Keystore alias. Legacy ciphertext migration decrypts and verifies before best-effort cleanup; a durable clear tombstone prevents an uncleared legacy copy from resurrecting a user-cleared key.
+- Android backup remains enabled. Explicit legacy and Android 12+ extraction rules exclude the device-bound credential SharedPreferences files and only the pre-Room raw database archive directory in app-specific external/internal files. They do not exclude the entire database, files or external-files domains; widget appearance/cache preferences remain eligible.
+- Internal voice intents from the app's own VoiceInteractionService, foreground service and bubble service are HMAC-SHA256 authenticated with an Android Keystore key. MainActivity strips untrusted command extras, refuses unauthorized system-assistant entry unless the app holds the default-assistant role, and only consumes command text from a valid signed intent.
+- Assistant call-contact commands now prepare a pending call card. The dialer opens only after the user presses "Gọi ngay"; the app then accurately tells the user to confirm once more in the system dialer.
+- Native Notification Reader events are retained in History but cannot trigger the separate proactive Assistant Work analyzer. Media search text is no longer written to Logcat; deferred playback requests expire after 24 hours.
+
+### Regression coverage added/updated
+
+- `nativeApiKeyVaultSecurity.test.ts`: 76 source assertions at the latest Guard run before this addendum.
+- `nativeWidgetSecretStoreMigration.test.ts`: 17 assertions.
+- `nativeBackupCredentialExclusion.test.ts`: 21 assertions for scoped backup exclusions and preservation of unrelated app data.
+- `nativeGoogleDriveTokenVault.test.ts`: 17 assertions.
+- `nativeAssistantIntentSecurity.test.ts`: 28 assertions.
+- `nativeAssistantCallConfirmation.test.ts`: 11 assertions (latest commit queued for Guard at addendum time).
+- `nativeNotificationReaderBoundary.test.ts`: 8 assertions.
+- `nativeMediaPendingUnlockPrivacy.test.ts`: 8 assertions.
+
+The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed successfully: 11 Bun test groups passed, 0 failed, and all isolated Native JVM data-integrity guards passed. The subsequent assistant dialer wording/test commit is still awaiting its own Guard and Release results; do not treat the earlier Guard as evidence for that newer HEAD.
+
+### Remaining OPEN items — do not close from source checks alone
+
+- SEC-BACKUP-01 is reduced but remains OPEN: inspect actual backup contents on supported Android versions/OEMs. Capacitor Preferences and WebView LevelDB are shared containers that may contain unrelated app settings/state, so they have not been excluded wholesale; verify legacy credential cleanup before any backup and define recovery if first backup precedes first app launch.
+- SEC-KEY-RESTORE-01 remains OPEN: Room payload and Android Keystore-bound credentials are device-bound. No wrapped recovery key or verified uninstall/reinstall/new-device recovery flow exists yet. Do not silently regenerate a key or claim cross-device portability.
+- SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain plaintext PII while full JSON payloads are encrypted. Any schema/index change requires reversible migration, search parity and performance testing.
+- SEC-HTTP-01 remains OPEN: broad cleartext policy is still enabled to support current WebView/browser/LAN flows. Inventory and test app-owned endpoints before narrowing policy.
+- SEC-BOOT-01 remains OPEN: vendor QUICKBOOT broadcast sender authenticity and HONOR boot recovery require companion-app/device testing.
+- SEC-PKG-01 remains OPEN for Play distribution readiness: `QUERY_ALL_PACKAGES` purpose/declaration and targeted-query fallback require a distribution decision and Android 11+ runtime checks.
+- SEC-CONTACTS-01 remains OPEN: Google People API OAuth scope, consent, account switching, expiry, duplicate handling and denial behavior require isolated-account tests.
+- Runtime forensic checks remain required for backup contents, Logcat, permissions, process death, lock-screen wake, widgets/tiles, media, OAuth and physical printing.
+
+**Conclusion:** source hardening has advanced, but the security audit and Giai đoạn 3 remain IN PROGRESS until the listed runtime/data-availability items are verified.
