@@ -15,7 +15,7 @@ const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/busi
 const createStart = mainActivity.indexOf('public void onCreate(Bundle savedInstanceState)');
 const createEnd = mainActivity.indexOf('super.onCreate(savedInstanceState);', createStart);
 assert.ok(createStart >= 0 && createEnd > createStart && mainActivity.slice(createStart, createEnd).includes('NotificationReaderService.migrateLegacyRecentNotificationPrefs(getApplicationContext())'), 'Legacy notification text migration must run before BridgeActivity/WebView startup.');
-const migrationStart = service.indexOf('private static synchronized boolean migrateLegacyRecentNotificationPrefs');
+const migrationStart = service.indexOf('public static synchronized boolean migrateLegacyRecentNotificationPrefs');
 const migrationEnd = service.indexOf('public static void replayLastNotificationTenTimes', migrationStart);
 const migration = service.slice(migrationStart, migrationEnd);
 assert.ok(migration.indexOf('editor.commit()') < migration.indexOf('legacy.edit()'), 'Legacy notification cache must be removed only after the new cache commits.');
