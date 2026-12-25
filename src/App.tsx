@@ -6056,6 +6056,7 @@ export default function App() {
       .sort((a, b) => Number(a.timestampMs || 0) - Number(b.timestampMs || 0));
 
     if (pendingHistory.length === 0) return;
+    let voicePromptQueued = false;
     const pendingIds = new Set(pendingHistory.map((entry) => entry.id));
     pendingIds.forEach((id) => assistantWorkScannedHistoryIdsRef.current.add(id));
     setNotificationLogs((previous) => previous.map((entry) =>
@@ -6089,13 +6090,16 @@ export default function App() {
         settingsRef.current.proactiveNotifVoiceEnabled !== false &&
         settingsRef.current.assistantEnabled &&
         !quiet &&
-        !audioSnapshot.notificationPaused;
+        !audioSnapshot.notificationPaused &&
+        !voicePromptQueued;
       const savedSuggestion: ProactiveNotifSuggestion = {
         ...candidate,
         status: canVoiceNow ? 'pending' : 'deferred',
         deferReason: !canVoiceNow
-          ? quiet
-            ? 'Đang trong giờ yên tĩnh — đã lưu gợi ý chờ.'
+          ? voicePromptQueued
+            ? 'Đang chờ anh trả lời gợi ý trước đó — đã lưu gợi ý tiếp theo.'
+            : quiet
+              ? 'Đang trong giờ yên tĩnh — đã lưu gợi ý chờ.'
             : settingsRef.current.proactiveNotifVoiceEnabled === false
               ? 'Giọng nói Assistant Work đang tắt — chỉ hiện gợi ý.'
               : !settingsRef.current.assistantEnabled
@@ -6147,6 +6151,7 @@ export default function App() {
       }
 
       if (canVoiceNow) {
+        voicePromptQueued = true;
         setActiveProactiveVoiceSuggestion(savedSuggestion);
         const dispatchStatus = audioTaskManager.enqueueOrSpeakNotification({
           id: `${entry.id}-assistant-work`,
