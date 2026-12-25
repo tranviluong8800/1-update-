@@ -51,6 +51,18 @@ const pasteSlotHandler = tabSettings.slice(
 assert.ok(pasteSlotHandler.indexOf('await flushNativeApiKeyVaultWrites()') < pasteSlotHandler.indexOf("severity: 'success'"), 'Clipboard-paste success must wait for the Keystore write.');
 const testSlotHandler = tabSettings.slice(tabSettings.indexOf('const handleTestSlot'), tabSettings.indexOf('useEffect(() => {', tabSettings.indexOf('const handleTestSlot')));
 assert.ok(testSlotHandler.indexOf('await flushNativeApiKeyVaultWrites()') < testSlotHandler.indexOf('testApiKeySlot(target)'), 'Live API testing must not run before the key is durably stored.');
+const addSlotHandler = tabSettings.slice(
+  tabSettings.indexOf('const handleAddKeySlot = async'),
+  tabSettings.indexOf('const handleSlotFieldChange'),
+);
+assert.ok(addSlotHandler.includes('await flushApiKeyManagerChange'), 'Adding an API slot must await durable vault storage.');
+const deleteSlotHandler = tabSettings.slice(
+  tabSettings.indexOf('const handleDeleteKeySlot'),
+  tabSettings.indexOf('const handleSlotFieldChange'),
+);
+assert.ok(deleteSlotHandler.indexOf('await flushApiKeyManagerChange') < deleteSlotHandler.indexOf('dispatchActionTtsEvent'), 'Delete success feedback must follow durable vault storage.');
+assert.ok(tabSettings.includes('setKeyManagerConfig(upsertApiKeySlot(nextSlot));\n                            void flushApiKeyManagerChange'), 'Toggling an API slot must flush its encrypted configuration.');
+assert.ok(tabSettings.includes("void flushApiKeyManagerChange('Cấu hình định tuyến AI')"), 'Routing and cooldown settings must be flushed to the encrypted vault.');
 
 assert.ok(apiManager.includes('apiKeyVaultInitialization'), 'Concurrent API-vault hydration calls must share one initialization promise.');
 assert.ok(apiManager.includes('ứng dụng sẽ thử lại khi cầu nối sẵn sàng'), 'A temporarily unavailable Capacitor bridge must not permanently suppress later vault hydration retries.');
@@ -123,4 +135,4 @@ assert.ok(migrationFailure.includes('retain its existing copy for a later migrat
 assert.ok(!migrationFailure.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
 
 
-console.log('Android API-key vault security and migration: 63 assertions passed.');
+console.log('Android API-key vault security and migration: 67 assertions passed.');
