@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
-import {
-  createYouTubeIframeApiLoader,
+import { createYouTubeIframeApiLoader } from '../src/utils/youtubeIframeApiLoader';
+import type {
   YouTubeIframeApiDocument,
   YouTubeIframeApiScript,
   YouTubeIframeApiWindow,

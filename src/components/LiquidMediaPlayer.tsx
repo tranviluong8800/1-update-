@@ -35,8 +35,8 @@ import {
 import { openMediaExternalOption } from '../services/mediaSearchService';
 import { showFloatingToast } from '../services/toastBus';
 import { registerBackModalHandler } from '../utils/backNavigation';
-import {
-  createYouTubeIframeApiLoader,
+import { createYouTubeIframeApiLoader } from '../utils/youtubeIframeApiLoader';
+import type {
   YouTubeIframeApiDocument,
   YouTubeIframeApiWindow,
 } from '../utils/youtubeIframeApiLoader';

@@ -6,6 +6,7 @@ export interface YouTubeIframeApiWindow<TApi extends { Player?: unknown }> {
 export interface YouTubeIframeApiScript {
   src: string;
   async: boolean;
+  parentNode?: object | null;
   onerror: ((event: Event) => unknown) | null;
   remove(): void;
 }
