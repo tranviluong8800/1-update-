@@ -153,6 +153,7 @@ export async function initServiceApiKeys(): Promise<ServiceApiKeys> {
       return { ...merged };
     }
 
+    hydrated = true;
     try {
       const res = await Preferences.get({ key: SERVICE_KEYS_STORAGE_KEY });
       if (res?.value) {
@@ -205,6 +206,7 @@ export async function saveServiceApiKeys(
     hydrated = true;
   } else {
     const serialized = JSON.stringify(next);
+    hydrated = true;
     try {
       localStorage.setItem(SERVICE_KEYS_STORAGE_KEY, serialized);
     } catch {
