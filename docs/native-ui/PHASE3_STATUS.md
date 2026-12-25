@@ -81,3 +81,14 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Guard #121 SUCCESS tại `6bbee6c6aa3f368837c0a455a2e7283afc6fc711`; Guard #123 SUCCESS tại `d82872871278dc7e94230ac51f31d67c13a501bd`; Guard #124 SUCCESS tại `e9e1a3116fae4e2731a7ea6d0464020178693fab`; Guard #125 SUCCESS tại `edaa434caba88564fdabaa293d02dd1916d4ef87`; Guard #126 SUCCESS tại HEAD trước cập nhật tài liệu `ee471ab8d8c0591a4929c921b649c05825ad7b3a`. Guard #122 FAILURE do assertion source-test quá chặt với biểu thức ảnh; đã sửa test ở commit `d828728`, Guard #123 chạy lại PASS.
 - Release #1297 SUCCESS trên `6bbee6c6...` với artifact ký; #1298 SUCCESS trên `4d39e3e...`; #1299 SUCCESS trên `d828728...`. Release #1300/#1301/#1302 khi cập nhật ghi nhận vẫn đang chạy, không dùng làm bằng chứng hoàn tất. Các build trước chứng minh CI pipeline có thể build APK ký, không thay cho build ở HEAD mới nhất.
 - Không chạy được thiết bị HONOR/ADB từ môi trường hiện tại. Runtime install/upgrade, restore, quyền, widgets, media sau process death và printer vật lý vẫn là các cổng nghiệm thu bắt buộc. **Giai đoạn 3 chưa hoàn tất.**
+
+
+## Cập nhật Dashboard Native — 25-12-2026
+
+- Dashboard Compose hiện đọc snapshot thời tiết `vl_weather_snapshot`, có nút cập nhật dispatch vào `handleRefreshWeather/runAutoStormCheck` và chờ snapshot mới; không triển khai weather client hoặc GPS engine thứ hai.
+- Dashboard đọc tối đa 6 dòng từ `vl_notification_logs`; nút Test 10x dispatch sang `handleReplayLastNotificationTenTimes` để tái sử dụng AudioCoordinator/Notification TTS hiện có. Notification Reader và Assistant voice vẫn là hai luồng công tắc riêng.
+- Đơn gần đây có thao tác Sửa, Zalo và In phiếu. Zalo tái sử dụng `nativeOpenZalo`; In phiếu mở `NativeInvoiceScreen` và truyền đúng ID đơn đang chọn để tự chọn trước trong danh sách hóa đơn.
+- Regression `tests/nativeOverviewNavigationParity.test.ts` hiện có 30 source assertions; Guard #129 SUCCESS tại commit `300db95d912eaa131ade713eabb0b8118515c33f`. Commit mới `cceca19fa1371e5cdf57b4dcc53fc01d42c64e76` có thêm Zalo/preselect invoice, Guard #130 và Release #1306 đang chờ kết quả.
+- Release #1302 SUCCESS trên `ee471ab8...`, #1303 SUCCESS trên `e2134ca...`, #1304 SUCCESS trên `1bee694...` (artifact release APK 78,147,083 bytes). Release #1305 đang chạy trên `300db95...`; #1306 chạy trên commit mới, chưa tính PASS.
+- Dashboard vẫn chưa port đầy đủ toàn bộ long-press delete/biểu đồ/tiện ích từ React; những thao tác sửa/xóa đầy đủ vẫn có trong Native Sales. Weather refresh và TTS test còn dùng service hiện có trong WebView qua event bridge; đây chưa phải độc lập WebView.
+- **Giai đoạn 3 chưa hoàn tất:** runtime HONOR/MagicOS, thiết bị/printer, widget/tile, restore/cài nâng cấp, media process-death và kiểm thử quyền nền vẫn cần thiết bị thật.
