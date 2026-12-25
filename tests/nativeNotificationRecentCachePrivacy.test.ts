@@ -25,7 +25,7 @@ for (const [method, signature] of [
   ['getStoredRecentNotifications', 'public static List<JSONObject> getStoredRecentNotifications('],
 ] as const) {
   const start = service.indexOf(signature);
-  const end = service.indexOf('\\n    }', start);
+  const end = service.indexOf('\n    }', start);
   const body = service.slice(start, end);
   assert.ok(body.includes('migrateLegacyRecentNotificationPrefs('), `${method} must migrate before accessing recent notification text.`);
   assert.ok(body.includes('usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME'), `${method} must fall back to the legacy file if migration fails.`);
