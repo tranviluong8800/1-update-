@@ -225,6 +225,46 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                 }
                 Switch(checked = readDuringDnd, onCheckedChange = ::updateReadDuringDnd)
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val selectedCount = monitoredApps.count { it.optBoolean("installed", false) && it.optBoolean("selected", false) }
+                Column(Modifier.weight(1f)) {
+                    Text("Ứng dụng được theo dõi ($selectedCount)", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Danh sách dùng chung với tab Thông báo.", color = TextMuted, fontSize = 10.sp)
+                }
+                TextButton(onClick = { monitoredAppsExpanded = !monitoredAppsExpanded }) {
+                    Text(if (monitoredAppsExpanded) "Thu gọn" else "Quản lý")
+                }
+            }
+            if (monitoredAppsExpanded) {
+                if (monitoredApps.isEmpty()) {
+                    Text(
+                        "Chưa có ứng dụng trong danh sách. Thêm ứng dụng từ tab Thông báo trong giao diện Web.",
+                        color = TextMuted,
+                        fontSize = 10.sp
+                    )
+                } else {
+                    monitoredApps.forEachIndexed { index, app ->
+                        val installed = app.optBoolean("installed", false)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(app.optString("name", app.optString("packageName", "Ứng dụng")), color = TextPrimary, fontSize = 11.sp)
+                                Text(app.optString("packageName"), color = TextMuted, fontSize = 9.sp)
+                            }
+                            Switch(
+                                checked = installed && app.optBoolean("selected", false),
+                                enabled = installed,
+                                onCheckedChange = { selected ->
+                                    val updated = monitoredApps.mapIndexed { appIndex, current ->
+                                        if (appIndex == index) JSONObject(current.toString()).put("selected", selected)
+                                        else JSONObject(current.toString())
+                                    }
+                                    saveMonitoredApps(updated)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { sendNotificationAction("notification:markAllRead") },
