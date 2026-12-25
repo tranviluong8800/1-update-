@@ -1207,7 +1207,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       phone: phone.trim() || '0900000000',
       address: address.trim(),
       productName: productName.trim() || 'Máy chưa đặt tên',
-      inventoryId: selectedInventoryId || undefined,
+      inventoryId: inventory.some((item) =>
+        item.id === selectedInventoryId
+          && stripAccentsLower(item.name) === stripAccentsLower(productName.trim())
+      ) ? selectedInventoryId : undefined,
       productImage: productImage || undefined,
       totalPrice,
       depositAmount: finalDepositAmount,
