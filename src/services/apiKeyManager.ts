@@ -602,11 +602,19 @@ async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
     listeners.forEach((cb) => cb(nativeApiKeyConfigCache as ApiKeyManagerConfig));
     return nativeApiKeyConfigCache;
   }
-  let selected = usableStoredKeyCount(localCfg) > usableStoredKeyCount(secureCfg)
-    ? localCfg
-    : (secureCfg || localCfg);
-  if (usableStoredKeyCount(prefsCfg) > usableStoredKeyCount(selected)) {
-    selected = prefsCfg as ApiKeyManagerConfig;
+  let selected: ApiKeyManagerConfig;
+  if (secureCfg && secureResult?.encrypted === true) {
+    // A valid encrypted vault is authoritative, including intentionally deleted/empty slots.
+    // Stale plaintext mirrors must never resurrect keys after a successful save/clear.
+    selected = secureCfg;
+  } else {
+    // Only compare legacy sources when no verified encrypted authority exists.
+    selected = usableStoredKeyCount(localCfg) > usableStoredKeyCount(secureCfg)
+      ? localCfg
+      : (secureCfg || localCfg);
+    if (usableStoredKeyCount(prefsCfg) > usableStoredKeyCount(selected)) {
+      selected = prefsCfg as ApiKeyManagerConfig;
+    }
   }
 
   // If a user edit raced hydration, keep the in-memory edit and persist it after load.
