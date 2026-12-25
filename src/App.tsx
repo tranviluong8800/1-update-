@@ -5516,7 +5516,7 @@ export default function App() {
           const options: PrintOptionsConfig = {
             paperSize: rawOptions.paperSize || '80mm',
             customWidthMm: Number(rawOptions.customWidthMm) || 80,
-            copies: rawOptions.copies === 2 ? 2 : 1,
+            copies: rawOptions.copies === 2 || rawOptions.templateId === 'two_copy_carbon' ? 2 : 1,
             includeImage: Boolean(rawOptions.includeImage),
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
@@ -5557,7 +5557,7 @@ export default function App() {
           const options: PrintOptionsConfig = {
             paperSize: rawOptions.paperSize || '80mm',
             customWidthMm: Number(rawOptions.customWidthMm) || 80,
-            copies: rawOptions.copies === 2 ? 2 : 1,
+            copies: rawOptions.copies === 2 || rawOptions.templateId === 'two_copy_carbon' ? 2 : 1,
             includeImage: Boolean(rawOptions.includeImage),
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
@@ -5596,7 +5596,7 @@ export default function App() {
           const options: PrintOptionsConfig = {
             paperSize: rawOptions.paperSize || 'A4',
             customWidthMm: Number(rawOptions.customWidthMm) || 80,
-            copies: rawOptions.copies === 2 ? 2 : 1,
+            copies: rawOptions.copies === 2 || rawOptions.templateId === 'two_copy_carbon' ? 2 : 1,
             includeImage: Boolean(rawOptions.includeImage),
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
