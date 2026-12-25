@@ -152,14 +152,22 @@ public final class NativeSalesRepository {
     }
 
     public synchronized void deleteInventory(String uid, String id) throws Exception {
-        for (JSONObject order : orders(uid)) {
-            if (id.equals(order.optString("inventoryId", ""))) {
+        List<JSONObject> orders = orders(uid);
+        List<JSONObject> inventory = inventory(uid);
+        JSONObject target = find(inventory, id);
+        if (target == null) return;
+        String targetName = target.optString("name", "").trim();
+        for (JSONObject order : orders) {
+            String linkedInventoryId = order.optString("inventoryId", "").trim();
+            boolean linkedByLegacyName = linkedInventoryId.isEmpty()
+                && !targetName.isEmpty()
+                && targetName.equalsIgnoreCase(order.optString("productName", "").trim());
+            if (id.equals(linkedInventoryId) || linkedByLegacyName) {
                 throw new IllegalStateException("Máy đã được gắn với đơn hàng; không thể xóa để bảo toàn lịch sử.");
             }
         }
-        List<JSONObject> inventory = inventory(uid);
         remove(inventory, id);
-        persist(uid, orders(uid), customers(uid), inventory);
+        persist(uid, orders, customers(uid), inventory);
     }
 
     private void adjustStock(List<JSONObject> inventory, String id, int delta) {
