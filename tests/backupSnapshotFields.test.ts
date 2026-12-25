@@ -56,4 +56,31 @@ if (!rejectedIncompleteSnapshot) {
   throw new Error('Incomplete backups must be rejected instead of restoring a missing category as an empty array');
 }
 
-console.log('Backup snapshot field preservation: 9 assertions passed.');
+const invalidBusinessBackups = [
+  {
+    orders: [{ id: 'duplicate-order' }, { id: 'duplicate-order' }],
+    customers: [],
+    inventory: [],
+  },
+  {
+    orders: [],
+    customers: [{ name: 'Missing ID' }],
+    inventory: [],
+  },
+  {
+    orders: [],
+    customers: [],
+    inventory: [null],
+  },
+];
+for (const invalid of invalidBusinessBackups) {
+  let rejected = false;
+  try {
+    parseBackupSnapshotText(JSON.stringify(invalid));
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error('Backup with invalid or duplicate business IDs must be rejected');
+}
+
+console.log('Backup snapshot field preservation: 12 assertions passed.');

@@ -19,6 +19,7 @@ import {
 } from './proactiveNotificationAssistant';
 import { getGoogleAccessToken, saveGoogleAccessToken } from './googleAuth';
 import { isNativeAndroid, nativeGoogleDriveRequest } from '../utils/capacitorBridge';
+import { assertNativeBusinessRecordArrays } from '../utils/businessDataValidation';
 import { ClassificationConfig } from './classificationStore';
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
@@ -772,6 +773,11 @@ export function parseBackupSnapshotText(rawText: string): LocalDatabaseSnapshot 
   ) {
     throw new Error('File sao lưu không đầy đủ: bắt buộc phải có đủ đơn hàng, khách hàng và kho để tránh ghi đè dữ liệu bằng danh sách rỗng.');
   }
+  assertNativeBusinessRecordArrays({
+    vl_orders: parsed.orders,
+    vl_customers: parsed.customers,
+    vl_inventory: parsed.inventory,
+  });
 
   return {
     app: parsed.app || 'VĨ LƯƠNG BUSINESS',
@@ -847,6 +853,13 @@ export async function fetchDriveBackupPayload(fileId: string): Promise<LocalData
 }
 
 export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDatabaseSnapshot {
+  // Validate before the first localStorage write so malformed backup rows cannot
+  // partially overwrite the current account's business data.
+  assertNativeBusinessRecordArrays({
+    vl_orders: snapshot.orders,
+    vl_customers: snapshot.customers,
+    vl_inventory: snapshot.inventory,
+  });
   localStorage.setItem('vl_orders', JSON.stringify(snapshot.orders));
   localStorage.setItem('vl_customers', JSON.stringify(snapshot.customers));
   localStorage.setItem('vl_inventory', JSON.stringify(snapshot.inventory));
