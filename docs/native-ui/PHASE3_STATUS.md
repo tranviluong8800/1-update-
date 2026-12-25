@@ -27,10 +27,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 
 ## Các phần còn phải hoàn thiện trước khi nghiệm thu
 
-- Đối chiếu nghiệp vụ đơn hàng Native với React: các phương thức thanh toán, tài khoản ngân hàng, vận chuyển/COD, công nợ, tồn kho theo đơn, ảnh/video và toàn bộ trường dữ liệu. Chưa coi màn tạo đơn hiện tại là tương đương hoàn toàn.
-- Đối chiếu kho Native với React: ảnh/video, năm sản xuất, bảo hành, phân loại và ghi chú; bảo đảm cập nhật/xóa không làm mất trường JSON chưa hiển thị trong form.
-- Kiểm tra đồng bộ Room ↔ localStorage ↔ Google Drive sau các thay đổi tạo/sửa/xóa từ Native.
-- Kiểm tra bản sao JSON/Google Drive khi Room là nguồn dữ liệu mới nhất; xác nhận nhập bản sao cập nhật đồng thời Room và UI cũ.
+- Đơn hàng Native đã bổ sung tìm kiếm không phân biệt dấu theo mã đơn/khách/SĐT/tên máy, màn chi tiết đầy đủ thông tin khách–máy–tiền–vận chuyển–thanh toán–tài khoản nhận–giao hàng–bảo hành–ghi chú và mở lại đúng bản ghi để sửa. Có danh mục 49 ngân hàng/ví, tìm theo tên/mã/BIN, lưu và dùng lại tài khoản nhận chuyển khoản. Native repository đã có trừ tồn khi tạo/sửa, hoàn tồn khi sửa/xóa, xử lý đơn legacy thiếu inventoryId bằng tên máy duy nhất và giữ số lượng lẻ. Test nguồn: 58 assertion parity đơn/ngân hàng + 24 assertion vòng đời tồn kho; vẫn cần thao tác thực tế trên HONOR.
+- Kho Native đã có tìm kiếm không dấu theo tên/tình trạng/năm/bảo hành, mẫu gợi ý từ Kho và Đơn hàng, ảnh xem trước/chi tiết tối đa 8 ảnh, video với quyền URI đọc bền, năm sản xuất/bảo hành/tình trạng, chỉnh tồn ±1 giữ số lẻ và tạo đơn nhanh gắn đúng inventoryId. Form sửa khởi tạo từ JSON gốc để giữ trường chưa hiển thị. Giải mã ảnh đã chuyển sang Dispatchers.IO. Test nguồn Native Inventory hiện 49 assertion; cần kiểm tra file media sau restore/nâng cấp và thao tác thật trên HONOR.
+- Đường Room ↔ React ↔ localStorage đã được kiểm tra ở mức source contract: Native CRUD publish snapshot mã hóa và tombstone, đóng Native Shell kích hoạt đọc Room/hợp nhất, rồi cập nhật localStorage. Google Drive smart backup đọc snapshot Room mới nhất khi Native Shell đang hoạt động, không ghi đè ngược Room bằng dữ liệu cũ. Test hợp đồng đồng bộ: 42 assertion; vẫn cần kiểm thử round-trip thực tế trên thiết bị.
+- Native JSON export thay dữ liệu đơn/khách/kho cũ bằng bản ghi Room; import/restore đọc Room trước, hợp nhất partial snapshot, ghi Room thành công rồi mới cập nhật localStorage/React. JSON Native đã lọc đệ quy API key/token/client secret/password, giữ trường cài đặt không nhạy cảm. Test: 20 assertion scrub JSON và 42 assertion đồng bộ/restore; chưa thực hiện restore xuyên thiết bị.
 - Bổ sung và kiểm tra các nghiệp vụ cài đặt còn lại, trạng thái dịch vụ, quyền nền, in và backup trên thiết bị.
 - Hoàn tất ma trận parity cho từng tab, modal, quyền, notification, widget, media và tác vụ nền.
 - Kiểm thử cài mới/nâng cấp, dữ liệu thật và vòng đời hoạt động trên thiết bị HONOR/MagicOS.
@@ -52,3 +52,12 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Từng đơn hỗ trợ mở system Calendar insert để người dùng xác nhận lịch giao máy và ngày hết hạn bảo hành; parsing ngày hỗ trợ định dạng ISO, DD/MM/YYYY, DD/MM và thời hạn năm/tháng/tuần/ngày, mặc định 12 tháng khi trường bảo hành có nội dung không phải ngày/thời hạn.
 - Google Contacts dùng lại dịch vụ People API hiện có và token OAuth/Android Keystore; kiểm tra trùng số trước khi tạo, giữ nguyên contact có sẵn. Không thêm DB schema hoặc quyền Contacts mới.
 - CI Release #991 tại commit `af230a6` SUCCESS, V2/package/certificate và artifact đã xác minh. Google Contacts dùng People API hiện có; Google Calendar direct sync dùng `upsertOrderCalendarReminders`/`syncRemindersBatch` với OAuth token hiện tại, không tự đổi tài khoản. Sự kiện cũ cần cập nhật sẽ yêu cầu xác nhận trước PATCH; Calendar `ACTION_INSERT` vẫn là lựa chọn thêm thủ công. Chưa kiểm thử runtime trên HONOR; bản đồ Native vẫn mở geo URI ra app ngoài, chưa có full OSM/OSRM route UI.
+
+## Cập nhật Bán hàng/Kho/Room — 25-12-2026
+
+- Native Order: tìm kiếm, chi tiết đơn, phương thức thanh toán và bank picker 49 mục; tài khoản ngân hàng lưu được và dùng lại. `NativeOrderSavedBankParity` có 58 assertion.
+- Native Inventory: search/template, ảnh xem trước và chi tiết, video URI có quyền đọc bền, điều chỉnh tồn phân số, tạo đơn nhanh từ đúng máy và giữ nguyên JSON ẩn khi sửa. `NativeInventoryScreenParity` có 49 assertion.
+- Stock lifecycle Native: tạo/sửa/xóa đơn hoàn/trừ đúng số tồn, hỗ trợ đơn cũ thiếu inventoryId khi tên máy duy nhất; `NativeOrderStockRepositoryContract` có 24 assertion.
+- Room ↔ React ↔ localStorage ↔ Google Drive/JSON export/restore: `NativeRoomReturnSyncParity` có 42 assertion; Native JSON credential scrub có 20 assertion.
+- Guard #79 SUCCESS tại commit `a15bfbdcf78a2d5356b1c5c692885b653f1272d8`. Release #1248 SUCCESS tại commit `6c35e2c0a7e460f64803ee96206ef8c61d52c10f`; Release #1255 đang chạy trên commit Guard #79. Không dùng kết quả Release cũ để khẳng định APK mới nhất đã xác minh.
+- Các cổng runtime còn mở: Android install/upgrade và restore dữ liệu; video/media sau process death; in thực tế; quyền nền và đồng bộ; hiệu năng khi mở kho nhiều ảnh; kiểm thử trên HONOR/MagicOS. Giai đoạn 3 vẫn **IN PROGRESS**, launcher không đổi.
