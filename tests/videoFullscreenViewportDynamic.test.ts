@@ -68,5 +68,13 @@ assert.ok(
   !fullscreenCleanup.includes('placeholder.parentNode.removeChild(node);'),
   'Fullscreen cleanup must never remove the restored player node.',
 );
+assert.ok(
+  surface.includes('if (!viewportSyncActive || viewportFrame !== null) return;'),
+  'Late native acknowledgements must not schedule viewport work after cleanup.',
+);
+assert.ok(
+  surface.includes('viewportSyncActive = false;'),
+  'Fullscreen cleanup must invalidate pending and future viewport sync callbacks.',
+);
 
-console.log('Dynamic fullscreen viewport/orientation regression: 23 assertions passed.');
+console.log('Dynamic fullscreen viewport/orientation regression: 25 assertions passed.');
