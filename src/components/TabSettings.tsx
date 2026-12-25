@@ -1007,7 +1007,31 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     };
   }, []);
 
-  const handleAddKeySlot = () => {
+  const flushApiKeyManagerChange = async (title: string) => {
+    try {
+      await flushNativeApiKeyVaultWrites();
+      return true;
+    } catch (error) {
+      showCapsuleNotice({
+        severity: 'error',
+        title,
+        message: error instanceof Error ? error.message : 'Không lưu được cấu hình API Key vào Android Keystore.',
+      });
+      return false;
+    }
+  };
+
+  const handleDeleteKeySlot = async (slot: ApiKeySlot) => {
+    setKeyManagerConfig(deleteApiKeySlot(slot.id));
+    if (!(await flushApiKeyManagerChange('API Key'))) return;
+    dispatchActionTtsEvent('delete', {
+      entity: 'API Key',
+      label: `khe ${slot.slotIndex}`,
+      message: `Đã xóa API Key khe ${slot.slotIndex}`,
+    });
+  };
+
+  const handleAddKeySlot = async () => {
     if (keyManagerConfig.slots.length >= MAX_API_KEY_SLOTS) return;
     const usedProviders = new Set(keyManagerConfig.slots.map((s) => s.provider));
     const nextPreset =
@@ -1015,6 +1039,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     const newSlot = createEmptyApiKeySlot(nextPreset.id, keyManagerConfig.slots);
     const updated = upsertApiKeySlot(newSlot);
     setKeyManagerConfig(updated);
+    await flushApiKeyManagerChange('API Key');
   };
 
   const handleSlotFieldChange = (slotId: string, patch: Partial<ApiKeySlot>) => {
@@ -1496,13 +1521,14 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   <label className="font-bold block">Chế độ điều phối (Auto-Fallback):</label>
                   <select
                     value={keyManagerConfig.routingMode}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setKeyManagerConfig(
                         setRoutingConfig({
                           routingMode: e.target.value as ApiKeyManagerConfig['routingMode'],
                         })
-                      )
-                    }
+                      );
+                      void flushApiKeyManagerChange('Cấu hình định tuyến AI');
+                    }}
                     className="w-full min-h-[38px] px-3 text-xs font-bold app-input"
                   >
                     <option value="priority">Ưu tiên từ 1 → 7 (tự chuyển khi lỗi/hết hạn mức)</option>
@@ -1514,11 +1540,12 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   <label className="font-bold block">Thời gian nghỉ khi hết hạn mức (429/402):</label>
                   <select
                     value={keyManagerConfig.cooldownMinutes}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setKeyManagerConfig(
                         setRoutingConfig({ cooldownMinutes: Number(e.target.value) })
-                      )
-                    }
+                      );
+                      void flushApiKeyManagerChange('Cấu hình định tuyến AI');
+                    }}
                     className="w-full min-h-[38px] px-3 text-xs font-bold app-input"
                   >
                     <option value={15}>15 phút (tự khôi phục qua ngày mới)</option>
@@ -1598,6 +1625,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                               status: e.target.checked ? 'active' : 'disabled',
                             };
                             setKeyManagerConfig(upsertApiKeySlot(nextSlot));
+                            void flushApiKeyManagerChange('API Key');
                           }}
                           className="accent-purple-600 w-4 h-4 cursor-pointer"
                         />
@@ -1607,12 +1635,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setKeyManagerConfig(deleteApiKeySlot(slot.id));
-                          dispatchActionTtsEvent('delete', {
-                            entity: 'API Key',
-                            label: `khe ${slot.slotIndex}`,
-                            message: `Đã xóa API Key khe ${slot.slotIndex}`,
-                          });
+                          void handleDeleteKeySlot(slot);
                         }}
                         className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-700 dark:text-rose-200 cursor-pointer"
                         title="Xóa khe key này"
