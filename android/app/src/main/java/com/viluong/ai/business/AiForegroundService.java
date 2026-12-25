@@ -1908,6 +1908,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
             );
+            MainActivity.authorizeInternalWakeIntent(wakeIntent);
             startActivity(wakeIntent);
         } catch (Exception e) {
             Log.w(TAG, "MainActivity launch blocked in background: " + e.getMessage());
