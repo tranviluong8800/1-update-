@@ -52,4 +52,21 @@ for (const edge of ['left', 'top', 'right', 'bottom']) {
   assert.ok(css.includes(`var(--vl-video-viewport-${edge}, 0px)`), `CSS must apply the ${edge} viewport edge.`);
 }
 
-console.log('Dynamic fullscreen viewport/orientation regression: 20 assertions passed.');
+
+const cleanupStart = surface.indexOf('return () => {', surface.indexOf('previousFullscreenRef.current = fullscreen;'));
+const cleanupEnd = surface.indexOf('    }, [fullscreen]);', cleanupStart);
+const fullscreenCleanup = surface.slice(cleanupStart, cleanupEnd);
+assert.ok(
+  fullscreenCleanup.includes('placeholder.parentNode.insertBefore(node, placeholder);'),
+  'Fullscreen cleanup must restore the existing player node at its original parent.',
+);
+assert.ok(
+  fullscreenCleanup.includes('placeholder.parentNode.removeChild(placeholder);'),
+  'Fullscreen cleanup must remove only the placeholder after restoring the player.',
+);
+assert.ok(
+  !fullscreenCleanup.includes('placeholder.parentNode.removeChild(node);'),
+  'Fullscreen cleanup must never remove the restored player node.',
+);
+
+console.log('Dynamic fullscreen viewport/orientation regression: 23 assertions passed.');
