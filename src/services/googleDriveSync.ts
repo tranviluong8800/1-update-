@@ -215,7 +215,13 @@ function escapeCsvCell(value: string | number | undefined | null): string {
 }
 
 export function serializeDatabaseToJson(snapshot: LocalDatabaseSnapshot): string {
-  return JSON.stringify(snapshot, null, 2);
+  // Re-sanitize at the serialization boundary so callers that construct a
+  // snapshot directly cannot bypass credential filtering in collectLocalDatabase().
+  const safeSnapshot: LocalDatabaseSnapshot = {
+    ...snapshot,
+    settings: stripBackupCredentialFields(snapshot.settings) as AppSettings | undefined,
+  };
+  return JSON.stringify(safeSnapshot, null, 2);
 }
 
 export function serializeDatabaseToCsv(snapshot: LocalDatabaseSnapshot): string {

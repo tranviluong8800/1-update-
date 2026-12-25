@@ -4,6 +4,7 @@ import {
   serializeDatabaseToCsv,
   serializeDatabaseToJson,
 } from '../src/services/googleDriveSync';
+import type { LocalDatabaseSnapshot } from '../src/services/googleDriveSync';
 
 const secrets = [
   'vl_test_api_key_must_not_leave_secure_vault',
@@ -80,9 +81,31 @@ try {
   assert.ok(json.includes('viluong-test-project'), 'The non-secret Firebase project ID must remain in the backup');
   assert.ok(json.includes('••••••'), 'The masked legacy password display value must remain intact');
   assert.ok(json.includes('keep-this-value'), 'Nested non-secret settings must remain intact');
+
+  const directSnapshot = {
+    ...snapshot,
+    settings: {
+      ...snapshot.settings,
+      apiKey: secrets[6],
+      accessToken: secrets[7],
+      clientSecret: secrets[8],
+      password: secrets[9],
+      nested: {
+        firebaseConfig: { apiKey: secrets[10] },
+        safePreference: 'direct-snapshot-safe-value',
+      },
+    },
+  } as unknown as LocalDatabaseSnapshot;
+  const directJson = serializeDatabaseToJson(directSnapshot);
+  for (const secret of secrets.slice(6)) {
+    assert.ok(!directJson.includes(secret),
+      'Direct JSON serialization must also remove credential-shaped settings fields');
+  }
+  assert.ok(directJson.includes('direct-snapshot-safe-value'),
+    'Direct JSON serialization must preserve non-secret nested settings');
 } finally {
   if (original) Object.defineProperty(globalThis, 'localStorage', original);
   else Reflect.deleteProperty(globalThis, 'localStorage');
 }
 
-console.log('Backup credential exclusion: 34 assertions passed.');
+console.log('Backup credential exclusion: 40 assertions passed.');
