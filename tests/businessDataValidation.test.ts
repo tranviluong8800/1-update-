@@ -99,18 +99,23 @@ const customerRows = [
   { id: 'customer-b', name: 'Nguyen Van A', phone: '0901234567', phoneAliases: [] },
 ] as Customer[];
 const noCustomerRows: Customer[] = [];
-const identityCases: Array<[boolean, string, Customer[], boolean]> = [
-  [true, '0900000000', [{ id: 'other', name: 'Nguyễn Văn B', phone: '0900000000' } as Customer], true],
-  [true, '0901234567', customerRows, false],
-  [true, '0907654321', customerRows, true],
-  [false, '0900000000', [{ id: 'other', name: 'Khách Lẻ', phone: '0900000000' } as Customer], false],
-  [false, '0900000000', noCustomerRows, true],
+const identityCases: Array<[
+  { customerName: string; phone: string },
+  Customer[],
+  boolean,
+]> = [
+  [{ customerName: 'Khách Lẻ', phone: '0900000000' }, [
+    { id: 'other', name: 'Nguyễn Văn B', phone: '0900000000' } as Customer,
+  ], true],
+  [{ customerName: 'Nguyễn Văn A', phone: '0901234567' }, customerRows, false],
+  [{ customerName: 'Nguyễn Văn A', phone: '0907654321' }, customerRows, true],
+  [{ customerName: 'Khách Lẻ', phone: '0900000000' }, [
+    { id: 'other', name: 'Khách Lẻ', phone: '0900000000' } as Customer,
+  ], false],
+  [{ customerName: 'Khách Lẻ', phone: '0900000000' }, noCustomerRows, true],
 ];
-for (const [usesPlaceholder, phone, rows, expected] of identityCases) {
-  const result = canCreateCustomerForOrderIdentity(
-    { customerName: usesPlaceholder ? 'Khách Lẻ' : 'Nguyễn Văn A', phone },
-    rows,
-  );
+for (const [identity, rows, expected] of identityCases) {
+  const result = canCreateCustomerForOrderIdentity(identity, rows);
   assert.equal(result, expected);
   assertions += 1;
 }
