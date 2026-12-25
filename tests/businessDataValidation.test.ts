@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { assertNativeBusinessRecordArrays } from '../src/utils/businessDataValidation.ts';
+import {
+  assertNativeBusinessRecordArrays,
+  parseNativeBusinessArrayLength,
+} from '../src/utils/businessDataValidation.ts';
 
 let assertions = 0;
 const accepts = (value: unknown) => {
@@ -44,5 +47,24 @@ rejects({
   vl_customers: [],
   vl_inventory: [],
 });
+
+
+const parseLengthAccepts = (raw: string | undefined, expected: number, label: string) => {
+  assert.equal(parseNativeBusinessArrayLength(raw, label), expected);
+  assertions += 1;
+};
+const parseLengthRejects = (raw: string | undefined, label: string) => {
+  assert.throws(() => parseNativeBusinessArrayLength(raw, label), TypeError);
+  assertions += 1;
+};
+
+parseLengthAccepts('[]', 0, 'đơn hàng');
+parseLengthAccepts('[{"id":"order-1"}]', 1, 'đơn hàng');
+parseLengthRejects(undefined, 'đơn hàng');
+parseLengthRejects('', 'đơn hàng');
+parseLengthRejects('null', 'đơn hàng');
+parseLengthRejects('{ }', 'đơn hàng');
+parseLengthRejects('"[]"', 'đơn hàng');
+parseLengthRejects('{invalid', 'đơn hàng');
 
 console.log(`Native business dataset guard: ${assertions} assertions passed.`);

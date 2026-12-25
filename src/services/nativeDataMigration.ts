@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { parseNativeBusinessArrayLength } from '../utils/businessDataValidation';
 
 export interface NativeSnapshotResult {
   saved?: boolean;
@@ -89,6 +90,12 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
     throw new Error('Không có dữ liệu WebView để sao lưu; đã dừng để tránh ghi đè kho Native hiện có.');
   }
 
+  // Validate all required business collections before clearing/replacing stale
+  // staging. A literal "null" must never be counted as an empty business table.
+  const expectedOrders = parseNativeBusinessArrayLength(records.vl_orders, 'đơn hàng');
+  const expectedCustomers = parseNativeBusinessArrayLength(records.vl_customers, 'khách hàng');
+  const expectedInventory = parseNativeBusinessArrayLength(records.vl_inventory, 'hàng tồn kho');
+
   await NativeDataMigration.beginLegacySnapshot({ uid });
   let batch: Record<string, string> = {};
   let batchBytes = 0;
@@ -120,9 +127,6 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
   }
 
   const saved = await NativeDataMigration.finishLegacySnapshot({ uid });
-  const expectedOrders = parseArrayLength(records.vl_orders, 'đơn hàng');
-  const expectedCustomers = parseArrayLength(records.vl_customers, 'khách hàng');
-  const expectedInventory = parseArrayLength(records.vl_inventory, 'hàng tồn kho');
 
   if (
     !saved.saved ||
@@ -158,20 +162,6 @@ export async function snapshotLegacyStorageToNative(uid: string): Promise<void> 
   ) {
     throw new Error('Room chưa xác nhận trạng thái di trú hoặc số lượng bảng nghiệp vụ.');
   }
-}
-
-function parseArrayLength(raw: string | undefined, label: string): number {
-  if (raw === undefined || raw.trim() === '' || raw.trim() === 'null') return 0;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`Dữ liệu ${label} cũ không phải JSON hợp lệ; đã dừng để không làm sai dữ liệu.`);
-  }
-  if (!Array.isArray(parsed)) {
-    throw new Error(`Dữ liệu ${label} cũ không phải danh sách; đã dừng để bảo toàn dữ liệu.`);
-  }
-  return parsed.length;
 }
 
 /** Read the last verified native Room import status for the signed-in account. */

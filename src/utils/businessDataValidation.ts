@@ -50,3 +50,25 @@ export function assertNativeBusinessRecordArrays(
     });
   }
 }
+
+/**
+ * Read a required legacy business collection before starting Room staging.
+ * Missing, blank, null, malformed JSON, and non-array values must not be
+ * normalized to an empty list because that could publish an incomplete mirror.
+ */
+export function parseNativeBusinessArrayLength(raw: string | undefined, label: string): number {
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    throw new TypeError(`Dữ liệu ${label} cũ đang thiếu hoặc rỗng; từ chối di trú để bảo toàn dữ liệu.`);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new TypeError(`Dữ liệu ${label} cũ không phải JSON hợp lệ; đã dừng để không làm sai dữ liệu.`);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new TypeError(`Dữ liệu ${label} cũ không phải danh sách; đã dừng để bảo toàn dữ liệu.`);
+  }
+  return parsed.length;
+}
