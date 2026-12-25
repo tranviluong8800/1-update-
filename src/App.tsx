@@ -977,9 +977,19 @@ export default function App() {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (cancelled) return;
         const rows = room?.records;
-        const nextOrders = normalizeOrderRecords(mergeById<Order>(orders, rows?.vl_orders));
-        const nextCustomers = normalizeCustomerRecords(mergeById<Customer>(customers, rows?.vl_customers));
-        const nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(inventory, rows?.vl_inventory));
+        // After a complete native snapshot exists, Room is authoritative. Merging
+        // stale localStorage rows here would resurrect records deleted in Native
+        // if the process ended before the previous refresh event reached React.
+        const hasCompleteRoomSnapshot = room?.businessSnapshotReady === true;
+        const nextOrders = normalizeOrderRecords(hasCompleteRoomSnapshot
+          ? rows?.vl_orders
+          : mergeById<Order>(orders, rows?.vl_orders));
+        const nextCustomers = normalizeCustomerRecords(hasCompleteRoomSnapshot
+          ? rows?.vl_customers
+          : mergeById<Customer>(customers, rows?.vl_customers));
+        const nextInventory = normalizeInventoryRecords(hasCompleteRoomSnapshot
+          ? rows?.vl_inventory
+          : mergeById<InventoryItem>(inventory, rows?.vl_inventory));
         const synced = await nativeSyncBusinessRecordsToRoom(uid, {
           vl_orders: nextOrders,
           vl_customers: nextCustomers,
