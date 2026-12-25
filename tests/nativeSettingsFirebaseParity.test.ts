@@ -28,7 +28,7 @@ for (const [key, state] of configKeys) {
 }
 assert.ok(native.includes('FIREBASE WEB & ANDROID'), 'Native Settings must expose a Firebase Web and Android panel.');
 assert.ok(native.includes('sendSettingsAction("settings:getFirebaseDiagnostics")'), 'Native Settings must request Firebase diagnostics.');
-assert.ok(native.includes('sendSettingsAction("settings:saveFirebaseConfig"'), 'Native Settings must save the Firebase config through the existing shell action bridge.');
+assert.ok(native.includes('sendSettingsAction(\\n                            "settings:saveFirebaseConfig",'), 'Native Settings must save the Firebase config through the existing shell action bridge.');
 assert.ok(native.includes('sendSettingsAction("settings:clearFirebaseConfig")'), 'Native Settings must expose the existing local-config clear behavior.');
 assert.ok(native.includes('google-services.json'), 'Native Settings must display Android google-services.json status.');
 assert.ok(native.includes('defaultWebClientIdPresent'), 'Native Settings must display Android OAuth Web Client ID status.');
