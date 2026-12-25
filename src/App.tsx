@@ -4560,8 +4560,8 @@ export default function App() {
               vl_inventory: nextInventory,
             }, true);
             if (!synced) throw new Error('Không thể đồng bộ dữ liệu khôi phục vào Room Native.');
-            clearBusinessDeletionMarkers();
           }
+          clearBusinessDeletionMarkers();
           handleApplyFullRestoreSnapshot(snapshot as LocalDatabaseSnapshot);
           setOrders(nextOrders);
           setCustomers(nextCustomers);
