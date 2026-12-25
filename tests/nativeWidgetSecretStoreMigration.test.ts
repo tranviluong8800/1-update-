@@ -14,9 +14,12 @@ assert.ok(secretStore.includes('private static final String PREF = "vl_weather_w
 assert.ok(secretStore.includes('private static final String LEGACY_PREF = "vl_weather_calendar_widget"'), 'Legacy widget preferences must remain available for migration.');
 assert.ok(widgetProvider.includes('private static final String PREFS = "vl_weather_calendar_widget"'), 'Widget appearance/cache must keep its original preference file.');
 assert.ok(secretStore.includes('private static String migrateLegacyCiphertext(Context context, String raw)'), 'Legacy encrypted widget credentials must have an explicit migration path.');
-assert.ok(secretStore.indexOf('String expected = decrypt(raw)') < secretStore.indexOf('target.edit().putString(FIELD, raw).commit()'), 'Legacy ciphertext must decrypt before it is copied into the isolated vault.');
-assert.ok(secretStore.indexOf('target.edit().putString(FIELD, raw).commit()') < secretStore.indexOf('String verified = decrypt(target.getString(FIELD, ""))'), 'Migrated widget ciphertext must be read back and decrypted.');
-assert.ok(secretStore.indexOf('String verified = decrypt(target.getString(FIELD, ""))') < secretStore.indexOf('removeLegacySecretBestEffort(context)'), 'The old widget preference may be cleared only after verification.');
+const migrationStart = secretStore.indexOf('private static String migrateLegacyCiphertext(Context context, String raw)');
+const migrationEnd = secretStore.indexOf('static void save(Context context, String value)', migrationStart);
+const migration = secretStore.slice(migrationStart, migrationEnd);
+assert.ok(migration.indexOf('String expected = decrypt(raw)') < migration.indexOf('if (!target.edit()'), 'Legacy ciphertext must decrypt before it is copied into the isolated vault.');
+assert.ok(migration.indexOf('.putString(FIELD, raw)') < migration.indexOf('String verified = decrypt(target.getString(FIELD, ""))'), 'Migrated widget ciphertext must be read back and decrypted.');
+assert.ok(migration.indexOf('String verified = decrypt(target.getString(FIELD, ""))') < migration.indexOf('removeLegacySecretBestEffort(context)'), 'The old widget preference may be cleared only after verification.');
 const widgetReadStart = secretStore.indexOf('static String read(Context context)');
 const widgetRead = secretStore.slice(widgetReadStart);
 assert.ok(widgetRead.includes('existingKey()') || widgetRead.includes('migrateLegacyCiphertext(context, legacyCiphertext)'), 'Widget credential reads must use the existing device Keystore key.');
