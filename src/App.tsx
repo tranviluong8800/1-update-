@@ -70,6 +70,7 @@ import {
   nativeReadBusinessRecordsFromRoom,
   nativeSyncBusinessRecordsToRoom,
   nativeGetCurrentGps,
+  nativeOpenZalo,
   nativeGetPocketDetectionState,
   nativeGetRecentNativeNotifications,
   nativeReplayLastNotificationTenTimes,
