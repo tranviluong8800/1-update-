@@ -4696,7 +4696,7 @@ export default function App() {
       const item = payload as Partial<BankAccountSaved>;
       const bankId = String(item.bankId || '').trim().toLowerCase();
       const bankName = String(item.bankName || '').trim();
-      const accountNumber = String(item.accountNumber || '').replace(/[^\\d]/g, '');
+      const accountNumber = String(item.accountNumber || '').replace(/[^\d]/g, '');
       const accountOwner = String(item.accountOwner || '').trim();
       if (!bankId || !bankName || !accountNumber) return;
       setSavedBank({ bankId, bankName, accountNumber, accountOwner });
