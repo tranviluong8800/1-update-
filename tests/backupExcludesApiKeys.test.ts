@@ -59,4 +59,4 @@ try {
   else Reflect.deleteProperty(globalThis, 'localStorage');
 }
 
-console.log('Backup credential exclusion: 17 assertions passed.');
+console.log('Backup credential exclusion: 19 assertions passed.');
