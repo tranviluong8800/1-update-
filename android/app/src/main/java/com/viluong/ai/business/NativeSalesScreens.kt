@@ -436,6 +436,7 @@ internal fun NativeCreateOrderScreen(
     var customers by remember { mutableStateOf(listOf<JSONObject>()) }
     var customerSearch by remember { mutableStateOf("") }
     var orderSearch by remember { mutableStateOf("") }
+    var selectedOrderDetailId by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf("") }
     var editingSnapshot by remember { mutableStateOf<JSONObject?>(null) }
     var customerName by remember { mutableStateOf("") }
@@ -467,10 +468,12 @@ internal fun NativeCreateOrderScreen(
     var busy by remember { mutableStateOf(false) }
 
     val orderImagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        val converted = uris.mapNotNull { uri -> compressNativeInventoryImage(context, uri) }
-        converted.firstOrNull()?.let { productImage = it }
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            compressNativeInventoryImage(context, uri)?.let { productImage = it }
+                ?: run { error = "Không đọc được ảnh máy đã chọn." }
+        }
     }
 
     fun load() {
@@ -902,6 +905,7 @@ internal fun NativeCreateOrderScreen(
                     Text("${order.string("productName")} · ${moneyText(order.number("totalPrice"))}",color=TextMuted,fontSize=11.sp)
                     Text("Đã cọc ${moneyText(order.number("depositAmount"))} · Còn ${moneyText(order.number("remainingAmount"))}",color=Color(0xFFB3261E),fontSize=11.sp)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick={selectedOrderDetailId=order.string("id")}) { Text("Chi tiết") }
                         TextButton(onClick={beginEditOrder(order)}) { Text("Sửa") }
                         TextButton(onClick={
                             val orderId=order.string("id")
@@ -998,6 +1002,89 @@ internal fun NativeCreateOrderScreen(
             },
             confirmButton = {
                 TextButton(onClick = { bankPickerOpen = false }) { Text("Đóng") }
+            }
+        )
+    }
+    val selectedOrderDetail = orders.firstOrNull { it.string("id") == selectedOrderDetailId }
+    if (selectedOrderDetail != null) {
+        val detail = selectedOrderDetail
+        val image = detail.string("productImage")
+        val depositDetail = detail.optJSONObject("paymentDeposit")
+        val remainingDetail = detail.optJSONObject("paymentRemaining")
+        val shippingDetail = detail.optJSONObject("shippingPayment")
+        fun paymentLabel(value: String): String = when(value.lowercase(Locale.ROOT)) {
+            "cash" -> "Tiền mặt"
+            "transfer" -> "Chuyển khoản"
+            "cod" -> "Thu hộ COD"
+            else -> value.ifBlank { "Chưa chọn" }
+        }
+        AlertDialog(
+            onDismissRequest = { selectedOrderDetailId = "" },
+            title = { Text("Chi tiết đơn hàng") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 510.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(detail.string("orderCode"), color = GlassCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(detail.string("customerName"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Điện thoại: " + detail.string("phone"), color = TextMuted, fontSize = 11.sp)
+                    if (detail.string("address").isNotBlank()) Text("Địa chỉ: " + detail.string("address"), color = TextMuted, fontSize = 11.sp)
+                    if (image.isNotBlank()) {
+                        NativeInventoryImagePreview(
+                            image,
+                            modifier = Modifier.fillMaxWidth().height(150.dp),
+                            description = detail.string("productName")
+                        )
+                    }
+                    Text("Máy: " + detail.string("productName"), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Số lượng: " + detail.optInt("quantity", 1), color = TextMuted, fontSize = 11.sp)
+                    if (detail.string("inventoryId").isNotBlank()) {
+                        val linkedInventory = inventory.firstOrNull { it.string("id") == detail.string("inventoryId") }
+                        Text(
+                            "Liên kết kho: " + (linkedInventory?.string("name")?.ifBlank { detail.string("inventoryId") } ?: detail.string("inventoryId")),
+                            color = TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Divider(color = Color.White.copy(alpha = 0.45f))
+                    Text("Tổng tiền: " + moneyText(detail.number("totalPrice")), color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Tiền cọc: " + moneyText(detail.number("depositAmount")), color = TextMuted, fontSize = 11.sp)
+                    Text("Còn lại: " + moneyText(detail.number("remainingAmount")), color = Color(0xFFB3261E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (detail.number("shippingFee") > 0.0) {
+                        Text("Phí vận chuyển: " + moneyText(detail.number("shippingFee")), color = TextMuted, fontSize = 11.sp)
+                        Text("Người trả phí: " + if (detail.optString("shippingPaidBy") == "shop") "Cửa hàng" else "Khách hàng", color = TextMuted, fontSize = 11.sp)
+                    }
+                    Text("Thanh toán tiền cọc: " + paymentLabel(depositDetail?.optString("method") ?: detail.string("depositMethod")), color = TextMuted, fontSize = 11.sp)
+                    Text("Thanh toán còn lại: " + paymentLabel(detail.string("remainingMethod").ifBlank { remainingDetail?.optString("method").orEmpty() }), color = TextMuted, fontSize = 11.sp)
+                    if (shippingDetail != null) Text("Thanh toán vận chuyển: " + paymentLabel(shippingDetail.optString("method")), color = TextMuted, fontSize = 11.sp)
+                    val bankDetail = listOfNotNull(depositDetail, remainingDetail, shippingDetail).firstOrNull {
+                        it.optString("bankName").isNotBlank() || it.optString("accountNumber").isNotBlank()
+                    }
+                    if (bankDetail != null) {
+                        Text("Ngân hàng: " + bankDetail.optString("bankName"), color = TextMuted, fontSize = 11.sp)
+                        Text("Số tài khoản: " + bankDetail.optString("accountNumber"), color = TextMuted, fontSize = 11.sp)
+                        Text("Chủ tài khoản: " + bankDetail.optString("accountName"), color = TextMuted, fontSize = 11.sp)
+                    }
+                    if (detail.string("deliveryDate").isNotBlank()) Text("Ngày giao: " + detail.string("deliveryDate"), color = TextMuted, fontSize = 11.sp)
+                    if (detail.string("warranty").isNotBlank()) Text("Bảo hành: " + detail.string("warranty"), color = TextMuted, fontSize = 11.sp)
+                    if (detail.string("status").isNotBlank()) Text("Trạng thái: " + when(detail.string("status")) {
+                        "paid" -> "Đã thanh toán"
+                        "partial" -> "Đã đặt cọc"
+                        "pending" -> "Chưa thanh toán"
+                        else -> detail.string("status")
+                    }, color = TextMuted, fontSize = 11.sp)
+                    if (detail.string("notes").isNotBlank()) Text("Ghi chú: " + detail.string("notes"), color = TextMuted, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedOrderDetailId = ""
+                    beginEditOrder(detail)
+                }) { Text("Sửa đơn") }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedOrderDetailId = "" }) { Text("Đóng") }
             }
         )
     }
