@@ -373,6 +373,16 @@ public final class NativeSalesRepository {
                                          String sourceKey, String deletedKey,
                                          List<JSONObject> currentRows) throws Exception {
         Set<String> previousIds = idsFromSnapshot(readRawRecord(uid, sourceKey));
+        // Some upgraded databases can contain typed Room rows before their matching
+        // vl_* raw snapshot was ever written. Include IDs still present in the tables
+        // (the mutation has not committed yet) so the first deletion is not lost.
+        if ("vl_orders".equals(sourceKey)) {
+            for (NativeOrderEntity row : dao.getOrders(uid)) previousIds.add(row.id);
+        } else if ("vl_customers".equals(sourceKey)) {
+            for (NativeCustomerEntity row : dao.getCustomers(uid)) previousIds.add(row.id);
+        } else if ("vl_inventory".equals(sourceKey)) {
+            for (NativeInventoryEntity row : dao.getInventory(uid)) previousIds.add(row.id);
+        }
         Set<String> currentIds = new HashSet<>();
         for (JSONObject row : currentRows) {
             String id = row.optString("id", "").trim();
