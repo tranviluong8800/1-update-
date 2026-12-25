@@ -883,8 +883,15 @@ internal fun NativeCustomersScreen(
             for(index in 0 until aliases.length()) knownPhones.add(aliases.optString(index,""))
         }
         val hasRealPhone = NativeCustomerPhoneMatcher.isRealVietnameseNumber(orderPhone)
-        if(hasRealPhone) return knownPhones.any { known ->
-            NativeCustomerPhoneMatcher.matches(known, orderPhone)
+        if(hasRealPhone) {
+            val phoneMatches = customers.filter { candidate ->
+                val candidatePhones = mutableListOf(candidate.string("phone"))
+                candidate.optJSONArray("phoneAliases")?.let { aliases ->
+                    for(index in 0 until aliases.length()) candidatePhones.add(aliases.optString(index, ""))
+                }
+                candidatePhones.any { known -> NativeCustomerPhoneMatcher.matches(known, orderPhone) }
+            }
+            return phoneMatches.size == 1 && phoneMatches.first().string("id").trim() == customerId
         }
         val orderName = order.string("customerName").trim()
         val customerName = customer.string("name").trim()
