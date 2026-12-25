@@ -484,3 +484,23 @@ The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed succes
 - Runtime forensic checks remain required for backup contents, Logcat, permissions, process death, lock-screen wake, widgets/tiles, media, OAuth and physical printing.
 
 **Conclusion:** source hardening has advanced, but the security audit and Giai đoạn 3 remain IN PROGRESS until the listed runtime/data-availability items are verified.
+
+
+
+## Addendum 4 — Notification content at rest and in Logcat (26-12-2026)
+
+Source commit with passing Guard: `186e80fbf04d7dd7bb70beb50786754dd0cc588d`.
+
+- `NotificationReaderService` no longer writes the human-readable notification line to Logcat. It logs package/profile/notification IDs, message length and sender-presence only; the actual message remains in the app's History and is still passed to the Reader TTS path.
+- The native recent-notification cache (`recent_notifications_json` and `last_notification_spoken`) has moved out of mixed `vl_bridge_prefs` into `vl_notification_recent_private.xml`.
+- Legacy migration runs in MainActivity before `BridgeActivity.onCreate`, and is also called by the Reader record/read/replay methods. It commits the private copy and reads it back before removing the old keys. If commit/verification fails, callers continue using the old mixed preference file; no history is dropped. If legacy cleanup fails after verified migration, new writes continue in the private file and cleanup is retried.
+- Android legacy backup and Android 12+ cloud/device-transfer rules exclude `vl_notification_recent_private.xml`. The mixed `vl_bridge_prefs.xml` is deliberately not excluded wholesale because it also contains Reader/Quick Settings/TTS configuration; after first successful migration only the two raw notification-text keys are removed.
+- Regression: `nativeNotificationLogPrivacy.test.ts` 9 assertions; `nativeNotificationRecentCachePrivacy.test.ts` 21 assertions; `nativeBackupCredentialExclusion.test.ts` 27 runtime assertions.
+- Guard #338 SUCCESS at the source commit above: 11 Bun test groups PASS, 0 FAIL; all isolated Native JVM data-integrity guards PASS. Release #1514 is still running and must independently confirm the signed APK/V2/package/version/artifact.
+
+### Remaining notification backup risk
+
+- `SEC-NOTIF-BACKUP-01` remains OPEN: a system backup that occurs after the app update but before the user's first launch can still capture the legacy `vl_bridge_prefs.xml` containing old recent-notification text. The entire mixed file is not excluded because that would discard independent Reader/TTS/Quick Settings settings. First launch now migrates before WebView startup; verify the actual Android backup/restore sequence and document whether an app-update migration hook is required.
+- Logcat forensic verification on HONOR/MagicOS and confirmation that no other OEM/service log emits notification text remain runtime gates.
+
+**Conclusion:** notification content logging and post-migration backup exposure are reduced by source changes, but the pre-first-launch backup window and device forensic checks remain OPEN. Giai đoạn 3 remains IN PROGRESS.
