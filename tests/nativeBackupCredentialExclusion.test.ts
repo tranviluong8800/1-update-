@@ -29,5 +29,10 @@ assert.ok(!extractionRules.includes('domain="database"'), 'Android 12+ backup mu
 assert.ok(!extractionRules.includes('domain="file"'), 'Android 12+ backup must retain local user backup archives.');
 assert.ok(!legacyRules.includes('path="vl_weather_calendar_widget.xml"'), 'Widget style and weather cache preferences must remain eligible for backup.');
 assert.ok(!extractionRules.includes('path="vl_weather_calendar_widget.xml"'), 'Shared widget display preferences must not be lost during device transfer.');
+assert.ok(legacyRules.includes('domain="external" path="Download/VILUONG_BUSINESS_DB_BACKUP/"'), 'External pre-Room raw database archives must be excluded from legacy system backup.');
+assert.ok(legacyRules.includes('domain="file" path="VILUONG_BUSINESS_DB_BACKUP/"'), 'Internal fallback pre-Room raw database archives must be excluded from legacy system backup.');
+assert.ok(extractionRules.includes('domain="external" path="Download/VILUONG_BUSINESS_DB_BACKUP/"'), 'External pre-Room archives must be excluded from Android 12+ cloud backup and device transfer.');
+assert.ok(extractionRules.includes('domain="file" path="VILUONG_BUSINESS_DB_BACKUP/"'), 'Internal fallback pre-Room archives must be excluded from Android 12+ cloud backup and device transfer.');
 
-console.log('Android backup credential exclusions: 19 assertions passed.');
+
+console.log('Android backup credential exclusions: 17 assertions passed.');
