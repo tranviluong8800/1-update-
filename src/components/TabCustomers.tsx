@@ -58,9 +58,6 @@ function doesRecordBelongToCustomer(
   const recordPhone = normalizeVNPhone(rec.phone || '');
   const placeholderPhone = normalizeVNPhone('0900000000');
   const hasRealPhone = Boolean(recordPhone && recordPhone !== placeholderPhone);
-  const customerPhones = [customer.phone, ...(customer.phoneAliases || [])]
-    .map((phone) => normalizeVNPhone(phone || ''))
-    .filter(Boolean);
 
   if (hasRealPhone) {
     const phoneMatches = allCustomers.filter((item) =>
