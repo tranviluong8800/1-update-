@@ -1822,8 +1822,11 @@ export default function App() {
   useEffect(() => {
     if (!appReady) return;
     initVoiceUnlockListeners();
-    void initApiKeyManagerVault().catch(() => {});
-    void initServiceApiKeys().catch(() => {});
+    void (async () => {
+      // API vault hydration must finish before Service Keys can migrate the shared Gemini key.
+      await initApiKeyManagerVault();
+      await initServiceApiKeys();
+    })().catch(() => {});
     void verifyDownloadedVoicePersonas()
       .then((verified) => {
         setSettings((prev) => ({ ...prev, downloadedVoices: verified }));
