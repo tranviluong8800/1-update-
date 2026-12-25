@@ -749,8 +749,14 @@ export async function nativeSharePreMigrationDatabaseBackup() {
 
 export interface NativeDataMigrationPlugin {
   syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string }; replaceExisting?: boolean }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
-  syncRoomToLocalStorage: (options: { uid: string }) => Promise<{ records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> }; orderCount: number; customerCount: number; inventoryCount: number }>;
-  readLegacySnapshot: (options: { uid: string }) => Promise<{ records: Record<string, string>; count: number; checksum: string }>;
+  syncRoomToLocalStorage: (options: { uid: string }) => Promise<{
+    records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> };
+    orderCount: number;
+    customerCount: number;
+    inventoryCount: number;
+    businessSnapshotReady: boolean;
+    businessDeletedIds: { orders: string[]; customers: string[]; inventory: string[] };
+  }>;
 }
 
 export async function nativeConsumePendingNativeShellTab(): Promise<string> {
@@ -776,34 +782,7 @@ export async function nativeOpenNativeShell(uid: string, records: {
 export async function nativeReadBusinessRecordsFromRoom(uid: string) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
-  const room = await NativeDataMigration.syncRoomToLocalStorage({ uid: normalizedUid });
-  // The raw snapshot is the durable marker that all three datasets have completed
-  // their first transfer. Native CRUD keeps each matching snapshot current. This
-  // lets callers distinguish a genuinely empty Room dataset from an uninitialized one.
-  const snapshot = await NativeDataMigration.readLegacySnapshot({ uid: normalizedUid });
-  const businessSnapshotReady = ['vl_orders', 'vl_customers', 'vl_inventory'].every((key) =>
-    Object.prototype.hasOwnProperty.call(snapshot.records || {}, key)
-  );
-  const readDeletedIds = (key: string): string[] => {
-    const raw = snapshot.records?.[key];
-    if (raw == null || raw === '') return [];
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      throw new Error(`Danh sách ID đã xóa trong Room bị lỗi định dạng: ${key}.`);
-    }
-    if (!Array.isArray(parsed)) {
-      throw new Error(`Danh sách ID đã xóa trong Room không hợp lệ: ${key}.`);
-    }
-    return parsed.map((value) => String(value ?? '').trim()).filter(Boolean);
-  };
-  const businessDeletedIds = {
-    orders: readDeletedIds('vl_deleted_orders'),
-    customers: readDeletedIds('vl_deleted_customers'),
-    inventory: readDeletedIds('vl_deleted_inventory'),
-  };
-  return { ...room, businessSnapshotReady, businessDeletedIds };
+  return NativeDataMigration.syncRoomToLocalStorage({ uid: normalizedUid });
 }
 
 export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
