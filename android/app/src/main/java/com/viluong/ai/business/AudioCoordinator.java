@@ -124,6 +124,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     // The request lifecycle is main-thread owned; the worker thread only reads the volatile gate.
     private long systemRecognitionBridgeRequestId = 0L;
     private volatile boolean systemRecognitionBridgePendingOrActive = false;
+    // onStopListening ends audio capture but must keep the recognition session alive
+    // until the platform engine delivers onResults/onError.
+    private volatile boolean systemRecognitionStopRequested = false;
 
     private volatile MicMode micMode = MicMode.IDLE;
     private volatile boolean commandMicBusy = false;
@@ -1910,6 +1913,26 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         });
     }
 
+    /**
+     * RecognitionService.onStopListening means "stop capturing and finalize recognition",
+     * not "cancel this request". Keep the request/session ID intact so onResults/onError
+     * from the delegated recognizer can still reach the framework callback.
+     */
+    public void stopSystemRecognitionListening() {
+        mainHandler.post(() -> {
+            if (!systemRecognitionBridgePendingOrActive) return;
+            if (activeRecognizer == null || !commandMicBusy || micMode != MicMode.COMMAND_LISTENING) {
+                systemRecognitionStopRequested = true;
+                return;
+            }
+            try {
+                activeRecognizer.stopListening();
+            } catch (Throwable error) {
+                Log.w(TAG, "System recognition stop-listening request failed", error);
+            }
+        });
+    }
+
     public void stopCommandRecognition() {
         stopCommandRecognitionInternal(false);
     }
@@ -2094,6 +2117,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             }
 
             final long requestId = ++systemRecognitionBridgeRequestId;
+            systemRecognitionStopRequested = false;
             systemRecognitionBridgePendingOrActive = true;
 
             // Invalidate the previous software wake recognizer before taking ownership.
@@ -2273,6 +2297,12 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 recIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN");
             }
             activeRecognizer.startListening(recIntent);
+            if (systemRecognitionStopRequested) {
+                // Android may request stop while the shared wake recorder is releasing.
+                // Start the delegated engine, then stop capture without invalidating its session.
+                systemRecognitionStopRequested = false;
+                activeRecognizer.stopListening();
+            }
         } catch (Exception e) {
             destroyActiveRecognizerOnMain();
             commandMicBusy = false;
@@ -2286,12 +2316,14 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private void finishSystemRecognitionBridgeOnMain(long requestId) {
         if (requestId != systemRecognitionBridgeRequestId) return;
         systemRecognitionBridgePendingOrActive = false;
+        systemRecognitionStopRequested = false;
         systemRecognitionBridgeRequestId++;
     }
 
     private void cancelPendingSystemRecognitionBridgeOnMain() {
         if (!systemRecognitionBridgePendingOrActive) return;
         systemRecognitionBridgePendingOrActive = false;
+        systemRecognitionStopRequested = false;
         systemRecognitionBridgeRequestId++;
     }
 
