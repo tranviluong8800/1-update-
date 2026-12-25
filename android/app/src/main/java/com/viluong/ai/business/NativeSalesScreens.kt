@@ -878,10 +878,6 @@ internal fun NativeCustomersScreen(
         val customerId=customer.string("id").trim()
         if(orderId.isNotEmpty() && customerId.isNotEmpty()) return orderId==customerId
         val orderPhone=order.string("phone").trim()
-        val knownPhones=mutableListOf(customer.string("phone"))
-        customer.optJSONArray("phoneAliases")?.let { aliases ->
-            for(index in 0 until aliases.length()) knownPhones.add(aliases.optString(index,""))
-        }
         val hasRealPhone = NativeCustomerPhoneMatcher.isRealVietnameseNumber(orderPhone)
         if(hasRealPhone) {
             val phoneMatches = customers.filter { candidate ->
