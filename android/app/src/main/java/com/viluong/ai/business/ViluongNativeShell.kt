@@ -2183,9 +2183,7 @@ private fun OverviewScreen(
                 Text("${todayOrders.size} đơn hôm nay · Tổng giá trị đơn đã lưu: ${vnd(totalRevenue)}", color = TextMuted, fontSize = 11.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SummaryTile("Đơn hôm nay", todayOrders.size.toString(), Icons.Rounded.ShoppingBag, Modifier.weight(1f)) {
-                    onOpenSalesSection(VlSalesSection.CREATE)
-                }
+                SummaryTile("Đơn hôm nay", todayOrders.size.toString(), Icons.Rounded.ShoppingBag, Modifier.weight(1f))
                 SummaryTile("Khách hàng", customers.size.toString(), Icons.Rounded.Person, Modifier.weight(1f)) {
                     onOpenSalesSection(VlSalesSection.CUSTOMERS)
                 }
@@ -2195,7 +2193,7 @@ private fun OverviewScreen(
                     onOpenSalesSection(VlSalesSection.INVENTORY)
                 }
                 SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) {
-                    onOpenSalesSection(VlSalesSection.CREATE)
+                    onOpenSalesSection(VlSalesSection.CUSTOMERS)
                 }
             }
             GlassPanel {
@@ -2228,8 +2226,15 @@ private fun OverviewScreen(
 }
 
 @Composable
-private fun SummaryTile(title: String, value: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    GlassPanel(modifier.clickable(onClick = onClick)) {
+private fun SummaryTile(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    val tileModifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
+    GlassPanel(tileModifier) {
         Icon(icon, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
         Text(title, color = TextMuted, fontSize = 11.sp)
         Text(value, color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
