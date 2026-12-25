@@ -1,5 +1,8 @@
 package com.viluong.ai.business;
 
+import java.text.Normalizer;
+import java.util.Locale;
+
 /** Normalizes Vietnamese phone-number formats for stable Native customer matching. */
 final class NativeCustomerPhoneMatcher {
     private NativeCustomerPhoneMatcher() { }
@@ -15,6 +18,33 @@ final class NativeCustomerPhoneMatcher {
         String compact = value.replaceAll("[\\s().-]", "");
         if (compact.startsWith("+")) compact = compact.substring(1);
         return compact.matches("(0\\d{9}|84\\d{9}|0084\\d{9})");
+    }
+
+    /** Match names with the same Vietnamese accent folding used by the React UI. */
+    static boolean matchesName(String left, String right) {
+        String normalizedLeft = normalizeName(left);
+        return !normalizedLeft.isEmpty() && normalizedLeft.equals(normalizeName(right));
+    }
+
+    private static String normalizeName(String value) {
+        if (value == null) return "";
+        String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD);
+        StringBuilder output = new StringBuilder(decomposed.length());
+        for (int offset = 0; offset < decomposed.length();) {
+            int codePoint = decomposed.codePointAt(offset);
+            int type = Character.getType(codePoint);
+            if (type != Character.NON_SPACING_MARK
+                && type != Character.COMBINING_SPACING_MARK
+                && type != Character.ENCLOSING_MARK) {
+                output.appendCodePoint(codePoint);
+            }
+            offset += Character.charCount(codePoint);
+        }
+        return output.toString()
+            .replace('đ', 'd')
+            .replace('Đ', 'D')
+            .toLowerCase(Locale.ROOT)
+            .trim();
     }
 
     /** The app's default placeholder is valid-looking but must never identify a customer. */

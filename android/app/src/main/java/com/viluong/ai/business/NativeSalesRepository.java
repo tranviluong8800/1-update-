@@ -69,8 +69,10 @@ public final class NativeSalesRepository {
             boolean stillSameCustomer = linkedCustomer != null && (
                 hasRealCustomerPhone(nextPhone)
                     ? matchesCustomerPhone(linkedCustomer, nextPhone)
-                    : linkedCustomer.optString("name", "").trim()
-                        .equalsIgnoreCase(order.optString("customerName", "").trim())
+                    : NativeCustomerPhoneMatcher.matchesName(
+                            linkedCustomer.optString("name", ""),
+                            order.optString("customerName", "")
+                        )
             );
             if (!stillSameCustomer) order.remove("customerId");
         }
@@ -203,7 +205,7 @@ public final class NativeSalesRepository {
             boolean legacyContactLink = hasRealCustomerPhone(order.optString("phone", ""))
                 ? matchesCustomerPhone(customer, order.optString("phone", ""))
                 : !orderName.isEmpty()
-                    && orderName.equalsIgnoreCase(customer.optString("name", "").trim());
+                    && NativeCustomerPhoneMatcher.matchesName(orderName, customer.optString("name", ""));
             if (legacyContactLink) {
                 throw new IllegalStateException("Khách hàng đang có đơn hàng hoặc đơn cũ trùng tên chưa xác định được hồ sơ; không thể xóa để tránh mất liên kết lịch sử.");
             }
@@ -284,7 +286,7 @@ public final class NativeSalesRepository {
                 && countCustomersByPhone(customers, phone) == 1;
             boolean nameMatch = !hasRealPhone
                 && referenceCustomerId.isEmpty()
-                && name.equalsIgnoreCase(item.optString("name", "").trim())
+                && NativeCustomerPhoneMatcher.matchesName(name, item.optString("name", ""))
                 && countCustomersByName(customers, name) == 1;
             if (idMatch || phoneMatch || nameMatch) { customer = item; break; }
         }
@@ -376,7 +378,7 @@ public final class NativeSalesRepository {
         }
         String name = order.optString("customerName", "").trim();
         return !name.isEmpty()
-            && name.equalsIgnoreCase(customer.optString("name", "").trim())
+            && NativeCustomerPhoneMatcher.matchesName(name, customer.optString("name", ""))
             && countCustomersByName(customers, name) == 1;
     }
 
@@ -397,7 +399,7 @@ public final class NativeSalesRepository {
         if (name == null || name.trim().isEmpty()) return 0;
         int count = 0;
         for (JSONObject customer : customers) {
-            if (name.trim().equalsIgnoreCase(customer.optString("name", "").trim())) count++;
+            if (NativeCustomerPhoneMatcher.matchesName(name, customer.optString("name", ""))) count++;
         }
         return count;
     }
