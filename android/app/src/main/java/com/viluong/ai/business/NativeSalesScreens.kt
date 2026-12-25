@@ -546,7 +546,7 @@ internal fun NativeCreateOrderScreen(
                     order.put("id",id)
                     order.put("orderCode",old?.string("orderCode")?.takeIf{it.isNotBlank()} ?: "VL-"+SimpleDateFormat("yyMMdd-HHmmss",Locale.US).format(Date()))
                     order.put("customerName",customerName.trim());order.put("phone",phone.trim());order.put("address",address.trim())
-                    val matchedCustomer = customers.firstOrNull { it.string("phone").filter(Char::isDigit) == phone.filter(Char::isDigit) }
+                    val matchedCustomer = customers.firstOrNull { NativeCustomerPhoneMatcher.matches(it.string("phone"), phone) }
                     if (matchedCustomer != null) order.put("customerId", matchedCustomer.string("id"))
                     order.put("productName",productName.trim())
                     if (productImage.isNotBlank()) order.put("productImage",productImage) else order.remove("productImage")
