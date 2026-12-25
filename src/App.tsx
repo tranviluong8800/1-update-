@@ -1058,7 +1058,6 @@ export default function App() {
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
         saveStorageSafe('vl_inventory', nextInventory);
-        clearBusinessDeletionMarkers();
         setBusinessHydrationReady(true);
         setBusinessHydrationError('');
       } catch (error) {
@@ -1110,9 +1109,29 @@ export default function App() {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (disposed) return;
         if (!room?.records) throw new Error('Không đọc được dữ liệu Room sau khi đóng Native Shell.');
-        const nextOrders = normalizeOrderRecords(room.records.vl_orders);
-        const nextCustomers = normalizeCustomerRecords(room.records.vl_customers);
-        const nextInventory = normalizeInventoryRecords(room.records.vl_inventory);
+        const localDeletedIds = readBusinessDeletionMarkers();
+        const deletedIds = {
+          orders: new Set([...(room.businessDeletedIds?.orders || []), ...localDeletedIds.orders]),
+          customers: new Set([...(room.businessDeletedIds?.customers || []), ...localDeletedIds.customers]),
+          inventory: new Set([...(room.businessDeletedIds?.inventory || []), ...localDeletedIds.inventory]),
+        };
+        const nextOrders = normalizeOrderRecords(safeArray<unknown>(room.records.vl_orders)
+          .filter((row) => row && typeof row === 'object'
+            && !deletedIds.orders.has(String((row as { id?: string }).id || ''))));
+        const nextCustomers = normalizeCustomerRecords(safeArray<unknown>(room.records.vl_customers)
+          .filter((row) => row && typeof row === 'object'
+            && !deletedIds.customers.has(String((row as { id?: string }).id || ''))));
+        const nextInventory = normalizeInventoryRecords(safeArray<unknown>(room.records.vl_inventory)
+          .filter((row) => row && typeof row === 'object'
+            && !deletedIds.inventory.has(String((row as { id?: string }).id || ''))));
+        const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+          vl_orders: nextOrders,
+          vl_customers: nextCustomers,
+          vl_inventory: nextInventory,
+        }, true);
+        if (!synced) throw new Error('Không thể hợp nhất dữ liệu Native và các dấu xóa còn chờ.');
+        if (disposed) return;
+        clearBusinessDeletionMarkers();
         setOrders(nextOrders);
         setCustomers(nextCustomers);
         setInventory(nextInventory);
