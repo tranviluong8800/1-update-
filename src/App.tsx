@@ -2840,25 +2840,28 @@ export default function App() {
       let backupSnapshot: LocalDatabaseSnapshot = localSnapshot;
       if (isNativeAndroid()) {
         const uid = String(googleProfile?.uid || '').trim();
-        if (!uid) throw new Error('Không có UID Firebase để sao lưu dữ liệu Native.');
-        const room = await nativeReadBusinessRecordsFromRoom(uid);
-        if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
-        const localDeletedIds = readBusinessDeletionMarkers(uid);
-        const deletedOrderIds = new Set([...(room.businessDeletedIds?.orders || []), ...localDeletedIds.orders]);
-        const deletedCustomerIds = new Set([...(room.businessDeletedIds?.customers || []), ...localDeletedIds.customers]);
-        const deletedInventoryIds = new Set([...(room.businessDeletedIds?.inventory || []), ...localDeletedIds.inventory]);
-        backupSnapshot = {
-          ...localSnapshot,
-          orders: normalizeOrderRecords(safeArray<unknown>(room.records.vl_orders)
-            .filter((row) => row && typeof row === 'object'
-              && !deletedOrderIds.has(String((row as { id?: string }).id || '')))),
-          customers: normalizeCustomerRecords(safeArray<unknown>(room.records.vl_customers)
-            .filter((row) => row && typeof row === 'object'
-              && !deletedCustomerIds.has(String((row as { id?: string }).id || '')))),
-          inventory: normalizeInventoryRecords(safeArray<unknown>(room.records.vl_inventory)
-            .filter((row) => row && typeof row === 'object'
-              && !deletedInventoryIds.has(String((row as { id?: string }).id || '')))),
-        };
+        // When signed out, only the local snapshot is accessible. Never try to
+        // read another account's UID-scoped Room data without an authenticated UID.
+        if (uid) {
+          const room = await nativeReadBusinessRecordsFromRoom(uid);
+          if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
+          const localDeletedIds = readBusinessDeletionMarkers(uid);
+          const deletedOrderIds = new Set([...(room.businessDeletedIds?.orders || []), ...localDeletedIds.orders]);
+          const deletedCustomerIds = new Set([...(room.businessDeletedIds?.customers || []), ...localDeletedIds.customers]);
+          const deletedInventoryIds = new Set([...(room.businessDeletedIds?.inventory || []), ...localDeletedIds.inventory]);
+          backupSnapshot = {
+            ...localSnapshot,
+            orders: normalizeOrderRecords(safeArray<unknown>(room.records.vl_orders)
+              .filter((row) => row && typeof row === 'object'
+                && !deletedOrderIds.has(String((row as { id?: string }).id || '')))),
+            customers: normalizeCustomerRecords(safeArray<unknown>(room.records.vl_customers)
+              .filter((row) => row && typeof row === 'object'
+                && !deletedCustomerIds.has(String((row as { id?: string }).id || '')))),
+            inventory: normalizeInventoryRecords(safeArray<unknown>(room.records.vl_inventory)
+              .filter((row) => row && typeof row === 'object'
+                && !deletedInventoryIds.has(String((row as { id?: string }).id || '')))),
+          };
+        }
       }
       const res = await runSmartBackup({
         // Back up a point-in-time Room snapshot on Android, without writing it back
