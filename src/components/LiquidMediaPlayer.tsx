@@ -92,7 +92,7 @@ declare global {
   }
 }
 
-const loadYouTubeIframeApiAttempt = createYouTubeIframeApiLoader<YTGlobal>();
+const loadYouTubeIframeApiAttempt = createYouTubeIframeApiLoader<YTGlobal>(9000, 2);
 
 export function loadYouTubeIframeApi(): Promise<YTGlobal | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);

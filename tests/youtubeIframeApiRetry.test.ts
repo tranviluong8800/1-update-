@@ -37,47 +37,43 @@ function makeEnvironment() {
   return { windowLike, documentLike, scripts };
 }
 
-test('YouTube IFrame API timeout clears the cached attempt and permits retry', async () => {
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+test('YouTube IFrame API timeout automatically retries with a fresh script', async () => {
   const env = makeEnvironment();
-  const load = createYouTubeIframeApiLoader<FakeApi>(10);
+  const load = createYouTubeIframeApiLoader<FakeApi>(10, 2);
 
-  const firstAttempt = load(env.windowLike, env.documentLike);
-  assert.equal(await firstAttempt, null);
+  const request = load(env.windowLike, env.documentLike);
+  await sleep(35);
   assert.equal(env.scripts[0]?.removed, true, 'Timed-out script must be removed');
-
-  const retry = load(env.windowLike, env.documentLike);
-  assert.notEqual(retry, firstAttempt, 'Retry must not reuse the resolved-null Promise');
-  assert.equal(env.scripts.length, 2, 'Retry must append a fresh API script');
+  assert.equal(env.scripts.length, 2, 'A fresh script must be appended for the bounded retry');
 
   const api: FakeApi = { Player: class FakePlayer {} };
   env.windowLike.YT = api;
   env.windowLike.onYouTubeIframeAPIReady?.();
-  assert.equal(await retry, api);
+  assert.equal(await request, api);
   assert.equal(await load(env.windowLike, env.documentLike), api);
 });
 
-test('YouTube IFrame API network error clears the cached attempt and permits retry', async () => {
+test('YouTube IFrame API network error automatically retries with a fresh script', async () => {
   const env = makeEnvironment();
-  const load = createYouTubeIframeApiLoader<FakeApi>(1000);
+  const load = createYouTubeIframeApiLoader<FakeApi>(1000, 2);
 
-  const firstAttempt = load(env.windowLike, env.documentLike);
+  const request = load(env.windowLike, env.documentLike);
   env.scripts[0]?.onerror?.(new Event('error'));
-  assert.equal(await firstAttempt, null);
+  await sleep(20);
   assert.equal(env.scripts[0]?.removed, true);
-
-  const retry = load(env.windowLike, env.documentLike);
-  assert.notEqual(retry, firstAttempt);
   assert.equal(env.scripts.length, 2);
 
   const api: FakeApi = { Player: class FakePlayer {} };
   env.windowLike.YT = api;
   env.windowLike.onYouTubeIframeAPIReady?.();
-  assert.equal(await retry, api);
+  assert.equal(await request, api);
 });
 
-test('concurrent YouTube API requests share one in-flight script and previous callback', async () => {
+test('concurrent YouTube API requests share one in-flight retry sequence', async () => {
   const env = makeEnvironment();
-  const load = createYouTubeIframeApiLoader<FakeApi>(1000);
+  const load = createYouTubeIframeApiLoader<FakeApi>(1000, 2);
   let previousReadyCalls = 0;
   env.windowLike.onYouTubeIframeAPIReady = () => { previousReadyCalls += 1; };
 
@@ -93,4 +89,20 @@ test('concurrent YouTube API requests share one in-flight script and previous ca
   assert.equal(previousReadyCalls, 1);
 });
 
-console.log('YouTube IFrame API retry and single-flight coverage: 3 runtime tests.');
+test('exhausted YouTube API failures clear the single-flight cache for a future request', async () => {
+  const env = makeEnvironment();
+  const load = createYouTubeIframeApiLoader<FakeApi>(10, 1);
+  const first = load(env.windowLike, env.documentLike);
+  assert.equal(await first, null);
+  assert.equal(env.scripts[0]?.removed, true);
+
+  const retry = load(env.windowLike, env.documentLike);
+  assert.notEqual(retry, first);
+  assert.equal(env.scripts.length, 2);
+  const api: FakeApi = { Player: class FakePlayer {} };
+  env.windowLike.YT = api;
+  env.windowLike.onYouTubeIframeAPIReady?.();
+  assert.equal(await retry, api);
+});
+
+console.log('YouTube IFrame API bounded-retry and single-flight coverage: 4 runtime tests.');

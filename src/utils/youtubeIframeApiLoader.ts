@@ -21,10 +21,12 @@ export interface YouTubeIframeApiDocument {
 
 /**
  * Creates a single-flight YouTube IFrame API loader.
- * Failed/expired attempts are discarded so the next play request can retry.
+ * Failed attempts are retried a bounded number of times; an exhausted attempt
+ * is discarded so a later play request can start a fresh load.
  */
 export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
   timeoutMs = 9000,
+  maxAttempts = 1,
 ) {
   let pendingPromise: Promise<TApi | null> | null = null;
 
@@ -35,8 +37,10 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
     if (windowLike.YT?.Player) return Promise.resolve(windowLike.YT);
     if (pendingPromise) return pendingPromise;
 
-    let attempt!: Promise<TApi | null>;
-    attempt = new Promise<TApi | null>((resolve) => {
+    const attemptLimit = Math.max(1, Math.floor(maxAttempts));
+    const retryDelayMs = Math.min(250, Math.max(10, timeoutMs / 10));
+
+    const runSingleAttempt = (): Promise<TApi | null> => new Promise<TApi | null>((resolve) => {
       let settled = false;
       let timeoutId: ReturnType<typeof setTimeout> | null = null;
       let script: YouTubeIframeApiScript | null = null;
@@ -48,17 +52,10 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
         }
       };
 
-      const finish = (api: TApi | null, retryable: boolean) => {
+      const finish = (api: TApi | null) => {
         if (settled) return;
         settled = true;
         if (timeoutId !== null) clearTimeout(timeoutId);
-
-        if (retryable) {
-          // Defer until the current Promise has been assigned to pendingPromise.
-          void Promise.resolve().then(() => {
-            if (pendingPromise === attempt) pendingPromise = null;
-          });
-        }
         resolve(api);
       };
 
@@ -70,7 +67,7 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
         }
         const api = windowLike.YT?.Player ? windowLike.YT : null;
         restoreReadyHandler();
-        finish(api, api === null);
+        finish(api);
       };
 
       windowLike.onYouTubeIframeAPIReady = handleReady;
@@ -81,7 +78,7 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
           // Remove a script which never completed so a later attempt can retry.
           try { script?.remove(); } catch { /* Ignore a detached script. */ }
         }
-        finish(api, api === null);
+        finish(api);
       }, Math.max(1, timeoutMs));
 
       try {
@@ -94,7 +91,7 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
         script.onerror = () => {
           try { script?.remove(); } catch { /* Ignore a detached script. */ }
           restoreReadyHandler();
-          finish(null, true);
+          finish(null);
         };
         if (!script.parentNode) {
           documentLike.head.appendChild(script);
@@ -102,11 +99,26 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
       } catch {
         try { script?.remove(); } catch { /* Ignore setup cleanup failures. */ }
         restoreReadyHandler();
-        finish(null, true);
+        finish(null);
       }
     });
 
+    let attempt!: Promise<TApi | null>;
+    attempt = (async () => {
+      for (let index = 0; index < attemptLimit; index += 1) {
+        const api = await runSingleAttempt();
+        if (api?.Player) return api;
+        if (index + 1 < attemptLimit) {
+          await new Promise<void>((resolve) => setTimeout(resolve, retryDelayMs));
+        }
+      }
+      return null;
+    })();
+
     pendingPromise = attempt;
+    void attempt.then((api) => {
+      if (!api && pendingPromise === attempt) pendingPromise = null;
+    });
     return attempt;
   };
 }
