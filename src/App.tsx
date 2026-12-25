@@ -217,10 +217,15 @@ type BusinessDeletionKind = 'orders' | 'customers' | 'inventory';
 type BusinessDeletionMarkers = Record<BusinessDeletionKind, string[]>;
 const BUSINESS_DELETION_MARKERS_KEY = 'vl_business_deleted_ids_v1';
 
-function readBusinessDeletionMarkers(): BusinessDeletionMarkers {
+function businessDeletionMarkersStorageKey(uid?: string): string {
+  const accountKey = String(uid || '').trim() || 'local';
+  return `${BUSINESS_DELETION_MARKERS_KEY}:${accountKey}`;
+}
+
+function readBusinessDeletionMarkers(uid?: string): BusinessDeletionMarkers {
   const empty: BusinessDeletionMarkers = { orders: [], customers: [], inventory: [] };
   try {
-    const raw = localStorage.getItem(BUSINESS_DELETION_MARKERS_KEY);
+    const raw = localStorage.getItem(businessDeletionMarkersStorageKey(uid));
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as Partial<BusinessDeletionMarkers>;
     const normalize = (value: unknown) => Array.isArray(value)
@@ -237,21 +242,22 @@ function readBusinessDeletionMarkers(): BusinessDeletionMarkers {
   }
 }
 
-function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string): void {
+function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, uid?: string): void {
   const normalizedId = String(id || '').trim();
   if (!normalizedId) return;
   try {
-    const markers = readBusinessDeletionMarkers();
+    const storageKey = businessDeletionMarkersStorageKey(uid);
+    const markers = readBusinessDeletionMarkers(uid);
     if (!markers[kind].includes(normalizedId)) markers[kind].push(normalizedId);
-    localStorage.setItem(BUSINESS_DELETION_MARKERS_KEY, JSON.stringify(markers));
+    localStorage.setItem(storageKey, JSON.stringify(markers));
   } catch (error) {
     console.warn('[VĨ LƯƠNG] Không lưu được dấu xóa dữ liệu cục bộ:', error);
   }
 }
 
-function clearBusinessDeletionMarkers(): void {
+function clearBusinessDeletionMarkers(uid?: string): void {
   try {
-    localStorage.removeItem(BUSINESS_DELETION_MARKERS_KEY);
+    localStorage.removeItem(businessDeletionMarkersStorageKey(uid));
   } catch {
     // The Room snapshot has already been committed; a stale local marker is safe to replay.
   }
@@ -1048,7 +1054,7 @@ export default function App() {
         if (cancelled) return;
         const rows = room?.records;
         const roomDeletedIds = room?.businessDeletedIds;
-        const localDeletedIds = readBusinessDeletionMarkers();
+        const localDeletedIds = readBusinessDeletionMarkers(uid);
         const deletedIds = {
           orders: [...(roomDeletedIds?.orders || []), ...localDeletedIds.orders],
           customers: [...(roomDeletedIds?.customers || []), ...localDeletedIds.customers],
@@ -1075,7 +1081,7 @@ export default function App() {
           const ordersBeforeSync = ordersRef.current;
           const customersBeforeSync = customersRef.current;
           const inventoryBeforeSync = inventoryRef.current;
-          const markersBeforeSync = readBusinessDeletionMarkers();
+          const markersBeforeSync = readBusinessDeletionMarkers(uid);
           const synced = await nativeSyncBusinessRecordsToRoom(uid, {
             vl_orders: nextOrders,
             vl_customers: nextCustomers,
@@ -1084,7 +1090,7 @@ export default function App() {
           if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
           if (cancelled) return;
 
-          const markersAfterSync = readBusinessDeletionMarkers();
+          const markersAfterSync = readBusinessDeletionMarkers(uid);
           const currentDeletedIds = {
             orders: [...deletedIds.orders, ...markersAfterSync.orders],
             customers: [...deletedIds.customers, ...markersAfterSync.customers],
@@ -1118,7 +1124,7 @@ export default function App() {
           throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể khóa snapshot an toàn. Hãy thử lại.');
         }
         if (cancelled) return;
-        clearBusinessDeletionMarkers();
+        clearBusinessDeletionMarkers(uid);
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
@@ -1201,7 +1207,7 @@ export default function App() {
           return Array.from(merged.values());
         };
         const roomDeletedIds = room.businessDeletedIds;
-        let localDeletedIds = readBusinessDeletionMarkers();
+        let localDeletedIds = readBusinessDeletionMarkers(uid);
         const getDeletedSets = (markers: BusinessDeletionMarkers) => ({
           orders: new Set([...(roomDeletedIds?.orders || []), ...markers.orders]),
           customers: new Set([...(roomDeletedIds?.customers || []), ...markers.customers]),
@@ -1226,7 +1232,7 @@ export default function App() {
           const ordersBeforeSync = ordersRef.current;
           const customersBeforeSync = customersRef.current;
           const inventoryBeforeSync = inventoryRef.current;
-          const markersBeforeSync = readBusinessDeletionMarkers();
+          const markersBeforeSync = readBusinessDeletionMarkers(uid);
           const synced = await nativeSyncBusinessRecordsToRoom(uid, {
             vl_orders: nextOrders,
             vl_customers: nextCustomers,
@@ -1234,7 +1240,7 @@ export default function App() {
           }, true);
           if (!synced) throw new Error('Không thể hợp nhất dữ liệu Native và các dấu xóa còn chờ.');
           if (disposed) return;
-          localDeletedIds = readBusinessDeletionMarkers();
+          localDeletedIds = readBusinessDeletionMarkers(uid);
           deletedIds = getDeletedSets(localDeletedIds);
           const liveOrders = ordersRef.current;
           const liveCustomers = customersRef.current;
@@ -1262,7 +1268,7 @@ export default function App() {
           throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể đồng bộ Native an toàn. Hãy thử lại.');
         }
         if (disposed) return;
-        clearBusinessDeletionMarkers();
+        clearBusinessDeletionMarkers(uid);
         setOrders(nextOrders);
         setCustomers(nextCustomers);
         setInventory(nextInventory);
@@ -3715,7 +3721,7 @@ export default function App() {
 
   const handleDeleteOrder = (orderId: string) => {
     const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
-    persistBusinessDeletionMarker('orders', orderId);
+    persistBusinessDeletionMarker('orders', orderId, googleProfile?.uid);
     const targetCustomer = targetOrder
       ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
       : undefined;
@@ -4648,7 +4654,7 @@ export default function App() {
             if (!uid) throw new Error('Không có UID Firebase để sao lưu dữ liệu Native.');
             const room = await nativeReadBusinessRecordsFromRoom(uid);
             if (!room?.records) throw new Error('Không đọc được dữ liệu kinh doanh từ Room Native.');
-            const localDeletedIds = readBusinessDeletionMarkers();
+            const localDeletedIds = readBusinessDeletionMarkers(uid);
             const deletedOrderIds = new Set([...(room.businessDeletedIds?.orders || []), ...localDeletedIds.orders]);
             const deletedCustomerIds = new Set([...(room.businessDeletedIds?.customers || []), ...localDeletedIds.customers]);
             const deletedInventoryIds = new Set([...(room.businessDeletedIds?.inventory || []), ...localDeletedIds.inventory]);
@@ -4667,7 +4673,7 @@ export default function App() {
               vl_inventory: nextInventory,
             }, true);
             if (!synced) throw new Error('Không thể áp dụng dấu xóa trước khi sao lưu dữ liệu Room.');
-            clearBusinessDeletionMarkers();
+            clearBusinessDeletionMarkers(uid);
             setOrders(nextOrders);
             setCustomers(nextCustomers);
             setInventory(nextInventory);
@@ -4727,7 +4733,7 @@ export default function App() {
             }, true);
             if (!synced) throw new Error('Không thể đồng bộ dữ liệu khôi phục vào Room Native.');
           }
-          clearBusinessDeletionMarkers();
+          clearBusinessDeletionMarkers(uid);
           handleApplyFullRestoreSnapshot(snapshot as LocalDatabaseSnapshot);
           setOrders(nextOrders);
           setCustomers(nextCustomers);
@@ -5544,7 +5550,7 @@ export default function App() {
                                 speakAction('Không thể xóa máy ' + targetItem.name + ' vì đang được gắn với ' + linkedOrders.length + ' đơn hàng. Hãy giữ máy trong kho để bảo toàn liên kết.');
                                 return;
                               }
-                              persistBusinessDeletionMarker('inventory', id);
+                              persistBusinessDeletionMarker('inventory', id, googleProfile?.uid);
                               setInventory((prev) => safeArray<InventoryItem>(prev).filter((i) => i.id !== id));
                               dispatchActionTtsEvent('delete', {
                                 entity: 'kho máy',
@@ -5606,7 +5612,7 @@ export default function App() {
                               speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết hoặc đơn cũ chưa xác định được hồ sơ. Hãy giữ hồ sơ để bảo toàn lịch sử.');
                               return;
                             }
-                            persistBusinessDeletionMarker('customers', customer.id);
+                            persistBusinessDeletionMarker('customers', customer.id, googleProfile?.uid);
                             setCustomers((prev) => safeArray<Customer>(prev).filter((item) => item.id !== customer.id));
                             speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '.');
                           }}
