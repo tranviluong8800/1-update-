@@ -57,6 +57,7 @@ const replayStart = app.indexOf('const handleReplayProactiveSuggestion');
 const replayEnd = app.indexOf('const handleProactiveVoiceReply', replayStart);
 assert.ok(app.slice(replayStart, replayEnd).includes("status: 'pending' as const"), 'Replaying a deferred suggestion must re-arm its voice confirmation state.');
 assert.ok(scanner.includes("if (current?.status === 'pending') beginProactiveVoiceReply(savedSuggestion);"), 'A user action during prompt playback must prevent a stale onEnd callback from reopening the microphone.');
+assert.ok(scanner.includes("if (current?.status !== 'pending') return;"), 'Queued Assistant Work TTS must be skipped after the user dismisses or resolves the suggestion.');
 
 const voiceStart = app.indexOf('const beginProactiveVoiceReply = (sug: ProactiveNotifSuggestion)');
 const voiceEnd = app.indexOf('const handleReplayProactiveSuggestion', voiceStart);
@@ -74,4 +75,4 @@ assert.ok(!app.includes('proactiveReplyRetryRef'), 'The Assistant Work retry sta
 assert.ok(app.includes('if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized))'), 'A spoken No must dismiss the pending suggestion.');
 assert.ok(app.includes("const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry("), 'Notification Reader must not generate customer inquiry prompts itself.');
 
-console.log('Assistant Work History scan and Reader separation: 38 assertions passed.');
+console.log('Assistant Work History scan and Reader separation: 39 assertions passed.');
