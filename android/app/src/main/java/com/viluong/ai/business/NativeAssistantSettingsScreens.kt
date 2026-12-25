@@ -403,6 +403,15 @@ internal fun NativeSettingsScreen(uid: String) {
     var openWeatherKey by remember { mutableStateOf("") }
     var youtubeKey by remember { mutableStateOf("") }
     var googleMapsKey by remember { mutableStateOf("") }
+    var firebaseApiKey by remember { mutableStateOf("") }
+    var firebaseAuthDomain by remember { mutableStateOf("") }
+    var firebaseProjectId by remember { mutableStateOf("") }
+    var firebaseStorageBucket by remember { mutableStateOf("") }
+    var firebaseMessagingSenderId by remember { mutableStateOf("") }
+    var firebaseAppId by remember { mutableStateOf("") }
+    var firebaseWebStatus by remember { mutableStateOf("Chưa kiểm tra cấu hình Firebase.") }
+    var firebaseNativeStatus by remember { mutableStateOf("Chưa kiểm tra Firebase Android.") }
+    var firebaseConfigBusy by remember { mutableStateOf(false) }
     var invoiceTemplateId by remember { mutableStateOf("standard") }
     var wifiPrinterName by remember { mutableStateOf("") }
     var wifiPrinterIp by remember { mutableStateOf("") }
@@ -500,6 +509,31 @@ internal fun NativeSettingsScreen(uid: String) {
         dispatchNativeWebEvent(activity, "vl-native-settings-updated", patch)
         saveMessage = "Đã lưu cài đặt"
     }
+    fun updateFirebaseDiagnostics(payload: JSONObject) {
+        val web = payload.optJSONObject("web") ?: JSONObject()
+        val native = payload.optJSONObject("native")
+        val missingRequired = web.optJSONArray("missingRequiredKeys") ?: JSONArray()
+        val missingOptional = web.optJSONArray("missingOptionalKeys") ?: JSONArray()
+        val source = web.optString("source", "none")
+        firebaseWebStatus = if (web.optBoolean("isCompleteForWebAuth", false)) {
+            "Firebase Web đã đủ khóa · nguồn: $source · Project ID: ${web.optString("projectId", "")}"
+        } else {
+            val missing = (0 until missingRequired.length()).joinToString(", ") { missingRequired.optString(it) }
+            "Firebase Web còn thiếu: ${missing.ifBlank { "chưa xác định" }}"
+        }
+        if (missingOptional.length() > 0) {
+            firebaseWebStatus += " · Thiếu tùy chọn: " + (0 until missingOptional.length()).joinToString(", ") { missingOptional.optString(it) }
+        }
+        firebaseNativeStatus = if (native == null) {
+            "Không đọc được trạng thái Firebase Android."
+        } else {
+            val googleServices = if (native.optBoolean("googleServicesConfigured", false)) "google-services.json ✓" else "google-services.json THIẾU"
+            val client = if (native.optBoolean("defaultWebClientIdPresent", false)) "OAuth Web Client ID ✓" else "OAuth Web Client ID THIẾU"
+            val app = if (native.optBoolean("firebaseAppInitialized", false)) "FirebaseApp ✓" else "FirebaseApp chưa khởi tạo"
+            "$googleServices · $client · $app · Project ID: ${native.optString("androidProjectId", "")}"
+        }
+        firebaseConfigBusy = false
+    }
     fun persistNativeVoiceConfig(
         master: Boolean = AiForegroundService.assistantMasterEnabled,
         lock: Boolean = AiForegroundService.lockScreenAssistantEnabled,
@@ -582,6 +616,16 @@ internal fun NativeSettingsScreen(uid: String) {
             youtubeKey = saved.optString("youtube", "")
             googleMapsKey = saved.optString("googleMaps", "")
         }
+        readNativeWebStorage(activity, "vl_firebase_web_config_v1") { raw ->
+            val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
+            firebaseApiKey = saved.optString("apiKey", "")
+            firebaseAuthDomain = saved.optString("authDomain", "")
+            firebaseProjectId = saved.optString("projectId", "")
+            firebaseStorageBucket = saved.optString("storageBucket", "")
+            firebaseMessagingSenderId = saved.optString("messagingSenderId", "")
+            firebaseAppId = saved.optString("appId", "")
+        }
+        sendSettingsAction("settings:getFirebaseDiagnostics")
         readNativeWebStorage(activity, "vl_invoice_template_v1") { raw ->
             invoiceTemplateId = raw.ifBlank {
                 readNativeWebStorage(activity, "vl_settings") { settingsRaw ->
@@ -620,6 +664,15 @@ internal fun NativeSettingsScreen(uid: String) {
                         val action = result.optString("action", "")
                         val payload = result.optJSONObject("payload") ?: JSONObject()
                         when (action) {
+                            "settings:getFirebaseDiagnostics",
+                            "settings:saveFirebaseConfig",
+                            "settings:clearFirebaseConfig" -> {
+                                firebaseConfigBusy = false
+                                if (action == "settings:saveFirebaseConfig" || action == "settings:clearFirebaseConfig") {
+                                    firebaseWebStatus = payload.optString("message", "Đã cập nhật cấu hình Firebase.")
+                                }
+                                updateFirebaseDiagnostics(payload)
+                            }
                             "settings:saveServiceKeys" -> serviceKeyStatus = payload.optString("message", "Đã lưu khóa dịch vụ phụ trợ.")
                             "settings:restoreBackup" -> backupStatus = payload.optString("message", "Đã gửi yêu cầu khôi phục dữ liệu.")
                             "settings:saveInvoiceTemplate" -> saveMessage = payload.optString("message", "Đã lưu mẫu hóa đơn.")
@@ -854,6 +907,60 @@ internal fun NativeSettingsScreen(uid: String) {
                 Icon(Icons.Rounded.Save, null); Text("Lưu khóa dịch vụ phụ trợ")
             }
             if (serviceKeyStatus.isNotBlank()) Text(serviceKeyStatus, color = GlassCyan, fontSize = 11.sp)
+        }
+
+        GlassPanel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Shield, null, tint = NativeAssistantViolet)
+                Text("FIREBASE WEB & ANDROID", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Nhập Firebase Web config dùng chung với React. Chẩn đoán Android chỉ hiển thị trạng thái cấu hình, không đưa API key vào log hoặc kết quả đồng bộ.", color = TextMuted, fontSize = 11.sp)
+            OutlinedTextField(firebaseApiKey, { firebaseApiKey = it }, label = { Text("VITE_FIREBASE_API_KEY") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(firebaseAuthDomain, { firebaseAuthDomain = it }, label = { Text("VITE_FIREBASE_AUTH_DOMAIN") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(firebaseProjectId, { firebaseProjectId = it }, label = { Text("VITE_FIREBASE_PROJECT_ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(firebaseStorageBucket, { firebaseStorageBucket = it }, label = { Text("VITE_FIREBASE_STORAGE_BUCKET") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(firebaseMessagingSenderId, { firebaseMessagingSenderId = it }, label = { Text("VITE_FIREBASE_MESSAGING_SENDER_ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(firebaseAppId, { firebaseAppId = it }, label = { Text("VITE_FIREBASE_APP_ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Button(
+                    onClick = {
+                        firebaseConfigBusy = true
+                        firebaseWebStatus = "Đang lưu và khởi tạo lại Firebase Web..."
+                        sendSettingsAction(
+                            "settings:saveFirebaseConfig",
+                            JSONObject()
+                                .put("apiKey", firebaseApiKey.trim())
+                                .put("authDomain", firebaseAuthDomain.trim())
+                                .put("projectId", firebaseProjectId.trim())
+                                .put("storageBucket", firebaseStorageBucket.trim())
+                                .put("messagingSenderId", firebaseMessagingSenderId.trim())
+                                .put("appId", firebaseAppId.trim())
+                        )
+                    },
+                    enabled = !firebaseConfigBusy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Lưu Firebase") }
+                OutlinedButton(
+                    onClick = {
+                        firebaseConfigBusy = true
+                        sendSettingsAction("settings:getFirebaseDiagnostics")
+                    },
+                    enabled = !firebaseConfigBusy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Kiểm tra") }
+            }
+            OutlinedButton(
+                onClick = {
+                    firebaseConfigBusy = true
+                    sendSettingsAction("settings:clearFirebaseConfig")
+                    firebaseApiKey = ""; firebaseAuthDomain = ""; firebaseProjectId = ""
+                    firebaseStorageBucket = ""; firebaseMessagingSenderId = ""; firebaseAppId = ""
+                },
+                enabled = !firebaseConfigBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Xóa cấu hình Firebase lưu tay") }
+            Text(firebaseWebStatus, color = TextMuted, fontSize = 11.sp)
+            Text(firebaseNativeStatus, color = TextMuted, fontSize = 11.sp)
         }
 
         GlassPanel {
