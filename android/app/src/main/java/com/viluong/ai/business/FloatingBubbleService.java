@@ -1471,6 +1471,7 @@ public class FloatingBubbleService extends Service {
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
             );
 
+            MainActivity.authorizeInternalWakeIntent(intent);
             startActivity(intent);
             return true;
 
