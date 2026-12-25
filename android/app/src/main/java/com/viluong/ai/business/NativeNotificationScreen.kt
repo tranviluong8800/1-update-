@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
@@ -49,6 +50,8 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     var accessGranted by remember { mutableStateOf(NotificationReaderService.isNotificationAccessGranted(context)) }
     var readerEnabled by remember { mutableStateOf(NotificationReaderService.isReaderEnabled(context)) }
     var notifications by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var monitoredApps by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var monitoredAppsExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var readMode by remember { mutableStateOf("selected") }
     var readDuringDnd by remember { mutableStateOf(false) }
@@ -61,6 +64,27 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
             } ?: "selected"
             readDuringDnd = saved.optBoolean("readNotificationsDuringDnd", false)
         }
+    }
+
+    fun loadMonitoredApps() {
+        readNativeWebStorage(activity, "vl_monitored_apps") { raw ->
+            val array = runCatching { JSONArray(raw.ifBlank { "[]" }) }.getOrDefault(JSONArray())
+            monitoredApps = (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { JSONObject(it.toString()) }
+            }
+        }
+    }
+
+    fun saveMonitoredApps(next: List<JSONObject>) {
+        val safe = next.map { JSONObject(it.toString()) }
+        monitoredApps = safe
+        val array = JSONArray()
+        safe.forEach { array.put(JSONObject(it.toString())) }
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-monitored-apps-updated",
+            JSONObject().put("apps", array)
+        )
     }
 
     fun updateReadMode(mode: String) {
@@ -97,6 +121,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     LaunchedEffect(Unit) {
         refresh()
         loadSharedNotificationSettings()
+        loadMonitoredApps()
     }
 
     DisposableEffect(lifecycle) {
@@ -107,6 +132,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                 if (event == Lifecycle.Event.ON_RESUME) {
                     refresh()
                     loadSharedNotificationSettings()
+                    loadMonitoredApps()
                 }
             }
             lifecycle.addObserver(observer)
