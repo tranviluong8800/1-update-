@@ -58,7 +58,7 @@ const voiceStart = app.indexOf('const beginProactiveVoiceReply = (sug: Proactive
 const voiceEnd = app.indexOf('const handleReplayProactiveSuggestion', voiceStart);
 const voice = app.slice(voiceStart, voiceEnd);
 assert.ok(voice.includes('window.setTimeout(') && voice.includes('10000'), 'Assistant Work voice reply must time out after ten seconds.');
-assert.ok((voice.match(/window\\.setTimeout\\(/g) || []).length === 1, 'Assistant Work must open exactly one listening window.');
+assert.ok((voice.match(/window\.setTimeout\(/g) || []).length === 1, 'Assistant Work must open exactly one listening window.');
 assert.ok(voice.includes('handleDeferProactiveSuggestion(sug.id)'), 'A ten-second timeout must save the suggestion as deferred.');
 assert.ok(!voice.includes('Anh Lương, anh muốn tạo đơn hay để sau ạ?'), 'Timeout must not start a second voice prompt.');
 const replyStart = app.indexOf('const handleProactiveVoiceReply = (command: string): boolean => {');
