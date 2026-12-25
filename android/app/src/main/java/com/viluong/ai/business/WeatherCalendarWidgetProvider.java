@@ -78,8 +78,21 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     public static void cancelWeatherRefreshIfNoWidgets(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        int legacyCount = manager.getAppWidgetIds(new ComponentName(context, WeatherCalendarWidgetProvider.class)).length;
-        if (legacyCount > 0) return;
+        // The refresh alarm serves the entire five-provider widget family. Do not
+        // cancel it when only the classic provider is empty while another style remains.
+        Class<? extends AppWidgetProvider>[] providers = new Class[] {
+            WeatherCalendarWidgetProvider.class,
+            SplitGlassWeatherWidgetProvider.class,
+            HeroCenterWeatherWidgetProvider.class,
+            UltraClearWeatherWidgetProvider.class,
+            HorizonWeatherWidgetProvider.class
+        };
+        int remainingWidgetCount = 0;
+        for (Class<? extends AppWidgetProvider> provider : providers) {
+            int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
+            if (ids != null) remainingWidgetCount += ids.length;
+        }
+        if (remainingWidgetCount > 0) return;
         android.app.AlarmManager alarms = (android.app.AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
         Intent intent = new Intent(context, WidgetActionReceiver.class).setAction(ACTION_PERIODIC_WEATHER);
@@ -111,8 +124,9 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     public static void refreshStyle(Context context, AppWidgetManager manager, int[] ids, int style) {
         if (ids == null || ids.length == 0) return;
+        // AppWidgetProvider.onUpdate delivers concrete IDs for one provider.
+        // Render only those IDs; a family-wide refresh is reserved for the shared alarm.
         refreshAll(context, manager, ids, Math.floorMod(style, STYLE_COUNT));
-        refreshFlipClockWidgets(context);
     }
 
     /** Refresh the dedicated flip-clock widget instances without changing the five legacy styles. */
