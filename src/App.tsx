@@ -489,6 +489,45 @@ export default function App() {
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
 
   useEffect(() => {
+    const handleNativeGoogleConnect = () => {
+      const saveResult = (ok: boolean, message: string, email = '') => {
+        try {
+          localStorage.setItem('vl_native_settings_google_auth_result', JSON.stringify({
+            ok,
+            email,
+            message,
+            updatedAt: new Date().toISOString(),
+          }));
+        } catch {}
+      };
+      void (async () => {
+        const result = await googleSignIn();
+        setGoogleProfile(result.profile);
+        const driveReady = Boolean(result.accessToken || getGoogleAccessToken());
+        setGoogleAccessReady(driveReady);
+        setSettings((previous) => ({
+          ...previous,
+          ownerName: result.profile.displayName || previous.ownerName,
+          googleEmail: result.profile.email || previous.googleEmail,
+        }));
+        if (!driveReady) {
+          saveResult(
+            false,
+            'Đã đăng nhập Google nhưng chưa nhận token Drive/Calendar. Kiểm tra OAuth scopes và Test Users trong Firebase/Google Cloud.',
+            result.profile.email || ''
+          );
+          return;
+        }
+        saveResult(true, `Đã kết nối Google Drive/Calendar: ${result.profile.email || 'tài khoản Google'}.`, result.profile.email || '');
+      })().catch((failure) => {
+        saveResult(false, failure instanceof Error ? failure.message : 'Không đăng nhập được Google.');
+      });
+    };
+    window.addEventListener('vl-native-settings-google-connect', handleNativeGoogleConnect);
+    return () => window.removeEventListener('vl-native-settings-google-connect', handleNativeGoogleConnect);
+  }, []);
+
+  useEffect(() => {
     const handleNativeShopGpsRequest = () => {
       const saveResult = (ok: boolean, message: string) => {
         try {

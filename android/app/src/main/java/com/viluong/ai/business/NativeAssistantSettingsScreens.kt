@@ -425,6 +425,10 @@ internal fun NativeSettingsScreen(uid: String) {
     var serviceKeyStatus by remember { mutableStateOf("") }
     var printerStatus by remember { mutableStateOf("") }
     var backupStatus by remember { mutableStateOf("") }
+    var googleEmail by remember { mutableStateOf("") }
+    var googleAuthStatus by remember { mutableStateOf("") }
+    var googleAuthBusy by remember { mutableStateOf(false) }
+    var lastGoogleAuthResultToken by remember { mutableStateOf("") }
     var pendingBackupJson by remember { mutableStateOf("") }
     var lastNativeResultToken by remember { mutableStateOf("") }
 
@@ -582,6 +586,7 @@ internal fun NativeSettingsScreen(uid: String) {
             shopAddress = saved.optString("shopAddress", "")
             shopLat = if (saved.has("shopLat") && !saved.isNull("shopLat")) saved.optDouble("shopLat") else null
             shopLon = if (saved.has("shopLon") && !saved.isNull("shopLon")) saved.optDouble("shopLon") else null
+            googleEmail = saved.optString("googleEmail", "")
             assistantEnabled = saved.optBoolean("assistantEnabled", assistantEnabled)
             wakeEnabled = saved.optBoolean("backgroundAssistantEverywhere", saved.optBoolean("wakeWordEnabled", wakeEnabled))
             lockScreenEnabled = saved.optBoolean("lockScreenAssistantEnabled", lockScreenEnabled)
@@ -662,6 +667,18 @@ internal fun NativeSettingsScreen(uid: String) {
 
     LaunchedEffect(activity) {
         while (true) {
+            readNativeWebStorage(activity, "vl_native_settings_google_auth_result") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastGoogleAuthResultToken) {
+                        lastGoogleAuthResultToken = token
+                        googleAuthStatus = result.optString("message", "")
+                        googleAuthBusy = false
+                        googleEmail = result.optString("email", googleEmail)
+                    }
+                }
+            }
             readNativeWebStorage(activity, "vl_native_settings_shop_gps_result") { raw ->
                 if (raw.isNotBlank()) {
                     val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
@@ -1069,6 +1086,24 @@ internal fun NativeSettingsScreen(uid: String) {
                 Text("SAO LƯU & KHÔI PHỤC", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Text("Xuất/nhập bản sao JSON của dữ liệu ứng dụng; không đưa API Key vào tệp sao lưu.", color = TextMuted, fontSize = 11.sp)
+            Text(
+                if (googleEmail.isNotBlank()) "Google: $googleEmail"
+                else "Google Drive: chưa có tài khoản được kết nối.",
+                color = TextMuted,
+                fontSize = 11.sp
+            )
+            OutlinedButton(
+                onClick = {
+                    googleAuthBusy = true
+                    googleAuthStatus = "Đang mở đăng nhập Google..."
+                    dispatchNativeWebEvent(activity, "vl-native-settings-google-connect", JSONObject())
+                },
+                enabled = !googleAuthBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (googleAuthBusy) "Đang kết nối Google..." else "Kết nối Google Drive / Calendar")
+            }
+            if (googleAuthStatus.isNotBlank()) Text(googleAuthStatus, color = TextMuted, fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 OutlinedButton(onClick = { exportJsonBackup() }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Save, null); Text("Xuất JSON")
