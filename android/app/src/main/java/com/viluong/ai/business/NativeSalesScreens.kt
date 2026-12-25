@@ -1172,7 +1172,6 @@ internal fun NativeCustomersScreen(
     }
 }
 
-@Composable
 private data class NativeInventoryTemplate(
     val id: String,
     val source: String,
@@ -1185,6 +1184,7 @@ private data class NativeInventoryTemplate(
     val warranty: String
 )
 
+@Composable
 internal fun NativeInventoryScreen(uid: String) {
     val context=LocalContext.current;val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
     val executor=remember{NativeSalesRepository.sharedExecutor()};val main=remember{Handler(Looper.getMainLooper())}
