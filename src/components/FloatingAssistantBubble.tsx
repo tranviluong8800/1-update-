@@ -437,7 +437,7 @@ export const FloatingAssistantBubble: React.FC<FloatingAssistantBubbleProps> = (
   useEffect(() => {
     if (!triggerStopListeningSignal || triggerStopListeningSignal <= 0) return;
     endAssistantSession({ dismissLock: false });
-  }, [triggerStopListeningSignal, isScreenLocked]);
+  }, [triggerStopListeningSignal]);
 
   useEffect(() => {
     if (!assistantEnabled && sessionActiveRef.current) {
