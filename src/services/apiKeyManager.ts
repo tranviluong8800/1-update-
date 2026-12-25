@@ -258,6 +258,16 @@ const inFlightAiRequests = new Map<string, Promise<UnifiedAiResponse>>();
 
 const listeners = new Set<(cfg: ApiKeyManagerConfig) => void>();
 let hydratedFromNative = false;
+let nativeApiKeyConfigCache: ApiKeyManagerConfig | null = null;
+let nativeApiKeyConfigRevision = 0;
+let nativeApiKeyVaultWriteQueue: Promise<void> = Promise.resolve();
+
+function notifyNativeApiVaultError(message: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('vl-native-api-vault-error', {
+    detail: { area: 'ai', message },
+  }));
+}
 
 function defaultConfig(): ApiKeyManagerConfig {
   return {
@@ -363,6 +373,16 @@ function refreshStatusesInPlace(cfg: ApiKeyManagerConfig): ApiKeyManagerConfig {
 }
 
 export function loadApiKeyManagerConfig(): ApiKeyManagerConfig {
+  if (isNativeAndroid()) {
+    if (!nativeApiKeyConfigCache) {
+      const raw = (() => {
+        try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
+      })();
+      nativeApiKeyConfigCache = raw ? (parseStoredApiKeyConfig(raw) || defaultConfig()) : defaultConfig();
+    }
+    return refreshStatusesInPlace(nativeApiKeyConfigCache);
+  }
+
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultConfig();
@@ -370,7 +390,7 @@ export function loadApiKeyManagerConfig(): ApiKeyManagerConfig {
     return refreshStatusesInPlace({
       routingMode: parsed.routingMode === 'round_robin' ? 'round_robin' : 'priority',
       cooldownMinutes: Number(parsed.cooldownMinutes || 20),
-      roundRobinCursor: Number(parsed.roundRobinCursor || 0),
+      roundRobinCursor: Math.max(0, Number(parsed.roundRobinCursor || 0)),
       slots: Array.isArray(parsed.slots)
         ? parsed.slots.slice(0, MAX_API_KEY_SLOTS).map((s, i) => normalizeSlot(s, i))
         : [],
@@ -380,19 +400,49 @@ export function loadApiKeyManagerConfig(): ApiKeyManagerConfig {
   }
 }
 
+async function persistNativeApiKeyConfig(config: ApiKeyManagerConfig): Promise<void> {
+  const bridge = getBridge();
+  if (!bridge?.saveSecureApiKeys || !bridge?.loadSecureApiKeys) {
+    throw new Error('Android Keystore chưa sẵn sàng; API Key chưa được lưu.');
+  }
+
+  const payload = JSON.stringify(refreshStatusesInPlace(config));
+  const saved = await bridge.saveSecureApiKeys({ payload });
+  if (!saved?.saved || !saved.encrypted) {
+    throw new Error('Không xác minh được việc mã hóa API Key bằng Android Keystore.');
+  }
+
+  const verified = await bridge.loadSecureApiKeys();
+  if (!verified?.encrypted || verified.decryptFailed || verified.payload !== payload) {
+    throw new Error('Đọc kiểm tra API vault không khớp; bản lưu cũ được giữ nguyên.');
+  }
+
+  // Remove historical plaintext copies only after encrypted write + read-back succeeded.
+  localStorage.removeItem(STORAGE_KEY);
+  await Preferences.remove({ key: STORAGE_KEY });
+}
+
 export function saveApiKeyManagerConfig(cfg: ApiKeyManagerConfig): ApiKeyManagerConfig {
   const clean = refreshStatusesInPlace(cfg);
-  const serialized = JSON.stringify(clean);
-  try {
-    localStorage.setItem(STORAGE_KEY, serialized);
-  } catch {
-    // Ignore browser quota issues
+  if (isNativeAndroid()) {
+    nativeApiKeyConfigCache = clean;
+    nativeApiKeyConfigRevision += 1;
+    nativeApiKeyVaultWriteQueue = nativeApiKeyVaultWriteQueue
+      .catch(() => undefined)
+      .then(() => persistNativeApiKeyConfig(clean))
+      .catch((error) => {
+        notifyNativeApiVaultError(error instanceof Error ? error.message : 'Không lưu được API Key vào Android Keystore.');
+      });
+  } else {
+    const serialized = JSON.stringify(clean);
+    try {
+      localStorage.setItem(STORAGE_KEY, serialized);
+    } catch {
+      // Ignore browser quota issues
+    }
+    void Preferences.set({ key: STORAGE_KEY, value: serialized }).catch(() => {});
   }
-  void Preferences.set({ key: STORAGE_KEY, value: serialized }).catch(() => {});
-  const bridge = getBridge();
-  if (bridge?.saveSecureApiKeys) {
-    void bridge.saveSecureApiKeys({ payload: serialized }).catch(() => {});
-  }
+
   listeners.forEach((cb) => {
     try {
       cb(clean);
@@ -435,67 +485,143 @@ function hasUsableStoredKeys(config: ApiKeyManagerConfig | null | undefined): bo
 }
 
 export async function initApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
-  const localCfg = loadApiKeyManagerConfig();
-  if (hydratedFromNative) return localCfg;
+  if (hydratedFromNative) return loadApiKeyManagerConfig();
   hydratedFromNative = true;
 
-  const bridge = getBridge();
-  if (bridge?.loadSecureApiKeys) {
+  const localCfg = (() => {
     try {
-      const res = await bridge.loadSecureApiKeys();
-      if (res?.payload && res.payload.trim().startsWith('{')) {
-        const secureCfg = parseStoredApiKeyConfig(res.payload);
-        if (!hasUsableStoredKeys(secureCfg) && !hasUsableStoredKeys(localCfg)) {
-          // Empty secure storage is not authoritative; continue to Preferences in case
-          // keys were saved there by an earlier app version.
-        } else {
-        // Older Android secure-vault records may contain an empty slot list. Never let
-        // that empty record overwrite real keys already present in WebView/Preferences.
-        const merged = usableStoredKeyCount(localCfg) > usableStoredKeyCount(secureCfg)
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? (parseStoredApiKeyConfig(raw) || defaultConfig()) : defaultConfig();
+    } catch {
+      return defaultConfig();
+    }
+  })();
+
+  if (!isNativeAndroid()) {
+    if (!hasUsableStoredKeys(localCfg)) {
+      // Non-Android builds keep the existing browser storage behavior.
+    }
+    const bridge = getBridge();
+    if (bridge?.loadSecureApiKeys) {
+      try {
+        const res = await bridge.loadSecureApiKeys();
+        if (res?.payload && res.payload.trim().startsWith('{')) {
+          const secureCfg = parseStoredApiKeyConfig(res.payload);
+          if (hasUsableStoredKeys(secureCfg) || hasUsableStoredKeys(localCfg)) {
+            const merged = usableStoredKeyCount(localCfg) > usableStoredKeyCount(secureCfg)
+              ? localCfg
+              : (secureCfg || localCfg);
+            const serialized = JSON.stringify(merged);
+            localStorage.setItem(STORAGE_KEY, serialized);
+            void Preferences.set({ key: STORAGE_KEY, value: serialized }).catch(() => {});
+            listeners.forEach((cb) => cb(merged));
+            return merged;
+          }
+        }
+      } catch {
+        // Fall back to browser Preferences/localStorage below.
+      }
+    }
+    try {
+      const prefRes = await Preferences.get({ key: STORAGE_KEY });
+      if (prefRes?.value && prefRes.value.trim().startsWith('{')) {
+        const prefCfg = parseStoredApiKeyConfig(prefRes.value);
+        const merged = usableStoredKeyCount(localCfg) > usableStoredKeyCount(prefCfg)
           ? localCfg
-          : (secureCfg || localCfg);
+          : (prefCfg || localCfg);
         const serialized = JSON.stringify(merged);
         localStorage.setItem(STORAGE_KEY, serialized);
-        void Preferences.set({ key: STORAGE_KEY, value: serialized }).catch(() => {});
-        if (merged === localCfg && hasUsableStoredKeys(localCfg) && bridge?.saveSecureApiKeys) {
-          void bridge.saveSecureApiKeys({ payload: serialized }).catch(() => {});
-        }
         listeners.forEach((cb) => cb(merged));
         return merged;
-        }
       }
+      return localCfg;
     } catch {
-      // Fall back to Preferences / localStorage below
+      return localCfg;
     }
   }
 
+  // Android: read legacy copies for migration, but never write new plaintext copies.
+  let prefsCfg: ApiKeyManagerConfig | null = null;
   try {
     const prefRes = await Preferences.get({ key: STORAGE_KEY });
-    if (prefRes?.value && prefRes.value.trim().startsWith('{')) {
-      const prefCfg = parseStoredApiKeyConfig(prefRes.value);
-      const merged = usableStoredKeyCount(localCfg) > usableStoredKeyCount(prefCfg) ? localCfg : (prefCfg || localCfg);
-      const serialized = JSON.stringify(merged);
-      localStorage.setItem(STORAGE_KEY, serialized);
-      if (merged === localCfg && hasUsableStoredKeys(localCfg)) {
-        void Preferences.set({ key: STORAGE_KEY, value: serialized }).catch(() => {});
-        if (bridge?.saveSecureApiKeys) void bridge.saveSecureApiKeys({ payload: serialized }).catch(() => {});
-      }
-      listeners.forEach((cb) => cb(merged));
-      return merged;
-    }
-    if (localCfg.slots.length > 0) {
-      const serialized = JSON.stringify(localCfg);
-      void Preferences.set({ key: STORAGE_KEY, value: serialized }).catch(() => {});
-      if (bridge?.saveSecureApiKeys) {
-        await bridge.saveSecureApiKeys({ payload: serialized });
-      }
-    }
+    if (prefRes?.value) prefsCfg = parseStoredApiKeyConfig(prefRes.value);
   } catch {
-    // Fall back safely to local cache
+    // The local copy remains available for a one-time encrypted migration.
   }
-  return localCfg;
-}
 
+  const bridge = getBridge();
+  if (!bridge?.loadSecureApiKeys || !bridge?.saveSecureApiKeys) {
+    nativeApiKeyConfigCache = usableStoredKeyCount(localCfg) >= usableStoredKeyCount(prefsCfg)
+      ? localCfg
+      : (prefsCfg || localCfg);
+    notifyNativeApiVaultError('Không kết nối được Android Keystore. Bản khóa cũ chưa bị xóa.');
+    return nativeApiKeyConfigCache;
+  }
+
+  const revisionAtStart = nativeApiKeyConfigRevision;
+  let secureResult: Awaited<ReturnType<typeof bridge.loadSecureApiKeys>>;
+  try {
+    secureResult = await bridge.loadSecureApiKeys();
+  } catch (error) {
+    nativeApiKeyConfigCache = usableStoredKeyCount(localCfg) >= usableStoredKeyCount(prefsCfg)
+      ? localCfg
+      : (prefsCfg || localCfg);
+    notifyNativeApiVaultError(error instanceof Error ? error.message : 'Không đọc được API vault Android.');
+    return nativeApiKeyConfigCache;
+  }
+
+  if (secureResult?.decryptFailed) {
+    // A failed GCM read is never repaired by generating a replacement key or deleting data.
+    nativeApiKeyConfigCache = usableStoredKeyCount(localCfg) >= usableStoredKeyCount(prefsCfg)
+      ? localCfg
+      : (prefsCfg || localCfg);
+    notifyNativeApiVaultError('Không giải mã được API vault. Bản khóa cũ được giữ lại, chưa ghi đè.');
+    listeners.forEach((cb) => cb(nativeApiKeyConfigCache as ApiKeyManagerConfig));
+    return nativeApiKeyConfigCache;
+  }
+
+  const secureCfg = secureResult?.payload
+    ? parseStoredApiKeyConfig(secureResult.payload)
+    : null;
+  let selected = usableStoredKeyCount(localCfg) > usableStoredKeyCount(secureCfg)
+    ? localCfg
+    : (secureCfg || localCfg);
+  if (usableStoredKeyCount(prefsCfg) > usableStoredKeyCount(selected)) {
+    selected = prefsCfg as ApiKeyManagerConfig;
+  }
+
+  // If a user edit raced hydration, keep the in-memory edit and persist it after load.
+  if (revisionAtStart !== nativeApiKeyConfigRevision && nativeApiKeyConfigCache) {
+    selected = nativeApiKeyConfigCache;
+  }
+  nativeApiKeyConfigCache = refreshStatusesInPlace(selected);
+
+  try {
+    const selectedPayload = JSON.stringify(nativeApiKeyConfigCache);
+    const secureAlreadyMatches = Boolean(
+      secureResult?.encrypted === true &&
+      secureResult?.payload === selectedPayload
+    );
+    if (secureAlreadyMatches) {
+      // Secure value is authoritative; remove any plaintext mirrors left by older releases.
+      localStorage.removeItem(STORAGE_KEY);
+      await Preferences.remove({ key: STORAGE_KEY });
+    } else if (nativeApiKeyConfigCache.slots.length > 0 || secureResult?.payload) {
+      await persistNativeApiKeyConfig(nativeApiKeyConfigCache);
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+      await Preferences.remove({ key: STORAGE_KEY });
+    }
+  } catch (error) {
+    // Keep fallback data intact when encryption, verification, or legacy cleanup fails.
+    notifyNativeApiVaultError(error instanceof Error ? error.message : 'Chưa hoàn tất di chuyển API Key vào Android Keystore.');
+  }
+
+  listeners.forEach((cb) => {
+    try { cb(nativeApiKeyConfigCache as ApiKeyManagerConfig); } catch { /* Ignore subscriber errors. */ }
+  });
+  return nativeApiKeyConfigCache;
+}
 export function subscribeApiKeyManager(cb: (cfg: ApiKeyManagerConfig) => void): () => void {
   listeners.add(cb);
   return () => {
