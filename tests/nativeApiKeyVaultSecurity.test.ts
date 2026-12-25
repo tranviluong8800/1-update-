@@ -112,8 +112,15 @@ const googleRestoreStart = googleAuth.indexOf('async function restoreNativeGoogl
 const googleRestoreEnd = googleAuth.indexOf('async function activateAccountScope', googleRestoreStart);
 const googleRestore = googleAuth.slice(googleRestoreStart, googleRestoreEnd);
 assert.ok(googleRestore.includes('legacyProfile?.uid === uid'), 'Legacy token migration must only apply to the same Firebase UID.');
-assert.ok(googleRestore.indexOf('if (saved)') < googleRestore.indexOf('clearLegacyGoogleAccessToken();'), 'Legacy Google tokens must not be removed before encrypted migration succeeds.');
-assert.ok(googleRestore.includes('retain its existing copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
+const legacyMigrationStart = googleRestore.indexOf('const legacyProfile = getStoredGoogleProfile();');
+const legacyMigration = googleRestore.slice(legacyMigrationStart);
+const encryptedSaveStart = legacyMigration.indexOf('if (saved)');
+const encryptedSaveEnd = legacyMigration.indexOf('notifyNativeCredentialVaultError(', encryptedSaveStart);
+assert.ok(encryptedSaveStart >= 0 && encryptedSaveEnd > encryptedSaveStart, 'Legacy token migration must have a separate encrypted-save success branch.');
+assert.ok(legacyMigration.slice(encryptedSaveStart, encryptedSaveEnd).includes('clearLegacyGoogleAccessToken();'), 'Legacy Google tokens must be cleared after successful encrypted migration.');
+const migrationFailure = legacyMigration.slice(encryptedSaveEnd);
+assert.ok(migrationFailure.includes('retain its existing copy for a later migration'), 'A failed migration must preserve existing recovery data without writing a fresh plaintext token.');
+assert.ok(!migrationFailure.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
 
 
-console.log('Android API-key vault security and migration: 61 assertions passed.');
+console.log('Android API-key vault security and migration: 63 assertions passed.');
