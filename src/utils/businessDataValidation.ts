@@ -86,7 +86,10 @@ export interface BusinessDeletionMarkers {
  */
 export function parseBusinessDeletionMarkers(raw: string | null): BusinessDeletionMarkers {
   const empty: BusinessDeletionMarkers = { orders: [], customers: [], inventory: [] };
-  if (raw === null || raw.trim() === '') return empty;
+  if (raw === null) return empty;
+  if (raw.trim() === '') {
+    throw new TypeError('Dấu xóa dữ liệu bán hàng đang rỗng; dừng đồng bộ để tránh hồi sinh bản ghi đã xóa.');
+  }
 
   let parsed: unknown;
   try {
@@ -105,12 +108,16 @@ export function parseBusinessDeletionMarkers(raw: string | null): BusinessDeleti
       throw new TypeError(`Danh sách dấu xóa ${key} không hợp lệ; dừng đồng bộ để tránh khôi phục nhầm bản ghi đã xóa.`);
     }
     const ids: string[] = [];
+    const seen = new Set<string>();
     for (const item of value) {
       if (typeof item !== 'string' && typeof item !== 'number') {
         throw new TypeError(`ID dấu xóa ${key} không hợp lệ; dừng đồng bộ để bảo toàn dữ liệu.`);
       }
       const id = String(item).trim();
-      if (id && !ids.includes(id)) ids.push(id);
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
     }
     return ids;
   };

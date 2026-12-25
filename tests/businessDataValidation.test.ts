@@ -84,6 +84,7 @@ markerAccepts('{"orders":[" ord-1 ","ord-1"],"customers":[]}', {
   inventory: [],
 });
 markerRejects('null');
+markerRejects('');
 markerRejects('[]');
 markerRejects('{invalid');
 markerRejects('{"orders":"not-an-array"}');
