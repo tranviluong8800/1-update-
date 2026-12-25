@@ -104,3 +104,20 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Guard #168 SUCCESS trên HEAD 68151f2c450bff94db8c9f5a8229876fca3da1e0. Release #1344 SUCCESS trên đúng HEAD 68151f2c450bff94db8c9f5a8229876fca3da1e0: TypeScript, bundle, Capacitor sync, 5 widget checks, Gradle Release, xác minh chữ ký V2/package/version và upload artifact đều SUCCESS; artifact 78,195,969 bytes. Release #1342 SUCCESS trên commit 6b402349ab4ef0c26d91ae3c7da71c5eba7611de.
 - main vẫn giữ SHA c9d42e2216c77ae5a2c6389e4bc275c280d33fb8. Không có kiểm thử HONOR/ADB thực tế trong môi trường hiện tại; install/upgrade, permission, restore, widget/tile, media process-death và máy in vật lý vẫn là cổng nghiệm thu thiết bị.
 - Giai đoạn 3 chưa được đánh dấu hoàn tất: Release tại HEAD mới nhất đã xanh; còn cổng runtime HONOR/MagicOS (install/upgrade, permission, restore, widget/tile, media process-death, mic/TTS nền, 20 mẫu hóa đơn, máy in vật lý) và OPEN SECURITY AUDIT về bản sao API key plaintext trong localStorage/Capacitor Preferences.
+
+
+
+## Tiếp tục Giai đoạn 3 — bảo mật credential, backup và voice intent — 26-12-2026
+
+- Android AI API Key và service API Key dùng hai vault AES-GCM tách biệt bằng Android Keystore. Native write staging → commit → decrypt/read-back → so khớp payload → mới publish; vault mã hóa hợp lệ là nguồn dữ liệu có thẩm quyền, không cho bản plaintext cũ hồi sinh key đã xóa.
+- Migration Android đọc bản localStorage/Capacitor Preferences cũ như nguồn phục hồi một lần; chỉ xóa bản cũ sau khi lưu mã hóa và đọc kiểm tra chính xác. Khi bridge/Keystore lỗi, giữ bản phục hồi cũ, cảnh báo và không tạo bản plaintext mới.
+- Google Drive OAuth token được mã hóa trong SharedPreferences riêng, gắn Firebase UID, xác minh sau ghi và chỉ giải mã bằng Keystore alias đã tồn tại. Nếu ghi thất bại, token chỉ giữ trong RAM phiên hiện tại; không tạo bản localStorage mới.
+- Widget weather key đã tách khỏi file SharedPreferences chứa giao diện/cache, có AES-GCM alias riêng, migration ciphertext có xác minh và tombstone để không hồi sinh key sau khi người dùng xóa.
+- Android Backup vẫn bật. Rule legacy và Android 12+ loại trừ đúng các SharedPreferences chứa credential cùng thư mục archive DB raw trước Room; không loại trừ toàn bộ database/files/external-files, giữ backup dữ liệu nghiệp vụ và widget display settings.
+- MainActivity xác minh HMAC-SHA256 cho intent nội bộ của VoiceInteractionService/foreground service/bubble; loại bỏ command extras không tin cậy, kiểm tra Android default-assistant role với system ASSIST. Lệnh gọi điện của AI chỉ tạo thẻ chờ xác nhận; người dùng bấm Gọi ngay mới mở dialer, sau đó xác nhận lần cuối trên dialer.
+- Notification Reader native vẫn ghi History nhưng không gọi proactive Assistant Work analyzer. Media query không còn ghi nguyên văn vào Logcat và yêu cầu phát lại chờ mở khóa tự hết hạn sau 24 giờ.
+- Regression bổ sung: API vault 76 assertion; widget secret 17; backup exclusion 21; Google Drive token 17; assistant intent HMAC 28; assistant call confirmation 11; Notification Reader boundary 8; media privacy 8.
+- Guard #? tại commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` SUCCESS: 11 nhóm Bun test, 0 lỗi; các Native JVM data-integrity guards đều SUCCESS. Commit tiếp theo thay câu thông báo xác nhận dialer và cập nhật test/docs đang chờ Guard/Release riêng; không dùng Guard cũ để kết luận HEAD mới đã xanh.
+- `main` giữ nguyên SHA `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8`; chỉ làm trên `fix/video-player`.
+- Các việc chưa thể đóng bằng CI: backup forensic trên Android; chuyển thiết bị/gỡ-cài lại và phục hồi Keystore; PII plaintext trong Room index/summary; cleartext HTTP policy; QUICKBOOT broadcast authenticity; QUERY_ALL_PACKAGES/Play declaration; OAuth scope/account switching; runtime HONOR/MagicOS cho install/upgrade, permissions, widget/tile, mic/TTS nền, media process-death, 20 mẫu hóa đơn và máy in thật.
+- **Giai đoạn 3 tiếp tục IN PROGRESS. Không có xác nhận HONOR/ADB thật; không đánh dấu hoàn tất khi các cổng runtime và security còn mở.**
