@@ -3199,6 +3199,22 @@ export default function App() {
     }
   };
 
+  const findInventoryItemForOrder = (order: Partial<Order>, rows: InventoryItem[]) => {
+    const inventoryId = String(order.inventoryId || '').trim();
+    if (inventoryId) return rows.find((item) => item.id === inventoryId);
+    const productName = stripAccentsLower(String(order.productName || '').trim());
+    if (!productName) return undefined;
+    return rows.find((item) => stripAccentsLower(item.name) === productName)
+      || rows.find((item) => {
+        const inventoryName = stripAccentsLower(item.name);
+        return inventoryName.includes(productName) || productName.includes(inventoryName);
+      });
+  };
+
+  const getOrderQuantity = (order: Partial<Order>) => {
+    const value = Number(order.quantity);
+    return Number.isFinite(value) && value > 0 ? Math.max(1, Math.floor(value)) : 1;
+  };
   const createOrderRecord = (
     payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
     opts?: { skipActionTts?: boolean }
@@ -3209,8 +3225,16 @@ export default function App() {
       customerName: normalizeVietnamesePersonName(payload.customerName),
       address: normalizeVietnameseAddress(payload.address),
     };
+    const quantity = getOrderQuantity(normalizedPayload);
+    const inventoryCandidate = findInventoryItemForOrder(normalizedPayload, safeArray<InventoryItem>(inventory));
+    const deductFromInventory = Boolean(
+      inventoryCandidate && Number(inventoryCandidate.stock || 0) >= quantity
+    );
     const newOrder: Order = {
       ...normalizedPayload,
+      inventoryId: deductFromInventory ? inventoryCandidate?.id : undefined,
+      quantity,
+      stockDeducted: deductFromInventory,
       id: `ord-${Date.now()}`,
       orderCode,
       createdAt: new Date().toISOString(),
@@ -3265,16 +3289,13 @@ export default function App() {
       ];
     });
 
-    setInventory((prev) =>
-      safeArray<InventoryItem>(prev).map((item) => {
-        const iNorm = stripAccentsLower(item.name);
-        const pNorm = stripAccentsLower(normalizedPayload.productName);
-        if ((iNorm === pNorm || iNorm.includes(pNorm) || pNorm.includes(iNorm)) && item.stock > 0) {
-          return { ...item, stock: item.stock - 1 };
-        }
-        return item;
-      })
-    );
+    if (deductFromInventory && inventoryCandidate) {
+      setInventory((prev) => safeArray<InventoryItem>(prev).map((item) =>
+        item.id === inventoryCandidate.id
+          ? { ...item, stock: Math.max(0, Number(item.stock || 0) - quantity) }
+          : item
+      ));
+    }
 
     if (networkStatus !== 'online') {
       setPendingSyncOrders((prev) =>
@@ -3313,9 +3334,28 @@ export default function App() {
       customerName: normalizeVietnamesePersonName(payload.customerName),
       address: normalizeVietnameseAddress(payload.address),
     };
+    const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
+      === stripAccentsLower(existing.productName || '');
+    const requestedInventory = findInventoryItemForOrder({
+      ...normalizedPayload,
+      inventoryId: sameProductAsExisting ? existing.inventoryId : normalizedPayload.inventoryId,
+    }, safeArray<InventoryItem>(inventory));
+    const oldInventory = (existing.inventoryId || existing.stockDeducted === true)
+      ? findInventoryItemForOrder(existing, safeArray<InventoryItem>(inventory))
+      : undefined;
+    const oldQuantity = getOrderQuantity(existing);
+    const newQuantity = getOrderQuantity({ ...existing, ...normalizedPayload });
+    const canDeductNewInventory = Boolean(requestedInventory && (
+      Number(requestedInventory.stock || 0)
+        + (oldInventory?.id === requestedInventory.id ? oldQuantity : 0)
+        >= newQuantity
+    ));
     const updatedOrder: Order = {
       ...existing,
       ...normalizedPayload,
+      inventoryId: canDeductNewInventory ? requestedInventory?.id : undefined,
+      quantity: newQuantity,
+      stockDeducted: canDeductNewInventory,
       status:
         payload.remainingAmount === 0
           ? 'paid'
@@ -3325,6 +3365,17 @@ export default function App() {
     };
 
     setOrders((prev) => safeArray<Order>(prev).map((o) => (o.id === orderId ? updatedOrder : o)));
+    const stockDeltas = new Map<string, number>();
+    if (oldInventory) stockDeltas.set(oldInventory.id, (stockDeltas.get(oldInventory.id) || 0) + oldQuantity);
+    if (canDeductNewInventory && requestedInventory) {
+      stockDeltas.set(requestedInventory.id, (stockDeltas.get(requestedInventory.id) || 0) - newQuantity);
+    }
+    if (stockDeltas.size > 0) {
+      setInventory((prev) => safeArray<InventoryItem>(prev).map((item) => {
+        const delta = stockDeltas.get(item.id) || 0;
+        return delta ? { ...item, stock: Math.max(0, Number(item.stock || 0) + delta) } : item;
+      }));
+    }
 
     const totalDelta = updatedOrder.totalPrice - existing.totalPrice;
     const debtDelta = updatedOrder.remainingAmount - existing.remainingAmount;
@@ -3368,6 +3419,17 @@ export default function App() {
 
   const handleDeleteOrder = (orderId: string) => {
     const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
+    if (targetOrder && (targetOrder.inventoryId || targetOrder.stockDeducted === true)) {
+      const linkedInventory = findInventoryItemForOrder(targetOrder, safeArray<InventoryItem>(inventory));
+      if (linkedInventory) {
+        const quantity = getOrderQuantity(targetOrder);
+        setInventory((prev) => safeArray<InventoryItem>(prev).map((item) =>
+          item.id === linkedInventory.id
+            ? { ...item, stock: Math.max(0, Number(item.stock || 0) + quantity) }
+            : item
+        ));
+      }
+    }
     setOrders((prev) => safeArray<Order>(prev).filter((o) => o.id !== orderId));
     setPendingSyncOrders((prev) => prev.filter((id) => id !== orderId));
     const nextReminders = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
@@ -5127,6 +5189,14 @@ export default function App() {
                             }}
                             onDeleteItem={(id) => {
                               const targetItem = safeArray<InventoryItem>(inventory).find((i) => i.id === id);
+                              if (!targetItem) return;
+                              const linkedOrders = safeArray<Order>(orders).filter((order) =>
+                                String(order.inventoryId || '').trim() === id
+                              );
+                              if (linkedOrders.length > 0) {
+                                speakAction('Không thể xóa máy ' + targetItem.name + ' vì đang được gắn với ' + linkedOrders.length + ' đơn hàng. Hãy giữ máy trong kho để bảo toàn liên kết.');
+                                return;
+                              }
                               setInventory((prev) => safeArray<InventoryItem>(prev).filter((i) => i.id !== id));
                               dispatchActionTtsEvent('delete', {
                                 entity: 'kho máy',
@@ -5171,8 +5241,25 @@ export default function App() {
                           onEditOrder={(ord) => handleEditOrderFromList(ord)}
                           onDeleteOrder={handleDeleteOrder}
                           onDeleteCustomer={(customer) => {
+                            const linkedOrders = safeArray<Order>(orders).filter((order) => {
+                              const orderCustomerId = String(order.customerId || '').trim();
+                              const customerId = String(customer.id || '').trim();
+                              if (orderCustomerId && customerId) return orderCustomerId === customerId;
+                              const orderPhone = normalizeVNPhone(order.phone || '');
+                              if (orderPhone) {
+                                const customerPhones = [customer.phone, ...(customer.phoneAliases || [])]
+                                  .map((phone) => normalizeVNPhone(phone || ''))
+                                  .filter(Boolean);
+                                return customerPhones.includes(orderPhone);
+                              }
+                              return stripAccentsLower(order.customerName || '') === stripAccentsLower(customer.name || '');
+                            });
+                            if (linkedOrders.length > 0) {
+                              speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết. Hãy giữ hồ sơ để bảo toàn lịch sử.');
+                              return;
+                            }
                             setCustomers((prev) => safeArray<Customer>(prev).filter((item) => item.id !== customer.id));
-                            speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '. Lịch sử đơn hàng vẫn được giữ nguyên.');
+                            speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '.');
                           }}
                           onSpeakAction={speakAction}
                           onSyncCustomerCalendar={async (customer, options) => {
