@@ -278,14 +278,18 @@ public final class NativeSalesRepository {
             referenceCustomerId = reference.optString("id", "").trim();
         }
         boolean hasRealPhone = hasRealCustomerPhone(phone);
+        boolean referenceCustomerIdResolves = !referenceCustomerId.isEmpty()
+            && find(customers, referenceCustomerId) != null;
+        boolean allowContactFallback = NativeCustomerPhoneMatcher.mayFallbackToLegacyCustomerIdentity(
+            referenceCustomerId, referenceCustomerIdResolves
+        );
         for (JSONObject item : customers) {
             boolean idMatch = !referenceCustomerId.isEmpty()
                 && referenceCustomerId.equals(item.optString("id", "").trim());
-            boolean phoneMatch = hasRealPhone
+            boolean phoneMatch = allowContactFallback && hasRealPhone
                 && matchesCustomerPhone(item, phone)
                 && countCustomersByPhone(customers, phone) == 1;
-            boolean nameMatch = !hasRealPhone
-                && referenceCustomerId.isEmpty()
+            boolean nameMatch = allowContactFallback && !hasRealPhone
                 && NativeCustomerPhoneMatcher.matchesName(name, item.optString("name", ""))
                 && countCustomersByName(customers, name) == 1;
             if (idMatch || phoneMatch || nameMatch) { customer = item; break; }
