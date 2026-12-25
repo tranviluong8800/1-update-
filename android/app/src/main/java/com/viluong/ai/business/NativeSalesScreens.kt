@@ -561,7 +561,7 @@ internal fun NativeCreateOrderScreen(
                         it.string("id").trim() == existingCustomerId
                     }
                     val matchedCustomer = if (hasRealCustomerPhone) {
-                        customers.firstOrNull { matchesNativeCustomerPhone(it, phone) }
+                        customers.filter { matchesNativeCustomerPhone(it, phone) }.singleOrNull()
                     } else if (
                         existingLinkedCustomer != null
                             && existingLinkedCustomer.string("name").trim().equals(customerName.trim(), true)
