@@ -65,6 +65,14 @@ final class NativeCustomerPhoneMatcher {
         return hasRealPhone ? matchingPhoneCount == 0 : matchingNameCount == 0;
     }
 
+    /**
+     * Mirrors React lookup: a resolvable stable customer ID is authoritative;
+     * only an absent or stale ID may fall back to a unique legacy phone/name.
+     */
+    static boolean mayFallbackToLegacyCustomerIdentity(String customerId, boolean idResolves) {
+        return customerId == null || customerId.trim().isEmpty() || !idResolves;
+    }
+
     private static String canonicalVietnameseDigits(String digits) {
         if (digits.matches("0\\d{9}")) return digits.substring(1);
         if (digits.matches("84\\d{9}")) return digits.substring(2);

@@ -12,6 +12,7 @@ public final class NativeCustomerPhoneMatcherTest {
         validatesVietnamesePhoneInputFormats();
         excludesTheDefaultPlaceholderFromCustomerIdentity();
         matchesAccentInsensitiveVietnameseNames();
+        onlyMissingCustomerIdsUseLegacyIdentityFallback();
         doesNotCreateProfilesForAmbiguousOrders();
         System.out.println("Native customer phone matcher: " + assertions + " assertions passed.");
     }
@@ -64,6 +65,12 @@ public final class NativeCustomerPhoneMatcherTest {
         assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("090123456"));
         assertTrue(NativeCustomerPhoneMatcher.isRealVietnameseNumber("0901234567"));
         assertTrue(NativeCustomerPhoneMatcher.isRealVietnameseNumber("+84901234567"));
+    }
+
+    private static void onlyMissingCustomerIdsUseLegacyIdentityFallback() {
+        assertTrue(NativeCustomerPhoneMatcher.mayFallbackToLegacyCustomerIdentity("", false));
+        assertTrue(NativeCustomerPhoneMatcher.mayFallbackToLegacyCustomerIdentity("deleted-id", false));
+        assertFalse(NativeCustomerPhoneMatcher.mayFallbackToLegacyCustomerIdentity("existing-other-id", true));
     }
 
     private static void matchesAccentInsensitiveVietnameseNames() {

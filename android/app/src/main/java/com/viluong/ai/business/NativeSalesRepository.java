@@ -368,8 +368,12 @@ public final class NativeSalesRepository {
                                  List<JSONObject> customers) {
         String orderCustomerId = order.optString("customerId", "").trim();
         String customerId = customer.optString("id", "").trim();
-        if (!orderCustomerId.isEmpty() && !customerId.isEmpty()) {
-            return orderCustomerId.equals(customerId);
+        if (!orderCustomerId.isEmpty()) {
+            if (!customerId.isEmpty() && orderCustomerId.equals(customerId)) return true;
+            boolean referencedIdResolves = find(customers, orderCustomerId) != null;
+            if (!NativeCustomerPhoneMatcher.mayFallbackToLegacyCustomerIdentity(
+                orderCustomerId, referencedIdResolves
+            )) return false;
         }
         String orderPhone = order.optString("phone", "").trim();
         if (hasRealCustomerPhone(orderPhone)) {
