@@ -61,7 +61,12 @@ Object.defineProperty(globalThis, 'Storage', {
 Object.defineProperty(globalThis, 'window', {
   configurable: true,
   writable: true,
-  value: { localStorage: storage },
+  value: {
+    localStorage: storage,
+    // Other test files load Capacitor Network after this module is evaluated.
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  },
 });
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
