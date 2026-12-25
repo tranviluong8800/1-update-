@@ -1098,6 +1098,29 @@ internal fun NativeSettingsScreen(uid: String) {
                 Icon(Icons.Rounded.BatteryChargingFull, null, tint = GlassCyan)
                 Text("HONOR / MagicOS: cho phép tự khởi chạy và chạy nền trong Quản lý pin.", color = TextMuted, fontSize = 11.sp)
             }
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Throwable) {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (exception: Throwable) {
+                            voiceStatus = exception.message ?: "Không mở được cài đặt pin Android."
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.BatteryChargingFull, null)
+                Text("Mở cài đặt tối ưu pin")
+            }
         }
     }
     pendingRestoreJson?.let { snapshot ->
