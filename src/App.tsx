@@ -398,6 +398,14 @@ export default function App() {
   const [businessHydrationError, setBusinessHydrationError] = useState('');
   const [customers, setCustomers] = useState<Customer[]>(() => loadCustomersWithMigration().map((customer) => ({ ...customer, name: normalizeVietnamesePersonName(customer.name || ''), address: normalizeVietnameseAddress(customer.address || '') })));
   const [inventory, setInventory] = useState<InventoryItem[]>(loadInventoryWithMigration);
+  // Keep live references so asynchronous Native hydration never overwrites a React
+  // edit made while Room is being read or synced.
+  const ordersRef = useRef(orders);
+  const customersRef = useRef(customers);
+  const inventoryRef = useRef(inventory);
+  useEffect(() => { ordersRef.current = orders; }, [orders]);
+  useEffect(() => { customersRef.current = customers; }, [customers]);
+  useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
   const [settings, setSettings] = useState<AppSettings>(() => {
     const loaded = loadStorage<Partial<AppSettings>>('vl_settings', DEFAULT_SETTINGS);
     const hasExplicitPriority =
@@ -1038,13 +1046,13 @@ export default function App() {
           inventory: [...(roomDeletedIds?.inventory || []), ...localDeletedIds.inventory],
         };
         const nextOrders = normalizeOrderRecords(mergeById<Order>(
-          orders, rows?.vl_orders, deletedIds.orders
+          ordersRef.current, rows?.vl_orders, deletedIds.orders
         ));
         const nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
-          customers, rows?.vl_customers, deletedIds.customers
+          customersRef.current, rows?.vl_customers, deletedIds.customers
         ));
         const nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
-          inventory, rows?.vl_inventory, deletedIds.inventory
+          inventoryRef.current, rows?.vl_inventory, deletedIds.inventory
         ));
         const synced = await nativeSyncBusinessRecordsToRoom(uid, {
           vl_orders: nextOrders,
