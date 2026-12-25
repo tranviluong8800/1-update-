@@ -23,4 +23,5 @@ const confirmEnd = assistant.indexOf('const quickPrompts =', confirmStart);
 const confirm = assistant.slice(confirmStart, confirmEnd);
 assert.ok(confirm.includes('openDeepLink(`tel:${clean}`, `tel:${clean}`)'), 'Only the explicit Gọi ngay button handler may open the dialer.');
 assert.ok(confirm.includes('setDismissedActions'), 'Confirmation action must close the pending action after user interaction.');
-console.log('Native Assistant call confirmation: 10 assertions passed.');
+assert.ok(confirm.includes('Anh bấm Gọi trên màn hình điện thoại để xác nhận lần cuối.'), 'Assistant must distinguish opening the system dialer from placing the actual call.');
+console.log('Native Assistant call confirmation: 11 assertions passed.');
