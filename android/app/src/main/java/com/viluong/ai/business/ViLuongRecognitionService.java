@@ -122,9 +122,9 @@ public class ViLuongRecognitionService extends RecognitionService {
     protected void onStopListening(Callback listener) {
         try {
             AudioCoordinator existing = AudioCoordinator.getExistingInstance();
-            if (existing != null) existing.stopCommandRecognition();
+            if (existing != null) existing.stopSystemRecognitionListening();
         } catch (Throwable error) {
-            android.util.Log.w("ViLuongRecognitionService", "Recognition stop cleanup skipped", error);
+            android.util.Log.w("ViLuongRecognitionService", "Recognition stop-listening request skipped", error);
         }
     }
 }
