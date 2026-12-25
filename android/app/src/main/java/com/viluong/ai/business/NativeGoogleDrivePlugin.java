@@ -104,7 +104,9 @@ public class NativeGoogleDrivePlugin extends Plugin {
             long expiry = p.getLong(KEY_EXPIRY, 0L);
             String uid = p.getString(KEY_UID, "");
             String token = "";
-            if (!iv.isEmpty() && !cipherText.isEmpty() && expiry > System.currentTimeMillis() + 15000L) {
+            boolean accountMatches = !uid.isEmpty() && uid.equals(currentFirebaseUid());
+            if (accountMatches && !iv.isEmpty() && !cipherText.isEmpty()
+                && expiry > System.currentTimeMillis() + 15000L) {
                 token = decryptToken(iv, cipherText);
             }
             JSObject result = new JSObject();
@@ -248,6 +250,8 @@ public class NativeGoogleDrivePlugin extends Plugin {
 
     private String readValidToken() throws Exception {
         SharedPreferences p = prefs();
+        String tokenUid = p.getString(KEY_UID, "");
+        if (tokenUid.isEmpty() || !tokenUid.equals(currentFirebaseUid())) return "";
         if (p.getLong(KEY_EXPIRY, 0L) <= System.currentTimeMillis() + 15000L) return "";
         String iv = p.getString(KEY_IV, "");
         String cipherText = p.getString(KEY_CIPHER, "");
@@ -266,6 +270,19 @@ public class NativeGoogleDrivePlugin extends Plugin {
                 out.write(buffer, 0, read);
             }
             return out.toString("UTF-8");
+        }
+    }
+
+    /** Never use a Keystore token after the Firebase account has changed or signed out. */
+    private String currentFirebaseUid() {
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            Object value = user == null ? null : user.getClass().getMethod("getUid").invoke(user);
+            return value instanceof String ? ((String) value).trim() : "";
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 
