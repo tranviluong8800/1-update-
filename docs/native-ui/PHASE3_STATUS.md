@@ -121,3 +121,15 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - `main` giữ nguyên SHA `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8`; chỉ làm trên `fix/video-player`.
 - Các việc chưa thể đóng bằng CI: backup forensic trên Android; chuyển thiết bị/gỡ-cài lại và phục hồi Keystore; PII plaintext trong Room index/summary; cleartext HTTP policy; QUICKBOOT broadcast authenticity; QUERY_ALL_PACKAGES/Play declaration; OAuth scope/account switching; runtime HONOR/MagicOS cho install/upgrade, permissions, widget/tile, mic/TTS nền, media process-death, 20 mẫu hóa đơn và máy in thật.
 - **Giai đoạn 3 tiếp tục IN PROGRESS. Không có xác nhận HONOR/ADB thật; không đánh dấu hoàn tất khi các cổng runtime và security còn mở.**
+
+
+
+## Cập nhật tách Notification Reader và Assistant Work qua History — 26-12-2026
+
+- Native Notification Reader chỉ ghi thông báo vào History và thực hiện TTS theo cấu hình Reader. Handler Reader không tự tạo customer-inquiry prompt hoặc chạy Assistant Work cho event Native.
+- Mỗi History entry có source, cờ eligible và scanned. Khi có entry Native mới, effect Assistant Work độc lập đọc History, tái dựng NotificationItem và phân tích theo nhóm bank transfer/deposit, customer inquiry, delivery/warranty. History được restore từ backup đánh dấu đã scan để không phát lại prompt cũ.
+- Assistant Work hiển thị hành động xác nhận rõ ràng: Tạo đơn máy / Lưu khách & Nhắc / Không / Xem gốc; câu trả lời giọng nói Có/Không/Để sau dùng lại mic owner hiện có. Cửa sổ nghe tối đa 10 giây, mỗi đợt chỉ có một prompt chiếm mic; bấm hành động sẽ hủy phiên nghe và callback TTS cũ không được mở mic lại.
+- Regression `nativeAssistantWorkHistoryScan.test.ts`: 31 assertions; `nativeNotificationReaderBoundary.test.ts`: 12 assertions. Guard #299 SUCCESS tại commit `bedb38f76ab633579cc691747d54d7dfcf0b623c`, 11 nhóm Bun test PASS, 0 FAIL và toàn bộ isolated Native JVM data-integrity guards PASS.
+- Release #1475 đang chạy trên đúng commit `bedb38f76ab633579cc691747d54d7dfcf0b623c`; chưa xác nhận APK ký/V2 cho đến khi job hoàn tất.
+- Không có thiết bị HONOR/ADB trong môi trường hiện tại; kiểm thử TTS thực tế, mic 10 giây, thông báo ngân hàng/Zalo/Messenger, quyền listener và process-death vẫn là cổng runtime.
+- **Giai đoạn 3 vẫn IN PROGRESS.**
