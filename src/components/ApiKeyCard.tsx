@@ -68,6 +68,8 @@ export const ApiKeyCard: React.FC<ApiKeyCardProps> = ({
     try {
       await onSave(draft.trim());
       showTempFeedback(draft.trim() ? 'Đã lưu key vào máy ✓' : 'Đã xóa key khỏi máy');
+    } catch (error) {
+      showTempFeedback(error instanceof Error ? error.message : 'Không lưu được API Key.');
     } finally {
       setSaving(false);
     }
