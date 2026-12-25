@@ -960,6 +960,10 @@ public class MainActivity extends BridgeActivity {
         // Capture any pre-existing native DB before BridgeActivity can initialize Room.
         NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this);
 
+        // Move raw notification text out of the mixed, backup-eligible reader settings file
+        // before the WebView/Bridge starts. Failure keeps the legacy data intact for retry.
+        NotificationReaderService.migrateLegacyRecentNotificationPrefs(getApplicationContext());
+
         super.onCreate(savedInstanceState);
         try {
             EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
