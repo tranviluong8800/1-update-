@@ -53,7 +53,8 @@ function doesRecordBelongToCustomer(
 ): boolean {
   const cPhone = normalizeVNPhone(customer.phone || '');
   const rPhone = normalizeVNPhone(rec.phone || '');
-  if (cPhone && rPhone && cPhone === rPhone) return true;
+  if (cPhone && rPhone) return cPhone === rPhone;
+  // Fall back to name only when one side has no phone; never override a phone mismatch.
   return stripAccentsLower(rec.customerName) === stripAccentsLower(customer.name);
 }
 

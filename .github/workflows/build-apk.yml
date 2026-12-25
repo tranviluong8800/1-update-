@@ -363,6 +363,7 @@ jobs:
             android/app/src/main/java/com/viluong/ai/business/NativeCustomerPhoneMatcher.java \
             android/app/src/test/java/com/viluong/ai/business/NativeCustomerPhoneMatcherTest.java
           java -cp "$test_classes" com.viluong.ai.business.NativeCustomerPhoneMatcherTest
+          bun run tests/vietnamesePhoneFormat.test.ts
 
       - name: Prepare fixed Android signing keystore
         env:

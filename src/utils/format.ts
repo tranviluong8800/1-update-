@@ -63,6 +63,10 @@ export function normalizeVNPhoneInput(raw: string): string {
     const rest = noSpaces.slice(3).replace(/\D/g, '');
     return `+84${rest}`;
   }
+  if (noSpaces.startsWith('0084')) {
+    const rest = noSpaces.slice(4).replace(/\D/g, '');
+    return `+84${rest}`;
+  }
   if (noSpaces.startsWith('0')) {
     const rest = noSpaces.slice(1).replace(/\D/g, '');
     return `+84${rest}`;
@@ -79,6 +83,9 @@ export function normalizeVNPhone(phone: string): string {
   if (digits.startsWith('+84')) {
     return '0' + digits.slice(3);
   }
+  if (digits.startsWith('0084')) {
+    return '0' + digits.slice(4);
+  }
   if (digits.startsWith('84') && digits.length >= 10) {
     return '0' + digits.slice(2);
   }
@@ -86,9 +93,9 @@ export function normalizeVNPhone(phone: string): string {
 }
 
 export function isValidVNPhone(phone: string): boolean {
-  const clean = phone.replace(/\s+/g, '');
+  const clean = phone.trim().replace(/[\s().-]/g, '');
   if (!clean) return false;
-  return /^(0\d{9}|\+84\d{9}|84\d{9})$/.test(clean);
+  return /^(0\d{9}|\+84\d{9}|84\d{9}|0084\d{9})$/.test(clean);
 }
 
 export function getZaloUrl(phone: string): string {
