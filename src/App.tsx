@@ -5002,7 +5002,7 @@ export default function App() {
           onEnd: () => setWakeTestSignal((v) => v + 1),
         }
       );
-      proactiveReplyTimerRef.current = window.setTimeout(() => setActiveProactiveVoiceSuggestion(null), 12000);
+      proactiveReplyTimerRef.current = window.setTimeout(() => setActiveProactiveVoiceSuggestion(null), 10000);
       return true;
     }
     setActiveProactiveVoiceSuggestion(null);
