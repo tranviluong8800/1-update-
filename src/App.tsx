@@ -5343,6 +5343,64 @@ export default function App() {
       try { localStorage.setItem('vl_saved_wifi_printer_v1', JSON.stringify(saved)); } catch {}
       persistNativeShellActionResult('invoice:saveWifiPrinter', { message: 'Đã lưu máy in mặc định: ' + saved.name });
     },
+    'invoice:testWifi': (payload) => {
+      void (async () => {
+        const item = (payload && typeof payload === 'object' ? payload : {}) as { ip?: unknown; port?: unknown };
+        const ip = String(item.ip || '').trim();
+        const port = Math.max(1, Math.min(65535, Math.trunc(Number(item.port) || 9100)));
+        if (!ip || ip.length > 64) {
+          persistNativeShellActionResult('invoice:testWifi', { message: 'Địa chỉ IP máy in không hợp lệ.' });
+          return;
+        }
+        const result = await nativeTestWifiPrinter(ip, port);
+        persistNativeShellActionResult('invoice:testWifi', {
+          message: result.reachable
+            ? 'Kết nối TCP ' + ip + ':' + port + ' thành công.'
+            : result.error || 'Không kết nối được tới máy in.',
+        });
+      })().catch((error) => {
+        persistNativeShellActionResult('invoice:testWifi', {
+          message: error instanceof Error ? error.message : 'Không kiểm tra được máy in Wi-Fi.',
+        });
+      });
+    },
+    'invoice:testPrintWifi': (payload) => {
+      void (async () => {
+        const item = (payload && typeof payload === 'object' ? payload : {}) as {
+          name?: unknown; ip?: unknown; port?: unknown;
+        };
+        const ip = String(item.ip || '').trim();
+        const port = Math.max(1, Math.min(65535, Math.trunc(Number(item.port) || 9100)));
+        if (!ip || ip.length > 64) {
+          persistNativeShellActionResult('invoice:testPrintWifi', { message: 'Địa chỉ IP máy in không hợp lệ.' });
+          return;
+        }
+        const result = await nativePrintOverWifi({
+          ip,
+          port,
+          copies: 1,
+          text: [
+            '================================',
+            '       VI LUONG BUSINESS',
+            '          TEST PRINT',
+            'Printer: ' + String(item.name || ip),
+            new Date().toLocaleString('vi-VN'),
+            'Wi-Fi TCP / ESC-POS',
+            '================================',
+            '',
+          ].join('\\n'),
+        });
+        persistNativeShellActionResult('invoice:testPrintWifi', {
+          message: result.printed
+            ? 'Đã gửi trang in thử tới ' + ip + ':' + port + '.'
+            : result.error || 'Máy in không nhận trang in thử.',
+        });
+      })().catch((error) => {
+        persistNativeShellActionResult('invoice:testPrintWifi', {
+          message: error instanceof Error ? error.message : 'Không in thử được máy in Wi-Fi.',
+        });
+      });
+    },
     'invoice:saveMediaOptions': (payload) => {
       if (!payload || typeof payload !== 'object') return;
       try {

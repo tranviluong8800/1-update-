@@ -389,6 +389,30 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 else "Chưa lưu máy in Wi-Fi. Có thể cài trong Cài đặt.",
                                 color = TextMuted, fontSize = 11.sp
                             )
+                            OutlinedTextField(
+                                value = wifiPrinterName,
+                                onValueChange = { wifiPrinterName = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Tên máy in Wi-Fi") }
+                            )
+                            OutlinedTextField(
+                                value = wifiPrinterIp,
+                                onValueChange = { wifiPrinterIp = it.trim() },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Địa chỉ IP máy in") },
+                                placeholder = { Text("Ví dụ: 192.168.1.100") }
+                            )
+                            OutlinedTextField(
+                                value = wifiPrinterPort.toString(),
+                                onValueChange = { value ->
+                                    wifiPrinterPort = value.filter(Char::isDigit).toIntOrNull()?.coerceIn(1, 65535) ?: 9100
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Cổng TCP (mặc định 9100)") }
+                            )
                             if (wifiPrinters.isNotEmpty()) {
                                 Box {
                                     OutlinedButton(onClick = { wifiPrinterMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
@@ -429,6 +453,29 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 enabled = wifiPrinterIp.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text("Lưu máy in đang chọn làm mặc định") }
+                            OutlinedButton(
+                                onClick = {
+                                    sendInvoiceAction(
+                                        "invoice:testWifi",
+                                        JSONObject().put("ip", wifiPrinterIp).put("port", wifiPrinterPort)
+                                    )
+                                    printStatus = "Đang kiểm tra kết nối TCP..."
+                                },
+                                enabled = wifiPrinterIp.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Kiểm tra kết nối TCP") }
+                            OutlinedButton(
+                                onClick = {
+                                    sendInvoiceAction(
+                                        "invoice:testPrintWifi",
+                                        JSONObject().put("name", wifiPrinterName)
+                                            .put("ip", wifiPrinterIp).put("port", wifiPrinterPort)
+                                    )
+                                    printStatus = "Đang gửi trang in thử..."
+                                },
+                                enabled = wifiPrinterIp.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("In thử máy in Wi-Fi") }
                             OutlinedButton(onClick = { printSelected("invoice:printBluetooth") }, modifier = Modifier.fillMaxWidth()) {
                                 Text("In qua Bluetooth đã ghép nối")
                             }

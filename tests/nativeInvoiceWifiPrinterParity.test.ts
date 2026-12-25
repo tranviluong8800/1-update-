@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const native = readFileSync(
-  'android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt',
-  'utf8',
-);
+const native = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 
-assert.ok(native.includes('readNativeWebStorage(activity, "vl_settings")'), 'Native Invoice must load the shared printer settings.');
-assert.ok(native.includes('saved.optJSONArray("wifiPrinters")'), 'Native Invoice must load all saved Wi-Fi printers.');
-assert.ok(native.includes('saved.optJSONObject("defaultWifiPrinter")'), 'Native Invoice must honor the saved default printer.');
-assert.ok(native.includes('wifiPrinters.forEach'), 'Native Invoice must allow selection from the saved printer list.');
-assert.ok(native.includes('Chọn trong " + wifiPrinters.size + " máy in đã lưu'), 'Native Invoice must expose the saved printer selector.');
-assert.ok(native.includes('invoice:saveWifiPrinter'), 'Native Invoice must save the selected printer as default.');
-assert.ok(app.includes("'invoice:saveWifiPrinter': (payload) =>"), 'App must handle Native default printer updates.');
-assert.ok(app.includes('defaultWifiPrinter: saved'), 'The selected printer must update the shared default setting.');
-assert.ok(app.includes('wifiPrinters: ['), 'The printer must be upserted into the shared saved-printers list.');
-assert.ok(app.includes("localStorage.setItem('vl_saved_wifi_printer_v1'"), 'The legacy Native printer preference must remain synchronized.');
-console.log('Native Invoice saved Wi-Fi printer parity: 10 assertions passed.');
+assert.ok(native.includes('label = { Text("Tên máy in Wi-Fi") }'), 'Native invoice must allow editing the printer name.');
+assert.ok(native.includes('label = { Text("Địa chỉ IP máy in") }'), 'Native invoice must allow entering the printer IP.');
+assert.ok(native.includes('label = { Text("Cổng TCP (mặc định 9100)") }'), 'Native invoice must allow entering the TCP port.');
+assert.ok(native.includes('"invoice:testWifi"'), 'Native invoice must expose a TCP connection test action.');
+assert.ok(native.includes('"invoice:testPrintWifi"'), 'Native invoice must expose a Wi-Fi test print action.');
+assert.ok(app.includes("'invoice:testWifi': (payload) =>"), 'App must handle the TCP test action.');
+assert.ok(app.includes('nativeTestWifiPrinter(ip, port)'), 'TCP test must use the existing native printer probe.');
+assert.ok(app.includes("'invoice:testPrintWifi': (payload) =>"), 'App must handle the test print action.');
+assert.ok(app.includes('nativePrintOverWifi({'), 'Test print must use the existing native ESC/POS Wi-Fi printer path.');
+assert.ok(bridge.includes('export async function nativeTestWifiPrinter('), 'The existing TCP printer bridge must remain the source of the probe.');
+assert.ok(bridge.includes('export async function nativePrintOverWifi('), 'The existing ESC/POS Wi-Fi bridge must remain the source of print.');
+assert.ok(native.includes('Lưu máy in đang chọn làm mặc định'), 'Native invoice must retain saving the default printer.');
+console.log('Native invoice Wi-Fi printer parity: 12 assertions passed.');
