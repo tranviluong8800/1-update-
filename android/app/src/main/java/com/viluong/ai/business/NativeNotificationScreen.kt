@@ -38,7 +38,7 @@ private fun nativeNotificationItemForJs(item: JSONObject): JSONObject {
         .put("sender", item.optString("sender", ""))
         .put("message", item.optString("message", item.optString("logLine", "")))
         .put("timestamp", Instant.ofEpochMilli(timestamp).toString())
-        .put("readAloud", false)
+        .put("readAloud", item.optBoolean("readAloud", item.optBoolean("read", false)))
 }
 
 @Composable
@@ -50,6 +50,37 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     var readerEnabled by remember { mutableStateOf(NotificationReaderService.isReaderEnabled(context)) }
     var notifications by remember { mutableStateOf(emptyList<JSONObject>()) }
     var query by remember { mutableStateOf("") }
+    var readMode by remember { mutableStateOf("selected") }
+    var readDuringDnd by remember { mutableStateOf(false) }
+
+    fun loadSharedNotificationSettings() {
+        readNativeWebStorage(activity, "vl_settings") { raw ->
+            val saved = runCatching { JSONObject(raw.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+            readMode = saved.optString("notificationReadMode", "selected").takeIf {
+                it in setOf("all", "selected", "important", "off")
+            } ?: "selected"
+            readDuringDnd = saved.optBoolean("readNotificationsDuringDnd", false)
+        }
+    }
+
+    fun updateReadMode(mode: String) {
+        if (mode !in setOf("all", "selected", "important", "off")) return
+        readMode = mode
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-settings-updated",
+            JSONObject().put("notificationReadMode", mode)
+        )
+    }
+
+    fun updateReadDuringDnd(enabled: Boolean) {
+        readDuringDnd = enabled
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-settings-updated",
+            JSONObject().put("readNotificationsDuringDnd", enabled)
+        )
+    }
 
     fun refresh() {
         accessGranted = NotificationReaderService.isNotificationAccessGranted(context)
@@ -63,14 +94,20 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
         dispatchNativeWebEvent(activity, "vl-native-shell-action", detail)
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        loadSharedNotificationSettings()
+    }
 
     DisposableEffect(lifecycle) {
         if (lifecycle == null) {
             onDispose { }
         } else {
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) refresh()
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    refresh()
+                    loadSharedNotificationSettings()
+                }
             }
             lifecycle.addObserver(observer)
             onDispose { lifecycle.removeObserver(observer) }
@@ -128,6 +165,39 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                         readerEnabled = NotificationReaderService.isReaderEnabled(context)
                     }
                 )
+            }
+            HorizontalDivider(color = Color.White.copy(alpha = .65f))
+            Text("Chế độ đọc thông báo", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            val readModes = listOf(
+                Triple("all", "Tất cả", "Đọc mọi thông báo"),
+                Triple("selected", "App đã chọn", "Theo danh sách app"),
+                Triple("important", "Quan trọng", "Ngân hàng, cuộc gọi"),
+                Triple("off", "Tắt đọc", "Chỉ lưu lịch sử")
+            )
+            readModes.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    row.forEach { option ->
+                        val active = readMode == option.first
+                        if (active) {
+                            Button(
+                                onClick = { updateReadMode(option.first) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(option.second, fontSize = 11.sp) }
+                        } else {
+                            OutlinedButton(
+                                onClick = { updateReadMode(option.first) },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(option.second, fontSize = 11.sp) }
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Đọc khi bật Không làm phiền", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Chỉ đọc khi Android/MagicOS cho phép nhận thông báo.", color = TextMuted, fontSize = 10.sp)
+                }
+                Switch(checked = readDuringDnd, onCheckedChange = ::updateReadDuringDnd)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
