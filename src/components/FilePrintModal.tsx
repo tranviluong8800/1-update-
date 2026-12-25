@@ -38,6 +38,8 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pdfCanvasRef = useRef<HTMLCanvasElement>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const pdfLoadingTaskRef = useRef<ReturnType<typeof pdfjsLib.getDocument> | null>(null);
+  const fileLoadGenerationRef = useRef(0);
 
   const [fileName, setFileName] = useState('');
   const [fileSizeLabel, setFileSizeLabel] = useState('');
@@ -69,9 +71,11 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
 
   useEffect(() => {
     return () => {
-      const doc = pdfDocRef.current;
+      fileLoadGenerationRef.current += 1;
       pdfDocRef.current = null;
-      if (doc) void doc.destroy().catch(() => undefined);
+      const loadingTask = pdfLoadingTaskRef.current;
+      pdfLoadingTaskRef.current = null;
+      if (loadingTask) void loadingTask.destroy().catch(() => undefined);
     };
   }, []);
 
@@ -162,9 +166,12 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
       return;
     }
 
-    const previousPdfDoc = pdfDocRef.current;
+    const generation = fileLoadGenerationRef.current + 1;
+    fileLoadGenerationRef.current = generation;
+    const previousLoadingTask = pdfLoadingTaskRef.current;
+    pdfLoadingTaskRef.current = null;
     pdfDocRef.current = null;
-    if (previousPdfDoc) void previousPdfDoc.destroy().catch(() => undefined);
+    if (previousLoadingTask) void previousLoadingTask.destroy().catch(() => undefined);
     if (pdfCanvasRef.current) {
       pdfCanvasRef.current.width = 0;
       pdfCanvasRef.current.height = 0;
@@ -182,14 +189,25 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
     try {
       if (isPdf) {
         const buf = await file.arrayBuffer();
+        if (generation !== fileLoadGenerationRef.current) return;
         const bytes = new Uint8Array(buf);
         const loadingTask = pdfjsLib.getDocument({ data: bytes });
+        pdfLoadingTaskRef.current = loadingTask;
         const doc = await loadingTask.promise;
+        if (generation !== fileLoadGenerationRef.current) {
+          await loadingTask.destroy().catch(() => undefined);
+          if (pdfLoadingTaskRef.current === loadingTask) pdfLoadingTaskRef.current = null;
+          return;
+        }
         pdfDocRef.current = doc;
         setPdfNumPages(doc.numPages);
         setFileKind('pdf');
 
-        window.setTimeout(() => void renderPdfPageToCanvas(1), 60);
+        window.setTimeout(() => {
+          if (generation === fileLoadGenerationRef.current) {
+            void renderPdfPageToCanvas(1);
+          }
+        }, 60);
       } else if (isImg) {
         const reader = new FileReader();
         const resultUrl = await new Promise<string>((resolve, reject) => {
@@ -197,14 +215,19 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
           reader.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
           reader.readAsDataURL(file);
         });
+        if (generation !== fileLoadGenerationRef.current) return;
         setImageDataUrl(resultUrl);
         setFileKind('image');
       } else {
         const txt = await file.text();
+        if (generation !== fileLoadGenerationRef.current) return;
         setRawTextContent(txt);
         setFileKind('text');
       }
     } catch (err) {
+      if (generation !== fileLoadGenerationRef.current) return;
+      pdfDocRef.current = null;
+      pdfLoadingTaskRef.current = null;
       setErrorMsg(
         err instanceof Error && err.message
           ? err.message
@@ -212,7 +235,7 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
       );
       setFileKind(null);
     } finally {
-      setLoadingFile(false);
+      if (generation === fileLoadGenerationRef.current) setLoadingFile(false);
     }
   };
 
