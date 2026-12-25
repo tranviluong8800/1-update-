@@ -353,7 +353,7 @@ jobs:
           test -f android/gradle/wrapper/gradle-wrapper.jar
           chmod +x android/gradlew
 
-      - name: Test Native customer phone matching
+      - name: Test Native customer phone and order stock reconciliation
         shell: bash
         run: |
           set -euo pipefail
@@ -364,6 +364,7 @@ jobs:
             android/app/src/test/java/com/viluong/ai/business/NativeCustomerPhoneMatcherTest.java
           java -cp "$test_classes" com.viluong.ai.business.NativeCustomerPhoneMatcherTest
           bun run tests/vietnamesePhoneFormat.test.ts
+          bun run tests/orderStockReconciliation.test.ts
 
       - name: Prepare fixed Android signing keystore
         env:

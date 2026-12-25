@@ -17,6 +17,7 @@ import {
 } from '../types/app';
 import { stripAccentsLower } from '../utils/assistantEngine';
 import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from '../utils/businessDataNormalization';
+import { getReturnedOrderStockQuantity } from '../utils/orderStock';
 import {
   compressImageFileToDataUrl,
   formatMoneyInput,
@@ -1198,11 +1199,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         ? orders.find((order) => order.id === editingOrderId)
         : undefined;
       const requiredQuantity = Math.max(1, Math.floor(Number(existingOrder?.quantity) || 1));
-      const returnedQuantity = existingOrder
-        && existingOrder.inventoryId === selectedInventory.id
-        && existingOrder.stockDeducted !== false
-        ? requiredQuantity
-        : 0;
+      // Mirror App.tsx reconciliation: legacy name-matched orders restore one unit,
+      // ID-linked orders restore their saved quantity, and explicit false restores none.
+      const returnedQuantity = getReturnedOrderStockQuantity(existingOrder, selectedInventory, inventory);
       const availableQuantity = Number(selectedInventory.stock || 0) + returnedQuantity;
       if (availableQuantity < requiredQuantity) {
         showCapsuleNotice({
