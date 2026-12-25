@@ -14,6 +14,30 @@ export function getClearedHabitKeys(): HabitKey[] {
   }
 }
 
+/** Restore only recognized clear markers and persist them before recomputing habits. */
+export function restoreClearedHabitKeys(keys: readonly string[]): HabitKey[] {
+  const allowed: HabitKey[] = ['topProduct', 'topDeliveryHour', 'commonDeposit', 'topCustomer'];
+  const allowedSet = new Set<string>(allowed);
+  const restored = Array.from(new Set(keys.filter((key): key is HabitKey => allowedSet.has(key))));
+  localStorage.setItem(HABITS_CLEARED_KEY, JSON.stringify(restored));
+  return restored;
+}
+
+/** Keep restored learned values hidden when the corresponding habit was cleared. */
+export function applyClearedHabitKeysToSnapshot(
+  habits: LearnedHabits,
+  keys: readonly string[],
+): LearnedHabits {
+  const cleared = new Set(keys);
+  return {
+    ...habits,
+    topProduct: cleared.has('topProduct') ? null : habits.topProduct,
+    topDeliveryHour: cleared.has('topDeliveryHour') ? null : habits.topDeliveryHour,
+    commonDeposit: cleared.has('commonDeposit') ? null : habits.commonDeposit,
+    topCustomer: cleared.has('topCustomer') ? null : habits.topCustomer,
+  };
+}
+
 export function clearSingleHabitKey(key: HabitKey): void {
   const existing = getClearedHabitKeys();
   if (!existing.includes(key)) {

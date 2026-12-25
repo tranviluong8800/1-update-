@@ -379,6 +379,7 @@ jobs:
           bun run tests/orderStockReconciliation.test.ts
           bun run tests/businessDataValidation.test.ts
           bun run tests/backupSnapshotFields.test.ts
+          bun run tests/habitRestore.test.ts
 
       - name: Prepare fixed Android signing keystore
         env:

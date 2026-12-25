@@ -86,11 +86,14 @@ import {
   nativePrintWithAndroidPrintManager,
 } from './utils/capacitorBridge';
 import {
+  applyClearedHabitKeysToSnapshot,
   clearAllLearnedHabits,
   clearSingleHabitKey,
   computeAndSaveHabits,
+  getClearedHabitKeys,
   HabitKey,
   resetHabitLearningBlocklist,
+  restoreClearedHabitKeys,
 } from './utils/habitEngine';
 import {
   buildOrderReadBackSegments,
@@ -136,6 +139,7 @@ import {
   overwriteLocalDatabase,
   runSmartBackup,
 } from './services/googleDriveSync';
+import { saveClassificationConfig } from './services/classificationStore';
 import { syncCustomerToGoogleContacts } from './services/googleContacts';
 import {
   getExpiringWarranties,
@@ -2804,6 +2808,12 @@ export default function App() {
         }
   ) => {
     const full = data as Partial<LocalDatabaseSnapshot>;
+    // Native Settings restore may be partial and does not call overwriteLocalDatabase().
+    // Apply user metadata here too so cleared habits and custom categories do not remain stale.
+    const clearedHabitKeys = Array.isArray(full.clearedHabitKeys)
+      ? restoreClearedHabitKeys(full.clearedHabitKeys)
+      : getClearedHabitKeys();
+    if (full.classification) saveClassificationConfig(full.classification);
     const restoredOrders = Array.isArray(full.orders) ? normalizeOrderRecords(full.orders) : null;
     const restoredCustomers = Array.isArray(full.customers) ? normalizeCustomerRecords(full.customers) : null;
     const restoredInventory = Array.isArray(full.inventory) ? normalizeInventoryRecords(full.inventory) : null;
@@ -2837,7 +2847,7 @@ export default function App() {
       : calendarRemindersRef.current;
     setCalendarReminders(syncCalendarRemindersWithOrders(nextOrders, baseReminders));
     if (full.learnedHabits) {
-      setLearnedHabits(full.learnedHabits);
+      setLearnedHabits(applyClearedHabitKeysToSnapshot(full.learnedHabits, clearedHabitKeys));
     } else {
       setLearnedHabits(computeAndSaveHabits(nextOrders, nextCustomers));
     }
