@@ -45,6 +45,7 @@ public class NotificationReaderService extends NotificationListenerService {
     private static final String TAG = "NotificationReader";
 
     public static final String PREFS_NAME = "vl_bridge_prefs";
+    private static final String RECENT_PREFS_NAME = "vl_notification_recent_private";
 
     public static final String KEY_MONITORED_PACKAGES = "monitored_packages";
     public static final String KEY_DISABLED_PACKAGES = "disabled_packages";
@@ -448,6 +449,75 @@ public class NotificationReaderService extends NotificationListenerService {
                 );
     }
 
+    private static boolean isValidRecentNotificationsJson(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return false;
+        try {
+            new JSONArray(raw);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Move the legacy notification text cache out of the mixed settings file.
+     * The old copy is removed only after the private cache has been committed
+     * and read back. If migration fails, callers continue using the old file.
+     */
+    private static synchronized boolean migrateLegacyRecentNotificationPrefs(Context context) {
+        if (context == null) return false;
+        try {
+            SharedPreferences legacy = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            SharedPreferences recent = context.getSharedPreferences(RECENT_PREFS_NAME, Context.MODE_PRIVATE);
+            boolean hasLegacyJson = legacy.contains(KEY_RECENT_NOTIF_JSON);
+            boolean hasLegacySpoken = legacy.contains(KEY_LAST_NOTIFICATION_SPOKEN);
+            if (!hasLegacyJson && !hasLegacySpoken) return true;
+
+            String currentJson = recent.getString(KEY_RECENT_NOTIF_JSON, null);
+            String legacyJson = legacy.getString(KEY_RECENT_NOTIF_JSON, null);
+            String currentSpoken = recent.getString(KEY_LAST_NOTIFICATION_SPOKEN, null);
+            String legacySpoken = legacy.getString(KEY_LAST_NOTIFICATION_SPOKEN, null);
+
+            if (!isValidRecentNotificationsJson(currentJson)) {
+                String sourceJson = hasLegacyJson ? legacyJson : "[]";
+                if (!isValidRecentNotificationsJson(sourceJson)) return false;
+                SharedPreferences.Editor editor = recent.edit().putString(KEY_RECENT_NOTIF_JSON, sourceJson);
+                if (hasLegacySpoken) editor.putString(KEY_LAST_NOTIFICATION_SPOKEN, legacySpoken);
+                if (!editor.commit()) return false;
+                currentJson = recent.getString(KEY_RECENT_NOTIF_JSON, null);
+                if (!sourceJson.equals(currentJson)) return false;
+                if (hasLegacySpoken
+                        && !legacySpoken.equals(recent.getString(KEY_LAST_NOTIFICATION_SPOKEN, null))) {
+                    return false;
+                }
+            } else if (hasLegacySpoken && (currentSpoken == null || currentSpoken.isEmpty())) {
+                if (!recent.edit().putString(KEY_LAST_NOTIFICATION_SPOKEN, legacySpoken).commit()) {
+                    return false;
+                }
+                if (!legacySpoken.equals(recent.getString(KEY_LAST_NOTIFICATION_SPOKEN, null))) {
+                    return false;
+                }
+            }
+
+            if (!isValidRecentNotificationsJson(recent.getString(KEY_RECENT_NOTIF_JSON, null))) {
+                return false;
+            }
+
+            // The new cache is authoritative now. A failed legacy cleanup is safe:
+            // future writes continue in the private file and the cleanup is retried.
+            if (!legacy.edit()
+                    .remove(KEY_RECENT_NOTIF_JSON)
+                    .remove(KEY_LAST_NOTIFICATION_SPOKEN)
+                    .commit()) {
+                Log.w(TAG, "Legacy notification cache cleanup deferred; verified private copy retained.");
+            }
+            return true;
+        } catch (Exception ignored) {
+            Log.w(TAG, "Legacy notification cache migration deferred; existing data retained.");
+            return false;
+        }
+    }
+
     public static void replayLastNotificationTenTimes(
             Context context,
             String fallbackText
@@ -459,8 +529,9 @@ public class NotificationReaderService extends NotificationListenerService {
 
         Context appCtx = context.getApplicationContext();
 
+        boolean usePrivateRecentPrefs = migrateLegacyRecentNotificationPrefs(appCtx);
         SharedPreferences prefs = appCtx.getSharedPreferences(
-                PREFS_NAME,
+                usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME,
                 Context.MODE_PRIVATE
         );
 
@@ -1283,8 +1354,9 @@ public class NotificationReaderService extends NotificationListenerService {
 
         try {
 
+            boolean usePrivateRecentPrefs = migrateLegacyRecentNotificationPrefs(this);
             SharedPreferences prefs = getSharedPreferences(
-                    PREFS_NAME,
+                    usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME,
                     Context.MODE_PRIVATE
             );
 
@@ -1365,8 +1437,9 @@ public class NotificationReaderService extends NotificationListenerService {
 
         try {
 
+            boolean usePrivateRecentPrefs = migrateLegacyRecentNotificationPrefs(context);
             SharedPreferences prefs = context.getSharedPreferences(
-                    PREFS_NAME,
+                    usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME,
                     Context.MODE_PRIVATE
             );
 
