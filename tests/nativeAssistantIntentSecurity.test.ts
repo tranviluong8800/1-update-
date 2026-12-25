@@ -44,4 +44,4 @@ for (const field of [
   assert.ok(material.includes(field), `Internal wake HMAC must cover ${field}.`);
 }
 
-console.log('Native assistant intent authentication: 18 assertions passed.');
+console.log('Native assistant intent authentication: 28 assertions passed.');
