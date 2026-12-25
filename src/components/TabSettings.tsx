@@ -38,6 +38,7 @@ import {
   deleteApiKeySlot,
   getApiKeySummaryStats,
   getLastLiveAiStatus,
+  flushNativeApiKeyVaultWrites,
   initApiKeyManagerVault,
   LiveAiStatusSnapshot,
   loadApiKeyManagerConfig,
@@ -1023,40 +1024,59 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     }));
   };
 
-  const handleSaveSlot = (slot: ApiKeySlot) => {
+  const handleSaveSlot = async (slot: ApiKeySlot) => {
     const updated = upsertApiKeySlot(slot);
     setKeyManagerConfig(updated);
-    setSlotNotice((prev) => ({
-      ...prev,
-      [slot.id]: { ok: true, message: 'Đã lưu an toàn vào bộ nhớ máy.' },
-    }));
-    showCapsuleNotice({ severity: 'success', title: 'API Key', message: `Đã lưu an toàn khe ${slot.slotIndex} trên thiết bị.` });
-    void probeOnlineAiConnectivity({ forceLiveTest: false, resetCooldown: true });
-    dispatchActionTtsEvent('save', {
-      entity: 'API Key',
-      label: `khe ${slot.slotIndex}`,
-      message: `Đã lưu API Key khe ${slot.slotIndex}`,
-    });
+    try {
+      await flushNativeApiKeyVaultWrites();
+      setSlotNotice((prev) => ({
+        ...prev,
+        [slot.id]: { ok: true, message: 'Đã lưu an toàn vào Android Keystore.' },
+      }));
+      showCapsuleNotice({ severity: 'success', title: 'API Key', message: `Đã lưu an toàn khe ${slot.slotIndex} trên thiết bị.` });
+      void probeOnlineAiConnectivity({ forceLiveTest: false, resetCooldown: true });
+      dispatchActionTtsEvent('save', {
+        entity: 'API Key',
+        label: `khe ${slot.slotIndex}`,
+        message: `Đã lưu API Key khe ${slot.slotIndex}`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Không lưu được API Key vào Android Keystore.';
+      setSlotNotice((prev) => ({ ...prev, [slot.id]: { ok: false, message } }));
+      showCapsuleNotice({ severity: 'error', title: 'API Key', message });
+    }
   };
 
   const handlePasteToSlot = async (slot: ApiKeySlot) => {
+    let trimmed = '';
     try {
       const clip = await navigator.clipboard.readText();
-      const trimmed = (clip || '').trim();
-      if (!trimmed) {
-        setSlotNotice((prev) => ({
-          ...prev,
-          [slot.id]: { ok: false, message: 'Bộ nhớ tạm đang trống.' },
-        }));
-        showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Bộ nhớ tạm đang trống.' });
-        return;
-      }
-      const nextSlot = { ...slot, apiKey: trimmed };
-      const updated = upsertApiKeySlot(nextSlot);
-      setKeyManagerConfig(updated);
+      trimmed = (clip || '').trim();
+    } catch {
       setSlotNotice((prev) => ({
         ...prev,
-        [slot.id]: { ok: true, message: 'Đã dán và lưu key.' },
+        [slot.id]: { ok: false, message: 'Không đọc được clipboard, anh dán thủ công vào ô nhập.' },
+      }));
+      showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Không đọc được clipboard. Anh dán thủ công vào ô nhập.' });
+      return;
+    }
+
+    if (!trimmed) {
+      setSlotNotice((prev) => ({
+        ...prev,
+        [slot.id]: { ok: false, message: 'Bộ nhớ tạm đang trống.' },
+      }));
+      showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Bộ nhớ tạm đang trống.' });
+      return;
+    }
+
+    const updated = upsertApiKeySlot({ ...slot, apiKey: trimmed });
+    setKeyManagerConfig(updated);
+    try {
+      await flushNativeApiKeyVaultWrites();
+      setSlotNotice((prev) => ({
+        ...prev,
+        [slot.id]: { ok: true, message: 'Đã dán và lưu an toàn vào Android Keystore.' },
       }));
       showCapsuleNotice({ severity: 'success', title: 'API Key', message: `Đã dán và lưu key khe ${slot.slotIndex}.` });
       dispatchActionTtsEvent('save', {
@@ -1064,18 +1084,24 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         label: `khe ${slot.slotIndex}`,
         message: `Đã dán và lưu API Key khe ${slot.slotIndex}`,
       });
-    } catch {
-      setSlotNotice((prev) => ({
-        ...prev,
-        [slot.id]: { ok: false, message: 'Không đọc được clipboard, anh dán thủ công vào ô nhập.' },
-      }));
-      showCapsuleNotice({ severity: 'warning', title: 'API Key', message: 'Không đọc được clipboard. Anh dán thủ công vào ô nhập.' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Không lưu được API Key vào Android Keystore.';
+      setSlotNotice((prev) => ({ ...prev, [slot.id]: { ok: false, message } }));
+      showCapsuleNotice({ severity: 'error', title: 'API Key', message });
     }
   };
 
   const handleTestSlot = async (slot: ApiKeySlot) => {
     const saved = upsertApiKeySlot(slot);
     setKeyManagerConfig(saved);
+    try {
+      await flushNativeApiKeyVaultWrites();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Không lưu được API Key vào Android Keystore.';
+      setSlotNotice((prev) => ({ ...prev, [slot.id]: { testing: false, ok: false, message } }));
+      showCapsuleNotice({ severity: 'error', title: 'API Key', message });
+      return;
+    }
     const target = saved.slots.find((s) => s.id === slot.id) || slot;
     setSlotNotice((prev) => ({
       ...prev,
