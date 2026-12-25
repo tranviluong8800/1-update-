@@ -124,6 +124,7 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         );
 
         try {
+            MainActivity.authorizeInternalWakeIntent(wakeIntent);
             context.startActivity(wakeIntent);
         } catch (Exception ignored) {
         }
