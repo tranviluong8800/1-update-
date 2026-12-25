@@ -1776,7 +1776,13 @@ public class NotificationReaderService extends NotificationListenerService {
                         + " - "
                         + timeStr;
 
-        Log.i(TAG, logLine);
+        // Notification bodies may contain bank balances, phone numbers or private messages.
+        // Keep Logcat useful for diagnostics without writing sender/message content.
+        Log.i(TAG, "NOTIFICATION_HISTORY_CAPTURED: package=" + pkg
+                + ", profileId=" + profileId
+                + ", notificationId=" + notifId
+                + ", messageLength=" + message.length()
+                + ", hasSender=" + !sender.isEmpty());
 
         String cleanApp = appName != null
                 ? appName.trim()
