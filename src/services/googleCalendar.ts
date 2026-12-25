@@ -5,6 +5,21 @@ import { isNativeAndroid, nativeGoogleCalendarRequest } from '../utils/capacitor
 
 export const CALENDAR_REMINDERS_STORAGE_KEY = 'vl_calendar_reminders';
 
+const GOOGLE_CALENDAR_FETCH_TIMEOUT_MS = 125_000;
+
+async function fetchGoogleCalendarWithTimeout(
+  url: string,
+  options: RequestInit
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), GOOGLE_CALENDAR_FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export interface CalendarSyncResult {
   ok: boolean;
   reason?: 'AUTH_REQUIRED' | 'NEEDS_CONFIRM' | 'ERROR';
@@ -434,7 +449,7 @@ export async function syncReminderToGoogleCalendar(
       if (!nativeResponse || nativeRedirect) {
         // Do not forward the Native bearer token across a redirect. Preserve the
         // established browser transport for this exceptional compatibility path.
-        const response = await fetch(endpoint, {
+        const response = await fetchGoogleCalendarWithTimeout(endpoint, {
           method: isPatch ? 'PATCH' : 'POST',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -452,7 +467,7 @@ export async function syncReminderToGoogleCalendar(
         }
       }
     } else {
-      const response = await fetch(endpoint, {
+      const response = await fetchGoogleCalendarWithTimeout(endpoint, {
         method: isPatch ? 'PATCH' : 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -493,12 +508,15 @@ export async function syncReminderToGoogleCalendar(
           ? `Đã thêm lịch giao máy (${reminder.targetDateDisplay}) lên Google Lịch.`
           : `Đã thêm lịch bảo hành (${reminder.targetDateDisplay}) lên Google Lịch.`,
     };
-  } catch {
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === 'AbortError';
     return {
       ok: false,
       reason: 'ERROR',
       expiryDisplay: reminder.targetDateDisplay,
-      message: 'Lỗi kết nối khi đồng bộ lên Google Lịch.',
+      message: timedOut
+        ? 'Google Calendar phản hồi quá lâu. Kiểm tra kết nối rồi thử lại.'
+        : 'Lỗi kết nối khi đồng bộ lên Google Lịch.',
     };
   }
 }
