@@ -70,6 +70,8 @@ internal fun NativeInvoiceScreen(uid: String) {
     var showSalesHeader by remember { mutableStateOf(true) }
     var showFragileNotice by remember { mutableStateOf(true) }
     var includeSignature by remember { mutableStateOf(true) }
+    var includeImage by remember { mutableStateOf(true) }
+    var includeBankLogo by remember { mutableStateOf(true) }
     var wifiPrinterName by remember { mutableStateOf("") }
     var wifiPrinterIp by remember { mutableStateOf("") }
     var wifiPrinterPort by remember { mutableStateOf(9100) }
@@ -120,6 +122,11 @@ internal fun NativeInvoiceScreen(uid: String) {
             showRemaining = saved.optBoolean("showRemaining", true)
             showSalesHeader = saved.optBoolean("showSalesHeader", true)
             showFragileNotice = saved.optBoolean("showFragileNotice", true)
+        }
+        readNativeWebStorage(activity, "vl_invoice_media_options_v1") { raw ->
+            val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
+            includeImage = saved.optBoolean("includeImage", true)
+            includeBankLogo = saved.optBoolean("includeBankLogo", true)
         }
         readNativeWebStorage(activity, "vl_saved_wifi_printer_v1") { raw ->
             val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
@@ -177,9 +184,9 @@ internal fun NativeInvoiceScreen(uid: String) {
             .put("paperSize", paperSize)
             .put("customWidthMm", if (paperSize == "58mm") 58 else 80)
             .put("copies", copies)
-            .put("includeImage", false)
+            .put("includeImage", includeImage)
             .put("includeSignature", includeSignature)
-            .put("includeBankLogo", false)
+            .put("includeBankLogo", includeBankLogo)
             .put("fields", fields)
         val printer = JSONObject()
             .put("name", wifiPrinterName)
@@ -320,6 +327,25 @@ internal fun NativeInvoiceScreen(uid: String) {
                                 Text("Chữ ký", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
                                 Switch(includeSignature, onCheckedChange = { includeSignature = it })
                             }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Ảnh máy", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
+                                Switch(includeImage, onCheckedChange = {
+                                    includeImage = it
+                                    sendInvoiceAction("invoice:saveMediaOptions", JSONObject()
+                                        .put("includeImage", includeImage)
+                                        .put("includeBankLogo", includeBankLogo))
+                                })
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Logo ngân hàng", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
+                                Switch(includeBankLogo, onCheckedChange = {
+                                    includeBankLogo = it
+                                    sendInvoiceAction("invoice:saveMediaOptions", JSONObject()
+                                        .put("includeImage", includeImage)
+                                        .put("includeBankLogo", includeBankLogo))
+                                })
+                            }
+                            Text("Ảnh máy và logo áp dụng với Android Print Manager. Máy in nhiệt Bluetooth/Wi-Fi dùng ESC/POS chữ.", color = TextMuted, fontSize = 10.sp)
                             Text("XEM TRƯỚC", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text("Mã đơn: ${selected.optString("orderCode")}", color = TextPrimary, fontSize = 12.sp)
                             Text("Khách: ${selected.optString("customerName")} · ${selected.optString("phone")}", color = TextMuted, fontSize = 11.sp)

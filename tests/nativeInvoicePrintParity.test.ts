@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const nativeInvoice = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt',
+  'utf8',
+);
+const app = readFileSync('src/App.tsx', 'utf8');
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+
+assert.ok(nativeInvoice.includes('var includeImage by remember { mutableStateOf(true) }'), 'Native invoice must default to showing product images, matching Web.');
+assert.ok(nativeInvoice.includes('var includeBankLogo by remember { mutableStateOf(true) }'), 'Native invoice must default to showing bank logos, matching Web.');
+assert.ok(nativeInvoice.includes('vl_invoice_media_options_v1'), 'Native invoice media options must persist between sessions.');
+assert.ok(nativeInvoice.includes('.put("includeImage", includeImage)'), 'Native print actions must carry the product-image option.');
+assert.ok(nativeInvoice.includes('.put("includeBankLogo", includeBankLogo)'), 'Native print actions must carry the bank-logo option.');
+assert.ok(nativeInvoice.includes('Ảnh máy'), 'Native invoice must expose the product-image option.');
+assert.ok(nativeInvoice.includes('Logo ngân hàng'), 'Native invoice must expose the bank-logo option.');
+assert.ok(nativeInvoice.includes('Bluetooth/Wi-Fi'), 'The screen must explain that thermal ESC/POS transports are text-only.');
+
+const wifiStart = app.indexOf("'invoice:printWifi':");
+const bluetoothStart = app.indexOf("'invoice:printBluetooth':", wifiStart);
+const wifiHandler = app.slice(wifiStart, bluetoothStart);
+assert.ok(wifiHandler.includes('copies: options.copies'), 'Wi-Fi ESC/POS printing must honor the selected copy count.');
+
+const androidStart = app.indexOf("'invoice:printAndroid':");
+const androidEnd = app.indexOf('\n  };', androidStart);
+const androidHandler = app.slice(androidStart, androidEnd);
+assert.ok(androidHandler.includes('safeInvoiceImageSource'), 'Android Print Manager must validate image sources before embedding them.');
+assert.ok(androidHandler.includes('options.includeImage && order.productImage'), 'Android Print Manager must render the selected machine image.');
+assert.ok(androidHandler.includes('options.includeBankLogo'), 'Android Print Manager must render selected bank logos.');
+assert.ok(androidHandler.includes('options.includeSignature'), 'Android Print Manager must honor the signature option.');
+assert.ok(androidHandler.includes('options.copies === 2'), 'Android Print Manager must honor the selected number of copies.');
+assert.ok(bridge.includes('copies?: number;'), 'The Native Wi-Fi bridge must accept a copy count.');
+
+console.log('Native invoice print parity: 15 assertions passed.');

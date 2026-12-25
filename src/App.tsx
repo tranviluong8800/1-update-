@@ -5098,6 +5098,21 @@ export default function App() {
         });
       }
     },
+    'invoice:saveMediaOptions': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      try {
+        const item = payload as { includeImage?: unknown; includeBankLogo?: unknown };
+        localStorage.setItem('vl_invoice_media_options_v1', JSON.stringify({
+          includeImage: item.includeImage !== false,
+          includeBankLogo: item.includeBankLogo !== false,
+        }));
+        persistNativeShellActionResult('invoice:saveMediaOptions', { message: 'Đã lưu tùy chọn hình ảnh hóa đơn.' });
+      } catch (error) {
+        persistNativeShellActionResult('invoice:saveMediaOptions', {
+          message: error instanceof Error ? error.message : 'Không lưu được tùy chọn hình ảnh hóa đơn.',
+        });
+      }
+    },
     'invoice:printWifi': (payload) => {
       void (async () => {
         try {
@@ -5128,7 +5143,7 @@ export default function App() {
           const port = Number(item.printer?.port || saved?.port || 9100);
           if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
           const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
-          const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: 1 });
+          const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: options.copies });
           persistNativeShellActionResult('invoice:printWifi', {
             message: result.printed ? `Đã gửi hóa đơn ${order.orderCode || ''} tới ${ip}:${port}.` : result.error || 'Máy in không nhận lệnh.',
           });
@@ -5204,8 +5219,86 @@ export default function App() {
             },
           };
           const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
-          const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${options.paperSize === 'A5' ? 'A5' : options.paperSize === 'A4' ? 'A4' : '80mm auto'};margin:8mm}body{font-family:Arial,sans-serif;color:#111}pre{white-space:pre-wrap;font:12pt/1.45 monospace}</style></head><body><pre>${lines.map(escapeHtml).join('\n')}</pre></body></html>`;
+          const escapeHtml = (value: string) => value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+          const safeInvoiceImageSource = (value: unknown): string => {
+            const source = String(value || '').trim();
+            if (/^data:image\/(?:png|jpe?g|webp);base64,/i.test(source)) return source;
+            try {
+              const parsed = new URL(source);
+              return parsed.protocol === 'https:' ? parsed.toString() : '';
+            } catch {
+              return '';
+            }
+          };
+          const imageTag = (source: string, alt: string, className: string) =>
+            source
+              ? `<img class="${className}" src="${escapeHtml(source)}" alt="${escapeHtml(alt)}">`
+              : '';
+          const productImageSource = options.includeImage
+            ? safeInvoiceImageSource(order.productImage)
+            : '';
+          const businessLogoSource = safeInvoiceImageSource(settings.businessLogoUrl);
+          const signatureSource = options.includeSignature
+            ? safeInvoiceImageSource(settings.signatureImageUrl)
+            : '';
+          const paymentDetails = [
+            { label: 'Tiền cọc', detail: order.paymentDeposit },
+            { label: 'Tiền còn lại', detail: order.paymentRemaining },
+            { label: 'Phí vận chuyển', detail: order.shippingPayment },
+          ].filter((entry) => entry.detail?.method === 'transfer');
+          const bankLogoHtml = options.includeBankLogo
+            ? paymentDetails
+                .filter((entry) => safeInvoiceImageSource(entry.detail?.bankLogo))
+                .map((entry) => imageTag(
+                  safeInvoiceImageSource(entry.detail?.bankLogo),
+                  entry.detail?.bankName || 'Ngân hàng',
+                  'bank-logo',
+                ))
+                .join('')
+            : '';
+          const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5'
+            ? options.paperSize
+            : `${options.paperSize === '58mm' ? 58 : 80}mm auto`;
+          const invoiceText = lines.map(escapeHtml).join('\\n');
+          const copiesHtml = Array.from({ length: options.copies === 2 ? 2 : 1 }, (_, index) => `
+            <main class="invoice-copy">
+              <header class="invoice-header">
+                ${imageTag(businessLogoSource, settings.businessName || 'Vĩ Lương', 'brand-logo')}
+                <div><h1>${escapeHtml(settings.businessName || 'VĨ LƯƠNG BUSINESS')}</h1>
+                <p>${escapeHtml(settings.ownerName || 'Trần Vĩ Lương')}</p></div>
+              </header>
+              ${imageTag(productImageSource, order.productName || 'Ảnh máy', 'product-image')}
+              ${bankLogoHtml ? `<div class="bank-logos">${bankLogoHtml}</div>` : ''}
+              <pre>${invoiceText}</pre>
+              ${options.includeSignature ? `<footer class="signature">
+                ${imageTag(signatureSource, 'Chữ ký', 'signature-image')}
+                <span>${signatureSource ? '' : escapeHtml(settings.ownerName || 'Trần Vĩ Lương')}</span>
+              </footer>` : ''}
+              ${index === 0 && options.copies === 2 ? '<div class="copy-note">LIÊN 1</div>' : ''}
+              ${index === 1 ? '<div class="copy-note">LIÊN 2</div>' : ''}
+            </main>`).join('');
+          const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+              @page{size:${pageSize};margin:8mm}
+              *{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#111;margin:0}
+              .invoice-copy{page-break-after:always;break-after:page;position:relative}
+              .invoice-copy:last-child{page-break-after:auto;break-after:auto}
+              .invoice-header{display:flex;align-items:center;gap:14px;border-bottom:2px solid #1e3a8a;padding-bottom:10px;margin-bottom:14px}
+              .invoice-header h1{font-size:18px;margin:0 0 4px}.invoice-header p{font-size:11px;margin:0;color:#475569}
+              .brand-logo{width:58px;height:58px;object-fit:contain;border-radius:8px}
+              .product-image{display:block;max-width:120px;max-height:145px;object-fit:contain;margin:8px auto}
+              .bank-logos{display:flex;gap:8px;align-items:center;margin:10px 0}.bank-logo{width:28px;height:28px;object-fit:contain}
+              pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11pt/1.45 monospace;margin:8px 0}
+              .signature{display:flex;min-height:72px;align-items:flex-end;justify-content:flex-end;gap:12px;border-top:1px solid #cbd5e1;padding-top:8px;font-weight:bold}
+              .signature-image{max-width:160px;max-height:70px;object-fit:contain}
+              .copy-note{font-size:9px;color:#64748b;text-align:right;margin-top:10px}
+              @media print{img{break-inside:avoid}}
+            </style></head><body>${copiesHtml}</body></html>`;
           const result = await nativePrintWithAndroidPrintManager({
             title: `Hóa đơn ${order.orderCode || order.id}`,
             html,
