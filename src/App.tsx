@@ -1407,6 +1407,26 @@ export default function App() {
   useEffect(() => saveStorageSafe('vl_settings', settings), [settings]);
   useEffect(() => saveStorageSafe('vl_saved_bank', savedBank), [savedBank]);
   useEffect(() => saveStorageSafe('vl_monitored_apps', apps), [apps]);
+  useEffect(() => {
+    const handleNativeMonitoredAppsUpdated = (event: Event) => {
+      const payload = (event as CustomEvent<{ apps?: unknown }>).detail;
+      if (!Array.isArray(payload?.apps)) return;
+      const next = payload.apps.filter((item): item is MonitoredApp => {
+        if (!item || typeof item !== 'object') return false;
+        const candidate = item as Partial<MonitoredApp>;
+        return typeof candidate.packageName === 'string'
+          && candidate.packageName.trim().length > 0
+          && typeof candidate.name === 'string'
+          && typeof candidate.selected === 'boolean'
+          && typeof candidate.installed === 'boolean';
+      });
+      if (next.length !== payload.apps.length) return;
+      setApps(next);
+    };
+    window.addEventListener('vl-native-monitored-apps-updated', handleNativeMonitoredAppsUpdated);
+    return () => window.removeEventListener('vl-native-monitored-apps-updated', handleNativeMonitoredAppsUpdated);
+  }, []);
+
   useEffect(() => saveStorageSafe('vl_notifications', notifications), [notifications]);
   useEffect(
     () =>
