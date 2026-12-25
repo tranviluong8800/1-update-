@@ -23,6 +23,12 @@ public class BootCompletedReceiver extends BroadcastReceiver {
         final PendingResult pending = goAsync();
         Thread worker = new Thread(() -> {
             try {
+                // Run the one-time legacy notification-cache migration immediately after
+                // package replacement, before Android's next scheduled app-data backup.
+                if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                    NotificationReaderService.migrateLegacyRecentNotificationPrefs(safeContext);
+                }
+
                 // Re-arm widget updates independently from the background voice preference.
                 android.appwidget.AppWidgetManager widgets =
                     android.appwidget.AppWidgetManager.getInstance(safeContext);
