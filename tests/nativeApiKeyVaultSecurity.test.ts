@@ -27,6 +27,7 @@ assert.ok(!apiNativeBranch.includes('localStorage.setItem'), 'Android AI keys mu
 assert.ok(!apiNativeBranch.includes('Preferences.set'), 'Android AI keys must never be newly persisted in unencrypted Preferences.');
 assert.ok(apiManager.includes('saveSecureApiKeys({ payload })'), 'AI keys must be written through the Android secure vault.');
 assert.ok(apiManager.includes('verified.payload !== payload'), 'AI vault writes must be read-back verified before legacy copies are removed.');
+assert.ok(apiManager.includes('// Persist even an empty-slot config:'), 'Native routing settings must survive restart even when no API-key slot is configured.');
 assert.ok(apiManager.includes('localStorage.removeItem(STORAGE_KEY)'), 'Successful AI vault migration must remove the historical localStorage copy.');
 assert.ok(apiManager.includes('Preferences.remove({ key: STORAGE_KEY })'), 'Successful AI vault migration must remove the historical Preferences copy.');
 assert.ok(apiManager.includes('secureResult?.decryptFailed'), 'A failed GCM decrypt must not trigger replacement-key generation or deletion.');
@@ -71,4 +72,4 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 39 assertions passed.');
+console.log('Android API-key vault security and migration: 40 assertions passed.');
