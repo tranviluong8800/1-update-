@@ -6105,6 +6105,7 @@ export default function App() {
         settingsRef.current.assistantEnabled &&
         !quiet &&
         !audioSnapshot.notificationPaused &&
+        !audioSnapshot.isListening &&
         !voicePromptQueued;
       const savedSuggestion: ProactiveNotifSuggestion = {
         ...candidate,
@@ -6118,9 +6119,11 @@ export default function App() {
               ? 'Giọng nói Assistant Work đang tắt — chỉ hiện gợi ý.'
               : !settingsRef.current.assistantEnabled
                 ? 'Trợ lý giọng nói đang tắt — đã lưu gợi ý chờ.'
-                : audioSnapshot.notificationPaused
-                  ? 'Đọc thông báo đang tạm dừng — đã lưu gợi ý chờ.'
-                  : 'Ứng dụng đang ở nền — đã lưu gợi ý chờ.'
+                : audioSnapshot.isListening
+                  ? 'Trợ lý đang nghe lệnh khác — đã lưu gợi ý chờ.'
+                  : audioSnapshot.notificationPaused
+                    ? 'Đọc thông báo đang tạm dừng — đã lưu gợi ý chờ.'
+                    : 'Ứng dụng đang ở nền — đã lưu gợi ý chờ.'
           : undefined,
       };
       const nextSuggestions = [
