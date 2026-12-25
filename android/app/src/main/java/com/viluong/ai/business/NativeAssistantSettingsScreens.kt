@@ -2,6 +2,9 @@ package com.viluong.ai.business
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
@@ -47,10 +50,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 
 private val NativeAssistantViolet = Color(0xFF8B55E8)
@@ -374,11 +381,16 @@ internal fun NativeSettingsScreen(uid: String) {
     val backupRepository = remember(context) { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
     val backupExecutor = remember { NativeSalesRepository.sharedExecutor() }
     val backupMainHandler = remember { Handler(Looper.getMainLooper()) }
+    val settingsScope = rememberCoroutineScope()
     var pendingRestoreJson by remember { mutableStateOf<JSONObject?>(null) }
     var businessName by remember { mutableStateOf("") }
     var ownerName by remember { mutableStateOf("") }
     var ownerPhone by remember { mutableStateOf("") }
     var shopAddress by remember { mutableStateOf("") }
+    var businessLogoUrl by remember { mutableStateOf("") }
+    var signatureImageUrl by remember { mutableStateOf("") }
+    var invoiceAssetStatus by remember { mutableStateOf("") }
+    var invoiceAssetBusy by remember { mutableStateOf(false) }
     var shopLat by remember { mutableStateOf<Double?>(null) }
     var shopLon by remember { mutableStateOf<Double?>(null) }
     var shopGpsStatus by remember { mutableStateOf("") }
@@ -500,6 +512,80 @@ internal fun NativeSettingsScreen(uid: String) {
             }
         }
     }
+
+    fun compressInvoiceAsset(uri: Uri): String {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw IllegalArgumentException("Không đọc được ảnh đã chọn.")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalArgumentException("Tệp đã chọn không phải ảnh hợp lệ.")
+        }
+        var sample = 1
+        while (bounds.outWidth / sample > 1440 || bounds.outHeight / sample > 1440) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IllegalArgumentException("Không giải mã được ảnh.")
+        val longest = maxOf(decoded.width, decoded.height).coerceAtLeast(1)
+        val scale = minOf(1f, 720f / longest.toFloat())
+        val resized = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else decoded
+        try {
+            var encoded: ByteArray
+            var quality = 80
+            do {
+                val output = ByteArrayOutputStream()
+                resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                encoded = output.toByteArray()
+                quality -= 10
+            } while (encoded.size > 420 * 1024 && quality >= 50)
+            if (encoded.size > 420 * 1024) {
+                throw IllegalArgumentException("Ảnh quá lớn sau khi nén. Hãy chọn ảnh khác.")
+            }
+            return "data:image/jpeg;base64," + Base64.encodeToString(encoded, Base64.NO_WRAP)
+        } finally {
+            if (resized !== decoded) resized.recycle()
+            decoded.recycle()
+        }
+    }
+
+    fun saveInvoiceAsset(uri: Uri, isLogo: Boolean) {
+        if (invoiceAssetBusy) return
+        invoiceAssetBusy = true
+        invoiceAssetStatus = "Đang nén ảnh..."
+        settingsScope.launch {
+            try {
+                val dataUrl = withContext(Dispatchers.IO) { compressInvoiceAsset(uri) }
+                if (isLogo) {
+                    businessLogoUrl = dataUrl
+                    saveWebSettings(JSONObject().put("businessLogoUrl", dataUrl))
+                    invoiceAssetStatus = "Đã lưu logo cửa hàng."
+                } else {
+                    signatureImageUrl = dataUrl
+                    saveWebSettings(JSONObject().put("signatureImageUrl", dataUrl))
+                    invoiceAssetStatus = "Đã lưu chữ ký."
+                }
+            } catch (failure: Exception) {
+                invoiceAssetStatus = failure.message ?: "Không thể lưu ảnh."
+            } finally {
+                invoiceAssetBusy = false
+            }
+        }
+    }
+
+    val businessLogoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> if (uri != null) saveInvoiceAsset(uri, true) }
+    val signaturePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> if (uri != null) saveInvoiceAsset(uri, false) }
+
     val openBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -601,6 +687,8 @@ internal fun NativeSettingsScreen(uid: String) {
             ownerName = saved.optString("ownerName", "")
             ownerPhone = saved.optString("ownerPhone", "")
             shopAddress = saved.optString("shopAddress", "")
+            businessLogoUrl = saved.optString("businessLogoUrl", "")
+            signatureImageUrl = saved.optString("signatureImageUrl", "")
             shopLat = if (saved.has("shopLat") && !saved.isNull("shopLat")) saved.optDouble("shopLat") else null
             shopLon = if (saved.has("shopLon") && !saved.isNull("shopLon")) saved.optDouble("shopLon") else null
             autoBackupEnabled = saved.optBoolean("autoBackupEnabled", true)
@@ -1076,6 +1164,25 @@ internal fun NativeSettingsScreen(uid: String) {
                 Spacer(Modifier.weight(1f))
                 Text("20 mẫu", color = TextMuted, fontSize = 10.sp)
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { businessLogoPicker.launch("image/*") },
+                    enabled = !invoiceAssetBusy,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (businessLogoUrl.isNotBlank()) "Đổi logo cửa hàng" else "Chọn logo cửa hàng") }
+                OutlinedButton(
+                    onClick = { signaturePicker.launch("image/*") },
+                    enabled = !invoiceAssetBusy,
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (signatureImageUrl.isNotBlank()) "Đổi chữ ký" else "Chọn chữ ký") }
+            }
+            Text(
+                "Logo: " + if (businessLogoUrl.isNotBlank()) "đã có" else "chưa có" +
+                    " · Chữ ký: " + if (signatureImageUrl.isNotBlank()) "đã có" else "chưa có",
+                color = TextMuted,
+                fontSize = 10.sp
+            )
+            if (invoiceAssetStatus.isNotBlank()) Text(invoiceAssetStatus, color = TextMuted, fontSize = 11.sp)
             var templateExpanded by remember { mutableStateOf(false) }
             OutlinedButton(onClick = { templateExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(invoiceTemplates.firstOrNull { it.first == invoiceTemplateId }?.second ?: "Chọn mẫu hóa đơn")
