@@ -167,6 +167,7 @@ function isBackupCredentialField(key: string): boolean {
   return normalized.includes('apikey')
     || normalized.endsWith('token')
     || BACKUP_CREDENTIAL_KEY_NAMES.has(normalized)
+    || normalized.endsWith('secret')
     || normalized.endsWith('password');
 }
 
