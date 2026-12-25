@@ -540,7 +540,7 @@ internal fun NativeCreateOrderScreen(
             }
             Button(onClick={
                 if(customerName.isBlank()||phone.isBlank()||productName.isBlank()||total<=0) { error="Vui lòng nhập khách hàng, SĐT, máy và giá bán."; return@Button }
-                if(!isValidNativeVietnamesePhone(phone)) { error="SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx."; return@Button }
+                if(!isValidNativeVietnamesePhone(phone)) { error="SĐT Việt Nam chưa hợp lệ. Hỗ trợ 0..., +84..., 84..., 0084...; có thể nhập khoảng trắng hoặc dấu gạch nối."; return@Button }
                 val parsedDeliveryDate=runCatching { java.time.LocalDate.parse(deliveryDate) }.getOrNull()
                 if(parsedDeliveryDate==null) { error="Ngày giao không hợp lệ. Dùng định dạng YYYY-MM-DD."; return@Button }
                 if(parsedDeliveryDate.isBefore(java.time.LocalDate.now()) && editingId.isEmpty()) { error="Ngày giao đã qua. Hãy chọn ngày hôm nay hoặc ngày tương lai."; return@Button }

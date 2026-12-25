@@ -14,7 +14,7 @@ final class NativeCustomerPhoneMatcher {
         if (value.isEmpty() || !value.matches("[0-9+()\\s.-]+")) return false;
         String compact = value.replaceAll("[\\s().-]", "");
         if (compact.startsWith("+")) compact = compact.substring(1);
-        return compact.matches("(0\\\\d{9}|84\\\\d{9}|0084\\\\d{9})");
+        return compact.matches("(0\\d{9}|84\\d{9}|0084\\d{9})");
     }
 
     static boolean matches(String left, String right) {
