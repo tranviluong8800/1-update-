@@ -2072,6 +2072,7 @@ public class FloatingBubbleService extends Service {
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP
                 );
 
+                MainActivity.authorizeInternalWakeIntent(open);
                 startActivity(open);
 
             } catch (Exception ignored) {
