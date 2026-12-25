@@ -147,7 +147,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         const placeholder = placeholderRef.current;
         if (placeholder?.parentNode && node.parentNode === document.body) {
           placeholder.parentNode.insertBefore(node, placeholder);
-          placeholder.parentNode.removeChild(node);
+          placeholder.parentNode.removeChild(placeholder);
         }
         placeholderRef.current = null;
       };
