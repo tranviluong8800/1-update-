@@ -2237,15 +2237,6 @@ private fun SummaryTile(title: String, value: String, icon: ImageVector, modifie
 }
 
 @Composable
-private fun SummaryTile(title: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
-    GlassPanel(modifier) {
-        Icon(icon, null, tint = GlassCyan, modifier = Modifier.size(20.dp))
-        Text(title, color = TextMuted, fontSize = 11.sp)
-        Text(value, color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
 private fun SalesScreen(
     uid: String,
     selected: VlSalesSection,
