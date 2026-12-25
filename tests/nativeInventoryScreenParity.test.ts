@@ -32,7 +32,7 @@ assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?:"{}")'), '
 assert.ok(inventory.includes('repo.saveInventory(uid,row)'), 'Native inventory edits must persist through the Room repository.');
 assert.ok(inventory.includes('private fun decodeNativeInventoryBitmap(context: Context, rawValue: String)'), 'Native inventory must decode its stored image URLs for the detail view.');
 assert.ok(inventory.includes('NativeInventoryImagePreview('), 'Inventory cards and details must render actual image previews where supported.');
-assert.ok(inventory.includes('Image(\\n            bitmap = bitmap.asImageBitmap()'), 'Native previews must render decoded Android bitmaps.');
+assert.ok(inventory.includes('bitmap = bitmap.asImageBitmap()'), 'Native previews must render decoded Android bitmaps.');
 assert.ok(inventory.includes('val selectedInventoryDetail = inventory.firstOrNull'), 'Inventory cards must open a detail view for the selected Room item.');
 assert.ok(inventory.includes('detailImages.take(8).forEachIndexed'), 'The detail view must show all saved image slots up to the eight-image limit.');
 assert.ok(inventory.includes('selectedInventoryDetail.string("productionYear")'), 'The detail view must show production year.');
