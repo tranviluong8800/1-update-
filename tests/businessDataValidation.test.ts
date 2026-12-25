@@ -4,6 +4,8 @@ import {
   parseBusinessDeletionMarkers,
   parseNativeBusinessArrayLength,
 } from '../src/utils/businessDataValidation.ts';
+import { canCreateCustomerForOrderIdentity } from '../src/utils/customerIdentity.ts';
+import type { Customer } from '../src/types/app';
 
 let assertions = 0;
 const accepts = (value: unknown) => {
@@ -91,5 +93,26 @@ markerRejects('[]');
 markerRejects('{invalid');
 markerRejects('{"orders":"not-an-array"}');
 markerRejects('{"inventory":[{"id":"object"}]}');
+
+const customerRows = [
+  { id: 'customer-a', name: 'Nguyễn Văn A', phone: '0901234567', phoneAliases: [] },
+  { id: 'customer-b', name: 'Nguyen Van A', phone: '0901234567', phoneAliases: [] },
+] as Customer[];
+const noCustomerRows: Customer[] = [];
+const identityCases: Array<[boolean, string, Customer[], boolean]> = [
+  [true, '0900000000', [{ id: 'other', name: 'Nguyễn Văn B', phone: '0900000000' } as Customer], true],
+  [true, '0901234567', customerRows, false],
+  [true, '0907654321', customerRows, true],
+  [false, '0900000000', [{ id: 'other', name: 'Khách Lẻ', phone: '0900000000' } as Customer], false],
+  [false, '0900000000', noCustomerRows, true],
+];
+for (const [usesPlaceholder, phone, rows, expected] of identityCases) {
+  const result = canCreateCustomerForOrderIdentity(
+    { customerName: usesPlaceholder ? 'Khách Lẻ' : 'Nguyễn Văn A', phone },
+    rows,
+  );
+  assert.equal(result, expected);
+  assertions += 1;
+}
 
 console.log(`Native business dataset guard: ${assertions} assertions passed.`);

@@ -189,6 +189,7 @@ import {
 } from './components/GoogleLoginRestoreModal';
 import { LockScreenPermissionsModal } from './components/LockScreenPermissionsModal';
 import { normalizeCustomerRecords, normalizeInventoryRecords, normalizeOrderRecords, safeArray } from './utils/businessDataNormalization';
+import { canCreateCustomerForOrderIdentity } from './utils/customerIdentity';
 import { parseBusinessDeletionMarkers } from './utils/businessDataValidation';
 import { buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
 import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
@@ -3689,8 +3690,11 @@ export default function App() {
       throw new Error(`Máy ${inventoryCandidate.name} không đủ tồn kho. Còn ${Math.max(0, Number(inventoryCandidate.stock || 0))} chiếc.`);
     }
     const deductFromInventory = Boolean(inventoryCandidate);
-    const matchedCustomer = findCustomerForOrder(normalizedPayload, safeArray<Customer>(customers));
-    const customerId = matchedCustomer?.id || `cus-${Date.now()}`;
+    const customerRows = safeArray<Customer>(customers);
+    const matchedCustomer = findCustomerForOrder(normalizedPayload, customerRows);
+    const canCreateCustomer = Boolean(matchedCustomer)
+      || canCreateCustomerForOrderIdentity(normalizedPayload, customerRows);
+    const customerId = matchedCustomer?.id || (canCreateCustomer ? `cus-${Date.now()}` : undefined);
     const newOrder: Order = {
       ...normalizedPayload,
       customerId,
@@ -3713,6 +3717,7 @@ export default function App() {
     const cleanPhone = normalizeVNPhone(normalizedPayload.phone);
     setCustomers((prev) => {
       const currentCustomers = safeArray<Customer>(prev);
+      if (!customerId) return currentCustomers;
       const idx = currentCustomers.findIndex((customer) => customer.id === customerId);
       if (idx >= 0) {
         const updated = [...currentCustomers];
@@ -3810,7 +3815,10 @@ export default function App() {
       && stripAccentsLower(previousCustomer.name || '')
         === stripAccentsLower(normalizedPayload.customerName || '');
     const targetCustomer = matchedTargetCustomer || (sameCustomerName ? previousCustomer : undefined);
-    const targetCustomerId = targetCustomer?.id || `cus-${Date.now()}`;
+    const canCreateTargetCustomer = Boolean(targetCustomer)
+      || canCreateCustomerForOrderIdentity(normalizedPayload, currentCustomers);
+    const targetCustomerId = targetCustomer?.id
+      || (canCreateTargetCustomer ? `cus-${Date.now()}` : undefined);
     const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
       === stripAccentsLower(existing.productName || '');
     const inventoryRows = safeArray<InventoryItem>(inventory);
@@ -3876,7 +3884,9 @@ export default function App() {
     setCustomers((prev) => {
       const rows = safeArray<Customer>(prev);
       let working = rows;
-      if (!working.some((customer) => customer.id === targetCustomerId)) {
+      if (!targetCustomerId) {
+        working = rows;
+      } else if (!working.some((customer) => customer.id === targetCustomerId)) {
         working = [{
           id: targetCustomerId,
           name: updatedOrder.customerName,
@@ -3892,7 +3902,7 @@ export default function App() {
       }
       const affectedIds = new Set<string>([
         ...(previousCustomer?.id ? [previousCustomer.id] : []),
-        targetCustomerId,
+        ...(targetCustomerId ? [targetCustomerId] : []),
       ]);
       return working.map((customer) => {
         if (!affectedIds.has(customer.id)) return customer;
