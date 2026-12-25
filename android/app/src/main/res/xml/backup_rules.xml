@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Credential ciphertext is tied to Android Keystore keys and cannot be restored to another device. -->
+    <exclude domain="sharedpref" path="vl_secure_api_vault.xml" />
+    <exclude domain="sharedpref" path="vl_secure_service_api_vault.xml" />
+    <exclude domain="sharedpref" path="viluong_google_drive_auth_v1.xml" />
+</full-backup-content>
