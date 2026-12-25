@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- Do not back up credentials encrypted with non-portable Android Keystore keys. -->
+        <exclude domain="sharedpref" path="vl_secure_api_vault.xml" />
+        <exclude domain="sharedpref" path="vl_secure_service_api_vault.xml" />
+        <exclude domain="sharedpref" path="viluong_google_drive_auth_v1.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <!-- The destination device does not possess the source device's Keystore aliases. -->
+        <exclude domain="sharedpref" path="vl_secure_api_vault.xml" />
+        <exclude domain="sharedpref" path="vl_secure_service_api_vault.xml" />
+        <exclude domain="sharedpref" path="viluong_google_drive_auth_v1.xml" />
+    </device-transfer>
+</data-extraction-rules>
