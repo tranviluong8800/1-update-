@@ -3371,7 +3371,7 @@ export default function App() {
       && existing.stockDeducted === undefined && sameProductAsExisting;
     const requestedInventory = preserveLegacyInventoryState ? undefined : findInventoryItemForOrder({
       ...normalizedPayload,
-      inventoryId: sameProductAsExisting ? existing.inventoryId : normalizedPayload.inventoryId,
+      inventoryId: normalizedPayload.inventoryId || (sameProductAsExisting ? existing.inventoryId : undefined),
     }, safeArray<InventoryItem>(inventory));
     const oldInventory = (existing.inventoryId || existing.stockDeducted === true)
       ? findInventoryItemForOrder(existing, safeArray<InventoryItem>(inventory))
