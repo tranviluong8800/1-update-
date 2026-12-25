@@ -560,13 +560,13 @@ export default function App() {
         if (cancelled) return;
         processedNativeContactSyncKeysRef.current.add(key);
         const result = await nativeSyncCustomerToPhoneContacts(name, phone);
-        if (cancelled) return;
         if (result.created) created += 1;
         else if (result.alreadyExists) alreadyExists += 1;
         else {
           processedNativeContactSyncKeysRef.current.delete(key);
           failed += 1;
         }
+        if (cancelled) return;
       }
       if (!created && !alreadyExists && !failed) return;
       try {
