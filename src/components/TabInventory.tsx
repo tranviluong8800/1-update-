@@ -8,6 +8,7 @@ import { stripAccentsLower } from '../utils/assistantEngine';
 import { compressImageFileToDataUrl, formatMoneyInput, formatShortVND, formatVND, parseMoneyInput } from '../utils/format';
 import { Icon3D } from './Icon3D';
 import { registerBackModalHandler } from '../utils/backNavigation';
+import { parseInventoryStockInput } from '../utils/inventoryStock';
 
 interface TabInventoryProps {
   inventory: InventoryItem[];
@@ -207,7 +208,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     setInventoryFormExpanded(true);
     setName(item.name || '');
     setPriceDisplay(formatMoneyInput(item.price || 0));
-    setStock(String(Math.max(1, item.stock || 1)));
+    setStock(String(Math.max(0, Number.isFinite(Number(item.stock)) ? Number(item.stock) : 1)));
     setCondition(item.condition || '');
     setImageUrls(item.imageUrls?.length ? item.imageUrls : item.imageUrl ? [item.imageUrl] : []);
     setVideoUrl(item.videoUrl || '');
@@ -272,7 +273,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     const payload = {
       name: name.trim(),
       price: numericPrice,
-      stock: Math.max(1, parseInt(stock, 10) || 1),
+      stock: parseInventoryStockInput(stock, editingItemId ? 0 : 1),
       imageUrl: imageUrls[0] || undefined,
       imageUrls: imageUrls.length ? imageUrls : undefined,
       videoUrl: videoUrl || undefined,
@@ -376,7 +377,9 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
             <label className="text-xs font-bold">Số lượng</label>
             <input
               type="number"
-              min={1}
+              min={editingItemId ? 0 : 1}
+              max={999999}
+              step="any"
               value={stock}
               onChange={(e) => setStock(e.target.value)}
               className="w-full min-h-[44px] px-3.5 text-sm font-mono font-bold tabular-nums app-input"

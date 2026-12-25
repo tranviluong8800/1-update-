@@ -67,6 +67,27 @@ private fun matchesNativeCustomerPhone(customer: JSONObject, phone: String): Boo
 }
 
 private fun moneyText(value: Double): String = NumberFormat.getNumberInstance(Locale("vi", "VN")).format(value) + " đ"
+private fun stockText(value: Double): String =
+    if (value.isFinite()) java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString() else "0"
+
+private fun sanitizeStockInput(raw: String): String {
+    val output = StringBuilder()
+    var decimalSeen = false
+    raw.forEach { character ->
+        when {
+            character.isDigit() -> output.append(character)
+            (character == '.' || character == ',') && !decimalSeen -> {
+                output.append('.')
+                decimalSeen = true
+            }
+        }
+    }
+    return output.toString()
+}
+
+private fun parseStockInput(raw: String): Double? =
+    raw.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 && it <= 999999.0 }
+
 private fun moneyValue(value: String): Double = value.replace(".", "").replace(",", "").replace("[^0-9]".toRegex(), "").toDoubleOrNull() ?: 0.0
 private fun isValidNativeVietnamesePhone(value: String): Boolean =
     NativeCustomerPhoneMatcher.isValidVietnameseNumber(value)
@@ -472,7 +493,7 @@ internal fun NativeCreateOrderScreen(
                 }.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(item.string("name"),color=TextPrimary,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
-                        Text("Tồn: ${item.optInt("stock",0)} · ${moneyText(item.number("price"))}",color=TextMuted,fontSize=10.sp)
+                        Text("Tồn: ${stockText(item.optDouble("stock",0.0))} · ${moneyText(item.number("price"))}",color=TextMuted,fontSize=10.sp)
                     }
                     RadioButton(selected=inventoryId==item.string("id"),onClick={
                         inventoryId=item.string("id");productName=item.string("name");price=item.number("price").toLong().toString();productImage=item.optJSONArray("imageUrls")?.optString(0)?.takeIf { it.isNotBlank() } ?: item.string("imageUrl")
@@ -559,7 +580,7 @@ internal fun NativeCreateOrderScreen(
                         inventory.map { it.optString("name", "") }
                     )
                 } else 0
-                val availableStock = (inventory.firstOrNull { it.string("id") == inventoryId }?.optInt("stock", 0) ?: 0) + returnedStock
+                val availableStock = (inventory.firstOrNull { it.string("id") == inventoryId }?.optDouble("stock", 0.0) ?: 0.0) + returnedStock
                 if (inventoryId.isNotEmpty() && availableStock < (quantity.toIntOrNull() ?: 1)) { error="Số lượng tồn kho không đủ."; return@Button }
                 busy=true; error=""
                 val id=editingId.ifEmpty{"ord-"+UUID.randomUUID().toString()}
@@ -1187,7 +1208,7 @@ internal fun NativeInventoryScreen(uid: String) {
     }
     val ordered=inventory.sortedBy { when(it.string("id")){"inv-1"->0;"inv-2"->1;"inv-3"->2;"inv-4"->3;else->4} }
     val filtered=if(category=="Tất cả") ordered else ordered.filter{categoryOf(it)==category}
-    val totalMachines=inventory.sumOf{it.optInt("stock",0).coerceAtLeast(0)}
+    val totalMachines=inventory.sumOf{it.optDouble("stock",0.0).coerceAtLeast(0.0)}
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         GlassPanel {
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -1197,7 +1218,7 @@ internal fun NativeInventoryScreen(uid: String) {
             Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 listOf("Tất cả","ba lô","giày da","chặt","dập","Khác").forEach { item -> FilterChip(selected=category==item,onClick={category=item},label={Text(item)}) }
             }
-            Text("Đang có ${inventory.size} loại · $totalMachines máy (hiển thị đầy đủ)",color=TextMuted,fontSize=11.sp)
+            Text("Đang có ${inventory.size} loại · ${stockText(totalMachines)} máy (hiển thị đầy đủ)",color=TextMuted,fontSize=11.sp)
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.weight(1f)) {
             itemsIndexed(filtered,key={index,item ->
@@ -1206,7 +1227,7 @@ internal fun NativeInventoryScreen(uid: String) {
                 GlassPanel {
                     Text(item.string("name"),color=TextPrimary,fontSize=13.sp,fontWeight=FontWeight.Bold)
                     Text(moneyText(item.number("price")),color=GlassCyan,fontSize=15.sp,fontWeight=FontWeight.Bold)
-                    Text("Tồn kho: ${item.optInt("stock",0)} máy · ${categoryOf(item)}",color=TextMuted,fontSize=11.sp)
+                    Text("Tồn kho: ${stockText(item.optDouble("stock",0.0))} máy · ${categoryOf(item)}",color=TextMuted,fontSize=11.sp)
                     Text(item.string("condition"),color=TextMuted,fontSize=11.sp)
                     if (item.string("productionYear").isNotBlank()) Text("Năm SX: " + item.string("productionYear"),color=TextMuted,fontSize=10.sp)
                     if (item.string("warranty").isNotBlank()) Text("Bảo hành: " + item.string("warranty"),color=TextMuted,fontSize=10.sp)
@@ -1220,7 +1241,7 @@ internal fun NativeInventoryScreen(uid: String) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick={
                             editing=item;name=item.string("name");price=item.number("price").toLong().toString()
-                            stock=item.optInt("stock",0).toString();condition=item.string("condition")
+                            stock=stockText(item.optDouble("stock",0.0));condition=item.string("condition")
                             productionYear=item.string("productionYear");warranty=item.string("warranty")
                             imageUrls=item.optJSONArray("imageUrls")?.let { arr -> (0 until arr.length()).map { idx -> arr.optString(idx) }.filter { it.isNotBlank() } }
                                 ?: item.string("imageUrl").takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
@@ -1238,7 +1259,7 @@ internal fun NativeInventoryScreen(uid: String) {
         Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
             OutlinedTextField(name,{name=it},label={Text("Tên máy")},singleLine=true)
             OutlinedTextField(price,{price=it},label={Text("Giá bán")},singleLine=true)
-            OutlinedTextField(stock,{stock=it.filter(Char::isDigit)},label={Text("Số lượng")},singleLine=true)
+            OutlinedTextField(stock,{stock=sanitizeStockInput(it)},label={Text("Số lượng")},singleLine=true)
             OutlinedTextField(condition,{condition=it},label={Text("Tình trạng / Ghi chú")},minLines=2)
             OutlinedTextField(productionYear,{productionYear=it.filter(Char::isDigit).take(4)},label={Text("Năm sản xuất")},singleLine=true)
             OutlinedTextField(warranty,{warranty=it},label={Text("Thời gian bảo hành")},singleLine=true)
@@ -1262,9 +1283,11 @@ internal fun NativeInventoryScreen(uid: String) {
         }
     },confirmButton={TextButton(onClick={
         if(name.isBlank()||moneyValue(price)<=0){error="Cần nhập tên máy và giá bán.";return@TextButton}
+        val stockValue = parseStockInput(stock)
+        if (stockValue == null) { error="Số lượng tồn kho phải từ 0 đến 999999."; return@TextButton }
         val row=JSONObject(editing?.toString()?:"{}")
         try { if(row.optString("id").isBlank()) {row.put("id","inv-"+UUID.randomUUID());row.put("createdAt",java.time.Instant.now().toString())}
-            row.put("name",name);row.put("price",moneyValue(price));row.put("stock",stock.toIntOrNull()?:0);row.put("condition",condition)
+            row.put("name",name);row.put("price",moneyValue(price));row.put("stock",stockValue);row.put("condition",condition)
             row.put("productionYear",productionYear.trim())
             row.put("warranty",warranty.trim())
             val savedImages = org.json.JSONArray()

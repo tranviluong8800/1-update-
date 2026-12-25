@@ -378,6 +378,7 @@ jobs:
           bun run tests/vietnamesePhoneFormat.test.ts
           bun run tests/orderStockReconciliation.test.ts
           bun run tests/businessDataValidation.test.ts
+          bun run tests/inventoryStock.test.ts
           bun run tests/backupSnapshotFields.test.ts
           bun run tests/habitRestore.test.ts
 
