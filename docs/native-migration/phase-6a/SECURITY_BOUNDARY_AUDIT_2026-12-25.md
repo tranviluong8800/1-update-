@@ -478,7 +478,7 @@ The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed succes
 - SEC-KEY-RESTORE-01 remains OPEN: Room payload and Android Keystore-bound credentials are device-bound. No wrapped recovery key or verified uninstall/reinstall/new-device recovery flow exists yet. Do not silently regenerate a key or claim cross-device portability.
 - SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain plaintext PII while full JSON payloads are encrypted. Any schema/index change requires reversible migration, search parity and performance testing.
 - SEC-HTTP-01 remains OPEN: broad cleartext policy is still enabled to support current WebView/browser/LAN flows. Inventory and test app-owned endpoints before narrowing policy.
-- SEC-BOOT-01 remains OPEN: vendor QUICKBOOT broadcast sender authenticity and HONOR boot recovery require companion-app/device testing.
+- SEC-BOOT-01 partially mitigated: `BootCompletedReceiver` is now `exported=false`, so third-party apps cannot directly inject boot/update broadcasts while Android system boot/update delivery remains enabled. Vendor QUICKBOOT delivery/authenticity and HONOR boot recovery still require device testing.
 - SEC-PKG-01 remains OPEN for Play distribution readiness: `QUERY_ALL_PACKAGES` purpose/declaration and targeted-query fallback require a distribution decision and Android 11+ runtime checks.
 - SEC-CONTACTS-01 remains OPEN: Google People API OAuth scope, consent, account switching, expiry, duplicate handling and denial behavior require isolated-account tests.
 - Runtime forensic checks remain required for backup contents, Logcat, permissions, process death, lock-screen wake, widgets/tiles, media, OAuth and physical printing.
