@@ -554,6 +554,10 @@ public class NativeDataMigrationPlugin extends Plugin {
         state.verified = true;
 
         db.runInTransaction(() -> {
+            // Re-check under the same Room write lock as publication. Native CRUD
+            // may have committed after the earlier staging preflight; never let a
+            // legacy snapshot clear records that were published in the meantime.
+            assertRoomHasNoPublishedData(uid);
             dao.clearRecords(uid); dao.insertRecords(records);
             dao.clearOrders(uid); dao.insertOrders(orders);
             dao.clearCustomers(uid); dao.insertCustomers(customers);
