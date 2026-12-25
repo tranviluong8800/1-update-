@@ -156,6 +156,9 @@ export interface NotificationLogEntry {
   sender?: string;
   message?: string;
   readAt?: string;
+  source?: 'native' | 'internal';
+  assistantWorkEligible?: boolean;
+  assistantWorkScanned?: boolean;
 }
 
 export interface AssistantPlaceCard {
