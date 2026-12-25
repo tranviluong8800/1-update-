@@ -50,9 +50,17 @@ public class NativeDatabaseBackupPlugin extends Plugin {
         if (context == null || !CAPTURE_ATTEMPTED.compareAndSet(false, true)) return;
         Context app = context.getApplicationContext();
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!NativeDatabaseBackupCaptureGuard.shouldCapture(
+            prefs.getBoolean("captureAttempted", false),
+            prefs.getBoolean("captured", false)
+        )) {
+            Log.i(TAG, "A pre-Room capture was already completed or attempted; preserving the original snapshot.");
+            return;
+        }
         File sourceDb = app.getDatabasePath(DATABASE_NAME);
         if (!sourceDb.isFile() || sourceDb.length() <= 0L) {
-            prefs.edit().putBoolean("captured", false)
+            prefs.edit().putBoolean("captureAttempted", true)
+                .putBoolean("captured", false)
                 .putString("error", "Không tìm thấy DB hiện có tại thời điểm khởi động trước Room.")
                 .apply();
             Log.i(TAG, "No existing native database found before Room startup.");
@@ -177,6 +185,7 @@ public class NativeDatabaseBackupPlugin extends Plugin {
 
             String archiveHash = sha256(archive);
             prefs.edit()
+                .putBoolean("captureAttempted", true)
                 .putBoolean("captured", true)
                 .putString("fileName", archiveName)
                 .putString("archivePath", archive.getAbsolutePath())
@@ -189,7 +198,8 @@ public class NativeDatabaseBackupPlugin extends Plugin {
             Log.i(TAG, "Pre-Room DB snapshot captured: " + archiveName
                 + ", schemaVersion=" + schemaVersion + ", sha256=" + archiveHash);
         } catch (Throwable error) {
-            prefs.edit().putBoolean("captured", false)
+            prefs.edit().putBoolean("captureAttempted", true)
+                .putBoolean("captured", false)
                 .putString("error", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName())
                 .apply();
             Log.e(TAG, "Pre-Room DB snapshot failed; source DB was not intentionally modified.", error);

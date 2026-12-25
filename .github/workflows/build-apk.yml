@@ -365,10 +365,13 @@ jobs:
             android/app/src/main/java/com/viluong/ai/business/NativeInventoryNameMatcher.java \
             android/app/src/test/java/com/viluong/ai/business/NativeInventoryNameMatcherTest.java \
             android/app/src/main/java/com/viluong/ai/business/NativeSnapshotImportGuard.java \
-            android/app/src/test/java/com/viluong/ai/business/NativeSnapshotImportGuardTest.java
+            android/app/src/test/java/com/viluong/ai/business/NativeSnapshotImportGuardTest.java \
+            android/app/src/main/java/com/viluong/ai/business/NativeDatabaseBackupCaptureGuard.java \
+            android/app/src/test/java/com/viluong/ai/business/NativeDatabaseBackupCaptureGuardTest.java
           java -cp "$test_classes" com.viluong.ai.business.NativeCustomerPhoneMatcherTest
           java -cp "$test_classes" com.viluong.ai.business.NativeInventoryNameMatcherTest
           java -cp "$test_classes" com.viluong.ai.business.NativeSnapshotImportGuardTest
+          java -cp "$test_classes" com.viluong.ai.business.NativeDatabaseBackupCaptureGuardTest
           bun run tests/vietnamesePhoneFormat.test.ts
           bun run tests/orderStockReconciliation.test.ts
           bun run tests/backupSnapshotFields.test.ts
