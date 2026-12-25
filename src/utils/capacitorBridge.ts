@@ -784,7 +784,26 @@ export async function nativeReadBusinessRecordsFromRoom(uid: string) {
   const businessSnapshotReady = ['vl_orders', 'vl_customers', 'vl_inventory'].every((key) =>
     Object.prototype.hasOwnProperty.call(snapshot.records || {}, key)
   );
-  return { ...room, businessSnapshotReady };
+  const readDeletedIds = (key: string): string[] => {
+    const raw = snapshot.records?.[key];
+    if (raw == null || raw === '') return [];
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`Danh sách ID đã xóa trong Room bị lỗi định dạng: ${key}.`);
+    }
+    if (!Array.isArray(parsed)) {
+      throw new Error(`Danh sách ID đã xóa trong Room không hợp lệ: ${key}.`);
+    }
+    return parsed.map((value) => String(value ?? '').trim()).filter(Boolean);
+  };
+  const businessDeletedIds = {
+    orders: readDeletedIds('vl_deleted_orders'),
+    customers: readDeletedIds('vl_deleted_customers'),
+    inventory: readDeletedIds('vl_deleted_inventory'),
+  };
+  return { ...room, businessSnapshotReady, businessDeletedIds };
 }
 
 export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
