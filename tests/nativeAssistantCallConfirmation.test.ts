@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const localCallStart = assistant.indexOf("if (localIntent?.kind === 'call_contact')");
+const localCallEnd = assistant.indexOf("if (localIntent?.kind === 'maps_directions')", localCallStart);
+const localCall = assistant.slice(localCallStart, localCallEnd);
+assert.ok(localCallStart >= 0 && localCallEnd > localCallStart, 'Local assistant call-contact command must be present.');
+assert.ok(!localCall.includes('nativeCallPhone('), 'Voice/local intent must never initiate a phone call without confirmation.');
+assert.ok(localCall.includes('pendingCall: {'), 'Resolved local-intent calls must be presented as a pending user action.');
+assert.ok(localCall.includes('Bấm Gọi ngay để xác nhận'), 'Assistant must explicitly ask the user to confirm a call.');
+
+const actionStart = assistant.indexOf("} else if (action.type === 'call_contact')");
+const actionEnd = assistant.indexOf("} else if (action.type === 'send_message')", actionStart);
+const aiCall = assistant.slice(actionStart, actionEnd);
+assert.ok(actionStart >= 0 && actionEnd > actionStart, 'AI call-contact action must be present.');
+assert.ok(!aiCall.includes('nativeCallPhone('), 'AI-generated action must never initiate a phone call directly.');
+assert.ok(aiCall.includes('pendingCallPayload = targetPhone'), 'AI action must prepare a pending call confirmation card.');
+assert.ok(assistant.includes('pendingCall: pendingCallPayload'), 'AI call confirmation must be included in the rendered chat message.');
+
+const confirmStart = assistant.indexOf('const handleConfirmCall = (msgId: string, phone: string, contactName: string)');
+const confirmEnd = assistant.indexOf('const quickPrompts =', confirmStart);
+const confirm = assistant.slice(confirmStart, confirmEnd);
+assert.ok(confirm.includes('openDeepLink(`tel:${clean}`, `tel:${clean}`)'), 'Only the explicit Gọi ngay button handler may open the dialer.');
+assert.ok(confirm.includes('setDismissedActions'), 'Confirmation action must close the pending action after user interaction.');
+console.log('Native Assistant call confirmation: 10 assertions passed.');
