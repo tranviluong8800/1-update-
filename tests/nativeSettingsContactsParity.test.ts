@@ -21,4 +21,4 @@ assert.ok(app.includes('vl-native-settings-contact-sync-toggle'), 'App must hand
 assert.ok(drive.includes('isNativeAndroid() || settings?.autoSyncCustomersToContacts'), 'The Web panel must not start a second contact-sync loop on Android.');
 assert.ok(bridge.includes('export async function nativeRequestWriteContactsPermission()'), 'The existing just-in-time Contacts permission API must be reused.');
 assert.ok(bridge.includes('export async function nativeSyncCustomerToPhoneContacts('), 'The existing customer-to-contacts API must be reused.');
-console.log('Native customer contact sync parity: 12 assertions passed.');
+console.log('Native customer contact sync parity: 13 assertions passed.');

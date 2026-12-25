@@ -22,4 +22,4 @@ assert.ok(testPrintBlock.includes(".join('" + String.fromCharCode(92) + "n')"), 
 assert.ok(bridge.includes('export async function nativeTestWifiPrinter('), 'The existing TCP printer bridge must remain the source of the probe.');
 assert.ok(bridge.includes('export async function nativePrintOverWifi('), 'The existing ESC/POS Wi-Fi bridge must remain the source of print.');
 assert.ok(native.includes('Lưu máy in đang chọn làm mặc định'), 'Native invoice must retain saving the default printer.');
-console.log('Native invoice Wi-Fi printer parity: 12 assertions passed.');
+console.log('Native invoice Wi-Fi printer parity: 15 assertions passed.');
