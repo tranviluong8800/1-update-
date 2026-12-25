@@ -54,6 +54,7 @@ assert.ok(bridge.includes('saveSecureServiceApiKeys'), 'Capacitor bridge must ex
 assert.ok(bridge.includes('loadSecureServiceApiKeys'), 'Capacitor bridge must expose encrypted service-key reads.');
 assert.ok(bridge.includes('decryptFailed?: boolean'), 'Bridge types must expose vault decryption failure.');
 assert.ok(app.includes('await initApiKeyManagerVault();') && app.includes('await initServiceApiKeys();'), 'Application startup must hydrate the two vaults in order.');
+assert.ok(app.includes("window.addEventListener('vl-native-api-vault-error', handleApiVaultError)"), 'Vault migration and persistence warnings must be visible even when Settings is not mounted.');
 assert.ok(apiKeyCard.includes('catch (error)'), 'API key UI must surface persistence failures instead of showing a false success.');
 
 assert.ok(nativeBridge.includes('public void saveSecureServiceApiKeys(PluginCall call)'), 'Android bridge must implement service-key vault writes.');
@@ -72,4 +73,4 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 40 assertions passed.');
+console.log('Android API-key vault security and migration: 41 assertions passed.');
