@@ -107,12 +107,13 @@ internal fun NativeHistoryScreen(
         dispatchNativeWebEvent(activity, "vl-native-shell-action", detail)
     }
 
-    fun updateSuggestionStatus(suggestionId: String, status: String) {
+    fun updateSuggestionStatus(suggestionId: String, status: String, deferReason: String? = null) {
         if (suggestionId.isBlank()) return
         suggestions = suggestions.map { row ->
             if (row.id != suggestionId) row
             else {
                 val updatedRaw = JSONObject(row.raw.toString()).put("status", status)
+                if (!deferReason.isNullOrBlank()) updatedRaw.put("deferReason", deferReason)
                 row.copy(subheading = status, raw = updatedRaw)
             }
         }
@@ -385,7 +386,7 @@ internal fun NativeHistoryScreen(
                                 if (row.subheading != "deferred") {
                                     TextButton(onClick = {
                                         sendHistoryAction("history:deferSuggestion", JSONObject().put("id", row.id))
-                                        updateSuggestionStatus(row.id, "deferred")
+                                        updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")
                                     }) { Text("Để sau") }
                                 }
                                 if (row.subheading != "dismissed") {
@@ -493,14 +494,17 @@ internal fun NativeHistoryScreen(
                 TextButton(onClick = {
                     selectedSuggestionDetail = null
                     sendHistoryAction("history:saveReminderFromSuggestion", row.raw)
+                    updateSuggestionStatus(row.id, "reminded")
                 }) { Text("Lưu khách & nhắc") }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        selectedSuggestionDetail = null
-                        openNativeOrderFromSuggestion(row)
-                    }) { Text("Tạo đơn") }
+                    if (group == "bank_transfer" || group == "deposit_debt") {
+                        TextButton(onClick = {
+                            selectedSuggestionDetail = null
+                            openNativeOrderFromSuggestion(row)
+                        }) { Text("Tạo đơn") }
+                    }
                     TextButton(onClick = { selectedSuggestionDetail = null }) { Text("Đóng") }
                 }
             }

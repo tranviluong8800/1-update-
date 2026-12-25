@@ -40,6 +40,9 @@ assert.ok(screen.includes('sendHistoryAction("history:createOrderFromSuggestion"
 assert.ok(screen.includes('sendHistoryAction("history:saveReminderFromSuggestion"'), 'Native reminders must use the existing App handler.');
 assert.ok(screen.includes('fun updateSuggestionStatus(suggestionId: String, status: String)'), 'Native History must update suggestion state immediately after user actions.');
 assert.ok(screen.includes('row.copy(subheading = status, raw = updatedRaw)'), 'Native History must update both the visible status and the saved detail payload.');
+assert.ok(screen.includes('deferReason: String? = null'), 'Native defer must preserve the existing defer-reason field.');
+assert.ok(screen.includes('updatedRaw.put("deferReason", deferReason)'), 'Native History detail must show the same defer reason as React.');
+assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred", "Người dùng chọn nhắc lại sau")'), 'Native defer must retain the existing user-selected reason.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "reminded")'), 'Saving a reminder must immediately update its Native History status.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred")'), 'Deferring a suggestion must immediately update its Native History status.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "dismissed")'), 'Dismissing a suggestion must immediately update its Native History status.');
@@ -69,7 +72,10 @@ for (const action of [
 ]) {
   assert.ok(app.includes("'" + action + "':"), 'App must keep the shared history action handler ' + action + '.');
 }
+const detail = screen.slice(screen.indexOf('selectedSuggestionDetail?.let'));
+assert.ok(detail.includes('updateSuggestionStatus(row.id, "reminded")'), 'Saving a reminder from the original-notification dialog must update the visible status immediately.');
+assert.ok(detail.includes('if (group == "bank_transfer" || group == "deposit_debt")'), 'The original-notification dialog must restrict direct order creation to supported suggestion groups.');
 assert.ok(web.includes('Xem thông báo gốc'), 'Native detail action must match the React history detail feature.');
 assert.ok(web.includes('sug.group === \'bank_transfer\' || sug.group === \'deposit_debt\''), 'Native quick order condition must match React suggestion groups.');
 
-console.log('Native History detail, state and Native order routing parity: 50 assertions passed.');
+console.log('Native History detail, state and Native order routing parity: 55 assertions passed.');
