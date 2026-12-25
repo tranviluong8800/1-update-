@@ -284,7 +284,8 @@ public class NativeDataMigrationPlugin extends Plugin {
         String raw = row.payloadIv == null || row.payloadIv.isEmpty()
             ? row.payloadJson
             : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
-        return raw == null || raw.trim().isEmpty() ? new JSONArray() : new JSONArray(raw);
+        NativeBusinessRecordGuard.requireArrayJsonText(raw, key);
+        return new JSONArray(raw);
     }
 
     private String normalizedType(PluginCall call) {

@@ -552,7 +552,10 @@ public final class NativeSalesRepository {
 
     private Set<String> idsFromSnapshot(String rawJson) throws Exception {
         Set<String> ids = new LinkedHashSet<>();
-        if (rawJson == null || rawJson.trim().isEmpty()) return ids;
+        // Missing record means no snapshot yet; an existing but blank/corrupt record
+        // must fail closed so deleted IDs cannot silently disappear.
+        if (rawJson == null) return ids;
+        NativeBusinessRecordGuard.requireArrayJsonText(rawJson, "snapshot xóa/snapshot nghiệp vụ");
         JSONArray rows = new JSONArray(rawJson);
         for (int index = 0; index < rows.length(); index++) {
             Object value = rows.opt(index);
