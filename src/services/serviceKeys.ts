@@ -118,7 +118,20 @@ export async function initServiceApiKeys(): Promise<ServiceApiKeys> {
       let merged: ServiceApiKeys;
       let needsSecureWrite = true;
       if (secure?.payload && secure.payload.trim().startsWith('{')) {
-        const parsed = normalizeKeys(JSON.parse(secure.payload) as Partial<ServiceApiKeys>);
+        let parsedValue: unknown;
+        try {
+          parsedValue = JSON.parse(secure.payload);
+        } catch {
+          nativeServiceKeysCache = hasKeys(local) ? local : prefs;
+          notifyNativeVaultError('Nội dung vault khóa dịch vụ không đúng định dạng. Đã giữ nguyên dữ liệu cũ.');
+          return { ...nativeServiceKeysCache };
+        }
+        if (!parsedValue || typeof parsedValue !== 'object' || Array.isArray(parsedValue)) {
+          nativeServiceKeysCache = hasKeys(local) ? local : prefs;
+          notifyNativeVaultError('Cấu trúc vault khóa dịch vụ không hợp lệ. Đã giữ nguyên dữ liệu cũ.');
+          return { ...nativeServiceKeysCache };
+        }
+        const parsed = normalizeKeys(parsedValue as Partial<ServiceApiKeys>);
         // The secure record is authoritative, including an intentionally cleared key.
         merged = parsed;
         needsSecureWrite = secure.encrypted !== true;
