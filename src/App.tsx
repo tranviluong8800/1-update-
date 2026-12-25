@@ -3664,7 +3664,7 @@ export default function App() {
         if (!affectedIds.has(customer.id)) return customer;
         const linkedOrders = nextOrders.filter((order) => {
           if (order.customerId) return order.customerId === customer.id;
-          return Boolean(findCustomerForOrder(order, [customer]));
+          return Boolean(findCustomerForOrder(order, working));
         });
         const latest = [...linkedOrders].sort((left, right) =>
           String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
@@ -3739,7 +3739,7 @@ export default function App() {
         const linkedOrders = nextOrders.filter((order) =>
           order.customerId
             ? order.customerId === customer.id
-            : Boolean(findCustomerForOrder(order, [customer]))
+            : Boolean(findCustomerForOrder(order, prev))
         );
         const latest = [...linkedOrders].sort((left, right) =>
           String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
@@ -5591,7 +5591,7 @@ export default function App() {
                           onDeleteOrder={handleDeleteOrder}
                           onDeleteCustomer={(customer) => {
                             const linkedOrders = safeArray<Order>(orders).filter((order) =>
-                              findCustomerForOrder(order, [customer])?.id === customer.id
+                              findCustomerForOrder(order, customers)?.id === customer.id
                             );
                             if (linkedOrders.length > 0) {
                               speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết. Hãy giữ hồ sơ để bảo toàn lịch sử.');
