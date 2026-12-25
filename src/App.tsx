@@ -213,6 +213,50 @@ function saveStorageSafe(key: string, value: unknown): void {
   }
 }
 
+type BusinessDeletionKind = 'orders' | 'customers' | 'inventory';
+type BusinessDeletionMarkers = Record<BusinessDeletionKind, string[]>;
+const BUSINESS_DELETION_MARKERS_KEY = 'vl_business_deleted_ids_v1';
+
+function readBusinessDeletionMarkers(): BusinessDeletionMarkers {
+  const empty: BusinessDeletionMarkers = { orders: [], customers: [], inventory: [] };
+  try {
+    const raw = localStorage.getItem(BUSINESS_DELETION_MARKERS_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<BusinessDeletionMarkers>;
+    const normalize = (value: unknown) => Array.isArray(value)
+      ? Array.from(new Set(value.map((id) => String(id ?? '').trim()).filter(Boolean)))
+      : [];
+    return {
+      orders: normalize(parsed.orders),
+      customers: normalize(parsed.customers),
+      inventory: normalize(parsed.inventory),
+    };
+  } catch (error) {
+    throw new Error('Không đọc được dấu xóa dữ liệu bán hàng đã lưu cục bộ: '
+      + (error instanceof Error ? error.message : 'Dữ liệu không hợp lệ.'));
+  }
+}
+
+function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string): void {
+  const normalizedId = String(id || '').trim();
+  if (!normalizedId) return;
+  try {
+    const markers = readBusinessDeletionMarkers();
+    if (!markers[kind].includes(normalizedId)) markers[kind].push(normalizedId);
+    localStorage.setItem(BUSINESS_DELETION_MARKERS_KEY, JSON.stringify(markers));
+  } catch (error) {
+    console.warn('[VĨ LƯƠNG] Không lưu được dấu xóa dữ liệu cục bộ:', error);
+  }
+}
+
+function clearBusinessDeletionMarkers(): void {
+  try {
+    localStorage.removeItem(BUSINESS_DELETION_MARKERS_KEY);
+  } catch {
+    // The Room snapshot has already been committed; a stale local marker is safe to replay.
+  }
+}
+
 const LEGACY_DEVICE_NAMES = new Set([
   'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
   'MacBook Pro 14 M3 Pro 18GB / 512GB',
