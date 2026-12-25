@@ -30,7 +30,7 @@ assert.ok(inventory.includes('imageUrls.filterIndexed { imageIndex, _ -> imageIn
 assert.ok(inventory.includes('ActivityResultContracts.OpenDocument()'), 'Native inventory video selection must use the document picker.');
 assert.ok(inventory.includes('takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'Native inventory must retain read permission for the selected video after process restart.');
 assert.ok(inventory.includes('videoUrl = uri.toString()'), 'The persistent document URI must be written into the existing inventory JSON field.');
-assert.ok(inventory.includes('.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'The external video player must receive explicit read access to the selected document.');
+assert.ok(source.includes('.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)'), 'The external video player must receive explicit read access to the selected document.');
 
 assert.ok(inventory.includes('imageUrls = (imageUrls + converted).distinct().take(8)'), 'Image selection must remain capped at eight unique images.');
 assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?:"{}")'), 'Inventory edits must start from the original JSON row to retain fields not yet exposed in Native UI.');
