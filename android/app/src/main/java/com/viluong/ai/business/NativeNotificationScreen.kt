@@ -25,12 +25,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
+private fun nativeNotificationId(item: JSONObject): String {
+    val timestamp = item.optLong("timestamp", item.optLong("postTime", System.currentTimeMillis()))
+        .takeIf { it > 0L } ?: System.currentTimeMillis()
+    return item.optString("uniqueKey").ifBlank {
+        "notif-${item.optString("profileId", "0")}-${item.optString("packageName")}-${item.optString("notifId", "0")}-$timestamp"
+    }
+}
+
 private fun nativeNotificationItemForJs(item: JSONObject): JSONObject {
     val timestamp = item.optLong("timestamp", item.optLong("postTime", System.currentTimeMillis()))
         .takeIf { it > 0L } ?: System.currentTimeMillis()
-    val id = item.optString("uniqueKey").ifBlank {
-        item.optString("notifId").ifBlank { item.optString("packageName") + "-" + timestamp }
-    }
+    val id = nativeNotificationId(item)
     return JSONObject()
         .put("id", id)
         .put("profileId", item.optString("profileId", "0"))
@@ -52,6 +58,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     var notifications by remember { mutableStateOf(emptyList<JSONObject>()) }
     var monitoredApps by remember { mutableStateOf(emptyList<JSONObject>()) }
     var monitoredAppsExpanded by remember { mutableStateOf(false) }
+    var readStatusById by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var query by remember { mutableStateOf("") }
     var readMode by remember { mutableStateOf("selected") }
     var readDuringDnd by remember { mutableStateOf(false) }
@@ -63,6 +70,19 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                 it in setOf("all", "selected", "important", "off")
             } ?: "selected"
             readDuringDnd = saved.optBoolean("readNotificationsDuringDnd", false)
+        }
+    }
+
+    fun loadNotificationReadStatuses() {
+        readNativeWebStorage(activity, "vl_notifications") { raw ->
+            val array = runCatching { JSONArray(raw.ifBlank { "[]" }) }.getOrDefault(JSONArray())
+            val next = LinkedHashMap<String, Boolean>()
+            (0 until array.length()).forEach { index ->
+                val saved = array.optJSONObject(index) ?: return@forEach
+                val id = saved.optString("id")
+                if (id.isNotBlank()) next[id] = saved.optBoolean("readAloud", false)
+            }
+            readStatusById = next
         }
     }
 
@@ -110,18 +130,38 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
         accessGranted = NotificationReaderService.isNotificationAccessGranted(context)
         readerEnabled = NotificationReaderService.isReaderEnabled(context)
         notifications = NotificationReaderService.getStoredRecentNotifications(context)
+        loadNotificationReadStatuses()
     }
 
     fun sendNotificationAction(action: String, item: JSONObject? = null) {
         val detail = JSONObject().put("action", action)
-        if (item != null) detail.put("payload", nativeNotificationItemForJs(item))
+        if (item != null) {
+            detail.put("payload", nativeNotificationItemForJs(item))
+            if (action == "notification:read" || action == "notification:markRead") {
+                readStatusById = readStatusById + (nativeNotificationId(item) to true)
+            }
+        }
         dispatchNativeWebEvent(activity, "vl-native-shell-action", detail)
+    }
+
+    fun markAllSelectedNotificationsRead() {
+        val selectedPackages = monitoredApps
+            .filter { it.optBoolean("installed", false) && it.optBoolean("selected", false) }
+            .map { it.optString("packageName") }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val selectedIds = notifications
+            .filter { it.optString("packageName") in selectedPackages }
+            .map { nativeNotificationId(it) }
+        sendNotificationAction("notification:markAllRead")
+        readStatusById = readStatusById + selectedIds.associateWith { true }
     }
 
     LaunchedEffect(Unit) {
         refresh()
         loadSharedNotificationSettings()
         loadMonitoredApps()
+        loadNotificationReadStatuses()
     }
 
     DisposableEffect(lifecycle) {
@@ -133,6 +173,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                     refresh()
                     loadSharedNotificationSettings()
                     loadMonitoredApps()
+                    loadNotificationReadStatuses()
                 }
             }
             lifecycle.addObserver(observer)
@@ -140,7 +181,15 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
         }
     }
 
-    val filtered = notifications.filter { item ->
+    val selectedPackages = remember(monitoredApps) {
+        monitoredApps.filter { it.optBoolean("installed", false) && it.optBoolean("selected", false) }
+            .map { it.optString("packageName") }.filter { it.isNotBlank() }.toSet()
+    }
+    val unreadSelectedNotifications = notifications.filter { item ->
+        item.optString("packageName") in selectedPackages &&
+            !readStatusById.getOrDefault(nativeNotificationId(item), item.optBoolean("readAloud", false))
+    }
+    val filtered = unreadSelectedNotifications.filter { item ->
         val term = query.trim()
         term.isBlank() ||
             item.optString("appName").contains(term, true) ||
@@ -267,7 +316,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { sendNotificationAction("notification:markAllRead") },
+                    onClick = { markAllSelectedNotificationsRead() },
                     modifier = Modifier.weight(1f)
                 ) { Text("Đánh dấu tất cả đã đọc") }
                 OutlinedButton(
@@ -288,13 +337,16 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
             singleLine = true
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Thông báo gần đây (${notifications.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Chưa đọc từ app đã chọn (${unreadSelectedNotifications.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("${filtered.size} kết quả", color = TextMuted, fontSize = 10.sp)
         }
         if (filtered.isEmpty()) {
             GlassPanel {
                 Text(
-                    if (notifications.isEmpty()) "Chưa có thông báo được lưu trên thiết bị." else "Không tìm thấy thông báo phù hợp.",
+                    if (notifications.isEmpty()) "Chưa có thông báo được lưu trên thiết bị."
+                    else if (selectedPackages.isEmpty()) "Chưa chọn ứng dụng nào để theo dõi."
+                    else if (unreadSelectedNotifications.isEmpty()) "Không còn thông báo chưa đọc từ các ứng dụng đã chọn."
+                    else "Không tìm thấy thông báo phù hợp.",
                     color = TextMuted, fontSize = 12.sp
                 )
             }
