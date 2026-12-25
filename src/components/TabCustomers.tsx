@@ -62,7 +62,13 @@ function doesRecordBelongToCustomer(
     .map((phone) => normalizeVNPhone(phone || ''))
     .filter(Boolean);
 
-  if (hasRealPhone) return customerPhones.includes(recordPhone);
+  if (hasRealPhone) {
+    const phoneMatches = allCustomers.filter((item) =>
+      [item.phone, ...(item.phoneAliases || [])]
+        .some((value) => normalizeVNPhone(value || '') === recordPhone)
+    );
+    return phoneMatches.length === 1 && phoneMatches[0].id === customer.id;
+  }
 
   const recordName = stripAccentsLower(rec.customerName || '');
   if (!recordName || recordName !== stripAccentsLower(customer.name || '')) return false;
