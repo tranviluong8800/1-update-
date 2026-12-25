@@ -3696,23 +3696,24 @@ export default function App() {
     const targetCustomerId = targetCustomer?.id || `cus-${Date.now()}`;
     const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
       === stripAccentsLower(existing.productName || '');
-    // Older React orders have no inventoryId/stockDeducted metadata. Their stock
-    // was already reduced by the legacy name matcher, so do not deduct it twice
-    // when the same product is edited.
-    const preserveLegacyInventoryState = !existing.inventoryId
+    const inventoryRows = safeArray<InventoryItem>(inventory);
+    // Legacy React orders previously deducted exactly one item by matching the
+    // product name. Recover that deduction only when the old name identifies one
+    // inventory row unambiguously; never guess between similar machine names.
+    const legacyOldInventory = !existing.inventoryId
       && existing.stockDeducted === undefined
-      && sameProductAsExisting
-      && !normalizedPayload.inventoryId;
-    const requestedInventory = preserveLegacyInventoryState ? undefined : findInventoryItemForOrder({
-      ...normalizedPayload,
-      inventoryId: normalizedPayload.inventoryId || (sameProductAsExisting ? existing.inventoryId : undefined),
-    }, safeArray<InventoryItem>(inventory));
-    const oldInventory = existing.stockDeducted !== false
-      && (existing.inventoryId || existing.stockDeducted === true)
-      ? findInventoryItemForOrder(existing, safeArray<InventoryItem>(inventory))
+      ? findInventoryItemForOrder(existing, inventoryRows)
       : undefined;
-    const oldQuantity = getOrderQuantity(existing);
+    const oldInventory = existing.stockDeducted === false
+      ? undefined
+      : findInventoryItemForOrder(existing, inventoryRows) || legacyOldInventory;
+    const oldQuantity = legacyOldInventory ? 1 : getOrderQuantity(existing);
     const newQuantity = getOrderQuantity({ ...existing, ...normalizedPayload });
+    const requestedInventory = findInventoryItemForOrder({
+      ...normalizedPayload,
+      inventoryId: normalizedPayload.inventoryId
+        || (sameProductAsExisting ? existing.inventoryId || legacyOldInventory?.id : undefined),
+    }, inventoryRows);
     if (normalizedPayload.inventoryId && !requestedInventory) {
       throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi cập nhật đơn.');
     }
@@ -3730,7 +3731,7 @@ export default function App() {
       customerId: targetCustomerId,
       inventoryId: canDeductNewInventory ? requestedInventory?.id : undefined,
       quantity: newQuantity,
-      stockDeducted: preserveLegacyInventoryState ? existing.stockDeducted : canDeductNewInventory,
+      stockDeducted: canDeductNewInventory,
       status:
         payload.remainingAmount === 0
           ? 'paid'
@@ -3838,11 +3839,14 @@ export default function App() {
     const targetCustomer = targetOrder
       ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
       : undefined;
-    if (targetOrder && targetOrder.stockDeducted !== false
-      && (targetOrder.inventoryId || targetOrder.stockDeducted === true)) {
-      const linkedInventory = findInventoryItemForOrder(targetOrder, safeArray<InventoryItem>(inventory));
+    if (targetOrder && targetOrder.stockDeducted !== false) {
+      const inventoryRows = safeArray<InventoryItem>(inventory);
+      const linkedInventory = findInventoryItemForOrder(targetOrder, inventoryRows);
       if (linkedInventory) {
-        const quantity = getOrderQuantity(targetOrder);
+        // Pre-metadata React orders deducted one item through the legacy name
+        // matcher. Restore that one item only for an unambiguous exact match.
+        const legacyOrder = !targetOrder.inventoryId && targetOrder.stockDeducted === undefined;
+        const quantity = legacyOrder ? 1 : getOrderQuantity(targetOrder);
         setInventory((prev) => safeArray<InventoryItem>(prev).map((item) =>
           item.id === linkedInventory.id
             ? { ...item, stock: Math.max(0, Number(item.stock || 0) + quantity) }
