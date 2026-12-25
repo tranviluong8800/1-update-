@@ -596,12 +596,25 @@ internal fun NativeCreateOrderScreen(
             deposit = prefill.depositAmount?.takeIf { it > 0.0 }?.let {
                 java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
             } ?: "0"
-            shipping = "0"; quantity = "1"
+            shipping = "0"; quantity = "1"; shippingPaidBy = "customer"
             deliveryDate = prefill.deliveryDate.ifBlank { currentOrderDate() }
             depositMethod = prefill.depositMethod
             remainingMethod = ""; shippingPaymentMethod = ""
-            bankName = prefill.bankName; bankCode = ""
+            val detectedBankKey = nativeBankSearchKey(prefill.bankName)
+            val detectedBank = if (detectedBankKey.isBlank()) null else nativeBankOptions.firstOrNull { option ->
+                listOf(option.id, option.shortName, option.fullName, option.code, option.bin).any { candidate ->
+                    val candidateKey = nativeBankSearchKey(candidate)
+                    candidateKey == detectedBankKey ||
+                        candidateKey.contains(detectedBankKey) ||
+                        detectedBankKey.contains(candidateKey)
+                }
+            }
+            bankName = detectedBank?.shortName ?: prefill.bankName
+            bankCode = detectedBank?.code.orEmpty()
+            bankLogo = detectedBank?.logo.orEmpty()
+            bankSearch = ""; bankPickerOpen = false
             bankAccountNumber = ""; bankAccountOwner = ""
+            warranty = ""
             notes = prefill.notes
             onPrefillConsumed()
         }

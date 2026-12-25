@@ -60,7 +60,11 @@ assert.ok(shell.includes('selectedSalesSection = VlSalesSection.CREATE'), 'Creat
 assert.ok(sales.includes('val productName: String = ""'), 'Existing customer prefill callers must remain source-compatible while allowing a suggested product.');
 assert.ok(sales.includes('productName = prefill.productName'), 'Native order form must prefill the suggested product.');
 assert.ok(sales.includes('deposit = prefill.depositAmount?.takeIf { it > 0.0 }'), 'Native order form must prefill a detected bank-transfer deposit.');
-assert.ok(sales.includes('bankName = prefill.bankName'), 'Native order form must prefill the detected receiving bank.');
+assert.ok(sales.includes('bankName = detectedBank?.shortName ?: prefill.bankName'), 'Native order form must resolve a detected bank name to its existing bank option.');
+assert.ok(sales.includes('bankCode = detectedBank?.code.orEmpty()'), 'Native order form must set the known bank code when a bank is detected.');
+assert.ok(sales.includes('bankLogo = detectedBank?.logo.orEmpty()'), 'Native order form must set the detected bank logo without stale values.');
+assert.ok(sales.includes('shippingPaidBy = "customer"'), 'A new suggestion-driven order must not inherit a previous order shipping payer.');
+assert.ok(sales.includes('warranty = ""'), 'A new suggestion-driven order must not inherit warranty text from a previous order.');
 assert.ok(sales.includes('notes = prefill.notes'), 'Native order form must preserve extracted notes.');
 assert.ok(screen.includes('sendHistoryAction("history:replaySuggestion"'), 'Native replay must use the existing shared speech handler.');
 
