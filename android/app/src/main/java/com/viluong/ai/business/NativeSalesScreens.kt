@@ -21,6 +21,7 @@ import android.util.Base64
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -1629,9 +1630,31 @@ internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInven
     var editing by remember{mutableStateOf<JSONObject?>(null)};var name by remember{mutableStateOf("")};var price by remember{mutableStateOf("")};var stock by remember{mutableStateOf("")};var condition by remember{mutableStateOf("")}
     var productionYear by remember{mutableStateOf("")};var warranty by remember{mutableStateOf("")}
     var imageUrls by remember{mutableStateOf(emptyList<String>())};var videoUrl by remember{mutableStateOf("")};var error by remember{mutableStateOf("")}
+    var imageProcessing by remember { mutableStateOf(false) }
+    val imageScope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val converted = uris.mapNotNull { uri -> compressNativeInventoryImage(context, uri) }
-        if (converted.isNotEmpty()) imageUrls = (imageUrls + converted).distinct().take(8)
+        if (uris.isNotEmpty() && !imageProcessing) {
+            uris.forEach { uri ->
+                try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
+            }
+            imageProcessing = true
+            imageScope.launch {
+                try {
+                    val converted = withContext(Dispatchers.IO) {
+                        uris.mapNotNull { uri -> compressNativeInventoryImage(context, uri) }
+                    }
+                    if (converted.isNotEmpty()) {
+                        imageUrls = (imageUrls + converted).distinct().take(8)
+                    } else {
+                        error = "Không đọc được ảnh máy đã chọn."
+                    }
+                } catch (exception: Exception) {
+                    error = exception.message ?: "Không xử lý được ảnh máy."
+                } finally {
+                    imageProcessing = false
+                }
+            }
+        }
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -1945,8 +1968,8 @@ internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInven
             OutlinedTextField(productionYear,{productionYear=it.filter(Char::isDigit).take(4)},label={Text("Năm sản xuất")},singleLine=true)
             OutlinedTextField(warranty,{warranty=it},label={Text("Thời gian bảo hành")},singleLine=true)
             Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                OutlinedButton(onClick={imagePicker.launch(arrayOf("image/*"))}, modifier=Modifier.weight(1f)) {
-                    Text("Thêm ảnh (${imageUrls.size}/8)")
+                OutlinedButton(onClick={imagePicker.launch(arrayOf("image/*"))}, enabled=!imageProcessing, modifier=Modifier.weight(1f)) {
+                    Text(if(imageProcessing) "Đang xử lý ảnh..." else "Thêm ảnh (${imageUrls.size}/8)")
                 }
                 TextButton(onClick={imageUrls=emptyList()}, enabled=imageUrls.isNotEmpty()) { Text("Xóa ảnh") }
             }
