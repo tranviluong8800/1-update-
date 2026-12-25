@@ -5,6 +5,7 @@ const shell = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt',
   'utf8',
 );
+const app = readFileSync('src/App.tsx', 'utf8');
 const start = shell.indexOf('private fun OverviewScreen(');
 const end = shell.indexOf('@Composable\nprivate fun SummaryTile', start);
 assert.ok(start >= 0 && end > start, 'Native Overview screen must be defined in the shell.');
