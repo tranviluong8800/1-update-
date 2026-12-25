@@ -429,6 +429,12 @@ internal fun NativeSettingsScreen(uid: String) {
     var googleAuthStatus by remember { mutableStateOf("") }
     var googleAuthBusy by remember { mutableStateOf(false) }
     var lastGoogleAuthResultToken by remember { mutableStateOf("") }
+    var driveFiles by remember { mutableStateOf(listOf<JSONObject>()) }
+    var driveStatus by remember { mutableStateOf("") }
+    var driveBusy by remember { mutableStateOf(false) }
+    var lastDriveResultToken by remember { mutableStateOf("") }
+    var pendingDriveFile by remember { mutableStateOf<JSONObject?>(null) }
+    var pendingDriveAction by remember { mutableStateOf("") }
     var pendingBackupJson by remember { mutableStateOf("") }
     var lastNativeResultToken by remember { mutableStateOf("") }
 
@@ -667,6 +673,25 @@ internal fun NativeSettingsScreen(uid: String) {
 
     LaunchedEffect(activity) {
         while (true) {
+            readNativeWebStorage(activity, "vl_native_settings_drive_result") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastDriveResultToken) {
+                        lastDriveResultToken = token
+                        driveStatus = result.optString("message", "")
+                        driveBusy = false
+                    }
+                }
+            }
+            readNativeWebStorage(activity, "vl_native_settings_drive_files") { raw ->
+                if (raw.isNotBlank()) {
+                    val parsed = try { JSONArray(raw) } catch (_: Throwable) { JSONArray() }
+                    driveFiles = (0 until parsed.length()).mapNotNull { index ->
+                        parsed.optJSONObject(index)?.let { JSONObject(it.toString()) }
+                    }
+                }
+            }
             readNativeWebStorage(activity, "vl_native_settings_google_auth_result") { raw ->
                 if (raw.isNotBlank()) {
                     val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
@@ -1104,6 +1129,46 @@ internal fun NativeSettingsScreen(uid: String) {
                 Text(if (googleAuthBusy) "Đang kết nối Google..." else "Kết nối Google Drive / Calendar")
             }
             if (googleAuthStatus.isNotBlank()) Text(googleAuthStatus, color = TextMuted, fontSize = 11.sp)
+            OutlinedButton(
+                onClick = {
+                    driveBusy = true
+                    driveStatus = "Đang tải danh sách bản sao Google Drive..."
+                    dispatchNativeWebEvent(activity, "vl-native-settings-drive-action", JSONObject().put("action", "list"))
+                },
+                enabled = !driveBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (driveBusy) "Đang tải Drive..." else "Tải danh sách bản sao Drive")
+            }
+            if (driveStatus.isNotBlank()) Text(driveStatus, color = TextMuted, fontSize = 11.sp)
+            if (driveFiles.isNotEmpty()) {
+                Text("Bản sao trên Drive (" + driveFiles.size + ")", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                driveFiles.take(8).forEach { file ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(file.optString("name", "Bản sao lưu"), color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(file.optString("modifiedTime", "") + " · " + file.optString("size", ""), color = TextMuted, fontSize = 9.sp)
+                        }
+                        TextButton(
+                            enabled = !driveBusy,
+                            onClick = {
+                                pendingDriveFile = JSONObject(file.toString())
+                                pendingDriveAction = "restore"
+                            }
+                        ) { Text("Khôi phục") }
+                        TextButton(
+                            enabled = !driveBusy,
+                            onClick = {
+                                pendingDriveFile = JSONObject(file.toString())
+                                pendingDriveAction = "delete"
+                            }
+                        ) { Text("Xóa", color = Color(0xFFB3261E)) }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 OutlinedButton(onClick = { exportJsonBackup() }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Save, null); Text("Xuất JSON")
@@ -1309,6 +1374,59 @@ internal fun NativeSettingsScreen(uid: String) {
             }
         }
     }
+    pendingDriveFile?.let { file ->
+        val isRestore = pendingDriveAction == "restore"
+        AlertDialog(
+            onDismissRequest = {
+                if (!driveBusy) {
+                    pendingDriveFile = null
+                    pendingDriveAction = ""
+                }
+            },
+            title = { Text(if (isRestore) "Khôi phục bản sao Drive?" else "Xóa bản sao Drive?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(file.optString("name", "Bản sao lưu"), color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isRestore) "Dữ liệu trong bản sao sẽ được khôi phục vào Room Native trước khi cập nhật giao diện. Kiểm tra kỹ bản sao trước khi xác nhận."
+                        else "File này sẽ bị xóa khỏi Google Drive. Dữ liệu trên điện thoại không bị xóa.",
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !driveBusy,
+                    onClick = {
+                        val action = if (isRestore) "restore" else "delete"
+                        val fileId = file.optString("id")
+                        if (fileId.isNotBlank()) {
+                            driveBusy = true
+                            driveStatus = if (isRestore) "Đang tải và khôi phục bản sao..." else "Đang xóa bản sao..."
+                            dispatchNativeWebEvent(
+                                activity,
+                                "vl-native-settings-drive-action",
+                                JSONObject().put("action", action).put("fileId", fileId)
+                            )
+                        }
+                        pendingDriveFile = null
+                        pendingDriveAction = ""
+                    }
+                ) { Text(if (isRestore) "Xác nhận khôi phục" else "Xác nhận xóa") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !driveBusy,
+                    onClick = {
+                        pendingDriveFile = null
+                        pendingDriveAction = ""
+                    }
+                ) { Text("Hủy") }
+            }
+        )
+    }
+
     pendingRestoreJson?.let { snapshot ->
         AlertDialog(
             onDismissRequest = { pendingRestoreJson = null },

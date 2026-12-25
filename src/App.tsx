@@ -146,6 +146,10 @@ import {
   overwriteLocalDatabase,
   sanitizeBackupSettings,
   runSmartBackup,
+  DEFAULT_DRIVE_FOLDER_NAME,
+  listDriveBackups,
+  fetchDriveBackupPayload,
+  deleteDriveBackup,
 } from './services/googleDriveSync';
 import { saveClassificationConfig } from './services/classificationStore';
 import { syncCustomerToGoogleContacts } from './services/googleContacts';
@@ -3076,6 +3080,53 @@ export default function App() {
     setCustomers(nextCustomers);
     setInventory(nextInventory);
   };
+
+  useEffect(() => {
+    const publishDriveResult = (message: string, files?: Array<{ id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string }>) => {
+      try {
+        if (files) localStorage.setItem('vl_native_settings_drive_files', JSON.stringify(files));
+        localStorage.setItem('vl_native_settings_drive_result', JSON.stringify({
+          message,
+          updatedAt: new Date().toISOString(),
+        }));
+      } catch {}
+    };
+    const handleNativeDriveAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ action?: string; fileId?: string }>).detail;
+      const action = String(detail?.action || '');
+      const fileId = String(detail?.fileId || '').trim();
+      void (async () => {
+        if (action === 'list') {
+          const result = await listDriveBackups(DEFAULT_DRIVE_FOLDER_NAME);
+          publishDriveResult('Đã tải ' + result.files.length + ' bản sao từ Google Drive.', result.files);
+          return;
+        }
+        if (action === 'restore') {
+          if (!fileId || fileId.length > 300) throw new Error('Mã file sao lưu không hợp lệ.');
+          const snapshot = await fetchDriveBackupPayload(fileId);
+          await handleRestoreBackupFromSettings(snapshot);
+          const result = await listDriveBackups(DEFAULT_DRIVE_FOLDER_NAME);
+          publishDriveResult(
+            'Đã khôi phục: ' + snapshot.orders.length + ' đơn, ' + snapshot.customers.length + ' khách, ' + snapshot.inventory.length + ' máy.',
+            result.files
+          );
+          return;
+        }
+        if (action === 'delete') {
+          if (!fileId || fileId.length > 300) throw new Error('Mã file sao lưu không hợp lệ.');
+          await deleteDriveBackup(fileId);
+          const result = await listDriveBackups(DEFAULT_DRIVE_FOLDER_NAME);
+          publishDriveResult('Đã xóa bản sao khỏi Google Drive.', result.files);
+          return;
+        }
+        throw new Error('Thao tác Google Drive không hợp lệ.');
+      })().catch((failure) => {
+        publishDriveResult(failure instanceof Error ? failure.message : 'Thao tác Google Drive thất bại.');
+      });
+    };
+    window.addEventListener('vl-native-settings-drive-action', handleNativeDriveAction);
+    return () => window.removeEventListener('vl-native-settings-drive-action', handleNativeDriveAction);
+  }, []);
 
   const handleRunSmartBackup = async (triggerFileDownload = false, userInitiated = true) => {
     if (autoBackupRunningRef.current) return;
