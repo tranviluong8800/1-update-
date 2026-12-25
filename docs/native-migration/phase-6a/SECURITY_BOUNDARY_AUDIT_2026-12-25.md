@@ -437,7 +437,7 @@ These are source/CI results, **not runtime device evidence**. The legacy plainte
 
 ### Remaining open security/data availability items
 
-- SEC-BACKUP-01 remains OPEN: Android Auto Backup still has no explicit inclusion/exclusion policy. Inventory SharedPreferences, Capacitor Preferences, Room DB and pre-Room archive before changing rules; do not disable backup wholesale or exclude business data without a tested recovery replacement.
+- SEC-BACKUP-01 remains OPEN but source policy is now explicit: legacy and Android 12+ rules exclude device-bound API/service/widget/Google Drive credential prefs, the private notification text cache, and pre-Room archive files. Actual backup contents/restore still require device verification; Capacitor Preferences and WebView LevelDB remain shared containers and are not excluded wholesale.
 - SEC-KEY-RESTORE-01 remains OPEN: Room payload and encrypted Google Drive/API credentials depend on device-local Keystore keys. The secure API-key code preserves readable legacy fallbacks when available, but does not make ciphertext portable across reinstall/device migration.
 - SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain PII in plaintext while complete JSON payloads are encrypted. Do not change schema or query semantics until a reversible migration and performance tests exist.
 - SEC-HTTP-01, exported-intent validation, QUERY_ALL_PACKAGES scope and runtime log/backup forensic tests remain subject to their existing audit/test requirements.
@@ -474,7 +474,7 @@ The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed succes
 
 ### Remaining OPEN items — do not close from source checks alone
 
-- SEC-BACKUP-01 is reduced but remains OPEN: inspect actual backup contents on supported Android versions/OEMs. Capacitor Preferences and WebView LevelDB are shared containers that may contain unrelated app settings/state, so they have not been excluded wholesale; verify legacy credential cleanup before any backup and define recovery if first backup precedes first app launch.
+- SEC-BACKUP-01 is reduced but remains OPEN: inspect actual backup contents on supported Android versions/OEMs. Capacitor Preferences and WebView LevelDB are shared containers and remain included. Legacy notification text now migrates in the non-exported MY_PACKAGE_REPLACED worker before it finishes, with a MainActivity pre-WebView fallback; the old mixed prefs file remains backup-eligible to preserve Reader/Quick Settings/TTS settings, so verify backup timing if migration fails or backup starts before the receiver completes.
 - SEC-KEY-RESTORE-01 remains OPEN: Room payload and Android Keystore-bound credentials are device-bound. No wrapped recovery key or verified uninstall/reinstall/new-device recovery flow exists yet. Do not silently regenerate a key or claim cross-device portability.
 - SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain plaintext PII while full JSON payloads are encrypted. Any schema/index change requires reversible migration, search parity and performance testing.
 - SEC-HTTP-01 remains OPEN: broad cleartext policy is still enabled to support current WebView/browser/LAN flows. Inventory and test app-owned endpoints before narrowing policy.
@@ -489,18 +489,18 @@ The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed succes
 
 ## Addendum 4 — Notification content at rest and in Logcat (26-12-2026)
 
-Source commit with passing Guard: `186e80fbf04d7dd7bb70beb50786754dd0cc588d`.
+Source commit with passing Guard #344: `6871893331a0ec4141a5514a19a404699a1dc613`.
 
 - `NotificationReaderService` no longer writes the human-readable notification line to Logcat. It logs package/profile/notification IDs, message length and sender-presence only; the actual message remains in the app's History and is still passed to the Reader TTS path.
 - The native recent-notification cache (`recent_notifications_json` and `last_notification_spoken`) has moved out of mixed `vl_bridge_prefs` into `vl_notification_recent_private.xml`.
-- Legacy migration runs in MainActivity before `BridgeActivity.onCreate`, and is also called by the Reader record/read/replay methods. It commits the private copy and reads it back before removing the old keys. If commit/verification fails, callers continue using the old mixed preference file; no history is dropped. If legacy cleanup fails after verified migration, new writes continue in the private file and cleanup is retried.
+- Legacy migration runs in the `MY_PACKAGE_REPLACED` worker before `pending.finish()`, in MainActivity before `BridgeActivity.onCreate`, and in the Reader record/read/replay methods. It commits the private copy and reads it back before removing the old keys. If commit/verification fails, callers continue using the old mixed preference file; no history is dropped. If legacy cleanup fails after verified migration, new writes continue in the private file and cleanup is retried.
 - Android legacy backup and Android 12+ cloud/device-transfer rules exclude `vl_notification_recent_private.xml`. The mixed `vl_bridge_prefs.xml` is deliberately not excluded wholesale because it also contains Reader/Quick Settings/TTS configuration; after first successful migration only the two raw notification-text keys are removed.
 - Regression: `nativeNotificationLogPrivacy.test.ts` 9 assertions; `nativeNotificationRecentCachePrivacy.test.ts` 21 assertions; `nativeBackupCredentialExclusion.test.ts` 27 runtime assertions.
-- Guard #338 SUCCESS at the source commit above: 11 Bun test groups PASS, 0 FAIL; all isolated Native JVM data-integrity guards PASS. Release #1514 is still running and must independently confirm the signed APK/V2/package/version/artifact.
+- Guard #344 SUCCESS at source commit `6871893331a0ec4141a5514a19a404699a1dc613`: 11 Bun test groups PASS, 0 FAIL; boot receiver 17 assertions, recent-cache migration 23 assertions, Logcat privacy 9 assertions, backup exclusions 27 assertions; all isolated Native JVM data-integrity guards PASS. Release #1520 is queued/running and must independently confirm the signed APK/V2/package/version/artifact.
 
 ### Remaining notification backup risk
 
-- `SEC-NOTIF-BACKUP-01` remains OPEN: a system backup that occurs after the app update but before the user's first launch can still capture the legacy `vl_bridge_prefs.xml` containing old recent-notification text. The entire mixed file is not excluded because that would discard independent Reader/TTS/Quick Settings settings. First launch now migrates before WebView startup; verify the actual Android backup/restore sequence and document whether an app-update migration hook is required.
+- `SEC-NOTIF-BACKUP-01` remains OPEN but is further mitigated: the non-exported `BootCompletedReceiver` now runs the verified cache migration for `MY_PACKAGE_REPLACED` inside its `goAsync` worker before `pending.finish()`, regardless of the foreground-service auto-start preference; MainActivity also retries before WebView startup. Residual risk remains if backup begins before that worker completes or migration fails. The mixed `vl_bridge_prefs.xml` is not excluded wholesale because it also stores Reader/TTS/Quick Settings settings; verify backup timing and contents on supported Android/OEM versions.
 - Logcat forensic verification on HONOR/MagicOS and confirmation that no other OEM/service log emits notification text remain runtime gates.
 
-**Conclusion:** notification content logging and post-migration backup exposure are reduced by source changes, but the pre-first-launch backup window and device forensic checks remain OPEN. Giai đoạn 3 remains IN PROGRESS.
+**Conclusion:** notification content logging and post-migration backup exposure are reduced by source changes, and package-replacement migration narrows the pre-first-launch window. Backup timing/contents and device forensic checks remain OPEN. Giai đoạn 3 remains IN PROGRESS.
