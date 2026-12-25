@@ -4751,7 +4751,11 @@ public class ViLuongBridgePlugin extends Plugin {
             System.arraycopy(iv, 0, combined, 1, iv.length);
             System.arraycopy(cipherBytes, 0, combined, 1 + iv.length, cipherBytes.length);
             String encoded = Base64.encodeToString(combined, Base64.NO_WRAP);
-            prefs.edit().putString(API_VAULT_KEY, encoded).putBoolean("is_enc", true).apply();
+            boolean committed = prefs.edit()
+                .putString(API_VAULT_KEY, encoded)
+                .putBoolean("is_enc", true)
+                .commit();
+            if (!committed) throw new IllegalStateException("Android did not commit the encrypted API-key vault.");
         } catch (Exception error) {
             Log.e("ViLuongBridge", "Could not encrypt API keys; preserving the existing vault entry.", error);
             call.reject("Không thể mã hóa API Key bằng Android Keystore. Dữ liệu đã lưu trước đó được giữ nguyên.", error);
@@ -4776,7 +4780,11 @@ public class ViLuongBridgePlugin extends Plugin {
             } else {
                 try {
                     byte[] combined = Base64.decode(raw, Base64.NO_WRAP);
+                    if (combined.length < 14) throw new IllegalArgumentException("Encrypted API-key vault entry is truncated.");
                     int ivLen = combined[0] & 0xFF;
+                    if (ivLen < 12 || combined.length <= 1 + ivLen) {
+                        throw new IllegalArgumentException("Encrypted API-key vault entry has an invalid IV or payload.");
+                    }
                     byte[] iv = new byte[ivLen];
                     byte[] cipherBytes = new byte[combined.length - 1 - ivLen];
                     System.arraycopy(combined, 1, iv, 0, ivLen);
@@ -6441,11 +6449,16 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void syncWeatherWidgetApiKey(PluginCall call) {
         String key = call.getString("apiKey", "").trim();
-        WidgetSecretStore.save(getContext(), key);
-        WeatherCalendarWidgetProvider.refreshWeather(getContext());
-        JSObject ret = new JSObject();
-        ret.put("ok", true);
-        call.resolve(ret);
+        try {
+            WidgetSecretStore.save(getContext(), key);
+            WeatherCalendarWidgetProvider.refreshWeather(getContext());
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        } catch (Exception error) {
+            Log.e("ViLuongBridge", "Could not persist the encrypted weather widget key.", error);
+            call.reject("Không thể lưu khóa thời tiết an toàn cho widget.", error);
+        }
     }
 
     @PluginMethod
