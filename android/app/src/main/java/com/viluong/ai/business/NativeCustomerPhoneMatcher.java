@@ -17,6 +17,11 @@ final class NativeCustomerPhoneMatcher {
         return compact.matches("(0\\d{9}|84\\d{9}|0084\\d{9})");
     }
 
+    /** The app's default placeholder is valid-looking but must never identify a customer. */
+    static boolean isRealVietnameseNumber(String phone) {
+        return isValidVietnameseNumber(phone) && !matches(phone, "0900000000");
+    }
+
     private static String canonicalVietnameseDigits(String digits) {
         if (digits.matches("0\\d{9}")) return digits.substring(1);
         if (digits.matches("84\\d{9}")) return digits.substring(2);
