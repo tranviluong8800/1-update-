@@ -506,7 +506,10 @@ export async function syncReminderToGoogleCalendar(
 export async function syncRemindersBatch(
   targets: CalendarReminderRecord[],
   allReminders: CalendarReminderRecord[],
-  options?: { allowPatchExisting?: boolean }
+  options?: {
+    allowPatchExisting?: boolean;
+    onProgress?: (progress: { completed: number; total: number; currentTitle: string }) => void;
+  }
 ): Promise<BatchCalendarSyncResult> {
   const updatedMap = new Map<string, CalendarReminderRecord>(
     allReminders.map((r) => [r.id, r])
@@ -514,6 +517,7 @@ export async function syncRemindersBatch(
   let syncedCount = 0;
   let authRequired = false;
   let errorMessage: string | undefined;
+  let processedCount = 0;
   const needsConfirmReminders: CalendarReminderRecord[] = [];
   const syncedSummaries: string[] = [];
 
@@ -524,6 +528,7 @@ export async function syncRemindersBatch(
     }
 
     const res = await syncReminderToGoogleCalendar(current, options);
+    processedCount += 1;
     if (res.ok) {
       syncedCount += 1;
       syncedSummaries.push(
@@ -546,7 +551,6 @@ export async function syncRemindersBatch(
         syncStatus: 'pending',
         lastError: res.message,
       });
-      break;
     } else {
       errorMessage = res.message;
       updatedMap.set(current.id, {
@@ -555,6 +559,13 @@ export async function syncRemindersBatch(
         lastError: res.message,
       });
     }
+
+    options?.onProgress?.({
+      completed: processedCount,
+      total: targets.length,
+      currentTitle: current.title,
+    });
+    if (res.reason === 'AUTH_REQUIRED') break;
   }
 
   const updatedAll = Array.from(updatedMap.values()).sort((a, b) =>

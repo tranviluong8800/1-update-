@@ -653,6 +653,8 @@ internal fun NativeCustomersScreen(
     var googleCalendarStatus by remember{mutableStateOf("")}
     var googleCalendarNeedsConfirmCount by remember{mutableStateOf(0)}
     var activeGoogleCalendarRequestId by remember{mutableStateOf("")}
+    var googleCalendarProgressTick by remember{mutableStateOf(0)}
+    var lastGoogleCalendarResultUpdatedAt by remember{mutableStateOf("")}
 
     fun syncCustomerToGoogleContacts(customer: JSONObject) {
         if(googleContactsBusy || googleCalendarBusy) return
@@ -698,6 +700,8 @@ internal fun NativeCustomersScreen(
         customerOrders.forEach { orderArray.put(JSONObject(it.toString())) }
         val requestId=java.util.UUID.randomUUID().toString()
         activeGoogleCalendarRequestId=requestId
+        googleCalendarProgressTick=0
+        lastGoogleCalendarResultUpdatedAt=""
         val payload=JSONObject()
             .put("orders",orderArray)
             .put("allowPatchExisting",allowPatchExisting)
@@ -740,6 +744,7 @@ internal fun NativeCustomersScreen(
                         val action=result.optString("action")
                         val payload=result.optJSONObject("payload")
                         val requestId=payload?.optString("requestId","").orEmpty()
+                        val updatedAt=result.optString("updatedAt","")
                         if(action=="customers:syncGoogleContacts" &&
                             requestId.isNotBlank() &&
                             requestId==activeGoogleContactsRequestId
@@ -750,13 +755,22 @@ internal fun NativeCustomersScreen(
                             activeGoogleContactsRequestId=""
                         } else if(action=="customers:syncGoogleCalendar" &&
                             requestId.isNotBlank() &&
-                            requestId==activeGoogleCalendarRequestId
+                            requestId==activeGoogleCalendarRequestId &&
+                            (updatedAt.isBlank() || updatedAt!=lastGoogleCalendarResultUpdatedAt)
                         ) {
+                            if(updatedAt.isNotBlank()) lastGoogleCalendarResultUpdatedAt=updatedAt
                             googleCalendarStatus=payload?.optString("message","")
                                 ?: "Đã nhận phản hồi Google Calendar."
-                            googleCalendarNeedsConfirmCount=payload?.optInt("needsConfirmCount",0) ?: 0
-                            googleCalendarBusy=false
-                            activeGoogleCalendarRequestId=""
+                            if(payload?.has("needsConfirmCount")==true) {
+                                googleCalendarNeedsConfirmCount=payload.optInt("needsConfirmCount",0)
+                            }
+                            val complete=payload?.optBoolean("complete",true) ?: true
+                            if(complete) {
+                                googleCalendarBusy=false
+                                activeGoogleCalendarRequestId=""
+                            } else {
+                                googleCalendarProgressTick+=1
+                            }
                         }
                     }
                 }
@@ -767,7 +781,7 @@ internal fun NativeCustomersScreen(
     LaunchedEffect(activeGoogleContactsRequestId) {
         val requestId=activeGoogleContactsRequestId
         if(requestId.isNotBlank()) {
-            delay(150_000L)
+            delay(270_000L)
             if(googleContactsBusy && activeGoogleContactsRequestId==requestId) {
                 googleContactsBusy=false
                 activeGoogleContactsRequestId=""
@@ -775,7 +789,7 @@ internal fun NativeCustomersScreen(
             }
         }
     }
-    LaunchedEffect(activeGoogleCalendarRequestId) {
+    LaunchedEffect(activeGoogleCalendarRequestId,googleCalendarProgressTick) {
         val requestId=activeGoogleCalendarRequestId
         if(requestId.isNotBlank()) {
             delay(150_000L)

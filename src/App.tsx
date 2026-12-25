@@ -4037,6 +4037,7 @@ export default function App() {
               ok: true,
               syncedCount: 0,
               needsConfirmCount: 0,
+              complete: true,
               message: 'Lịch giao máy và bảo hành của khách này đã được đồng bộ đầy đủ.',
             }, requestId);
             return;
@@ -4044,6 +4045,12 @@ export default function App() {
 
           const batch = await syncRemindersBatch(targets, nextReminders, {
             allowPatchExisting: Boolean(item.allowPatchExisting),
+            onProgress: ({ completed, total, currentTitle }) => {
+              persistNativeShellActionResult('customers:syncGoogleCalendar', {
+                complete: false,
+                message: `Đang đồng bộ Google Calendar (${completed}/${total}): ${currentTitle}`,
+              }, requestId);
+            },
           });
           calendarRemindersRef.current = batch.updatedAll;
           setCalendarReminders(batch.updatedAll);
@@ -4060,12 +4067,14 @@ export default function App() {
             ok: !batch.authRequired && batch.needsConfirmReminders.length === 0 && !batch.errorMessage,
             syncedCount: batch.syncedCount,
             needsConfirmCount: batch.needsConfirmReminders.length,
+            complete: true,
             message,
           }, requestId);
         } catch (error) {
           persistNativeShellActionResult('customers:syncGoogleCalendar', {
             ok: false,
             needsConfirmCount: 0,
+            complete: true,
             message: error instanceof Error ? error.message : 'Không đồng bộ được Google Calendar.',
           }, requestId);
         }
