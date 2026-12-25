@@ -178,3 +178,13 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Release #1520 đang chạy trên commit này; chờ build signed APK, V2, package/version và artifact.
 - Rủi ro còn lại: Android backup có thể bắt đầu trước khi worker hoàn tất hoặc migration thất bại; cần kiểm tra backup contents/restore thực tế trên Android/HONOR. Không loại trừ toàn bộ `vl_bridge_prefs.xml` vì chứa các cài đặt Reader/TTS/Quick Settings.
 - **Giai đoạn 3 vẫn IN PROGRESS.**
+
+
+
+## Chốt migration cache thông báo có rollback và giữ dữ liệu — 26-12-2026
+
+- Nếu người dùng cài lại APK cũ rồi APK mới, cache cũ và cache private được merge, dedupe theo `uniqueKey`, sắp xếp theo timestamp và giữ tối đa 2.000 bản mới nhất. Không xóa legacy copy trước khi commit + read-back thành công.
+- Nếu legacy JSON hỏng nhưng private cache hợp lệ, private cache tiếp tục là nguồn đọc; chuỗi legacy hỏng được giữ lại để phục hồi, không được phép che mất History hợp lệ.
+- Guard #352 SUCCESS tại commit `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba`: recent-cache migration 29 assertions; boot receiver 17; Assistant Work 43; Logcat privacy 9; backup exclusions 27; 11 Bun groups PASS, 0 FAIL; toàn bộ Native JVM data-integrity guards PASS.
+- Release #1528 đang chạy trên source commit đó; chờ ký APK V2, package/version và artifact.
+- **Giai đoạn 3 vẫn IN PROGRESS.**
