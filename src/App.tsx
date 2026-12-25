@@ -5013,8 +5013,10 @@ export default function App() {
   const handleClearProactiveSuggestions = () => {
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
     proactiveReplyTimerRef.current = null;
+    if (activeProactiveVoiceSuggestion) {
+      setAssistantStopSignal((value) => value + 1);
+    }
     setActiveProactiveVoiceSuggestion(null);
-    setAssistantStopSignal((value) => value + 1);
     proactiveSuggestionsRef.current = [];
     setProactiveSuggestions([]);
     setActiveProactiveBanner(null);
