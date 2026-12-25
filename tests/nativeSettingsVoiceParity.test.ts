@@ -39,7 +39,7 @@ for (const [id, label, pitch] of options) {
 }
 
 assert.ok(app.includes('persona: settings.voicePersona'), 'App must propagate the Native-selected persona to the shared TTS runtime.');
-assert.ok(app.includes('customPitch: settings.voicePitch'), 'App must propagate the Native-selected pitch to the shared TTS runtime.');
+assert.ok(app.includes('const customPitch = settings.voicePitch ?? 0;') && app.includes('customPitch,'), 'App must propagate the Native-selected pitch to the shared TTS runtime and NotificationReaderService.');
 assert.ok(app.includes('nativeSyncNotificationTtsConfig({'), 'App must synchronize changed voice configuration into NotificationReaderService.');
 assert.ok(app.includes('nativeVoiceName,') && app.includes('ttsEngine: nativeTtsEngine'), 'Existing native engine/voice selection must remain preserved when persona changes.');
 assert.ok(tts.includes('setGlobalTtsMeta({'), 'The TTS runtime must continue to use the single shared metadata configuration.');
