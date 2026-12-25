@@ -469,13 +469,28 @@ internal fun NativeCreateOrderScreen(
     var notes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var productImageProcessing by remember { mutableStateOf(false) }
+    val orderImageScope = rememberCoroutineScope()
 
     val orderImagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            compressNativeInventoryImage(context, uri)?.let { productImage = it }
-                ?: run { error = "Không đọc được ảnh máy đã chọn." }
+        if (uri != null && !productImageProcessing) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
+            productImageProcessing = true
+            orderImageScope.launch {
+                try {
+                    val encoded = withContext(Dispatchers.IO) {
+                        compressNativeInventoryImage(context, uri)
+                    }
+                    if (encoded != null) productImage = encoded
+                    else error = "Không đọc được ảnh máy đã chọn."
+                } catch (exception: Exception) {
+                    error = exception.message ?: "Không xử lý được ảnh máy."
+                } finally {
+                    productImageProcessing = false
+                }
+            }
         }
     }
 
@@ -663,8 +678,8 @@ internal fun NativeCreateOrderScreen(
             }
             OutlinedTextField(productName,{productName=it},label={Text("Sản phẩm / Máy")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { orderImagePicker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f)) {
-                    Text(if (productImage.isBlank()) "Thêm ảnh máy" else "Đổi ảnh máy")
+                OutlinedButton(onClick = { orderImagePicker.launch(arrayOf("image/*")) }, enabled=!productImageProcessing, modifier = Modifier.weight(1f)) {
+                    Text(if (productImageProcessing) "Đang xử lý ảnh..." else if (productImage.isBlank()) "Thêm ảnh máy" else "Đổi ảnh máy")
                 }
                 if (productImage.isNotBlank()) TextButton(onClick = { productImage = "" }) { Text("Bỏ ảnh") }
             }
