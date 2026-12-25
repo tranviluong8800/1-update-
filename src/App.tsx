@@ -4691,6 +4691,16 @@ export default function App() {
       if (payload && typeof payload === 'object') handleMarkNotificationRead(payload as NotificationItem);
     },
     'notification:markAllRead': () => handleMarkAllNotificationsRead(),
+    'orders:saveBankAccount': (payload) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      const item = payload as Partial<BankAccountSaved>;
+      const bankId = String(item.bankId || '').trim().toLowerCase();
+      const bankName = String(item.bankName || '').trim();
+      const accountNumber = String(item.accountNumber || '').replace(/[^\\d]/g, '');
+      const accountOwner = String(item.accountOwner || '').trim();
+      if (!bankId || !bankName || !accountNumber) return;
+      setSavedBank({ bankId, bankName, accountNumber, accountOwner });
+    },
     'orders:syncCalendarReminders': (payload) => {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
       const item = payload as { order?: unknown; isEdit?: unknown };
