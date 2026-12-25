@@ -3357,7 +3357,18 @@ export default function App() {
     const currentCustomers = safeArray<Customer>(customers);
     const previousCustomer = findCustomerForOrder(existing, currentCustomers);
     const matchedTargetCustomer = findCustomerForOrder(normalizedPayload, currentCustomers);
+    const updatePhone = normalizeVNPhone(String(normalizedPayload.phone || ''));
+    const placeholderPhone = normalizeVNPhone('0900000000');
+    const previousPhones = previousCustomer
+      ? [previousCustomer.phone, ...(previousCustomer.phoneAliases || [])]
+        .map((phone) => normalizeVNPhone(String(phone || '')))
+        .filter(Boolean)
+      : [];
+    const phoneStillMatchesPrevious = !updatePhone
+      || updatePhone === placeholderPhone
+      || previousPhones.includes(updatePhone);
     const sameCustomerName = previousCustomer
+      && phoneStillMatchesPrevious
       && stripAccentsLower(previousCustomer.name || '')
         === stripAccentsLower(normalizedPayload.customerName || '');
     const targetCustomer = matchedTargetCustomer || (sameCustomerName ? previousCustomer : undefined);
