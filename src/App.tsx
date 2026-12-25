@@ -411,6 +411,11 @@ export default function App() {
   const ordersRef = useRef(orders);
   const customersRef = useRef(customers);
   const inventoryRef = useRef(inventory);
+  const nativeShellSessionBaselineRef = useRef<{
+    orders: Order[];
+    customers: Customer[];
+    inventory: InventoryItem[];
+  } | null>(null);
   useEffect(() => { ordersRef.current = orders; }, [orders]);
   useEffect(() => { customersRef.current = customers; }, [customers]);
   useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
@@ -1175,15 +1180,34 @@ export default function App() {
     let refreshInFlight = false;
     const handleNativeShellOpen = () => {
       if (disposed) return;
+      // Keep the React snapshot that existed when Native took ownership. Background
+      // voice/notification actions may still edit React while the overlay is visible.
+      if (!nativeShellSessionBaselineRef.current) {
+        nativeShellSessionBaselineRef.current = {
+          orders: ordersRef.current,
+          customers: customersRef.current,
+          inventory: inventoryRef.current,
+        };
+      }
       setBusinessHydrationReady(false);
       setBusinessHydrationError('');
     };
     const refreshFromNativeRoom = async () => {
       if (disposed || refreshInFlight) return;
       refreshInFlight = true;
+      const nativeSessionBaseline = nativeShellSessionBaselineRef.current;
       const ordersAtRefreshStart = ordersRef.current;
       const customersAtRefreshStart = customersRef.current;
       const inventoryAtRefreshStart = inventoryRef.current;
+      const ordersChangedDuringNativeSession = Boolean(
+        nativeSessionBaseline && ordersAtRefreshStart !== nativeSessionBaseline.orders
+      );
+      const customersChangedDuringNativeSession = Boolean(
+        nativeSessionBaseline && customersAtRefreshStart !== nativeSessionBaseline.customers
+      );
+      const inventoryChangedDuringNativeSession = Boolean(
+        nativeSessionBaseline && inventoryAtRefreshStart !== nativeSessionBaseline.inventory
+      );
       setBusinessHydrationReady(false);
       setBusinessHydrationError('');
       try {
@@ -1223,15 +1247,15 @@ export default function App() {
         let deletedIds = getDeletedSets(localDeletedIds);
         let nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
           ordersRef.current, room.records.vl_orders, deletedIds.orders,
-          ordersRef.current !== ordersAtRefreshStart
+          ordersChangedDuringNativeSession || ordersRef.current !== ordersAtRefreshStart
         ));
         let nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
           customersRef.current, room.records.vl_customers, deletedIds.customers,
-          customersRef.current !== customersAtRefreshStart
+          customersChangedDuringNativeSession || customersRef.current !== customersAtRefreshStart
         ));
         let nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
           inventoryRef.current, room.records.vl_inventory, deletedIds.inventory,
-          inventoryRef.current !== inventoryAtRefreshStart
+          inventoryChangedDuringNativeSession || inventoryRef.current !== inventoryAtRefreshStart
         ));
 
         let snapshotStable = false;
@@ -1276,6 +1300,7 @@ export default function App() {
         }
         if (disposed) return;
         clearBusinessDeletionMarkers(uid);
+        nativeShellSessionBaselineRef.current = null;
         setOrders(nextOrders);
         setCustomers(nextCustomers);
         setInventory(nextInventory);
