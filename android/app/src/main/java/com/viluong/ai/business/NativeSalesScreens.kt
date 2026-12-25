@@ -388,6 +388,7 @@ internal fun NativeCreateOrderScreen(
     var bankCode by remember { mutableStateOf("") }
     var bankAccountNumber by remember { mutableStateOf("") }
     var bankAccountOwner by remember { mutableStateOf("") }
+    var savedBankAccount by remember { mutableStateOf<JSONObject?>(null) }
     var warranty by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -414,6 +415,26 @@ internal fun NativeCreateOrderScreen(
         depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
         warranty=""; notes=""
     }
+    fun applySavedBankAccount() {
+        val saved = savedBankAccount ?: return
+        bankName = saved.optString("bankName", "")
+        bankCode = saved.optString("bankId", "").lowercase(Locale.ROOT)
+        bankAccountNumber = saved.optString("accountNumber", "").filter(Char::isDigit)
+        bankAccountOwner = saved.optString("accountOwner", "").uppercase(Locale.ROOT)
+    }
+    fun loadSavedBankAccount() {
+        readNativeWebStorage(activity, "vl_saved_bank") { raw ->
+            val saved = runCatching { JSONObject(raw) }.getOrNull()
+            savedBankAccount = saved?.takeIf {
+                it.optString("bankName").isNotBlank() &&
+                    it.optString("bankId").isNotBlank() &&
+                    it.optString("accountNumber").isNotBlank()
+            }
+            if (bankName.isBlank() && bankCode.isBlank() && bankAccountNumber.isBlank() && bankAccountOwner.isBlank()) {
+                applySavedBankAccount()
+            }
+        }
+    }
     fun beginEditOrder(order: JSONObject) {
         editingSnapshot = JSONObject(order.toString())
         editingId=order.string("id")
@@ -435,7 +456,10 @@ internal fun NativeCreateOrderScreen(
         bankAccountOwner=depositDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountOwner")
         warranty=order.string("warranty");notes=order.string("notes")
     }
-    LaunchedEffect(uid) { load() }
+    LaunchedEffect(uid) {
+        load()
+        loadSavedBankAccount()
+    }
     LaunchedEffect(editOrderPrefill) {
         val order = editOrderPrefill
         if (order != null) {
@@ -577,7 +601,14 @@ internal fun NativeCreateOrderScreen(
                 }
             }
             if ((depositMethod=="transfer" && dep > 0) || (remainingMethod=="transfer" && remaining > 0) || (shippingPaymentMethod=="transfer" && ship > 0)) {
-                Text("Thông tin tài khoản nhận chuyển khoản",color=TextMuted,fontSize=11.sp)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("Thông tin tài khoản nhận chuyển khoản",color=TextMuted,fontSize=11.sp,modifier=Modifier.weight(1f))
+                    if (savedBankAccount != null) {
+                        TextButton(onClick={applySavedBankAccount()}) { Text("Dùng tài khoản đã lưu") }
+                    } else {
+                        TextButton(onClick={loadSavedBankAccount()}) { Text("Tải tài khoản đã lưu") }
+                    }
+                }
                 OutlinedTextField(bankName,{bankName=it},label={Text("Ngân hàng")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(bankCode,{bankCode=it},label={Text("Mã ngân hàng")},modifier=Modifier.weight(1f),singleLine=true)
@@ -687,6 +718,29 @@ internal fun NativeCreateOrderScreen(
                         try {
                             repo.saveOrder(uid,savedOrder)
                             main.post {
+                                val transferUsedForSavedBank =
+                                    savedOrder.optJSONObject("paymentDeposit")?.optString("method") == "transfer" ||
+                                    savedOrder.optJSONObject("paymentRemaining")?.optString("method") == "transfer" ||
+                                    savedOrder.optJSONObject("shippingPayment")?.optString("method") == "transfer"
+                                if (
+                                    transferUsedForSavedBank &&
+                                    bankName.isNotBlank() &&
+                                    bankCode.isNotBlank() &&
+                                    bankAccountNumber.filter(Char::isDigit).isNotBlank()
+                                ) {
+                                    dispatchNativeWebEvent(
+                                        activity,
+                                        "vl-native-shell-action",
+                                        JSONObject()
+                                            .put("action","orders:saveBankAccount")
+                                            .put("payload",JSONObject()
+                                                .put("bankId",bankCode.trim().lowercase(Locale.ROOT))
+                                                .put("bankName",bankName.trim())
+                                                .put("accountNumber",bankAccountNumber.filter(Char::isDigit))
+                                                .put("accountOwner",bankAccountOwner.trim())
+                                            )
+                                    )
+                                }
                                 dispatchNativeWebEvent(
                                     activity,
                                     "vl-native-shell-action",
