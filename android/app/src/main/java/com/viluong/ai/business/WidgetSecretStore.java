@@ -23,6 +23,7 @@ final class WidgetSecretStore {
     private static final String PREF = "vl_weather_widget_secret_v1";
     private static final String FIELD = "weather_api_key_enc";
     private static final String LEGACY_PREF = "vl_weather_calendar_widget";
+    private static final String CLEARED_FIELD = "weather_api_key_cleared";
 
     private WidgetSecretStore() {}
 
@@ -92,18 +93,34 @@ final class WidgetSecretStore {
         }
     }
 
+    private static void removeLegacySecretBestEffort(Context context) {
+        try {
+            removeLegacySecret(context);
+        } catch (Exception ignored) {
+            // The dedicated encrypted value or clear tombstone remains authoritative.
+        }
+    }
+
     private static String migrateLegacyCiphertext(Context context, String raw) throws Exception {
         String expected = decrypt(raw);
         if (expected.isEmpty()) return "";
         SharedPreferences target = context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-        if (!target.edit().putString(FIELD, raw).commit()) {
-            throw new IllegalStateException("Could not commit the migrated widget weather credential.");
+        if (!target.edit()
+            .putString(FIELD, raw)
+            .putBoolean(CLEARED_FIELD, false)
+            .commit()) {
+            // Keep serving the decryptable legacy value while a later read retries migration.
+            return expected;
         }
-        String verified = decrypt(target.getString(FIELD, ""));
-        if (!expected.equals(verified)) {
-            throw new IllegalStateException("Migrated widget weather credential did not verify.");
+
+        String verified;
+        try {
+            verified = decrypt(target.getString(FIELD, ""));
+        } catch (Exception verificationError) {
+            return expected;
         }
-        removeLegacySecret(context);
+        if (!expected.equals(verified)) return expected;
+        removeLegacySecretBestEffort(context);
         return verified;
     }
 
@@ -111,35 +128,51 @@ final class WidgetSecretStore {
         SharedPreferences target = context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         String clean = value == null ? "" : value.trim();
         if (clean.isEmpty()) {
-            if (!target.edit().remove(FIELD).commit()) {
+            // A durable tombstone prevents an uncleared legacy copy from reappearing.
+            if (!target.edit()
+                .remove(FIELD)
+                .putBoolean(CLEARED_FIELD, true)
+                .commit()) {
                 throw new IllegalStateException("Could not clear the widget weather key.");
             }
-            removeLegacySecret(context);
+            removeLegacySecretBestEffort(context);
             return;
         }
 
         String encoded = encrypt(clean);
-        if (!target.edit().putString(FIELD, encoded).commit()) {
+        if (!target.edit()
+            .putString(FIELD, encoded)
+            .putBoolean(CLEARED_FIELD, false)
+            .commit()) {
             throw new IllegalStateException("Could not commit the encrypted widget weather key.");
         }
         String verified = decrypt(target.getString(FIELD, ""));
         if (!clean.equals(verified)) {
             throw new IllegalStateException("Encrypted widget weather key did not verify.");
         }
-        removeLegacySecret(context);
+        removeLegacySecretBestEffort(context);
     }
 
     static String read(Context context) {
-        try {
-            SharedPreferences target = context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-            String current = target.getString(FIELD, "");
-            if (current != null && !current.isEmpty()) {
-                String value = decrypt(current);
-                removeLegacySecret(context);
-                return value;
-            }
+        SharedPreferences target = context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        if (target.getBoolean(CLEARED_FIELD, false)) {
+            removeLegacySecretBestEffort(context);
+            return "";
+        }
 
-            // Migrate the previous ciphertext in-place; never create a new key on a read path.
+        String current = target.getString(FIELD, "");
+        if (current != null && !current.isEmpty()) {
+            try {
+                String value = decrypt(current);
+                removeLegacySecretBestEffort(context);
+                return value;
+            } catch (Exception ignored) {
+                // Try the legacy ciphertext if it can still be decrypted with the original key.
+            }
+        }
+
+        try {
+            // Migration reads require the original Keystore key; they never create a replacement.
             SharedPreferences legacy = context.getSharedPreferences(LEGACY_PREF, Context.MODE_PRIVATE);
             String legacyCiphertext = legacy.getString(FIELD, "");
             if (legacyCiphertext == null || legacyCiphertext.isEmpty()) return "";
