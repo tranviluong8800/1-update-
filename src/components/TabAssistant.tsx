@@ -3459,7 +3459,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     if (!clean) return;
     openDeepLink(`tel:${clean}`, `tel:${clean}`);
     setDismissedActions((p) => ({ ...p, [msgId]: true }));
-    onSpeakText(`Đang gọi cho ${contactName}`);
+    onSpeakText(`Đã mở trình gọi cho ${contactName}. Anh bấm Gọi trên màn hình điện thoại để xác nhận lần cuối.`);
   };
 
   const quickPrompts = [
