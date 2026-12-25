@@ -3415,11 +3415,14 @@ export default function App() {
     const phone = normalizeVNPhone(String(order.phone || ''));
     const placeholderPhone = normalizeVNPhone('0900000000');
     if (phone && phone !== placeholderPhone) {
-      return rows.find((customer) =>
+      const phoneMatches = rows.filter((customer) =>
         [customer.phone, ...(customer.phoneAliases || [])].some((value) =>
           normalizeVNPhone(String(value || '')) === phone
         )
       );
+      // Legacy duplicate phone profiles are ambiguous; never attach an order to
+      // whichever one happens to appear first in the array.
+      return phoneMatches.length === 1 ? phoneMatches[0] : undefined;
     }
     const name = stripAccentsLower(String(order.customerName || '').trim());
     if (!name) return undefined;
@@ -5631,13 +5634,20 @@ export default function App() {
                             const placeholderPhone = normalizeVNPhone('0900000000');
                             const linkedOrders = safeArray<Order>(orders).filter((order) => {
                               if (findCustomerForOrder(order, customers)?.id === customer.id) return true;
-                              const hasStableCustomerId = Boolean(String(order.customerId || '').trim());
+                              const orderCustomerId = String(order.customerId || '').trim();
+                              const hasResolvableCustomerId = Boolean(
+                                orderCustomerId && customers.some((item) => item.id === orderCustomerId)
+                              );
+                              if (hasResolvableCustomerId) return false;
                               const orderPhone = normalizeVNPhone(order.phone || '');
                               const hasRealPhone = Boolean(orderPhone && orderPhone !== placeholderPhone);
-                              const isAmbiguousLegacyLink = !hasStableCustomerId
-                                && !hasRealPhone
-                                && stripAccentsLower(order.customerName || '') === customerName;
-                              return isAmbiguousLegacyLink;
+                              if (hasRealPhone) {
+                                const customerPhones = [customer.phone, ...(customer.phoneAliases || [])]
+                                  .map((value) => normalizeVNPhone(String(value || '')))
+                                  .filter(Boolean);
+                                return customerPhones.includes(orderPhone);
+                              }
+                              return stripAccentsLower(order.customerName || '') === customerName;
                             });
                             if (linkedOrders.length > 0) {
                               speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết hoặc đơn cũ chưa xác định được hồ sơ. Hãy giữ hồ sơ để bảo toàn lịch sử.');
