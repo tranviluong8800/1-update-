@@ -1042,6 +1042,13 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     await flushApiKeyManagerChange('API Key');
   };
 
+  const handleResetKeyStatuses = async () => {
+    setKeyManagerConfig(resetAllApiKeyStatuses());
+    if (!(await flushApiKeyManagerChange('API Key'))) return;
+    setSlotNotice({});
+    onSpeakText('Đã đặt lại trạng thái toàn bộ khe API Key');
+  };
+
   const handleSlotFieldChange = (slotId: string, patch: Partial<ApiKeySlot>) => {
     setKeyManagerConfig((prev) => ({
       ...prev,
@@ -1494,10 +1501,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const next = resetAllApiKeyStatuses();
-                      setKeyManagerConfig(next);
-                      setSlotNotice({});
-                      onSpeakText('Đã đặt lại trạng thái toàn bộ khe API Key');
+                      void handleResetKeyStatuses();
                     }}
                     className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer"
                   >
