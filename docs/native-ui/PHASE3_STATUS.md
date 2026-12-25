@@ -61,3 +61,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Room ↔ React ↔ localStorage ↔ Google Drive/JSON export/restore: `NativeRoomReturnSyncParity` có 42 assertion; Native JSON credential scrub có 20 assertion.
 - Guard #79 SUCCESS tại commit `a15bfbdcf78a2d5356b1c5c692885b653f1272d8`. Release #1248 SUCCESS tại commit `6c35e2c0a7e460f64803ee96206ef8c61d52c10f`; Release #1255 đang chạy trên commit Guard #79. Không dùng kết quả Release cũ để khẳng định APK mới nhất đã xác minh.
 - Các cổng runtime còn mở: Android install/upgrade và restore dữ liệu; video/media sau process death; in thực tế; quyền nền và đồng bộ; hiệu năng khi mở kho nhiều ảnh; kiểm thử trên HONOR/MagicOS. Giai đoạn 3 vẫn **IN PROGRESS**, launcher không đổi.
+
+## Cập nhật Native History và Notification — 25-12-2026
+
+- Native History: xem nguồn app, nhóm, người gửi, thời gian, thông tin trích xuất; mở nội dung gốc và câu hỏi trợ lý riêng biệt; chỉ gợi ý chuyển thẳng sang tạo đơn với nhóm chuyển khoản/đặt cọc; hẹn lại/bỏ qua theo trạng thái hiện tại. Regression `tests/nativeHistoryParity.test.ts` có 32 assertion.
+- Native Notification Reader: chế độ đọc Tất cả/App đã chọn/Quan trọng/Tắt đọc, ngoại lệ DND, công tắc reader riêng biệt với Trợ lý giọng nói; danh sách app được chọn chỉnh ngay Native và ghi lại vào `vl_monitored_apps` dùng chung; danh sách thông báo lọc theo app đã chọn và trạng thái chưa đọc từ `vl_notifications`; đánh dấu từng thông báo/tất cả app đã chọn đồng bộ về React. Regression `tests/nativeNotificationSettingsParity.test.ts` hiện có 57 assertion.
+- Các thay đổi trên chỉ nối vào `NotificationReaderService`/App handler hiện có; không tạo mic engine thứ hai, không gộp Notification Reader với Assistant Work.
+- CI Guard/Release cho commit chứa bộ lọc unread và quản lý app mới nhất: đang cần xác nhận kết quả trước khi đánh dấu PASS. Chưa kiểm thử hành vi thông báo thực trên HONOR/MagicOS.
