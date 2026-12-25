@@ -1999,7 +1999,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         closeAndStopMedia();
         setActiveEmbed(null);
         onSetWebMediaPlayerVisible(true);
-        setShowMiniBrowser(true);
+        // The dedicated player owns this surface; avoid mounting a second full-screen browser.
+        setShowMiniBrowser(false);
         const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
         onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
         setLoading(true);
@@ -2450,7 +2451,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         closeAndStopMedia();
         setActiveEmbed(null);
         onSetWebMediaPlayerVisible(true);
-        setShowMiniBrowser(true);
+        // The dedicated player owns this surface; avoid mounting a second full-screen browser.
+        setShowMiniBrowser(false);
         onNavigateTab('web');
         setLoading(true);
         try {
@@ -3000,7 +3002,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           closeAndStopMedia();
           setActiveEmbed(null);
           onSetWebMediaPlayerVisible(true);
-          setShowMiniBrowser(true);
+          // The dedicated player owns this surface; avoid mounting a second full-screen browser.
+          setShowMiniBrowser(false);
           onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
           const artist = action.artist || '';
           const outcome = await triggerPlayMusic(title, artist, mediaKind, Boolean(action.searchOnly));
