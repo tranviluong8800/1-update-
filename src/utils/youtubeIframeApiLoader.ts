@@ -38,7 +38,7 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
     if (pendingPromise) return pendingPromise;
 
     const attemptLimit = Math.max(1, Math.floor(maxAttempts));
-    const retryDelayMs = Math.min(250, Math.max(10, timeoutMs / 10));
+    const retryDelayMs = Math.min(250, Math.max(50, timeoutMs / 10));
 
     const runSingleAttempt = (): Promise<TApi | null> => new Promise<TApi | null>((resolve) => {
       let settled = false;

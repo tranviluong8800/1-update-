@@ -41,10 +41,10 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 test('YouTube IFrame API timeout automatically retries with a fresh script', async () => {
   const env = makeEnvironment();
-  const load = createYouTubeIframeApiLoader<FakeApi>(30, 2);
+  const load = createYouTubeIframeApiLoader<FakeApi>(100, 2);
 
   const request = load(env.windowLike, env.documentLike);
-  await sleep(43);
+  await sleep(160);
   assert.equal(env.scripts[0]?.removed, true, 'Timed-out script must be removed');
   assert.equal(env.scripts.length, 2, 'A fresh script must be appended for the bounded retry');
 
@@ -61,7 +61,7 @@ test('YouTube IFrame API network error automatically retries with a fresh script
 
   const request = load(env.windowLike, env.documentLike);
   env.scripts[0]?.onerror?.(new Event('error'));
-  await sleep(15);
+  await sleep(125);
   assert.equal(env.scripts[0]?.removed, true);
   assert.equal(env.scripts.length, 2);
 
