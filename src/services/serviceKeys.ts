@@ -215,7 +215,12 @@ export async function saveServiceApiKeys(
 
   if (isNativeAndroid()) {
     // Persist only inside Android Keystore; never write service secrets to WebView storage.
-    await persistNativeServiceKeys(next);
+    try {
+      await persistNativeServiceKeys(next);
+    } catch (error) {
+      notifyNativeVaultError(error instanceof Error ? error.message : 'Không lưu được khóa dịch vụ vào Android Keystore.');
+      throw error;
+    }
     nativeServiceKeysCache = next;
     hydrated = true;
   } else {
