@@ -4,8 +4,11 @@ import androidx.annotation.NonNull;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -336,15 +339,67 @@ public final class NativeSalesRepository {
             row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; inventoryRows.add(row);
         }
         List<NativeRecordEntity> rawRows = new ArrayList<>();
-        rawRows.add(raw(uid,"vl_orders",new JSONArray(orders).toString()));
-        rawRows.add(raw(uid,"vl_customers",new JSONArray(customers).toString()));
-        rawRows.add(raw(uid,"vl_inventory",new JSONArray(inventory).toString()));
+        String ordersJson = new JSONArray(orders).toString();
+        String customersJson = new JSONArray(customers).toString();
+        String inventoryJson = new JSONArray(inventory).toString();
+        rawRows.add(raw(uid,"vl_orders",ordersJson));
+        rawRows.add(raw(uid,"vl_customers",customersJson));
+        rawRows.add(raw(uid,"vl_inventory",inventoryJson));
+
+        // Keep durable deletion markers in the existing encrypted native_records
+        // store. They prevent stale browser localStorage rows from restoring records
+        // deleted in Compose if the WebView closes before its refresh event completes.
+        appendDeletionSnapshot(uid, rawRows, "vl_orders", "vl_deleted_orders", orders);
+        appendDeletionSnapshot(uid, rawRows, "vl_customers", "vl_deleted_customers", customers);
+        appendDeletionSnapshot(uid, rawRows, "vl_inventory", "vl_deleted_inventory", inventory);
+
         db.runInTransaction(() -> {
             dao.clearOrders(uid); dao.insertOrders(orderRows);
             dao.clearCustomers(uid); dao.insertCustomers(customerRows);
             dao.clearInventory(uid); dao.insertInventory(inventoryRows);
             dao.insertRecords(rawRows);
         });
+    }
+
+    private void appendDeletionSnapshot(String uid, List<NativeRecordEntity> rawRows,
+                                         String sourceKey, String deletedKey,
+                                         List<JSONObject> currentRows) throws Exception {
+        Set<String> previousIds = idsFromSnapshot(readRawRecord(uid, sourceKey));
+        Set<String> currentIds = new HashSet<>();
+        for (JSONObject row : currentRows) {
+            String id = row.optString("id", "").trim();
+            if (!id.isEmpty()) currentIds.add(id);
+        }
+
+        Set<String> deletedIds = idsFromSnapshot(readRawRecord(uid, deletedKey));
+        for (String previousId : previousIds) {
+            if (!currentIds.contains(previousId)) deletedIds.add(previousId);
+        }
+        // Re-adding a row with its former ID clears its deletion marker.
+        deletedIds.removeAll(currentIds);
+        rawRows.add(raw(uid, deletedKey, new JSONArray(new ArrayList<>(deletedIds)).toString()));
+    }
+
+    private String readRawRecord(String uid, String key) throws Exception {
+        NativeRecordEntity row = dao.getRecordByKey(uid, key);
+        if (row == null) return null;
+        return row.payloadIv == null || row.payloadIv.isEmpty()
+            ? row.payloadJson
+            : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+    }
+
+    private Set<String> idsFromSnapshot(String rawJson) throws Exception {
+        Set<String> ids = new LinkedHashSet<>();
+        if (rawJson == null || rawJson.trim().isEmpty()) return ids;
+        JSONArray rows = new JSONArray(rawJson);
+        for (int index = 0; index < rows.length(); index++) {
+            Object value = rows.opt(index);
+            String id;
+            if (value instanceof JSONObject) id = ((JSONObject) value).optString("id", "").trim();
+            else id = String.valueOf(value == null ? "" : value).trim();
+            if (!id.isEmpty() && !"null".equals(id)) ids.add(id);
+        }
+        return ids;
     }
 
     private NativeRecordEntity raw(String uid, String key, String value) throws Exception {
