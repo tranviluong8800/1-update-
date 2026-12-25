@@ -784,10 +784,13 @@ export function parseBackupSnapshotText(rawText: string): LocalDatabaseSnapshot 
     savedBank: parsed.savedBank,
     monitoredApps: Array.isArray(parsed.monitoredApps) ? parsed.monitoredApps : undefined,
     notifications: Array.isArray(parsed.notifications) ? parsed.notifications : undefined,
+    notificationLogs: Array.isArray(parsed.notificationLogs) ? parsed.notificationLogs : undefined,
+    proactiveSuggestions: Array.isArray(parsed.proactiveSuggestions) ? parsed.proactiveSuggestions : undefined,
     chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : undefined,
     learnedHabits: parsed.learnedHabits !== undefined ? parsed.learnedHabits : undefined,
     clearedHabitKeys: Array.isArray(parsed.clearedHabitKeys) ? parsed.clearedHabitKeys : undefined,
     calendarReminders: Array.isArray(parsed.calendarReminders) ? parsed.calendarReminders : undefined,
+    classification: parsed.classification,
   };
 }
 
