@@ -8,7 +8,7 @@ const localCall = assistant.slice(localCallStart, localCallEnd);
 assert.ok(localCallStart >= 0 && localCallEnd > localCallStart, 'Local assistant call-contact command must be present.');
 assert.ok(!localCall.includes('nativeCallPhone('), 'Voice/local intent must never initiate a phone call without confirmation.');
 assert.ok(localCall.includes('pendingCall: {'), 'Resolved local-intent calls must be presented as a pending user action.');
-assert.ok(localCall.includes('Bấm Gọi ngay để xác nhận'), 'Assistant must explicitly ask the user to confirm a call.');
+assert.ok(localCall.includes('bấm Gọi ngay để xác nhận'), 'Assistant must explicitly ask the user to confirm a call.');
 
 const actionStart = assistant.indexOf("} else if (action.type === 'call_contact')");
 const actionEnd = assistant.indexOf("} else if (action.type === 'send_message')", actionStart);
