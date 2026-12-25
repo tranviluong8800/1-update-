@@ -2042,7 +2042,7 @@ private fun OverviewScreen(uid: String) {
     }
     val revenue = orders.sumOf { it.optDouble("totalPrice", 0.0) }
     val debt = orders.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
-    val machines = inventory.sumOf { it.optInt("stock", 0).coerceAtLeast(0) }
+    val machines = inventory.sumOf { it.optDouble("stock", 0.0).coerceAtLeast(0.0) }
     val fmt = java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN"))
     fun vnd(value: Double): String = fmt.format(value) + " đ"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=17.dp, vertical=6.dp), verticalArrangement=Arrangement.spacedBy(13.dp)) {
@@ -2053,7 +2053,7 @@ private fun OverviewScreen(uid: String) {
         else {
             GlassPanel { Text("DOANH THU ĐƠN HÀNG", color=GlassCyan, fontSize=10.sp, fontWeight=FontWeight.Bold); Text(vnd(revenue), color=TextPrimary, fontSize=24.sp, fontWeight=FontWeight.Bold); Text("Tổng giá trị đơn đã lưu · Native Room", color=TextMuted, fontSize=11.sp) }
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { SummaryTile("Đơn hàng", orders.size.toString(), Icons.Rounded.ShoppingBag, Modifier.weight(1f)); SummaryTile("Khách hàng", customers.size.toString(), Icons.Rounded.Person, Modifier.weight(1f)) }
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { SummaryTile("Kho hàng", machines.toString() + " máy", Icons.Rounded.Inventory2, Modifier.weight(1f)); SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) }
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { SummaryTile("Kho hàng", fmt.format(machines) + " máy", Icons.Rounded.Inventory2, Modifier.weight(1f)); SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) }
             GlassPanel {
                 Text("Hoạt động gần đây", color=TextPrimary, fontSize=15.sp, fontWeight=FontWeight.SemiBold)
                 if (orders.isEmpty()) Text("Chưa có đơn hàng trong dữ liệu Native.", color=TextMuted, fontSize=11.sp)
