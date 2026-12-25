@@ -440,7 +440,7 @@ internal fun NativeCreateOrderScreen(
                 val search=customerSearch.trim()
                 val customerMatches=customers.filter { c ->
                     search.isBlank() ||
-                        c.string("name").contains(search,true) ||
+                        NativeCustomerPhoneMatcher.containsName(c.string("name"), search) ||
                         c.string("phone").contains(search,true) ||
                         c.string("lastProduct").contains(search,true) ||
                         (c.optJSONArray("phoneAliases")?.let { aliases ->
@@ -909,7 +909,7 @@ internal fun NativeCustomersScreen(
         return customers.count { NativeCustomerPhoneMatcher.matchesName(it.string("name"), orderName) } == 1
     }
     val filtered=customers.filter { customer ->
-        customer.string("name").contains(query,true) ||
+        NativeCustomerPhoneMatcher.containsName(customer.string("name"), query) ||
             customer.string("phone").contains(query,true) ||
             customer.string("lastProduct").contains(query,true) ||
             (customer.optJSONArray("phoneAliases")?.let { aliases ->

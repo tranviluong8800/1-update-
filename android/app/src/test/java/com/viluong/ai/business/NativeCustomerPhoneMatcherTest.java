@@ -78,6 +78,9 @@ public final class NativeCustomerPhoneMatcherTest {
         assertTrue(NativeCustomerPhoneMatcher.matchesName("Đặng Thị Bích", "Dang Thi Bich"));
         assertFalse(NativeCustomerPhoneMatcher.matchesName("Nguyễn Văn A", "Nguyễn Văn B"));
         assertFalse(NativeCustomerPhoneMatcher.matchesName("", "Khách Lẻ"));
+        assertTrue(NativeCustomerPhoneMatcher.containsName("Nguyễn Văn A", "nguyen"));
+        assertTrue(NativeCustomerPhoneMatcher.containsName("Đặng Thị Bích", "thi"));
+        assertFalse(NativeCustomerPhoneMatcher.containsName("Nguyễn Văn A", "van b"));
     }
 
     private static void doesNotCreateProfilesForAmbiguousOrders() {

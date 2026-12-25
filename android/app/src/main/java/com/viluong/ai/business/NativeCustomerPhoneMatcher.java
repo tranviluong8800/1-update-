@@ -26,6 +26,12 @@ final class NativeCustomerPhoneMatcher {
         return !normalizedLeft.isEmpty() && normalizedLeft.equals(normalizeName(right));
     }
 
+    /** Accent-insensitive partial name search, matching the React customer search. */
+    static boolean containsName(String value, String query) {
+        String normalizedQuery = normalizeName(query);
+        return normalizedQuery.isEmpty() || normalizeName(value).contains(normalizedQuery);
+    }
+
     private static String normalizeName(String value) {
         if (value == null) return "";
         String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD);
