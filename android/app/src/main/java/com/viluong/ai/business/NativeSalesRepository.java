@@ -82,7 +82,7 @@ public final class NativeSalesRepository {
             && previous.optBoolean("stockDeducted", !previousInventoryId.isEmpty());
         String oldInventoryId = previousStockDeducted ? previousInventoryId : "";
         int oldQuantity = previousStockDeducted
-            ? Math.max(0, previous.optInt("quantity", 1))
+            ? Math.max(1, previous.optInt("quantity", 1))
             : 0;
         if (previous != null && previousInventoryId.isEmpty()
             && (!hasPreviousStockFlag || previousStockDeducted)) {
@@ -90,7 +90,7 @@ public final class NativeSalesRepository {
             if (inferredPreviousInventory != null) {
                 oldInventoryId = inferredPreviousInventory.optString("id", "").trim();
                 oldQuantity = hasPreviousStockFlag
-                    ? Math.max(0, previous.optInt("quantity", 1))
+                    ? Math.max(1, previous.optInt("quantity", 1))
                     : 1;
             }
         }
@@ -127,14 +127,14 @@ public final class NativeSalesRepository {
         boolean hasStockFlag = old.has("stockDeducted");
         boolean stockWasDeducted = old.optBoolean("stockDeducted", !oldInventoryId.isEmpty());
         int restoreQuantity = stockWasDeducted
-            ? Math.max(0, old.optInt("quantity", 1))
+            ? Math.max(1, old.optInt("quantity", 1))
             : 0;
         if (oldInventoryId.isEmpty() && (!hasStockFlag || stockWasDeducted)) {
             JSONObject inferredInventory = findInventoryForOrder(old, inventory);
             if (inferredInventory != null) {
                 oldInventoryId = inferredInventory.optString("id", "").trim();
                 restoreQuantity = hasStockFlag
-                    ? Math.max(0, old.optInt("quantity", 1))
+                    ? Math.max(1, old.optInt("quantity", 1))
                     : 1;
             }
         }

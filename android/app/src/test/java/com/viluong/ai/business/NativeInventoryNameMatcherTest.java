@@ -31,6 +31,9 @@ public final class NativeInventoryNameMatcherTest {
         equal(2, NativeInventoryNameMatcher.getReturnedQuantity(
             "machine-a", "", "May Ep Nhiet 8 Tang", true, true, 2, ids, names
         ), "Explicit true idless exact row restores saved quantity");
+        equal(1, NativeInventoryNameMatcher.getReturnedQuantity(
+            "machine-a", "machine-a", "May Ep Nhiet 8 Tang", false, false, 0, ids, names
+        ), "ID-linked deducted order with invalid zero quantity returns the minimum one unit");
         equal(0, NativeInventoryNameMatcher.getReturnedQuantity(
             "machine-a", "", "May Ep Nhiet 8 Tang", false, false, 1,
             ids, Arrays.asList("Máy Ép Nhiệt 8 Tầng", "MAY EP NHIET 8 TANG")
@@ -39,6 +42,6 @@ public final class NativeInventoryNameMatcherTest {
             "machine-b", "", "May Ep Nhiet 8 Tang", false, false, 1, ids, names
         ), "A different machine is not credited");
 
-        System.out.println("Native inventory stock reconciliation: 9 assertions passed.");
+        System.out.println("Native inventory stock reconciliation: 10 assertions passed.");
     }
 }
