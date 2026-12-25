@@ -9,6 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -2068,6 +2070,7 @@ private fun RowScope.AssistantNavItem(selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun OverviewScreen(
     uid: String,
@@ -2091,6 +2094,7 @@ private fun OverviewScreen(
     var pendingDeleteOrder by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var deletingOrder by remember { mutableStateOf(false) }
     var deleteOrderError by remember { mutableStateOf("") }
+    var activeOrderMenuId by remember { mutableStateOf("") }
 
     fun loadData() {
         loading = true
@@ -2310,7 +2314,10 @@ private fun OverviewScreen(
                         Column(
                             Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onEditOrder(org.json.JSONObject(order.toString())) }
+                                .combinedClickable(
+                                    onClick = { onEditOrder(org.json.JSONObject(order.toString())) },
+                                    onLongClick = { activeOrderMenuId = order.optString("id") }
+                                )
                                 .padding(vertical = 7.dp, horizontal = 5.dp)
                         ) {
                             Text(
@@ -2329,6 +2336,44 @@ private fun OverviewScreen(
                                     " · Còn: " + vnd(order.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0)),
                                 color = TextMuted, fontSize = 9.sp
                             )
+                            DropdownMenu(
+                                expanded = activeOrderMenuId == order.optString("id"),
+                                onDismissRequest = { activeOrderMenuId = "" }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Sửa đơn") },
+                                    onClick = {
+                                        activeOrderMenuId = ""
+                                        onEditOrder(org.json.JSONObject(order.toString()))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("In phiếu") },
+                                    onClick = {
+                                        activeOrderMenuId = ""
+                                        onOpenInvoice(org.json.JSONObject(order.toString()))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Mở Zalo") },
+                                    onClick = {
+                                        activeOrderMenuId = ""
+                                        dispatchNativeWebEvent(
+                                            context as? MainActivity,
+                                            "vl-native-overview-open-zalo",
+                                            JSONObject().put("phone", order.optString("phone"))
+                                        )
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Xóa đơn", color = Color(0xFFB3261E)) },
+                                    onClick = {
+                                        activeOrderMenuId = ""
+                                        deleteOrderError = ""
+                                        pendingDeleteOrder = org.json.JSONObject(order.toString())
+                                    }
+                                )
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
                                     "Sửa",
