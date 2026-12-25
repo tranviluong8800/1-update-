@@ -79,22 +79,40 @@ public class NativeGoogleDrivePlugin extends Plugin {
         try {
             String[] encrypted = encryptToken(token);
             long expiry = System.currentTimeMillis() + Math.max(60, expiresInSeconds) * 1000L;
-            boolean saved = prefs().edit()
-                .putString(KEY_IV, encrypted[0])
-                .putString(KEY_CIPHER, encrypted[1])
-                .putLong(KEY_EXPIRY, expiry)
-                .putString(KEY_UID, uid == null ? "" : uid)
+            SharedPreferences preferences = prefs();
+            final String cleanUid = uid == null ? "" : uid;
+            // Stage the new ciphertext first. Do not replace a working token until
+            // the values read back from disk decrypt to the exact original token.
+            boolean staged = preferences.edit()
+                .putString(KEY_IV + "_staging", encrypted[0])
+                .putString(KEY_CIPHER + "_staging", encrypted[1])
+                .putLong(KEY_EXPIRY + "_staging", expiry)
+                .putString(KEY_UID + "_staging", cleanUid)
                 .commit();
-            if (saved) {
-                String verified = decryptToken(encrypted[0], encrypted[1]);
-                if (!token.equals(verified)) {
-                    throw new IllegalStateException("Google token encrypted storage did not verify.");
-                }
+            if (!staged) throw new IllegalStateException("Could not stage encrypted Google token.");
+
+            String storedIv = preferences.getString(KEY_IV + "_staging", "");
+            String storedCipher = preferences.getString(KEY_CIPHER + "_staging", "");
+            String verified = decryptToken(storedIv, storedCipher);
+            if (!token.equals(verified)) {
+                throw new IllegalStateException("Staged Google token encrypted storage did not verify.");
             }
+
+            boolean saved = preferences.edit()
+                .putString(KEY_IV, storedIv)
+                .putString(KEY_CIPHER, storedCipher)
+                .putLong(KEY_EXPIRY, preferences.getLong(KEY_EXPIRY + "_staging", expiry))
+                .putString(KEY_UID, preferences.getString(KEY_UID + "_staging", cleanUid))
+                .remove(KEY_IV + "_staging")
+                .remove(KEY_CIPHER + "_staging")
+                .remove(KEY_EXPIRY + "_staging")
+                .remove(KEY_UID + "_staging")
+                .commit();
+            if (!saved) throw new IllegalStateException("Could not publish verified Google token.");
             JSObject result = new JSObject();
-            result.put("saved", saved);
+            result.put("saved", true);
             result.put("expiresAt", expiry);
-            result.put("accountUid", uid == null ? "" : uid);
+            result.put("accountUid", cleanUid);
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Không thể lưu Google token trong Android Keystore: " + error.getMessage(), error);
@@ -133,6 +151,10 @@ public class NativeGoogleDrivePlugin extends Plugin {
             .remove(KEY_CIPHER)
             .remove(KEY_EXPIRY)
             .remove(KEY_UID)
+            .remove(KEY_IV + "_staging")
+            .remove(KEY_CIPHER + "_staging")
+            .remove(KEY_EXPIRY + "_staging")
+            .remove(KEY_UID + "_staging")
             .commit();
         JSObject result = new JSObject();
         result.put("cleared", cleared);
