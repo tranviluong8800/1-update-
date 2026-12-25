@@ -417,3 +417,27 @@ Các vấn đề sau **vẫn OPEN**:
 - Static CI không thay thế thử nghiệm restore cùng máy, gỡ/cài lại và thiết bị khác trên HONOR/MagicOS.
 
 Vì vậy, kết luận đúng là **Native vault write/read đã fail-closed ở tầng plugin, nhưng toàn bộ hệ thống lưu API key chưa thể coi là Keystore-only hoặc restore-portable**.
+
+
+## Addendum 2 — Native API key migration and secure storage (26-12-2026)
+
+Source HEAD for this addendum: `930955562059ca1cd671170d64034b262a055151`.
+
+The previously open plaintext-at-rest findings in `apiKeyManager.ts` and `serviceKeys.ts` have been addressed in the Android runtime path:
+
+- Android AI-key configuration now uses the existing AES-GCM Android Keystore vault (`ViLuongApiVaultAesKey`) and an in-memory runtime cache; the Android save path no longer writes fresh API-key configuration into localStorage or Capacitor Preferences.
+- Android service keys (Gemini, OpenWeather, YouTube and Google Maps) use a separate AES-GCM vault and distinct Keystore alias `ViLuongServiceApiVaultAesKey`; this prevents creating/rotating a service-key alias from changing the AI-key vault key.
+- Legacy localStorage/Preferences values are read only as migration inputs. The code removes those mirrors only after encrypted write and exact payload read-back verification succeeds.
+- A missing bridge, AES-GCM decrypt failure, or malformed decrypted vault payload leaves the existing encrypted value and legacy recovery copies untouched and raises a user-visible warning. Read paths require an existing key; they do not generate replacement keys.
+- The widget weather-key store now requires the existing key for reads, commits encrypted writes, and surfaces a save failure instead of reporting success when encryption/storage fails.
+- Browser/non-Android storage behavior remains unchanged for the web fallback.
+- `tests/nativeApiKeyVaultSecurity.test.ts` covers these source boundaries, migration ordering, failure preservation and isolated aliases. Guard run #51860790465 passed 39 assertions in this suite, 11 Bun test groups with 0 failures, plus all isolated Native JVM data-integrity guards.
+
+These are source/CI results, **not runtime device evidence**. The legacy plaintext migration, encrypted round-trip, alias survival, uninstall/reinstall and backup-restore behavior must still be exercised on an isolated test account/device before marking runtime acceptance PASS.
+
+### Remaining open security/data availability items
+
+- SEC-BACKUP-01 remains OPEN: Android Auto Backup still has no explicit inclusion/exclusion policy. Inventory SharedPreferences, Capacitor Preferences, Room DB and pre-Room archive before changing rules; do not disable backup wholesale or exclude business data without a tested recovery replacement.
+- SEC-KEY-RESTORE-01 remains OPEN: Room payload and encrypted Google Drive/API credentials depend on device-local Keystore keys. The secure API-key code preserves readable legacy fallbacks when available, but does not make ciphertext portable across reinstall/device migration.
+- SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain PII in plaintext while complete JSON payloads are encrypted. Do not change schema or query semantics until a reversible migration and performance tests exist.
+- SEC-HTTP-01, exported-intent validation, QUERY_ALL_PACKAGES scope and runtime log/backup forensic tests remain subject to their existing audit/test requirements.
