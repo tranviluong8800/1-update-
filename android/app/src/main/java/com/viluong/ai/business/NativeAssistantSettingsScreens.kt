@@ -1112,6 +1112,7 @@ internal fun NativeSettingsScreen(uid: String) {
         GlassPanel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("SAO LƯU & KHÔI PHỤC", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Sao lưu tự động lúc 23:00", color = TextPrimary, fontWeight = FontWeight.SemiBold)
@@ -1124,7 +1125,6 @@ internal fun NativeSettingsScreen(uid: String) {
                         saveWebSettings(JSONObject().put("autoBackupEnabled", next))
                     }
                 )
-            }
             }
             Text("Xuất/nhập bản sao JSON của dữ liệu ứng dụng; không đưa API Key vào tệp sao lưu.", color = TextMuted, fontSize = 11.sp)
             Text(
