@@ -7,6 +7,7 @@ import android.util.Base64;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.security.KeyStore;
+import java.security.KeyStoreException;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -32,10 +33,28 @@ public final class NativePayloadCipher {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(
             Cipher.DECRYPT_MODE,
-            getOrCreateKey(),
+            getExistingKey(),
             new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
         );
         return new String(cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Decryption must never create a replacement key. If the original AndroidKeyStore
+     * alias is missing or invalid, fail closed so restored Room ciphertext is not
+     * mistaken for data that can be safely rewritten with a new key.
+     */
+    private static SecretKey getExistingKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (!store.containsAlias(KEY_ALIAS)) {
+            throw new KeyStoreException("Room payload encryption key is missing: " + KEY_ALIAS);
+        }
+        Key existing = store.getKey(KEY_ALIAS, null);
+        if (!(existing instanceof SecretKey)) {
+            throw new KeyStoreException("Room payload encryption key is unavailable: " + KEY_ALIAS);
+        }
+        return (SecretKey) existing;
     }
 
     private static SecretKey getOrCreateKey() throws Exception {

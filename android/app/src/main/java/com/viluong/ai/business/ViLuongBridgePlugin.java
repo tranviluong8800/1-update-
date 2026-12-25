@@ -95,6 +95,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.security.KeyStoreException;
 import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -4693,6 +4694,23 @@ public class ViLuongBridgePlugin extends Plugin {
     private static final String API_VAULT_KEY = "api_slots_enc";
     private static final String ANDROID_KEY_ALIAS = "ViLuongApiVaultAesKey";
 
+    /**
+     * Read-only key lookup. Loading an encrypted vault must not generate a new key,
+     * because that key cannot decrypt ciphertext written by the previous installation.
+     */
+    private SecretKey getExistingVaultSecretKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (!ks.containsAlias(ANDROID_KEY_ALIAS)) {
+            throw new KeyStoreException("API vault encryption key is missing: " + ANDROID_KEY_ALIAS);
+        }
+        KeyStore.Entry entry = ks.getEntry(ANDROID_KEY_ALIAS, null);
+        if (!(entry instanceof KeyStore.SecretKeyEntry)) {
+            throw new KeyStoreException("API vault encryption key is unavailable: " + ANDROID_KEY_ALIAS);
+        }
+        return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
+    }
+
     private SecretKey getOrCreateVaultSecretKey() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
@@ -4719,7 +4737,6 @@ public class ViLuongBridgePlugin extends Plugin {
     public void saveSecureApiKeys(PluginCall call) {
         String payload = call.getString("payload", "");
         SharedPreferences prefs = getContext().getSharedPreferences(API_VAULT_PREFS, Context.MODE_PRIVATE);
-        boolean encrypted = false;
         try {
             SecretKey key = getOrCreateVaultSecretKey();
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -4732,13 +4749,14 @@ public class ViLuongBridgePlugin extends Plugin {
             System.arraycopy(cipherBytes, 0, combined, 1 + iv.length, cipherBytes.length);
             String encoded = Base64.encodeToString(combined, Base64.NO_WRAP);
             prefs.edit().putString(API_VAULT_KEY, encoded).putBoolean("is_enc", true).apply();
-            encrypted = true;
-        } catch (Exception ignored) {
-            prefs.edit().putString(API_VAULT_KEY, payload).putBoolean("is_enc", false).apply();
+        } catch (Exception error) {
+            Log.e("ViLuongBridge", "Could not encrypt API keys; preserving the existing vault entry.", error);
+            call.reject("Không thể mã hóa API Key bằng Android Keystore. Dữ liệu đã lưu trước đó được giữ nguyên.", error);
+            return;
         }
         JSObject ret = new JSObject();
         ret.put("saved", true);
-        ret.put("encrypted", encrypted);
+        ret.put("encrypted", true);
         call.resolve(ret);
     }
 
@@ -4748,6 +4766,7 @@ public class ViLuongBridgePlugin extends Plugin {
         String raw = prefs.getString(API_VAULT_KEY, "");
         boolean isEnc = prefs.getBoolean("is_enc", false);
         String resultPayload = "";
+        boolean decryptFailed = false;
         if (raw != null && !raw.isEmpty()) {
             if (!isEnc) {
                 resultPayload = raw;
@@ -4759,12 +4778,14 @@ public class ViLuongBridgePlugin extends Plugin {
                     byte[] cipherBytes = new byte[combined.length - 1 - ivLen];
                     System.arraycopy(combined, 1, iv, 0, ivLen);
                     System.arraycopy(combined, 1 + ivLen, cipherBytes, 0, cipherBytes.length);
-                    SecretKey key = getOrCreateVaultSecretKey();
+                    SecretKey key = getExistingVaultSecretKey();
                     Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
                     cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
                     byte[] plain = cipher.doFinal(cipherBytes);
                     resultPayload = new String(plain, StandardCharsets.UTF_8);
-                } catch (Exception ignored) {
+                } catch (Exception error) {
+                    decryptFailed = true;
+                    Log.w("ViLuongBridge", "Could not decrypt the existing API vault entry; it was left unchanged.", error);
                     resultPayload = "";
                 }
             }
@@ -4772,6 +4793,7 @@ public class ViLuongBridgePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("payload", resultPayload);
         ret.put("encrypted", isEnc);
+        ret.put("decryptFailed", decryptFailed);
         call.resolve(ret);
     }
 
