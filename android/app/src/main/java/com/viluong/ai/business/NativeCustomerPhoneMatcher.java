@@ -17,13 +17,27 @@ final class NativeCustomerPhoneMatcher {
         return compact.matches("(0\\d{9}|84\\d{9}|0084\\d{9})");
     }
 
+    private static String canonicalVietnameseDigits(String digits) {
+        if (digits.matches("0\\d{9}")) return digits.substring(1);
+        if (digits.matches("84\\d{9}")) return digits.substring(2);
+        if (digits.matches("0084\\d{9}")) return digits.substring(4);
+        return "";
+    }
+
     static boolean matches(String left, String right) {
         String leftDigits = digitsOnly(left);
         String rightDigits = digitsOnly(right);
         if (leftDigits.isEmpty() || rightDigits.isEmpty()) return false;
+
+        // Preserve exact legacy identifiers and exact stored values.
         if (leftDigits.equals(rightDigits)) return true;
-        return leftDigits.length() >= 9 && rightDigits.length() >= 9
-            && leftDigits.substring(leftDigits.length() - 9)
-                .equals(rightDigits.substring(rightDigits.length() - 9));
+
+        // Only equate different representations when BOTH are valid Vietnamese numbers.
+        // A suffix-only comparison can otherwise attach an order to the wrong customer.
+        if (!isValidVietnameseNumber(left) || !isValidVietnameseNumber(right)) return false;
+
+        String leftCanonical = canonicalVietnameseDigits(leftDigits);
+        String rightCanonical = canonicalVietnameseDigits(rightDigits);
+        return !leftCanonical.isEmpty() && leftCanonical.equals(rightCanonical);
     }
 }

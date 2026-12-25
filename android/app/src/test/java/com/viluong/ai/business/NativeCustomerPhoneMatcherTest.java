@@ -8,6 +8,7 @@ public final class NativeCustomerPhoneMatcherTest {
         matchesLocalAndInternationalVietnameseFormats();
         rejectsDifferentAndIncompleteNumbers();
         allowsExactShortIdentifiersOnlyWhenTheyAreIdentical();
+        doesNotMatchUnrelatedNumbersWithTheSameSuffix();
         validatesVietnamesePhoneInputFormats();
         System.out.println("Native customer phone matcher: " + assertions + " assertions passed.");
     }
@@ -29,6 +30,12 @@ public final class NativeCustomerPhoneMatcherTest {
     private static void allowsExactShortIdentifiersOnlyWhenTheyAreIdentical() {
         assertTrue(NativeCustomerPhoneMatcher.matches("12345678", "12 345 678"));
         assertFalse(NativeCustomerPhoneMatcher.matches("12345678", "12345679"));
+    }
+
+    private static void doesNotMatchUnrelatedNumbersWithTheSameSuffix() {
+        assertFalse(NativeCustomerPhoneMatcher.matches("0901234567", "1901234567"));
+        assertFalse(NativeCustomerPhoneMatcher.matches("0901234567", "901234567"));
+        assertFalse(NativeCustomerPhoneMatcher.matches("0901234567", "1230901234567"));
     }
 
     private static void validatesVietnamesePhoneInputFormats() {
