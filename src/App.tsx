@@ -5289,9 +5289,12 @@ export default function App() {
                             onDeleteItem={(id) => {
                               const targetItem = safeArray<InventoryItem>(inventory).find((i) => i.id === id);
                               if (!targetItem) return;
-                              const linkedOrders = safeArray<Order>(orders).filter((order) =>
-                                String(order.inventoryId || '').trim() === id
-                              );
+                              const itemName = stripAccentsLower(targetItem.name || '');
+                              const linkedOrders = safeArray<Order>(orders).filter((order) => {
+                                const linkedInventoryId = String(order.inventoryId || '').trim();
+                                if (linkedInventoryId) return linkedInventoryId === id;
+                                return stripAccentsLower(order.productName || '') === itemName;
+                              });
                               if (linkedOrders.length > 0) {
                                 speakAction('Không thể xóa máy ' + targetItem.name + ' vì đang được gắn với ' + linkedOrders.length + ' đơn hàng. Hãy giữ máy trong kho để bảo toàn liên kết.');
                                 return;
