@@ -1135,7 +1135,9 @@ export default function App() {
           throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể khóa snapshot an toàn. Hãy thử lại.');
         }
         if (cancelled) return;
-        clearBusinessDeletionMarkers(uid);
+        if (!clearBusinessDeletionMarkers(uid)) {
+          throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
+        }
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
@@ -1303,7 +1305,9 @@ export default function App() {
           throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể đồng bộ Native an toàn. Hãy thử lại.');
         }
         if (disposed) return;
-        clearBusinessDeletionMarkers(uid);
+        if (!clearBusinessDeletionMarkers(uid)) {
+          throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
+        }
         nativeShellSessionBaselineRef.current = null;
         setOrders(nextOrders);
         setCustomers(nextCustomers);
@@ -4950,7 +4954,9 @@ export default function App() {
             }, true);
             if (!synced) throw new Error('Không thể đồng bộ dữ liệu khôi phục vào Room Native.');
           }
-          clearBusinessDeletionMarkers(uid);
+          if (!clearBusinessDeletionMarkers(uid)) {
+          throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
+        }
           handleApplyFullRestoreSnapshot(snapshot as LocalDatabaseSnapshot);
           setOrders(nextOrders);
           setCustomers(nextCustomers);
