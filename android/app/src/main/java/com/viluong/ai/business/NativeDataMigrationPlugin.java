@@ -241,17 +241,40 @@ public class NativeDataMigrationPlugin extends Plugin {
         String uid = normalizedUid(call);
         if (uid == null) { call.reject("Thiếu UID Google."); return; }
         runDatabaseTask(call, () -> {
+            NativeMigrationDao dao = database().migrationDao();
             JSObject records = new JSObject();
             records.put("vl_orders", readTypedRows(uid, "orders"));
             records.put("vl_customers", readTypedRows(uid, "customers"));
             records.put("vl_inventory", readTypedRows(uid, "inventory"));
+
+            // Read tombstones and typed rows on the same serialized database task,
+            // so a Native mutation cannot slip between the two halves of hydration.
+            JSObject deletedIds = new JSObject();
+            deletedIds.put("orders", readRawArrayRecord(uid, "vl_deleted_orders"));
+            deletedIds.put("customers", readRawArrayRecord(uid, "vl_deleted_customers"));
+            deletedIds.put("inventory", readRawArrayRecord(uid, "vl_deleted_inventory"));
+
             JSObject response = new JSObject();
             response.put("records", records);
+            response.put("businessDeletedIds", deletedIds);
+            response.put("businessSnapshotReady",
+                dao.getRecordByKey(uid, "vl_orders") != null
+                    && dao.getRecordByKey(uid, "vl_customers") != null
+                    && dao.getRecordByKey(uid, "vl_inventory") != null);
             response.put("orderCount", ((JSONArray) records.get("vl_orders")).length());
             response.put("customerCount", ((JSONArray) records.get("vl_customers")).length());
             response.put("inventoryCount", ((JSONArray) records.get("vl_inventory")).length());
             call.resolve(response);
         });
+    }
+
+    private JSONArray readRawArrayRecord(String uid, String key) throws Exception {
+        NativeRecordEntity row = database().migrationDao().getRecordByKey(uid, key);
+        if (row == null) return new JSONArray();
+        String raw = row.payloadIv == null || row.payloadIv.isEmpty()
+            ? row.payloadJson
+            : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+        return raw == null || raw.trim().isEmpty() ? new JSONArray() : new JSONArray(raw);
     }
 
     private String normalizedType(PluginCall call) {
