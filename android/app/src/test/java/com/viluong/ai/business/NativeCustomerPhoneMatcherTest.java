@@ -10,6 +10,7 @@ public final class NativeCustomerPhoneMatcherTest {
         allowsExactShortIdentifiersOnlyWhenTheyAreIdentical();
         doesNotMatchUnrelatedNumbersWithTheSameSuffix();
         validatesVietnamesePhoneInputFormats();
+        excludesTheDefaultPlaceholderFromCustomerIdentity();
         System.out.println("Native customer phone matcher: " + assertions + " assertions passed.");
     }
 
@@ -51,6 +52,15 @@ public final class NativeCustomerPhoneMatcherTest {
         assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber("090+1234567"));
         assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber("090abc4567"));
         assertFalse(NativeCustomerPhoneMatcher.isValidVietnameseNumber(null));
+    }
+
+    private static void excludesTheDefaultPlaceholderFromCustomerIdentity() {
+        assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("0900000000"));
+        assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("+84900000000"));
+        assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber(""));
+        assertFalse(NativeCustomerPhoneMatcher.isRealVietnameseNumber("090123456"));
+        assertTrue(NativeCustomerPhoneMatcher.isRealVietnameseNumber("0901234567"));
+        assertTrue(NativeCustomerPhoneMatcher.isRealVietnameseNumber("+84901234567"));
     }
 
     private static void assertTrue(boolean value) {
