@@ -11,6 +11,10 @@ export interface NativeSnapshotResult {
   schemaVersion?: number;
   stagingCount?: number;
   hasPendingStaging?: boolean;
+  roomRecordCount?: number;
+  roomOrderCount?: number;
+  roomCustomerCount?: number;
+  roomInventoryCount?: number;
   checksum?: string;
   updatedAt?: number;
   records?: Record<string, string>;
@@ -44,6 +48,24 @@ const NEVER_COPY_KEYS = new Set([
  */
 export async function snapshotLegacyStorageToNative(uid: string): Promise<void> {
   if (!Capacitor.isNativePlatform() || !uid || typeof window === 'undefined') return;
+
+  // A verified Room snapshot is authoritative after the first migration. Never
+  // import the older WebView mirror over newer Native CRUD on a later login.
+  const existingStatus = await NativeDataMigration.getLegacySnapshotStatus({ uid });
+  if (existingStatus.verified) return;
+  if (existingStatus.hasPendingStaging || (existingStatus.stagingCount ?? 0) > 0) {
+    throw new Error('Room đang có lô di trú chưa hoàn tất; giữ nguyên staging và dữ liệu hiện tại để tránh ghi đè.');
+  }
+  const hasPublishedRoomData = Boolean(
+    existingStatus.found
+    || (existingStatus.roomRecordCount ?? 0) > 0
+    || (existingStatus.roomOrderCount ?? 0) > 0
+    || (existingStatus.roomCustomerCount ?? 0) > 0
+    || (existingStatus.roomInventoryCount ?? 0) > 0
+  );
+  if (hasPublishedRoomData) {
+    throw new Error('Room đã có dữ liệu nhưng chưa có trạng thái di trú hợp lệ; đã giữ nguyên Room và không nhập đè từ WebView.');
+  }
 
   const records: Record<string, string> = {};
   const storage = window.localStorage;

@@ -42,7 +42,10 @@ public class NativeDataMigrationPlugin extends Plugin {
         if (uid == null || records == null) { call.reject("Thiếu UID Google hoặc dữ liệu cần chuyển."); return; }
         runDatabaseTask(call, () -> {
             NativeMigrationDao dao = database().migrationDao();
-            dao.clearStaging(uid);
+            assertRoomHasNoPublishedData(uid);
+            if (dao.countStaging(uid) > 0) {
+                throw new IllegalStateException("Đã có staging chưa hoàn tất; không được xóa hoặc thay thế lô dữ liệu đang chờ.");
+            }
             dao.insertStaging(toStagingRows(uid, records));
             call.resolve(finishSnapshot(uid));
         });
@@ -53,7 +56,11 @@ public class NativeDataMigrationPlugin extends Plugin {
         String uid = normalizedUid(call);
         if (uid == null) { call.reject("Thiếu UID Google."); return; }
         runDatabaseTask(call, () -> {
-            database().migrationDao().clearStaging(uid);
+            NativeMigrationDao dao = database().migrationDao();
+            assertRoomHasNoPublishedData(uid);
+            if (dao.countStaging(uid) > 0) {
+                throw new IllegalStateException("Đã có staging chưa hoàn tất; giữ nguyên lô dữ liệu để có thể tiếp tục kiểm tra.");
+            }
             JSObject result = new JSObject();
             result.put("started", true);
             call.resolve(result);
@@ -403,6 +410,10 @@ public class NativeDataMigrationPlugin extends Plugin {
             NativeMigrationDao dao = database().migrationDao();
             NativeMigrationStateEntity state = dao.getMigrationState(uid);
             int stagingCount = dao.countStaging(uid);
+            int roomRecordCount = dao.countRecords(uid);
+            int roomOrderCount = dao.countOrders(uid);
+            int roomCustomerCount = dao.countCustomers(uid);
+            int roomInventoryCount = dao.countInventory(uid);
             JSObject result = new JSObject();
             result.put("found", state != null);
             result.put("count", state == null ? 0 : state.recordCount);
@@ -414,6 +425,10 @@ public class NativeDataMigrationPlugin extends Plugin {
             result.put("verified", state != null && state.verified && stagingCount == 0);
             result.put("stagingCount", stagingCount);
             result.put("hasPendingStaging", stagingCount > 0);
+            result.put("roomRecordCount", roomRecordCount);
+            result.put("roomOrderCount", roomOrderCount);
+            result.put("roomCustomerCount", roomCustomerCount);
+            result.put("roomInventoryCount", roomInventoryCount);
             result.put("schemaVersion", state == null ? 0 : state.schemaVersion);
             result.put("updatedAt", state == null ? 0 : state.updatedAt);
             call.resolve(result);
@@ -461,9 +476,21 @@ public class NativeDataMigrationPlugin extends Plugin {
         return rows;
     }
 
+    private void assertRoomHasNoPublishedData(String uid) {
+        NativeMigrationDao dao = database().migrationDao();
+        NativeMigrationStateEntity state = dao.getMigrationState(uid);
+        if (state != null || dao.countRecords(uid) > 0 || dao.countOrders(uid) > 0
+            || dao.countCustomers(uid) > 0 || dao.countInventory(uid) > 0) {
+            throw new IllegalStateException("Room đã có dữ liệu hoặc trạng thái di trú; từ chối nhập snapshot WebView để bảo vệ dữ liệu Native hiện có.");
+        }
+    }
+
     private JSObject finishSnapshot(String uid) throws Exception {
         NativeBusinessDatabase db = database();
         NativeMigrationDao dao = db.migrationDao();
+        // Re-check immediately before publishing. Native CRUD may have started
+        // while a multi-batch legacy snapshot was being transferred.
+        assertRoomHasNoPublishedData(uid);
         List<NativeStagingRecordEntity> staging = dao.getStaging(uid);
         if (staging.isEmpty()) {
             throw new IllegalStateException("Không có dữ liệu staging để hoàn tất snapshot; giữ nguyên dữ liệu Room hiện có.");
