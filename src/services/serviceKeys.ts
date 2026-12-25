@@ -2,6 +2,7 @@ import { Preferences } from '@capacitor/preferences';
 import { ServiceApiKeys } from '../types/app';
 import {
   createEmptyApiKeySlot,
+  initApiKeyManagerVault,
   loadApiKeyManagerConfig,
   upsertApiKeySlot,
 } from './apiKeyManager';
@@ -85,6 +86,7 @@ export async function initServiceApiKeys(): Promise<ServiceApiKeys> {
   if (hydrationPromise) return hydrationPromise;
 
   hydrationPromise = (async () => {
+    if (isNativeAndroid()) await initApiKeyManagerVault();
     const local = readLegacyLocalKeys();
 
     if (isNativeAndroid()) {
