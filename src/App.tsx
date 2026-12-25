@@ -581,7 +581,7 @@ export default function App() {
     };
     void syncPendingCustomers();
     return () => { cancelled = true; };
-  }, [appReady, businessHydrationReady, customers, settings.autoSyncCustomersToContacts]);
+  }, [businessHydrationReady, customers, settings.autoSyncCustomersToContacts]);
 
   useEffect(() => {
     const writeNativeTtsResult = (key: string, payload: Record<string, unknown>) => {
