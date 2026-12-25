@@ -261,6 +261,7 @@ let hydratedFromNative = false;
 let nativeApiKeyConfigCache: ApiKeyManagerConfig | null = null;
 let nativeApiKeyConfigRevision = 0;
 let nativeApiKeyVaultWriteQueue: Promise<void> = Promise.resolve();
+let nativeApiKeyVaultWriteError: Error | null = null;
 
 function notifyNativeApiVaultError(message: string): void {
   if (typeof window === 'undefined') return;
@@ -429,9 +430,15 @@ export function saveApiKeyManagerConfig(cfg: ApiKeyManagerConfig): ApiKeyManager
     nativeApiKeyConfigRevision += 1;
     nativeApiKeyVaultWriteQueue = nativeApiKeyVaultWriteQueue
       .catch(() => undefined)
-      .then(() => persistNativeApiKeyConfig(clean))
+      .then(async () => {
+        await persistNativeApiKeyConfig(clean);
+        nativeApiKeyVaultWriteError = null;
+      })
       .catch((error) => {
-        notifyNativeApiVaultError(error instanceof Error ? error.message : 'Không lưu được API Key vào Android Keystore.');
+        nativeApiKeyVaultWriteError = error instanceof Error
+          ? error
+          : new Error('Không lưu được API Key vào Android Keystore.');
+        notifyNativeApiVaultError(nativeApiKeyVaultWriteError.message);
       });
   } else {
     const serialized = JSON.stringify(clean);
@@ -644,6 +651,16 @@ export function initApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
     apiKeyVaultInitialization = null;
   });
   return apiKeyVaultInitialization;
+}
+
+
+export async function flushNativeApiKeyVaultWrites(): Promise<void> {
+  await nativeApiKeyVaultWriteQueue;
+  if (nativeApiKeyVaultWriteError) {
+    const error = nativeApiKeyVaultWriteError;
+    nativeApiKeyVaultWriteError = null;
+    throw error;
+  }
 }
 
 export function subscribeApiKeyManager(cb: (cfg: ApiKeyManagerConfig) => void): () => void {
