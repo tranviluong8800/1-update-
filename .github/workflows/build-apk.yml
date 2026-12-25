@@ -227,6 +227,9 @@ jobs:
           test -d node_modules
           echo "Dependencies installed from committed bun.lock."
 
+      - name: Test Google Calendar batch sync progress
+        run: bun test src/services/googleCalendar.batch.test.js
+
       - name: Type-check & build web bundle
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY || vars.VITE_FIREBASE_API_KEY || 'AIzaSyAM7B07_Rvbl6Zu-r7P99T5um7_eM9JaRI' }}
