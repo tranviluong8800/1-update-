@@ -64,7 +64,7 @@ public class MainActivity extends BridgeActivity {
     private static final String EXTRA_INTERNAL_WAKE_TIMESTAMP = "vl_internal_wake_ts";
     private static final String EXTRA_INTERNAL_WAKE_SIGNATURE = "vl_internal_wake_sig";
     private static final String INTERNAL_WAKE_KEY_ALIAS = "ViLuongInternalWakeHmacV1";
-    private static final long INTERNAL_WAKE_AUTH_TTL_MS = 15L * 60L * 1000L;
+    private static final long INTERNAL_WAKE_AUTH_TTL_MS = 24L * 60L * 60L * 1000L;
 
     private static final String PREFS_SYSTEM_BARS = "viluong_system_bars";
     private static final String KEY_STATUS_BAR_COLOR = "status_bar_color";
