@@ -6041,6 +6041,155 @@ export default function App() {
   };
   handleIncomingNotificationRef.current = handleIncomingNotification;
 
+  // Assistant Work consumes newly recorded Native History entries separately from
+  // Notification Reader. Reader owns only notification TTS; this effect owns prompts.
+  useEffect(() => {
+    if (!appReady || settings.proactiveNotifAssistantEnabled === false) return;
+
+    const pendingHistory = notificationLogs
+      .filter((entry) =>
+        entry.source === 'native' &&
+        entry.assistantWorkEligible === true &&
+        entry.assistantWorkScanned !== true &&
+        !assistantWorkScannedHistoryIdsRef.current.has(entry.id)
+      )
+      .sort((a, b) => Number(a.timestampMs || 0) - Number(b.timestampMs || 0));
+
+    if (pendingHistory.length === 0) return;
+    const pendingIds = new Set(pendingHistory.map((entry) => entry.id));
+    pendingIds.forEach((id) => assistantWorkScannedHistoryIdsRef.current.add(id));
+    setNotificationLogs((previous) => previous.map((entry) =>
+      pendingIds.has(entry.id)
+        ? { ...entry, assistantWorkEligible: false, assistantWorkScanned: true }
+        : entry
+    ));
+
+    for (const entry of pendingHistory) {
+      const historyItem: NotificationItem = {
+        id: entry.id,
+        packageName: String(entry.packageName || ''),
+        appName: String(entry.appName || 'Thông báo'),
+        sender: String(entry.sender || ''),
+        message: String(entry.message || entry.content || ''),
+        timestamp: new Date(entry.timestampMs || Date.now()).toISOString(),
+        readAloud: Boolean(entry.readAt),
+      };
+      const candidate = analyzeNotificationForProactivePrompt(
+        historyItem,
+        customers,
+        settingsRef.current,
+        proactiveSuggestionsRef.current
+      );
+      if (!candidate) continue;
+
+      const quiet = isWithinProactiveQuietHours(settingsRef.current);
+      const audioSnapshot = audioTaskManager.getSnapshot();
+      const canVoiceNow =
+        document.visibilityState === 'visible' &&
+        settingsRef.current.proactiveNotifVoiceEnabled !== false &&
+        settingsRef.current.assistantEnabled &&
+        !quiet &&
+        !audioSnapshot.notificationPaused;
+      const savedSuggestion: ProactiveNotifSuggestion = {
+        ...candidate,
+        status: canVoiceNow ? 'pending' : 'deferred',
+        deferReason: !canVoiceNow
+          ? quiet
+            ? 'Đang trong giờ yên tĩnh — đã lưu gợi ý chờ.'
+            : settingsRef.current.proactiveNotifVoiceEnabled === false
+              ? 'Giọng nói Assistant Work đang tắt — chỉ hiện gợi ý.'
+              : !settingsRef.current.assistantEnabled
+                ? 'Trợ lý giọng nói đang tắt — đã lưu gợi ý chờ.'
+                : audioSnapshot.notificationPaused
+                  ? 'Đọc thông báo đang tạm dừng — đã lưu gợi ý chờ.'
+                  : 'Ứng dụng đang ở nền — đã lưu gợi ý chờ.'
+          : undefined,
+      };
+      const nextSuggestions = [
+        savedSuggestion,
+        ...safeArray<ProactiveNotifSuggestion>(proactiveSuggestionsRef.current),
+      ].slice(0, 120);
+      proactiveSuggestionsRef.current = nextSuggestions;
+      setProactiveSuggestions(nextSuggestions);
+
+      const isMachinePayment =
+        candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt';
+      if (!quiet) {
+        setActiveProactiveBanner(savedSuggestion);
+        showCapsuleNotice({
+          severity: 'info',
+          title: `${savedSuggestion.appName} · ${PROACTIVE_GROUP_LABELS[savedSuggestion.group]}`,
+          message: savedSuggestion.shortSummary,
+          details: savedSuggestion.speechPrompt,
+          durationMs: 10000,
+          actions: [
+            ...(isMachinePayment
+              ? [{
+                  label: 'Tạo đơn máy',
+                  primary: true,
+                  onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
+                }]
+              : [{
+                  label: 'Lưu khách & Nhắc',
+                  primary: true,
+                  onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
+                }]),
+            {
+              label: 'Không',
+              onClick: () => handleDismissProactiveSuggestion(savedSuggestion.id),
+            },
+            {
+              label: 'Xem gốc',
+              onClick: () => setViewingProactiveOriginal(savedSuggestion),
+            },
+          ],
+        });
+      }
+
+      if (canVoiceNow) {
+        setActiveProactiveVoiceSuggestion(savedSuggestion);
+        const dispatchStatus = audioTaskManager.enqueueOrSpeakNotification({
+          id: `${entry.id}-assistant-work`,
+          signature: `assistant-work:${String(candidate.fingerprint || '')}`.slice(0, 140),
+          text: candidate.speechPrompt,
+          speakFn: () => {
+            speakVietnamese(candidate.speechPrompt, {
+              volume: settingsRef.current.assistantVolume,
+              persona: settingsRef.current.voicePersona,
+              enabled: settingsRef.current.assistantEnabled,
+              interrupt: false,
+              channel: 'notification',
+              onEnd: () => beginProactiveVoiceReply(savedSuggestion),
+            });
+          },
+        });
+        if (dispatchStatus !== 'spoken' && dispatchStatus !== 'queued') {
+          const deferred = {
+            ...savedSuggestion,
+            status: 'deferred' as const,
+            deferReason: 'Tạm hoãn Assistant Work do trùng hoặc bận — đã lưu gợi ý chờ.',
+          };
+          const updated = proactiveSuggestionsRef.current.map((item) =>
+            item.id === savedSuggestion.id ? deferred : item
+          );
+          proactiveSuggestionsRef.current = updated;
+          setProactiveSuggestions(updated);
+          setActiveProactiveVoiceSuggestion(null);
+        }
+      }
+    }
+  }, [
+    appReady,
+    notificationLogs,
+    customers,
+    settings.proactiveNotifAssistantEnabled,
+    settings.proactiveNotifVoiceEnabled,
+    settings.assistantEnabled,
+    settings.proactiveQuietHoursEnabled,
+    settings.proactiveQuietStartHour,
+    settings.proactiveQuietEndHour,
+  ]);
+
   const handleReplayLastNotificationTenTimes = async () => {
     const latest = notifications[0];
     const fallbackText = latest
