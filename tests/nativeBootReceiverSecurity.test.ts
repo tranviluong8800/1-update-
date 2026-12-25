@@ -25,4 +25,4 @@ assert.ok(receiver.includes('if (context == null || intent == null) return;'), '
 assert.ok(receiver.includes('goAsync()'), 'Boot recovery work must continue safely beyond onReceive.');
 assert.ok(receiver.includes('pending.finish()'), 'Boot recovery must always finish its async broadcast result.');
 assert.ok(receiver.includes('shouldRunForegroundServiceOnBoot(safeContext)'), 'Foreground assistant service must still honor its saved boot preference.');
-console.log('Native boot receiver export boundary: 11 assertions passed.');
+console.log('Native boot receiver export boundary: 9 assertions passed.');
