@@ -75,15 +75,35 @@ public final class NativeSalesRepository {
             if (!stillSameCustomer) order.remove("customerId");
         }
         String previousInventoryId = previous == null ? "" : previous.optString("inventoryId", "").trim();
-        // Legacy Native rows with an inventoryId were deducted before this flag
-        // existed. Default them to true, but respect an explicit false from backup.
+        boolean hasPreviousStockFlag = previous != null && previous.has("stockDeducted");
+        // A missing flag on an ID-linked row means it was already deducted. A
+        // pre-ID legacy React row also deducted one unit by exact, unique name.
         boolean previousStockDeducted = previous != null
             && previous.optBoolean("stockDeducted", !previousInventoryId.isEmpty());
         String oldInventoryId = previousStockDeducted ? previousInventoryId : "";
         int oldQuantity = previousStockDeducted
             ? Math.max(0, previous.optInt("quantity", 1))
             : 0;
+        if (previous != null && previousInventoryId.isEmpty()
+            && (!hasPreviousStockFlag || previousStockDeducted)) {
+            JSONObject inferredPreviousInventory = findInventoryForOrder(previous, inventory);
+            if (inferredPreviousInventory != null) {
+                oldInventoryId = inferredPreviousInventory.optString("id", "").trim();
+                oldQuantity = hasPreviousStockFlag
+                    ? Math.max(0, previous.optInt("quantity", 1))
+                    : 1;
+            }
+        }
         String inventoryId = order.optString("inventoryId", "").trim();
+        // Preserve the inferred legacy link for an unchanged product so the old
+        // deduction is returned and the edited quantity is applied exactly once.
+        if (inventoryId.isEmpty() && previous != null && !oldInventoryId.isEmpty()
+            && NativeInventoryNameMatcher.matches(
+                previous.optString("productName", ""),
+                order.optString("productName", "")
+            )) {
+            inventoryId = oldInventoryId;
+        }
         int quantity = Math.max(1, order.optInt("quantity", 1));
         adjustStock(inventory, oldInventoryId, oldQuantity);
         adjustStock(inventory, inventoryId, -quantity);
@@ -101,9 +121,22 @@ public final class NativeSalesRepository {
         JSONObject old = find(orders, id);
         if (old == null) return;
         String oldInventoryId = old.optString("inventoryId", "").trim();
+        boolean hasStockFlag = old.has("stockDeducted");
         boolean stockWasDeducted = old.optBoolean("stockDeducted", !oldInventoryId.isEmpty());
-        if (stockWasDeducted) {
-            adjustStock(inventory, oldInventoryId, Math.max(0, old.optInt("quantity", 1)));
+        int restoreQuantity = stockWasDeducted
+            ? Math.max(0, old.optInt("quantity", 1))
+            : 0;
+        if (oldInventoryId.isEmpty() && (!hasStockFlag || stockWasDeducted)) {
+            JSONObject inferredInventory = findInventoryForOrder(old, inventory);
+            if (inferredInventory != null) {
+                oldInventoryId = inferredInventory.optString("id", "").trim();
+                restoreQuantity = hasStockFlag
+                    ? Math.max(0, old.optInt("quantity", 1))
+                    : 1;
+            }
+        }
+        if (restoreQuantity > 0 && !oldInventoryId.isEmpty()) {
+            adjustStock(inventory, oldInventoryId, restoreQuantity);
         }
         remove(orders, id);
         recalculateCustomer(customers, orders, old, false);
@@ -189,14 +222,30 @@ public final class NativeSalesRepository {
         for (JSONObject order : orders) {
             String linkedInventoryId = order.optString("inventoryId", "").trim();
             boolean linkedByLegacyName = linkedInventoryId.isEmpty()
-                && !targetName.isEmpty()
-                && targetName.equalsIgnoreCase(order.optString("productName", "").trim());
+                && NativeInventoryNameMatcher.matches(
+                    targetName,
+                    order.optString("productName", "")
+                );
             if (id.equals(linkedInventoryId) || linkedByLegacyName) {
                 throw new IllegalStateException("Máy đã được gắn với đơn hàng; không thể xóa để bảo toàn lịch sử.");
             }
         }
         remove(inventory, id);
         persist(uid, orders, customers(uid), inventory);
+    }
+
+    private JSONObject findInventoryForOrder(JSONObject order, List<JSONObject> inventory) {
+        if (order == null) return null;
+        String inventoryId = order.optString("inventoryId", "").trim();
+        if (!inventoryId.isEmpty()) return find(inventory, inventoryId);
+
+        List<String> names = new ArrayList<>();
+        for (JSONObject item : inventory) names.add(item.optString("name", ""));
+        int matchIndex = NativeInventoryNameMatcher.findUniqueMatch(
+            order.optString("productName", ""),
+            names
+        );
+        return matchIndex >= 0 ? inventory.get(matchIndex) : null;
     }
 
     private void adjustStock(List<JSONObject> inventory, String id, int delta) {

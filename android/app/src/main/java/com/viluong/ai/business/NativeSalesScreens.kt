@@ -546,7 +546,21 @@ internal fun NativeCreateOrderScreen(
                 if(parsedDeliveryDate.isBefore(java.time.LocalDate.now()) && editingId.isEmpty()) { error="Ngày giao đã qua. Hãy chọn ngày hôm nay hoặc ngày tương lai."; return@Button }
                 val expectedTotal=total+(if(shippingPaidBy=="customer") ship else 0.0)
                 if(dep>expectedTotal) { error="Tiền cọc không được lớn hơn tổng thanh toán."; return@Button }
-                if(inventoryId.isNotEmpty() && (inventory.firstOrNull{it.string("id")==inventoryId}?.optInt("stock",0) ?: 0) + (orders.firstOrNull{it.string("id")==editingId && it.string("inventoryId")==inventoryId}?.optInt("quantity",1) ?: 0) < (quantity.toIntOrNull()?:1)) { error="Số lượng tồn kho không đủ."; return@Button }
+                val existingStockOrder = orders.firstOrNull { it.string("id") == editingId }
+                val returnedStock = if (existingStockOrder != null && inventoryId.isNotEmpty()) {
+                    NativeInventoryNameMatcher.getReturnedQuantity(
+                        inventoryId,
+                        existingStockOrder.optString("inventoryId", "").trim(),
+                        existingStockOrder.optString("productName", ""),
+                        existingStockOrder.has("stockDeducted"),
+                        existingStockOrder.optBoolean("stockDeducted", false),
+                        existingStockOrder.optInt("quantity", 1),
+                        inventory.map { it.optString("id", "") },
+                        inventory.map { it.optString("name", "") }
+                    )
+                } else 0
+                val availableStock = (inventory.firstOrNull { it.string("id") == inventoryId }?.optInt("stock", 0) ?: 0) + returnedStock
+                if (inventoryId.isNotEmpty() && availableStock < (quantity.toIntOrNull() ?: 1)) { error="Số lượng tồn kho không đủ."; return@Button }
                 busy=true; error=""
                 val id=editingId.ifEmpty{"ord-"+UUID.randomUUID().toString()}
                 val old=orders.firstOrNull{it.string("id")==id} ?: editingSnapshot?.takeIf { it.string("id") == id }

@@ -361,8 +361,11 @@ jobs:
           trap 'rm -rf "$test_classes"' EXIT
           javac -d "$test_classes" \
             android/app/src/main/java/com/viluong/ai/business/NativeCustomerPhoneMatcher.java \
-            android/app/src/test/java/com/viluong/ai/business/NativeCustomerPhoneMatcherTest.java
+            android/app/src/test/java/com/viluong/ai/business/NativeCustomerPhoneMatcherTest.java \
+            android/app/src/main/java/com/viluong/ai/business/NativeInventoryNameMatcher.java \
+            android/app/src/test/java/com/viluong/ai/business/NativeInventoryNameMatcherTest.java
           java -cp "$test_classes" com.viluong.ai.business.NativeCustomerPhoneMatcherTest
+          java -cp "$test_classes" com.viluong.ai.business.NativeInventoryNameMatcherTest
           bun run tests/vietnamesePhoneFormat.test.ts
           bun run tests/orderStockReconciliation.test.ts
 
