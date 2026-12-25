@@ -14,7 +14,8 @@ assert.ok(app.includes("'invoice:testWifi': (payload) =>"), 'App must handle the
 assert.ok(app.includes('nativeTestWifiPrinter(ip, port)'), 'TCP test must use the existing native printer probe.');
 assert.ok(app.includes("'invoice:testPrintWifi': (payload) =>"), 'App must handle the test print action.');
 assert.ok(app.includes('nativePrintOverWifi({'), 'Test print must use the existing native ESC/POS Wi-Fi printer path.');
-assert.ok(app.includes(String.raw`].join('\n'),`), 'Test print must join ESC/POS lines with newline characters, not literal backslash-n text.');
+const testPrintBlock = app.slice(app.indexOf("'invoice:testPrintWifi':"), app.indexOf("'invoice:saveMediaOptions':"));
+assert.ok(testPrintBlock.includes(".join('" + String.fromCharCode(92) + "n')"), 'Test print must join ESC/POS lines using a real newline escape.');
 assert.ok(bridge.includes('export async function nativeTestWifiPrinter('), 'The existing TCP printer bridge must remain the source of the probe.');
 assert.ok(bridge.includes('export async function nativePrintOverWifi('), 'The existing ESC/POS Wi-Fi bridge must remain the source of print.');
 assert.ok(native.includes('Lưu máy in đang chọn làm mặc định'), 'Native invoice must retain saving the default printer.');
