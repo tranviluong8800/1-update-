@@ -49,6 +49,9 @@ assert.ok(screen.includes('updateSuggestionStatus(row.id, "dismissed")'), 'Dismi
 assert.ok(screen.includes('fun openNativeOrderFromSuggestion(row: NativeHistoryRow)'), 'Native History must route create-order actions through one shared handler.');
 assert.ok(screen.includes('updateSuggestionStatus(row.id, "ordered")'), 'Opening the order form must immediately update the suggestion status.');
 assert.ok(screen.includes('openNativeOrderFromSuggestion(row)'), 'Both History order entry points must call the Native order route.');
+assert.ok(screen.includes('sendHistoryAction("history:markSuggestionOrdered"'), 'Native order routing must persist only the suggestion status, without invoking the React order form.');
+assert.ok(app.includes("'history:markSuggestionOrdered': (payload) =>"), 'App must persist Native order status independently from the Web order-prefill flow.');
+assert.ok(!screen.includes('sendHistoryAction("history:createOrderFromSuggestion"'), 'Native order routing must not create a second hidden Web order prefill.');
 assert.ok(screen.includes('onCreateOrderFromSuggestion: (JSONObject) -> Unit'), 'Native History must expose a callback to open the Native order form.');
 assert.ok(screen.includes('onCreateOrderFromSuggestion(JSONObject(row.raw.toString()))'), 'Native History must pass the complete original suggestion into the Native order callback.');
 assert.ok(shell.includes('onCreateOrderFromSuggestion = { suggestion ->'), 'Native Shell must handle the History-to-order navigation natively.');

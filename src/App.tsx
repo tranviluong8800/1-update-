@@ -4691,6 +4691,18 @@ export default function App() {
     'history:createOrderFromSuggestion': (payload) => {
       if (payload && typeof payload === 'object') handleCreateOrderFromProactiveSuggestion(payload as ProactiveNotifSuggestion);
     },
+    'history:markSuggestionOrdered': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const id = String((payload as { id?: unknown }).id || '');
+      if (!id) return;
+      const nextList = proactiveSuggestionsRef.current.map((suggestion) =>
+        suggestion.id === id ? { ...suggestion, status: 'ordered' as const } : suggestion
+      );
+      proactiveSuggestionsRef.current = nextList;
+      setProactiveSuggestions(nextList);
+      setActiveProactiveBanner((current) => (current?.id === id ? null : current));
+      setViewingProactiveOriginal((current) => (current?.id === id ? null : current));
+    },
     'history:saveReminderFromSuggestion': (payload) => {
       if (payload && typeof payload === 'object') handleSaveCustomerReminderFromSuggestion(payload as ProactiveNotifSuggestion);
     },

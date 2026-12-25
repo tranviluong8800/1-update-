@@ -120,7 +120,7 @@ internal fun NativeHistoryScreen(
     }
 
     fun openNativeOrderFromSuggestion(row: NativeHistoryRow) {
-        sendHistoryAction("history:createOrderFromSuggestion", row.raw)
+        sendHistoryAction("history:markSuggestionOrdered", JSONObject().put("id", row.id))
         updateSuggestionStatus(row.id, "ordered")
         onCreateOrderFromSuggestion(JSONObject(row.raw.toString()))
     }
