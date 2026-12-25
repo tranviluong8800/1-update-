@@ -28,7 +28,10 @@ export function assertNativeBusinessRecordArrays(
     // silently collapsed by INSERT OR REPLACE while the raw JSON still kept
     // every row, causing React and Native to disagree after hydration.
     const seenIds = new Set<string>();
-    rows.forEach((row, index) => {
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      // Array.prototype.forEach skips sparse holes; validate every index so the
+      // serialized JSON cannot later introduce a null row into a Room replace.
       if (!row || typeof row !== 'object' || Array.isArray(row)) {
         throw new TypeError(`Bản ghi ${key} tại vị trí ${index} không phải đối tượng hợp lệ.`);
       }
@@ -50,7 +53,7 @@ export function assertNativeBusinessRecordArrays(
         throw new TypeError(`Danh sách ${key} có ID trùng lặp (${id}); từ chối đồng bộ để tránh ghi đè bản ghi.`);
       }
       seenIds.add(id);
-    });
+    }
   }
 }
 

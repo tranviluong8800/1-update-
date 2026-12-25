@@ -38,6 +38,8 @@ rejects({ vl_orders: [{}], vl_customers: [], vl_inventory: [] });
 rejects({ vl_orders: [{ id: '' }], vl_customers: [], vl_inventory: [] });
 rejects({ vl_orders: [{ id: ' order-1' }], vl_customers: [], vl_inventory: [] });
 rejects({ vl_orders: [{ id: 'order-1 ' }], vl_customers: [], vl_inventory: [] });
+const sparseOrders = new Array(1);
+rejects({ vl_orders: sparseOrders, vl_customers: [], vl_inventory: [] });
 rejects({
   vl_orders: [{ id: 'order-1' }, { id: 'order-1' }],
   vl_customers: [],
