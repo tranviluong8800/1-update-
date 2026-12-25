@@ -759,7 +759,10 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
 
-                boolean wakeDetected = !skipAutoListen && (
+                // Only a Keystore-authenticated in-app/system-service intent may
+                // auto-start microphone listening. An exported ACTION_ASSIST launch
+                // without our signature may show the app, but cannot wake the mic.
+                boolean wakeDetected = trustedInternalWake && !skipAutoListen && (
                     isSystemAssistAction
                         || intent.getBooleanExtra(EXTRA_WAKE_WORD_DETECTED, false)
                 );
