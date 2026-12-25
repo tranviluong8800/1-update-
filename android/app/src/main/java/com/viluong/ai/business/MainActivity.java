@@ -2,6 +2,9 @@ package com.viluong.ai.business;
 
 import android.Manifest;
 import android.app.KeyguardManager;
+import android.app.role.RoleManager;
+import android.content.ComponentName;
+import android.provider.Settings;
 import android.app.PictureInPictureParams;
 import android.content.res.Configuration;
 import android.app.SearchManager;
@@ -611,6 +614,22 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isDefaultAssistantForSystemIntent() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                RoleManager roles = getSystemService(RoleManager.class);
+                return roles != null
+                    && roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT)
+                    && roles.isRoleHeld(RoleManager.ROLE_ASSISTANT);
+            }
+            String assistant = Settings.Secure.getString(getContentResolver(), "assistant");
+            ComponentName expected = new ComponentName(this, ViLuongVoiceInteractionService.class);
+            return expected.flattenToString().equals(assistant);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private static SecretKey getOrCreateInternalWakeKey() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
@@ -673,6 +692,10 @@ public class MainActivity extends BridgeActivity {
             boolean isSystemAssistAction = Intent.ACTION_ASSIST.equals(action)
                 || Intent.ACTION_VOICE_COMMAND.equals(action);
             boolean trustedInternalWake = isAuthorizedInternalWakeIntent(intent);
+            if (isSystemAssistAction && !trustedInternalWake && !isDefaultAssistantForSystemIntent()) {
+                android.util.Log.w("ViLuongMainActivity", "REJECTED_UNAUTHORIZED_ASSIST_ENTRY: app is not the selected Android assistant");
+                return;
+            }
             if (hasExternalCommandText(intent) && !trustedInternalWake) {
                 // Do not pass caller-controlled text into the assistant/AI command pipeline.
                 intent.removeExtra(EXTRA_PENDING_VOICE_COMMAND);
