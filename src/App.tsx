@@ -5692,6 +5692,7 @@ export default function App() {
               .template-shipping_cod_label .invoice-copy{border:2px dashed var(--invoice-accent);padding:6mm}
               .template-deposit_receipt pre,.template-installment_ledger pre{border-left:4px solid var(--invoice-accent);padding:10px}
               .template-showroom_luxury .invoice-header{background:#1e293b;color:#fff;border-bottom:3px solid #d4af37;padding:12px}
+              .template-showroom_luxury .invoice-header h1,.template-modern_gradient .invoice-header h1,.template-dark_monochrome .invoice-header h1{color:#fff}
               .template-modern_gradient .invoice-header{background:linear-gradient(110deg,#1d4ed8,#7c3aed);color:#fff;padding:12px}
               .template-factory_wholesale pre{border-left:5px solid var(--invoice-accent);padding-left:12px}
               .template-qr_banking_focus .bank-logos{justify-content:center;padding:12px;border:2px solid var(--invoice-accent)}

@@ -39,7 +39,8 @@ assert.ok(app.includes("template-' + templateMeta.id"), 'Android Print Manager m
 assert.ok(app.includes('escapeHtml(templateMeta.headingText)'), 'Android Print Manager must display the selected template heading.');
 assert.ok(app.includes('.template-thermal_k80 pre,.template-thermal_k58 pre'), 'Thermal templates must use compact receipt styling.');
 assert.ok(app.includes('.template-shipping_cod_label .invoice-copy'), 'COD shipping label template must use its dedicated label layout.');
+assert.ok(app.includes('.template-showroom_luxury .invoice-header h1,.template-modern_gradient .invoice-header h1,.template-dark_monochrome .invoice-header h1{color:#fff}'), 'Dark and gradient invoice templates must keep the title readable on dark headers.');
 
 assert.ok(bridge.includes('copies?: number;'), 'The Native Wi-Fi bridge must accept a copy count.');
 
-console.log('Native invoice print parity: 22 assertions passed.');
+console.log('Native invoice print parity: 23 assertions passed.');
