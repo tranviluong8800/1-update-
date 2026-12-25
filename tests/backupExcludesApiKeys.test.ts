@@ -5,10 +5,21 @@ import {
   serializeDatabaseToJson,
 } from '../src/services/googleDriveSync';
 
-const secret = 'vl_test_api_key_must_not_leave_secure_vault';
+const secrets = [
+  'vl_test_api_key_must_not_leave_secure_vault',
+  'vl_test_weather_key_must_not_leave_backup',
+  'vl_test_youtube_key_must_not_leave_backup',
+  'vl_test_maps_key_must_not_leave_backup',
+] as const;
 const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 const values = new Map<string, string>([
-  ['vl_api_key_manager_v1', JSON.stringify({ slots: [{ provider: 'openai', apiKey: secret }] })],
+  ['vl_api_key_manager_v1', JSON.stringify({ slots: [{ provider: 'openai', apiKey: secrets[0] }] })],
+  ['vl_service_api_keys_v1', JSON.stringify({
+    gemini: secrets[0],
+    openWeather: secrets[1],
+    youtube: secrets[2],
+    googleMaps: secrets[3],
+  })],
   ['vl_orders', JSON.stringify([{ id: 'order-1', totalPrice: 100 }])],
   ['vl_customers', JSON.stringify([{ id: 'customer-1', name: 'Khách thử' }])],
   ['vl_inventory', JSON.stringify([{ id: 'machine-1', name: 'Máy thử' }])],
@@ -25,10 +36,13 @@ try {
   const snapshot = collectLocalDatabase();
   const json = serializeDatabaseToJson(snapshot);
   const csv = serializeDatabaseToCsv(snapshot);
-  assert.ok(!json.includes(secret), 'JSON backup must never include raw API-key values');
-  assert.ok(!csv.includes(secret), 'CSV export must never include raw API-key values');
+  for (const secret of secrets) {
+    assert.ok(!json.includes(secret), 'JSON backup must never include any AI or service API-key value');
+    assert.ok(!csv.includes(secret), 'CSV backup must never include any AI or service API-key value');
+  }
   assert.ok(!('apiKeyManager' in snapshot), 'Backup snapshot must not expose API-key manager state');
   assert.ok(!('apiKeys' in snapshot), 'Backup snapshot must not expose API-key arrays');
+  assert.ok(!('serviceApiKeys' in snapshot), 'Backup snapshot must not expose service API-key state');
   assert.ok(json.includes('order-1'), 'Business records must remain included in JSON backup');
   assert.ok(json.includes('customer-1'), 'Customer records must remain included in JSON backup');
 } finally {
@@ -36,4 +50,4 @@ try {
   else Reflect.deleteProperty(globalThis, 'localStorage');
 }
 
-console.log('Backup API-key exclusion: 6 assertions passed.');
+console.log('Backup API-key exclusion: 13 assertions passed.');
