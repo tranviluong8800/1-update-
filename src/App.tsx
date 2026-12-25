@@ -4435,14 +4435,18 @@ export default function App() {
     if (displayName || cleanPhone) {
       setCustomers((prev) => {
         const currentCustomers = safeArray<Customer>(prev);
+        const placeholderPhone = normalizeVNPhone('0900000000');
+        const hasRealPhone = Boolean(cleanPhone && cleanPhone !== placeholderPhone);
         const exists = currentCustomers.some(
           (c) =>
-            (cleanPhone && normalizeVNPhone(c.phone) === cleanPhone) ||
+            (hasRealPhone && [c.phone, ...(c.phoneAliases || [])].some((value) =>
+              normalizeVNPhone(String(value || '')) === cleanPhone
+            )) ||
             (displayName && stripAccentsLower(c.name) === stripAccentsLower(displayName))
         );
         if (exists) return currentCustomers;
         const newCustomer: Customer = {
-          id: `cust-pro-${Date.now()}`,
+          id: createBusinessRecordId('cust-pro'),
           name: displayName || `Khách ${cleanPhone}`,
           phone: cleanPhone,
           address: '',
@@ -5708,7 +5712,7 @@ export default function App() {
                             orders={normalizeOrderRecords(orders)}
                             onAddItem={(item) => {
                               setInventory((prev) => [
-                                { ...item, id: `inv-${Date.now()}`, createdAt: new Date().toISOString() },
+                                { ...item, id: createBusinessRecordId('inv'), createdAt: new Date().toISOString() },
                                 ...safeArray<InventoryItem>(prev),
                               ]);
                               dispatchActionTtsEvent('save', {
