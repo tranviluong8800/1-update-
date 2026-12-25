@@ -2095,6 +2095,16 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
             final long requestId = ++systemRecognitionBridgeRequestId;
             systemRecognitionBridgePendingOrActive = true;
+
+            // Invalidate the previous software wake recognizer before taking ownership.
+            // A late callback from that session must not reset this system recognition session.
+            cancelWakeTimeoutOnMain();
+            wakeSessionCounter.incrementAndGet();
+            if (micMode == MicMode.WAKE_LISTENING) {
+                destroyActiveRecognizerOnMain();
+                micMode = MicMode.IDLE;
+            }
+
             startSystemRecognitionBridgeWhenMicIdle(recognizerIntent, delegateListener, requestId, 0, 0);
         });
     }

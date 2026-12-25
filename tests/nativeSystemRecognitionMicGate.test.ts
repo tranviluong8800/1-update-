@@ -34,9 +34,9 @@ const suppression = section(
   'public boolean shouldSuppressWakeAudio() {',
   'public ',
 );
-const commandStart = section(
-  'private void startCommandRecognitionInternal(\n        CommandSpeechCallback callback,',
-  'private void logMicStep(',
+const commandFlow = section(
+  'private void startCommandRecognitionInternal(\\n        CommandSpeechCallback callback,',
+  'public void startWakeRecognitionWindow(',
 );
 const stop = section(
   'private void stopCommandRecognitionInternal(boolean onlyIfBackgroundBubble)',
@@ -61,6 +61,11 @@ check(busy.includes('systemRecognitionBridgePendingOrActive'),
   'Public mic-busy state must include a pending system bridge');
 check(bridge.includes('systemRecognitionBridgePendingOrActive || commandMicBusy'),
   'Duplicate system and active command recognition sessions must be rejected');
+check(bridge.indexOf('cancelWakeTimeoutOnMain()') < bridge.indexOf('wakeSessionCounter.incrementAndGet()')
+    && bridge.indexOf('wakeSessionCounter.incrementAndGet()') < bridge.indexOf('startSystemRecognitionBridgeWhenMicIdle('),
+  'The previous wake recognition session must be invalidated before waiting to start the system session');
+check(bridge.includes('if (micMode == MicMode.WAKE_LISTENING)'),
+  'The previous wake recognizer must be destroyed before taking system recognition ownership');
 check(wait.includes('wakeAudioRecordActive || AiForegroundService.isWakeAudioRecordActive()'),
   'The system bridge must wait until the shared wake AudioRecord is released');
 check(wait.indexOf('wakeAudioRecordActive || AiForegroundService.isWakeAudioRecordActive()')
@@ -71,7 +76,7 @@ check(wait.includes('releaseRetries >= MAX_WAKE_MIC_RELEASE_RETRIES')
   'Wake-mic release must have bounded retries');
 check(wait.includes('stableIdleChecks < 3'),
   'The bridge must confirm three idle intervals to cover an in-flight AudioRecord open');
-check(commandStart.includes('if (systemRecognitionBridgePendingOrActive)'),
+check(commandFlow.includes('if (systemRecognitionBridgePendingOrActive)'),
   'In-app command recognition must not overlap a pending system bridge');
 check(wait.includes('finishSystemRecognitionBridgeOnMain(requestId)'),
   'Success, error and timeout paths must release the system bridge reservation');
