@@ -74,12 +74,20 @@ public final class NativeSalesRepository {
             );
             if (!stillSameCustomer) order.remove("customerId");
         }
-        String oldInventoryId = previous == null ? "" : previous.optString("inventoryId", "");
-        int oldQuantity = previous == null ? 0 : Math.max(0, previous.optInt("quantity", 1));
-        String inventoryId = order.optString("inventoryId", "");
+        String previousInventoryId = previous == null ? "" : previous.optString("inventoryId", "").trim();
+        // Legacy Native rows with an inventoryId were deducted before this flag
+        // existed. Default them to true, but respect an explicit false from backup.
+        boolean previousStockDeducted = previous != null
+            && previous.optBoolean("stockDeducted", !previousInventoryId.isEmpty());
+        String oldInventoryId = previousStockDeducted ? previousInventoryId : "";
+        int oldQuantity = previousStockDeducted
+            ? Math.max(0, previous.optInt("quantity", 1))
+            : 0;
+        String inventoryId = order.optString("inventoryId", "").trim();
         int quantity = Math.max(1, order.optInt("quantity", 1));
         adjustStock(inventory, oldInventoryId, oldQuantity);
         adjustStock(inventory, inventoryId, -quantity);
+        order.put("stockDeducted", !inventoryId.isEmpty());
         replace(orders, order);
         if (previous != null) recalculateCustomer(customers, orders, previous, false);
         recalculateCustomer(customers, orders, order, true);
@@ -92,7 +100,11 @@ public final class NativeSalesRepository {
         List<JSONObject> inventory = inventory(uid);
         JSONObject old = find(orders, id);
         if (old == null) return;
-        adjustStock(inventory, old.optString("inventoryId", ""), Math.max(0, old.optInt("quantity", 1)));
+        String oldInventoryId = old.optString("inventoryId", "").trim();
+        boolean stockWasDeducted = old.optBoolean("stockDeducted", !oldInventoryId.isEmpty());
+        if (stockWasDeducted) {
+            adjustStock(inventory, oldInventoryId, Math.max(0, old.optInt("quantity", 1)));
+        }
         remove(orders, id);
         recalculateCustomer(customers, orders, old, false);
         persist(uid, orders, customers, inventory);
