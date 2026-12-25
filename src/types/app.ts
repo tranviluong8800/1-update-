@@ -49,6 +49,10 @@ export interface Order {
   id: string;
   orderCode: string;
   customerId?: string;
+  /** Native/React stock linkage. Optional for legacy orders created before inventory tracking. */
+  inventoryId?: string;
+  quantity?: number;
+  stockDeducted?: boolean;
   customerName: string;
   phone: string;
   address: string;
