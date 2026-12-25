@@ -85,6 +85,12 @@ public class NativeGoogleDrivePlugin extends Plugin {
                 .putLong(KEY_EXPIRY, expiry)
                 .putString(KEY_UID, uid == null ? "" : uid)
                 .commit();
+            if (saved) {
+                String verified = decryptToken(encrypted[0], encrypted[1]);
+                if (!token.equals(verified)) {
+                    throw new IllegalStateException("Google token encrypted storage did not verify.");
+                }
+            }
             JSObject result = new JSObject();
             result.put("saved", saved);
             result.put("expiresAt", expiry);
@@ -298,9 +304,22 @@ public class NativeGoogleDrivePlugin extends Plugin {
 
     private String decryptToken(String iv, String payload) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(),
+        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(),
             new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
         return new String(cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+    }
+
+    private SecretKey getExistingKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (!store.containsAlias(KEY_ALIAS)) {
+            throw new java.security.KeyStoreException("Google Drive token Keystore key is missing.");
+        }
+        Key existing = store.getKey(KEY_ALIAS, null);
+        if (!(existing instanceof SecretKey)) {
+            throw new java.security.KeyStoreException("Google Drive token Keystore key is unavailable.");
+        }
+        return (SecretKey) existing;
     }
 
     private SecretKey getOrCreateKey() throws Exception {
