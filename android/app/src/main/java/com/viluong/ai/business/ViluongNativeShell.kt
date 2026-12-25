@@ -218,9 +218,31 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                     VlMainTab.NOTICES -> NativeNotificationScreen {
                         selectedTab = VlMainTab.SETTINGS
                     }
-                    VlMainTab.HISTORY -> NativeHistoryScreen(firebaseUid) {
-                        selectedTab = VlMainTab.NOTICES
-                    }
+                    VlMainTab.HISTORY -> NativeHistoryScreen(
+                        firebaseUid,
+                        onOpenNotificationsTab = { selectedTab = VlMainTab.NOTICES },
+                        onCreateOrderFromSuggestion = { suggestion ->
+                            val extracted = suggestion.optJSONObject("extracted") ?: JSONObject()
+                            val group = suggestion.optString("group", "customer_inquiry")
+                            orderPrefill = NativeCustomerPrefill(
+                                name = extracted.optString("customerName").ifBlank { suggestion.optString("sender") },
+                                phone = extracted.optString("phone"),
+                                address = extracted.optString("address"),
+                                productName = extracted.optString("productName"),
+                                depositAmount = if (group == "bank_transfer") {
+                                    extracted.optDouble("amount", 0.0).takeIf { it > 0.0 }
+                                } else null,
+                                depositMethod = if (group == "bank_transfer") "transfer" else "",
+                                bankName = extracted.optString("bankName"),
+                                deliveryDate = extracted.optString("deliveryDate"),
+                                notes = extracted.optString("notes")
+                            )
+                            orderEditPrefill = null
+                            orderInventoryPrefill = null
+                            selectedSalesSection = VlSalesSection.CREATE
+                            selectedTab = VlMainTab.SALES
+                        }
+                    )
                     VlMainTab.SETTINGS -> NativeSettingsScreen(firebaseUid)
                 }
             }

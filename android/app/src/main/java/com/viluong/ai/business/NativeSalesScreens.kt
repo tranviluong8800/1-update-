@@ -61,7 +61,17 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-internal data class NativeCustomerPrefill(val name: String, val phone: String, val address: String)
+internal data class NativeCustomerPrefill(
+    val name: String,
+    val phone: String,
+    val address: String,
+    val productName: String = "",
+    val depositAmount: Double? = null,
+    val depositMethod: String = "",
+    val bankName: String = "",
+    val deliveryDate: String = "",
+    val notes: String = ""
+)
 internal data class NativeInventoryPrefill(
     val inventoryId: String,
     val name: String,
@@ -576,10 +586,23 @@ internal fun NativeCreateOrderScreen(
     }
     LaunchedEffect(prefill) {
         if (prefill != null) {
-            customerSearch=""
-            customerName=prefill.name; phone=prefill.phone; address=prefill.address
-            editingId=""; editingSnapshot=null; productName=""; productImage=""; inventoryId=""; price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate()
-            depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+            customerSearch = ""
+            customerName = prefill.name
+            phone = prefill.phone
+            address = prefill.address
+            editingId = ""; editingSnapshot = null
+            productName = prefill.productName
+            productImage = ""; inventoryId = ""; price = ""
+            deposit = prefill.depositAmount?.takeIf { it > 0.0 }?.let {
+                java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
+            } ?: "0"
+            shipping = "0"; quantity = "1"
+            deliveryDate = prefill.deliveryDate.ifBlank { currentOrderDate() }
+            depositMethod = prefill.depositMethod
+            remainingMethod = ""; shippingPaymentMethod = ""
+            bankName = prefill.bankName; bankCode = ""
+            bankAccountNumber = ""; bankAccountOwner = ""
+            notes = prefill.notes
             onPrefillConsumed()
         }
     }

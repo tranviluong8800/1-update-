@@ -7,6 +7,8 @@ const native = readFileSync(
 );
 const app = readFileSync('src/App.tsx', 'utf8');
 const web = readFileSync('src/components/TabHistory.tsx', 'utf8');
+const shell = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt', 'utf8');
+const sales = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeSalesScreens.kt', 'utf8');
 
 const start = native.indexOf('internal fun NativeHistoryScreen(');
 assert.ok(start >= 0, 'Native History Compose screen must exist.');
@@ -36,6 +38,24 @@ assert.ok(screen.includes('sendHistoryAction("history:deferSuggestion"'), 'Nativ
 assert.ok(screen.includes('sendHistoryAction("history:dismissSuggestion"'), 'Native dismiss must use the existing App handler.');
 assert.ok(screen.includes('sendHistoryAction("history:createOrderFromSuggestion"'), 'Native order creation must use the existing App handler.');
 assert.ok(screen.includes('sendHistoryAction("history:saveReminderFromSuggestion"'), 'Native reminders must use the existing App handler.');
+assert.ok(screen.includes('fun updateSuggestionStatus(suggestionId: String, status: String)'), 'Native History must update suggestion state immediately after user actions.');
+assert.ok(screen.includes('row.copy(subheading = status, raw = updatedRaw)'), 'Native History must update both the visible status and the saved detail payload.');
+assert.ok(screen.includes('updateSuggestionStatus(row.id, "reminded")'), 'Saving a reminder must immediately update its Native History status.');
+assert.ok(screen.includes('updateSuggestionStatus(row.id, "deferred")'), 'Deferring a suggestion must immediately update its Native History status.');
+assert.ok(screen.includes('updateSuggestionStatus(row.id, "dismissed")'), 'Dismissing a suggestion must immediately update its Native History status.');
+assert.ok(screen.includes('fun openNativeOrderFromSuggestion(row: NativeHistoryRow)'), 'Native History must route create-order actions through one shared handler.');
+assert.ok(screen.includes('updateSuggestionStatus(row.id, "ordered")'), 'Opening the order form must immediately update the suggestion status.');
+assert.ok(screen.includes('openNativeOrderFromSuggestion(row)'), 'Both History order entry points must call the Native order route.');
+assert.ok(screen.includes('onCreateOrderFromSuggestion: (JSONObject) -> Unit'), 'Native History must expose a callback to open the Native order form.');
+assert.ok(screen.includes('onCreateOrderFromSuggestion(JSONObject(row.raw.toString()))'), 'Native History must pass the complete original suggestion into the Native order callback.');
+assert.ok(shell.includes('onCreateOrderFromSuggestion = { suggestion ->'), 'Native Shell must handle the History-to-order navigation natively.');
+assert.ok(shell.includes('selectedTab = VlMainTab.SALES'), 'Creating an order from Native History must switch to the Native Sales screen.');
+assert.ok(shell.includes('selectedSalesSection = VlSalesSection.CREATE'), 'Creating an order from Native History must open the Native create-order section.');
+assert.ok(sales.includes('val productName: String = ""'), 'Existing customer prefill callers must remain source-compatible while allowing a suggested product.');
+assert.ok(sales.includes('productName = prefill.productName'), 'Native order form must prefill the suggested product.');
+assert.ok(sales.includes('deposit = prefill.depositAmount?.takeIf { it > 0.0 }'), 'Native order form must prefill a detected bank-transfer deposit.');
+assert.ok(sales.includes('bankName = prefill.bankName'), 'Native order form must prefill the detected receiving bank.');
+assert.ok(sales.includes('notes = prefill.notes'), 'Native order form must preserve extracted notes.');
 assert.ok(screen.includes('sendHistoryAction("history:replaySuggestion"'), 'Native replay must use the existing shared speech handler.');
 
 for (const action of [
@@ -52,4 +72,4 @@ for (const action of [
 assert.ok(web.includes('Xem thông báo gốc'), 'Native detail action must match the React history detail feature.');
 assert.ok(web.includes('sug.group === \'bank_transfer\' || sug.group === \'deposit_debt\''), 'Native quick order condition must match React suggestion groups.');
 
-console.log('Native History detail and action parity: 32 assertions passed.');
+console.log('Native History detail, state and Native order routing parity: 50 assertions passed.');

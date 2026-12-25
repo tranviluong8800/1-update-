@@ -61,7 +61,11 @@ private val nativeHistoryGroups = listOf(
 )
 
 @Composable
-internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit) {
+internal fun NativeHistoryScreen(
+    uid: String,
+    onOpenNotificationsTab: () -> Unit,
+    onCreateOrderFromSuggestion: (JSONObject) -> Unit
+) {
     val context = LocalContext.current
     val activity = context as? MainActivity
     val executor = remember { NativeSalesRepository.sharedExecutor() }
@@ -101,6 +105,23 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
         val detail = JSONObject().put("action", action)
         if (payload != null) detail.put("payload", payload)
         dispatchNativeWebEvent(activity, "vl-native-shell-action", detail)
+    }
+
+    fun updateSuggestionStatus(suggestionId: String, status: String) {
+        if (suggestionId.isBlank()) return
+        suggestions = suggestions.map { row ->
+            if (row.id != suggestionId) row
+            else {
+                val updatedRaw = JSONObject(row.raw.toString()).put("status", status)
+                row.copy(subheading = status, raw = updatedRaw)
+            }
+        }
+    }
+
+    fun openNativeOrderFromSuggestion(row: NativeHistoryRow) {
+        sendHistoryAction("history:createOrderFromSuggestion", row.raw)
+        updateSuggestionStatus(row.id, "ordered")
+        onCreateOrderFromSuggestion(JSONObject(row.raw.toString()))
     }
 
     fun historyGroupLabel(group: String): String = when (group) {
@@ -352,17 +373,26 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(onClick = { sendHistoryAction("history:replaySuggestion", row.raw) }) { Text("Nghe câu hỏi") }
                                 if (group == "bank_transfer" || group == "deposit_debt") {
-                                    TextButton(onClick = { sendHistoryAction("history:createOrderFromSuggestion", row.raw) }) { Text("Tạo đơn") }
+                                    TextButton(onClick = { openNativeOrderFromSuggestion(row) }) { Text("Tạo đơn") }
                                 }
-                                TextButton(onClick = { sendHistoryAction("history:saveReminderFromSuggestion", row.raw) }) { Text("Lưu khách & nhắc") }
+                                TextButton(onClick = {
+                                    sendHistoryAction("history:saveReminderFromSuggestion", row.raw)
+                                    updateSuggestionStatus(row.id, "reminded")
+                                }) { Text("Lưu khách & nhắc") }
                                 TextButton(onClick = { selectedSuggestionDetail = row }) { Text("Xem gốc") }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (row.subheading != "deferred") {
-                                    TextButton(onClick = { sendHistoryAction("history:deferSuggestion", JSONObject().put("id", row.id)) }) { Text("Để sau") }
+                                    TextButton(onClick = {
+                                        sendHistoryAction("history:deferSuggestion", JSONObject().put("id", row.id))
+                                        updateSuggestionStatus(row.id, "deferred")
+                                    }) { Text("Để sau") }
                                 }
                                 if (row.subheading != "dismissed") {
-                                    TextButton(onClick = { sendHistoryAction("history:dismissSuggestion", JSONObject().put("id", row.id)) }) { Text("Bỏ qua", color = Color(0xFFB3261E)) }
+                                    TextButton(onClick = {
+                                        sendHistoryAction("history:dismissSuggestion", JSONObject().put("id", row.id))
+                                        updateSuggestionStatus(row.id, "dismissed")
+                                    }) { Text("Bỏ qua", color = Color(0xFFB3261E)) }
                                 }
                             }
                         }
@@ -469,7 +499,7 @@ internal fun NativeHistoryScreen(uid: String, onOpenNotificationsTab: () -> Unit
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
                         selectedSuggestionDetail = null
-                        sendHistoryAction("history:createOrderFromSuggestion", row.raw)
+                        openNativeOrderFromSuggestion(row)
                     }) { Text("Tạo đơn") }
                     TextButton(onClick = { selectedSuggestionDetail = null }) { Text("Đóng") }
                 }
