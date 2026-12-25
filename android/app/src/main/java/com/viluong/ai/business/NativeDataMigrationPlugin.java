@@ -206,6 +206,13 @@ public class NativeDataMigrationPlugin extends Plugin {
             rawRows.add(createRawRecord(uid, "vl_orders", ordersJson));
             rawRows.add(createRawRecord(uid, "vl_customers", customersJson));
             rawRows.add(createRawRecord(uid, "vl_inventory", inventoryJson));
+            if (replaceExisting) {
+                // A full React snapshot/backup restore is authoritative and may
+                // intentionally recreate IDs that were previously deleted.
+                rawRows.add(createRawRecord(uid, "vl_deleted_orders", "[]"));
+                rawRows.add(createRawRecord(uid, "vl_deleted_customers", "[]"));
+                rawRows.add(createRawRecord(uid, "vl_deleted_inventory", "[]"));
+            }
             db.runInTransaction(() -> {
                 if (replaceExisting) dao.clearOrders(uid);
                 dao.insertOrders(orders);
