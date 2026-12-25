@@ -291,32 +291,46 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     private void upsertTypedRow(String uid, String type, JSONObject value) throws Exception {
-        List<NativeOrderEntity> orders = new ArrayList<>();
-        List<NativeCustomerEntity> customers = new ArrayList<>();
-        List<NativeInventoryEntity> inventory = new ArrayList<>();
-        JSONArray one = new JSONArray().put(value);
-        if ("orders".equals(type)) {
-            parseOrders(uid, one.toString(), orders);
-            database().migrationDao().upsertOrder(orders.get(0));
-        } else if ("customers".equals(type)) {
-            parseCustomers(uid, one.toString(), customers);
-            database().migrationDao().upsertCustomer(customers.get(0));
-        } else {
-            parseInventory(uid, one.toString(), inventory);
-            database().migrationDao().upsertInventoryItem(inventory.get(0));
-        }
-        upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
+        NativeBusinessDatabase db = database();
+        db.runInTransaction(() -> {
+            try {
+                List<NativeOrderEntity> orders = new ArrayList<>();
+                List<NativeCustomerEntity> customers = new ArrayList<>();
+                List<NativeInventoryEntity> inventory = new ArrayList<>();
+                JSONArray one = new JSONArray().put(value);
+                if ("orders".equals(type)) {
+                    parseOrders(uid, one.toString(), orders);
+                    db.migrationDao().upsertOrder(orders.get(0));
+                } else if ("customers".equals(type)) {
+                    parseCustomers(uid, one.toString(), customers);
+                    db.migrationDao().upsertCustomer(customers.get(0));
+                } else {
+                    parseInventory(uid, one.toString(), inventory);
+                    db.migrationDao().upsertInventoryItem(inventory.get(0));
+                }
+                upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
+            } catch (Exception error) {
+                throw new IllegalStateException("Không thể cập nhật đồng bộ bản ghi Native.", error);
+            }
+        });
     }
 
     private int deleteTypedRow(String uid, String type, String id) throws Exception {
-        NativeMigrationDao dao = database().migrationDao();
+        NativeBusinessDatabase db = database();
         final int[] deleted = new int[1];
-        database().runInTransaction(() -> {
-            if ("orders".equals(type)) deleted[0] = dao.deleteOrderById(uid, id);
-            else if ("customers".equals(type)) deleted[0] = dao.deleteCustomerById(uid, id);
-            else deleted[0] = dao.deleteInventoryById(uid, id);
+        db.runInTransaction(() -> {
+            try {
+                NativeMigrationDao dao = db.migrationDao();
+                if ("orders".equals(type)) deleted[0] = dao.deleteOrderById(uid, id);
+                else if ("customers".equals(type)) deleted[0] = dao.deleteCustomerById(uid, id);
+                else deleted[0] = dao.deleteInventoryById(uid, id);
+                if (deleted[0] > 0) {
+                    upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
+                }
+            } catch (Exception error) {
+                throw new IllegalStateException("Không thể cập nhật đồng bộ sau khi xóa bản ghi Native.", error);
+            }
         });
-        if (deleted[0] > 0) upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());
         return deleted[0];
     }
 
