@@ -5373,13 +5373,23 @@ export default function App() {
 
             {googleProfile?.uid && isNativeAndroid() && (
               <button type="button" disabled={!businessHydrationReady} title={businessHydrationError || (businessHydrationReady ? 'Mở giao diện Android Native' : 'Đang xác minh và đồng bộ dữ liệu bán hàng…')} onClick={() => {
+                // Pause all React-to-Room snapshot writes before the overlay starts.
+                // Native Compose becomes the active editor until its close event has
+                // refreshed Room back into React and re-enabled hydration.
+                setBusinessHydrationReady(false);
                 void nativeOpenNativeShell(googleProfile.uid, {
                   vl_orders: orders,
                   vl_customers: customers,
                   vl_inventory: inventory,
                 }).then((opened) => {
-                  if (!opened) showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: 'Không mở được Native Shell. Kiểm tra phiên Firebase đang đăng nhập.' });
-                }).catch((error: unknown) => showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: error instanceof Error ? error.message : 'Không mở được Native Shell.' }));
+                  if (!opened) {
+                    setBusinessHydrationReady(true);
+                    showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: 'Không mở được Native Shell. Kiểm tra phiên Firebase đang đăng nhập.' });
+                  }
+                }).catch((error: unknown) => {
+                  setBusinessHydrationReady(true);
+                  showCapsuleNotice({ severity: 'error', title: 'Native Shell', message: error instanceof Error ? error.message : 'Không mở được Native Shell.' });
+                });
               }} className="btn-glass-secondary min-h-[38px] px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 {businessHydrationReady ? 'Mở Native Shell' : businessHydrationError ? 'Dữ liệu chưa đồng bộ' : 'Đang đồng bộ…'}
               </button>
