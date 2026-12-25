@@ -5,4 +5,7 @@
     <exclude domain="sharedpref" path="vl_secure_api_vault.xml" />
     <exclude domain="sharedpref" path="vl_secure_service_api_vault.xml" />
     <exclude domain="sharedpref" path="viluong_google_drive_auth_v1.xml" />
+    <!-- Pre-Room database archives contain business/customer data and are user-shared manually, not system-backed up. -->
+    <exclude domain="external" path="Download/VILUONG_BUSINESS_DB_BACKUP/" />
+    <exclude domain="file" path="VILUONG_BUSINESS_DB_BACKUP/" />
 </full-backup-content>
