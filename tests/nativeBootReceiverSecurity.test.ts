@@ -26,4 +26,5 @@ assert.ok(receiver.includes('goAsync()'), 'Boot recovery work must continue safe
 assert.ok(receiver.includes('pending.finish()'), 'Boot recovery must always finish its async broadcast result.');
 assert.ok(receiver.includes('shouldRunForegroundServiceOnBoot(safeContext)'), 'Foreground assistant service must still honor its saved boot preference.');
 assert.ok(receiver.includes('NotificationReaderService.migrateLegacyRecentNotificationPrefs(safeContext);'), 'Package replacement must run the notification cache migration regardless of foreground-service auto-start preference.');
-console.log('Native boot receiver export boundary: 16 assertions passed.');
+assert.ok(receiver.indexOf('NotificationReaderService.migrateLegacyRecentNotificationPrefs(safeContext);') < receiver.indexOf('if (!AiForegroundService.shouldRunForegroundServiceOnBoot(safeContext)) return;'), 'Package replacement migration must run before the foreground-service preference can return early.');
+console.log('Native boot receiver export boundary: 17 assertions passed.');
