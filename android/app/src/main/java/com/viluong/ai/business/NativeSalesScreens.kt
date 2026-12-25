@@ -1070,7 +1070,7 @@ internal fun NativeCustomersScreen(
         },
         confirmButton={TextButton(onClick={
             if(name.isBlank()||phone.isBlank()){error="Cần nhập tên và số điện thoại.";return@TextButton}
-            if(!isValidNativeVietnamesePhone(phone)){error="SĐT phải hợp lệ dạng 0xxxxxxxxx hoặc +84xxxxxxxxx.";return@TextButton}
+            if(!isValidNativeVietnamesePhone(phone)){error="SĐT Việt Nam chưa hợp lệ. Hỗ trợ 0..., +84..., 84..., 0084...; có thể nhập khoảng trắng hoặc dấu gạch nối.";return@TextButton}
             val row=JSONObject(editing?.toString() ?: "{}")
             try {
                 if(row.optString("id").isBlank()) row.put("id","cus-"+UUID.randomUUID())
