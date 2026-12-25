@@ -3336,7 +3336,12 @@ export default function App() {
     };
     const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
       === stripAccentsLower(existing.productName || '');
-    const requestedInventory = findInventoryItemForOrder({
+    // Older React orders have no inventoryId/stockDeducted metadata. Their stock
+    // was already reduced by the legacy name matcher, so do not deduct it twice
+    // when the same product is edited.
+    const preserveLegacyInventoryState = !existing.inventoryId
+      && existing.stockDeducted === undefined && sameProductAsExisting;
+    const requestedInventory = preserveLegacyInventoryState ? undefined : findInventoryItemForOrder({
       ...normalizedPayload,
       inventoryId: sameProductAsExisting ? existing.inventoryId : normalizedPayload.inventoryId,
     }, safeArray<InventoryItem>(inventory));
@@ -3355,7 +3360,7 @@ export default function App() {
       ...normalizedPayload,
       inventoryId: canDeductNewInventory ? requestedInventory?.id : undefined,
       quantity: newQuantity,
-      stockDeducted: canDeductNewInventory,
+      stockDeducted: preserveLegacyInventoryState ? existing.stockDeducted : canDeductNewInventory,
       status:
         payload.remainingAmount === 0
           ? 'paid'
