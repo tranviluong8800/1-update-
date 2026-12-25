@@ -578,12 +578,12 @@ internal fun NativeCreateOrderScreen(
                         customers.filter { matchesNativeCustomerPhone(it, phone) }.singleOrNull()
                     } else if (
                         existingLinkedCustomer != null
-                            && existingLinkedCustomer.string("name").trim().equals(customerName.trim(), true)
+                            && NativeCustomerPhoneMatcher.matchesName(existingLinkedCustomer.string("name"), customerName)
                     ) {
                         existingLinkedCustomer
                     } else {
                         val sameNameCustomers = customers.filter {
-                            it.string("name").trim().equals(customerName.trim(), true)
+                            NativeCustomerPhoneMatcher.matchesName(it.string("name"), customerName)
                         }
                         sameNameCustomers.singleOrNull()
                     }
@@ -905,8 +905,8 @@ internal fun NativeCustomersScreen(
         }
         val orderName = order.string("customerName").trim()
         val customerName = customer.string("name").trim()
-        if(orderName.isEmpty() || !orderName.equals(customerName,true)) return false
-        return customers.count { it.string("name").trim().equals(orderName,true) } == 1
+        if(orderName.isEmpty() || !NativeCustomerPhoneMatcher.matchesName(orderName, customerName)) return false
+        return customers.count { NativeCustomerPhoneMatcher.matchesName(it.string("name"), orderName) } == 1
     }
     val filtered=customers.filter { customer ->
         customer.string("name").contains(query,true) ||
