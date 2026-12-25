@@ -4,6 +4,7 @@ import { Clipboard } from '@capacitor/clipboard';
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { normalizeVNPhone } from './format';
+import { assertNativeBusinessRecordArrays } from './businessDataValidation';
 import {
   audioTaskManager,
   classifySpeechError,
@@ -790,6 +791,9 @@ export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
 }, replaceExisting = false): Promise<boolean> {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return false;
+  // Never serialize a null/missing business collection as "null": Native may
+  // interpret that payload as an empty array during an authoritative Room replace.
+  assertNativeBusinessRecordArrays(records);
   const result = await NativeDataMigration.syncLocalStorageToRoom({
     uid: normalizedUid,
     records: {
