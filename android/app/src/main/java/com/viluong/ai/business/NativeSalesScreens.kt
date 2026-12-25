@@ -982,7 +982,7 @@ internal fun NativeCreateOrderScreen(
                                         .clip(RoundedCornerShape(11.dp))
                                         .background(runCatching {
                                             Color(android.graphics.Color.parseColor(bank.color))
-                                        }.getOrDefault(Color(0xFF8B55E8)),
+                                        }.getOrDefault(Color(0xFF8B55E8))),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(bank.code.take(4), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1871,7 +1871,7 @@ internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInven
                         }
                         Text("${detailImages.size} ảnh đã lưu", color = GlassCyan, fontSize = 10.sp)
                     }
-                    Text(moneyText(selectedInventoryDetail.number("price")), color = GlassViolet, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(moneyText(selectedInventoryDetail.number("price")), color = Color(0xFF8B55E8), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Text("Tồn: ${stockText(selectedInventoryDetail.optDouble("stock", 0.0))}", color = TextPrimary, modifier = Modifier.weight(1f))
                         OutlinedButton(
