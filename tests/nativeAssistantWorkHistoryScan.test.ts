@@ -35,6 +35,7 @@ assert.ok(scanner.includes("entry.source === 'native'"), 'Assistant Work must re
 assert.ok(scanner.includes('entry.assistantWorkEligible === true'), 'Assistant Work must process only newly eligible History entries.');
 assert.ok(scanner.includes('entry.assistantWorkScanned !== true'), 'Assistant Work must skip previously scanned History entries.');
 assert.ok(scanner.includes('!voicePromptQueued') && scanner.includes('voicePromptQueued = true'), 'Only one Assistant Work voice prompt may own the mic at a time.');
+assert.ok(scanner.includes('!audioSnapshot.isListening'), 'Assistant Work must defer instead of interrupting an already active mic session.');
 assert.ok(scanner.includes('analyzeNotificationForProactivePrompt(\n        historyItem,'), 'The Assistant Work scanner must analyze the reconstructed History item.');
 assert.ok(scanner.includes('assistantWorkEligible: false, assistantWorkScanned: true'), 'History entries must be marked scanned before prompts are emitted.');
 assert.ok(scanner.includes("label: 'Tạo đơn máy'"), 'Machine-payment History must offer an explicit create-order action.');
@@ -80,4 +81,4 @@ assert.ok(!app.includes('proactiveReplyRetryRef'), 'The Assistant Work retry sta
 assert.ok(app.includes('if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized))'), 'A spoken No must dismiss the pending suggestion.');
 assert.ok(app.includes("const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry("), 'Notification Reader must not generate customer inquiry prompts itself.');
 
-console.log('Assistant Work History scan and Reader separation: 42 assertions passed.');
+console.log('Assistant Work History scan and Reader separation: 43 assertions passed.');
