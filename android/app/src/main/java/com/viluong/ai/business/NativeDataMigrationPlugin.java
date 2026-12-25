@@ -597,11 +597,13 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     private void parseOrders(String uid, String json, List<NativeOrderEntity> output) throws Exception {
+        Set<String> seenIds = new HashSet<>();
         JSONArray array = parseArray(json);
         for (int i = 0; i < array.length(); i++) {
             JSONObject value = array.getJSONObject(i);
             NativeOrderEntity row = new NativeOrderEntity();
             row.uid = uid; row.id = requiredId(value, i, "đơn hàng");
+            NativeBusinessRecordGuard.requireUniqueId(seenIds, row.id, "đơn hàng", i);
             row.orderCode = value.optString("orderCode", "");
             row.customerName = value.optString("customerName", "");
             row.phone = value.optString("phone", "");
@@ -620,11 +622,13 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     private void parseCustomers(String uid, String json, List<NativeCustomerEntity> output) throws Exception {
+        Set<String> seenIds = new HashSet<>();
         JSONArray array = parseArray(json);
         for (int i = 0; i < array.length(); i++) {
             JSONObject value = array.getJSONObject(i);
             NativeCustomerEntity row = new NativeCustomerEntity();
             row.uid = uid; row.id = requiredId(value, i, "khách hàng");
+            NativeBusinessRecordGuard.requireUniqueId(seenIds, row.id, "khách hàng", i);
             row.name = value.optString("name", "");
             row.phone = value.optString("phone", "");
             row.address = value.optString("address", "");
@@ -639,11 +643,13 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     private void parseInventory(String uid, String json, List<NativeInventoryEntity> output) throws Exception {
+        Set<String> seenIds = new HashSet<>();
         JSONArray array = parseArray(json);
         for (int i = 0; i < array.length(); i++) {
             JSONObject value = array.getJSONObject(i);
             NativeInventoryEntity row = new NativeInventoryEntity();
             row.uid = uid; row.id = requiredId(value, i, "hàng kho");
+            NativeBusinessRecordGuard.requireUniqueId(seenIds, row.id, "hàng kho", i);
             row.name = value.optString("name", "");
             row.price = value.optDouble("price", 0);
             row.stock = value.optDouble("stock", 0);
