@@ -959,13 +959,22 @@ export default function App() {
     let cancelled = false;
     setBusinessHydrationReady(false);
     setBusinessHydrationError('');
-    const mergeById = <T extends { id?: string }>(localRows: unknown, roomRows: unknown): T[] => {
+    const mergeById = <T extends { id?: string }>(
+      localRows: unknown,
+      roomRows: unknown,
+      deletedIds: string[] = []
+    ): T[] => {
       const merged = new Map<string, T>();
+      const deleted = new Set(deletedIds);
       const addRows = (value: unknown, prefix: 'local' | 'room') => {
         safeArray<unknown>(value).forEach((candidate, index) => {
           if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
           const row = candidate as T;
-          merged.set(String(row.id || `${prefix}-${index}`), row);
+          const id = String(row.id || prefix + '-' + index);
+          // Exclude only stale local copies. Room remains authoritative for records
+          // it still contains, while new React-only rows continue to be preserved.
+          if (prefix === 'local' && deleted.has(id)) return;
+          merged.set(id, row);
         });
       };
       addRows(localRows, 'local');
@@ -977,19 +986,16 @@ export default function App() {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (cancelled) return;
         const rows = room?.records;
-        // After a complete native snapshot exists, Room is authoritative. Merging
-        // stale localStorage rows here would resurrect records deleted in Native
-        // if the process ended before the previous refresh event reached React.
-        const hasCompleteRoomSnapshot = room?.businessSnapshotReady === true;
-        const nextOrders = normalizeOrderRecords(hasCompleteRoomSnapshot
-          ? rows?.vl_orders
-          : mergeById<Order>(orders, rows?.vl_orders));
-        const nextCustomers = normalizeCustomerRecords(hasCompleteRoomSnapshot
-          ? rows?.vl_customers
-          : mergeById<Customer>(customers, rows?.vl_customers));
-        const nextInventory = normalizeInventoryRecords(hasCompleteRoomSnapshot
-          ? rows?.vl_inventory
-          : mergeById<InventoryItem>(inventory, rows?.vl_inventory));
+        const deletedIds = room?.businessDeletedIds;
+        const nextOrders = normalizeOrderRecords(mergeById<Order>(
+          orders, rows?.vl_orders, deletedIds?.orders
+        ));
+        const nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
+          customers, rows?.vl_customers, deletedIds?.customers
+        ));
+        const nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
+          inventory, rows?.vl_inventory, deletedIds?.inventory
+        ));
         const synced = await nativeSyncBusinessRecordsToRoom(uid, {
           vl_orders: nextOrders,
           vl_customers: nextCustomers,
@@ -1014,6 +1020,30 @@ export default function App() {
     return () => { cancelled = true; };
   }, [appReady, googleProfile?.uid]);
 
+  // Keep Room synchronized with changes made from the React sales screens too.
+  // This makes React-side deletes durable across restarts, not just Native Compose deletes.
+  useEffect(() => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!appReady || !businessHydrationReady || !uid || !isNativeAndroid()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void nativeSyncBusinessRecordsToRoom(uid, {
+        vl_orders: orders,
+        vl_customers: customers,
+        vl_inventory: inventory,
+      }, true).then((synced) => {
+        if (!synced && !cancelled) {
+          console.warn('[VĨ LƯƠNG] Không thể đồng bộ thay đổi bán hàng React vào Room Native.');
+        }
+      }).catch((error: unknown) => {
+        if (!cancelled) console.warn('[VĨ LƯƠNG] Đồng bộ dữ liệu bán hàng React thất bại:', error);
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [appReady, businessHydrationReady, googleProfile?.uid, orders, customers, inventory]);
   // Native Compose writes business records directly to Room. Refresh React state and
   // localStorage after the overlay closes so legacy screens and Google Drive backups
   // see the same current dataset, including native deletions.
