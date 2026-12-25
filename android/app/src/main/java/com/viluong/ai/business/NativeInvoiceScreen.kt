@@ -74,7 +74,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     var includeBankLogo by remember { mutableStateOf(true) }
     var wifiPrinterName by remember { mutableStateOf("") }
     var wifiPrinterIp by remember { mutableStateOf("") }
-    var wifiPrinterPort by remember { mutableStateOf(9100) }
+    var wifiPrinterPort by remember { mutableStateOf("9100") }
     var wifiPrinters by remember { mutableStateOf(emptyList<JSONObject>()) }
     var wifiPrinterMenuOpen by remember { mutableStateOf(false) }
     var printStatus by remember { mutableStateOf("") }
@@ -145,7 +145,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             if (defaultPrinter != null && defaultPrinter.optString("ip").isNotBlank()) {
                 wifiPrinterName = defaultPrinter.optString("name", "")
                 wifiPrinterIp = defaultPrinter.optString("ip", "")
-                wifiPrinterPort = defaultPrinter.optInt("port", 9100).coerceIn(1, 65535)
+                wifiPrinterPort = defaultPrinter.optInt("port", 9100).coerceIn(1, 65535).toString()
             } else {
                 readNativeWebStorage(activity, "vl_saved_wifi_printer_v1") { legacyRaw ->
                     val legacy = try { JSONObject(legacyRaw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
@@ -153,7 +153,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                     if (fallback != null) {
                         wifiPrinterName = fallback.optString("name", "")
                         wifiPrinterIp = fallback.optString("ip", "")
-                        wifiPrinterPort = fallback.optInt("port", 9100).coerceIn(1, 65535)
+                        wifiPrinterPort = fallback.optInt("port", 9100).coerceIn(1, 65535).toString()
                     }
                 }
             }
@@ -215,7 +215,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
         val printer = JSONObject()
             .put("name", wifiPrinterName)
             .put("ip", wifiPrinterIp)
-            .put("port", wifiPrinterPort)
+            .put("port", wifiPrinterPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 9100)
         sendInvoiceAction(
             action,
             JSONObject()
@@ -405,9 +405,9 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 placeholder = { Text("Ví dụ: 192.168.1.100") }
                             )
                             OutlinedTextField(
-                                value = wifiPrinterPort.toString(),
+                                value = wifiPrinterPort,
                                 onValueChange = { value ->
-                                    wifiPrinterPort = value.filter(Char::isDigit).toIntOrNull()?.coerceIn(1, 65535) ?: 9100
+                                    wifiPrinterPort = value.filter(Char::isDigit).take(5)
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
@@ -433,7 +433,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                                 onClick = {
                                                     wifiPrinterName = printer.optString("name", "")
                                                     wifiPrinterIp = printer.optString("ip", "")
-                                                    wifiPrinterPort = printer.optInt("port", 9100).coerceIn(1, 65535)
+                                                    wifiPrinterPort = printer.optInt("port", 9100).coerceIn(1, 65535).toString()
                                                     wifiPrinterMenuOpen = false
                                                 }
                                             )
@@ -446,7 +446,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                     sendInvoiceAction(
                                         "invoice:saveWifiPrinter",
                                         JSONObject().put("name", wifiPrinterName)
-                                            .put("ip", wifiPrinterIp).put("port", wifiPrinterPort)
+                                            .put("ip", wifiPrinterIp).put("port", wifiPrinterPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 9100)
                                     )
                                     printStatus = "Đang lưu máy in Wi-Fi mặc định..."
                                 },
@@ -457,7 +457,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 onClick = {
                                     sendInvoiceAction(
                                         "invoice:testWifi",
-                                        JSONObject().put("ip", wifiPrinterIp).put("port", wifiPrinterPort)
+                                        JSONObject().put("ip", wifiPrinterIp).put("port", wifiPrinterPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 9100)
                                     )
                                     printStatus = "Đang kiểm tra kết nối TCP..."
                                 },
@@ -469,7 +469,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                     sendInvoiceAction(
                                         "invoice:testPrintWifi",
                                         JSONObject().put("name", wifiPrinterName)
-                                            .put("ip", wifiPrinterIp).put("port", wifiPrinterPort)
+                                            .put("ip", wifiPrinterIp).put("port", wifiPrinterPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 9100)
                                     )
                                     printStatus = "Đang gửi trang in thử..."
                                 },
