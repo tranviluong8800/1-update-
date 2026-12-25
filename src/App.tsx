@@ -3265,11 +3265,11 @@ export default function App() {
     }
     const name = stripAccentsLower(String(order.customerName || '').trim());
     if (!name) return undefined;
-    return rows.find((customer) =>
+    const sameNameCustomers = rows.filter((customer) =>
       stripAccentsLower(customer.name || '') === name
-        && (!normalizeVNPhone(customer.phone || '')
-          || normalizeVNPhone(customer.phone || '') === placeholderPhone)
     );
+    // When no real phone number was supplied, link by name only if it is unique.
+    return sameNameCustomers.length === 1 ? sameNameCustomers[0] : undefined;
   };
   const findInventoryItemForOrder = (order: Partial<Order>, rows: InventoryItem[]) => {
     const inventoryId = String(order.inventoryId || '').trim();
