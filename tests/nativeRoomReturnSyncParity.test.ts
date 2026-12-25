@@ -41,5 +41,40 @@ for (const key of ['vl_orders', 'vl_customers', 'vl_inventory']) {
 }
 assert.ok(app.includes('clearBusinessDeletionMarkers(uid)'), 'Deletion markers must only be cleared after successful reconciliation.');
 assert.ok(app.includes("window.addEventListener('vl:native-shell-open', handleNativeShellOpen)"), 'React must capture a baseline before Native takes ownership.');
+const restoreStart = app.indexOf('const handleRestoreBackupFromSettings =');
+const backupStart = app.indexOf('const handleRunSmartBackup =', restoreStart);
+assert.ok(restoreStart >= 0 && backupStart > restoreStart, 'Native Settings restore and smart-backup handlers must exist.');
+const restore = app.slice(restoreStart, backupStart);
+assert.ok(restore.includes('nativeReadBusinessRecordsFromRoom(uid)'), 'JSON/Drive restore must read the existing Room state before reconciling partial backup arrays.');
+assert.ok(restore.includes('room.businessDeletedIds?.orders'), 'Restore must include Room deletion tombstones.');
+assert.ok(restore.includes('nativeSyncBusinessRecordsToRoom(uid, {'), 'Restore must commit the merged result back to Room.');
+assert.ok(restore.includes('}, true);'), 'Restore must replace the complete UID-scoped Room snapshot transactionally.');
+assert.ok(restore.indexOf('if (!synced)') < restore.indexOf('overwriteLocalDatabase(mergedSnapshot)'), 'Restore must reject a failed Room write before changing localStorage.');
+assert.ok(restore.includes('clearBusinessDeletionMarkers(uid)'), 'Restore must clear local deletion markers only after the Room/local commit.');
 
-console.log('Native Room ↔ React ↔ localStorage return-sync regression: 20 assertions passed.');
+const smartBackup = app.slice(backupStart, app.indexOf('  // Part 4: Daily 23:00 Automatic Backup Scheduler', backupStart));
+assert.ok(smartBackup.includes('if (nativeShellSessionBaselineRef.current)'), 'Smart backup must detect when Native Compose still owns the live business UI.');
+assert.ok(smartBackup.includes('const room = await nativeReadBusinessRecordsFromRoom(uid)'), 'Smart backup from Native Settings must read the latest Room snapshot.');
+assert.ok(smartBackup.includes('deletionSets(room.businessDeletedIds)'), 'Smart backup must exclude Room deletion tombstones.');
+assert.ok(smartBackup.includes('room.records.vl_orders'), 'Smart backup must take orders from Room while Native Shell is open.');
+assert.ok(smartBackup.includes('room.records.vl_customers'), 'Smart backup must take customers from Room while Native Shell is open.');
+assert.ok(smartBackup.includes('room.records.vl_inventory'), 'Smart backup must take inventory from Room while Native Shell is open.');
+assert.ok(smartBackup.includes('snapshot: backupSnapshot'), 'Google Drive backup must receive the reconciled point-in-time Room snapshot.');
+assert.ok(!smartBackup.includes('nativeSyncBusinessRecordsToRoom(uid, {'), 'Smart backup must not write an older merged snapshot back over live Room edits.');
+
+const settings = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeAssistantSettingsScreens.kt',
+  'utf8',
+);
+const nativeExportStart = settings.indexOf('fun exportJsonBackup()');
+const nativeExportEnd = settings.indexOf('fun ', nativeExportStart + 5);
+const nativeExport = settings.slice(nativeExportStart, nativeExportEnd < 0 ? undefined : nativeExportEnd);
+assert.ok(nativeExport.includes('backupRepository.orders(uid)'), 'Native JSON export must read orders from Room.');
+assert.ok(nativeExport.includes('backupRepository.customers(uid)'), 'Native JSON export must read customers from Room.');
+assert.ok(nativeExport.includes('backupRepository.inventory(uid)'), 'Native JSON export must read inventory from Room.');
+assert.ok(nativeExport.includes('snapshot.put("orders", toJsonArray(roomOrders))'), 'Native JSON export must replace stale WebView order data with Room data.');
+assert.ok(nativeExport.includes('snapshot.put("customers", toJsonArray(roomCustomers))'), 'Native JSON export must replace stale WebView customer data with Room data.');
+assert.ok(nativeExport.includes('snapshot.put("inventory", toJsonArray(roomInventory))'), 'Native JSON export must replace stale WebView inventory data with Room data.');
+
+
+console.log('Native Room ↔ React ↔ localStorage return-sync regression: 42 assertions passed.');
