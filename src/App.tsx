@@ -3549,6 +3549,7 @@ export default function App() {
 
   const handleDeleteOrder = (orderId: string) => {
     const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
+    persistBusinessDeletionMarker('orders', orderId);
     const targetCustomer = targetOrder
       ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
       : undefined;
@@ -4541,6 +4542,7 @@ export default function App() {
               vl_inventory: nextInventory,
             }, true);
             if (!synced) throw new Error('Không thể đồng bộ dữ liệu khôi phục vào Room Native.');
+            clearBusinessDeletionMarkers();
           }
           handleApplyFullRestoreSnapshot(snapshot as LocalDatabaseSnapshot);
           setOrders(nextOrders);
@@ -5358,6 +5360,7 @@ export default function App() {
                                 speakAction('Không thể xóa máy ' + targetItem.name + ' vì đang được gắn với ' + linkedOrders.length + ' đơn hàng. Hãy giữ máy trong kho để bảo toàn liên kết.');
                                 return;
                               }
+                              persistBusinessDeletionMarker('inventory', id);
                               setInventory((prev) => safeArray<InventoryItem>(prev).filter((i) => i.id !== id));
                               dispatchActionTtsEvent('delete', {
                                 entity: 'kho máy',
@@ -5420,6 +5423,7 @@ export default function App() {
                               speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết. Hãy giữ hồ sơ để bảo toàn lịch sử.');
                               return;
                             }
+                            persistBusinessDeletionMarker('customers', customer.id);
                             setCustomers((prev) => safeArray<Customer>(prev).filter((item) => item.id !== customer.id));
                             speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '.');
                           }}
