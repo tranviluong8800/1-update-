@@ -766,20 +766,20 @@ export function parseBackupSnapshotText(rawText: string): LocalDatabaseSnapshot 
   }
 
   if (
-    !Array.isArray(parsed.orders) &&
-    !Array.isArray(parsed.customers) &&
-    !Array.isArray(parsed.inventory)
+    !Array.isArray(parsed.orders)
+    || !Array.isArray(parsed.customers)
+    || !Array.isArray(parsed.inventory)
   ) {
-    throw new Error('File JSON không đúng cấu trúc dữ liệu VĨ LƯƠNG BUSINESS.');
+    throw new Error('File sao lưu không đầy đủ: bắt buộc phải có đủ đơn hàng, khách hàng và kho để tránh ghi đè dữ liệu bằng danh sách rỗng.');
   }
 
   return {
     app: parsed.app || 'VĨ LƯƠNG BUSINESS',
     version: parsed.version || '1.0.0',
     exportedAt: parsed.exportedAt || new Date().toISOString(),
-    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-    customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-    inventory: Array.isArray(parsed.inventory) ? parsed.inventory : [],
+    orders: parsed.orders,
+    customers: parsed.customers,
+    inventory: parsed.inventory,
     settings: parsed.settings,
     savedBank: parsed.savedBank,
     monitoredApps: Array.isArray(parsed.monitoredApps) ? parsed.monitoredApps : undefined,
