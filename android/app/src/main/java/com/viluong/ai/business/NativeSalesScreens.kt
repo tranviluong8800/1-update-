@@ -413,6 +413,12 @@ internal fun NativeCreateOrderScreen(
         editingId=""; editingSnapshot=null; customerSearch=""; customerName=""; phone=""; address=""; productName=""; productImage=""; inventoryId=""
         price=""; deposit="0"; shipping="0"; quantity="1"; deliveryDate=currentOrderDate(); shippingPaidBy="customer"
         depositMethod=""; remainingMethod=""; shippingPaymentMethod=""; bankName=""; bankCode=""; bankAccountNumber=""; bankAccountOwner=""
+        savedBankAccount?.let { saved ->
+            bankName=saved.optString("bankName","")
+            bankCode=saved.optString("bankId","").lowercase(Locale.ROOT)
+            bankAccountNumber=saved.optString("accountNumber","").filter(Char::isDigit)
+            bankAccountOwner=saved.optString("accountOwner","").uppercase(Locale.ROOT)
+        }
         warranty=""; notes=""
     }
     fun applySavedBankAccount() {
@@ -605,9 +611,8 @@ internal fun NativeCreateOrderScreen(
                     Text("Thông tin tài khoản nhận chuyển khoản",color=TextMuted,fontSize=11.sp,modifier=Modifier.weight(1f))
                     if (savedBankAccount != null) {
                         TextButton(onClick={applySavedBankAccount()}) { Text("Dùng tài khoản đã lưu") }
-                    } else {
-                        TextButton(onClick={loadSavedBankAccount()}) { Text("Tải tài khoản đã lưu") }
                     }
+                    TextButton(onClick={loadSavedBankAccount()}) { Text("Tải lại") }
                 }
                 OutlinedTextField(bankName,{bankName=it},label={Text("Ngân hàng")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -728,6 +733,11 @@ internal fun NativeCreateOrderScreen(
                                     bankCode.isNotBlank() &&
                                     bankAccountNumber.filter(Char::isDigit).isNotBlank()
                                 ) {
+                                    savedBankAccount = JSONObject()
+                                        .put("bankId",bankCode.trim().lowercase(Locale.ROOT))
+                                        .put("bankName",bankName.trim())
+                                        .put("accountNumber",bankAccountNumber.filter(Char::isDigit))
+                                        .put("accountOwner",bankAccountOwner.trim())
                                     dispatchNativeWebEvent(
                                         activity,
                                         "vl-native-shell-action",
