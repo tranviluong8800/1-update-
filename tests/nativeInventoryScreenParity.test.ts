@@ -30,6 +30,16 @@ assert.ok(inventory.includes('imageUrls.filterIndexed { imageIndex, _ -> imageIn
 assert.ok(inventory.includes('imageUrls = (imageUrls + converted).distinct().take(8)'), 'Image selection must remain capped at eight unique images.');
 assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?:"{}")'), 'Inventory edits must start from the original JSON row to retain fields not yet exposed in Native UI.');
 assert.ok(inventory.includes('repo.saveInventory(uid,row)'), 'Native inventory edits must persist through the Room repository.');
+assert.ok(inventory.includes('private fun decodeNativeInventoryBitmap(context: Context, rawValue: String)'), 'Native inventory must decode its stored image URLs for the detail view.');
+assert.ok(inventory.includes('NativeInventoryImagePreview('), 'Inventory cards and details must render actual image previews where supported.');
+assert.ok(inventory.includes('Image(\\n            bitmap = bitmap.asImageBitmap()'), 'Native previews must render decoded Android bitmaps.');
+assert.ok(inventory.includes('val selectedInventoryDetail = inventory.firstOrNull'), 'Inventory cards must open a detail view for the selected Room item.');
+assert.ok(inventory.includes('detailImages.take(8).forEachIndexed'), 'The detail view must show all saved image slots up to the eight-image limit.');
+assert.ok(inventory.includes('selectedInventoryDetail.string("productionYear")'), 'The detail view must show production year.');
+assert.ok(inventory.includes('selectedInventoryDetail.string("warranty")'), 'The detail view must show warranty.');
+assert.ok(inventory.includes('openNativeInventoryVideo(context, selectedInventoryDetail.string("videoUrl"))'), 'The detail view must keep the linked video playable.');
+assert.ok(inventory.includes('Text("Tạo đơn nhanh")'), 'The detail view must offer quick order creation.');
+
 assert.ok(inventory.includes('onQuickCreateOrder(NativeInventoryPrefill('), 'Inventory cards must offer a direct handoff to create an order.');
 assert.ok(inventory.includes('inventoryId=item.string("id")'), 'Quick-created orders must keep the exact inventory ID link.');
 assert.ok(inventory.includes('price=item.number("price")'), 'Quick-created orders must use the stored inventory price.');
@@ -44,4 +54,4 @@ const shell = readFileSync(
 assert.ok(shell.includes('VlSalesSection.INVENTORY -> NativeInventoryScreen(uid, onQuickCreateOrder)'), 'The Sales shell must wire the inventory action into navigation.');
 assert.ok(shell.includes('orderInventoryPrefill = item'), 'The shell must retain the selected inventory prefill until the order form consumes it.');
 
-console.log('Native inventory parity regression: 31 assertions passed.');
+console.log('Native inventory parity regression: 40 assertions passed.');
