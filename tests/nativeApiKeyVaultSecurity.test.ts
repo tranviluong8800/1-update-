@@ -113,7 +113,7 @@ assert.ok(nativeBridge.includes('API_VAULT_KEY + "_staging"'), 'AI vault must st
 assert.ok(nativeBridge.includes('SERVICE_API_VAULT_KEY + "_staging"'), 'Service vault must stage writes without overwriting the previous active ciphertext.');
 assert.ok(nativeBridge.includes('getExistingVaultSecretKey(), new GCMParameterSpec(128, stagedIv)'), 'AI staging verification must require the existing Keystore key.');
 assert.ok(nativeBridge.includes('getExistingServiceVaultSecretKey(), new GCMParameterSpec(128, stagedIv)'), 'Service staging verification must require its existing isolated Keystore key.');
-assert.ok(nativeBridge.includes('Android did not commit the encrypted API-key vault'), 'AI vault writes must require durable SharedPreferences commit.');
+assert.ok(nativeBridge.includes('Android did not stage the encrypted API-key vault'), 'AI vault writes must durably stage ciphertext before publishing it.');
 assert.ok(nativeBridge.includes('WidgetSecretStore.save(getContext(), key);') && nativeBridge.includes('call.reject("Không thể lưu khóa thời tiết an toàn cho widget."'), 'Widget-key save failures must not report success.');
 assert.ok(widgetSecretStore.includes('private static SecretKey existingKey()'), 'Widget reads must require the original Keystore key.');
 const widgetReadStart = widgetSecretStore.indexOf('static String read(Context context)');
