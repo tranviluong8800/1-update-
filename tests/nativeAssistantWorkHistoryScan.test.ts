@@ -41,6 +41,18 @@ assert.ok(scanner.includes("label: 'Tạo đơn máy'"), 'Machine-payment Histor
 assert.ok(scanner.includes("label: 'Không'"), 'Assistant Work must offer an explicit No/dismiss action.');
 assert.ok(scanner.includes('handleCreateOrderFromProactiveSuggestion(savedSuggestion)'), 'Create-order confirmation must use the existing order prefill path.');
 assert.ok(scanner.includes('handleDismissProactiveSuggestion(savedSuggestion.id)'), 'No must dismiss the pending Assistant Work suggestion.');
+const clearStart = app.indexOf('const clearProactiveVoiceSession = (suggestionId: string)');
+const clearEnd = app.indexOf('const handleCreateOrderFromProactiveSuggestion', clearStart);
+const clearVoice = app.slice(clearStart, clearEnd);
+assert.ok(clearVoice.includes('window.clearTimeout(proactiveReplyTimerRef.current)'), 'User actions must cancel the pending voice-reply timeout.');
+assert.ok(clearVoice.includes('setActiveProactiveVoiceSuggestion(null)'), 'User actions must clear the active Assistant Work voice session.');
+const dismissStart = app.indexOf('const handleDismissProactiveSuggestion = (suggestionId: string)');
+const dismissEnd = app.indexOf('const beginProactiveVoiceReply', dismissStart);
+assert.ok(app.slice(dismissStart, dismissEnd).includes('clearProactiveVoiceSession(suggestionId)'), 'No must stop the pending voice session immediately.');
+const replayStart = app.indexOf('const handleReplayProactiveSuggestion');
+const replayEnd = app.indexOf('const handleProactiveVoiceReply', replayStart);
+assert.ok(app.slice(replayStart, replayEnd).includes("status: 'pending' as const"), 'Replaying a deferred suggestion must re-arm its voice confirmation state.');
+assert.ok(scanner.includes("if (current?.status === 'pending') beginProactiveVoiceReply(savedSuggestion);"), 'A user action during prompt playback must prevent a stale onEnd callback from reopening the microphone.');
 
 const voiceStart = app.indexOf('const beginProactiveVoiceReply = (sug: ProactiveNotifSuggestion)');
 const voiceEnd = app.indexOf('const handleReplayProactiveSuggestion', voiceStart);
@@ -54,4 +66,4 @@ assert.ok(reply.includes('10000') && !reply.includes('12000'), 'The retry listen
 assert.ok(app.includes('if (/\\b(khong|khong can|bo qua|huy)\\b/.test(normalized))'), 'A spoken No must dismiss the pending suggestion.');
 assert.ok(app.includes("const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry("), 'Notification Reader must not generate customer inquiry prompts itself.');
 
-console.log('Assistant Work History scan and Reader separation: 26 assertions passed.');
+console.log('Assistant Work History scan and Reader separation: 31 assertions passed.');
