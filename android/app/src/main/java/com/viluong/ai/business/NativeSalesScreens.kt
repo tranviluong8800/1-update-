@@ -767,7 +767,7 @@ internal fun NativeCustomersScreen(
     LaunchedEffect(activeGoogleContactsRequestId) {
         val requestId=activeGoogleContactsRequestId
         if(requestId.isNotBlank()) {
-            delay(60_000L)
+            delay(150_000L)
             if(googleContactsBusy && activeGoogleContactsRequestId==requestId) {
                 googleContactsBusy=false
                 activeGoogleContactsRequestId=""
@@ -778,7 +778,7 @@ internal fun NativeCustomersScreen(
     LaunchedEffect(activeGoogleCalendarRequestId) {
         val requestId=activeGoogleCalendarRequestId
         if(requestId.isNotBlank()) {
-            delay(60_000L)
+            delay(150_000L)
             if(googleCalendarBusy && activeGoogleCalendarRequestId==requestId) {
                 googleCalendarBusy=false
                 activeGoogleCalendarRequestId=""
