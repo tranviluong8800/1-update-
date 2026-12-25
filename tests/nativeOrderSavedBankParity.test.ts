@@ -50,10 +50,23 @@ assert.ok(order.includes('var orderSearch by remember'), 'Native order list must
 assert.ok(order.includes('NativeInventoryNameMatcher.normalize(orderSearch)'), 'Native order search must match Vietnamese names without accents.');
 assert.ok(order.includes('itemsIndexed(filteredOrders'), 'The Native order list must render the filtered Room records.');
 assert.ok(order.includes('Tìm mã đơn, khách hàng, SĐT, máy'), 'Native order search must expose the same main identifiers as React.');
+assert.ok(order.includes('ActivityResultContracts.OpenDocument()'), 'Native order image selection must match the single-image React order field.');
+assert.ok(order.includes('selectedOrderDetailId=order.string("id")'), 'Each Native order card must open its full detail view.');
+assert.ok(order.includes('Text("Chi tiết")'), 'Native order cards must expose the detail action.');
+for (const field of ['orderCode', 'customerName', 'phone', 'address', 'productName', 'quantity', 'inventoryId', 'totalPrice', 'depositAmount', 'remainingAmount', 'shippingFee', 'shippingPaidBy', 'deliveryDate', 'warranty', 'status', 'notes']) {
+  assert.ok(order.includes('detail.' + (['quantity'].includes(field) ? 'optInt("' + field + '"' : 'string("' + field + '"')), 'Native order detail must display ' + field + '.');
+}
+assert.ok(order.includes('NativeInventoryImagePreview('), 'Native order detail must render the product image preview.');
+assert.ok(order.includes('detail.optJSONObject("paymentDeposit")'), 'Native order detail must include deposit payment metadata.');
+assert.ok(order.includes('detail.optJSONObject("paymentRemaining")'), 'Native order detail must include remaining payment metadata.');
+assert.ok(order.includes('detail.optJSONObject("shippingPayment")'), 'Native order detail must include shipping/COD payment metadata.');
+assert.ok(order.includes('bankDetail.optString("accountNumber")'), 'Native order detail must show the bank account used for transfer.');
+assert.ok(order.includes('beginEditOrder(detail)'), 'Native order detail must reopen the same record for editing without cloning it.');
+
 
 assert.ok(nativeSettings.includes('internal fun readNativeWebStorage('), 'The existing safe WebView storage bridge must remain the source for legacy saved settings.');
 assert.ok(app.includes("'orders:saveBankAccount': (payload) =>"), 'The Web shell must handle Native saved-bank updates.');
 assert.ok(app.includes('setSavedBank({ bankId, bankName, accountNumber, accountOwner })'), 'The Native action must update the shared saved-bank React state.');
 assert.ok(app.includes("saveStorageSafe('vl_saved_bank', savedBank)"), 'The shared saved-bank state must persist through the existing storage key.');
 
-console.log('Native order saved-bank parity regression: 38 assertions passed.');
+console.log('Native order saved-bank parity regression: 58 assertions passed.');
