@@ -176,7 +176,7 @@ interface TabSettingsProps {
     customers?: Customer[];
     inventory?: InventoryItem[];
     settings?: Partial<AppSettings>;
-  }) => void;
+  }) => void | Promise<void>;
   onSpeakText: (text: string, overridePersona?: AppSettings['voicePersona']) => void;
   onDeleteHabit?: (key: HabitKey) => void;
   onClearAllHabits?: () => void;
@@ -1206,13 +1206,15 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        onRestoreBackup(parsed);
+        await onRestoreBackup(parsed);
         setSyncMessage('Đã khôi phục toàn bộ dữ liệu từ file JSON.');
-      } catch {
-        setSyncMessage('File sao lưu không hợp lệ.');
+      } catch (error) {
+        setSyncMessage(error instanceof Error
+          ? `Không thể khôi phục: ${error.message}`
+          : 'File sao lưu không hợp lệ.');
       }
     };
     reader.readAsText(file);

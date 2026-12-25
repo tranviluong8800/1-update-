@@ -133,6 +133,7 @@ import {
   collectLocalDatabase,
   formatBackupDateParts,
   LocalDatabaseSnapshot,
+  overwriteLocalDatabase,
   runSmartBackup,
 } from './services/googleDriveSync';
 import { syncCustomerToGoogleContacts } from './services/googleContacts';
@@ -258,11 +259,13 @@ function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, u
   }
 }
 
-function clearBusinessDeletionMarkers(uid?: string): void {
+function clearBusinessDeletionMarkers(uid?: string): boolean {
   try {
     localStorage.removeItem(businessDeletionMarkersStorageKey(uid));
+    return true;
   } catch {
-    // The Room snapshot has already been committed; a stale local marker is safe to replay.
+    // A stale marker is safe to replay, but restore must not report success while it remains.
+    return false;
   }
 }
 
@@ -2829,6 +2832,106 @@ export default function App() {
       entity: 'dữ liệu khôi phục',
       message: 'Đã khôi phục và cập nhật dữ liệu thành công',
     });
+  };
+
+  const handleRestoreBackupFromSettings = async (
+    data: LocalDatabaseSnapshot | {
+      orders?: Order[];
+      customers?: Customer[];
+      inventory?: InventoryItem[];
+      settings?: Partial<AppSettings>;
+    }
+  ) => {
+    const snapshot = data as Partial<LocalDatabaseSnapshot>;
+    const uid = String(googleProfile?.uid || '').trim();
+    const localDeleted = readBusinessDeletionMarkers(uid);
+    let baseOrders: unknown = ordersRef.current;
+    let baseCustomers: unknown = customersRef.current;
+    let baseInventory: unknown = inventoryRef.current;
+    let roomDeleted = {
+      orders: [] as string[],
+      customers: [] as string[],
+      inventory: [] as string[],
+    };
+
+    if (isNativeAndroid() && uid) {
+      const room = await nativeReadBusinessRecordsFromRoom(uid);
+      if (!room?.records) {
+        throw new Error('Không đọc được Room Native trước khi khôi phục; dữ liệu hiện tại được giữ nguyên.');
+      }
+      baseOrders = room.records.vl_orders;
+      baseCustomers = room.records.vl_customers;
+      baseInventory = room.records.vl_inventory;
+      roomDeleted = {
+        orders: room.businessDeletedIds?.orders || [],
+        customers: room.businessDeletedIds?.customers || [],
+        inventory: room.businessDeletedIds?.inventory || [],
+      };
+    }
+
+    const deleted = {
+      orders: new Set([...roomDeleted.orders, ...localDeleted.orders]),
+      customers: new Set([...roomDeleted.customers, ...localDeleted.customers]),
+      inventory: new Set([...roomDeleted.inventory, ...localDeleted.inventory]),
+    };
+    const keepNotDeleted = <T extends { id?: string }>(rows: unknown, deletedIds: Set<string>): T[] =>
+      safeArray<unknown>(rows).filter((candidate) =>
+        candidate !== null
+        && typeof candidate === 'object'
+        && !Array.isArray(candidate)
+        && !deletedIds.has(String((candidate as T).id || ''))
+      ) as T[];
+
+    // Explicitly supplied backup arrays supersede tombstones. Categories omitted
+    // by a partial restore retain their current Room/local rows minus pending deletes.
+    const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
+      ? snapshot.orders
+      : keepNotDeleted<Order>(baseOrders, deleted.orders));
+    const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
+      ? snapshot.customers
+      : keepNotDeleted<Customer>(baseCustomers, deleted.customers));
+    const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
+      ? snapshot.inventory
+      : keepNotDeleted<InventoryItem>(baseInventory, deleted.inventory));
+
+    // Commit to Room before changing localStorage or clearing tombstones.
+    if (isNativeAndroid() && uid) {
+      const synced = await nativeSyncBusinessRecordsToRoom(uid, {
+        vl_orders: nextOrders,
+        vl_customers: nextCustomers,
+        vl_inventory: nextInventory,
+      }, true);
+      if (!synced) {
+        throw new Error('Không thể đồng bộ bản khôi phục vào Room Native; chưa áp dụng dữ liệu.');
+      }
+    }
+
+    const mergedSnapshot = {
+      ...snapshot,
+      orders: nextOrders,
+      customers: nextCustomers,
+      inventory: nextInventory,
+    } as LocalDatabaseSnapshot;
+    if (
+      Array.isArray(snapshot.orders)
+      && Array.isArray(snapshot.customers)
+      && Array.isArray(snapshot.inventory)
+    ) {
+      overwriteLocalDatabase(mergedSnapshot);
+    } else {
+      localStorage.setItem('vl_orders', JSON.stringify(nextOrders));
+      localStorage.setItem('vl_customers', JSON.stringify(nextCustomers));
+      localStorage.setItem('vl_inventory', JSON.stringify(nextInventory));
+    }
+
+    if (!clearBusinessDeletionMarkers(uid)) {
+      throw new Error('Đã ghi dữ liệu nhưng chưa xóa được dấu xóa cục bộ. Hãy khôi phục lại để hoàn tất.');
+    }
+
+    handleApplyFullRestoreSnapshot(mergedSnapshot);
+    setOrders(nextOrders);
+    setCustomers(nextCustomers);
+    setInventory(nextInventory);
   };
 
   const handleRunSmartBackup = async (triggerFileDownload = false, userInitiated = true) => {
@@ -6054,7 +6157,7 @@ export default function App() {
               return diag;
             }}
             onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
-            onRestoreBackup={handleApplyFullRestoreSnapshot}
+            onRestoreBackup={handleRestoreBackupFromSettings}
             onSpeakText={(t: string, persona?: AppSettings['voicePersona']) => speak(t, persona)}
             onDeleteHabit={(key: HabitKey) => {
               clearSingleHabitKey(key);

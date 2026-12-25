@@ -17,7 +17,6 @@ import {
   getLocalBackupFiles,
   listDriveBackups,
   LocalDatabaseSnapshot,
-  overwriteLocalDatabase,
   parseBackupSnapshotText,
   PHONE_BACKUP_DIR,
   uploadBackupToDrive,
@@ -44,7 +43,7 @@ interface GoogleDriveSyncPanelProps {
     customers?: Customer[];
     inventory?: InventoryItem[];
     settings?: Partial<AppSettings>;
-  }) => void;
+  }) => void | Promise<void>;
   onSpeakText: (text: string) => void;
   onSignedInProfile?: (profile: GoogleUserProfile) => void;
   onSignedOutProfile?: () => void;
@@ -314,8 +313,8 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
 
     try {
       if (action.type === 'restore') {
-        const applied = overwriteLocalDatabase(action.preview);
-        onRestoreBackup(applied);
+        const applied = action.preview;
+        await onRestoreBackup(applied);
         setStatusMessage({
           kind: 'ok',
           text: `Đã khôi phục thành công từ "${action.file.name}" (${applied.orders.length} đơn, ${applied.customers.length} khách, ${applied.inventory.length} máy).`,
@@ -833,12 +832,18 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() => {
-                              const snap = parseBackupSnapshotText(f.snapshotJson);
-                              overwriteLocalDatabase(snap);
-                              onRestoreBackup(snap);
-                              setShowFilesModal(false);
-                              onSpeakText(`Đã khôi phục dữ liệu từ file ${f.fileName}`);
+                            onClick={async () => {
+                              try {
+                                const snap = parseBackupSnapshotText(f.snapshotJson);
+                                await onRestoreBackup(snap);
+                                setShowFilesModal(false);
+                                onSpeakText(`Đã khôi phục dữ liệu từ file ${f.fileName}`);
+                              } catch (error) {
+                                setStatusMessage({
+                                  kind: 'err',
+                                  text: error instanceof Error ? error.message : 'Không thể khôi phục bản sao lưu cục bộ.',
+                                });
+                              }
                             }}
                             className="btn-glass-3d min-h-[32px] px-2.5 text-[11px] font-bold cursor-pointer"
                           >
