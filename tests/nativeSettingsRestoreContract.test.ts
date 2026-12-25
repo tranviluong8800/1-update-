@@ -72,6 +72,11 @@ check(overwrite.includes("localStorage.setItem('vl_cleared_habit_keys'"),
   'Google Drive restore must preserve cleared habit keys');
 check(overwrite.includes("localStorage.setItem('vl_classification_config'"),
   'Google Drive restore must preserve classification configuration');
+const sanitizeSettingsAt = overwrite.indexOf('settings: stripBackupCredentialFields(snapshot.settings)');
+const writeSettingsAt = overwrite.indexOf("localStorage.setItem('vl_settings'");
+check(sanitizeSettingsAt >= 0 && writeSettingsAt > sanitizeSettingsAt
+  && overwrite.includes('JSON.stringify(safeSnapshot.settings)'),
+  'Google Drive restore must strip credential-shaped settings before persisting legacy snapshots');
 
 for (const field of ['clearedHabitKeys:', 'classification:']) {
   check(drive.includes(field),

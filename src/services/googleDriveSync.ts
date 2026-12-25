@@ -897,6 +897,12 @@ export async function fetchDriveBackupPayload(fileId: string): Promise<LocalData
 }
 
 export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDatabaseSnapshot {
+  // Older Drive backups may contain credential-shaped fields added by a prior app
+  // version. Sanitize settings at restore as well as at export/serialization.
+  const safeSnapshot: LocalDatabaseSnapshot = {
+    ...snapshot,
+    settings: stripBackupCredentialFields(snapshot.settings) as AppSettings | undefined,
+  };
   // Validate before the first localStorage write so malformed backup rows cannot
   // partially overwrite the current account's business data.
   assertNativeBusinessRecordArrays({
@@ -907,8 +913,8 @@ export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDa
   localStorage.setItem('vl_orders', JSON.stringify(snapshot.orders));
   localStorage.setItem('vl_customers', JSON.stringify(snapshot.customers));
   localStorage.setItem('vl_inventory', JSON.stringify(snapshot.inventory));
-  if (snapshot.settings) {
-    localStorage.setItem('vl_settings', JSON.stringify(snapshot.settings));
+  if (safeSnapshot.settings) {
+    localStorage.setItem('vl_settings', JSON.stringify(safeSnapshot.settings));
   }
   if (snapshot.savedBank) {
     localStorage.setItem('vl_saved_bank', JSON.stringify(snapshot.savedBank));
@@ -942,7 +948,7 @@ export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDa
   if (snapshot.classification) {
     localStorage.setItem('vl_classification_config', JSON.stringify(snapshot.classification));
   }
-  return snapshot;
+  return safeSnapshot;
 }
 
 export async function restoreFromGoogleDrive(fileId: string): Promise<LocalDatabaseSnapshot> {
