@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const service = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NotificationReaderService.java',
+  'utf8',
+);
+const legacyBackup = readFileSync('android/app/src/main/res/xml/backup_rules.xml', 'utf8');
+const extractionBackup = readFileSync('android/app/src/main/res/xml/data_extraction_rules.xml', 'utf8');
+
+assert.ok(service.includes('RECENT_PREFS_NAME = "vl_notification_recent_private"'), 'Raw notification cache must use a separate private preferences file.');
+assert.ok(service.includes('migrateLegacyRecentNotificationPrefs(Context context)'), 'Existing installations must migrate the old cache without dropping History.');
+const migrationStart = service.indexOf('private static synchronized boolean migrateLegacyRecentNotificationPrefs');
+const migrationEnd = service.indexOf('public static void replayLastNotificationTenTimes', migrationStart);
+const migration = service.slice(migrationStart, migrationEnd);
+assert.ok(migration.indexOf('editor.commit()') < migration.indexOf('legacy.edit()'), 'Legacy notification cache must be removed only after the new cache commits.');
+assert.ok(migration.indexOf('sourceJson.equals(currentJson)') < migration.indexOf('legacy.edit()'), 'The migrated JSON must be read back and verified before legacy cleanup.');
+assert.ok(migration.includes('return false;'), 'A failed migration must keep the legacy file as the active read/write fallback.');
+assert.ok(migration.includes('legacy.edit()') && migration.includes('.remove(KEY_RECENT_NOTIF_JSON)'), 'Verified migration must remove the old notification body copy from the mixed settings file.');
+assert.ok(migration.includes('.remove(KEY_LAST_NOTIFICATION_SPOKEN)'), 'Verified migration must also remove the old last-spoken text copy.');
+
+for (const method of ['replayLastNotificationTenTimes', 'recordRecentNotification', 'getStoredRecentNotifications']) {
+  const start = service.indexOf(method + '(');
+  const end = service.indexOf('\n    }', start);
+  const body = service.slice(start, end);
+  assert.ok(body.includes('migrateLegacyRecentNotificationPrefs('), `${method} must migrate before accessing recent notification text.`);
+  assert.ok(body.includes('usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME'), `${method} must fall back to the legacy file if migration fails.`);
+}
+
+assert.ok(legacyBackup.includes('path="vl_notification_recent_private.xml"'), 'Legacy Android backup must exclude the private notification cache.');
+assert.ok(extractionBackup.split('<cloud-backup>')[1]?.split('</cloud-backup>')[0].includes('path="vl_notification_recent_private.xml"'), 'Android cloud backup must exclude the private notification cache.');
+assert.ok(extractionBackup.split('<device-transfer>')[1]?.split('</device-transfer>')[0].includes('path="vl_notification_recent_private.xml"'), 'Android device transfer must exclude the private notification cache.');
+assert.ok(!legacyBackup.includes('path="vl_bridge_prefs.xml"'), 'Mixed reader settings must remain eligible for backup; only the migrated private cache is excluded.');
+
+console.log('Native notification recent-cache privacy and migration: 16 assertions passed.');
