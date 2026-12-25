@@ -80,6 +80,7 @@ import {
   nativeSyncSystemBarTheme,
   nativeUpdateFloatingBubbleState,
   nativeScanWifiPrinters,
+  nativeGetFirebaseAuthDiagnostics,
   nativeTestWifiPrinter,
   nativeSharePreMigrationDatabaseBackup,
   nativePrintOverWifi,
@@ -124,7 +125,12 @@ import {
   parseIncomingTransferNotification,
   parseVietnameseMoneyPhrase,
 } from './utils/voiceBusinessParser';
-import { initFirebaseConfig } from './services/firebaseConfig';
+import {
+  clearRuntimeFirebaseConfig,
+  getFirebaseConfigDiagnostics,
+  initFirebaseConfig,
+  saveRuntimeFirebaseConfig,
+} from './services/firebaseConfig';
 import {
   getGoogleAccessToken,
   getSavedGoogleProfile,
@@ -4826,6 +4832,111 @@ export default function App() {
             message: error instanceof Error ? error.message : 'Không đồng bộ được Google Contacts.',
           }, requestId);
         });
+    },
+    'settings:getFirebaseDiagnostics': () => {
+      const web = getFirebaseConfigDiagnostics();
+      void nativeGetFirebaseAuthDiagnostics().then((native) => {
+        persistNativeShellActionResult('settings:getFirebaseDiagnostics', {
+          web: {
+            source: web.source,
+            hasBuildEnv: web.hasBuildEnv,
+            hasSavedRuntimeConfig: web.hasSavedRuntimeConfig,
+            isCompleteForWebAuth: web.isCompleteForWebAuth,
+            isCompleteAllSix: web.isCompleteAllSix,
+            projectId: web.config.projectId || '',
+            missingRequiredKeys: web.missingRequiredKeys,
+            missingOptionalKeys: web.missingOptionalKeys,
+          },
+          native: native ? {
+            applicationId: native.applicationId || '',
+            googleServicesConfigured: Boolean(native.googleServicesConfigured),
+            defaultWebClientIdPresent: Boolean(native.defaultWebClientIdPresent),
+            firebaseAppInitialized: Boolean(native.firebaseAppInitialized),
+            androidProjectId: native.androidProjectId || '',
+          } : null,
+        });
+      }).catch(() => {
+        persistNativeShellActionResult('settings:getFirebaseDiagnostics', {
+          web: {
+            source: web.source,
+            hasBuildEnv: web.hasBuildEnv,
+            hasSavedRuntimeConfig: web.hasSavedRuntimeConfig,
+            isCompleteForWebAuth: web.isCompleteForWebAuth,
+            isCompleteAllSix: web.isCompleteAllSix,
+            projectId: web.config.projectId || '',
+            missingRequiredKeys: web.missingRequiredKeys,
+            missingOptionalKeys: web.missingOptionalKeys,
+          },
+          native: null,
+        });
+      });
+    },
+    'settings:saveFirebaseConfig': (payload) => {
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+      const item = payload as {
+        apiKey?: unknown; authDomain?: unknown; projectId?: unknown;
+        storageBucket?: unknown; messagingSenderId?: unknown; appId?: unknown;
+      };
+      const config = {
+        apiKey: String(item.apiKey || ''),
+        authDomain: String(item.authDomain || ''),
+        projectId: String(item.projectId || ''),
+        storageBucket: String(item.storageBucket || ''),
+        messagingSenderId: String(item.messagingSenderId || ''),
+        appId: String(item.appId || ''),
+      };
+      void saveRuntimeFirebaseConfig(config).then(async (diag) => {
+        if (diag.config.projectId) {
+          setSettings((previous) => ({ ...previous, firebaseProjectId: diag.config.projectId }));
+        }
+        const native = await nativeGetFirebaseAuthDiagnostics().catch(() => null);
+        persistNativeShellActionResult('settings:saveFirebaseConfig', {
+          ok: diag.isCompleteForWebAuth,
+          message: diag.isCompleteForWebAuth
+            ? 'Đã lưu Firebase Web config.'
+            : 'Đã lưu nhưng còn thiếu: ' + diag.missingRequiredKeys.join(', '),
+          web: {
+            source: diag.source,
+            isCompleteForWebAuth: diag.isCompleteForWebAuth,
+            isCompleteAllSix: diag.isCompleteAllSix,
+            projectId: diag.config.projectId || '',
+            missingRequiredKeys: diag.missingRequiredKeys,
+            missingOptionalKeys: diag.missingOptionalKeys,
+          },
+          native: native ? {
+            applicationId: native.applicationId || '',
+            googleServicesConfigured: Boolean(native.googleServicesConfigured),
+            defaultWebClientIdPresent: Boolean(native.defaultWebClientIdPresent),
+            firebaseAppInitialized: Boolean(native.firebaseAppInitialized),
+            androidProjectId: native.androidProjectId || '',
+          } : null,
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:saveFirebaseConfig', {
+          ok: false,
+          message: error instanceof Error ? error.message : 'Không lưu được Firebase Web config.',
+        });
+      });
+    },
+    'settings:clearFirebaseConfig': () => {
+      void clearRuntimeFirebaseConfig().then((diag) => {
+        setSettings((previous) => ({ ...previous, firebaseProjectId: diag.config.projectId || '' }));
+        persistNativeShellActionResult('settings:clearFirebaseConfig', {
+          ok: true,
+          message: 'Đã xóa Firebase config lưu tay; biến môi trường/build mặc định vẫn được giữ.',
+          web: {
+            source: diag.source,
+            isCompleteForWebAuth: diag.isCompleteForWebAuth,
+            projectId: diag.config.projectId || '',
+            missingRequiredKeys: diag.missingRequiredKeys,
+          },
+        });
+      }).catch((error) => {
+        persistNativeShellActionResult('settings:clearFirebaseConfig', {
+          ok: false,
+          message: error instanceof Error ? error.message : 'Không xóa được Firebase Web config.',
+        });
+      });
     },
     'settings:saveServiceKeys': (payload) => {
       if (!payload || typeof payload !== 'object') return;
