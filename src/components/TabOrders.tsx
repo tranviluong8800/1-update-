@@ -1198,9 +1198,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       const existingOrder = editingOrderId
         ? orders.find((order) => order.id === editingOrderId)
         : undefined;
-      const requiredQuantity = Math.max(1, Math.floor(Number(existingOrder?.quantity) || 1));
-      // Mirror App.tsx reconciliation: legacy name-matched orders restore one unit,
-      // ID-linked orders restore their saved quantity, and explicit false restores none.
+      const requiredQuantity = Math.max(1, Math.floor(Number(quantity) || 1));
+      // Validate the quantity currently being edited, not the previous order quantity.
+      // The returnedStock helper mirrors App.tsx reconciliation for the old deduction.
       const returnedQuantity = getReturnedOrderStockQuantity(existingOrder, selectedInventory, inventory);
       const availableQuantity = Number(selectedInventory.stock || 0) + returnedQuantity;
       if (availableQuantity < requiredQuantity) {
