@@ -616,11 +616,10 @@ async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
       // Secure value is authoritative; remove any plaintext mirrors left by older releases.
       localStorage.removeItem(STORAGE_KEY);
       await Preferences.remove({ key: STORAGE_KEY });
-    } else if (nativeApiKeyConfigCache.slots.length > 0 || secureResult?.payload) {
-      await persistNativeApiKeyConfig(nativeApiKeyConfigCache);
     } else {
-      localStorage.removeItem(STORAGE_KEY);
-      await Preferences.remove({ key: STORAGE_KEY });
+      // Persist even an empty-slot config: routing mode/cooldown/cursor are user settings,
+      // not secrets, but must survive restart without keeping API-key-shaped plaintext.
+      await persistNativeApiKeyConfig(nativeApiKeyConfigCache);
     }
   } catch (error) {
     // Keep fallback data intact when encryption, verification, or legacy cleanup fails.
