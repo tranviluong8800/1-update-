@@ -555,7 +555,8 @@ async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
     nativeApiKeyConfigCache = usableStoredKeyCount(localCfg) >= usableStoredKeyCount(prefsCfg)
       ? localCfg
       : (prefsCfg || localCfg);
-    notifyNativeApiVaultError('Không kết nối được Android Keystore. Bản khóa cũ chưa bị xóa.');
+    hydratedFromNative = false;
+    notifyNativeApiVaultError('Không kết nối được Android Keystore. Bản khóa cũ chưa bị xóa; ứng dụng sẽ thử lại khi cầu nối sẵn sàng.');
     return nativeApiKeyConfigCache;
   }
 
@@ -566,6 +567,7 @@ async function initializeApiKeyManagerVault(): Promise<ApiKeyManagerConfig> {
     nativeApiKeyConfigCache = usableStoredKeyCount(localCfg) >= usableStoredKeyCount(prefsCfg)
       ? localCfg
       : (prefsCfg || localCfg);
+    hydratedFromNative = false;
     notifyNativeApiVaultError(error instanceof Error ? error.message : 'Không đọc được API vault Android.');
     return nativeApiKeyConfigCache;
   }
