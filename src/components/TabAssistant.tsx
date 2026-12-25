@@ -42,7 +42,6 @@ import {
   createUnifiedSpeechRecCtor,
   getBrowserSpeechRecCtor,
   isNativeAndroid,
-  nativeCallPhone,
   nativeGetCurrentGps,
   nativeLookupContactPhone,
   nativeOpenApp,
