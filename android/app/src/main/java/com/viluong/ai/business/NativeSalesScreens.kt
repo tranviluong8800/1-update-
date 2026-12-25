@@ -57,6 +57,15 @@ import java.util.UUID
 
 internal data class NativeCustomerPrefill(val name: String, val phone: String, val address: String)
 
+private fun matchesNativeCustomerPhone(customer: JSONObject, phone: String): Boolean {
+    if (NativeCustomerPhoneMatcher.matches(customer.optString("phone", ""), phone)) return true
+    val aliases = customer.optJSONArray("phoneAliases") ?: return false
+    for (index in 0 until aliases.length()) {
+        if (NativeCustomerPhoneMatcher.matches(aliases.optString(index, ""), phone)) return true
+    }
+    return false
+}
+
 private fun moneyText(value: Double): String = NumberFormat.getNumberInstance(Locale("vi", "VN")).format(value) + " đ"
 private fun moneyValue(value: String): Double = value.replace(".", "").replace(",", "").replace("[^0-9]".toRegex(), "").toDoubleOrNull() ?: 0.0
 private fun isValidNativeVietnamesePhone(value: String): Boolean =
@@ -546,7 +555,7 @@ internal fun NativeCreateOrderScreen(
                     order.put("id",id)
                     order.put("orderCode",old?.string("orderCode")?.takeIf{it.isNotBlank()} ?: "VL-"+SimpleDateFormat("yyMMdd-HHmmss",Locale.US).format(Date()))
                     order.put("customerName",customerName.trim());order.put("phone",phone.trim());order.put("address",address.trim())
-                    val matchedCustomer = customers.firstOrNull { NativeCustomerPhoneMatcher.matches(it.string("phone"), phone) }
+                    val matchedCustomer = customers.firstOrNull { matchesNativeCustomerPhone(it, phone) }
                     if (matchedCustomer != null) order.put("customerId", matchedCustomer.string("id"))
                     order.put("productName",productName.trim())
                     if (productImage.isNotBlank()) order.put("productImage",productImage) else order.remove("productImage")
