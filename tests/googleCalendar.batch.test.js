@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 
-mock.module("./googleAuth", () => ({
+mock.module("../src/services/googleAuth", () => ({
   getGoogleAccessToken: () => "test-google-access-token",
 }));
 
-mock.module("../utils/capacitorBridge", () => ({
+mock.module("../src/utils/capacitorBridge", () => ({
   isNativeAndroid: () => false,
   nativeGoogleCalendarRequest: async () => null,
 }));
 
-const { syncRemindersBatch } = await import("./googleCalendar");
+const { syncRemindersBatch } = await import("../src/services/googleCalendar");
 
 const originalFetch = globalThis.fetch;
 

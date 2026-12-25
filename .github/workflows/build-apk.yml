@@ -228,7 +228,7 @@ jobs:
           echo "Dependencies installed from committed bun.lock."
 
       - name: Test Google Calendar batch sync progress
-        run: bun test src/services/googleCalendar.batch.test.js
+        run: bun test tests/googleCalendar.batch.test.js
 
       - name: Type-check & build web bundle
         env:
