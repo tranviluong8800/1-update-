@@ -81,8 +81,8 @@ public final class NativeSalesRepository {
         adjustStock(inventory, oldInventoryId, oldQuantity);
         adjustStock(inventory, inventoryId, -quantity);
         replace(orders, order);
-        if (previous != null) recalculateCustomer(customers, orders, previous);
-        recalculateCustomer(customers, orders, order);
+        if (previous != null) recalculateCustomer(customers, orders, previous, false);
+        recalculateCustomer(customers, orders, order, true);
         persist(uid, orders, customers, inventory);
     }
 
@@ -94,7 +94,7 @@ public final class NativeSalesRepository {
         if (old == null) return;
         adjustStock(inventory, old.optString("inventoryId", ""), Math.max(0, old.optInt("quantity", 1)));
         remove(orders, id);
-        recalculateCustomer(customers, orders, old);
+        recalculateCustomer(customers, orders, old, false);
         persist(uid, orders, customers, inventory);
     }
 
@@ -128,7 +128,7 @@ public final class NativeSalesRepository {
             }
         }
 
-        recalculateCustomer(customers, orders, saved);
+        recalculateCustomer(customers, orders, saved, false);
         persist(uid, orders, customers, inventory(uid));
     }
 
@@ -186,7 +186,8 @@ public final class NativeSalesRepository {
         try { item.put("stock", stock); } catch (Exception ignored) { }
     }
 
-    private void recalculateCustomer(List<JSONObject> customers, List<JSONObject> orders, JSONObject reference) throws Exception {
+    private void recalculateCustomer(List<JSONObject> customers, List<JSONObject> orders,
+                                     JSONObject reference, boolean allowCreateForLiveOrder) throws Exception {
         String phone = reference.optString("phone", "").trim();
         String name = reference.optString("customerName", reference.optString("name", "")).trim();
         // Order snapshots contain customerName; only an explicit customer profile
@@ -214,7 +215,8 @@ public final class NativeSalesRepository {
             // and then attach that exact order to the new stable customer ID.
             String referenceOrderId = customerProfileReference ? "" : reference.optString("id", "").trim();
             JSONObject liveReferenceOrder = referenceOrderId.isEmpty() ? null : find(orders, referenceOrderId);
-            if (!customerProfileReference && liveReferenceOrder == null) return;
+            if (!customerProfileReference
+                && (!allowCreateForLiveOrder || liveReferenceOrder == null)) return;
 
             customer = new JSONObject();
             String requestedCustomerId = referenceCustomerId;
