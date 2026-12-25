@@ -4905,74 +4905,17 @@ export default function App() {
     },
     'settings:restoreBackup': (payload) => {
       if (!payload || typeof payload !== 'object') return;
-      void (async () => {
-        try {
-          const snapshot = payload as Partial<LocalDatabaseSnapshot>;
-          let roomOrders: unknown = orders;
-          let roomCustomers: unknown = customers;
-          let roomInventory: unknown = inventory;
-          let roomDeletedIds = {
-            orders: [] as string[],
-            customers: [] as string[],
-            inventory: [] as string[],
-          };
-          const uid = String(googleProfile?.uid || '').trim();
-          const localDeletedIds = readBusinessDeletionMarkers(uid);
-          if (isNativeAndroid()) {
-            if (!uid) throw new Error('Không có UID Firebase để khôi phục dữ liệu Native.');
-            const room = await nativeReadBusinessRecordsFromRoom(uid);
-            if (!room?.records) throw new Error('Không đọc được dữ liệu Room trước khi khôi phục.');
-            roomOrders = room.records.vl_orders;
-            roomCustomers = room.records.vl_customers;
-            roomInventory = room.records.vl_inventory;
-            roomDeletedIds = {
-              orders: room.businessDeletedIds?.orders || [],
-              customers: room.businessDeletedIds?.customers || [],
-              inventory: room.businessDeletedIds?.inventory || [],
-            };
-          }
-          const deletedOrderIds = new Set([...roomDeletedIds.orders, ...localDeletedIds.orders]);
-          const deletedCustomerIds = new Set([...roomDeletedIds.customers, ...localDeletedIds.customers]);
-          const deletedInventoryIds = new Set([...roomDeletedIds.inventory, ...localDeletedIds.inventory]);
-          const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
-            ? snapshot.orders
-            : safeArray<unknown>(roomOrders).filter((row) => row && typeof row === 'object'
-              && !deletedOrderIds.has(String((row as { id?: string }).id || ''))));
-          const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
-            ? snapshot.customers
-            : safeArray<unknown>(roomCustomers).filter((row) => row && typeof row === 'object'
-              && !deletedCustomerIds.has(String((row as { id?: string }).id || ''))));
-          const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
-            ? snapshot.inventory
-            : safeArray<unknown>(roomInventory).filter((row) => row && typeof row === 'object'
-              && !deletedInventoryIds.has(String((row as { id?: string }).id || ''))));
-          if (isNativeAndroid()) {
-            const synced = await nativeSyncBusinessRecordsToRoom(uid, {
-              vl_orders: nextOrders,
-              vl_customers: nextCustomers,
-              vl_inventory: nextInventory,
-            }, true);
-            if (!synced) throw new Error('Không thể đồng bộ dữ liệu khôi phục vào Room Native.');
-          }
-          if (!clearBusinessDeletionMarkers(uid)) {
-          throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
-        }
-          handleApplyFullRestoreSnapshot(snapshot as LocalDatabaseSnapshot);
-          setOrders(nextOrders);
-          setCustomers(nextCustomers);
-          setInventory(nextInventory);
-          saveStorageSafe('vl_orders', nextOrders);
-          saveStorageSafe('vl_customers', nextCustomers);
-          saveStorageSafe('vl_inventory', nextInventory);
+      void handleRestoreBackupFromSettings(payload as LocalDatabaseSnapshot)
+        .then(() => {
           persistNativeShellActionResult('settings:restoreBackup', {
-            message: 'Đã khôi phục và đồng bộ các danh sách đơn hàng, khách hàng, kho vào Room Native.',
+            message: 'Đã khôi phục dữ liệu, đồng bộ Room Native và cập nhật toàn bộ thiết lập.',
           });
-        } catch (error) {
+        })
+        .catch((error) => {
           persistNativeShellActionResult('settings:restoreBackup', {
             message: error instanceof Error ? error.message : 'Không khôi phục được bản sao.',
           });
-        }
-      })();
+        });
     },
     'invoice:savePrintFields': (payload) => {
       if (!payload || typeof payload !== 'object') return;
