@@ -297,6 +297,12 @@ internal fun NativeCustomerMapDialog(
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.loadsImagesAutomatically = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(false)
+                            settings.safeBrowsingEnabled = true
                             settings.userAgentString = settings.userAgentString + " VILUONG-BUSINESS/1.0 (OSM route map)"
                             webViewClient = WebViewClient()
                             webChromeClient = WebChromeClient()
