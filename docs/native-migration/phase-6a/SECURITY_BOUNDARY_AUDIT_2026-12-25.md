@@ -13,7 +13,7 @@
 |---|---|---|
 | SEC-HTTP-01 — Cleartext HTTP được bật ở base-config toàn cục | P1 / HIGH | CONFIRMED |
 | SEC-BACKUP-01 — Android Auto Backup bật, chưa có rule giới hạn SharedPreferences/DB/external app files | P1 / HIGH | CONFIRMED CONFIGURATION; cần đo dataset/runtime |
-| SEC-KEY-RESTORE-01 — Room ciphertext dựa trên Android Keystore, có rủi ro không giải mã được sau khi restore sang installation/thiết bị khác | P1 / HIGH AVAILABILITY | CONFIRMED DESIGN RISK; runtime test REQUIRED |
+| SEC-KEY-RESTORE-01 — Room/API vault ciphertext phụ thuộc Android Keystore, không portable tự động khi restore sang installation/thiết bị khác | P1 / HIGH AVAILABILITY | DESIGN RISK CONFIRMED; read path hardened fail-closed; recovery/runtime test REQUIRED |
 | SEC-PII-DB-01 — Các cột summary PII trong Room lưu plaintext | P1 / HIGH | CONFIRMED |
 | SEC-DRIVE-01 — Native Google Drive request có HTTPS host/path allowlist và không tự follow redirect | POSITIVE CONTROL | CONFIRMED |
 
@@ -76,7 +76,7 @@ Android Developers ghi rõ từ Android 9 (API 28), cleartext mặc định bị
 | Vị trí | Bằng chứng source | Rủi ro |
 |---|---|---|
 | Room DB `viluong_business_native.db` | `NativeBusinessDatabase.getInstance()` dùng `Room.databaseBuilder(..., "viluong_business_native.db")` | Có dữ liệu tóm tắt khách hàng/đơn hàng plaintext trong các cột Room; payload JSON đầy đủ được AES-GCM mã hóa riêng |
-| SharedPreferences `vl_secure_api_vault` | `ViLuongBridgePlugin.saveSecureApiKeys()` | AES-GCM thành công thì value được mã hóa; nếu AES/GCM lỗi, code fallback ghi plaintext payload và set `is_enc=false` |
+| SharedPreferences `vl_secure_api_vault` | `ViLuongBridgePlugin.saveSecureApiKeys()` | Mã hóa AES-GCM thành công mới ghi; nếu lỗi thì reject và giữ nguyên entry cũ, không còn plaintext fallback. Legacy record từng lưu `is_enc=false` có thể còn tồn tại; cần inventory và xử lý migration |
 | SharedPreferences `viluong_google_drive_auth_v1` | `NativeGoogleDrivePlugin.prefs()` | Access token được AES-GCM; IV/ciphertext/expiry/UID vẫn nằm trong vùng SharedPreferences có thể backup |
 | Capacitor Preferences | `apiKeyManager.ts`, `serviceKeys.ts` | Config/key còn được lưu vào Preferences ngoài Native vault; cần kiểm tra backing file thực tế và chính sách backup |
 | External app files | `NativeDatabaseBackupPlugin.captureBeforeRoomOpen()` | Archive `VILUONG_BUSINESS_DB_PRE_ROOM_*.zip` được đặt trong `getExternalFilesDir(DIRECTORY_DOWNLOADS)/VILUONG_BUSINESS_DB_BACKUP`, là vùng Auto Backup mặc định bao gồm |
@@ -120,9 +120,9 @@ Android Developers ghi rõ từ Android 9 (API 28), cleartext mặc định bị
 
 - `NativePayloadCipher` dùng alias `viluong_room_payload_v1` và AES/GCM/NoPadding với key trong AndroidKeyStore.
 - `NativeGoogleDrivePlugin` lưu Google access token bằng AES/GCM với alias `viluong_google_drive_token_v1`; code này không có plaintext fallback.
-- `ViLuongBridgePlugin` API-key vault dùng alias `ViLuongApiVaultAesKey`, nhưng fallback plaintext nếu encryption throws (xem `DATA_COVERAGE_AUDIT.md`).
+- `ViLuongBridgePlugin` API-key vault dùng alias `ViLuongApiVaultAesKey`; từ commit `6bbee6c6`, save fail-closed nếu AES-GCM thất bại, load dùng `getExistingVaultSecretKey()`, đặt `decryptFailed=true` và giữ ciphertext nếu key thiếu/không giải mã được.
+- `NativePayloadCipher.decrypt()` từ cùng commit dùng `getExistingKey()`; không tự gọi `getOrCreateKey()` trong đường đọc Room payload. Nếu alias bị mất/invalidated, payload không giải mã được và phải báo lỗi; không tạo khóa mới giả làm khóa cũ.
 - Android Keystore giữ key material non-exportable; Auto Backup có thể restore file DB/preferences nhưng không nên giả định key hardware/device-bound gốc đi cùng dữ liệu. [Android Keystore](https://developer.android.com/privacy-and-security/keystore?authuser=131)
-- Nếu alias không còn sau cài lại/chuyển thiết bị, `getOrCreateKey()` có thể tạo key mới; key mới không giải mã ciphertext tạo bằng key cũ.
 
 ### Tác động
 
@@ -399,3 +399,21 @@ Official references:
 6. Denied People API, expired token or API disabled: clear failure state and busy UI reset.
 
 **Status:** OPEN / P2. No source changes in 6A.
+
+## Addendum — Keystore fail-closed hardening (25-12-2026)
+
+Commit `6bbee6c6aa3f368837c0a455a2e7283afc6fc711` đã thay đổi hai điểm trong mã nguồn so với bằng chứng ban đầu của static audit:
+
+- `NativePayloadCipher.decrypt()` chỉ đọc alias `viluong_room_payload_v1` đã tồn tại; thiếu alias thì ném lỗi, không tạo key mới. Đường mã hóa dữ liệu mới vẫn được phép tạo alias lần đầu.
+- `ViLuongBridgePlugin.saveSecureApiKeys()` chỉ ghi ciphertext AES-GCM sau khi mã hóa thành công. Khi lỗi, PluginCall bị reject và entry đang tồn tại không bị ghi đè bằng plaintext.
+- `loadSecureApiKeys()` dùng khóa đã tồn tại; lỗi giải mã trả `decryptFailed=true`, không xóa hay ghi lại ciphertext.
+- Regression `tests/nativePayloadCipherRestoreGuard.test.ts` và Native data-integrity Guard #121 đã PASS.
+
+Các vấn đề sau **vẫn OPEN**:
+- `src/services/apiKeyManager.ts` vẫn ghi toàn bộ config có giá trị API key vào `localStorage` và Capacitor Preferences; sau khi đọc vault, code còn đồng bộ nội dung trở lại các vùng này.
+- `src/services/serviceKeys.ts` vẫn lưu các khóa Gemini/OpenWeather/YouTube/Google Maps trong localStorage/Preferences.
+- Android Auto Backup chưa có rule kiểm chứng cho SharedPreferences, Capacitor Preferences, Room DB và external pre-migration archive.
+- Room/API vault ciphertext vẫn có thể không đọc được sau khi cài lại/chuyển thiết bị vì khóa Android Keystore không tự di chuyển. Chưa có wrapped recovery key hay quy trình re-auth/data migration.
+- Static CI không thay thế thử nghiệm restore cùng máy, gỡ/cài lại và thiết bị khác trên HONOR/MagicOS.
+
+Vì vậy, kết luận đúng là **Native vault write/read đã fail-closed ở tầng plugin, nhưng toàn bộ hệ thống lưu API key chưa thể coi là Keystore-only hoặc restore-portable**.
