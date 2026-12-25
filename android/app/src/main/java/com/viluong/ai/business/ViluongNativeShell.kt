@@ -2088,6 +2088,9 @@ private fun OverviewScreen(
     var weather by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var weatherLoading by remember { mutableStateOf(false) }
     var notificationLogs by remember { mutableStateOf(listOf<String>()) }
+    var pendingDeleteOrder by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var deletingOrder by remember { mutableStateOf(false) }
+    var deleteOrderError by remember { mutableStateOf("") }
 
     fun loadData() {
         loading = true
@@ -2303,7 +2306,7 @@ private fun OverviewScreen(
                 if (orders.isEmpty()) {
                     Text("Chưa có đơn hàng trong dữ liệu Native.", color = TextMuted, fontSize = 11.sp)
                 } else {
-                    orders.sortedByDescending { it.optString("createdAt", "") }.take(5).forEach { order ->
+                    orders.sortedByDescending { it.optString("createdAt", "") }.take(6).forEach { order ->
                         Column(
                             Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
@@ -2311,12 +2314,20 @@ private fun OverviewScreen(
                                 .padding(vertical = 7.dp, horizontal = 5.dp)
                         ) {
                             Text(
-                                order.optString("orderCode", "Chưa có mã") + " · " + order.optString("customerName", ""),
+                                "#" + order.optString("orderCode", "Chưa có mã") + " · " + order.optString("customerName", ""),
                                 color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold
                             )
+                            val createdAt = order.optString("createdAt")
+                            val depositMethod = order.optString("depositMethod").ifBlank { "Chưa chọn" }
                             Text(
                                 order.optString("productName", "") + " · " + vnd(order.optDouble("totalPrice", 0.0)),
                                 color = TextMuted, fontSize = 11.sp
+                            )
+                            Text(
+                                (if (createdAt.isNotBlank()) createdAt.take(10) else "") +
+                                    " · " + depositMethod +
+                                    " · Còn: " + vnd(order.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0)),
+                                color = TextMuted, fontSize = 9.sp
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
@@ -2350,12 +2361,75 @@ private fun OverviewScreen(
                                         onOpenInvoice(org.json.JSONObject(order.toString()))
                                     }.padding(vertical = 5.dp)
                                 )
+                                Text(
+                                    "Xóa",
+                                    color = Color(0xFFB3261E),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        deleteOrderError = ""
+                                        pendingDeleteOrder = org.json.JSONObject(order.toString())
+                                    }.padding(vertical = 5.dp)
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDeleteOrder?.let { orderToDelete ->
+        AlertDialog(
+            onDismissRequest = { if (!deletingOrder) pendingDeleteOrder = null },
+            title = { Text("Xóa đơn ${orderToDelete.optString("orderCode")}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Đơn sẽ bị xóa khỏi dữ liệu Native. Nếu đơn đã trừ kho, số lượng sẽ được hoàn lại và công nợ khách sẽ được tính lại.",
+                        color = TextMuted
+                    )
+                    if (deleteOrderError.isNotBlank()) {
+                        Text(deleteOrderError, color = Color(0xFFB3261E), fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingOrder,
+                    onClick = {
+                        if (!deletingOrder) {
+                            deletingOrder = true
+                            val orderId = orderToDelete.optString("id")
+                            executor.execute {
+                                try {
+                                    repo.deleteOrder(uid, orderId)
+                                    val refreshedOrders = repo.orders(uid)
+                                    val refreshedCustomers = repo.customers(uid)
+                                    val refreshedInventory = repo.inventory(uid)
+                                    main.post {
+                                        orders = refreshedOrders
+                                        customers = refreshedCustomers
+                                        inventory = refreshedInventory
+                                        deletingOrder = false
+                                        pendingDeleteOrder = null
+                                        loadError = ""
+                                    }
+                                } catch (failure: Exception) {
+                                    main.post {
+                                        deletingOrder = false
+                                        deleteOrderError = failure.message ?: "Không xóa được đơn hàng."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) { Text(if (deletingOrder) "Đang xóa..." else "Xác nhận xóa") }
+            },
+            dismissButton = {
+                TextButton(enabled = !deletingOrder, onClick = { pendingDeleteOrder = null }) { Text("Hủy") }
+            }
+        )
     }
 }
 

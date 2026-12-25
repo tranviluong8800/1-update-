@@ -42,10 +42,15 @@ assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_notificati
 assert.ok(overview.includes('vl-native-overview-replay-notification'), 'Native Overview must reuse the existing notification replay handler.');
 assert.ok(overview.includes('vl-native-overview-open-zalo'), 'Native Overview must expose the existing Zalo action on recent orders.');
 assert.ok(overview.includes('onOpenInvoice(org.json.JSONObject(order.toString()))'), 'Recent orders must open invoice preview for the selected order.');
+assert.ok(overview.includes('repo.deleteOrder(uid, orderId)'), 'Dashboard deletion must use the existing inventory/customer reconciliation repository.');
+assert.ok(overview.includes('Xóa đơn ${orderToDelete.optString("orderCode")}'), 'Dashboard deletion must require an order-specific confirmation dialog.');
+assert.ok(overview.includes('Đang xóa...'), 'Dashboard deletion must expose an in-progress state.');
+assert.ok(overview.includes('.take(6).forEach { order ->'), 'Native Overview must display the same six recent orders as Web.');
+assert.ok(overview.includes('Hoạt động gần đây'), 'Native recent order section must remain present after delete action wiring.');
 assert.ok(shell.includes('NativeInvoiceScreen(uid, initialOrderId = invoiceOrderId)'), 'Native invoice must receive the selected recent-order ID.');
 assert.ok(invoice.includes('LaunchedEffect(initialOrderId)'), 'Native invoice must preselect an order opened from Overview.');
 assert.ok(app.includes("window.addEventListener('vl-native-overview-open-zalo'"), 'The existing native Zalo opener must receive the Overview request.');
 assert.ok(app.includes("window.addEventListener('vl-native-overview-refresh-weather'"), 'The existing App weather service must receive the Native refresh event.');
 assert.ok(app.includes("window.addEventListener('vl-native-overview-replay-notification'"), 'The existing App notification replay service must receive the Native test event.');
 
-console.log('Native Overview navigation, dashboard, weather, notification, Zalo and invoice parity: 30 assertions passed.');
+console.log('Native Overview navigation, dashboard, weather, notification, Zalo, invoice and delete parity: 35 assertions passed.');
