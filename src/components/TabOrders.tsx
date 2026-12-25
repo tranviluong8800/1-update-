@@ -61,6 +61,7 @@ interface OrderDraftState {
   phone: string;
   address: string;
   productName: string;
+  selectedInventoryId?: string;
   productImage: string;
   totalPriceStr: string;
   depositStr: string;
@@ -140,6 +141,7 @@ export interface OrderPrefill {
   phone?: string;
   address?: string;
   productName?: string;
+  inventoryId?: string;
   productImage?: string;
   totalPrice?: number;
   depositAmount?: number;
@@ -275,6 +277,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const [phone, setPhone] = useState(initialDraft?.phone ?? '');
   const [address, setAddress] = useState(initialDraft?.address ?? '');
   const [productName, setProductName] = useState(initialDraft?.productName ?? '');
+  const [selectedInventoryId, setSelectedInventoryId] = useState(initialDraft?.selectedInventoryId || '');
   const [productImage, setProductImage] = useState(initialDraft?.productImage ?? '');
 
   const [totalPriceStr, setTotalPriceStr] = useState(initialDraft?.totalPriceStr ?? '0');
@@ -476,6 +479,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       phone,
       address,
       productName,
+      selectedInventoryId,
       productImage,
       totalPriceStr,
       depositStr,
@@ -503,6 +507,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     phone,
     address,
     productName,
+    selectedInventoryId,
     productImage,
     totalPriceStr,
     depositStr,
@@ -535,6 +540,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setPhone('');
     setAddress('');
     setProductName('');
+    setSelectedInventoryId('');
     setProductImage('');
     setTotalPriceStr('0');
     setDepositStr('0');
@@ -573,6 +579,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         setPhone(prefill.phone || '');
         setAddress(normalizeVietnameseAddress(prefill.address || ''));
         setProductName(prefill.productName || '');
+        setSelectedInventoryId(prefill.inventoryId || '');
         setProductImage(prefill.productImage || '');
         setTotalPriceStr(
           prefill.totalPrice && prefill.totalPrice > 0 ? formatMoneyInput(prefill.totalPrice) : '0'
@@ -594,6 +601,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         if (prefill.phone !== undefined) setPhone(prefill.phone);
         if (prefill.address !== undefined) setAddress(prefill.address);
         if (prefill.productName !== undefined) setProductName(prefill.productName);
+        if (prefill.inventoryId !== undefined) setSelectedInventoryId(prefill.inventoryId);
         if (prefill.productImage !== undefined) setProductImage(prefill.productImage);
         if (prefill.totalPrice !== undefined) {
           setTotalPriceStr(prefill.totalPrice > 0 ? formatMoneyInput(prefill.totalPrice) : '0');
@@ -643,6 +651,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setPhone(order.phone || '');
     setAddress(normalizeVietnameseAddress(order.address || ''));
     setProductName(order.productName || '');
+    setSelectedInventoryId(order.inventoryId || '');
     setProductImage(order.productImage || '');
     setTotalPriceStr(order.totalPrice > 0 ? formatMoneyInput(order.totalPrice) : '0');
     setDepositStr(order.depositAmount > 0 ? formatMoneyInput(order.depositAmount) : '0');
@@ -1198,6 +1207,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       phone: phone.trim() || '0900000000',
       address: address.trim(),
       productName: productName.trim() || 'Máy chưa đặt tên',
+      inventoryId: selectedInventoryId || undefined,
       productImage: productImage || undefined,
       totalPrice,
       depositAmount: finalDepositAmount,
@@ -1583,9 +1593,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               <label className="text-xs font-bold">Tên máy & Hình ảnh máy</label>
               <select
                 aria-label="Chọn nhanh máy từ Kho"
-                value=""
+                value={selectedInventoryId}
                 onChange={(e) => {
                   const val = e.target.value;
+                  setSelectedInventoryId(val);
                   const foundInv = inventory.find((i) => i.id === val);
                   if (foundInv) {
                     setProductName(foundInv.name);
@@ -1623,6 +1634,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 value={productName}
                 onChange={(e) => {
                   setProductName(e.target.value);
+                  setSelectedInventoryId('');
                   setBypassedValidation(false);
                 }}
                 placeholder="VD: Máy chặt da, Máy gò mũi giày..."
