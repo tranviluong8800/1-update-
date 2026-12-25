@@ -107,6 +107,12 @@ assert.ok(nativeBridge.includes('getOrCreateServiceVaultSecretKey()'), 'Service-
 assert.ok(nativeBridge.includes('getExistingServiceVaultSecretKey()'), 'Service-key reads must require the original dedicated Keystore key.');
 assert.ok(nativeBridge.includes('Could not decrypt the existing service API vault entry'), 'Service vault decrypt errors must leave ciphertext untouched.');
 assert.ok(nativeBridge.includes('Android did not commit the encrypted service-key vault'), 'Service vault writes must require durable SharedPreferences commit.');
+assert.ok(nativeBridge.includes('Android did not publish the verified encrypted API-key vault'), 'AI vault must publish only after staged ciphertext is decrypted and verified.');
+assert.ok(nativeBridge.includes('Android did not publish the verified encrypted service-key vault'), 'Service vault must publish only after staged ciphertext is decrypted and verified.');
+assert.ok(nativeBridge.includes('API_VAULT_KEY + "_staging"'), 'AI vault must stage writes without overwriting the previous active ciphertext.');
+assert.ok(nativeBridge.includes('SERVICE_API_VAULT_KEY + "_staging"'), 'Service vault must stage writes without overwriting the previous active ciphertext.');
+assert.ok(nativeBridge.includes('getExistingVaultSecretKey(), new GCMParameterSpec(128, stagedIv)'), 'AI staging verification must require the existing Keystore key.');
+assert.ok(nativeBridge.includes('getExistingServiceVaultSecretKey(), new GCMParameterSpec(128, stagedIv)'), 'Service staging verification must require its existing isolated Keystore key.');
 assert.ok(nativeBridge.includes('Android did not commit the encrypted API-key vault'), 'AI vault writes must require durable SharedPreferences commit.');
 assert.ok(nativeBridge.includes('WidgetSecretStore.save(getContext(), key);') && nativeBridge.includes('call.reject("Không thể lưu khóa thời tiết an toàn cho widget."'), 'Widget-key save failures must not report success.');
 assert.ok(widgetSecretStore.includes('private static SecretKey existingKey()'), 'Widget reads must require the original Keystore key.');
@@ -144,4 +150,4 @@ const migrationFailureBranch = migrationFailure.slice(0, migrationFailureEnd);
 assert.ok(migrationFailureEnd >= 0 && !migrationFailureBranch.includes('clearLegacyGoogleAccessToken();'), 'Failed encrypted migration must not delete the legacy Google token.');
 
 
-console.log('Android API-key vault security and migration: 70 assertions passed.');
+console.log('Android API-key vault security and migration: 76 assertions passed.');
