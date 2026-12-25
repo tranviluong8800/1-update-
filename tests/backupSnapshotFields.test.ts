@@ -1,4 +1,4 @@
-import { parseBackupSnapshotText } from '../src/services/googleDriveSync';
+import { LocalDatabaseSnapshot, overwriteLocalDatabase, parseBackupSnapshotText } from '../src/services/googleDriveSync';
 
 function assertEqual(actual: unknown, expected: unknown, label: string): void {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -83,4 +83,36 @@ for (const invalid of invalidBusinessBackups) {
   if (!rejected) throw new Error('Backup with invalid or duplicate business IDs must be rejected');
 }
 
-console.log('Backup snapshot field preservation: 12 assertions passed.');
+// The restore writer must validate before the first localStorage mutation.
+const originalStorageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+const restoreWrites: Array<[string, string]> = [];
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: () => null,
+    setItem: (key: string, value: string) => restoreWrites.push([key, value]),
+    removeItem: () => {},
+  },
+});
+try {
+  let rejectedBeforeWrite = false;
+  try {
+    overwriteLocalDatabase({
+      ...restored,
+      orders: [{ id: 'duplicate-order' }, { id: 'duplicate-order' }],
+    } as unknown as LocalDatabaseSnapshot);
+  } catch {
+    rejectedBeforeWrite = true;
+  }
+  if (!rejectedBeforeWrite || restoreWrites.length !== 0) {
+    throw new Error('Invalid backup must be rejected before any localStorage write');
+  }
+} finally {
+  if (originalStorageDescriptor) {
+    Object.defineProperty(globalThis, 'localStorage', originalStorageDescriptor);
+  } else {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+}
+
+console.log('Backup snapshot field preservation: 13 assertions passed.');
