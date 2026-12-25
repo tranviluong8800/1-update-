@@ -3354,6 +3354,14 @@ export default function App() {
       customerName: normalizeVietnamesePersonName(payload.customerName),
       address: normalizeVietnameseAddress(payload.address),
     };
+    const currentCustomers = safeArray<Customer>(customers);
+    const previousCustomer = findCustomerForOrder(existing, currentCustomers);
+    const matchedTargetCustomer = findCustomerForOrder(normalizedPayload, currentCustomers);
+    const sameCustomerName = previousCustomer
+      && stripAccentsLower(previousCustomer.name || '')
+        === stripAccentsLower(normalizedPayload.customerName || '');
+    const targetCustomer = matchedTargetCustomer || (sameCustomerName ? previousCustomer : undefined);
+    const targetCustomerId = targetCustomer?.id || `cus-${Date.now()}`;
     const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
       === stripAccentsLower(existing.productName || '');
     // Older React orders have no inventoryId/stockDeducted metadata. Their stock
@@ -3378,6 +3386,7 @@ export default function App() {
     const updatedOrder: Order = {
       ...existing,
       ...normalizedPayload,
+      customerId: targetCustomerId,
       inventoryId: canDeductNewInventory ? requestedInventory?.id : undefined,
       quantity: newQuantity,
       stockDeducted: preserveLegacyInventoryState ? existing.stockDeducted : canDeductNewInventory,
@@ -3389,7 +3398,10 @@ export default function App() {
             : 'pending',
     };
 
-    setOrders((prev) => safeArray<Order>(prev).map((o) => (o.id === orderId ? updatedOrder : o)));
+    const nextOrders = safeArray<Order>(orders).map((order) =>
+      order.id === orderId ? updatedOrder : order
+    );
+    setOrders(nextOrders);
     const stockDeltas = new Map<string, number>();
     if (oldInventory) stockDeltas.set(oldInventory.id, (stockDeltas.get(oldInventory.id) || 0) + oldQuantity);
     if (canDeductNewInventory && requestedInventory) {
@@ -3402,28 +3414,62 @@ export default function App() {
       }));
     }
 
-    const totalDelta = updatedOrder.totalPrice - existing.totalPrice;
-    const debtDelta = updatedOrder.remainingAmount - existing.remainingAmount;
-    const cleanPhone = normalizeVNPhone(updatedOrder.phone);
-
-    setCustomers((prev) =>
-      safeArray<Customer>(prev).map((c) => {
-        if (
-          normalizeVNPhone(c.phone) === cleanPhone ||
-          stripAccentsLower(c.name) === stripAccentsLower(updatedOrder.customerName)
-        ) {
-          return {
-            ...c,
-            name: updatedOrder.customerName,
-            address: updatedOrder.address || c.address,
-            lastProduct: updatedOrder.productName,
-            totalSpent: Math.max(0, c.totalSpent + totalDelta),
-            totalDebt: Math.max(0, c.totalDebt + debtDelta),
-          };
+    setCustomers((prev) => {
+      const rows = safeArray<Customer>(prev);
+      let working = rows;
+      if (!working.some((customer) => customer.id === targetCustomerId)) {
+        working = [{
+          id: targetCustomerId,
+          name: updatedOrder.customerName,
+          phone: updatedOrder.phone || '0900000000',
+          address: updatedOrder.address,
+          lastProduct: '',
+          lastOrderCode: '',
+          lastOrderDate: '',
+          totalSpent: 0,
+          totalDebt: 0,
+          orderCount: 0,
+        }, ...working];
+      }
+      const affectedIds = new Set<string>([
+        ...(previousCustomer?.id ? [previousCustomer.id] : []),
+        targetCustomerId,
+      ]);
+      return working.map((customer) => {
+        if (!affectedIds.has(customer.id)) return customer;
+        const linkedOrders = nextOrders.filter((order) => {
+          if (order.customerId) return order.customerId === customer.id;
+          return Boolean(findCustomerForOrder(order, [customer]));
+        });
+        const latest = [...linkedOrders].sort((left, right) =>
+          String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
+        )[0];
+        const updatedCustomer: Customer = {
+          ...customer,
+          totalSpent: linkedOrders.reduce((sum, order) => sum + Number(order.totalPrice || 0), 0),
+          totalDebt: linkedOrders.reduce((sum, order) => sum + Math.max(0, Number(order.remainingAmount || 0)), 0),
+          orderCount: linkedOrders.length,
+          lastProduct: latest?.productName || '',
+          lastOrderCode: latest?.orderCode || '',
+          lastOrderDate: latest?.createdAt || '',
+        };
+        if (customer.id === targetCustomerId) {
+          const oldPhone = String(customer.phone || '').trim();
+          const nextPhone = String(updatedOrder.phone || '').trim();
+          const aliases = [...(customer.phoneAliases || [])];
+          if (oldPhone && nextPhone && normalizeVNPhone(oldPhone) !== normalizeVNPhone(nextPhone)) {
+            if (!aliases.some((phone) => normalizeVNPhone(phone) === normalizeVNPhone(oldPhone))) {
+              aliases.push(oldPhone);
+            }
+          }
+          updatedCustomer.name = updatedOrder.customerName;
+          updatedCustomer.phone = nextPhone || oldPhone || '0900000000';
+          updatedCustomer.address = updatedOrder.address || customer.address;
+          updatedCustomer.phoneAliases = aliases;
         }
-        return c;
-      })
-    );
+        return updatedCustomer;
+      });
+    });
 
     if (networkStatus !== 'online') {
       setPendingSyncOrders((prev) =>
