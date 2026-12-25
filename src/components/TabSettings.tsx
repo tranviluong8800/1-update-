@@ -578,19 +578,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   };
 
   useEffect(() => {
-    const handleApiVaultError = (event: Event) => {
-      const detail = (event as CustomEvent<{ message?: string }>).detail;
-      showCapsuleNotice({
-        severity: 'warning',
-        title: 'Kho API Key bảo mật',
-        message: String(detail?.message || 'Không lưu được API Key vào Android Keystore.'),
-      });
-    };
-    window.addEventListener('vl-native-api-vault-error', handleApiVaultError);
-    return () => window.removeEventListener('vl-native-api-vault-error', handleApiVaultError);
-  }, []);
-
-  useEffect(() => {
     void initServiceApiKeys().then((k) => setServiceKeys(k));
     const unsubSvc = subscribeServiceApiKeys(setServiceKeys);
     void initFirebaseConfig().then((diag) => {
