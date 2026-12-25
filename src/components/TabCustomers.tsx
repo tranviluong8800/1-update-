@@ -48,14 +48,28 @@ interface TabCustomersProps {
 }
 
 function doesRecordBelongToCustomer(
-  rec: { phone?: string; customerName: string },
-  customer: Customer
+  rec: { customerId?: string; phone?: string; customerName?: string },
+  customer: Customer,
+  allCustomers: Customer[]
 ): boolean {
-  const cPhone = normalizeVNPhone(customer.phone || '');
-  const rPhone = normalizeVNPhone(rec.phone || '');
-  if (cPhone && rPhone) return cPhone === rPhone;
-  // Fall back to name only when one side has no phone; never override a phone mismatch.
-  return stripAccentsLower(rec.customerName) === stripAccentsLower(customer.name);
+  const recordCustomerId = String(rec.customerId || '').trim();
+  if (recordCustomerId) return recordCustomerId === customer.id;
+
+  const recordPhone = normalizeVNPhone(rec.phone || '');
+  const placeholderPhone = normalizeVNPhone('0900000000');
+  const hasRealPhone = Boolean(recordPhone && recordPhone !== placeholderPhone);
+  const customerPhones = [customer.phone, ...(customer.phoneAliases || [])]
+    .map((phone) => normalizeVNPhone(phone || ''))
+    .filter(Boolean);
+
+  if (hasRealPhone) return customerPhones.includes(recordPhone);
+
+  const recordName = stripAccentsLower(rec.customerName || '');
+  if (!recordName || recordName !== stripAccentsLower(customer.name || '')) return false;
+  const sameNameCustomers = allCustomers.filter(
+    (item) => stripAccentsLower(item.name || '') === recordName
+  );
+  return sameNameCustomers.length === 1 && sameNameCustomers[0].id === customer.id;
 }
 
 const GoogleLogoSvg: React.FC = () => (
@@ -183,14 +197,14 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     if (!calendarTarget) return [];
     const matchingOrderIds = new Set(
       orders
-        .filter((o) => doesRecordBelongToCustomer(o, calendarTarget))
+        .filter((o) => doesRecordBelongToCustomer(o, calendarTarget, customers))
         .map((o) => o.id)
     );
     return calendarReminders
       .filter(
         (r) =>
           matchingOrderIds.has(r.orderId) ||
-          doesRecordBelongToCustomer(r, calendarTarget)
+          doesRecordBelongToCustomer(r, calendarTarget, customers)
       )
       .sort((a, b) => {
         if (a.targetDateIso !== b.targetDateIso) {
@@ -204,7 +218,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     if (!calendarTarget) return [];
     return orders.filter(
       (o) =>
-        doesRecordBelongToCustomer(o, calendarTarget) &&
+        doesRecordBelongToCustomer(o, calendarTarget, customers) &&
         !o.warranty?.trim() &&
         !o.notes?.toLowerCase().includes('bảo hành')
     );
@@ -327,9 +341,9 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
           style={{ gridTemplateColumns: `repeat(${customerColumns}, minmax(0, 1fr))` }}
         >
           {filtered.map((customer) => {
-            const matchingForCard = calendarReminders.filter((r) => doesRecordBelongToCustomer(r, customer));
+            const matchingForCard = calendarReminders.filter((r) => doesRecordBelongToCustomer(r, customer, customers));
             const allSynced = matchingForCard.length > 0 && matchingForCard.every((r) => r.syncStatus === 'synced');
-            const matchingOrders = orders.filter((o) => doesRecordBelongToCustomer(o, customer));
+            const matchingOrders = orders.filter((o) => doesRecordBelongToCustomer(o, customer, customers));
             const sortedOrders = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
             const latestOrder = sortedOrders[0];
             const currentDebt = matchingOrders.length ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0) : Math.max(0, customer.totalDebt || 0);
@@ -464,7 +478,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
       {selectedCustomerId && (() => {
         const customer = customers.find((item) => item.id === selectedCustomerId);
         if (!customer) return null;
-        const matchingOrders = orders.filter((order) => doesRecordBelongToCustomer(order, customer));
+        const matchingOrders = orders.filter((order) => doesRecordBelongToCustomer(order, customer, customers));
         const debt = matchingOrders.length ? matchingOrders.reduce((sum, order) => sum + Math.max(0, order.remainingAmount || 0), 0) : Math.max(0, customer.totalDebt || 0);
         const sortedCustomerOrders = [...matchingOrders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         const latestOrder = sortedCustomerOrders[0];
