@@ -105,4 +105,22 @@ test('exhausted YouTube API failures clear the single-flight cache for a future 
   assert.equal(await retry, api);
 });
 
-console.log('YouTube IFrame API bounded-retry and single-flight coverage: 4 runtime tests.');
+
+test('YouTube timeout restores the previous global callback when the API appeared without a ready event', async () => {
+  const env = makeEnvironment();
+  const load = createYouTubeIframeApiLoader<FakeApi>(20, 1);
+  const previousReady = () => {};
+  env.windowLike.onYouTubeIframeAPIReady = previousReady;
+
+  const request = load(env.windowLike, env.documentLike);
+  const api: FakeApi = { Player: class FakePlayer {} };
+  env.windowLike.YT = api;
+
+  assert.equal(await request, api);
+  assert.equal(env.windowLike.onYouTubeIframeAPIReady, previousReady,
+    'Timeout success must restore, not retain, the attempt callback');
+  assert.equal(env.scripts[0]?.removed, false,
+    'A script that exposed YT.Player must not be removed during fallback');
+});
+
+console.log('YouTube IFrame API bounded-retry and single-flight coverage: 5 runtime tests.');

@@ -73,8 +73,10 @@ export function createYouTubeIframeApiLoader<TApi extends { Player?: unknown }>(
       windowLike.onYouTubeIframeAPIReady = handleReady;
       timeoutId = setTimeout(() => {
         const api = windowLike.YT?.Player ? windowLike.YT : null;
+        // Always restore the previous global callback when this attempt settles,
+        // including the fallback case where YT.Player appeared without our ready event.
+        restoreReadyHandler();
         if (!api) {
-          restoreReadyHandler();
           // Remove a script which never completed so a later attempt can retry.
           try { script?.remove(); } catch { /* Ignore a detached script. */ }
         }
