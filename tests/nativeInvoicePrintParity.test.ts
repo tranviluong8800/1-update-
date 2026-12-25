@@ -7,11 +7,17 @@ const nativeInvoice = readFileSync(
 );
 const app = readFileSync('src/App.tsx', 'utf8');
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const printer = readFileSync('src/utils/bluetoothPrinter.ts', 'utf8');
 
 assert.ok(nativeInvoice.includes('var includeImage by remember { mutableStateOf(true) }'), 'Native invoice must default to showing product images, matching Web.');
 assert.ok(nativeInvoice.includes('var includeBankLogo by remember { mutableStateOf(true) }'), 'Native invoice must default to showing bank logos, matching Web.');
 const nativeTemplateList = nativeInvoice.slice(nativeInvoice.indexOf('private val nativeInvoiceTemplateOptions = listOf('), nativeInvoice.indexOf('\n)'));
 assert.equal(nativeTemplateList.split('NativeInvoiceTemplateOption(').length - 1, 20, 'Native invoice must expose all 20 supported template choices.');
+const nativeTemplateIds = nativeTemplateList.split('NativeInvoiceTemplateOption("').slice(1).map((entry) => entry.split('"')[0]);
+const webTemplateSection = printer.split('export const INVOICE_TEMPLATES: InvoiceTemplateMeta[] = [')[1]?.split('\n];')[0] || '';
+const webTemplateIds = webTemplateSection.split("id: '").slice(1).map((entry) => entry.split("'")[0]);
+assert.deepEqual(nativeTemplateIds.sort(), webTemplateIds.sort(), 'Native invoice template IDs must exactly match the 20 Web invoice template IDs.');
+
 assert.ok(nativeInvoice.includes('vl_invoice_media_options_v1'), 'Native invoice media options must persist between sessions.');
 assert.ok(nativeInvoice.includes('.put("includeImage", includeImage)'), 'Native print actions must carry the product-image option.');
 assert.ok(nativeInvoice.includes('.put("includeBankLogo", includeBankLogo)'), 'Native print actions must carry the bank-logo option.');
@@ -44,4 +50,4 @@ assert.ok(app.includes('.template-showroom_luxury .invoice-header h1,.template-m
 
 assert.ok(bridge.includes('copies?: number;'), 'The Native Wi-Fi bridge must accept a copy count.');
 
-console.log('Native invoice print parity: 24 assertions passed.');
+console.log('Native invoice print parity: 25 assertions passed.');
