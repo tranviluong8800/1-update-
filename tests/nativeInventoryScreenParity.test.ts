@@ -37,7 +37,7 @@ assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?:"{}")'), '
 assert.ok(inventory.includes('repo.saveInventory(uid,row)'), 'Native inventory edits must persist through the Room repository.');
 assert.ok(source.includes('private fun decodeNativeInventoryBitmap(context: Context, rawValue: String)'), 'Native inventory must decode its stored image URLs for the detail view.');
 assert.ok(inventory.includes('NativeInventoryImagePreview('), 'Inventory cards and details must render actual image previews where supported.');
-assert.ok(source.includes('bitmap = bitmap.asImageBitmap()'), 'Native previews must render decoded Android bitmaps.');
+assert.ok(source.includes('bitmap = decodedBitmap.asImageBitmap()'), 'Native previews must render decoded Android bitmaps without delegated-state smart-cast errors.');
 assert.ok(source.includes('produceState<android.graphics.Bitmap?>(initialValue = null, key1 = imageUrl)'), 'Native image decoding must be keyed by the selected image so stale previews are cleared.');
 assert.ok(source.includes('withContext(Dispatchers.IO)'), 'Base64 and image URI decoding must run off the Android UI thread.');
 assert.ok(source.includes('import kotlinx.coroutines.Dispatchers'), 'Native inventory must use the IO dispatcher for decoding.');
