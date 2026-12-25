@@ -44,6 +44,21 @@ assert.ok(native.includes('JSONObject().put("apps", array)'), 'Native app select
 assert.ok(app.includes("window.addEventListener('vl-native-monitored-apps-updated', handleNativeMonitoredAppsUpdated)"), 'App must subscribe to the Native monitored-app selection event.');
 assert.ok(app.includes('setApps(next)'), 'App must update its shared monitored-app state from Native selection.');
 assert.ok(app.includes("saveStorageSafe('vl_monitored_apps', apps)"), 'Native selection must persist to the existing vl_monitored_apps key through App state.');
+assert.ok(native.includes('readNativeWebStorage(activity, "vl_notifications")'), 'Native Notification screen must hydrate React read markers from the shared notification storage.');
+assert.ok(native.includes('saved.optBoolean("readAloud", false)'), 'Native unread filtering must respect the existing React readAloud marker.');
+assert.ok(native.includes('val unreadSelectedNotifications = notifications.filter'), 'Native screen must only show unread notifications from selected apps, matching React.');
+assert.ok(native.includes('item.optString("packageName") in selectedPackages'), 'Native visible notification list must respect the selected monitored-app set.');
+assert.ok(native.includes('!readStatusById.getOrDefault(nativeNotificationId(item), item.optBoolean("readAloud", false))'), 'Native unread filtering must use both persisted read state and the notification payload fallback.');
+assert.ok(native.includes('fun markAllSelectedNotificationsRead()'), 'Native mark-all must operate only on the selected app subset.');
+assert.ok(native.includes('val selectedIds = notifications'), 'Native mark-all must identify the exact selected-app notification IDs.');
+assert.ok(native.includes('readStatusById = readStatusById + selectedIds.associateWith { true }'), 'Native mark-all must immediately update the visible unread state.');
+assert.ok(native.includes('readStatusById = readStatusById + (nativeNotificationId(item) to true)'), 'Reading or marking one notification must optimistically mark that same notification read.');
+assert.ok(native.includes('onClick = { markAllSelectedNotificationsRead() }'), 'The Native mark-all control must use the selected-app read action.');
+assert.ok(native.includes('if (selectedPackages.isEmpty()) "Chưa chọn ứng dụng nào để theo dõi."'), 'Native empty state must explain when no apps are selected.');
+assert.ok(native.includes('else if (unreadSelectedNotifications.isEmpty()) "Không còn thông báo chưa đọc từ các ứng dụng đã chọn."'), 'Native empty state must distinguish no unread data from no data at all.');
+assert.ok(app.includes("window.addEventListener('vl-native-monitored-apps-updated', handleNativeMonitoredAppsUpdated)"), 'App must accept Native monitored-app updates.');
+assert.ok(app.includes('return () => window.removeEventListener(\'vl-native-monitored-apps-updated\', handleNativeMonitoredAppsUpdated)'), 'App must remove the Native monitored-app event listener on unmount.');
+
 
 
 assert.ok(app.includes("settings.notificationReadMode || 'selected'"), 'App must consume the Native-selected mode.');
@@ -65,4 +80,4 @@ assert.ok(service.includes('"important".equals(readMode)'), 'Native service must
 assert.ok(service.includes('"off".equals(readMode)'), 'Native service must continue to support notification reading off mode.');
 assert.ok(service.includes('readDuringDnd'), 'Native service must continue to respect the DND setting.');
 
-console.log('Native Notification read-mode and DND parity: 43 assertions passed.');
+console.log('Native Notification read-mode and DND parity: 57 assertions passed.');
