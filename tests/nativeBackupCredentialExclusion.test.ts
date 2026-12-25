@@ -7,6 +7,7 @@ const extractionRules = readFileSync('android/app/src/main/res/xml/data_extracti
 
 const deviceBoundCredentialFiles = [
   'vl_weather_widget_secret_v1.xml',
+  'vl_notification_recent_private.xml',
   'vl_secure_api_vault.xml',
   'vl_secure_service_api_vault.xml',
   'viluong_google_drive_auth_v1.xml',
@@ -37,4 +38,4 @@ assert.ok(extractionRules.includes('domain="external" path="Download/VILUONG_BUS
 assert.ok(extractionRules.includes('domain="file" path="VILUONG_BUSINESS_DB_BACKUP/"'), 'Internal fallback pre-Room archives must be excluded from Android 12+ cloud backup and device transfer.');
 
 
-console.log('Android backup credential exclusions: 21 assertions passed.');
+console.log('Android backup credential exclusions: 27 assertions passed.');
