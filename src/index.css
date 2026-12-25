@@ -496,6 +496,11 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
 .vl-video-fullscreen-shell {
   position: fixed !important;
   inset: 0 !important;
+  /* Follow VisualViewport after Android WebView orientation/immersive changes. */
+  left: var(--vl-video-viewport-left, 0px) !important;
+  top: var(--vl-video-viewport-top, 0px) !important;
+  right: var(--vl-video-viewport-right, 0px) !important;
+  bottom: var(--vl-video-viewport-bottom, 0px) !important;
   z-index: 2147483000 !important;
   display: flex !important;
   flex-direction: column !important;
