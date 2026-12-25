@@ -30,4 +30,4 @@ assert.ok(!extractionRules.includes('domain="file"'), 'Android 12+ backup must r
 assert.ok(!legacyRules.includes('path="vl_weather_calendar_widget.xml"'), 'Widget style and weather cache preferences must remain eligible for backup.');
 assert.ok(!extractionRules.includes('path="vl_weather_calendar_widget.xml"'), 'Shared widget display preferences must not be lost during device transfer.');
 
-console.log('Android backup credential exclusions: 13 assertions passed.');
+console.log('Android backup credential exclusions: 19 assertions passed.');
