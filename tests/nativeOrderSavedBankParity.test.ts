@@ -29,7 +29,7 @@ const bankCatalogStart = nativeSales.indexOf('private val nativeBankOptions = li
 const bankCatalogEnd = nativeSales.indexOf('private fun nativeBankSearchKey', bankCatalogStart);
 assert.ok(bankCatalogStart >= 0 && bankCatalogEnd > bankCatalogStart, 'Native order form must have a self-contained bank catalog.');
 const bankCatalog = nativeSales.slice(bankCatalogStart, bankCatalogEnd);
-assert.equal((bankCatalog.match(/NativeBankOption\\(/g) || []).length, 49, 'Native bank picker must keep the complete 49-entry React fallback bank/wallet catalog.');
+assert.equal((bankCatalog.match(/NativeBankOption\(/g) || []).length, 49, 'Native bank picker must keep the complete 49-entry React fallback bank/wallet catalog.');
 for (const bankCode of ['VCB', 'CTG', 'BIDV', 'AGR', 'TCB', 'MB', 'ACB', 'VPB', 'STB', 'TPB', 'MOMO', 'ZALOPAY', 'VTMONEY']) {
   assert.ok(bankCatalog.includes('"' + bankCode + '"'), 'Native bank catalog must include ' + bankCode + '.');
 }
