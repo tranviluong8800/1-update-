@@ -75,6 +75,8 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     var wifiPrinterName by remember { mutableStateOf("") }
     var wifiPrinterIp by remember { mutableStateOf("") }
     var wifiPrinterPort by remember { mutableStateOf(9100) }
+    var wifiPrinters by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var wifiPrinterMenuOpen by remember { mutableStateOf(false) }
     var printStatus by remember { mutableStateOf("") }
     var templateMenuOpen by remember { mutableStateOf(false) }
     var lastResultToken by remember { mutableStateOf("") }
@@ -132,11 +134,29 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             includeImage = saved.optBoolean("includeImage", true)
             includeBankLogo = saved.optBoolean("includeBankLogo", true)
         }
-        readNativeWebStorage(activity, "vl_saved_wifi_printer_v1") { raw ->
+        readNativeWebStorage(activity, "vl_settings") { raw ->
             val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
-            wifiPrinterName = saved.optString("name", "")
-            wifiPrinterIp = saved.optString("ip", "")
-            wifiPrinterPort = saved.optInt("port", 9100).coerceIn(1, 65535)
+            val array = saved.optJSONArray("wifiPrinters")
+            wifiPrinters = if (array == null) emptyList() else
+                (0 until array.length()).mapNotNull { index ->
+                    array.optJSONObject(index)?.let { JSONObject(it.toString()) }
+                }.take(6)
+            val defaultPrinter = saved.optJSONObject("defaultWifiPrinter")
+            if (defaultPrinter != null && defaultPrinter.optString("ip").isNotBlank()) {
+                wifiPrinterName = defaultPrinter.optString("name", "")
+                wifiPrinterIp = defaultPrinter.optString("ip", "")
+                wifiPrinterPort = defaultPrinter.optInt("port", 9100).coerceIn(1, 65535)
+            } else {
+                readNativeWebStorage(activity, "vl_saved_wifi_printer_v1") { legacyRaw ->
+                    val legacy = try { JSONObject(legacyRaw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
+                    val fallback = if (legacy.optString("ip").isNotBlank()) legacy else wifiPrinters.firstOrNull()
+                    if (fallback != null) {
+                        wifiPrinterName = fallback.optString("name", "")
+                        wifiPrinterIp = fallback.optString("ip", "")
+                        wifiPrinterPort = fallback.optInt("port", 9100).coerceIn(1, 65535)
+                    }
+                }
+            }
         }
     }
 
@@ -369,6 +389,46 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 else "Chưa lưu máy in Wi-Fi. Có thể cài trong Cài đặt.",
                                 color = TextMuted, fontSize = 11.sp
                             )
+                            if (wifiPrinters.isNotEmpty()) {
+                                Box {
+                                    OutlinedButton(onClick = { wifiPrinterMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Chọn trong " + wifiPrinters.size + " máy in đã lưu")
+                                    }
+                                    DropdownMenu(
+                                        expanded = wifiPrinterMenuOpen,
+                                        onDismissRequest = { wifiPrinterMenuOpen = false }
+                                    ) {
+                                        wifiPrinters.forEach { printer ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        printer.optString("name", "Máy in") + " · " +
+                                                            printer.optString("ip") + ":" + printer.optInt("port", 9100)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    wifiPrinterName = printer.optString("name", "")
+                                                    wifiPrinterIp = printer.optString("ip", "")
+                                                    wifiPrinterPort = printer.optInt("port", 9100).coerceIn(1, 65535)
+                                                    wifiPrinterMenuOpen = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    sendInvoiceAction(
+                                        "invoice:saveWifiPrinter",
+                                        JSONObject().put("name", wifiPrinterName)
+                                            .put("ip", wifiPrinterIp).put("port", wifiPrinterPort)
+                                    )
+                                    printStatus = "Đang lưu máy in Wi-Fi mặc định..."
+                                },
+                                enabled = wifiPrinterIp.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Lưu máy in đang chọn làm mặc định") }
                             OutlinedButton(onClick = { printSelected("invoice:printBluetooth") }, modifier = Modifier.fillMaxWidth()) {
                                 Text("In qua Bluetooth đã ghép nối")
                             }

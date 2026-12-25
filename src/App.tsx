@@ -5316,6 +5316,33 @@ export default function App() {
         });
       }
     },
+    'invoice:saveWifiPrinter': (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      const item = payload as { name?: unknown; ip?: unknown; port?: unknown };
+      const ip = String(item.ip || '').trim();
+      const port = Math.max(1, Math.min(65535, Math.trunc(Number(item.port) || 9100)));
+      if (!ip || ip.length > 64) {
+        persistNativeShellActionResult('invoice:saveWifiPrinter', { message: 'Địa chỉ IP máy in không hợp lệ.' });
+        return;
+      }
+      const saved = {
+        id: `wifi-${ip}-${port}`,
+        name: String(item.name || '').trim() || `Máy in ${ip}`,
+        ip,
+        port,
+        lastConnectedAt: new Date().toISOString(),
+      };
+      setSettings((previous) => ({
+        ...previous,
+        defaultWifiPrinter: saved,
+        wifiPrinters: [
+          saved,
+          ...(previous.wifiPrinters || []).filter((printer) => !(printer.ip === ip && printer.port === port)),
+        ].slice(0, 6),
+      }));
+      try { localStorage.setItem('vl_saved_wifi_printer_v1', JSON.stringify(saved)); } catch {}
+      persistNativeShellActionResult('invoice:saveWifiPrinter', { message: 'Đã lưu máy in mặc định: ' + saved.name });
+    },
     'invoice:saveMediaOptions': (payload) => {
       if (!payload || typeof payload !== 'object') return;
       try {
