@@ -898,7 +898,12 @@ export default function App() {
   const [wakeTestSignal, setWakeTestSignal] = useState(0);
   const [assistantStopSignal, setAssistantStopSignal] = useState(0);
   const [wakeTestRemainder, setWakeTestRemainder] = useState<string | undefined>(undefined);
-  const [activeProactiveVoiceSuggestion, setActiveProactiveVoiceSuggestion] = useState<ProactiveNotifSuggestion | null>(null);
+  const [activeProactiveVoiceSuggestion, setActiveProactiveVoiceSuggestionState] = useState<ProactiveNotifSuggestion | null>(null);
+  const activeProactiveVoiceSuggestionRef = useRef<ProactiveNotifSuggestion | null>(null);
+  const setActiveProactiveVoiceSuggestion = (value: ProactiveNotifSuggestion | null) => {
+    activeProactiveVoiceSuggestionRef.current = value;
+    setActiveProactiveVoiceSuggestionState(value);
+  };
   const [nativeBubbleOverlayActive, setNativeBubbleOverlayActive] = useState(false);
   const proactiveReplyTimerRef = useRef<number | null>(null);
   const proactiveReplyHandlerRef = useRef<((command: string) => boolean) | null>(null);
@@ -4787,7 +4792,7 @@ export default function App() {
   };
 
   const clearProactiveVoiceSession = (suggestionId: string) => {
-    if (activeProactiveVoiceSuggestion?.id !== suggestionId) return;
+    if (activeProactiveVoiceSuggestionRef.current?.id !== suggestionId) return;
     if (proactiveReplyTimerRef.current) {
       window.clearTimeout(proactiveReplyTimerRef.current);
       proactiveReplyTimerRef.current = null;
@@ -5013,7 +5018,7 @@ export default function App() {
   const handleClearProactiveSuggestions = () => {
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
     proactiveReplyTimerRef.current = null;
-    if (activeProactiveVoiceSuggestion) {
+    if (activeProactiveVoiceSuggestionRef.current) {
       setAssistantStopSignal((value) => value + 1);
     }
     setActiveProactiveVoiceSuggestion(null);
