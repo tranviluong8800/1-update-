@@ -5,7 +5,7 @@ const source = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeSalesScreens.kt',
   'utf8',
 );
-const start = source.indexOf('internal fun NativeInventoryScreen(uid: String)');
+const start = source.indexOf('internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInventoryPrefill) -> Unit)');
 assert.ok(start >= 0, 'Native inventory screen must exist.');
 const inventory = source.slice(start);
 
@@ -30,5 +30,18 @@ assert.ok(inventory.includes('imageUrls.filterIndexed { imageIndex, _ -> imageIn
 assert.ok(inventory.includes('imageUrls = (imageUrls + converted).distinct().take(8)'), 'Image selection must remain capped at eight unique images.');
 assert.ok(inventory.includes('val row=JSONObject(editing?.toString()?:"{}")'), 'Inventory edits must start from the original JSON row to retain fields not yet exposed in Native UI.');
 assert.ok(inventory.includes('repo.saveInventory(uid,row)'), 'Native inventory edits must persist through the Room repository.');
+assert.ok(inventory.includes('onQuickCreateOrder(NativeInventoryPrefill('), 'Inventory cards must offer a direct handoff to create an order.');
+assert.ok(inventory.includes('inventoryId=item.string("id")'), 'Quick-created orders must keep the exact inventory ID link.');
+assert.ok(inventory.includes('price=item.number("price")'), 'Quick-created orders must use the stored inventory price.');
+const orderScreen = source.slice(0, start);
+assert.ok(orderScreen.includes('LaunchedEffect(inventoryPrefill)'), 'The Native order form must consume the inventory handoff.');
+assert.ok(orderScreen.includes('inventoryId = selected.inventoryId'), 'The order form must preselect the original inventory row.');
+assert.ok(orderScreen.includes('productImage = selected.imageUrls.firstOrNull().orEmpty()'), 'The order form must prefill the first stored product image.');
+const shell = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt',
+  'utf8',
+);
+assert.ok(shell.includes('VlSalesSection.INVENTORY -> NativeInventoryScreen(uid, onQuickCreateOrder)'), 'The Sales shell must wire the inventory action into navigation.');
+assert.ok(shell.includes('orderInventoryPrefill = item'), 'The shell must retain the selected inventory prefill until the order form consumes it.');
 
-console.log('Native inventory parity regression: 23 assertions passed.');
+console.log('Native inventory parity regression: 31 assertions passed.');
