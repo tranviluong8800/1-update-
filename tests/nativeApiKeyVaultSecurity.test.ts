@@ -38,6 +38,19 @@ assert.ok(apiManager.includes('nativeApiKeyVaultWriteQueue'), 'Concurrent AI-key
 assert.ok(apiManager.includes('export async function flushNativeApiKeyVaultWrites()'), 'Native API-key UI must be able to await durable vault completion.');
 assert.ok(apiManager.includes('if (nativeApiKeyVaultWriteError)'), 'Queued vault failures must be returned to the waiting save flow.');
 assert.ok(tabSettings.includes('await flushNativeApiKeyVaultWrites()'), 'AI key save, paste and test flows must wait for encrypted persistence before reporting success or testing.');
+const saveSlotHandler = tabSettings.slice(
+  tabSettings.indexOf('const handleSaveSlot = async'),
+  tabSettings.indexOf('const handlePasteToSlot', tabSettings.indexOf('const handleSaveSlot = async')),
+);
+assert.ok(saveSlotHandler.indexOf('await flushNativeApiKeyVaultWrites()') < saveSlotHandler.indexOf("severity: 'success'"), 'AI slot save success must be shown only after the Keystore write succeeds.');
+const pasteSlotHandler = tabSettings.slice(
+  tabSettings.indexOf('const handlePasteToSlot'),
+  tabSettings.indexOf('const handleTestSlot'),
+);
+assert.ok(pasteSlotHandler.indexOf('await flushNativeApiKeyVaultWrites()') < pasteSlotHandler.indexOf("severity: 'success'"), 'Clipboard-paste success must wait for the Keystore write.');
+const testSlotHandler = tabSettings.slice(tabSettings.indexOf('const handleTestSlot'), tabSettings.indexOf('useEffect(() => {', tabSettings.indexOf('const handleTestSlot')));
+assert.ok(testSlotHandler.indexOf('await flushNativeApiKeyVaultWrites()') < testSlotHandler.indexOf('testApiKeySlot(target)'), 'Live API testing must not run before the key is durably stored.');
+
 assert.ok(apiManager.includes('apiKeyVaultInitialization'), 'Concurrent API-vault hydration calls must share one initialization promise.');
 assert.ok(apiManager.includes('ứng dụng sẽ thử lại khi cầu nối sẵn sàng'), 'A temporarily unavailable Capacitor bridge must not permanently suppress later vault hydration retries.');
 
@@ -83,4 +96,4 @@ assert.ok(widgetRead.includes('existingKey()'), 'Widget decryption must use an e
 assert.ok(!widgetRead.includes('getOrCreateKey()'), 'Widget reads must not generate replacement keys that invalidate old ciphertext.');
 assert.ok(widgetSecretStore.includes('.commit()'), 'Widget secret changes must use a committed encrypted write.');
 
-console.log('Android API-key vault security and migration: 50 assertions passed.');
+console.log('Android API-key vault security and migration: 53 assertions passed.');
