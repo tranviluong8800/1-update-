@@ -21,6 +21,12 @@ assert.ok(handler.includes('const shouldSpeak =') && handler.includes('opts?.ski
   'Native Notification Reader must continue to respect Native TTS ownership');
 assert.ok(handler.includes('settings.notificationReadingEnabled !== false'),
   'Notification Reader settings must continue controlling ordinary notification speech');
+assert.ok(handler.includes('const inquiry = fromSystemStatusBar ? null : detectCustomerInquiry('),
+  'Native Reader events must not create Assistant inquiry prompts inside the Reader handler');
+assert.ok(handler.includes('assistantWorkEligible: fromSystemStatusBar'),
+  'New Native History entries must be marked for the separate Assistant Work scanner');
+assert.ok(handler.includes("source: fromSystemStatusBar ? 'native' : 'internal'"),
+  'History must retain the source boundary for the independent Assistant Work pipeline');
 assert.ok(handler.includes("readMode !== 'off'"),
   'Notification Reader off mode must continue suppressing ordinary notification speech');
 assert.ok(handler.includes('setActiveProactiveVoiceSuggestion(savedSuggestion)'),
@@ -28,4 +34,4 @@ assert.ok(handler.includes('setActiveProactiveVoiceSuggestion(savedSuggestion)')
 assert.ok(handler.includes('handleCreateOrderFromProactiveSuggestion(savedSuggestion)'),
   'Existing create-order action must remain available to the separate Assistant Work flow');
 
-console.log('Notification Reader / Assistant Work boundary: 8 assertions passed.');
+console.log('Notification Reader / Assistant Work boundary: 12 assertions passed.');
