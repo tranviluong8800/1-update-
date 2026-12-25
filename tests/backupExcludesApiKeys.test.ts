@@ -12,6 +12,11 @@ const secrets = [
   'vl_test_maps_key_must_not_leave_backup',
   'vl_test_google_access_token_must_not_leave_backup',
   'vl_test_firebase_web_key_must_not_leave_backup',
+  'vl_test_settings_api_key_must_not_leave_backup',
+  'vl_test_settings_access_token_must_not_leave_backup',
+  'vl_test_settings_client_secret_must_not_leave_backup',
+  'vl_test_settings_password_must_not_leave_backup',
+  'vl_test_nested_firebase_api_key_must_not_leave_backup',
 ] as const;
 const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 const values = new Map<string, string>([
@@ -30,6 +35,22 @@ const values = new Map<string, string>([
   ['vl_orders', JSON.stringify([{ id: 'order-1', totalPrice: 100 }])],
   ['vl_customers', JSON.stringify([{ id: 'customer-1', name: 'Khách thử' }])],
   ['vl_inventory', JSON.stringify([{ id: 'machine-1', name: 'Máy thử' }])],
+  ['vl_settings', JSON.stringify({
+    ownerName: 'Chủ cửa hàng',
+    businessName: 'Vĩ Lương',
+    googleEmail: 'shop@example.invalid',
+    googlePasswordMasked: '••••••',
+    firebaseProjectId: 'viluong-test-project',
+    apiKey: secrets[6],
+    accessToken: secrets[7],
+    clientSecret: secrets[8],
+    password: secrets[9],
+    nested: {
+      firebaseConfig: { apiKey: secrets[10], projectId: 'viluong-test-project' },
+      serviceApiKeys: { googleMaps: secrets[6] },
+      safePreference: 'keep-this-value',
+    },
+  })],
 ]);
 
 Object.defineProperty(globalThis, 'localStorage', {
@@ -54,9 +75,14 @@ try {
   assert.ok(!('firebaseConfig' in snapshot), 'Backup snapshot must not expose runtime Firebase configuration');
   assert.ok(json.includes('order-1'), 'Business records must remain included in JSON backup');
   assert.ok(json.includes('customer-1'), 'Customer records must remain included in JSON backup');
+  assert.ok(json.includes('businessName'), 'Non-secret application settings must remain in the backup');
+  assert.ok(json.includes('googleEmail'), 'The Google account label must remain in the backup');
+  assert.ok(json.includes('viluong-test-project'), 'The non-secret Firebase project ID must remain in the backup');
+  assert.ok(json.includes('••••••'), 'The masked legacy password display value must remain intact');
+  assert.ok(json.includes('keep-this-value'), 'Nested non-secret settings must remain intact');
 } finally {
   if (original) Object.defineProperty(globalThis, 'localStorage', original);
   else Reflect.deleteProperty(globalThis, 'localStorage');
 }
 
-console.log('Backup credential exclusion: 19 assertions passed.');
+console.log('Backup credential exclusion: 34 assertions passed.');

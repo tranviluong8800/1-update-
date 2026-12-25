@@ -145,6 +145,43 @@ export function parseBackupDateFromFileName(fileName: string): {
   };
 }
 
+const BACKUP_CREDENTIAL_KEY_NAMES = new Set([
+  'firebaseconfig',
+  'credential',
+  'credentials',
+  'secret',
+  'privatekey',
+  'password',
+  'passwordmasked',
+  'maskedpassword',
+]);
+
+function isBackupCredentialField(key: string): boolean {
+  const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  // Preserve the explicitly masked legacy display field; all actual credential
+  // fields are removed, including nested fields from older settings versions.
+  if (normalized === 'googlepasswordmasked'
+    || normalized === 'passwordmasked'
+    || normalized === 'maskedpassword') return false;
+
+  return normalized.includes('apikey')
+    || normalized.endsWith('token')
+    || BACKUP_CREDENTIAL_KEY_NAMES.has(normalized)
+    || normalized.endsWith('password');
+}
+
+function stripBackupCredentialFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripBackupCredentialFields);
+  if (!value || typeof value !== 'object') return value;
+
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, nestedValue] of Object.entries(value as Record<string, unknown>)) {
+    if (isBackupCredentialField(key)) continue;
+    sanitized[key] = stripBackupCredentialFields(nestedValue);
+  }
+  return sanitized;
+}
+
 export function collectLocalDatabase(): LocalDatabaseSnapshot {
   return {
     app: 'VĨ LƯƠNG BUSINESS',
@@ -153,7 +190,7 @@ export function collectLocalDatabase(): LocalDatabaseSnapshot {
     orders: safeJsonParse<Order[]>(localStorage.getItem('vl_orders'), []),
     customers: safeJsonParse<Customer[]>(localStorage.getItem('vl_customers'), []),
     inventory: safeJsonParse<InventoryItem[]>(localStorage.getItem('vl_inventory'), []),
-    settings: safeJsonParse<AppSettings | undefined>(localStorage.getItem('vl_settings'), undefined),
+    settings: stripBackupCredentialFields(safeJsonParse<AppSettings | undefined>(localStorage.getItem('vl_settings'), undefined)) as AppSettings | undefined,
     savedBank: safeJsonParse<BankAccountSaved | undefined>(localStorage.getItem('vl_saved_bank'), undefined),
     monitoredApps: safeJsonParse<MonitoredApp[] | undefined>(localStorage.getItem('vl_monitored_apps'), undefined),
     notifications: safeJsonParse<NotificationItem[] | undefined>(localStorage.getItem('vl_notifications'), undefined),
