@@ -5590,11 +5590,20 @@ export default function App() {
                           onEditOrder={(ord) => handleEditOrderFromList(ord)}
                           onDeleteOrder={handleDeleteOrder}
                           onDeleteCustomer={(customer) => {
-                            const linkedOrders = safeArray<Order>(orders).filter((order) =>
-                              findCustomerForOrder(order, customers)?.id === customer.id
-                            );
+                            const customerName = stripAccentsLower(customer.name || '');
+                            const placeholderPhone = normalizeVNPhone('0900000000');
+                            const linkedOrders = safeArray<Order>(orders).filter((order) => {
+                              if (findCustomerForOrder(order, customers)?.id === customer.id) return true;
+                              const hasStableCustomerId = Boolean(String(order.customerId || '').trim());
+                              const orderPhone = normalizeVNPhone(order.phone || '');
+                              const hasRealPhone = Boolean(orderPhone && orderPhone !== placeholderPhone);
+                              const isAmbiguousLegacyLink = !hasStableCustomerId
+                                && !hasRealPhone
+                                && stripAccentsLower(order.customerName || '') === customerName;
+                              return isAmbiguousLegacyLink;
+                            });
                             if (linkedOrders.length > 0) {
-                              speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết. Hãy giữ hồ sơ để bảo toàn lịch sử.');
+                              speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết hoặc đơn cũ chưa xác định được hồ sơ. Hãy giữ hồ sơ để bảo toàn lịch sử.');
                               return;
                             }
                             persistBusinessDeletionMarker('customers', customer.id);
