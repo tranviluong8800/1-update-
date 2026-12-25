@@ -110,6 +110,12 @@ const identityCases: Array<[
   ], true],
   [{ customerName: 'Nguyễn Văn A', phone: '0901234567' }, customerRows, false],
   [{ customerName: 'Nguyễn Văn A', phone: '0907654321' }, customerRows, true],
+  [{ customerName: 'Khách A', phone: '0902222222' }, [
+    { id: 'alias-owner', name: 'Khách A', phone: '0901111111', phoneAliases: ['0902222222'] } as Customer,
+  ], false],
+  [{ customerName: 'NGUYEN VAN A', phone: '0900000000' }, [
+    { id: 'accent-owner', name: 'Nguyễn Văn A', phone: '0900000000' } as Customer,
+  ], false],
   [{ customerName: 'Khách Lẻ', phone: '0900000000' }, [
     { id: 'other', name: 'Khách Lẻ', phone: '0900000000' } as Customer,
   ], false],
