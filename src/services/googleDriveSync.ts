@@ -555,10 +555,11 @@ export async function uploadBackupToDrive(options: {
   format: 'json' | 'csv';
   customFileName?: string;
   overwriteFileId?: string;
+  snapshot?: LocalDatabaseSnapshot;
 }): Promise<DriveUploadResult> {
   const token = requireAccessToken();
   const folder = await ensureBackupFolder(options.folderName || DEFAULT_DRIVE_FOLDER_NAME);
-  const snapshot = collectLocalDatabase();
+  const snapshot = options.snapshot || collectLocalDatabase();
 
   const content =
     options.format === 'json'
@@ -712,6 +713,7 @@ export async function runSmartBackup(options?: {
           folderName: DEFAULT_DRIVE_FOLDER_NAME,
           format: 'json',
           customFileName: parts.fileName,
+          snapshot,
         });
         driveUploaded = true;
         if (uploadRes.overwritten) overwrittenToday = true;
