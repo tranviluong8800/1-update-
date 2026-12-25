@@ -212,7 +212,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         }
         return a.type === 'delivery' ? -1 : 1;
       });
-  }, [calendarTarget, calendarReminders, orders]);
+  }, [calendarTarget, calendarReminders, orders, customers]);
 
   const customerOrdersWithoutWarranty = useMemo(() => {
     if (!calendarTarget) return [];
@@ -222,7 +222,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         !o.warranty?.trim() &&
         !o.notes?.toLowerCase().includes('bảo hành')
     );
-  }, [calendarTarget, orders]);
+  }, [calendarTarget, orders, customers]);
 
   const openCalendarModalForCustomer = (customer: Customer) => {
     setCalendarTarget(customer);
