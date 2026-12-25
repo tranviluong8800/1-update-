@@ -854,19 +854,17 @@ internal fun NativeCustomersScreen(
         }
     }
 
-    fun normalizedPhone(value:String):String = value.filter(Char::isDigit)
     fun belongsToCustomer(order:JSONObject, customer:JSONObject):Boolean {
         val orderId=order.string("customerId").trim()
         val customerId=customer.string("id").trim()
         if(orderId.isNotEmpty() && customerId.isNotEmpty()) return orderId==customerId
-        val orderPhone=normalizedPhone(order.string("phone"))
+        val orderPhone=order.string("phone").trim()
         val knownPhones=mutableListOf(customer.string("phone"))
         customer.optJSONArray("phoneAliases")?.let { aliases ->
             for(index in 0 until aliases.length()) knownPhones.add(aliases.optString(index,""))
         }
         if(orderPhone.isNotEmpty()) return knownPhones.any { known ->
-            val digits=normalizedPhone(known)
-            digits.isNotEmpty() && (digits==orderPhone || (digits.length>=9 && orderPhone.length>=9 && digits.takeLast(9)==orderPhone.takeLast(9)))
+            NativeCustomerPhoneMatcher.matches(known, orderPhone)
         }
         return order.string("customerName").trim().equals(customer.string("name").trim(),true)
     }
