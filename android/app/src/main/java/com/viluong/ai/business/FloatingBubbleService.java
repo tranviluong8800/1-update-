@@ -39,6 +39,7 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.TypedValue;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -557,6 +558,18 @@ public class FloatingBubbleService extends Service {
     public void onCreate() {
         super.onCreate();
 
+        // Android services are process-singletons, but a stale instance can briefly
+        // survive a restart. Detach its WindowManager view before claiming ownership.
+        FloatingBubbleService previous = activeService;
+        if (previous != null && previous != this) {
+            try {
+                previous.removeOverlayImmediatelyOnMain();
+                previous.cancelAllSessionTimersOnMain();
+                previous.cancelResumeWakeTimerOnMain();
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not clear stale assistant overlay owner", error);
+            }
+        }
         activeService = this;
         mainHandler = new Handler(Looper.getMainLooper());
 
@@ -637,7 +650,9 @@ public class FloatingBubbleService extends Service {
         currentState = BubbleState.IDLE;
         currentCaption = "";
         overlayAttached = false;
-        activeService = null;
+        if (activeService == this) {
+            activeService = null;
+        }
 
         AiForegroundService.syncWakePauseFromSavedState();
 
@@ -2612,10 +2627,24 @@ public class FloatingBubbleService extends Service {
 
             try (
                 java.io.InputStream in =
-                    context.getAssets().open("viluong_business_icon.png")
+                    context.getAssets().open("vl_assistant_logo.webp.b64");
+                java.io.ByteArrayOutputStream bytes =
+                    new java.io.ByteArrayOutputStream()
             ) {
-                loaded = BitmapFactory.decodeStream(in);
-            } catch (Exception ignored) {
+                byte[] buffer = new byte[4096];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    bytes.write(buffer, 0, read);
+                }
+                byte[] imageBytes = Base64.decode(
+                    bytes.toString("UTF-8").trim(),
+                    Base64.DEFAULT
+                );
+                loaded = BitmapFactory.decodeByteArray(
+                    imageBytes, 0, imageBytes.length
+                );
+            } catch (Exception error) {
+                Log.e(TAG, "Unable to load shared VL assistant logo asset", error);
             }
 
             orbBitmap = loaded;
