@@ -10,4 +10,9 @@
     <!-- Pre-Room database archives contain business/customer data and are user-shared manually, not system-backed up. -->
     <exclude domain="external" path="Download/VILUONG_BUSINESS_DB_BACKUP/" />
     <exclude domain="file" path="VILUONG_BUSINESS_DB_BACKUP/" />
+    <!-- Room AES-GCM rows depend on a device-bound Android Keystore alias; restore business snapshots through the app's Google Drive restore instead. -->
+    <exclude domain="database" path="viluong_business_native.db" />
+    <exclude domain="database" path="viluong_business_native.db-wal" />
+    <exclude domain="database" path="viluong_business_native.db-shm" />
+    <exclude domain="database" path="viluong_business_native.db-journal" />
 </full-backup-content>

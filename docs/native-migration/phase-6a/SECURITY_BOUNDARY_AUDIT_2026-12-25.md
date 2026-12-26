@@ -574,3 +574,11 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Removed `CALL_PHONE` and `SEND_SMS` from the manifest after the native phone helper was confirmed to use only `ACTION_DIAL` and no direct-call branch exists.
 - Kept the old `sendSms` bridge method for compatibility, but it now opens `ACTION_SENDTO` and explicitly returns `sent=false` / `composerOpened=true`; it never calls `SmsManager` and never claims a text was sent before the user confirms inside the SMS app.
 - Added regression coverage that both manifest permissions stay absent, direct SMS sending remains absent, and the system dialer/SMS composer paths remain available. HONOR/MagicOS UI and permission-prompt testing remains open.
+
+
+## Addendum 19 — Exclude device-bound Room ciphertext from Android system backup (26-12-2026)
+
+- Excluded only `viluong_business_native.db` and its SQLite `-wal`, `-shm`, and `-journal` sidecars from legacy Android backup, Android 12+ cloud backup and device-to-device transfer. The AES-GCM ciphertext depends on an Android Keystore alias that is not portable to the destination device; backing up the database without the key creates an unusable restore.
+- Android backup remains enabled for safe preferences and unrelated app files/database content. Business data migration between devices must use the app's portable JSON/Google Drive snapshot restore or an explicitly exported user archive; do not depend on OS restoration of the Room ciphertext file.
+- Updated `nativeBackupCredentialExclusion.test.ts` to enforce these four exact exclusions in both modern backup modes while preventing a broad database-domain exclusion.
+- This changes device-transfer behavior and requires a real HONOR clean-install/restore test before the Stage 3 gate can close.

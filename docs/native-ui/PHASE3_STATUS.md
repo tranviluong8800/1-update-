@@ -288,3 +288,11 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Gỡ hai quyền `CALL_PHONE` và `SEND_SMS`; gọi điện dùng system dialer, SMS dùng system composer nên app không cần tự gọi hoặc tự gửi.
 - Bridge `sendSms` cũ giữ nguyên tên cho tương thích nhưng chuyển sang `ACTION_SENDTO`, trả `sent=false` / `composerOpened=true`; user bấm Gửi trong app SMS mới gửi.
 - Không xóa các luồng tìm số liên hệ, xác nhận cuộc gọi hoặc soạn tin nhắn. Guard phải xác nhận không có SmsManager/direct ACTION_CALL.
+
+
+## Đồng bộ Android Auto Backup với Room Keystore — 26-12-2026
+
+- Loại đúng bốn file Room `viluong_business_native.db`, `-wal`, `-shm`, `-journal` khỏi Android cloud backup và device-to-device transfer. Ciphertext AES-GCM phụ thuộc alias Android Keystore trên thiết bị nguồn; sao chép file DB mà không có alias không tạo ra bản restore dùng được.
+- Không tắt Android backup toàn app: shared preferences không chứa secret vẫn được sao lưu; các database không liên quan cũng không bị loại. Dữ liệu nghiệp vụ cần chuyển máy/khôi phục dùng bản JSON snapshot Google Drive hoặc bản backup người dùng chủ động xuất.
+- Regression `nativeBackupCredentialExclusion.test.ts` xác nhận bốn file Room bị loại ở cả legacy backup, cloud backup và device transfer, trong khi không exclude toàn bộ database domain.
+- Cần thử restore thực tế trên máy HONOR sạch để xác nhận app nạp snapshot Google Drive sau cài đặt và không dựa vào SQLite ciphertext từ OS backup.
