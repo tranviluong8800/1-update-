@@ -394,7 +394,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   <div className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-2 space-y-2" onClick={(e) => e.stopPropagation()}>
                     <p className="text-[11px] font-extrabold truncate">THAO TÁC · {customer.name} · #{latestOrder.orderCode}</p>
                     {confirmDeleteOrderId === latestOrder.id ? (
-                      <div className="space-y-2">
+                      <div className="space-y-2" role="alertdialog" aria-modal="true" aria-label={`Xác nhận xóa đơn ${latestOrder.orderCode} của khách ${customer.name}`}>
                         <p className="text-[11px] font-semibold text-red-700 dark:text-red-300">Xác nhận xóa đơn #{latestOrder.orderCode} của khách {customer.name} ({latestOrder.productName})? Lịch giao máy/bảo hành liên quan cũng sẽ bị xóa.</p>
                         <div className="flex gap-2">
                           <button type="button" onClick={() => { onDeleteOrder?.(latestOrder.id); setConfirmDeleteOrderId(null); setHeldCustomerId(null); }} className="min-h-[34px] rounded-lg bg-red-600 px-3 text-[11px] font-extrabold text-white"><span aria-hidden="true">🗑️ </span>Xác nhận xóa</button>
