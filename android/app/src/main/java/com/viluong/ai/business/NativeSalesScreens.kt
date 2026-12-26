@@ -1601,7 +1601,7 @@ internal fun NativeCustomersScreen(
                         ) {
                             val contactResult = NativeGoogleContactsCalendar.syncContact(
                                 context,
-                                JSONObject().put("name", row.optString("name")).put("phone", row.optString("phone"))
+                                JSONObject().put("name", row.optString("name")).put("phone", row.optString("phone")).put("address", row.optString("address"))
                             )
                             val status = JSONObject()
                                 .put("enabled", true)
