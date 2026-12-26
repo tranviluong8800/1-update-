@@ -1925,11 +1925,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     </div>
                   )}
 
-                  <div className="pt-2 flex justify-between items-end">
-                    <div className="text-[12px] text-[#475569]">
-                      {shopAddressDisplay && <p>{shopAddressDisplay}</p>}
-                      <p className="italic">{tplMeta.name}</p>
-                    </div>
+                  <div className="pt-2 flex justify-end items-end">
                     <div className="text-right">
                       <p className="text-[13px] font-bold">Người lập phiếu / Xác nhận</p>
                       {renderSignatureGraphic()}
