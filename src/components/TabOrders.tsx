@@ -80,6 +80,8 @@ interface OrderDraftState {
   paymentDeposit?: PaymentDetail;
   paymentRemaining?: PaymentDetail;
   paymentTransactions?: PaymentTransaction[];
+  manualRemainingStr?: string | null;
+  manualRemainingCollectedBaseline?: number;
   aiPasteText: string;
 }
 
@@ -309,6 +311,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     initialDraft?.paymentRemaining
   );
   const [paymentTransactions, setPaymentTransactions] = useState<PaymentTransaction[]>(initialDraft?.paymentTransactions || []);
+  const [manualRemainingStr, setManualRemainingStr] = useState<string | null>(initialDraft?.manualRemainingStr ?? null);
+  const [manualRemainingCollectedBaseline, setManualRemainingCollectedBaseline] = useState<number>(initialDraft?.manualRemainingCollectedBaseline ?? (initialDraft?.paymentTransactions || []).reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0));
   const [editingPaymentTransactionId, setEditingPaymentTransactionId] = useState<string | null>(null);
   const [shippingPayment, setShippingPayment] = useState<PaymentDetail | undefined>(initialDraft?.shippingPayment);
   const [activePaymentSheet, setActivePaymentSheet] = useState<'deposit' | 'remaining' | 'shipping' | null>(null);
@@ -518,6 +522,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       paymentDeposit,
       paymentRemaining,
       paymentTransactions,
+      manualRemainingStr,
+      manualRemainingCollectedBaseline,
       aiPasteText,
     });
   }, [
@@ -547,6 +553,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     paymentDeposit,
     paymentRemaining,
     paymentTransactions,
+    manualRemainingStr,
+    manualRemainingCollectedBaseline,
     aiPasteText,
   ]);
 
@@ -583,6 +591,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setPaymentDeposit(undefined);
     setPaymentRemaining(undefined);
     setPaymentTransactions([]);
+    setManualRemainingStr(null);
+    setManualRemainingCollectedBaseline(0);
     setEditingPaymentTransactionId(null);
     setShippingPayment(undefined);
     clearOrderDraftStorage();
@@ -595,6 +605,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   useEffect(() => {
     if (prefill) {
       const isEditingTarget = Boolean(prefill.editingOrderId);
+      setManualRemainingStr(null);
+      setManualRemainingCollectedBaseline(0);
       setEditingOrderId(prefill.editingOrderId || null);
       setEditingOrderCode(prefill.editingOrderCode || null);
       setPrefillNotice(prefill.autoFillNotice || '');
@@ -722,7 +734,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     }
 
     setPaymentRemaining(order.paymentRemaining);
-    setPaymentTransactions(Array.isArray(order.paymentTransactions) ? order.paymentTransactions : []);
+    const existingTransactions = Array.isArray(order.paymentTransactions) ? order.paymentTransactions : [];
+    setPaymentTransactions(existingTransactions);
+    setManualRemainingStr(formatMoneyInput(Math.max(0, Number(order.remainingAmount) || 0)));
+    setManualRemainingCollectedBaseline(existingTransactions.reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0));
     setEditingPaymentTransactionId(null);
     setShippingPayment(order.shippingPayment);
     setShippingPaidBy(order.shippingPaidBy || 'customer');
@@ -738,7 +753,11 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const shippingFee = parseMoneyInput(shippingStr);
   const shippingAdjustment = shippingPaidBy === 'customer' ? shippingFee : 0;
   const remainingCollected = paymentTransactions.reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
-  const remainingAmount = Math.max(0, totalPrice + shippingAdjustment - depositAmount - remainingCollected);
+  const calculatedRemainingAmount = Math.max(0, totalPrice + shippingAdjustment - depositAmount - remainingCollected);
+  const manualRemainingDelta = remainingCollected - manualRemainingCollectedBaseline;
+  const remainingAmount = manualRemainingStr !== null ? Math.max(0, parseMoneyInput(manualRemainingStr) - manualRemainingDelta) : calculatedRemainingAmount;
+  const handleManualRemainingChange = (value: string) => { setManualRemainingCollectedBaseline(remainingCollected); setManualRemainingStr(formatMoneyInput(value)); setBypassedValidation(false); };
+  const handleManualRemainingBlur = () => { if (manualRemainingStr !== null) setManualRemainingStr(formatMoneyInput(manualRemainingStr)); };
 
 
   useEffect(() => {
@@ -761,6 +780,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       };
     } else if (
       totalPrice > 0 &&
+      manualRemainingStr === null &&
       (paymentDeposit || paymentRemaining || paymentTransactions.length > 0) &&
       effectiveDep + remainingCollected + effectiveRem !== expectedTotal
     ) {
@@ -1680,6 +1700,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                   const foundInv = inventory.find((i) => i.id === val);
                   if (foundInv) {
                     setProductName(foundInv.name);
+                    setManualRemainingStr(null);
                     setTotalPriceStr(formatMoneyInput(foundInv.price));
                     if (foundInv.imageUrl) setProductImage(foundInv.imageUrl);
                     const condWarranty = foundInv.condition?.match(
@@ -1741,7 +1762,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 type="text"
                 inputMode="numeric"
                 value={totalPriceStr}
-                onChange={(e) => { setTotalPriceStr(formatMoneyInput(e.target.value)); setBypassedValidation(false); }}
+                onChange={(e) => { setManualRemainingStr(null); setTotalPriceStr(formatMoneyInput(e.target.value)); setBypassedValidation(false); }}
                 onBlur={() => setTotalPriceStr((v) => v.trim() ? formatMoneyInput(v) : '0')}
                 placeholder="0"
                 className={`w-full min-h-[44px] px-3.5 text-sm font-mono font-bold tabular-nums app-input ${fieldIssues.totalPrice ? 'input-error-shake border-red-500 bg-red-50/50' : ''}`}
@@ -1756,7 +1777,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 <div className="mt-3 grid grid-cols-2 items-end gap-2.5">
                   <div className="min-w-0 space-y-1.5"><label className="text-xs font-bold">Số tiền cọc (₫)</label>
                     <input ref={(el) => { fieldRefs.current.depositAmount = el; }} type="text" inputMode="numeric" value={depositStr}
-                      onChange={(e) => { const formatted = formatMoneyInput(e.target.value); setDepositStr(formatted); setBypassedValidation(false); if (paymentDeposit) setPaymentDeposit({ ...paymentDeposit, amount: parseMoneyInput(formatted) }); }}
+                      onChange={(e) => { const formatted = formatMoneyInput(e.target.value); setManualRemainingStr(null); setDepositStr(formatted); setBypassedValidation(false); if (paymentDeposit) setPaymentDeposit({ ...paymentDeposit, amount: parseMoneyInput(formatted) }); }}
                       onBlur={() => setDepositStr((v) => v.trim() ? formatMoneyInput(v) : '0')} placeholder="0"
                       className={`app-input min-h-[44px] w-full px-3 text-sm font-mono font-bold tabular-nums ${fieldIssues.depositAmount ? 'input-error-shake border-red-500 bg-red-50/50' : ''}`} />
                     {renderFieldErrorBubble('depositAmount')}
@@ -1772,11 +1793,11 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-extrabold"><span>Phí vận chuyển · {formatVND(shippingFee)}</span><span className="text-xs app-text-muted">Mở ▾</span></summary>
                 <div className="mt-3 space-y-3">
                   <div className="space-y-1.5"><label className="text-xs font-bold">Phí vận chuyển (₫)</label>
-                    <input type="text" inputMode="numeric" value={shippingStr} onChange={(e) => setShippingStr(formatMoneyInput(e.target.value))} onBlur={() => setShippingStr((v) => v.trim() ? formatMoneyInput(v) : '0')} placeholder="0" className="app-input min-h-[44px] w-full px-3 text-sm font-mono font-bold tabular-nums" />
+                    <input type="text" inputMode="numeric" value={shippingStr} onChange={(e) => { setManualRemainingStr(null); setShippingStr(formatMoneyInput(e.target.value)); }}} onBlur={() => setShippingStr((v) => v.trim() ? formatMoneyInput(v) : '0')} placeholder="0" className="app-input min-h-[44px] w-full px-3 text-sm font-mono font-bold tabular-nums" />
                   </div>
                   <div className="flex flex-wrap items-center gap-2"><span className="text-[11px] font-bold app-text-muted">Bên trả phí:</span>
-                    <button type="button" onClick={() => setShippingPaidBy('customer')} className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${shippingPaidBy === 'customer' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Khách trả</button>
-                    <button type="button" onClick={() => setShippingPaidBy('owner')} className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${shippingPaidBy === 'owner' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Chủ trả</button>
+                    <button type="button" onClick={() => { setManualRemainingStr(null); setShippingPaidBy('customer'); }} className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${shippingPaidBy === 'customer' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Khách trả</button>
+                    <button type="button" onClick={() => { setManualRemainingStr(null); setShippingPaidBy('owner'); }} className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${shippingPaidBy === 'owner' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Chủ trả</button>
                   </div>
                   <div className="space-y-1.5"><label className="text-xs font-bold">Thông tin nhận phí vận chuyển</label>
                     <button type="button" onClick={() => { setEditingPaymentTransactionId(null); setActivePaymentSheet('shipping'); }} className="app-card min-h-[44px] w-full rounded-xl px-2.5 py-2 text-left text-[11px] font-bold">
@@ -1785,26 +1806,24 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                   </div>
                 </div>
               </details>
-              <details className="app-card-muted rounded-2xl p-3">
-                <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-extrabold"><span>Thanh toán còn lại · Còn nợ {formatVND(remainingAmount)}</span><span className="text-xs app-text-muted">Lịch sử thu ▾</span></summary>
-                <div className="mt-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2"><span className="text-xs app-text-muted">Đã thu {formatVND(remainingCollected)}</span>
-                    <button type="button" disabled={remainingAmount <= 0} onClick={() => { setEditingPaymentTransactionId(null); setActivePaymentSheet('remaining'); }} className="btn-glass-3d min-h-[36px] rounded-xl px-3 text-xs font-extrabold disabled:opacity-40">+ Thu tiền</button>
-                  </div>
-                  {paymentTransactions.length === 0 ? <p className="py-2 text-center text-xs app-text-muted">Chưa có lần thu tiền nào.</p> : paymentTransactions.map((transaction) => (
-                    <div key={transaction.id} className="app-card flex items-center justify-between gap-2 rounded-xl p-2.5">
-                      <div className="min-w-0"><p className="text-sm font-extrabold tabular-nums">{formatVND(transaction.amount)}</p>
-                        <p className="truncate text-[10px] app-text-muted">{transaction.method === 'cash' ? 'Tiền mặt' : [transaction.bankName, transaction.accountNumber, transaction.accountName].filter(Boolean).join(' · ')} · {new Date(transaction.paidAt).toLocaleString('vi-VN')}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button type="button" onClick={() => { setEditingPaymentTransactionId(transaction.id); setActivePaymentSheet('remaining'); }} className="btn-glass-secondary min-h-[32px] rounded-lg px-2 text-[10px] font-bold">Sửa</button>
-                        <button type="button" onClick={() => setPaymentTransactions((items) => items.filter((item) => item.id !== transaction.id))} className="btn-glass-danger min-h-[32px] rounded-lg px-2 text-[10px] font-bold">Xóa</button>
-                      </div>
-                    </div>
-                  ))}
-                  {renderFieldErrorBubble('paymentSplit')}
+              <div className="app-card-muted rounded-2xl p-3 space-y-2">
+                <label className="flex min-h-[30px] items-center justify-between gap-2 text-sm font-extrabold"><span>Thanh toán còn lại · Còn nợ</span><span className="text-[10px] app-text-muted">Có thể chỉnh sửa</span></label>
+                <div className="flex items-center gap-2">
+                  <input type="text" inputMode="numeric" aria-label="Chỉnh sửa số tiền còn nợ" value={manualRemainingStr !== null ? manualRemainingStr : formatMoneyInput(remainingAmount)} onChange={(e) => handleManualRemainingChange(e.target.value)} onBlur={handleManualRemainingBlur} className="app-input min-h-[44px] min-w-0 flex-1 px-3 text-base font-mono font-extrabold tabular-nums" />
+                  <button type="button" disabled={remainingAmount <= 0} onClick={() => { setEditingPaymentTransactionId(null); setActivePaymentSheet('remaining'); }} className="btn-glass-3d min-h-[44px] rounded-xl px-3 text-xs font-extrabold disabled:opacity-40">+ Thu tiền</button>
                 </div>
-              </details>
+                <details className="pt-1"><summary className="cursor-pointer list-none text-xs font-extrabold app-text-muted">Lịch sử thu ({paymentTransactions.length}) ▾</summary>
+                  <div className="mt-2 space-y-2"><div className="text-xs app-text-muted">Đã thu {formatVND(remainingCollected)}</div>
+                    {paymentTransactions.length === 0 ? <p className="py-2 text-center text-xs app-text-muted">Chưa có lần thu tiền nào.</p> : paymentTransactions.map((transaction) => (
+                      <div key={transaction.id} className="app-card flex items-center justify-between gap-2 rounded-xl p-2.5">
+                        <div className="min-w-0"><p className="text-sm font-extrabold tabular-nums">{formatVND(transaction.amount)}</p><p className="truncate text-[10px] app-text-muted">{transaction.method === 'cash' ? 'Tiền mặt' : [transaction.bankName, transaction.accountNumber, transaction.accountName].filter(Boolean).join(' · ')} · {new Date(transaction.paidAt).toLocaleString('vi-VN')}</p></div>
+                        <div className="flex shrink-0 items-center gap-1"><button type="button" onClick={() => { setEditingPaymentTransactionId(transaction.id); setActivePaymentSheet('remaining'); }} className="btn-glass-secondary min-h-[32px] rounded-lg px-2 text-[10px] font-bold">Sửa</button><button type="button" onClick={() => setPaymentTransactions((items) => items.filter((item) => item.id !== transaction.id))} className="btn-glass-danger min-h-[32px] rounded-lg px-2 text-[10px] font-bold">Xóa</button></div>
+                      </div>
+                    ))}
+                    {renderFieldErrorBubble('paymentSplit')}
+                  </div>
+                </details>
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -1820,11 +1839,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </div>
           </div>
 
-          <div className="app-card-muted p-4 flex items-center justify-between">
-            <span className="text-sm font-bold">Số tiền khách còn phải thanh toán:</span>
-            <span className="text-xl font-extrabold font-mono tabular-nums text-purple-700 dark:text-purple-300">
-              {formatVND(remainingAmount)}
-            </span>
+          <div className="app-card-muted p-4 flex items-center justify-between gap-3">
+            <label htmlFor="order-remaining-amount" className="min-w-0 text-sm font-bold">Số tiền khách còn phải thanh toán:</label>
+            <input id="order-remaining-amount" type="text" inputMode="numeric" aria-label="Sửa số tiền khách còn phải thanh toán" value={manualRemainingStr !== null ? manualRemainingStr : formatMoneyInput(remainingAmount)} onChange={(e) => handleManualRemainingChange(e.target.value)} onBlur={handleManualRemainingBlur} className="app-input min-h-[48px] w-[52%] min-w-0 px-2 text-right text-xl font-extrabold font-mono tabular-nums text-purple-700 dark:text-purple-300" />
           </div>
 
           <details className="app-card-muted rounded-2xl p-3">
