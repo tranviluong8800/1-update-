@@ -53,7 +53,7 @@ import com.getcapacitor.Plugin;
 import java.util.List;
 import java.util.Locale;
 
-public class MainActivity extends BridgeActivity {
+public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowserHost {
     public static final String EXTRA_LOCK_SCREEN_WAKE = "vl_lock_screen_wake";
     public static final String EXTRA_WAKE_WORD_DETECTED = "vl_wake_word_detected";
     public static final String EXTRA_WAKE_REMAINDER = "vl_wake_remainder";
