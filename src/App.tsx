@@ -7260,7 +7260,6 @@ export default function App() {
                     }
                     handleSelectTab(tab.id);
                   }}
-                  disabled={!settings.assistantEnabled}
                   aria-label={assistantNavListening ? 'Trợ lý AI đang nghe' : tab.label}
                   aria-current={active ? 'page' : undefined}
                   aria-pressed={assistantNavListening}
