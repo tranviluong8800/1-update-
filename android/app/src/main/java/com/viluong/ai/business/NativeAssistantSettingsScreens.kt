@@ -326,6 +326,26 @@ internal fun NativeAssistantScreen(uid: String) {
     fun sendCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty() || busy) return
+
+        // Deterministic native navigation is handled locally and never sent to a
+        // remote model or to the old React/WebView application.
+        val route = NativeAssistantNavigationCommands.match(command)
+        if (route != null) {
+            NativeShellNavigation.navigate(route.destination)
+            val userMessage = NativeAssistantMessage(UUID.randomUUID().toString(), "user", command)
+            val assistantMessage = NativeAssistantMessage(UUID.randomUUID().toString(), "assistant", route.spokenReply)
+            val updatedMessages = (messages + userMessage + assistantMessage).takeLast(60)
+            messages = updatedMessages
+            val stored = JSONArray()
+            updatedMessages.forEach { item ->
+                stored.put(JSONObject().put("id", item.id).put("role", item.role).put("text", item.text))
+            }
+            NativeSettingsStore.put(context, "vl_chat_messages", stored.toString())
+            status = route.spokenReply
+            coordinator.enqueueAssistantSpeech(route.spokenReply, true)
+            input = ""
+            return
+        }
         pendingBaseline = messages.size
         busy = true
         status = "Đang xử lý câu hỏi..."
