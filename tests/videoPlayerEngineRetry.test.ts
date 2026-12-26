@@ -7,8 +7,10 @@ const tabWeb = readFileSync(resolve(process.cwd(), 'src/components/TabWeb.tsx'),
 
 assert.match(engine, /const \[retryVersion, setRetryVersion\] = useState\(0\)/,
   'Video engine must hold a retry generation');
-assert.match(engine, /\[playerState\.video\.currentTrack\?\.id, playerState\.activeChannel, retryVersion\]/,
-  'Changing retry generation must tear down and remount the same current video');
+assert.match(engine, /\[enabled, playerState\.video\.currentTrack\?\.id, playerState\.activeChannel, retryVersion\]/,
+  'Changing suspension state or retry generation must tear down and remount the same current video');
+assert.match(engine, /if \(!enabled\) \{[\s\S]*?stopEngine\(\);\s*return;/,
+  'Disabling the video engine must release the iframe while preserving the mounted TabWeb owner');
 assert.match(engine, /const retryCurrentVideo = \(\) => \{[\s\S]*?isLoading: true,[\s\S]*?errorMessage: null,[\s\S]*?setRetryVersion\(\(version\) => version \+ 1\)/,
   'Retry action must reset failure telemetry and remount the player');
 assert.match(engine, /forcePlayOnRetryRef\.current = true/,
