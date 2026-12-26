@@ -3028,6 +3028,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           if (mediaKind === 'movie') {
             // Never enter the WebView/YouTube iframe player for voice movie commands.
             // Use the guarded native Intent path; links remain available as manual fallback.
+            closeAndStopMedia();
+            setActiveEmbed(null);
+            onSetWebMediaPlayerVisible(false);
+            setMediaViewMode('hidden');
             outcome = await triggerPlayMusic(title, artist, 'movie', true);
             const launch = await openMovieExternally(title, outcome.searchResult.externalOptions);
             musicSpokenReply = launch.pendingUnlock
