@@ -55,6 +55,7 @@ import {
   nativeRequestEnableBluetooth,
   nativeOpenSmsComposer,
   nativeSetDeviceAlarm,
+  nativeGetSystemVolume,
   nativeSetSystemVolume,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
@@ -2127,21 +2128,27 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             break;
           }
           case 'volume_up': {
-            const nextVol = audioTaskManager.adjustUserMediaVolume(15);
+            const current = await nativeGetSystemVolume('media');
+            const result = await nativeSetSystemVolume('media', Math.min(100, (current?.value ?? settings.mediaVolume ?? 50) + 10));
+            const nextVol = result.value ?? Math.min(100, (current?.value ?? settings.mediaVolume ?? 50) + 10);
             onUpdateSettings({ mediaVolume: nextVol });
-            reply = `Đã tăng âm lượng nhạc lên ${nextVol}%.`;
+            reply = result.ok ? `Đã tăng âm lượng điện thoại lên ${nextVol}%.` : `Không tăng được âm lượng hệ thống: ${result.error || 'Android từ chối thao tác.'}`;
             break;
           }
           case 'volume_down': {
-            const nextVol = audioTaskManager.adjustUserMediaVolume(-15);
+            const current = await nativeGetSystemVolume('media');
+            const result = await nativeSetSystemVolume('media', Math.max(0, (current?.value ?? settings.mediaVolume ?? 50) - 10));
+            const nextVol = result.value ?? Math.max(0, (current?.value ?? settings.mediaVolume ?? 50) - 10);
             onUpdateSettings({ mediaVolume: nextVol });
-            reply = `Đã giảm âm lượng nhạc xuống ${nextVol}%.`;
+            reply = result.ok ? `Đã giảm âm lượng điện thoại xuống ${nextVol}%.` : `Không giảm được âm lượng hệ thống: ${result.error || 'Android từ chối thao tác.'}`;
             break;
           }
           case 'volume_set': {
-            const nextVol = audioTaskManager.setUserMediaVolume(localIntent.volumeValue ?? 75);
+            const requested = Math.max(0, Math.min(100, localIntent.volumeValue ?? 75));
+            const result = await nativeSetSystemVolume('media', requested);
+            const nextVol = result.value ?? requested;
             onUpdateSettings({ mediaVolume: nextVol });
-            reply = `Đã đặt âm lượng nhạc ở mức ${nextVol}%.`;
+            reply = result.ok ? `Đã đặt âm lượng điện thoại ở mức ${nextVol}%.` : `Không đặt được âm lượng hệ thống: ${result.error || 'Android từ chối thao tác.'}`;
             break;
           }
         }
