@@ -79,6 +79,7 @@ class NativeLoginActivity : ComponentActivity() {
             if (result.resultCode != Activity.RESULT_OK || result.data == null) {
                 busy = false
                 status = "Chưa cấp quyền truy cập Google Drive. Hãy thử kết nối lại để dùng sao lưu Google Drive."
+                publishGoogleAuthFailure(status)
                 return@registerForActivityResult
             }
             try {
@@ -89,6 +90,7 @@ class NativeLoginActivity : ComponentActivity() {
                 Log.w(TAG, "Google API authorization result could not be read", error)
                 busy = false
                 status = "Không đọc được quyền Google đã cấp. Hãy thử lại."
+                publishGoogleAuthFailure(status)
             }
         }
 
@@ -223,6 +225,7 @@ class NativeLoginActivity : ComponentActivity() {
                     if (pendingIntent == null) {
                         busy = false
                         status = "Google yêu cầu cấp quyền nhưng không trả về màn hình xác nhận."
+                        publishGoogleAuthFailure(status)
                     } else {
                         try {
                             googleAuthorizationLauncher.launch(
@@ -232,6 +235,7 @@ class NativeLoginActivity : ComponentActivity() {
                             Log.e(TAG, "Could not launch Google authorization UI", error)
                             busy = false
                             status = "Không mở được màn hình cấp quyền Google."
+                            publishGoogleAuthFailure(status)
                         }
                     }
                 } else {
@@ -242,6 +246,7 @@ class NativeLoginActivity : ComponentActivity() {
                 Log.e(TAG, "Google OAuth scopes authorization failed", error)
                 busy = false
                 status = "Không lấy được quyền Google Drive. Kiểm tra Google Play services, OAuth client và thử lại."
+                publishGoogleAuthFailure(status)
             }
     }
 
@@ -250,12 +255,14 @@ class NativeLoginActivity : ComponentActivity() {
         if (expectedUid.isBlank() || expectedUid != currentUid) {
             busy = false
             status = "Tài khoản Firebase thay đổi trong lúc cấp quyền Google. Token không được lưu."
+            publishGoogleAuthFailure(status)
             return
         }
         val accessToken = authorization.accessToken.orEmpty()
         if (accessToken.isBlank()) {
             busy = false
             status = "Google không trả access token cho Drive/Lịch/Danh bạ. Hãy cấp đủ quyền rồi thử lại."
+            publishGoogleAuthFailure(status)
             return
         }
         try {
@@ -268,7 +275,24 @@ class NativeLoginActivity : ComponentActivity() {
             Log.e(TAG, "Could not persist Google API access token", error)
             busy = false
             status = "Không lưu được token Google vào Android Keystore. Không mở ứng dụng khi Drive chưa sẵn sàng."
+            publishGoogleAuthFailure(status)
         }
+    }
+
+    private fun publishGoogleAuthFailure(message: String) {
+        if (!authorizationOnly) return
+        try {
+            NativeSettingsStore.putJson(this, "vl_native_settings_google_auth_result",
+                JSONObject()
+                    .put("updatedAt", java.time.Instant.now().toString())
+                    .put("email", firebaseAuth.currentUser?.email.orEmpty())
+                    .put("ok", false)
+                    .put("message", message)
+            )
+        } catch (error: Throwable) {
+            Log.e(TAG, "Could not return Google authorization result to Native Settings.", error)
+        }
+        finish()
     }
 
     private fun completeNativeGoogleConnection(uid: String) {
