@@ -1202,13 +1202,21 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
             {Array.from({ length: 24 }, (_, h) => {
               const checked = settings.hourlyAnnouncementHours.includes(h);
               return (
-                <div key={h} className="app-card-muted p-2 flex items-center justify-center">
-                  <LiquidCheckbox
-                    checked={checked}
-                    onChange={() => toggleHour(h)}
-                    label={`${String(h).padStart(2, '0')}h`}
-                  />
-                </div>
+                <button
+                  key={h}
+                  type="button"
+                  role="switch"
+                  aria-checked={checked}
+                  aria-label={`Đọc tự động lúc ${String(h).padStart(2, '0')} giờ`}
+                  onClick={() => toggleHour(h)}
+                  className={`min-h-[56px] w-full rounded-[22px] border px-2 flex items-center justify-center text-center font-extrabold text-sm sm:text-base leading-none select-none touch-manipulation transition-all duration-200 active:scale-[0.97] ${
+                    checked
+                      ? 'border-white/90 bg-gradient-to-br from-blue-500/85 via-indigo-500/80 to-violet-600/90 text-white shadow-[0_8px_22px_rgba(99,102,241,0.32),inset_0_1px_1px_rgba(255,255,255,0.55)] backdrop-blur-xl ring-1 ring-violet-300/40'
+                      : 'border-white/75 bg-white/35 text-slate-800 shadow-[inset_0_1px_2px_rgba(255,255,255,0.8),0_3px_10px_rgba(100,116,139,0.06)] backdrop-blur-xl dark:border-white/15 dark:bg-white/[0.07] dark:text-slate-100'
+                  }`}
+                >
+                  {String(h).padStart(2, '0')}h
+                </button>
               );
             })}
           </div>
