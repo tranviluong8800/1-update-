@@ -98,7 +98,11 @@ console.log('Native order saved-bank parity regression: 64 assertions passed.');
 
 const reactOrder = readFileSync('src/components/TabOrders.tsx', 'utf8');
 const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx', 'utf8');
-assert.equal((reactOrder.match(/setActivePaymentSheet\('(deposit|shipping|remaining)'\)/g) || []).length, 3, 'Deposit, shipping and remaining payment fields must each open the shared payment sheet.');
+const paymentSheetOpenCalls = reactOrder.match(/setActivePaymentSheet\\('(deposit|shipping|remaining)'\\)/g) || [];
+assert.ok(paymentSheetOpenCalls.length >= 3, 'Deposit, shipping and remaining payment actions must open the shared payment sheet.');
+for (const paymentType of ['deposit', 'shipping', 'remaining']) {
+  assert.ok(paymentSheetOpenCalls.some((call) => call.includes("'" + paymentType + "'")), 'The shared payment sheet must support ' + paymentType + '.');
+}
 assert.ok(paymentSheet.includes('data-no-tab-swipe="true"'), 'Payment sheet must be excluded from the app-level horizontal tab swipe gesture.');
 assert.ok(paymentSheet.includes('role="dialog"') && paymentSheet.includes('aria-modal="true"'), 'Payment sheet must be recognized as a modal by tab navigation guards.');
 for (const eventName of ['onTouchStart', 'onTouchMove', 'onTouchEnd', 'onTouchCancel']) {
