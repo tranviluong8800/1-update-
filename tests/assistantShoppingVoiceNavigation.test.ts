@@ -26,7 +26,7 @@ assert.ok(assistant.includes('await openShoppingSearchInWeb(pq, shopAction.speec
 assert.ok(browser.includes('{src.label}'), 'The marketplace category bar must render its source labels.');
 assert.ok(browser.includes("const active = activeTab.source === src.id"), 'The selected marketplace must be visibly highlighted.');
 assert.ok(web.includes('<AssistantMiniBrowser'), 'The marketplace browser must be hosted inside TabWeb.');
-assert.ok(intentEngine.includes('goi y\\\\s+(?:tim san pham|noi ban|cho ban|shop|mua)'), 'The exact phrase “gợi ý tìm sản phẩm” must be classified as shopping intent.');
-assert.ok(intentEngine.includes('gợi\\\\s*ý\\\\s*(?:tìm\\\\s*sản\\\\s*phẩm|nơi\\\\s*bán|chỗ\\\\s*bán|shop|mua)?'), 'The spoken suggestion prefix must be stripped before searching the product name.');
+assert.ok(intentEngine.includes('goi y\\s+(?:tim san pham|noi ban|cho ban|shop|mua)'), 'The exact phrase “gợi ý tìm sản phẩm” must be classified as shopping intent.');
+assert.ok(intentEngine.includes('gợi\\s*ý\\s*(?:tìm\\s*sản\\s*phẩm|nơi\\s*bán|chỗ\\s*bán|shop|mua)?'), 'The spoken suggestion prefix must be stripped before searching the product name.');
 
-console.log('Assistant voice shopping → Web marketplace navigation: 11 assertions passed.');
+console.log('Assistant voice shopping → Web marketplace navigation: 13 assertions passed.');
