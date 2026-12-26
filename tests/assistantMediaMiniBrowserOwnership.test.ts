@@ -1,40 +1,30 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const source = readFileSync(resolve(process.cwd(), 'src/components/TabAssistant.tsx'), 'utf8');
-const ownershipComment = '// The dedicated player owns this surface; avoid mounting a second full-screen browser.';
-const indices: number[] = [];
-let cursor = 0;
-while (true) {
-  const found = source.indexOf(ownershipComment, cursor);
-  if (found < 0) break;
-  indices.push(found);
-  cursor = found + ownershipComment.length;
-}
-assert.equal(indices.length, 1, 'Only the local music handoff retains the legacy ownership comment.');
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
 
-const movieStart = source.indexOf("if (mediaKind === 'movie')");
-const movieEnd = source.indexOf('// Music keeps its existing in-app/native playback path.', movieStart);
-assert.ok(movieStart >= 0 && movieEnd > movieStart, 'Assistant movie flow must exist.');
-const movieFlow = source.slice(movieStart, movieEnd);
-assert.ok(movieFlow.includes('triggerPlayMusic(localIntent.query, \'\', \'movie\', false)'), 'Movie request must search playable in-app video sources.');
-assert.ok(movieFlow.includes('onSetWebMediaPlayerVisible(true)'), 'Direct movie results must show the in-app player.');
-assert.ok(movieFlow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Direct movie player owns its Web tab session.');
-assert.ok(movieFlow.includes('openMovieInApp('), 'Non-direct movie results must open the internal browser.');
+const localStart = assistant.indexOf("if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media')");
+const localMovieStart = assistant.indexOf("if (mediaKind === 'movie')", localStart);
+const localMusicStart = assistant.indexOf('// Music keeps its existing in-app/native playback path.', localMovieStart);
+assert.ok(localStart >= 0 && localMovieStart > localStart && localMusicStart > localMovieStart, 'Direct movie and music routes must remain distinct.');
+const localMovieFlow = assistant.slice(localMovieStart, localMusicStart);
+assert.ok(localMovieFlow.includes('onSetMovieTextOnlyMode(true)'), 'Movie path must enter text-only mode.');
+assert.ok(!localMovieFlow.includes('triggerPlayMusic('), 'Movie path must not enter the media router.');
+assert.ok(!localMovieFlow.includes('miniBrowserRef'), 'Movie path must not dispatch to AssistantMiniBrowser.');
+assert.ok(!localMovieFlow.includes('onNavigateTab'), 'Movie path must not activate the Web tab.');
+assert.ok(!localMovieFlow.includes('onSetWebMediaPlayerVisible(true)'), 'Movie path must not reveal the player.');
 
-const helperStart = source.indexOf('const openMovieInApp =');
-const helperEnd = source.indexOf('const speakAndGlow =', helperStart);
-const helper = source.slice(helperStart, helperEnd);
-assert.ok(helper.includes("setShowMiniBrowser(true)"), 'Non-direct movie results must show the internal mini-browser.');
-assert.ok(helper.includes("onNavigateTab('web')"), 'Non-direct movie results must navigate to the in-app Web tab.');
-assert.ok(helper.includes("source: 'youtube' as const"), 'Non-direct movie search must use internal YouTube search.');
-assert.ok(helper.includes('miniBrowserRef.current?.dispatchAction(action)'), 'Movie navigation must dispatch into the existing mini-browser.');
+const aiStart = assistant.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||");
+const aiMovieStart = assistant.indexOf("if (mediaKind === 'movie')", aiStart);
+const aiMusicStart = assistant.indexOf('// Music is the only action routed through the in-app player.', aiMovieStart);
+assert.ok(aiStart >= 0 && aiMovieStart > aiStart && aiMusicStart > aiMovieStart, 'AI movie and music routes must remain distinct.');
+const aiMovieFlow = assistant.slice(aiMovieStart, aiMusicStart);
+assert.ok(aiMovieFlow.includes('onSetMovieTextOnlyMode(true)'), 'AI movie path must enter text-only mode.');
+assert.ok(!aiMovieFlow.includes('triggerPlayMusic('), 'AI movie path must not enter the media router.');
+assert.ok(!aiMovieFlow.includes('openMovieInApp('), 'AI movie path must not open the mini browser.');
+assert.ok(assistant.includes("return playOrSearchMedia(query, 'music', { searchOnlyMode })"), 'The retained player path must be music-only.');
 
-const aiStart = source.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||");
-const aiEnd = source.indexOf("} else if (action.type === 'shopping')", aiStart);
-const aiFlow = source.slice(aiStart, aiEnd);
-assert.ok(aiFlow.includes("if (mediaKind === 'movie')"), 'Gemini movie branch must remain isolated.');
-assert.ok(aiFlow.includes('openMovieInApp('), 'Gemini movie fallback must use internal browser.');
-
-console.log('Assistant in-app media / mini-browser ownership regression: 11 assertions passed.');
+assert.ok(app.includes("visitedTabs.includes('web') && !movieTextOnlyMode"), 'TabWeb and its mini-browser subtree must unmount during movie lookup.');
+assert.ok(app.includes('{!movieTextOnlyMode && (\n        <MediaPlaybackErrorBoundary>'), 'The app-wide LiquidMediaPlayer must unmount during movie lookup.');
+console.log('Assistant media ownership isolation: 10 assertions passed.');
