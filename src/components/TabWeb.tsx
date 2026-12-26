@@ -138,6 +138,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoBrightnessDraft, setVideoBrightnessDraft] = useState<number | null>(null);
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
+  const [videoVolumeVisible, setVideoVolumeVisible] = useState(false);
+  const videoVolumeHideTimerRef = useRef<number | null>(null);
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
   const videoLastAudibleVolumeRef = useRef<number>(savedVolume);
   const videoGestureLayerRef = useRef<HTMLDivElement | null>(null);
@@ -232,6 +234,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, [systemPipActive, playerState.video.currentTrack?.id]);
 
   useEffect(() => () => {
+    if (videoVolumeHideTimerRef.current !== null) {
+      window.clearTimeout(videoVolumeHideTimerRef.current);
+      videoVolumeHideTimerRef.current = null;
+    }
     document.body.classList.remove('vl-video-pip-mode');
     const section = videoPopupRef.current;
     const placeholder = videoPipPlaceholderRef.current;
@@ -536,6 +542,45 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoFullscreenControlsVisible(true);
     setVideoControlsActivityVersion((value) => value + 1);
   };
+
+  // The in-player volume row is transient: show on playback start or STREAM_MUSIC
+  // key event, then hide five seconds after the most recent volume interaction.
+  const showVideoVolumeForFiveSeconds = () => {
+    setVideoVolumeVisible(true);
+    if (videoVolumeHideTimerRef.current !== null) {
+      window.clearTimeout(videoVolumeHideTimerRef.current);
+    }
+    videoVolumeHideTimerRef.current = window.setTimeout(() => {
+      setVideoVolumeVisible(false);
+      videoVolumeHideTimerRef.current = null;
+    }, 5000);
+    if (videoFullscreen) revealVideoFullscreenControls();
+  };
+
+  useEffect(() => {
+    if (!playerState.video.currentTrack || !playerState.video.isPlaying) return;
+    showVideoVolumeForFiveSeconds();
+  }, [playerState.video.currentTrack?.id, playerState.video.isPlaying]);
+
+  useEffect(() => {
+    const bridge = getBridge();
+    if (!bridge?.addListener) return;
+    let active = true;
+    let listener: { remove: () => Promise<void> } | null = null;
+    void bridge.addListener('systemMediaVolumeChanged', () => {
+      if (!active || !playerState.video.currentTrack) return;
+      // AudioTaskManager is the single source of truth for the updated level.
+      // Reveal the same slider in normal and fullscreen modes after hardware keys.
+      showVideoVolumeForFiveSeconds();
+    }).then((handle) => {
+      if (!active) void handle.remove();
+      else listener = handle;
+    }).catch(() => {});
+    return () => {
+      active = false;
+      if (listener) void listener.remove();
+    };
+  }, [playerState.video.currentTrack?.id, videoFullscreen]);
 
   const beginVideoControlsInteraction = () => {
     videoControlsInteractingRef.current = true;
@@ -1388,6 +1433,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       </select>
                     </label>
                   )}
+                  {videoVolumeVisible && (
+                  <>
                   <button type="button" onClick={() => {
                     const nextMuted = !(videoMuted || savedVolume <= 0);
                     if (nextMuted) {
@@ -1409,6 +1456,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     audioTaskManager.setUserMediaVolume(next);
                   }} aria-label="Âm lượng riêng của video" className="w-24 accent-sky-400" />
                   {savedVolume}%
+                  </>
+                  )}
                 </div>
               </div>
 
