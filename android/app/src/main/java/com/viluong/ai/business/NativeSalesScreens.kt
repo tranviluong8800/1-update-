@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -1590,8 +1591,28 @@ internal fun NativeCustomersScreen(
                 if(row.optString("id").isBlank()) row.put("id","cus-"+UUID.randomUUID())
                 row.put("name",name);row.put("phone",phone);row.put("address",address)
                 executor.execute {
-                    try { repo.saveCustomer(uid,row);main.post{editing=null;load()} }
-                    catch(e:Exception){main.post{error=e.message ?: "Không lưu được khách hàng."}}
+                    try {
+                        repo.saveCustomer(uid,row)
+                        val settings = try { NativeSettingsStore.getJson(context, "vl_settings") } catch (_: Throwable) { JSONObject() }
+                        val autoSync = settings.optBoolean("autoSyncCustomersToContacts", false)
+                        if (autoSync &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            val contactResult = NativeGoogleContactsCalendar.syncContact(
+                                context,
+                                JSONObject().put("name", row.optString("name")).put("phone", row.optString("phone"))
+                            )
+                            val status = JSONObject()
+                                .put("enabled", true)
+                                .put("message", contactResult.optString("message", "Đã xử lý tự đồng bộ Danh bạ."))
+                                .put("updatedAt", java.time.Instant.now().toString())
+                            NativeSettingsStore.put(context, "vl_native_settings_contact_sync_result", status.toString())
+                        }
+                        main.post { editing = null; load() }
+                    } catch (e: Exception) {
+                        main.post { error = e.message ?: "Không lưu được khách hàng." }
+                    }
                 }
             } catch(e:Exception){error=e.message ?: "Dữ liệu không hợp lệ."}
         }){Text("Lưu")}},
