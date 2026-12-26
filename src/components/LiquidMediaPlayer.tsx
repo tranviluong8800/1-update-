@@ -301,7 +301,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   // Mount / load Music Player engine whenever music.currentTrack.id changes
   useEffect(() => {
     const track = playerState.music.currentTrack;
-    if (!track || !track.playableInApp || track.isSearchOnly) {
+    // The music engine must never mount while the video channel owns playback.
+    // This prevents a hidden music IFrame from overlapping the active video player.
+    if (!track || !track.playableInApp || track.isSearchOnly || playerState.activeChannel !== 'music') {
       stopMusicEngines();
       return;
     }
@@ -598,7 +600,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         window.clearTimeout(ytStartupTimer);
       }
     };
-  }, [playerState.music.currentTrack?.id]);
+  }, [playerState.music.currentTrack?.id, playerState.activeChannel]);
 
   // Poll real currentTime & duration for Music YT engine
   useEffect(() => {
