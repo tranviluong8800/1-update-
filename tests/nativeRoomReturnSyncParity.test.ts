@@ -20,9 +20,9 @@ for (const key of ['vl_orders', 'vl_customers', 'vl_inventory']) {
   assert.ok(repository.includes('"'+key+'"'), 'Native mutations must republish the ' + key + ' snapshot.');
 }
 assert.ok(repository.includes('NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization)'), 'Native CRUD snapshots must keep using DB-guarded Room payload encryption.');
-assert.ok(repository.includes('appendDeletionSnapshot(uid, rawRows, "vl_orders", "vl_deleted_orders", orders), allowKeyInitialization'), 'Native order deletions must persist a tombstone to prevent stale React rows from returning.');
-assert.ok(repository.includes('appendDeletionSnapshot(uid, rawRows, "vl_customers", "vl_deleted_customers", customers), allowKeyInitialization'), 'Native customer deletions must persist a tombstone.');
-assert.ok(repository.includes('appendDeletionSnapshot(uid, rawRows, "vl_inventory", "vl_deleted_inventory", inventory), allowKeyInitialization'), 'Native inventory deletions must persist a tombstone.');
+assert.ok(repository.includes('appendDeletionSnapshot(uid, rawRows, "vl_orders", "vl_deleted_orders", orders, allowKeyInitialization)'), 'Native order deletions must persist a tombstone to prevent stale React rows from returning.');
+assert.ok(repository.includes('appendDeletionSnapshot(uid, rawRows, "vl_customers", "vl_deleted_customers", customers, allowKeyInitialization)'), 'Native customer deletions must persist a tombstone.');
+assert.ok(repository.includes('appendDeletionSnapshot(uid, rawRows, "vl_inventory", "vl_deleted_inventory", inventory, allowKeyInitialization)'), 'Native inventory deletions must persist a tombstone.');
 assert.ok(repository.includes('db.runInTransaction(() ->'), 'Typed Room rows and raw snapshots must be committed transactionally.');
 
 assert.ok(migration.includes('public void syncRoomToLocalStorage(PluginCall call)'), 'Native bridge must expose Room-to-WebView readback.');

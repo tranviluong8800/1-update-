@@ -102,10 +102,10 @@ assert.ok(payloadMigration.includes('boolean allowKeyInitialization = !hasAnyEnc
   'A new Room key may be initialized only when every Room payload table has no ciphertext.');
 assert.ok(payloadMigration.includes('private static boolean hasAnyEncryptedPayload(SupportSQLiteDatabase db)'),
   'Legacy migration must inspect all Room payload tables before deciding whether key creation is safe.');
-assert.ok(payloadMigration.includes('NativePayloadCipher.encryptForStore(legacyJson, allowKeyInitialization)'),
-  'When any ciphertext already exists, legacy plaintext must use only the existing Room Keystore key.');
-assert.ok(payloadMigration.includes('allowKeyInitialization = !hasAnyEncryptedPayload(db)')
-  && payloadMigration.includes('NativePayloadCipher.encryptForStore(legacyJson, allowKeyInitialization)'),
+assert.ok(/NativePayloadCipher\.encryptForStore\(\s*legacyJson,\s*allowKeyInitialization\s*\)/.test(payloadMigration),
+  'Legacy payload migration must pass its precomputed key-safety decision into the encryptor.');
+assert.ok(payloadMigration.includes('boolean allowKeyInitialization = !hasAnyEncryptedPayload(db)')
+  && /NativePayloadCipher\.encryptForStore\(\s*legacyJson,\s*allowKeyInitialization\s*\)/.test(payloadMigration),
   'Room legacy payload encryption must use the one-time safe key policy computed before table migration.');
 assert.ok(payloadMigration.includes('legacyJson.equals(NativePayloadCipher.decrypt(encrypted[0], encrypted[1]))'),
   'New ciphertext must be decrypted and compared byte-for-byte before plaintext removal.');
