@@ -179,6 +179,7 @@ interface TabSettingsProps {
     settings?: Partial<AppSettings>;
   }) => void | Promise<void>;
   onSpeakText: (text: string, overridePersona?: AppSettings['voicePersona']) => void;
+  onSpeakWakeWordSaved?: (text: string) => void;
   onDeleteHabit?: (key: HabitKey) => void;
   onClearAllHabits?: () => void;
   onRelearnHabits?: () => void;
@@ -208,6 +209,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   onUpdateSettings,
   onRestoreBackup,
   onSpeakText,
+  onSpeakWakeWordSaved,
   onDeleteHabit,
   onClearAllHabits,
   onRelearnHabits,
@@ -2834,7 +2836,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   setWakeWordDraft(finalWord);
                   onUpdateSettings({ customWakeWord: finalWord });
                   setWakeWordSavedNote(`Đã lưu từ đánh thức "${finalWord}" và đồng bộ trợ lý nền.`);
-                  onSpeakText(`Đã đổi từ đánh thức thành ${finalWord}.`);
+                  onSpeakWakeWordSaved?.(`Đã lưu từ đánh thức ${finalWord}.`);
                 }}
                 className="btn-glass-3d min-h-[36px] px-3.5 text-xs font-extrabold flex items-center gap-1 cursor-pointer"
               >
