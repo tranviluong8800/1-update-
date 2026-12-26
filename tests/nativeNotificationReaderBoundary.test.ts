@@ -34,4 +34,35 @@ assert.ok(handler.includes('setActiveProactiveVoiceSuggestion(savedSuggestion)')
 assert.ok(handler.includes('handleCreateOrderFromProactiveSuggestion(savedSuggestion)'),
   'Existing create-order action must remain available to the separate Assistant Work flow');
 
-console.log('Notification Reader / Assistant Work boundary: 12 assertions passed.');
+
+const notificationTts = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NotificationTtsQueue.kt'),
+  'utf8',
+);
+const audioCoordinator = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java'),
+  'utf8',
+);
+const audioManager = readFileSync(resolve(process.cwd(), 'src/services/audioTaskManager.ts'), 'utf8');
+assert.ok(notificationTts.includes('AudioAttributes.USAGE_MEDIA')
+  && notificationTts.includes('AudioAttributes.CONTENT_TYPE_SPEECH')
+  && !notificationTts.includes('AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY'),
+  'Notification TTS must use the same Android media usage as assistant TTS, not a separately routed accessibility usage.');
+assert.ok(notificationTts.includes('TextToSpeech.Engine.KEY_PARAM_STREAM')
+  && notificationTts.includes('AudioManager.STREAM_MUSIC'),
+  'Notification TTS must explicitly use STREAM_MUSIC like the shared assistant TTS engine.');
+assert.ok(notificationTts.includes('TextToSpeech.Engine.KEY_PARAM_VOLUME')
+  && notificationTts.includes('volumePercent / 100f'),
+  'Notification TTS must apply only the configured TTS volume percentage.');
+assert.ok(audioCoordinator.includes('params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)')
+  && audioCoordinator.includes('params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, liveVol01)'),
+  'Assistant and legacy notification TTS must share the same explicit Android output stream and configured gain.');
+assert.ok(audioManager.includes('const DUCK_MULTIPLIER = 0.2')
+  && audioManager.includes('getEffectiveMediaVolume()')
+  && audioManager.includes('controller?.applyEffectiveVolume(this.getEffectiveMediaVolume())'),
+  'The 20% duck multiplier must affect only registered app media playback, not the native TTS gain.');
+assert.ok(app.includes('volume: settings.assistantVolume')
+  && app.includes('nativeSyncNotificationTtsConfig'),
+  'Assistant and notification reading must continue sharing the same user-controlled TTS volume setting.');
+
+console.log('Notification Reader / Assistant Work boundary: 18 assertions passed.');
