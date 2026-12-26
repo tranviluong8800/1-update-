@@ -923,8 +923,6 @@ export default function App() {
   const [showLockPermissionsModal, setShowLockPermissionsModal] = useState(false);
   const [showPinUnlockPrompt, setShowPinUnlockPrompt] = useState(false);
   const [pinInput, setPinInput] = useState('');
-  const [wakeTestSignal, setWakeTestSignal] = useState(0);
-  const [wakeTestRemainder, setWakeTestRemainder] = useState<string | undefined>(undefined);
   const [activeProactiveVoiceSuggestion, setActiveProactiveVoiceSuggestionState] = useState<ProactiveNotifSuggestion | null>(null);
   const activeProactiveVoiceSuggestionRef = useRef<ProactiveNotifSuggestion | null>(null);
   const setActiveProactiveVoiceSuggestion = (value: ProactiveNotifSuggestion | null) => {
@@ -1320,6 +1318,32 @@ export default function App() {
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
+  };
+
+  // Android's native service is the sole owner of the floating assistant overlay and mic session.
+  const triggerAssistantWakeSession = (remainder = '', trigger = 'manual_trigger') => {
+    if (!isNativeAndroid()) {
+      handleSelectTab('assistant');
+      return;
+    }
+    const bridge = getBridge();
+    if (!bridge?.showFloatingBubble) return;
+    void bridge.showFloatingBubble({
+      visible: true,
+      trigger,
+      remainder: remainder.trim(),
+    }).then((result) => {
+      if (result.sessionId) setActiveNativeBubbleSession(result.sessionId);
+      if (result.permissionRequired) {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Cần quyền bong bóng nổi',
+          message: 'Cấp quyền Hiển thị trên ứng dụng khác để Trợ lý AI mở bong bóng native.',
+        });
+      }
+    }).catch((error: unknown) => {
+      console.warn('[VĨ LƯƠNG] Không mở được native assistant bubble:', error);
+    });
   };
 
   const handleOpenShopSettings = () => {
@@ -2526,10 +2550,8 @@ export default function App() {
           (!locked || s.lockScreenAssistantEnabled !== false);
         if (payload?.wakeWordDetected && allowWakeNow) {
           if (!locked) handleSelectTab('assistant');
-          const rem = typeof payload?.remainder === 'string' ? payload.remainder.trim() : '';
-          setWakeTestRemainder(rem || undefined);
-          // Native AudioCoordinator has already spoken “Có tôi đây” and emits this event after TTS ends.
-          setWakeTestSignal((v) => v + 1);
+          // FloatingBubbleService already owns this wake session and recognizer.
+          // The Web layer only navigates; it must not start a second microphone session.
         }
       })
       .then((h) => {
@@ -3581,7 +3603,7 @@ export default function App() {
           : 'Đã bật chế độ OK Trợ lý trong ứng dụng.'
       );
     } else {
-      setWakeTestRemainder(undefined);
+
       audioTaskManager.endListening();
       const bridge = getBridge();
       if (bridge) {
@@ -3603,7 +3625,7 @@ export default function App() {
 
   const handleTurnOffAllMic = async () => {
     setMicPaused(false);
-    setWakeTestRemainder(undefined);
+
     audioTaskManager.endListening();
     suppressNextNativeBgPushRef.current = true;
     setSettings((prev) => ({
@@ -4990,8 +5012,8 @@ export default function App() {
     if (currentSuggestion && currentSuggestion.status !== 'pending') return;
     setActiveProactiveVoiceSuggestion(sug);
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
-    setWakeTestRemainder(undefined);
-    setWakeTestSignal((v) => v + 1);
+
+    triggerAssistantWakeSession('', 'manual_trigger');
     // One Assistant Work confirmation window only: stop listening after ten seconds.
     proactiveReplyTimerRef.current = window.setTimeout(() => {
       proactiveReplyTimerRef.current = null;
@@ -6359,8 +6381,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setWakeTestRemainder(undefined);
-                  setWakeTestSignal((v) => v + 1);
+
+                  triggerAssistantWakeSession('', 'manual_trigger');
                 }}
                 className="btn-glass-3d flex-1 min-h-[42px] px-3 text-xs font-extrabold cursor-pointer"
               >
@@ -6627,8 +6649,8 @@ export default function App() {
               onDeleteOrder={handleDeleteOrder}
               onSpeakAction={speakAction}
               onActivateAssistant={() => {
-                setWakeTestRemainder(undefined);
-                setWakeTestSignal((v) => v + 1);
+
+                triggerAssistantWakeSession('', 'manual_trigger');
               }}
             />
           </div>
@@ -7154,8 +7176,8 @@ export default function App() {
             onTestLockScreenMode={() => setIsScreenLocked(true)}
             onOpenAssistantTab={() => handleSelectTab('assistant')}
             onTestOkAssistant={() => {
-              setWakeTestRemainder(undefined);
-              setWakeTestSignal((v) => v + 1);
+
+              triggerAssistantWakeSession('', 'manual_trigger');
               speak('Em nghe đây anh Lương');
             }}
             />
