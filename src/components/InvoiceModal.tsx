@@ -2060,13 +2060,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       <div className="no-print shrink-0 border-t border-slate-300/80 bg-white/95 backdrop-blur-xl px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
         <div className="max-w-3xl mx-auto grid grid-cols-3 gap-2">
           <button type="button" onClick={() => setPrintModalOpen(true)} className="btn-glass-3d min-h-[46px] px-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-            <Icon3D name="print" size={25} /><span>In phiếu</span>
+            <Icon3D name="print" size={28} /><span>In phiếu</span>
           </button>
           <button type="button" onClick={handleSavePdf} disabled={savingPdf} className="btn-glass-secondary min-h-[46px] px-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
-            <Icon3D name="pdf" size={25} /><span>{savingPdf ? 'Đang lưu...' : 'Lưu PDF'}</span>
+            <Icon3D name="pdf" size={28} /><span>{savingPdf ? 'Đang lưu...' : 'Lưu PDF'}</span>
           </button>
           <button type="button" onClick={handleSaveJpg} disabled={savingJpg} className="btn-glass-secondary min-h-[46px] px-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
-            <Icon3D name="camera" size={25} /><span>{savingJpg ? 'Đang lưu...' : 'Lưu JPG'}</span>
+            <Icon3D name="camera" size={28} /><span>{savingJpg ? 'Đang lưu...' : 'Lưu JPG'}</span>
           </button>
         </div>
       </div>
