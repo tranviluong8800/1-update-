@@ -128,6 +128,7 @@ import {
   sanitizeTextForTts,
 } from '../services/publicWebLookup';
 import { showCapsuleNotice, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
+import { openMediaExternalOption } from '../services/mediaSearchService';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 import {
   AI_MAX_TRANSIENT_RETRIES,
@@ -1014,7 +1015,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       const mediaOptions = (outcome.searchResult?.externalOptions || [])
         .slice(0, 5)
         .map((option, index) => ({
-          id: `assistant-media-${kind}-${index}`,
+          id: `assistant-media-${kind}-${option.id}-${index}`,
           label: option.label,
           url: option.url,
         }));
@@ -4000,7 +4001,25 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                       <button
                         key={opt.id + opt.label}
                         type="button"
-                        onClick={() => openMovieInApp(msg.movieInfo?.title || opt.label, opt.url)}
+                        onClick={() => {
+                          if (isNativeAndroid() && opt.id.startsWith('assistant-media-music-youtube_music-')) {
+                            void openMediaExternalOption({
+                              id: 'youtube_music',
+                              label: opt.label,
+                              url: opt.url,
+                            }).then((opened) => {
+                              if (!opened) {
+                                showCapsuleNotice({
+                                  severity: 'warning',
+                                  title: 'Không mở được YouTube Music',
+                                  message: 'Anh kiểm tra YouTube Music đã được cài đặt chưa, hoặc mở liên kết bằng trình duyệt.',
+                                });
+                              }
+                            });
+                            return;
+                          }
+                          openMovieInApp(msg.movieInfo?.title || opt.label, opt.url);
+                        }}
                         className="btn-glass-secondary min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
                       >
                         {opt.label}
