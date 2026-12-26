@@ -3482,15 +3482,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           ? 'Lọc ồn nền'
           : '';
 
-  useEffect(() => {
-    const handleNavHold = () => {
-      if (!settings.assistantEnabled || micPaused || pocketPaused || isActivelyListeningRef.current) return;
-      void startListeningWithAnimation();
-    };
-    window.addEventListener('vl-assistant-nav-hold', handleNavHold);
-    return () => window.removeEventListener('vl-assistant-nav-hold', handleNavHold);
-  }, [settings.assistantEnabled, micPaused, pocketPaused]);
-
   return (
     <div className="space-y-2.5 relative">
       {/* Compact Top Bar */}
