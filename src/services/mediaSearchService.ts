@@ -346,7 +346,7 @@ export async function searchLegalMedia(
 ): Promise<MediaSearchResult> {
   const query = rawQuery.trim();
   const resolvedExternalOptions = buildOfficialExternalOptions(query || (kind === 'movie' ? 'phim mới' : 'nhạc việt'), kind);
-  // Android music uses the official YouTube Music destination for full-track playback.
+  // Keep official external destinations available only as user-selected alternatives.
   const externalOptions = isNativeAndroid() && kind === 'music'
     ? [...resolvedExternalOptions.filter((option) => option.id === 'youtube_music'), ...resolvedExternalOptions.filter((option) => option.id !== 'youtube_music')]
     : resolvedExternalOptions;
