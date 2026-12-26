@@ -77,8 +77,18 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     };
   }, [selectedInventoryId]);
   const [quickActionsItemId, setQuickActionsItemId] = useState<string | null>(null);
+  const [confirmDeleteItemId, setConfirmDeleteItemId] = useState<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressCancelledRef = useRef(false);
+
+  useEffect(() => {
+    if (!quickActionsItemId) return;
+    const closeActions = () => setQuickActionsItemId(null);
+    window.addEventListener('pointerdown', closeActions, true);
+    return () => window.removeEventListener('pointerdown', closeActions, true);
+  }, [quickActionsItemId]);
 
   const learnedTemplates = useMemo<LearnedMachineTemplate[]>(() => {
     const map = new Map<string, LearnedMachineTemplate>();
@@ -225,17 +235,33 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     }
   };
 
-  const beginCardLongPress = (item: InventoryItem) => {
+  const beginCardLongPress = (item: InventoryItem, event: React.PointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
     clearLongPressTimer();
     longPressTriggeredRef.current = false;
+    longPressCancelledRef.current = false;
+    longPressStartRef.current = { x: event.clientX, y: event.clientY };
     longPressTimerRef.current = window.setTimeout(() => {
+      if (longPressCancelledRef.current) return;
       longPressTriggeredRef.current = true;
       setQuickActionsItemId(item.id);
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(25);
     }, 500);
   };
 
-  const finishCardLongPress = () => clearLongPressTimer();
+  const moveCardLongPress = (event: React.PointerEvent<HTMLElement>) => {
+    const start = longPressStartRef.current;
+    if (!start || longPressTriggeredRef.current) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
+      longPressCancelledRef.current = true;
+      clearLongPressTimer();
+    }
+  };
+
+  const finishCardLongPress = () => {
+    clearLongPressTimer();
+    longPressStartRef.current = null;
+  };
 
   const changeItemStock = (item: InventoryItem, delta: number) => {
     const nextStock = Math.max(0, Math.min(999999, (Number(item.stock) || 0) + delta));
@@ -497,11 +523,12 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                 <article key={item.id} className="app-card app-card-interactive relative flex min-w-0 w-full flex-col overflow-hidden rounded-[22px] border border-white/80 bg-gradient-to-br from-white/95 via-blue-50/90 to-violet-50/90 shadow-md">
                   <button
                     type="button"
-                    onPointerDown={() => beginCardLongPress(item)}
+                    onPointerDown={(event) => { event.stopPropagation(); beginCardLongPress(item, event); }}
+                    onPointerMove={moveCardLongPress}
                     onPointerUp={finishCardLongPress}
                     onPointerLeave={finishCardLongPress}
                     onPointerCancel={finishCardLongPress}
-                    onContextMenu={(event) => { event.preventDefault(); longPressTriggeredRef.current = true; setQuickActionsItemId(item.id); }}
+                    onContextMenu={(event) => { event.preventDefault(); }}
                     onClick={() => { if (longPressTriggeredRef.current) { longPressTriggeredRef.current = false; return; } setQuickActionsItemId(null); setSelectedInventoryId(item.id); }}
                     className={inventoryColumns === 1 ? "flex min-w-0 items-center gap-3 p-3 text-left" : inventoryColumns === 2 ? "flex min-w-0 flex-col gap-2 p-2 text-left" : "flex min-w-0 flex-col gap-1.5 p-1.5 text-left"}
                   >
@@ -526,14 +553,32 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                       )}
                     </div>
                   </button>
-                  {inventoryColumns === 1 && <div className="flex items-center justify-end gap-2 border-t border-white/70 px-3 py-2"><button type="button" onClick={() => handleEditItem(item)} className="btn-glass-secondary min-h-[32px] rounded-lg px-3 text-xs font-bold">Sửa</button><button type="button" onClick={() => onDeleteItem(item.id)} className="btn-glass-danger min-h-[32px] rounded-lg px-3 text-xs font-bold">Xóa</button></div>}
-                  {quickActionsItemId === item.id && <div className="absolute inset-x-1 bottom-1 z-10 flex items-center justify-center gap-2 rounded-xl border border-white/70 bg-slate-950/85 p-2 shadow-xl backdrop-blur-xl"><button type="button" onClick={() => { setQuickActionsItemId(null); handleEditItem(item); }} className="min-h-[34px] rounded-lg bg-white px-4 text-xs font-black text-blue-900">Sửa</button><button type="button" onClick={() => { setQuickActionsItemId(null); onDeleteItem(item.id); }} className="min-h-[34px] rounded-lg bg-rose-500 px-4 text-xs font-black text-white">Xóa</button><button type="button" onClick={() => setQuickActionsItemId(null)} className="min-h-[34px] rounded-lg bg-white/15 px-3 text-xs font-bold text-white">Đóng</button></div>}
+                  {quickActionsItemId === item.id && <div className="absolute inset-x-1 bottom-1 z-20 flex items-center justify-center gap-2 rounded-xl border border-white/70 bg-slate-950/90 p-2 shadow-xl backdrop-blur-xl" onPointerDown={(event) => event.stopPropagation()}><button type="button" onClick={() => { setQuickActionsItemId(null); handleEditItem(item); }} className="min-h-[34px] rounded-lg bg-white px-4 text-xs font-black text-blue-900">✏️ Sửa</button><button type="button" onClick={() => { setQuickActionsItemId(null); setConfirmDeleteItemId(item.id); }} className="min-h-[34px] rounded-lg bg-rose-500 px-4 text-xs font-black text-white">🗑️ Xóa</button><button type="button" onClick={() => setQuickActionsItemId(null)} className="min-h-[34px] rounded-lg bg-white/15 px-3 text-xs font-bold text-white">Đóng</button></div>}
                 </article>
               );
             })}
           </div>
         )}
       </div>
+      {confirmDeleteItemId && (() => {
+        const target = inventory.find((entry) => entry.id === confirmDeleteItemId);
+        if (!target) return null;
+        return createPortal(
+          <div className="fixed inset-0 z-[2147483000] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setConfirmDeleteItemId(null); }}>
+            <section role="alertdialog" aria-modal="true" aria-labelledby="inventory-delete-title" className="w-full max-w-sm rounded-2xl border border-white/80 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
+              <h2 id="inventory-delete-title" className="text-base font-black">Xác nhận xóa máy?</h2>
+              <p className="mt-2 text-sm font-bold">{target.name}</p>
+              <p className="mt-1 text-sm text-slate-600">Tồn kho hiện tại: {target.stock} máy.</p>
+              <p className="mt-3 text-xs text-red-700">Máy sẽ bị xóa khỏi kho. Thao tác này không thể tự hoàn tác.</p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setConfirmDeleteItemId(null)} className="btn-glass-secondary min-h-[38px] rounded-lg px-4 text-xs font-bold">Hủy</button>
+                <button type="button" onClick={() => { onDeleteItem(target.id); setConfirmDeleteItemId(null); setQuickActionsItemId(null); }} className="btn-glass-danger min-h-[38px] rounded-lg px-4 text-xs font-black">Xác nhận xóa</button>
+              </div>
+            </section>
+          </div>,
+          document.body
+        );
+      })()}
       {selectedInventoryId && (() => {
         const item = inventory.find((entry) => entry.id === selectedInventoryId);
         if (!item) return null;
@@ -606,7 +651,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
               <footer className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/80 bg-white/75 p-2.5">
                 <button type="button" onClick={() => { setSelectedInventoryId(null); onSpeakAction("Chọn " + item.name + " để tạo đơn"); onQuickCreateOrder(item); }} className="btn-glass-3d min-h-[42px] rounded-xl text-xs font-black">Tạo đơn nhanh</button>
                 <button type="button" onClick={() => { setSelectedInventoryId(null); handleEditItem(item); }} className="btn-glass-secondary min-h-[42px] rounded-xl text-xs font-black">Sửa</button>
-                <button type="button" onClick={() => { setSelectedInventoryId(null); onDeleteItem(item.id); }} className="btn-glass-danger min-h-[42px] rounded-xl text-xs font-black">Xóa</button>
+                <button type="button" onClick={() => { setSelectedInventoryId(null); setConfirmDeleteItemId(item.id); }} className="btn-glass-danger min-h-[42px] rounded-xl text-xs font-black">Xóa</button>
               </footer>
             </div>
           </div>,
