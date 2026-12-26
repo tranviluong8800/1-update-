@@ -10,20 +10,35 @@ const cancelStart = primary.indexOf('public static void cancelWeatherRefreshIfNo
 const refreshAllStart = primary.indexOf('public static void refreshAll(Context context)', cancelStart);
 assert.ok(cancelStart >= 0 && refreshAllStart > cancelStart, 'Widget alarm cancellation method must exist');
 const cancel = primary.slice(cancelStart, refreshAllStart);
-for (const provider of [
-  'WeatherCalendarWidgetProvider',
+assert.ok(cancel.includes('WeatherCalendarWidgetProvider.class'),
+  'Alarm lifecycle must count the retained Classic 3D provider');
+for (const retired of [
   'SplitGlassWeatherWidgetProvider',
   'HeroCenterWeatherWidgetProvider',
   'UltraClearWeatherWidgetProvider',
   'HorizonWeatherWidgetProvider',
 ]) {
-  assert.ok(cancel.includes(provider + '.class'),
-    'Alarm lifecycle must count every registered weather provider: ' + provider);
+  assert.ok(!cancel.includes(retired), 'Retired widget provider must not remain in alarm lifecycle: ' + retired);
 }
-assert.ok(cancel.includes('remainingWidgetCount += ids.length'),
-  'The shared alarm must remain scheduled while any weather widget exists');
+assert.ok(cancel.includes('remainingWidgetCount += ids.length') || cancel.includes('remainingWidgetCount = ids == null ? 0 : ids.length'),
+  'The shared alarm must remain scheduled while a Classic 3D widget exists');
 assert.ok(cancel.includes('if (remainingWidgetCount > 0) return'),
   'The last-widget check must happen before cancelling the shared alarm');
+
+assert.match(primary, /STYLE_COUNT = 1/, 'Only one weather widget design may remain selectable');
+assert.match(primary, /R\.layout\.widget_lunar_weather/, 'The retained provider must render the repaired Classic 3D layout');
+for (const retired of [
+  'SplitGlassWeatherWidgetProvider',
+  'HeroCenterWeatherWidgetProvider',
+  'UltraClearWeatherWidgetProvider',
+  'HorizonWeatherWidgetProvider',
+  'widget_weather_calendar_split',
+  'widget_weather_calendar_hero',
+  'widget_weather_calendar_clear',
+  'widget_weather_calendar_horizon',
+]) {
+  assert.ok(!primary.includes(retired), 'Retired widget variant must not be referenced: ' + retired);
+}
 
 const styleStart = primary.indexOf('public static void refreshStyle(');
 const styleEnd = primary.indexOf('public static void refreshFlipClockWidgets(', styleStart);
@@ -34,23 +49,4 @@ assert.ok(style.includes('refreshAll(context, manager, ids'),
 assert.ok(!style.includes('refreshFlipClockWidgets(context)'),
   'Scoped provider render must not trigger an unrelated flip-clock redraw');
 
-for (const file of [
-  'SplitGlassWeatherWidgetProvider.java',
-  'HeroCenterWeatherWidgetProvider.java',
-  'UltraClearWeatherWidgetProvider.java',
-  'HorizonWeatherWidgetProvider.java',
-]) {
-  const source = read(file);
-  const updateStart = source.indexOf('void onUpdate(');
-  const enabledStart = source.indexOf('void onEnabled(', updateStart);
-  const disabledStart = source.indexOf('void onDisabled(', enabledStart);
-  assert.ok(updateStart >= 0 && enabledStart > updateStart && disabledStart > enabledStart,
-    file + ' must retain its Android widget lifecycle callbacks');
-  const update = source.slice(updateStart, enabledStart);
-  const enabled = source.slice(enabledStart, disabledStart);
-  assert.ok(update.includes('refreshStyle('), file + ' must render its own widget IDs');
-  assert.ok(!update.includes('refreshWeather(context)'), file + ' must not redraw all widget families from onUpdate');
-  assert.ok(!enabled.includes('refreshWeather(context)'), file + ' must not redraw every family from onEnabled');
-}
-
-console.log('Native weather widget lifecycle/scoped redraw: 20 assertions passed.');
+console.log('Single Classic 3D weather widget lifecycle/scoped redraw: 20 assertions passed.');
