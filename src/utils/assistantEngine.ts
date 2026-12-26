@@ -1103,21 +1103,22 @@ export function detectLocalIntent(
   }
 
   // Calendar events and timers are parsed locally; no generative API is involved.
-  const eventMatch = text.match(/(?:tao|them|dat|len lich|nhac lich)\s*(?:su kien|lich hen|lich)\s*(?:cho|ve|la)?\s*(.+)$/i);
+  const eventMatch = text.match(/(?:tạo|tao|thêm|them|đặt|dat|lên lịch|len lich|nhắc lịch|nhac lich)\s*(?:sự kiện|su kien|lịch hẹn|lich hen|lịch|lich)\s*(?:cho|về|ve|là|la)?\s*(.+)$/i);
   if (eventMatch?.[1]) {
     const details = eventMatch[1].trim();
-    const timeMatch = details.match(/(?:luc\s*)?(\d{1,2})(?::|h|g| gio\s*)(\d{1,2})?\s*(sang|chieu|toi)?/i);
-    const dateMatch = details.match(/(ngay\s+mai|hom nay|thu\s+[2-7]|chu nhat|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)/i);
+    const timeMatch = details.match(/(?:lúc|luc)\s*(\d{1,2})(?::|h|g|giờ|gio\s*)(\d{1,2})?\s*(sáng|sang|chiều|chieu|tối|toi)?|(?:^|\s)(\d{1,2})(?::|h|g|giờ|gio\s*)(\d{1,2})?\s*(sáng|sang|chiều|chieu|tối|toi)?/i);
+    const dateMatch = details.match(/(ngày\s+mai|ngay\s+mai|hôm nay|hom nay|thứ\s+[2-7]|thu\s+[2-7]|chủ nhật|chu nhat|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)/i);
     if (timeMatch && dateMatch) {
       const now = new Date(); const dateText = stripAccentsLower(dateMatch[1]);
       let year = now.getFullYear(), month = now.getMonth(), day = now.getDate();
       if (dateText === 'ngay mai') { const d = new Date(year, month, day + 1); year=d.getFullYear(); month=d.getMonth(); day=d.getDate(); }
       else if (/^\d{1,2}[/-]/.test(dateText)) { const parts=dateText.split(/[/-]/).map(Number); day=parts[0]; month=parts[1]-1; if(parts[2]) year=parts[2]<100?2000+parts[2]:parts[2]; }
       else if (dateText.startsWith('thu ') || dateText === 'chu nhat') { const target=dateText==='chu nhat'?0:Number(dateText.slice(4))%7; const delta=(target-now.getDay()+7)%7||7; const d=new Date(year,month,day+delta); year=d.getFullYear();month=d.getMonth();day=d.getDate(); }
-      let hour=Number(timeMatch[1]); const minute=Number(timeMatch[2]||0); const period=stripAccentsLower(timeMatch[3]||'');
+      const hourText = timeMatch[1] || timeMatch[4]; const minuteText = timeMatch[2] || timeMatch[5] || '0'; const period = stripAccentsLower(timeMatch[3] || timeMatch[6] || '');
+      let hour=Number(hourText); const minute=Number(minuteText);
       if ((period==='chieu'||period==='toi')&&hour<12) hour+=12; if(period==='sang'&&hour===12) hour=0;
       const startAt=new Date(year,month,day,hour,minute,0,0);
-      const title=details.replace(dateMatch[0],'').replace(timeMatch[0],'').replace(/\b(?:luc|vao|ngay|mai|hom nay|thu|chua|nhe|nha)\b/gi,' ').replace(/\s+/g,' ').trim() || 'Sự kiện mới';
+      const title=details.replace(dateMatch[0],'').replace(timeMatch[0],'').replace(/\b(?:lúc|luc|vào|vao|ngày|ngay|mai|hôm nay|hom nay|thứ|thu|chủ nhật|chu nhat|nhé|nha)\b/gi,' ').replace(/\s+/g,' ').trim() || 'Sự kiện mới';
       if(hour>=0&&hour<=23&&minute>=0&&minute<=59&&startAt.getTime()>Date.now()-60000) return {kind:'calendar_event',title,startAt:startAt.getTime(),endAt:startAt.getTime()+3600000,allDay:false,description:'Tạo từ Trợ lý Vĩ Lương Business'};
     }
   }
@@ -1132,7 +1133,6 @@ export function detectLocalIntent(
   if (lower.includes('cai dat pin')) return {kind:'system_screen',screen:'battery',label:'Pin'};
   if (lower.includes('cai dat man hinh') || lower.includes('do sang')) return {kind:'system_screen',screen:'display',label:'Màn hình'};
   if (lower.includes('cai dat am thanh')) return {kind:'system_screen',screen:'sound',label:'Âm thanh'};
-
   // Alarm requests are handled natively and never sent to the online AI/API-key route.
   const alarmMatch = lower.match(/(?:dat|hen|tao)\s*(?:bao\s*thuc|bao thuc)?\s*(?:luc\s*)?(\d{1,2})(?::|h|g| gio\s*)(\d{1,2})?\s*(?:phut)?(?:\s*(sang|chieu|toi))?(?:\s*(ngay mai|hom nay))?/);
   if (alarmMatch && (lower.includes('bao thuc') || lower.includes('bao thuc') || lower.includes('hen bao'))) {
