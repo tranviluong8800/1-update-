@@ -494,7 +494,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
       onPointerCancel={(event) => event.stopPropagation()}
     >
       <div
-        className="app-card bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 w-full max-w-none h-[100dvh] max-h-[100dvh] rounded-none p-4 sm:p-6 space-y-4 flex flex-col overflow-y-auto overscroll-contain shadow-none"
+        className="app-card bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 w-full max-w-none h-[calc(100dvh-var(--content-safe-top,44px)-env(safe-area-inset-bottom,0px))] max-h-[calc(100dvh-var(--content-safe-top,44px)-env(safe-area-inset-bottom,0px))] mt-[var(--content-safe-top,44px)] mb-[env(safe-area-inset-bottom,0px)] rounded-none p-3 sm:p-6 space-y-3 flex flex-col overflow-hidden shadow-none"
         onClick={(e) => e.stopPropagation()}
         onTouchStart={(event) => event.stopPropagation()}
         onTouchMove={(event) => event.stopPropagation()}
@@ -599,7 +599,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto space-y-4 pr-0.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-0.5">
           {errorMsg && (
             <div className="p-3 rounded-2xl bg-red-500/20 border border-red-400/65 text-xs font-extrabold text-red-700 dark:text-red-200 space-y-2">
               <p>⚠️ {errorMsg}</p>
