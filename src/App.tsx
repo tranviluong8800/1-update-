@@ -7202,6 +7202,13 @@ export default function App() {
             onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
             onRestoreBackup={handleRestoreBackupFromSettings}
             onSpeakText={(t: string, persona?: AppSettings['voicePersona']) => speak(t, persona)}
+            onSpeakWakeWordSaved={(t: string) => speakVietnamese(t, {
+              volume: settings.assistantVolume,
+              persona: settings.voicePersona,
+              enabled: true,
+              interrupt: false,
+              channel: 'assistant',
+            })}
             onDeleteHabit={(key: HabitKey) => {
               clearSingleHabitKey(key);
               setLearnedHabits(computeAndSaveHabits(orders, customers));
