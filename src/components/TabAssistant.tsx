@@ -979,7 +979,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       // EmbeddedBrowserManager.close()/about:blank against the media handoff.
       onSetAssistantMediaSafeMode(false);
       setShowMiniBrowser(false);
-      onSetWebMediaPlayerVisible(false);
+      onSetWebMediaPlayerVisible(kind === 'movie');
       setActiveEmbed(null);
 
       // A movie belongs to TabWeb's YouTube iframe engine; music belongs to the
