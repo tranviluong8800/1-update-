@@ -157,9 +157,8 @@ function renderGlyph(name: Icon3DName) {
     case 'zalo':
       return (
         <>
-          <rect x="11" y="13" width="26" height="20" rx="9" fill="white" />
-          <path d="M16 31l-2.5 5 6.5-3" fill="white" />
-          <text x="24" y="26.5" textAnchor="middle" fill="#0068ff" fontSize="9.5" fontWeight="900" fontFamily="sans-serif">Zalo</text>
+          <path d="M10 13.5Q10 9 15 9h18q5 0 5 5v15q0 5-5 5H21l-7 5 1.8-5H15q-5 0-5-5Z" fill="white" />
+          <text x="24" y="28" textAnchor="middle" fill="#0068ff" fontSize="20" fontWeight="900" fontFamily="Arial,sans-serif">Z</text>
         </>
       );
     case 'print':
