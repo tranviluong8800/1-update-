@@ -2,7 +2,6 @@ package com.viluong.ai.business
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONObject
@@ -89,4 +88,33 @@ internal object NativeWakeRouter {
     fun hasPending(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PENDING, null)?.isNotBlank() == true
+}
+
+
+/** Small one-consumer handoff from Android wake intents to the Compose assistant screen. */
+internal object NativeAssistantWakeBus {
+    @Volatile private var handler: ((JSONObject) -> Unit)? = null
+    @Volatile private var pending: JSONObject? = null
+
+    @Synchronized
+    fun register(next: (JSONObject) -> Unit): () -> Unit {
+        handler = next
+        val queued = pending
+        if (queued != null) {
+            pending = null
+            next(JSONObject(queued.toString()))
+        }
+        return {
+            synchronized(this) {
+                if (handler === next) handler = null
+            }
+        }
+    }
+
+    @Synchronized
+    fun deliver(payload: JSONObject) {
+        val current = handler
+        if (current == null) pending = JSONObject(payload.toString())
+        else current(JSONObject(payload.toString()))
+    }
 }
