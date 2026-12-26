@@ -2023,7 +2023,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             if (hasInAppTrack) {
               onSetWebMediaPlayerVisible(true);
               setShowMiniBrowser(false);
-              onNavigateTab('web');
+              onNavigateTab('web', { assistantMovieSession: true });
             } else {
               openMovieInApp(localIntent.query, outcome.searchResult.externalOptions[0]?.url);
             }
@@ -3022,7 +3022,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             if (outcome.track?.playableInApp && outcome.track.youtubeVideoId) {
               onSetWebMediaPlayerVisible(true);
               setShowMiniBrowser(false);
-              onNavigateTab('web');
+              onNavigateTab('web', { assistantMovieSession: true });
               musicSpokenReply = 'Đang mở phim bằng trình phát video trong ứng dụng.';
             } else {
               openMovieInApp(title, outcome.searchResult.externalOptions[0]?.url);
