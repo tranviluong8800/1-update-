@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.viluong.liveupdateprobe'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId 'com.viluong.ai.business.liveupdateprobe'
+        minSdk 26
+        targetSdk 37
+        versionCode 1
+        versionName '0.1-probe'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
