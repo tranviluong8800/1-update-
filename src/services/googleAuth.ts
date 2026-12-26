@@ -193,6 +193,54 @@ export function initGoogleAuth(
 ): () => void {
   let cancelled = false;
   let listenerHandle: PluginListenerHandle | null = null;
+  let pendingSignOutTimer: number | null = null;
+
+  const cancelPendingSignOut = () => {
+    if (pendingSignOutTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(pendingSignOutTimer);
+      pendingSignOutTimer = null;
+    }
+  };
+
+  const restoreConfirmedNativeUser = async (user: NativeFirebaseUser) => {
+    const profile = toProfile(user);
+    const token = Capacitor.isNativePlatform()
+      ? await restoreNativeGoogleAccessToken(profile.uid)
+      : getGoogleAccessToken();
+    await activateAccountScope(profile.uid);
+    if (cancelled) return;
+    saveGoogleProfile(profile);
+    onUser(profile, token);
+    onTokenCheck?.();
+  };
+
+  const confirmSignedOutAfterRestoreWindow = () => {
+    cancelPendingSignOut();
+    if (typeof window === 'undefined') return;
+    // Firebase's native auth state can emit its initial null while the WebView
+    // and Capacitor bridge are still coming up. Never erase the saved profile,
+    // account scope, or Drive token until a second native read confirms sign-out.
+    pendingSignOutTimer = window.setTimeout(() => {
+      pendingSignOutTimer = null;
+      void FirebaseAuthentication.getCurrentUser()
+        .then(async (current) => {
+          if (cancelled) return;
+          if (current?.user) {
+            await restoreConfirmedNativeUser(current.user);
+            return;
+          }
+          const scopeChanged = clearUserDataScope();
+          if (scopeChanged) window.setTimeout(() => window.location.reload(), 0);
+          saveGoogleProfile(null);
+          await saveGoogleAccessToken(null);
+          onTokenCheck?.();
+        })
+        .catch(() => {
+          // A failed read is not proof of sign-out. Preserve every stored credential.
+          onTokenCheck?.();
+        });
+    }, 4000);
+  };
 
   const bootstrap = async () => {
     try {
@@ -224,26 +272,17 @@ export function initGoogleAuth(
       listenerHandle = await FirebaseAuthentication.addListener('authStateChange', (change) => {
         if (cancelled) return;
         if (change?.user) {
-          const profile = toProfile(change.user);
-          saveGoogleProfile(profile);
-          void (async () => {
-            const token = Capacitor.isNativePlatform()
-              ? await restoreNativeGoogleAccessToken(profile.uid)
-              : getGoogleAccessToken();
-            if (!cancelled) onUser(profile, token);
+          cancelPendingSignOut();
+          void restoreConfirmedNativeUser(change.user).catch(() => {
+            // A transient token-vault error must not sign out Firebase or erase its profile.
             onTokenCheck?.();
-          })();
+          });
           return;
-        } else {
-          // Clear both the in-memory and persisted profile when Firebase reports sign-out.
-          const scopeChanged = clearUserDataScope();
-          if (scopeChanged && typeof window !== 'undefined') {
-            window.setTimeout(() => window.location.reload(), 0);
-          }
-          saveGoogleProfile(null);
-          void saveGoogleAccessToken(null);
         }
-        onTokenCheck?.();
+
+        // Re-check after native Firebase has had time to restore its persisted user.
+        // Only a confirmed null from getCurrentUser is treated as a real sign-out.
+        confirmSignedOutAfterRestoreWindow();
       });
     } catch {
       if (!cancelled) {
@@ -256,6 +295,7 @@ export function initGoogleAuth(
 
   return () => {
     cancelled = true;
+    cancelPendingSignOut();
     if (listenerHandle) {
       void listenerHandle.remove().catch(() => {});
       listenerHandle = null;
