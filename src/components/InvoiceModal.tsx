@@ -289,7 +289,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     if (!el) throw new Error('Không tìm thấy khung phiếu.');
     const cacheKey = `${order.id}:${JSON.stringify(order)}:${activeTemplateId}:${JSON.stringify(activeFields)}`;
     if (captureCanvasCacheRef.current?.key === cacheKey) return captureCanvasCacheRef.current.canvas;
-    const renderScale = Math.min(2, Math.max(window.devicePixelRatio || 1.5, 1.5));
+    // A 1.35–1.5 capture scale keeps A4 text sharp while avoiding the large
+    // 2x canvases that make Android WebView spend several seconds rasterizing.
+    const renderScale = Math.min(1.5, Math.max(window.devicePixelRatio || 1.25, 1.25));
     try {
       const c = await html2canvas(el, {
         scale: renderScale,
@@ -298,8 +300,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         backgroundColor: '#ffffff',
         logging: false,
       });
-      // Probe canvas export for CORS taint safety
-      c.toDataURL('image/jpeg', 0.92);
       captureCanvasCacheRef.current = { key: cacheKey, canvas: c };
       return c;
     } catch {
@@ -378,11 +378,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     setShowShareFallback(false);
     try {
       const canvas = await captureSheetCanvas();
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.96);
+      // Blob encoding avoids constructing a second full-size base64 data URL in WebView.
+      const jpegBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Không mã hóa được ảnh JPG.')), 'image/jpeg', 0.92);
+      });
+      const jpegBytes = await jpegBlob.arrayBuffer();
+      const base64Data = arrayBufferToBase64(jpegBytes);
       const fileName = buildInvoiceJpgFilename(order);
 
       if (isNativeAndroid()) {
-        const base64Data = extractBase64Payload(dataUrl);
         if (!base64Data) {
           throw new Error('Không tạo được dữ liệu ảnh JPG.');
         }
@@ -441,14 +445,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           }
         }
       } else {
+        const objectUrl = URL.createObjectURL(jpegBlob);
         const link = document.createElement('a');
-        link.href = dataUrl;
+        link.href = objectUrl;
         link.download = fileName;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
       }
 
+      // Keep the preview URL lazy: only materialize a data URL when the user opens it.
+      const dataUrl = `data:image/jpeg;base64,${base64Data}`;
       setSavedJpg({ dataUrl, fileName });
       onSpeakAction('Đã lưu đơn dạng JPG');
     } catch (err: unknown) {
