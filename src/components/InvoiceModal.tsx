@@ -2057,8 +2057,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           })()}
         </div>
       </div>
-
-      </div>
       <div className="no-print shrink-0 border-t border-slate-300/80 bg-white/95 backdrop-blur-xl px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
         <div className="max-w-3xl mx-auto grid grid-cols-3 gap-2">
           <button type="button" onClick={() => setPrintModalOpen(true)} className="btn-glass-3d min-h-[46px] px-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer">
