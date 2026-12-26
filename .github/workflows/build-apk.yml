@@ -506,6 +506,26 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Build isolated HONOR Live Update probe APK
+        working-directory: android
+        run: |
+          set -euo pipefail
+          ./gradlew :live-update-probe:assembleDebug --no-daemon --stacktrace
+          APK="live-update-probe/build/outputs/apk/debug/live-update-probe-debug.apk"
+          test -s "$APK"
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.viluong.ai.business.liveupdateprobe'" >/dev/null
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+      - name: Upload HONOR Live Update probe APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: viluong-honor-live-update-probe
+          path: android/live-update-probe/build/outputs/apk/debug/live-update-probe-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Capture filtered AndroidRuntime/libc logcat when a device is attached
         if: always()
         shell: bash
