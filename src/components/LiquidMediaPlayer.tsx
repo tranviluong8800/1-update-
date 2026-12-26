@@ -445,31 +445,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       return () => {
         cancelled = true;
       };
-    } else if (track.youtubeVideoId && isNativeAndroid()) {
-      // A YouTube video ID is not an authorized direct audio stream. Never
-      // autoplay it inside a hidden WebView/IFrame on Android: that bypasses
-      // NativeMusicPlaybackService and cannot be stopped by its MediaSession.
-      _updateChannelTelemetry('music', {
-        isPlaying: false,
-        isLoading: false,
-        errorMessage: 'Nguồn YouTube không có luồng âm thanh trực tiếp để phát qua Media3. Hãy mở YouTube Music bằng liên kết chính thức.',
-      });
-      audioTaskManager.notifyMediaPlaybackState(false, false);
-      showFloatingToast({
-        severity: 'warning',
-        title: 'Nguồn nhạc không hỗ trợ phát nền',
-        message: 'Ứng dụng không tự phát YouTube ẩn trên Android. Hãy mở YouTube Music để nghe bằng trình phát chính thức.',
-        actions: [
-          {
-            label: 'Mở YouTube Music',
-            primary: true,
-            onClick: () => { void openChannelInExternal('music', 'youtube_music'); },
-          },
-        ],
-      });
-      return () => {
-        cancelled = true;
-      };
     }
 
     const controller: MediaPlaybackController = {
@@ -532,17 +507,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         audioTaskManager.notifyMediaPlaybackState(false, false);
         showFloatingToast({
           severity: 'warning',
-          title: 'Nhạc chưa thể tự phát nhúng',
-          message: `Bấm "Mở YouTube" để phát "${track.title}" ngay trong ứng dụng YouTube.`,
-          actions: [
-            {
-              label: 'Mở YouTube',
-              primary: true,
-              onClick: () => {
-                void openChannelInExternal('music', 'youtube');
-              },
-            },
-          ],
+          title: 'YouTube chưa cho phát nhúng',
+          message: `Không thể phát "${track.title}" bên trong ứng dụng. Video có thể đang chặn nhúng hoặc YouTube chưa tải xong. Ứng dụng không tự chuyển sang app bên ngoài.`,
         });
       }, 7500);
 
@@ -643,8 +609,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               const code = e.data;
               const reason =
                 code === 101 || code === 150 || code === 152
-                  ? 'Chủ sở hữu video không cho phát nhúng trong app. Vui lòng mở trực tiếp trên YouTube.'
-                  : `YouTube không phát được bài này (mã ${code}). Hãy mở bằng YouTube.`;
+                  ? 'Chủ sở hữu video không cho phép phát nhúng trong ứng dụng (mã 101/150/152). Không tự chuyển sang ứng dụng khác.'
+                  : `YouTube không phát được bài này trong ứng dụng (mã ${code}). Không tự chuyển hướng ra ngoài.`;
               _updateChannelTelemetry('music', {
                 isPlaying: false,
                 isLoading: false,
