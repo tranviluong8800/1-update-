@@ -1255,8 +1255,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private Notification buildPersistentNotification() {
-        Intent openIntent = new Intent(this, MainActivity.class);
-        openIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent openIntent = NativeWakeRouter.appIntent(this);
         PendingIntent openPi = PendingIntent.getActivity(
             this,
             100,
@@ -1352,8 +1351,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 .setState(state, mediaPositionMs, 1.0f)
                 .build());
             mediaSession.setActive(true);
-            Intent openIntent = new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            Intent openIntent = NativeWakeRouter.appIntent(this);
             PendingIntent openPi = PendingIntent.getActivity(this, 1002, openIntent,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                     ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
@@ -2006,28 +2004,19 @@ public class AiForegroundService extends Service implements SensorEventListener 
         long sessionId,
         boolean skipAutoListen
     ) {
-        try {
-            Intent wakeIntent = new Intent(this, MainActivity.class);
-            wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
-            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED, !skipAutoListen);
-            wakeIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, skipAutoListen);
-            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_SESSION_ID, sessionId);
-            if (remainder != null && !remainder.isEmpty()) {
-                wakeIntent.putExtra(MainActivity.EXTRA_WAKE_REMAINDER, remainder);
-            }
-            wakeIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-            );
-            MainActivity.authorizeInternalWakeIntent(wakeIntent);
-            startActivity(wakeIntent);
-        } catch (Exception e) {
-            Log.w(TAG, "MainActivity launch blocked in background: " + e.getMessage());
+        boolean launched = NativeWakeRouter.launch(
+            this,
+            remainder,
+            locked,
+            "wake_word",
+            sessionId,
+            !skipAutoListen
+        );
+        if (!launched) {
             FloatingBubbleService.postWakeTapNotification(
                 this,
                 remainder,
-                "Chạm để mở giao diện Trợ lý Vĩ Lương"
+                "Chạm để mở Trợ lý AI Vĩ Lương"
             );
         }
         ViLuongBridgePlugin.emitLockScreenWakeEvent(locked, !skipAutoListen, remainder, "wake_word");
