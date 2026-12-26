@@ -26,6 +26,10 @@ assert.ok(plugin.includes('if (!(existing instanceof SecretKey))'), 'Invalid Goo
 assert.ok(plugin.includes('if (tokenUid.isEmpty() || !tokenUid.equals(expectedUid) || !tokenUid.equals(activeUid)) return "";'), 'Google Drive tokens must remain bound to the expected and current Firebase UID.');
 assert.ok(plugin.includes('connection.setInstanceFollowRedirects(false)'), 'Bearer-token requests must not automatically follow redirects.');
 assert.ok(plugin.includes('"https".equalsIgnoreCase(uri.getScheme())'), 'Google Drive and Calendar requests must be HTTPS only.');
+assert.ok(plugin.includes('uri.getPort() != -1 && uri.getPort() != 443'),
+  'Google bearer-token requests must reject non-standard ports.');
+assert.ok(plugin.includes('uri.getUserInfo() != null') && plugin.includes('uri.getFragment() != null'),
+  'Google bearer-token requests must reject user-info and fragment URL components.');
 assert.ok(plugin.includes('"people.googleapis.com".equals(host)'), 'People API access must remain explicitly host-allowlisted.');
 assert.ok(plugin.includes('"www.googleapis.com".equals(host)'), 'Drive and Calendar access must remain explicitly host-allowlisted.');
 const uidGateIndex = saveMethod.indexOf('final String authenticatedUid = currentFirebaseUid()');
@@ -69,4 +73,4 @@ assert.ok(plugin.includes('if (!cleanUid.equals(currentFirebaseUid()))'),
   'The token save flow must recheck Firebase identity after encryption and before publication.');
 assert.ok(plugin.includes('if (!requestUid.equals(currentFirebaseUid())) {\n                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");\n                    return;\n                }\n                resolveResponse(call, status, responseBody, responseType);'),
   'A Google API response downloaded under a previous account must not be delivered to the new session.');
-console.log('Native Google Drive credential vault: 34 assertions passed.');
+console.log('Native Google Drive credential vault: 36 assertions passed.');

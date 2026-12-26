@@ -296,6 +296,11 @@ public class NativeGoogleDrivePlugin extends Plugin {
         try {
             Uri uri = Uri.parse(rawUrl);
             if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+            // Never send the bearer token to a non-standard port or a URL containing
+            // user-info/fragment components, even when the hostname looks allowlisted.
+            if ((uri.getPort() != -1 && uri.getPort() != 443)
+                || uri.getUserInfo() != null
+                || uri.getFragment() != null) return false;
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.US);
             String path = uri.getPath() == null ? "" : uri.getPath();
             if ("people.googleapis.com".equals(host)) {

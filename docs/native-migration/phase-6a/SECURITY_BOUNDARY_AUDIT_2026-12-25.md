@@ -518,3 +518,9 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - `NativeGoogleDrivePlugin.request()` captures the active native Firebase UID before queueing work on the Drive, Calendar or People executor. The queued operation now reads a token only when the stored token UID, captured request UID and current Firebase UID all match.
 - The account is rechecked before Authorization is attached, before a request body is opened/written, and before response retrieval. If the account changes while a request is queued or running, the plugin returns `AUTH_REQUIRED` rather than sending the previous request payload with a later account's token.
 - Expanded `nativeGoogleDriveTokenVault.test.ts` to 27 source assertions. Runtime account-switch tests with long-running Drive backup and Calendar/Contacts requests remain required.
+
+
+## Addendum 11 — Restrict Google bearer-token URL authority (26-12-2026)
+
+- The Google API bridge now rejects allowlisted hostnames when the URL specifies a non-default TLS port, user-info credentials, or a fragment. Bearer authorization is sent only to HTTPS requests on the exact Google API hosts using the standard HTTPS port.
+- Added regression assertions to `nativeGoogleDriveTokenVault.test.ts`; existing Drive, Calendar and People API path allowlists remain unchanged.

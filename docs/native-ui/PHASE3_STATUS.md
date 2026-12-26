@@ -233,3 +233,9 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 
 - NativeGoogleDrivePlugin chụp UID Firebase khi JavaScript gọi API, trước khi xếp request vào hàng đợi Drive/Calendar/People. Khi thực thi, token phải cùng UID đã chụp và UID Firebase hiện tại; đổi tài khoản trong lúc chờ sẽ trả AUTH_REQUIRED thay vì dùng nhầm token tài khoản mới cho dữ liệu cũ.
 - UID được kiểm tra lại trước gắn Authorization, trước gửi body và trước nhận response. Regression `nativeGoogleDriveTokenVault.test.ts`: 27 assertions. Còn cần test runtime đổi tài khoản khi Drive backup/Calendar/Contacts đang chạy.
+
+
+## Siết authority URL của Google API bridge — 26-12-2026
+
+- NativeGoogleDrivePlugin tiếp tục chỉ chấp nhận đúng host HTTPS Google đã allowlist, đồng thời từ chối URL có port khác 443, user-info hoặc fragment trước khi gắn bearer token.
+- Giữ nguyên endpoint Drive/Calendar/People hiện có; regression `nativeGoogleDriveTokenVault.test.ts` tăng lên 36 assertions.
