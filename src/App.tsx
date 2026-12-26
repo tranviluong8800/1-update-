@@ -2423,6 +2423,42 @@ export default function App() {
     settings.readNotificationsDuringDnd,
   ]);
 
+  // Quick Settings is the source of truth for the shared notification + hourly-reader switch.
+  // Mirror native changes into persisted AppSettings even when the notification tab is not open.
+  useEffect(() => {
+    if (!appReady || !isNativeAndroid()) return;
+    const bridge = getBridge();
+    if (!bridge) return;
+    let active = true;
+    let stateHandle: { remove: () => Promise<void> } | null = null;
+    const applyReaderState = (enabled: boolean) => {
+      if (!active) return;
+      setSettings((previous) => previous.notificationReadingEnabled === enabled
+        ? previous
+        : { ...previous, notificationReadingEnabled: enabled });
+    };
+    void bridge.getQuickSettingsFeatureStates?.().then((state) => {
+      if (active && state && typeof state.notificationReaderEnabled === 'boolean') {
+        applyReaderState(state.notificationReaderEnabled);
+      }
+    }).catch(() => {});
+    const listenerRequest = bridge.addListener?.('quickSettingsFeatureStateChanged', (state: any) => {
+      if (state && typeof state.notificationReaderEnabled === 'boolean') {
+        applyReaderState(state.notificationReaderEnabled);
+      }
+    });
+    if (listenerRequest) {
+      void listenerRequest.then((handle) => {
+        if (!active) void handle.remove().catch(() => {});
+        else stateHandle = handle;
+      }).catch(() => {});
+    }
+    return () => {
+      active = false;
+      void stateHandle?.remove().catch(() => {});
+    };
+  }, [appReady]);
+
   // Listen to native Android lockScreenWake, deviceLockState and nativeNotification events ONLY after appReady
   useEffect(() => {
     if (!appReady) return;
@@ -3893,7 +3929,7 @@ export default function App() {
     }).catch((error) => {
       console.warn('[HourlyAnnouncement] Could not sync native schedule', error);
     });
-  }, [appReady, settings.hourlyAnnouncementHours]);
+  }, [appReady, settings.hourlyAnnouncementHours, settings.notificationReadingEnabled]);
 
   // Browser fallback only. The native APK must not rely on a throttled WebView timer.
   // Hour announcements are independent from the general AI assistant on/off switch.
@@ -3905,7 +3941,7 @@ export default function App() {
       hourlyAnnouncementStartupSkippedRef.current = true;
     }
     const id = window.setInterval(() => {
-      if (settings.hourlyAnnouncementHours.length === 0) return;
+      if (settings.notificationReadingEnabled === false || settings.hourlyAnnouncementHours.length === 0) return;
       const now = new Date();
       const hour = now.getHours();
       if (
@@ -3923,7 +3959,7 @@ export default function App() {
       }
     }, 15000);
     return () => window.clearInterval(id);
-  }, [settings.hourlyAnnouncementHours, settings.assistantVolume, settings.voicePersona]);
+  }, [settings.hourlyAnnouncementHours, settings.notificationReadingEnabled, settings.assistantVolume, settings.voicePersona]);
 
   useEffect(() => {
     if (!appReady || !isNativeAndroid()) return;
