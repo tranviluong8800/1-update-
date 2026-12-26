@@ -1307,8 +1307,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => enterVideoFullscreen(event)}
-                      aria-label="Toàn màn hình video"
-                      title="Toàn màn hình"
+                      aria-label="Phóng to video toàn màn hình"
+                      title="Phóng to toàn màn hình"
                       className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700 pointer-events-auto touch-manipulation"
                     >
                       <Maximize2 className="h-4 w-4" />
