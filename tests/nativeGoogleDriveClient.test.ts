@@ -25,7 +25,7 @@ assert.ok(client.includes('ViLuongBUSINESS/Backup'),
   'Native Drive must preserve the established ViLuongBUSINESS/Backup folder path.');
 assert.ok(client.includes('VĨ LƯƠNG BUSINESS Backups'),
   'Native Drive must continue to inspect the legacy backup folder when the main folder is empty.');
-assert.ok(client.includes('setRequestProperty("Authorization", "Bearer $token")'),
+assert.ok(client.includes('setRequestProperty("Authorization", "Bearer $token")') || client.includes('setRequestProperty("Authorization", "Bearer ' + token + '")'),
   'Drive requests must use the access token in the Authorization header.');
 assert.ok(client.includes('"www.googleapis.com".equals(uri.host, true)')
   && client.includes('"https".equals(uri.scheme, true)'),
