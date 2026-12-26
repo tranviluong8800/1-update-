@@ -656,8 +656,8 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
             onClick={() => setCalendarTarget(null)}
           >
             <div
-              className="app-card max-w-lg w-full max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-24px)] min-h-[70dvh] flex flex-col overflow-hidden shadow-2xl bg-slate-50/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 border border-white/70 dark:border-slate-600/70 backdrop-blur-2xl"
-              style={{ height: '78dvh', minHeight: 'min(70dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px))' }}
+              className="app-card max-w-lg w-full max-h-[88vh] min-h-[70dvh] flex flex-col overflow-hidden shadow-2xl bg-slate-50/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 border border-white/70 dark:border-slate-600/70 backdrop-blur-2xl"
+              style={{ height: '78dvh', minHeight: 'min(70dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px))', maxHeight: 'calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)))' }}
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
