@@ -17,7 +17,7 @@ assert.ok(movieFlow.includes('openMovieInApp('), 'Non-direct sources must fall b
 assert.ok(movieFlow.includes("reportMediaPlaybackError(error, 'TabAssistant.voiceMovieSearch')"), 'Movie coroutine errors must be diagnosed.');
 
 assert.ok(web.includes('!assistantMovieSessionActive'), 'TabWeb must protect the owned Assistant movie player session.');
-assert.ok(app.includes('<MediaPlaybackErrorBoundary>\\n            <TabWeb'), 'TabWeb video UI must be isolated by an ErrorBoundary.');
+assert.ok(app.includes('<MediaPlaybackErrorBoundary>\n            <TabWeb'), 'TabWeb video UI must be isolated by an ErrorBoundary.');
 assert.ok(app.includes("window.addEventListener('unhandledrejection', onUnhandledRejection)"), 'Global async failures must be observed.');
 assert.ok(boundary.includes('componentDidCatch'), 'Render/lifecycle errors must be caught.');
 assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.mount\')'), 'Player mount failures must be diagnosed.');
