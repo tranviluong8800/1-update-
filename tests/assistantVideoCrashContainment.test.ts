@@ -40,7 +40,7 @@ assert.ok(safeStart >= 0 && safeEnd > safeStart, 'Safe media coroutine must exis
 const safeFlow = assistant.slice(safeStart, safeEnd);
 assert.ok(safeFlow.includes('try {') && safeFlow.includes('} catch (error)') && safeFlow.includes('} finally {'), 'The full media coroutine must be protected by try/catch/finally.');
 assert.ok(safeFlow.includes('try {\n        onAddMessage(') && safeFlow.includes('[VL-MEDIA-SAFE-CALLBACK]'), 'Assistant message callback must be guarded and logged.');
-assert.ok(safeFlow.includes('[VL-MEDIA-SAFE-ERROR]') && safeFlow.includes('[VL-MEDIA-SAFE-RESULT]'), 'Safe media start/result/error markers must be logged.');
+assert.ok(safeFlow.includes('[VL-MEDIA-SAFE-START]') && safeFlow.includes('[VL-MEDIA-SAFE-ERROR]') && safeFlow.includes('[VL-MEDIA-SAFE-RESULT]'), 'Safe media start/result/error markers must be logged.');
 assert.ok(!safeFlow.includes('speakAndGlow(') && !safeFlow.includes('onSpeakText('), 'Safe media responses must not trigger TTS/AudioFocus.');
 assert.ok(!safeFlow.includes('audioTaskManager.'), 'Safe media responses must not touch AudioCoordinator state.');
 assert.ok(!safeFlow.includes('playOrSearchMedia(') && !safeFlow.includes('searchLegalMedia('), 'Safe media handler must not resolve or play tracks.');
