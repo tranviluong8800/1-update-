@@ -3106,8 +3106,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             : String(data.reply || '').trim();
         const finalReply = action.type === 'call_contact'
           ? (pendingCallPayload
-              ? `Đã tìm thấy ${pendingCallPayload.contactName} (${pendingCallPayload.phone}). Anh kiểm tra số rồi bấm Gọi ngay để xác nhận cuộc gọi.`
-              : `Chưa tìm thấy số của ${action.contactName || 'người cần gọi'}. Anh kiểm tra lại tên hoặc số điện thoại nhé.`)
+              ? 'Đã tìm thấy đúng liên hệ ' + pendingCallPayload.contactName + ' (' + pendingCallPayload.phone + '). Anh kiểm tra số rồi bấm Gọi ngay để xác nhận cuộc gọi.'
+              : actionSummary && actionSummary.startsWith('Chưa được cấp quyền')
+                ? actionSummary
+                : (action.contactName || 'Người cần gọi') + ' không có trong danh bạ, anh vui lòng kiểm tra lại.')
           : (rawReply || 'Dạ em đã xử lý xong.');
 
         const botMsg: ChatMessage = {
