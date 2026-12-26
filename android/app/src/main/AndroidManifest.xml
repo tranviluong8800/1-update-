@@ -192,6 +192,14 @@
             android:exported="false"
             android:excludeFromRecents="true" />
 
+        <!-- Invisible internal trampoline for wake-tap notifications. -->
+        <activity
+            android:name=".NativeWakeEntryActivity"
+            android:label="VĨ LƯƠNG BUSINESS"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+
         <!-- Standalone Compose shell; the old WebView Activity is no longer the app launcher. -->
         <activity
             android:name=".NativeShellActivity"
