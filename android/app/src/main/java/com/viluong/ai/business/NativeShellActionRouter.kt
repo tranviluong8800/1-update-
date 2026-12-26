@@ -25,7 +25,7 @@ internal object NativeShellActionRouter {
                     NativeSettingsStore.put(appContext, "vl_api_key_manager_v1", detail.toString())
                 }
                 "vl-native-settings-tts-catalog" -> {
-                    val snapshot = AudioCoordinator.getInstance(appContext).ttsVoiceCatalogSnapshot
+                    val snapshot = AudioCoordinator.getInstance(appContext).getTtsVoiceCatalogSnapshot()
                     snapshot.put("updatedAt", java.time.Instant.now().toString())
                     NativeSettingsStore.put(appContext, "vl_native_settings_tts_catalog", snapshot.toString())
                 }
