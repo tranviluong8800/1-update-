@@ -157,7 +157,7 @@ private fun matchesNativeCustomerPhone(customer: JSONObject, phone: String): Boo
     return false
 }
 
-private fun moneyText(value: Double): String = NumberFormat.getNumberInstance(Locale("vi", "VN")).format(value) + " đ"
+private fun moneyText(value: Double): String = NativeMoneyFormatter.formatVnd(value)
 private fun stockText(value: Double): String =
     if (value.isFinite()) java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString() else "0"
 

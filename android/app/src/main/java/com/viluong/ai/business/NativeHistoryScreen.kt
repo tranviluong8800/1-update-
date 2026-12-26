@@ -50,8 +50,7 @@ private data class NativeHistoryRow(
     val raw: JSONObject
 )
 
-private fun nativeHistoryMoneyText(value: Double): String =
-    java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN")).format(value) + " đ"
+private fun nativeHistoryMoneyText(value: Double): String = NativeMoneyFormatter.formatVnd(value)
 
 private val nativeHistoryGroups = listOf(
     "bank_transfer" to "Ngân hàng & chuyển khoản",

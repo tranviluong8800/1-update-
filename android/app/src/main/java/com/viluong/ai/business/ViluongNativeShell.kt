@@ -2143,7 +2143,8 @@ private fun OverviewScreen(
     val debt = orders.sumOf { it.optDouble("remainingAmount", 0.0).coerceAtLeast(0.0) }
     val machines = inventory.sumOf { it.optDouble("stock", 0.0).coerceAtLeast(0.0) }
     val fmt = java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN"))
-    fun vnd(value: Double): String = fmt.format(value) + " đ"
+    fun vnd(value: Double): String = NativeMoneyFormatter.formatVnd(value)
+    fun compactVnd(value: Double): String = NativeMoneyFormatter.formatShortVnd(value)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 17.dp, vertical = 6.dp),
@@ -2223,7 +2224,7 @@ private fun OverviewScreen(
                 SummaryTile("Kho hàng", fmt.format(machines) + " máy", Icons.Rounded.Inventory2, Modifier.weight(1f)) {
                     onOpenSalesSection(VlSalesSection.INVENTORY)
                 }
-                SummaryTile("Công nợ", vnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) {
+                SummaryTile("Công nợ", compactVnd(debt), Icons.Rounded.AccountBalanceWallet, Modifier.weight(1f)) {
                     onOpenSalesSection(VlSalesSection.CUSTOMERS)
                 }
             }
