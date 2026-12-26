@@ -159,7 +159,7 @@ export const FloatingToastBubble: React.FC = () => {
         startedAtRef.current = 0;
       }
     };
-  }, [toast, collapsed, paused, diagOpen]);
+  }, [toast, paused, diagOpen]);
 
   const handleCloseToast = () => {
     if (!toast) return;
