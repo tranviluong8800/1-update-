@@ -99,7 +99,9 @@ export const FloatingToastBubble: React.FC = () => {
     const unsub = subscribeFloatingToast((next) => {
       setExiting(false);
       setPaused(false);
-      setCollapsed(!next);
+      const isApplePreviewNotice = Boolean(next && (/apple music/i.test(next.title || '') || /nghe thử 30s|preview 30s/i.test(next.message || '')));
+      // Keep the music notice expanded; it must not turn into a persistent mini capsule.
+      setCollapsed(next ? !isApplePreviewNotice : true);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
       if (next) { startedAtRef.current = 0; remainingRef.current = next.durationMs; }
@@ -277,9 +279,11 @@ export const FloatingToastBubble: React.FC = () => {
               )}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
-                <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu nhỏ viên nang" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
-                  Thu nhỏ
-                </button>
+                {!(/apple music/i.test(toast.title || '') || /nghe thử 30s|preview 30s/i.test(toast.message || '')) && (
+                  <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu nhỏ viên nang" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
+                    Thu nhỏ
+                  </button>
+                )}
               </div>
             </div>
           )}
