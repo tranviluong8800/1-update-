@@ -186,6 +186,44 @@ internal fun ViluongNativeShell(firebaseUid: String) {
         else activity?.finish()
     }
 
+    DisposableEffect(activity) {
+        NativeShellNavigation.setHandler { target ->
+            activity?.runOnUiThread {
+                when (target) {
+                    "orders" -> {
+                        selectedSalesSection = VlSalesSection.CREATE
+                        selectedTab = VlMainTab.SALES
+                    }
+                    "web" -> selectedTab = VlMainTab.WEB
+                    "assistant" -> selectedTab = VlMainTab.ASSISTANT
+                    "notifications" -> selectedTab = VlMainTab.NOTICES
+                    "history" -> selectedTab = VlMainTab.HISTORY
+                    "settings" -> selectedTab = VlMainTab.SETTINGS
+                }
+            }
+        }
+        onDispose { NativeShellNavigation.clearHandler() }
+    }
+
+    LaunchedEffect(activity) {
+        val preferences = activity?.getSharedPreferences("vl_native_shell_navigation", Activity.MODE_PRIVATE)
+        val pendingTab = preferences?.getString("pending_tab", "").orEmpty()
+        if (pendingTab.isNotBlank()) {
+            preferences?.edit()?.remove("pending_tab")?.commit()
+            when (pendingTab) {
+                "orders" -> {
+                    selectedSalesSection = VlSalesSection.CREATE
+                    selectedTab = VlMainTab.SALES
+                }
+                "web" -> selectedTab = VlMainTab.WEB
+                "assistant" -> selectedTab = VlMainTab.ASSISTANT
+                "notifications" -> selectedTab = VlMainTab.NOTICES
+                "history" -> selectedTab = VlMainTab.HISTORY
+                "settings" -> selectedTab = VlMainTab.SETTINGS
+            }
+        }
+    }
+
     Box(
         modifier = Modifier.fillMaxSize().background(
             Brush.linearGradient(listOf(Color(0xFFF0F0FF), Color(0xFFC9EAF9), Color(0xFFDDF5FC), Color(0xFFE9F8FF)))
