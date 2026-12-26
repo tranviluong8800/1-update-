@@ -5,11 +5,19 @@ import { resolve } from 'node:path';
 const engine = readFileSync(resolve(process.cwd(), 'src/components/useVideoPlayerEngine.ts'), 'utf8');
 const tabWeb = readFileSync(resolve(process.cwd(), 'src/components/TabWeb.tsx'), 'utf8');
 const store = readFileSync(resolve(process.cwd(), 'src/services/mediaPlayerStore.ts'), 'utf8');
+const loader = readFileSync(resolve(process.cwd(), 'src/components/LiquidMediaPlayer.tsx'), 'utf8');
 assert.match(store, /engineGeneration: state\.video\.engineGeneration \+ 1/,
   'Every explicit video play request must advance the engine generation, including a repeated identical video ID.');
 assert.match(store, /engineGeneration: number/,
   'Video channel state must expose an engine generation independent of the YouTube video ID.');
 
+
+assert.match(loader, /if \(!api && ytApiPromise === pending\) ytApiPromise = null/,
+  'A transient YouTube API timeout or script failure must clear the rejected cache so a later play request can retry.');
+assert.match(engine, /playerReadyTimer = window\.setTimeout[\s\S]*?YouTube không phản hồi khi khởi tạo video[\s\S]*?15000/,
+  'A YouTube iframe that never emits onReady must leave the infinite spinner and expose a retryable error.');
+assert.match(engine, /if \(playerReadyTimer !== null\) \{ window\.clearTimeout\(playerReadyTimer\)/,
+  'The player-ready watchdog must be cancelled when the player becomes ready or is torn down.');
 
 assert.match(engine, /const \[retryVersion, setRetryVersion\] = useState\(0\)/,
   'Video engine must hold a retry generation');
