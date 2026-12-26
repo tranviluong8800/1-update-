@@ -318,7 +318,7 @@ internal object NativeShellActionRouter {
             }
         }
         val executor = Executors.newFixedThreadPool(24)
-        try {
+        return try {
             val tasks = targets.map { ip ->
                 Callable {
                     val printerPorts = listOf(9100, 631, 515)
