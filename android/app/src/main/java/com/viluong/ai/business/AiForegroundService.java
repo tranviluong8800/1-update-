@@ -684,14 +684,34 @@ public class AiForegroundService extends Service implements SensorEventListener 
         AiForegroundService svc = activeService;
         if (svc != null) {
             if (svc.mainHandler != null) {
-                svc.mainHandler.post(() -> {
-                    svc.ensureForegroundStartedSafely(false, null);
-                    svc.syncProximitySensorRegistrationOnMain();
-                    if (isWakeWordListeningActive()) {
-                        svc.startLowPowerNoiseGateLoop();
-                    }
-                    svc.refreshPersistentNotificationOnMain();
-                });
+                // Android 14+ only permits microphone-FGS promotion while the app is
+                // visible (or when an already-active microphone FGS is being retained).
+                // A Quick Settings tile click from the background must bring MainActivity
+                // forward; reporting success here would leave the assistant silently on
+                // MEDIA_PLAYBACK and prevent the tile from opening the app for promotion.
+                boolean canPromoteMicNow = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    || ViLuongBridgePlugin.isAppInForeground()
+                    || svc.micFgsActive;
+                if (!canPromoteMicNow) {
+                    startedOk = false;
+                    lastAudioRecordError = "Cần mở ứng dụng để Android cấp quyền chạy dịch vụ Microphone nền. Hãy mở Vĩ Lương rồi bật lại Trợ lý chạy nền.";
+                    AdaptiveVoiceDiagnosticProbe.recordTransition(
+                        AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
+                        lastAudioRecordError
+                    );
+                } else {
+                    svc.mainHandler.post(() -> {
+                        svc.ensureForegroundStartedSafely(false, null);
+                        svc.syncProximitySensorRegistrationOnMain();
+                        if (isWakeWordListeningActive()) {
+                            svc.startLowPowerNoiseGateLoop();
+                        }
+                        svc.refreshPersistentNotificationOnMain();
+                    });
+                }
+            } else {
+                startedOk = false;
+                lastAudioRecordError = "Dịch vụ trợ lý chưa sẵn sàng để khởi động microphone. Hãy mở lại ứng dụng.";
             }
         } else {
             try {
@@ -1410,8 +1430,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
             micFgsActive
                 || startedByVoiceInteraction
                 || (!fromBoot
-                    && !ACTION_KEEP_NOTIF_ALIVE.equals(action)
-                    && (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || inForeground))
+                    && (inForeground
+                        || (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                            && !ACTION_KEEP_NOTIF_ALIVE.equals(action))))
         );
 
         if (foregroundStarted && micFgsActive == wantMicFgs && ACTION_KEEP_NOTIF_ALIVE.equals(action)) {
