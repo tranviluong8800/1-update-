@@ -60,6 +60,12 @@ export interface YTPlayerInstance {
   getAvailableQualityLevels?: () => string[];
   getPlaybackQuality?: () => string;
   setPlaybackQuality?: (quality: string) => void;
+  getAvailablePlaybackRates?: () => number[];
+  getPlaybackRate?: () => number;
+  setPlaybackRate?: (rate: number) => void;
+  getIframe?: () => HTMLIFrameElement;
+  mute?: () => void;
+  unMute?: () => void;
   destroy: () => void;
 }
 
@@ -74,6 +80,7 @@ export interface YTGlobal {
       events?: {
         onReady?: (e: { target: YTPlayerInstance }) => void;
         onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
+        onPlaybackRateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
         onError?: (e: { data: number }) => void;
       };
     }
