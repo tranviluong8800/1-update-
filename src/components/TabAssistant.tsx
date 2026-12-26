@@ -2093,6 +2093,17 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         return;
       }
 
+      if (localIntent?.kind === 'device_volume') {
+        const current = await nativeGetSystemVolume(localIntent.stream);
+        const currentValue = current?.value ?? 50;
+        const target = localIntent.operation === 'set' ? (localIntent.value ?? currentValue) : localIntent.operation === 'up' ? Math.min(100, currentValue + 10) : localIntent.operation === 'down' ? Math.max(0, currentValue - 10) : currentValue;
+        const result = localIntent.operation === 'read' ? current : await nativeSetSystemVolume(localIntent.stream, target);
+        const actual = result?.value ?? target;
+        const reply = result?.ok ? 'Âm lượng ' + localIntent.label + ' hiện ở mức ' + actual + '%.' : 'Không đọc hoặc chỉnh được âm lượng ' + localIntent.label + ': ' + (result?.error || 'Android không phản hồi.');
+        onAddMessage({ id: 'msg-' + Date.now() + '-device-volume', role: 'assistant', text: reply, timestamp: new Date().toISOString(), actionSummary: reply });
+        if (settings.assistantReadAloud) speakAndGlow(reply);
+        return;
+      }
       if (localIntent?.kind === 'media_control') {
         let reply = '';
         switch (localIntent.action) {
