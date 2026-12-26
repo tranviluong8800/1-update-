@@ -35,7 +35,8 @@ assert.ok(!movieFlow.includes('onNavigateTab('), 'Voice movie fallback must not 
 assert.ok(movieFlow.includes('await openMovieExternally(localIntent.query'), 'Voice movie fallback must open YouTube through the native Intent helper.');
 assert.ok(movieFlow.includes('speakAndGlow(movieConfirmation, false)'), 'Voice movie fallback must speak only its short confirmation.');
 
-const aiMovieStart = source.indexOf("if (mediaKind === 'movie')");
+const aiActionStart = source.indexOf('const action = data.action || {}');
+const aiMovieStart = source.indexOf("if (mediaKind === 'movie')", aiActionStart);
 const aiMovieEnd = source.indexOf("} else {", aiMovieStart);
 assert.ok(aiMovieStart >= 0 && aiMovieEnd > aiMovieStart, 'AI movie handoff branch must exist.');
 const aiMovieFlow = source.slice(aiMovieStart, aiMovieEnd);
