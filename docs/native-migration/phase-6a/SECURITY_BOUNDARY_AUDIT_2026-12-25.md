@@ -198,48 +198,26 @@ Không sửa `AndroidManifest.xml`, `network_security_config.xml`, entity/databa
 
 
 
-## 8. SEC-INTENT-01 — Exported MainActivity nhận lệnh thoại qua Intent không kiểm chứng caller
+## 8. SEC-INTENT-01 — Exported MainActivity command-injection boundary
 
-**P1 / HIGH — source path confirmed; third-party runtime test required**
+**Source mitigation implemented; third-party/default-assistant runtime validation remains OPEN.**
 
-### Bằng chứng
+### Current source behavior (verified at HEAD before this documentation update)
 
-1. `AndroidManifest.xml` khai báo `.MainActivity` với `android:exported="true"` và không có `android:permission`; các intent-filter nhận `android.intent.action.ASSIST` và `android.intent.action.VOICE_COMMAND`.
-2. `MainActivity.java` công khai hằng tên extra `vl_pending_voice_command`. Trong `handleWakeIntent()`, với action ASSIST/VOICE_COMMAND, Activity đọc `EXTRA_PENDING_VOICE_COMMAND`; nếu text không rỗng, gọi `ViLuongBridgePlugin.emitNativeVoiceCommand()`.
-3. Cùng đường xử lý được gọi từ `onNewIntent()`, và khi app cold-start/deferred-start thì intent được lưu trong `deferredWakeIntent` rồi gọi `handleWakeIntent(pending)` sau khi startup config ready.
-4. `emitNativeVoiceCommand()` phát event `nativeVoiceCommand` hoặc lưu command pending nếu JS bridge chưa sẵn sàng.
-5. `App.tsx` nhận event và đặt `pendingAssistantCommand`; `TabAssistant.tsx` tiêu thụ externalCommand rồi gọi `handleSend(cmd, { source: 'voice' })`.
+- `MainActivity` remains exported for Android ACTION_ASSIST/ACTION_VOICE_COMMAND integration.
+- Internal wake intents carry an HMAC-SHA256 signature generated and verified with an Android Keystore HMAC key. Timestamp/session fields are included in the authenticated material and the internal signature is consumed one-shot.
+- `handleWakeIntent()` removes caller-controlled command/query extras when the intent is not authenticated. `pendingVoiceCmd` is read and sent to `emitNativeVoiceCommand()` only for a trusted internal intent.
+- An unsigned system Assist/Voice Command entry is rejected unless Vĩ Lương Business is the selected default assistant. Even when selected, unsigned external text is stripped and cannot auto-start microphone listening.
+- This is an application-level source mitigation; it does not prove that all OEM/system assistant invocation paths work correctly.
 
-### Tác động / giới hạn kết luận
+### Regression and remaining tests
 
-Android định nghĩa `android:exported=true` là cho phép app khác khởi chạy component; intent-filter không phải ranh giới xác thực cho explicit intent. Vì vậy một app khác có thể nhắm tới Activity đã exported bằng exact component và gửi action/extras tương ứng. Android Developers khuyến nghị bảo vệ exported components bằng permission thích hợp hoặc giữ component private nếu không cần app khác truy cập. [Android exported component risk](https://developer.android.com/privacy-and-security/risks/android-exported?authuser=557) · [Restrict access to Android components](https://mas.owasp.org/MASTG/best-practices/MASTG-BEST-0052/)
+- `tests/nativeAssistantIntentSecurity.test.ts` covers source-level HMAC/intent trust boundaries.
+- Run a companion APK against the exported Activity while foregrounded, backgrounded, cold-started and locked. Untrusted extras must not enter the AI command pipeline or start microphone capture.
+- Select Vĩ Lương Business as the Android default assistant and verify legitimate system invocation on supported Android versions and HONOR/MagicOS.
+- Verify malformed, expired, replayed and tampered internal intents are rejected without exposing command text in logs.
 
-Source flow hiện không cho thấy:
-- kiểm tra UID/package của caller;
-- xác minh component được chọn làm Android default assistant/RoleManager;
-- permission riêng trên MainActivity;
-- phân biệt command do hệ thống speech service gửi với command do app bất kỳ gửi.
-
-Nếu assistant đang bật và bridge sẵn sàng, chuỗi xử lý đưa text ngoài vào command/AI pipeline hiện hữu. Tác động cụ thể phụ thuộc handler từng lệnh; không kết luận mọi câu lệnh đều tự động gửi SMS/gọi điện hoặc ghi dữ liệu mà không qua xác nhận. Nhưng việc khởi phát pipeline lệnh từ một external sender không được xác thực là rủi ro bảo mật cần xử lý.
-
-### Hành động đề xuất khi Giai đoạn 3 bàn giao
-
-1. Phân tách intent nhận diện hệ thống (ASSIST/VOICE_COMMAND) khỏi internal app command. Không coi extra text hoặc triggerSource là chứng thực.
-2. Xác minh app đang là default assistant / nguồn gọi được hệ thống ủy quyền trước khi chấp nhận command extras; kiểm tra API/cách triển khai phù hợp Android versions và HONOR.
-3. Dùng private component hoặc signature-protected path cho lệnh nội bộ do app tạo ra; giữ exported entrypoint tối thiểu cần thiết cho system assistant.
-4. Mọi thao tác thay đổi dữ liệu, nhắn tin, gọi điện, xoá dữ liệu cần giữ xác nhận người dùng và quyền Android; không tự động thực thi do một Intent ngoài app.
-5. Log nguồn gọi an toàn (không ghi nội dung lệnh nhạy cảm), không ghi nhận command text từ caller không xác thực.
-
-### Test bắt buộc
-
-- Dùng test companion APK gửi explicit intent tới MainActivity với ACTION_ASSIST/ACTION_VOICE_COMMAND và extra command, cả khi app đang chạy, đang nền, cold start và lock screen.
-- Lệnh từ app ngoài không xác thực phải bị từ chối hoặc chỉ hiển thị yêu cầu tương tác người dùng; không chạy pipeline lệnh.
-- Chọn VĨ LƯƠNG BUSINESS làm default assistant rồi test thao tác thật từ hệ thống/Google Assistant/HONOR; chức năng hợp lệ vẫn hoạt động.
-- Test attacker app có quyền normal/dangerous khác nhau; đảm bảo không cần quyền đặc biệt mới khai thác được.
-- Test command có dấu nháy, unicode, chuỗi rất dài, command giả lập thao tác tài chính và delete; không được bỏ qua confirmation.
-
-**Trạng thái:** OPEN / P1 / cần phối hợp với owner MainActivity + voice bridge. Không sửa source trong Giai đoạn 6A.
-
+**Status:** source-level mitigation implemented; device runtime and OEM compatibility remain OPEN. Do not mark the exported-intent risk fully closed until the runtime tests pass.
 
 ## 9. PERM-SCOPE-01 — Permission grouping và direct-call side effect
 
