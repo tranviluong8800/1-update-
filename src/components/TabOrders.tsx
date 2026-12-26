@@ -12,6 +12,7 @@ import {
   LearnedHabits,
   Order,
   PaymentDetail,
+  PaymentTransaction,
   PaymentMethod,
   RemainingMethod,
 } from '../types/app';
@@ -78,6 +79,7 @@ interface OrderDraftState {
   bankAccountOwner: string;
   paymentDeposit?: PaymentDetail;
   paymentRemaining?: PaymentDetail;
+  paymentTransactions?: PaymentTransaction[];
   aiPasteText: string;
 }
 
@@ -306,6 +308,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const [paymentRemaining, setPaymentRemaining] = useState<PaymentDetail | undefined>(
     initialDraft?.paymentRemaining
   );
+  const [paymentTransactions, setPaymentTransactions] = useState<PaymentTransaction[]>(initialDraft?.paymentTransactions || []);
+  const [editingPaymentTransactionId, setEditingPaymentTransactionId] = useState<string | null>(null);
   const [shippingPayment, setShippingPayment] = useState<PaymentDetail | undefined>(initialDraft?.shippingPayment);
   const [activePaymentSheet, setActivePaymentSheet] = useState<'deposit' | 'remaining' | 'shipping' | null>(null);
 
@@ -476,6 +480,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       notes.trim() ||
       paymentDeposit ||
       paymentRemaining ||
+      paymentTransactions.length > 0 ||
       shippingPayment ||
       aiPasteText.trim()
   );
@@ -512,6 +517,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       bankAccountOwner,
       paymentDeposit,
       paymentRemaining,
+      paymentTransactions,
       aiPasteText,
     });
   }, [
@@ -540,6 +546,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     bankAccountOwner,
     paymentDeposit,
     paymentRemaining,
+    paymentTransactions,
     aiPasteText,
   ]);
 
@@ -575,6 +582,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setAiPasteText('');
     setPaymentDeposit(undefined);
     setPaymentRemaining(undefined);
+    setPaymentTransactions([]);
+    setEditingPaymentTransactionId(null);
     setShippingPayment(undefined);
     clearOrderDraftStorage();
   };
@@ -713,6 +722,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     }
 
     setPaymentRemaining(order.paymentRemaining);
+    setPaymentTransactions(Array.isArray(order.paymentTransactions) ? order.paymentTransactions : []);
+    setEditingPaymentTransactionId(null);
     setShippingPayment(order.shippingPayment);
     setShippingPaidBy(order.shippingPaidBy || 'customer');
     setOrderFormExpanded(true);
@@ -726,14 +737,9 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const depositAmount = parseMoneyInput(depositStr);
   const shippingFee = parseMoneyInput(shippingStr);
   const shippingAdjustment = shippingPaidBy === 'customer' ? shippingFee : 0;
-  const remainingAmount = Math.max(0, totalPrice + shippingAdjustment - depositAmount);
+  const remainingCollected = paymentTransactions.reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
+  const remainingAmount = Math.max(0, totalPrice + shippingAdjustment - depositAmount - remainingCollected);
 
-  useEffect(() => {
-    setPaymentRemaining((prev) => {
-      if (!prev || prev.amount === remainingAmount) return prev;
-      return { ...prev, amount: remainingAmount };
-    });
-  }, [remainingAmount]);
 
   useEffect(() => {
     setShippingPayment((prev) => shippingFee <= 0 ? undefined : prev && prev.amount !== shippingFee ? { ...prev, amount: shippingFee } : prev);
@@ -745,7 +751,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     const issues: Partial<Record<ValidationField, FieldValidationIssue>> = {};
     const expectedTotal = totalPrice + (shippingPaidBy === 'customer' ? shippingFee : 0);
     const effectiveDep = paymentDeposit ? paymentDeposit.amount : depositAmount;
-    const effectiveRem = paymentRemaining ? paymentRemaining.amount : remainingAmount;
+    const effectiveRem = remainingAmount;
 
     if (totalPrice > 0 && effectiveDep > expectedTotal) {
       issues.depositAmount = {
@@ -1233,17 +1239,15 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     const finalDepositAmount = paymentDeposit ? paymentDeposit.amount : depositAmount;
     const finalRemainingMethod = paymentRemaining?.method || remainingMethod;
     const finalRemainingAmount = remainingAmount;
-    const finalPaymentRemaining = paymentRemaining ? { ...paymentRemaining, amount: remainingAmount } : undefined;
+    // Preserve legacy payment metadata; new receipts are stored separately.
+    const finalPaymentRemaining = paymentRemaining;
     const finalShippingPayment = shippingPayment ? { ...shippingPayment, amount: shippingFee } : undefined;
 
     const transferDetail =
       paymentDeposit?.method === 'transfer'
         ? paymentDeposit
-        : paymentRemaining?.method === 'transfer'
-          ? paymentRemaining
-          : shippingPayment?.method === 'transfer'
-            ? shippingPayment
-            : undefined;
+        : [...paymentTransactions].reverse().find((item) => item.method === 'transfer') ||
+          (paymentRemaining?.method === 'transfer' ? paymentRemaining : shippingPayment?.method === 'transfer' ? shippingPayment : undefined);
 
     const transferBankId = (transferDetail?.bankCode || selectedBank?.id || '').toLowerCase();
     const transferBankName = transferDetail?.bankName || selectedBank?.shortName || '';
@@ -1281,6 +1285,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       bankAccountOwner: transferDetail?.accountName?.trim() || undefined,
       paymentDeposit,
       paymentRemaining: finalPaymentRemaining,
+      paymentTransactions,
       warranty: warranty.trim() || undefined,
       notes: notes.trim() || undefined,
     };
@@ -1744,81 +1749,61 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               {renderFieldErrorBubble('totalPrice')}
             </div>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5 items-end">
-              <div className="space-y-1.5 min-w-0">
-                <label className="text-xs font-bold flex items-center gap-1">Tiền khách cọc (₫) {fieldIssues.depositAmount && <span className="text-red-600">!</span>}</label>
-                <input
-                  ref={(el) => { fieldRefs.current.depositAmount = el; }}
-                  type="text"
-                  inputMode="numeric"
-                  value={depositStr}
-                  onChange={(e) => {
-                    const formatted = formatMoneyInput(e.target.value);
-                    setDepositStr(formatted);
-                    setBypassedValidation(false);
-                    if (paymentDeposit) setPaymentDeposit({ ...paymentDeposit, amount: parseMoneyInput(formatted) });
-                  }}
-                  onBlur={() => setDepositStr((v) => v.trim() ? formatMoneyInput(v) : '0')}
-                  placeholder="0"
-                  className={`w-full min-h-[44px] px-3 text-sm font-mono font-bold tabular-nums app-input ${fieldIssues.depositAmount ? 'input-error-shake border-red-500 bg-red-50/50' : ''}`}
-                />
-                {depositAmount > 0 && <p className="text-[11px] font-mono app-text-muted">= {formatVND(depositAmount)}</p>}
-                {renderFieldErrorBubble('depositAmount')}
-              </div>
-              <div className="space-y-1.5 min-w-0">
-                <label className="text-xs font-bold">Nhận tiền cọc</label>
-                <button type="button" onClick={() => setActivePaymentSheet('deposit')} className="w-full min-h-[44px] app-card-muted rounded-xl px-2.5 py-2 flex items-center justify-between gap-1.5 text-left">
-                  <span className="min-w-0 truncate text-[11px] font-bold">{!paymentDeposit ? 'Tiền mặt / Chuyển khoản' : paymentDeposit.method === 'cash' ? 'Tiền mặt' : ['Chuyển khoản', paymentDeposit.bankName, paymentDeposit.accountNumber, paymentDeposit.accountName].filter(Boolean).join(' · ')}</span>
-                  <span className="shrink-0 text-[10px] font-extrabold text-purple-700">{paymentDeposit ? 'Sửa' : 'Chọn'}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5 items-end">
-              <div className="space-y-1.5 min-w-0">
-                <label className="text-xs font-bold">Phí vận chuyển (₫)</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={shippingStr}
-                  onChange={(e) => setShippingStr(formatMoneyInput(e.target.value))}
-                  onBlur={() => setShippingStr((v) => v.trim() ? formatMoneyInput(v) : '0')}
-                  placeholder="0"
-                  className="w-full min-h-[44px] px-3 text-sm font-mono font-bold tabular-nums app-input"
-                />
-                {shippingFee > 0 && <p className="text-[11px] font-mono app-text-muted">= {formatVND(shippingFee)}</p>}
-              </div>
-              <div className="space-y-1.5 min-w-0">
-                <label className="text-xs font-bold">Nhận phí vận chuyển</label>
-                <button type="button" onClick={() => setActivePaymentSheet('shipping')} className="w-full min-h-[44px] app-card-muted rounded-xl px-2.5 py-2 flex items-center justify-between gap-1.5 text-left">
-                  <span className="min-w-0 truncate text-[11px] font-bold">{!shippingPayment ? 'Tiền mặt / Chuyển khoản' : shippingPayment.method === 'cash' ? 'Tiền mặt' : ['Chuyển khoản', shippingPayment.bankName, shippingPayment.accountNumber, shippingPayment.accountName].filter(Boolean).join(' · ')}</span>
-                  <span className="shrink-0 text-[10px] font-extrabold text-purple-700">{shippingPayment ? 'Sửa' : 'Chọn'}</span>
-                </button>
-              </div>
-              <div className="col-span-2 flex items-center gap-2 -mt-1">
-                <span className="text-[11px] font-bold app-text-muted">Bên trả phí:</span>
-                <button type="button" onClick={() => setShippingPaidBy('customer')} className={`min-h-[30px] px-3 rounded-xl text-[11px] font-extrabold ${shippingPaidBy === 'customer' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Khách trả</button>
-                <button type="button" onClick={() => setShippingPaidBy('owner')} className={`min-h-[30px] px-3 rounded-xl text-[11px] font-extrabold ${shippingPaidBy === 'owner' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Chủ trả</button>
-              </div>
-            </div>
-
-            <div
-              ref={(el) => { fieldRefs.current.paymentSplit = el; }}
-              className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5 items-end rounded-2xl ${fieldIssues.paymentSplit ? 'p-2 border border-red-400/80 input-error-shake' : ''}`}
-            >
-              <div className="space-y-1.5 min-w-0">
-                <label className="text-xs font-bold">Thanh toán còn lại (tự tính)</label>
-                <input type="text" readOnly value={formatMoneyInput(String(paymentRemaining ? paymentRemaining.amount : remainingAmount))} className="w-full min-h-[44px] px-3 text-sm font-mono font-bold tabular-nums app-input opacity-90" />
-                <p className="text-[10px] app-text-muted">Theo giá bán, phí vận chuyển và tiền cọc.</p>
-              </div>
-              <div className="space-y-1.5 min-w-0">
-                <label className="text-xs font-bold">Nhận thanh toán còn lại</label>
-                <button type="button" onClick={() => setActivePaymentSheet('remaining')} className="w-full min-h-[44px] app-card-muted rounded-xl px-2.5 py-2 flex items-center justify-between gap-1.5 text-left">
-                  <span className="min-w-0 truncate text-[11px] font-bold">{!paymentRemaining ? 'Tiền mặt / Chuyển khoản' : paymentRemaining.method === 'cash' ? 'Tiền mặt' : ['Chuyển khoản', paymentRemaining.bankName, paymentRemaining.accountNumber, paymentRemaining.accountName].filter(Boolean).join(' · ')}</span>
-                  <span className="shrink-0 text-[10px] font-extrabold text-purple-700">{paymentRemaining ? 'Sửa' : 'Chọn'}</span>
-                </button>
-              </div>
-              {renderFieldErrorBubble('paymentSplit')}
+            <div className="space-y-2">
+              <details className="app-card-muted rounded-2xl p-3">
+                <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-extrabold"><span>Tiền khách cọc · {formatVND(depositAmount)}</span><span className="text-xs app-text-muted">Mở ▾</span></summary>
+                <div className="mt-3 grid grid-cols-2 items-end gap-2.5">
+                  <div className="min-w-0 space-y-1.5"><label className="text-xs font-bold">Số tiền cọc (₫)</label>
+                    <input ref={(el) => { fieldRefs.current.depositAmount = el; }} type="text" inputMode="numeric" value={depositStr}
+                      onChange={(e) => { const formatted = formatMoneyInput(e.target.value); setDepositStr(formatted); setBypassedValidation(false); if (paymentDeposit) setPaymentDeposit({ ...paymentDeposit, amount: parseMoneyInput(formatted) }); }}
+                      onBlur={() => setDepositStr((v) => v.trim() ? formatMoneyInput(v) : '0')} placeholder="0"
+                      className={`app-input min-h-[44px] w-full px-3 text-sm font-mono font-bold tabular-nums ${fieldIssues.depositAmount ? 'input-error-shake border-red-500 bg-red-50/50' : ''}`} />
+                    {renderFieldErrorBubble('depositAmount')}
+                  </div>
+                  <div className="min-w-0 space-y-1.5"><label className="text-xs font-bold">Hình thức nhận cọc (thu một lần)</label>
+                    <button type="button" onClick={() => { setEditingPaymentTransactionId(null); setActivePaymentSheet('deposit'); }} className="app-card min-h-[44px] w-full rounded-xl px-2.5 py-2 text-left text-[11px] font-bold">
+                      {!paymentDeposit ? 'Chọn tiền mặt / chuyển khoản' : paymentDeposit.method === 'cash' ? 'Tiền mặt' : ['Chuyển khoản', paymentDeposit.bankName, paymentDeposit.accountNumber, paymentDeposit.accountName].filter(Boolean).join(' · ')}
+                    </button>
+                  </div>
+                </div>
+              </details>
+              <details className="app-card-muted rounded-2xl p-3">
+                <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-extrabold"><span>Phí vận chuyển · {formatVND(shippingFee)}</span><span className="text-xs app-text-muted">Mở ▾</span></summary>
+                <div className="mt-3 space-y-3">
+                  <div className="space-y-1.5"><label className="text-xs font-bold">Phí vận chuyển (₫)</label>
+                    <input type="text" inputMode="numeric" value={shippingStr} onChange={(e) => setShippingStr(formatMoneyInput(e.target.value))} onBlur={() => setShippingStr((v) => v.trim() ? formatMoneyInput(v) : '0')} placeholder="0" className="app-input min-h-[44px] w-full px-3 text-sm font-mono font-bold tabular-nums" />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2"><span className="text-[11px] font-bold app-text-muted">Bên trả phí:</span>
+                    <button type="button" onClick={() => setShippingPaidBy('customer')} className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${shippingPaidBy === 'customer' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Khách trả</button>
+                    <button type="button" onClick={() => setShippingPaidBy('owner')} className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${shippingPaidBy === 'owner' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Chủ trả</button>
+                  </div>
+                  <div className="space-y-1.5"><label className="text-xs font-bold">Thông tin nhận phí vận chuyển</label>
+                    <button type="button" onClick={() => { setEditingPaymentTransactionId(null); setActivePaymentSheet('shipping'); }} className="app-card min-h-[44px] w-full rounded-xl px-2.5 py-2 text-left text-[11px] font-bold">
+                      {!shippingPayment ? 'Chọn tiền mặt / chuyển khoản' : shippingPayment.method === 'cash' ? 'Tiền mặt' : ['Chuyển khoản', shippingPayment.bankName, shippingPayment.accountNumber, shippingPayment.accountName].filter(Boolean).join(' · ')}
+                    </button>
+                  </div>
+                </div>
+              </details>
+              <details className="app-card-muted rounded-2xl p-3">
+                <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-extrabold"><span>Thanh toán còn lại · Còn nợ {formatVND(remainingAmount)}</span><span className="text-xs app-text-muted">Lịch sử thu ▾</span></summary>
+                <div className="mt-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2"><span className="text-xs app-text-muted">Đã thu {formatVND(remainingCollected)}</span>
+                    <button type="button" disabled={remainingAmount <= 0} onClick={() => { setEditingPaymentTransactionId(null); setActivePaymentSheet('remaining'); }} className="btn-glass-3d min-h-[36px] rounded-xl px-3 text-xs font-extrabold disabled:opacity-40">+ Thu tiền</button>
+                  </div>
+                  {paymentTransactions.length === 0 ? <p className="py-2 text-center text-xs app-text-muted">Chưa có lần thu tiền nào.</p> : paymentTransactions.map((transaction) => (
+                    <div key={transaction.id} className="app-card flex items-center justify-between gap-2 rounded-xl p-2.5">
+                      <div className="min-w-0"><p className="text-sm font-extrabold tabular-nums">{formatVND(transaction.amount)}</p>
+                        <p className="truncate text-[10px] app-text-muted">{transaction.method === 'cash' ? 'Tiền mặt' : [transaction.bankName, transaction.accountNumber, transaction.accountName].filter(Boolean).join(' · ')} · {new Date(transaction.paidAt).toLocaleString('vi-VN')}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button type="button" onClick={() => { setEditingPaymentTransactionId(transaction.id); setActivePaymentSheet('remaining'); }} className="btn-glass-secondary min-h-[32px] rounded-lg px-2 text-[10px] font-bold">Sửa</button>
+                        <button type="button" onClick={() => setPaymentTransactions((items) => items.filter((item) => item.id !== transaction.id))} className="btn-glass-danger min-h-[32px] rounded-lg px-2 text-[10px] font-bold">Xóa</button>
+                      </div>
+                    </div>
+                  ))}
+                  {renderFieldErrorBubble('paymentSplit')}
+                </div>
+              </details>
             </div>
 
             <div className="space-y-1.5">
@@ -2139,10 +2124,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       <PaymentMethodBottomSheet
         isOpen={activePaymentSheet !== null}
         fieldType={activePaymentSheet || 'deposit'}
-        initialValue={activePaymentSheet === 'deposit' ? paymentDeposit : activePaymentSheet === 'shipping' ? shippingPayment : paymentRemaining}
+        initialValue={activePaymentSheet === 'deposit' ? paymentDeposit : activePaymentSheet === 'shipping' ? shippingPayment : paymentTransactions.find((item) => item.id === editingPaymentTransactionId)}
         suggestedAmount={activePaymentSheet === 'deposit' ? depositAmount : activePaymentSheet === 'shipping' ? shippingFee : remainingAmount}
         savedBank={savedBank}
-        onClose={() => setActivePaymentSheet(null)}
+        onClose={() => { setActivePaymentSheet(null); setEditingPaymentTransactionId(null); }}
         onSave={(detail) => {
           setBypassedValidation(false);
           if (activePaymentSheet === 'deposit') {
@@ -2153,8 +2138,14 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             setShippingPayment(detail);
             setShippingStr(formatMoneyInput(detail.amount));
           } else {
-            setPaymentRemaining(detail);
+            const transaction: PaymentTransaction = {
+              ...detail,
+              id: editingPaymentTransactionId || `payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+              paidAt: editingPaymentTransactionId ? paymentTransactions.find((item) => item.id === editingPaymentTransactionId)?.paidAt || new Date().toISOString() : new Date().toISOString(),
+            };
+            setPaymentTransactions((items) => editingPaymentTransactionId ? items.map((item) => item.id === editingPaymentTransactionId ? transaction : item) : [...items, transaction]);
             setRemainingMethod(detail.method);
+            setEditingPaymentTransactionId(null);
           }
 
           if (detail.method === 'transfer' && detail.accountNumber) {
