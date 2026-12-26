@@ -274,3 +274,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Các bản chụp DB/WAL/SHM/Journal mới được lưu dưới `files/VILUONG_BUSINESS_DB_BACKUP` trong internal app storage, không còn ghi mới vào `Android/data/.../Download`. Thư mục này tiếp tục bị loại khỏi Android cloud backup và device transfer.
 - Chia sẻ vẫn dùng FileProvider cấp quyền đọc tạm thời qua system Sharesheet; không mở quyền truy cập rộng. Các archive cũ ở external-files path được giữ nguyên, không di chuyển hoặc xóa.
 - Regression `nativePreRoomBackupArchiveSafety.test.ts` tăng lên 11 assertions, xác nhận internal path, FileProvider và backup exclusions.
+
+
+## Chặn tạo lại Room key khi ciphertext đã tồn tại — 26-12-2026
+
+- Đường mã hóa mặc định `NativePayloadCipher.encrypt()` hiện chỉ dùng alias đang tồn tại; không tự tạo alias mới nếu khóa cũ mất hoặc database được phục hồi thiếu Keystore.
+- Mọi đường ghi snapshot/staging/đơn hàng/khách hàng/kho đều lấy quyết định từ Room: chỉ cho phép khởi tạo alias khi không có bất kỳ IV/ciphertext nào trong năm bảng payload. Khi đã có ciphertext hoặc không đọc được trạng thái DB, chỉ dùng existing-key path và fail-closed.
+- Điều này ngăn thao tác lưu mới vô tình tạo khóa thay thế làm các bản ghi mã hóa cũ tiếp tục không đọc được. Regression `nativeRoomPiiPrivacy.test.ts` khóa policy này cùng các parser/CRUD chính.

@@ -480,6 +480,7 @@ public final class NativeSalesRepository {
     }
 
     private void persist(String uid, List<JSONObject> orders, List<JSONObject> customers, List<JSONObject> inventory) throws Exception {
+        boolean allowKeyInitialization = !db.hasEncryptedPayloadRows();
         List<NativeOrderEntity> orderRows = new ArrayList<>();
         List<NativeCustomerEntity> customerRows = new ArrayList<>();
         List<NativeInventoryEntity> inventoryRows = new ArrayList<>();
@@ -488,7 +489,7 @@ public final class NativeSalesRepository {
             row.uid=uid; row.id=required(value,"id"); row.orderCode=value.optString("orderCode",""); row.productName=value.optString("productName",""); row.totalPrice=value.optDouble("totalPrice",0);
             row.depositAmount=value.optDouble("depositAmount",0); row.remainingAmount=value.optDouble("remainingAmount",0); row.status=value.optString("status","");
             row.deliveryDate=value.optString("deliveryDate",""); row.createdAt=value.optString("createdAt","");
-            String[] enc=NativePayloadCipher.encrypt(value.toString());
+            String[] enc=NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
             row.customerName=NativeRoomPiiProjection.summaryValue(value.optString("customerName",""),enc[0],enc[1]);
             row.phone=NativeRoomPiiProjection.summaryValue(value.optString("phone",""),enc[0],enc[1]);
             row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; orderRows.add(row);
@@ -496,7 +497,7 @@ public final class NativeSalesRepository {
         for (JSONObject value : customers) {
             NativeCustomerEntity row = new NativeCustomerEntity();
             row.uid=uid; row.id=required(value,"id"); row.totalSpent=value.optDouble("totalSpent",0); row.totalDebt=value.optDouble("totalDebt",0);
-            row.orderCount=value.optInt("orderCount",0); String[] enc=NativePayloadCipher.encrypt(value.toString());
+            row.orderCount=value.optInt("orderCount",0); String[] enc=NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
             row.name=NativeRoomPiiProjection.summaryValue(value.optString("name",""),enc[0],enc[1]);
             row.phone=NativeRoomPiiProjection.summaryValue(value.optString("phone",""),enc[0],enc[1]);
             row.address=NativeRoomPiiProjection.summaryValue(value.optString("address",""),enc[0],enc[1]);
@@ -505,23 +506,23 @@ public final class NativeSalesRepository {
         for (JSONObject value : inventory) {
             NativeInventoryEntity row = new NativeInventoryEntity();
             row.uid=uid; row.id=required(value,"id"); row.name=value.optString("name",""); row.price=value.optDouble("price",0);
-            row.stock=value.optDouble("stock",0); row.createdAt=value.optString("createdAt",""); String[] enc=NativePayloadCipher.encrypt(value.toString());
+            row.stock=value.optDouble("stock",0); row.createdAt=value.optString("createdAt",""); String[] enc=NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
             row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; inventoryRows.add(row);
         }
         List<NativeRecordEntity> rawRows = new ArrayList<>();
         String ordersJson = new JSONArray(orders).toString();
         String customersJson = new JSONArray(customers).toString();
         String inventoryJson = new JSONArray(inventory).toString();
-        rawRows.add(raw(uid,"vl_orders",ordersJson));
-        rawRows.add(raw(uid,"vl_customers",customersJson));
-        rawRows.add(raw(uid,"vl_inventory",inventoryJson));
+        rawRows.add(raw(uid,"vl_orders",ordersJson,allowKeyInitialization));
+        rawRows.add(raw(uid,"vl_customers",customersJson,allowKeyInitialization));
+        rawRows.add(raw(uid,"vl_inventory",inventoryJson,allowKeyInitialization));
 
         // Keep durable deletion markers in the existing encrypted native_records
         // store. They prevent stale browser localStorage rows from restoring records
         // deleted in Compose if the WebView closes before its refresh event completes.
-        appendDeletionSnapshot(uid, rawRows, "vl_orders", "vl_deleted_orders", orders);
-        appendDeletionSnapshot(uid, rawRows, "vl_customers", "vl_deleted_customers", customers);
-        appendDeletionSnapshot(uid, rawRows, "vl_inventory", "vl_deleted_inventory", inventory);
+        appendDeletionSnapshot(uid, rawRows, "vl_orders", "vl_deleted_orders", orders, allowKeyInitialization);
+        appendDeletionSnapshot(uid, rawRows, "vl_customers", "vl_deleted_customers", customers, allowKeyInitialization);
+        appendDeletionSnapshot(uid, rawRows, "vl_inventory", "vl_deleted_inventory", inventory, allowKeyInitialization);
 
         db.runInTransaction(() -> {
             dao.clearOrders(uid); dao.insertOrders(orderRows);
@@ -533,7 +534,7 @@ public final class NativeSalesRepository {
 
     private void appendDeletionSnapshot(String uid, List<NativeRecordEntity> rawRows,
                                          String sourceKey, String deletedKey,
-                                         List<JSONObject> currentRows) throws Exception {
+                                         List<JSONObject> currentRows, boolean allowKeyInitialization) throws Exception {
         Set<String> previousIds = idsFromSnapshot(readRawRecord(uid, sourceKey));
         // Some upgraded databases can contain typed Room rows before their matching
         // vl_* raw snapshot was ever written. Include IDs still present in the tables
@@ -557,7 +558,7 @@ public final class NativeSalesRepository {
         }
         // Re-adding a row with its former ID clears its deletion marker.
         deletedIds.removeAll(currentIds);
-        rawRows.add(raw(uid, deletedKey, new JSONArray(new ArrayList<>(deletedIds)).toString()));
+        rawRows.add(raw(uid, deletedKey, new JSONArray(new ArrayList<>(deletedIds)).toString(), allowKeyInitialization));
     }
 
     private String readRawRecord(String uid, String key) throws Exception {
@@ -585,8 +586,8 @@ public final class NativeSalesRepository {
         return ids;
     }
 
-    private NativeRecordEntity raw(String uid, String key, String value) throws Exception {
-        String[] enc=NativePayloadCipher.encrypt(value);
+    private NativeRecordEntity raw(String uid, String key, String value, boolean allowKeyInitialization) throws Exception {
+        String[] enc=NativePayloadCipher.encryptForStore(value, allowKeyInitialization);
         NativeRecordEntity row=new NativeRecordEntity(); row.uid=uid; row.recordKey=key; row.payloadJson=""; row.payloadIv=enc[0];
         row.payloadCiphertext=enc[1]; row.updatedAt=System.currentTimeMillis(); return row;
     }

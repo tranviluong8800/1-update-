@@ -128,4 +128,26 @@ assert.ok(cipher.includes('public static String[] encryptWithExistingKey(String 
 assert.ok(cipher.includes('cipher.init(Cipher.ENCRYPT_MODE, getExistingKey())'),
   'Legacy migration encryption must never create a replacement Keystore key.');
 
-console.log('Native Room PII summary privacy: 48 assertions passed.');
+const cipherSource = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativePayloadCipher.java', 'utf8');
+const migrationPlugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationPlugin.java', 'utf8');
+const salesRepository = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeSalesRepository.java', 'utf8');
+const defaultEncryptStart = cipherSource.indexOf('public static synchronized String[] encrypt(String plainText)');
+const defaultEncryptEnd = cipherSource.indexOf('public static synchronized String[] encryptForStore(', defaultEncryptStart);
+assert.ok(defaultEncryptStart >= 0 && defaultEncryptEnd > defaultEncryptStart,
+  'Default payload encryption must remain existing-key-only.');
+assert.ok(cipherSource.slice(defaultEncryptStart, defaultEncryptEnd).includes('encryptForStore(plainText, false)'),
+  'Default encryption must never initialize a missing Room key.');
+assert.ok(database.includes('public synchronized boolean hasEncryptedPayloadRows()'),
+  'Room must expose a check for existing encrypted payload rows.');
+assert.ok(database.includes('blocking new-key initialization'),
+  'Failure to inspect Room encryption state must block key creation.');
+assert.ok(migrationPlugin.includes('!database().hasEncryptedPayloadRows()')
+  && migrationPlugin.includes('NativePayloadCipher.encryptForStore('),
+  'Native snapshot/staging writes must use the Room-derived key policy.');
+assert.ok(salesRepository.includes('boolean allowKeyInitialization = !db.hasEncryptedPayloadRows();')
+  && salesRepository.includes('NativePayloadCipher.encryptForStore('),
+  'Native CRUD writes must use the Room-derived key policy.');
+assert.ok(!migrationPlugin.includes('NativePayloadCipher.encrypt(')
+  && !salesRepository.includes('NativePayloadCipher.encrypt('),
+  'No production snapshot or CRUD writer may use implicit key creation.');
+console.log('Native Room PII summary privacy: 56 assertions passed.');

@@ -395,7 +395,8 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     private NativeRecordEntity createRawRecord(String uid, String key, String raw) throws Exception {
-        String[] encrypted = NativePayloadCipher.encrypt(raw);
+        boolean allowKeyInitialization = !database().hasEncryptedPayloadRows();
+        String[] encrypted = NativePayloadCipher.encryptForStore(raw, allowKeyInitialization);
         NativeRecordEntity row = new NativeRecordEntity();
         row.uid = uid;
         row.recordKey = key;
@@ -462,6 +463,7 @@ public class NativeDataMigrationPlugin extends Plugin {
     }
 
     private List<NativeStagingRecordEntity> toStagingRows(String uid, JSObject records) throws Exception {
+        boolean allowKeyInitialization = !database().hasEncryptedPayloadRows();
         List<NativeStagingRecordEntity> rows = new ArrayList<>();
         Iterator<String> iterator = records.keys();
         while (iterator.hasNext()) {
@@ -483,7 +485,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                     throw new IllegalArgumentException("Chỉ số lô dữ liệu không hợp lệ.");
                 }
             }
-            String[] encrypted = NativePayloadCipher.encrypt(records.optString(transferKey, ""));
+            String[] encrypted = NativePayloadCipher.encryptForStore(records.optString(transferKey, ""), allowKeyInitialization);
             NativeStagingRecordEntity row = new NativeStagingRecordEntity();
             row.uid = uid;
             row.recordKey = key;
@@ -521,6 +523,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         }
         Collections.sort(staging, (left, right) -> left.recordKey.compareTo(right.recordKey));
 
+        boolean allowKeyInitialization = !database().hasEncryptedPayloadRows();
         List<NativeRecordEntity> records = new ArrayList<>();
         List<NativeOrderEntity> orders = new ArrayList<>();
         List<NativeCustomerEntity> customers = new ArrayList<>();
@@ -537,7 +540,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                     if (nextChunk != expectedChunks) {
                         throw new IllegalStateException("Thiếu chunk trước khi chuyển khóa dữ liệu: " + activeKey);
                     }
-                    addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest);
+                    addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest, allowKeyInitialization);
                 }
                 activeKey = staged.recordKey;
                 activeValue = new StringBuilder();
@@ -555,7 +558,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         }
         if (activeKey != null) {
             if (nextChunk != expectedChunks) throw new IllegalStateException("Thiếu lô cuối tại khóa: " + activeKey);
-            addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest);
+            addCompletedRecord(uid, activeKey, activeValue.toString(), records, orders, customers, inventory, digest, allowKeyInitialization);
         }
 
         String checksum = toHex(digest.digest());
@@ -599,8 +602,8 @@ public class NativeDataMigrationPlugin extends Plugin {
                                     List<NativeOrderEntity> orders,
                                     List<NativeCustomerEntity> customers,
                                     List<NativeInventoryEntity> inventory,
-                                    MessageDigest digest) throws Exception {
-        String[] encrypted = NativePayloadCipher.encrypt(raw);
+                                    MessageDigest digest, boolean allowKeyInitialization) throws Exception {
+        String[] encrypted = NativePayloadCipher.encryptForStore(raw, allowKeyInitialization);
         NativeRecordEntity record = new NativeRecordEntity();
         record.uid = uid;
         record.recordKey = key;
@@ -615,12 +618,12 @@ public class NativeDataMigrationPlugin extends Plugin {
         digest.update(raw.getBytes(StandardCharsets.UTF_8));
         digest.update((byte) 0);
 
-        if ("vl_orders".equals(key)) parseOrders(uid, raw, orders);
-        else if ("vl_customers".equals(key)) parseCustomers(uid, raw, customers);
-        else if ("vl_inventory".equals(key)) parseInventory(uid, raw, inventory);
+        if ("vl_orders".equals(key)) parseOrders(uid, raw, orders, allowKeyInitialization);
+        else if ("vl_customers".equals(key)) parseCustomers(uid, raw, customers, allowKeyInitialization);
+        else if ("vl_inventory".equals(key)) parseInventory(uid, raw, inventory, allowKeyInitialization);
     }
 
-    private void parseOrders(String uid, String json, List<NativeOrderEntity> output) throws Exception {
+    private void parseOrders(String uid, String json, List<NativeOrderEntity> output, boolean allowKeyInitialization) throws Exception {
         Set<String> seenIds = new HashSet<>();
         JSONArray array = parseArray(json);
         for (int i = 0; i < array.length(); i++) {
@@ -637,7 +640,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.deliveryDate = value.optString("deliveryDate", "");
             row.createdAt = value.optString("createdAt", "");
             row.payloadJson = "";
-            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            String[] encrypted = NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
             row.customerName = NativeRoomPiiProjection.summaryValue(value.optString("customerName", ""), encrypted[0], encrypted[1]);
             row.phone = NativeRoomPiiProjection.summaryValue(value.optString("phone", ""), encrypted[0], encrypted[1]);
             row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
@@ -645,7 +648,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         }
     }
 
-    private void parseCustomers(String uid, String json, List<NativeCustomerEntity> output) throws Exception {
+    private void parseCustomers(String uid, String json, List<NativeCustomerEntity> output, boolean allowKeyInitialization) throws Exception {
         Set<String> seenIds = new HashSet<>();
         JSONArray array = parseArray(json);
         for (int i = 0; i < array.length(); i++) {
@@ -657,7 +660,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.totalDebt = value.optDouble("totalDebt", 0);
             row.orderCount = value.optInt("orderCount", 0);
             row.payloadJson = "";
-            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            String[] encrypted = NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
             row.name = NativeRoomPiiProjection.summaryValue(value.optString("name", ""), encrypted[0], encrypted[1]);
             row.phone = NativeRoomPiiProjection.summaryValue(value.optString("phone", ""), encrypted[0], encrypted[1]);
             row.address = NativeRoomPiiProjection.summaryValue(value.optString("address", ""), encrypted[0], encrypted[1]);
@@ -666,7 +669,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         }
     }
 
-    private void parseInventory(String uid, String json, List<NativeInventoryEntity> output) throws Exception {
+    private void parseInventory(String uid, String json, List<NativeInventoryEntity> output, boolean allowKeyInitialization) throws Exception {
         Set<String> seenIds = new HashSet<>();
         JSONArray array = parseArray(json);
         for (int i = 0; i < array.length(); i++) {
@@ -679,7 +682,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.stock = value.optDouble("stock", 0);
             row.createdAt = value.optString("createdAt", "");
             row.payloadJson = "";
-            String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            String[] encrypted = NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
             row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
             output.add(row);
         }

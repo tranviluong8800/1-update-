@@ -30,6 +30,16 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
 
     public abstract NativeMigrationDao migrationDao();
 
+    /** Inspection failure blocks creation of a replacement key. */
+    public synchronized boolean hasEncryptedPayloadRows() {
+        try {
+            return hasAnyEncryptedPayload(getOpenHelper().getWritableDatabase());
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not inspect Room encryption state; blocking new-key initialization.", error);
+            return true;
+        }
+    }
+
     private static final Migration MIGRATION_1_2 = new Migration(1, 2) {
         @Override
         public void migrate(SupportSQLiteDatabase db) {
@@ -170,9 +180,9 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
                 String nextCiphertext = oldCiphertext;
                 try {
                     if (oldIv.isEmpty() && oldCiphertext.isEmpty()) {
-                        String[] encrypted = allowKeyInitialization
-                            ? NativePayloadCipher.encrypt(legacyJson)
-                            : NativePayloadCipher.encryptWithExistingKey(legacyJson);
+                        String[] encrypted = NativePayloadCipher.encryptForStore(
+                            legacyJson, allowKeyInitialization
+                        );
                         if (encrypted.length != 2
                             || !legacyJson.equals(NativePayloadCipher.decrypt(encrypted[0], encrypted[1]))) {
                             continue;

@@ -560,3 +560,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - New pre-Room SQLite/WAL/SHM/journal snapshots are written under the application's internal `files/VILUONG_BUSINESS_DB_BACKUP` directory, not external app-specific Downloads. FileProvider grants temporary read access only when the user explicitly shares an archive; the existing system Sharesheet action remains unchanged.
 - Android legacy and modern backup rules continue excluding this file path. Previously created archives under older external-files locations are retained untouched; no automatic migration or deletion is performed.
 - Expanded `nativePreRoomBackupArchiveSafety.test.ts` to 11 assertions, covering internal storage, the FileProvider path and backup exclusions. Actual filesystem/backup forensic validation remains an Android runtime gate.
+
+
+## Addendum 17 — Prevent implicit Room key regeneration on normal writes (26-12-2026)
+
+- The default `NativePayloadCipher.encrypt()` is now existing-key-only. Application writes explicitly select the key policy from current Room DB state; a new alias is permitted only when all five payload tables contain no IV/ciphertext. Any DB inspection error is treated as ciphertext-present and blocks key initialization.
+- Updated snapshot import, staging, raw-record and Native sales CRUD encryption call sites to pass this DB-derived policy. Existing encrypted rows therefore cannot be silently stranded by a newly generated alias after restore/key loss; write attempts fail closed until the original key is available.
+- Legacy all-plaintext databases can still initialize a key safely, and their payloadJson rows are migrated transactionally with exact read-back verification. Runtime key-loss/restore remains an Android test gate.
