@@ -16,9 +16,10 @@ type Args = {
   videoPlaybackRate: number;
   setVideoPlaybackRate: (rate: number) => void;
   setAvailableVideoPlaybackRates: (rates: number[]) => void;
+  enabled?: boolean;
 };
 
-export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates }: Args) {
+export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, videoPlaybackRate, setVideoPlaybackRate, setAvailableVideoPlaybackRates, enabled = true }: Args) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const forcePlayOnRetryRef = useRef(false);
@@ -64,6 +65,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   };
 
   useEffect(() => {
+    if (!enabled) {
+      // Keep the hook mounted but release its iframe while Assistant media routing is isolated.
+      stopEngine();
+      return;
+    }
     const track = playerState.video.currentTrack;
     if (!track || !track.playableInApp || track.isSearchOnly || !track.youtubeVideoId) {
       stopEngine(); resumeSnapshotRef.current = null; return;
@@ -213,7 +219,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [playerState.video.currentTrack?.id, playerState.activeChannel, retryVersion]);
+  }, [enabled, playerState.video.currentTrack?.id, playerState.activeChannel, retryVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
