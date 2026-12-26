@@ -35,8 +35,11 @@ assert.ok(!movieFlow.includes('playVideoTrackList('), 'Movie voice request must 
 const aiStart = assistant.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||");
 const aiEnd = assistant.indexOf("} else if (action.type === 'shopping')", aiStart);
 assert.ok(aiStart >= 0 && aiEnd > aiStart, 'AI movie action path must exist.');
-const aiMovieFlow = assistant.slice(aiStart, aiEnd);
-assert.ok(aiMovieFlow.includes("if (mediaKind === 'movie')"), 'AI movie action must have its own external-launch branch.');
+const aiMediaFlow = assistant.slice(aiStart, aiEnd);
+const aiMovieStart = aiMediaFlow.indexOf("if (mediaKind === 'movie')");
+const aiMovieEnd = aiMediaFlow.indexOf("} else {", aiMovieStart);
+assert.ok(aiMovieStart >= 0 && aiMovieEnd > aiMovieStart, 'AI movie action must have its own external-launch branch.');
+const aiMovieFlow = aiMediaFlow.slice(aiMovieStart, aiMovieEnd);
 assert.ok(aiMovieFlow.includes('await openMovieExternally(title, outcome.searchResult.externalOptions)'), 'AI movie action must open YouTube automatically.');
 assert.ok(aiMovieFlow.includes("onSetWebMediaPlayerVisible(false)"), 'AI movie action must keep embedded player hidden.');
 assert.ok(!aiMovieFlow.includes("onNavigateTab('web'"), 'AI movie action must not navigate to the embedded Web player.');
