@@ -1674,3 +1674,9 @@ body.vl-video-fullscreen-active .app-canvas::before {
   }
 }
 
+/* Fullscreen Web video hides the bottom bar, so reclaim its reserved strip. */
+html.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region,
+body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
+  max-height: 100dvh !important;
+}
+\n
