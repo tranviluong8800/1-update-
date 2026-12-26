@@ -64,7 +64,7 @@ internal fun NativeCustomerMapDialog(
             #steps{position:absolute;z-index:1000;left:10px;right:10px;bottom:10px;max-height:30%;overflow:auto;padding:8px 10px;background:#ffffffed;border:1px solid #cbd5e1;border-radius:12px;font-size:11px;color:#0f172a}
             #steps:empty{display:none}
             .step{padding:5px 0;border-bottom:1px solid #e2e8f0}
-            #usage{position:absolute;z-index:900;left:10px;right:10px;bottom:4px;font-size:9px;color:#475569;text-align:center;pointer-events:none}
+            #usage{position:static;z-index:auto;margin-top:8px;font-size:10px;line-height:1.35;color:#475569;text-align:left;pointer-events:none}
           </style>
         </head>
         <body>
@@ -79,9 +79,9 @@ internal fun NativeCustomerMapDialog(
               <button class="alt" onclick="calculate('walking')">Đi bộ</button>
               <button class="alt" onclick="fitRoute()">Toàn tuyến</button>
             </div>
+            <div id="usage">Địa chỉ cửa hàng/khách được gửi tới Nominatim và OSRM công cộng để tìm đường. Dữ liệu bản đồ © OpenStreetMap.</div>
           </div>
           <div id="steps"></div>
-          <div id="usage">Địa chỉ cửa hàng/khách được gửi tới Nominatim và OSRM công cộng để tìm đường. Dữ liệu bản đồ © OpenStreetMap.</div>
           <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
           <script>
             const DESTINATION = new TextDecoder().decode(Uint8Array.from(atob("$destination64"), c => c.charCodeAt(0)));

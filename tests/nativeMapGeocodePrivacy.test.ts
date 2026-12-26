@@ -20,4 +20,6 @@ assert.ok(source.includes('encodeURIComponent(address)'), 'Address must remain U
 assert.ok(source.includes("'https://nominatim.openstreetmap.org/search?format=jsonv2"), 'Geocoding must remain HTTPS.');
 assert.ok(source.includes("'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'"), 'Map tiles must remain HTTPS.');
 assert.ok(source.includes('Địa chỉ cửa hàng/khách được gửi tới Nominatim và OSRM công cộng'), 'The map must disclose that customer addresses are sent to public routing services.');
-console.log('Native map customer-address privacy: 11 assertions passed.');
+assert.ok(source.includes('#usage{position:static;'), 'The public-service disclosure must stay in the visible map panel rather than overlap route steps.');
+assert.ok(source.indexOf('<div id="usage">') < source.indexOf('<div id="steps">'), 'The public-service disclosure must render before the route steps panel.');
+console.log('Native map customer-address privacy: 13 assertions passed.');
