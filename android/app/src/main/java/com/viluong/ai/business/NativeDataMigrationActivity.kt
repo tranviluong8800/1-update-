@@ -27,6 +27,8 @@ class NativeDataMigrationActivity : BridgeActivity() {
     private var firebaseUid = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Register the existing bridge plugin before BridgeActivity constructs its WebView.
+        registerPlugin(ViLuongBridgePlugin::class.java)
         super.onCreate(savedInstanceState)
         firebaseUid = intent.getStringExtra(NativeShellActivity.EXTRA_FIREBASE_UID).orEmpty().trim()
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
