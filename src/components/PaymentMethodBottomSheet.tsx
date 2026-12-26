@@ -23,7 +23,7 @@ function toLocalDateTimeInput(value?: string): string {
   return `${safe.getFullYear()}-${pad(safe.getMonth() + 1)}-${pad(safe.getDate())}T${pad(safe.getHours())}:${pad(safe.getMinutes())}`;
 }
 
-function formatBankAccountInput(raw: string): string {
+function getReceivedAtIso(value: string): string {\n  const parsed = new Date(value);\n  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();\n}\n\nfunction formatBankAccountInput(raw: string): string {
   const digits = raw.replace(/[^\d]/g, '');
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
 }
@@ -175,7 +175,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
 
   const parsedAmount = parseMoneyInput(amountStr);
   const cleanAccountDigits = accountNumberStr.replace(/[^\d]/g, '');
-  const isStep3Valid = parsedAmount > 0 && Boolean(selectedBank);
+  const isStep3Valid = parsedAmount > 0 && Boolean(selectedBank) && cleanAccountDigits.length >= 6 && Boolean(accountName.trim());
 
   const title =
     fieldType === 'deposit' ? 'Hình thức nhận cọc' : fieldType === 'shipping' ? 'Hình thức thanh toán phí vận chuyển' : 'Hình thức thanh toán còn lại';
@@ -201,7 +201,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
       onSave({
         method: 'cash',
         amount: parsedAmount,
-        paidAt: new Date(receivedAt).toISOString(),
+        paidAt: getReceivedAtIso(receivedAt),
       });
       onClose();
     } else {
@@ -217,13 +217,13 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
 
   const handleSaveTransfer = () => {
     if (!isStep3Valid || !selectedBank) {
-      setErrorMsg('Vui lòng nhập số tiền và chọn ngân hàng. Tên chủ tài khoản, số tài khoản có thể để trống.');
+      setErrorMsg('Vui lòng nhập số tiền, chọn ngân hàng, nhập số tài khoản và tên chủ tài khoản.');
       return;
     }
     onSave({
       method: 'transfer',
       amount: parsedAmount,
-      paidAt: new Date(receivedAt).toISOString(),
+      paidAt: getReceivedAtIso(receivedAt),
       bankName: selectedBank.shortName,
       bankCode: selectedBank.code,
       bankLogo: selectedBank.logo,
