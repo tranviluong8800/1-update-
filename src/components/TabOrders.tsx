@@ -2148,7 +2148,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             const transaction: PaymentTransaction = {
               ...detail,
               id: editingPaymentTransactionId || `payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-              paidAt: editingPaymentTransactionId ? paymentTransactions.find((item) => item.id === editingPaymentTransactionId)?.paidAt || new Date().toISOString() : new Date().toISOString(),
+              paidAt: detail.paidAt || (editingPaymentTransactionId ? paymentTransactions.find((item) => item.id === editingPaymentTransactionId)?.paidAt : undefined) || new Date().toISOString(),
             };
             setPaymentTransactions((items) => editingPaymentTransactionId ? items.map((item) => item.id === editingPaymentTransactionId ? transaction : item) : [...items, transaction]);
             setRemainingMethod(detail.method);
