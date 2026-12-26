@@ -10,6 +10,7 @@ const listener = read('android/app/src/main/java/com/viluong/ai/business/Notific
 const tile = read('android/app/src/main/java/com/viluong/ai/business/NotificationReaderTileService.java');
 const queue = read('android/app/src/main/java/com/viluong/ai/business/NotificationTtsQueue.kt');
 const activity = read('android/app/src/main/java/com/viluong/ai/business/MainActivity.java');
+const hourly = read('android/app/src/main/java/com/viluong/ai/business/HourlyAnnouncementReceiver.java');
 
 const listenerBlock = manifest.match(/<service[\s\S]*?android:name="\.NotificationReaderService"[\s\S]*?<\/service>/)?.[0] ?? '';
 const tileBlock = manifest.match(/<service[\s\S]*?android:name="\.NotificationReaderTileService"[\s\S]*?<\/service>/)?.[0] ?? '';
@@ -27,7 +28,15 @@ assert.ok(tileBlock.includes('android:exported="true"'));
 
 assert.ok(tile.includes('NotificationReaderService.isNotificationAccessGranted(this)'));
 assert.ok(tile.includes('NotificationReaderService.isListenerConnected()'));
-assert.ok(/permissionGranted\s*&&\s*listenerConnected\s*&&\s*readerEnabled/.test(tile));
+assert.ok(tile.includes('tile.setLabel("Đọc tin + giờ")'));
+assert.ok(/boolean active = readerEnabled/.test(tile), 'The shared tile must stay active for hourly announcements even without Notification Access.');
+assert.ok(tile.includes('Shared notification + hourly reader changed'));
+assert.ok(tile.includes('if (!nextEnabled)'));
+assert.ok(listener.includes('HourlyAnnouncementReceiver.onReaderEnabledChanged(appContext, enabled)'));
+assert.ok(hourly.includes('NotificationReaderService.isReaderEnabled(context)'));
+assert.ok(hourly.includes('NotificationReaderService.isReaderEnabled(app)'));
+assert.ok(hourly.includes('public static void onReaderEnabledChanged(Context context, boolean enabled)'));
+assert.ok(hourly.includes('Hourly announcements saved but paused with the shared reader switch OFF'));
 assert.ok(tile.includes('Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS'));
 assert.ok(tile.includes('NotificationReaderService.ensureRebindIfPermitted(this)'));
 
