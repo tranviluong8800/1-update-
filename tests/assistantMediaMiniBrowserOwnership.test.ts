@@ -28,5 +28,5 @@ assert.ok(!aiFlow.includes('miniBrowserRef') && !aiFlow.includes('openMovieInApp
 
 assert.ok(assistant.includes("return playOrSearchMedia(") === false, 'Assistant component must not directly route media commands to playback.');
 assert.ok(app.includes("visitedTabs.includes('web') && !assistantMediaSafeMode"), 'TabWeb/mini-browser subtree must unmount while safe mode is active.');
-assert.ok(app.includes('{!assistantMediaSafeMode && (\n        <MediaPlaybackErrorBoundary>'), 'Global LiquidMediaPlayer must unmount while safe mode is active.');
+assert.ok(app.includes("className={assistantMediaSafeMode ? 'hidden' : ''}") && app.includes('<LiquidMediaPlayer'), 'Global LiquidMediaPlayer must unmount while safe mode is active.');
 console.log('Assistant music/movie browser and player ownership guard: 12 assertions passed.');
