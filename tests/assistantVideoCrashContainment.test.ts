@@ -59,6 +59,6 @@ assert.ok(app.includes("if (tabId === 'web') setAssistantMediaSafeMode(false);")
 
 assert.ok(lookup.includes('options.includeTrailers === false'), 'Movie metadata lookup must avoid media/trailer resolution.');
 assert.ok(web.includes('useVideoPlayerEngine({'), 'Normal player engine remains available after manual restore.');
-assert.ok(engine.includes('new YT.Player(host'), 'Normal player creation remains in the regular Web flow.');
+assert.ok(engine.includes('new YT.Player(mountEl'), 'Normal player creation remains in the regular Web flow.');
 
 console.log('Assistant music/movie process-isolation guard: 29 assertions passed.');
