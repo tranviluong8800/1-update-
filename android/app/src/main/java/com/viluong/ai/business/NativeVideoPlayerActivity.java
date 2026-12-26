@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -34,6 +35,7 @@ import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
+import androidx.media3.session.SessionCommand;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
@@ -484,7 +486,7 @@ public final class NativeVideoPlayerActivity extends Activity {
 
     private void scheduleHideControls() {
         handler.removeCallbacks(hideControls);
-        if (controller != null && controller.isPlaying() && controlsVisible && !scrubbing) {
+        if (controlsVisible && !scrubbing) {
             handler.postDelayed(hideControls, CONTROLS_HIDE_MS);
         }
     }
@@ -496,34 +498,47 @@ public final class NativeVideoPlayerActivity extends Activity {
         }
     }
 
-    private void stopAndClose() {
+    private void stopSharedSession() {
+        if (stopRequested) return;
+        stopRequested = true;
+        boolean commandSent = false;
         try {
             if (controller != null) {
-                controller.pause();
-                controller.stop();
-                controller.clearMediaItems();
+                SessionCommand stopCommand = new SessionCommand("vl.media.STOP", Bundle.EMPTY);
+                if (controller.isSessionCommandAvailable(stopCommand)) {
+                    controller.sendCustomCommand(stopCommand, Bundle.EMPTY);
+                    commandSent = true;
+                }
             }
-        } catch (Throwable ignored) {}
-        finish();
+        } catch (Throwable error) {
+            android.util.Log.w("VLNativeVideo", "MediaSession STOP command failed", error);
+        }
+        if (!commandSent) {
+            // Fallback for the short window before MediaController finishes connecting.
+            try {
+                Intent stopIntent = new Intent(this, NativeMusicPlaybackService.class);
+                stopIntent.putExtra("control", "stop");
+                startService(stopIntent);
+            } catch (Throwable error) {
+                android.util.Log.e("VLNativeVideo", "Could not stop native video service", error);
+            }
+        }
     }
 
+    private void stopAndClose() {
+        stopSharedSession();
+        finish();
+    }
     @Override public void onBackPressed() {
         stopAndClose();
     }
 
     @Override protected void onStop() {
-        // Video is not allowed to become background audio: stop it when the
-        // player screen is backgrounded or locked. Configuration changes keep it.
-        if (!isChangingConfigurations() && controller != null) {
-            try {
-                controller.pause();
-                controller.stop();
-                controller.clearMediaItems();
-            } catch (Throwable ignored) {}
-        }
+        // Video is never allowed to become background audio. Explicitly clear
+        // the shared service queue on Home/lock/exit; rotation keeps playback.
+        if (!isChangingConfigurations()) stopSharedSession();
         super.onStop();
     }
-
     @Override protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         if (controller != null) {
