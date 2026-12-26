@@ -214,13 +214,13 @@ export const FloatingToastBubble: React.FC = () => {
           data-no-tab-swipe="true"
           role="status"
           aria-live={toast?.severity === 'error' ? 'assertive' : 'polite'}
-          className={`vl-camera-pill fixed left-1/2 z-[999] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
+          className={`vl-app-toast fixed bottom-[calc(env(safe-area-inset-bottom)+96px)] left-1/2 z-[70] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'}`}
           style={{
             position: 'fixed',
-            top: 'var(--notice-top, calc(var(--pill-top, 8px) + var(--pill-height, 34px) + 8px))',
-            left: 'var(--cutout-center-x, 50%)',
+            bottom: 'calc(env(safe-area-inset-bottom) + 96px)',
+            left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 999,
+            zIndex: 70,
             overflow: 'hidden',
             contain: 'layout paint',
             isolation: 'isolate',
@@ -238,15 +238,15 @@ export const FloatingToastBubble: React.FC = () => {
               type="button"
               aria-label="Mở thông báo"
               onClick={expandCapsule}
-              className={`vl-camera-capsule-collapsed relative flex h-[var(--pill-height,34px)] min-w-[112px] max-w-[min(76vw,210px)] items-center gap-[6px] overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl`}
-              style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px)))', height: 'var(--pill-height, 34px)' }}
+              className="relative flex min-h-11 min-w-[180px] max-w-[min(88vw,320px)] items-center gap-2 overflow-hidden rounded-2xl border border-white/80 bg-white/95 px-4 py-3 text-slate-800 shadow-xl backdrop-blur-xl"
+              style={{ width: 'min(320px, 88vw)' }}
             >
               {toast && <SeverityIcon severity={toast.severity} />}
               {toast && <span className="max-w-[128px] truncate text-[10px] font-bold">{toast.title || toast.message}</span>}
               {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
             </button>
           ) : (
-            <div className={`vl-camera-capsule-expanded relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
+            <div className={`relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
               {toast && (
                 <div className="flex min-w-0 items-center gap-2">
                   <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
@@ -280,7 +280,7 @@ export const FloatingToastBubble: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
                 {!(/apple music|youtube music/i.test(toast.title || '') || /nghe thử 30s|preview 30s/i.test(toast.message || '')) && (
-                  <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu nhỏ viên nang" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
+                  <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu gọn thông báo" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
                     Thu nhỏ
                   </button>
                 )}
