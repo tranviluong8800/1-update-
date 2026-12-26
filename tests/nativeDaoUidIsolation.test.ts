@@ -69,7 +69,7 @@ check(normalizedUidMethod.includes('String authenticatedUid = currentFirebaseUid
   'Caller-supplied UID must match the active native Firebase user.');
 check(currentUidMethod.includes('FirebaseAuth')
   && currentUidMethod.includes('getCurrentUser')
-  && currentUidMethod.includes('getUid()'),
+  && currentUidMethod.includes('getMethod("getUid")'),
   'Room UID validation must use native FirebaseAuth identity, not a WebView-provided profile.');
 check(currentUidMethod.includes('return "";'),
   'Missing native Firebase session must fail closed.');
