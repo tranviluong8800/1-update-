@@ -1511,8 +1511,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
       if (localIntent?.kind === 'news_query') {
         setLoading(true);
-        setShowMiniBrowser(true);
-        onNavigateTab('web');
         try {
           const news = await lookupNewsRss(localIntent.query);
           if (news.ok && news.items.length > 0) {
@@ -1527,7 +1525,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               actionSummary: `Đọc ${news.items.length} tin RSS`,
               webQuery: localIntent.query || 'tin mới nhất',
             });
-            if (settings.assistantReadAloud) speakAndGlow(sanitizeTextForTts(`Có ${news.items.length} tin RSS. ${news.items.slice(0, 3).map((item) => item.title).join('. ')}`, 420), false);
+            const spokenNews = sanitizeTextForTts(
+              `Bản tin hôm nay có ${news.items.length} tin. ${news.items.map((item, index) =>
+                `Tin thứ ${index + 1}: ${item.title}. ${item.description || ''} Nguồn: ${item.source}.`
+              ).join(' ')}`,
+              2600
+            );
+            speakAndGlow(spokenNews, false);
           } else {
             const message = 'Hiện chưa lấy được bản tin RSS phù hợp từ các nguồn công khai. Em không tự tạo tin; anh có thể mở trang tin để kiểm tra trực tiếp.';
             onAddMessage({
@@ -1589,6 +1593,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           (localIntent &&
             (localIntent.kind === 'play_music' ||
               localIntent.kind === 'play_movie' ||
+              localIntent.kind === 'search_media' ||
+              localIntent.kind === 'maps_directions' ||
+              localIntent.kind === 'maps_search' ||
+              localIntent.kind === 'news_query' ||
+              localIntent.kind === 'knowledge_query' ||
               localIntent.kind === 'media_control' ||
               localIntent.kind === 'time_date_tet' ||
               localIntent.kind === 'weather_query' ||
