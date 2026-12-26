@@ -1316,7 +1316,6 @@ export default function App() {
     setActiveEmbed(null);
     setShowMiniBrowser(false);
     setShowWebMediaPlayer(false);
-    setWebNavHidden(false);
     setActiveTab(session.sourceTab);
     return true;
   };
