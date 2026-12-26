@@ -350,6 +350,32 @@ export async function saveGoogleAccessToken(
   }
 }
 
+function isUserCancelledGoogleSignIn(code: string, message: string): boolean {
+  const normalizedCode = String(code || '').trim().toLowerCase();
+  const normalizedMessage = String(message || '').trim().toLowerCase();
+
+  // Google Play Services status 12501 is the documented user-cancel result.
+  if (normalizedCode === '12501' || /(?:^|[\\s:])12501(?:$|[\\s:])/.test(normalizedMessage)) {
+    return true;
+  }
+
+  // Other adapters may expose a stable cancellation code rather than 12501.
+  if ([
+    'sign_in_cancelled',
+    'sign-in-cancelled',
+    'auth/popup-closed-by-user',
+    'popup_closed_by_user',
+    'user_cancelled',
+    'user_canceled',
+  ].includes(normalizedCode)) {
+    return true;
+  }
+
+  // Do not classify generic "cancel/cancelled" wording as a user action.
+  return /\\b(?:the )?user (?:has )?(?:cancelled|canceled|aborted) (?:the )?(?:google )?(?:sign[ -]?in|account chooser|account selection)(?: flow)?\\b/.test(normalizedMessage)
+    || /\\b(?:popup|account chooser|account selection) (?:was )?(?:closed|cancelled|canceled) by (?:the )?user\\b/.test(normalizedMessage);
+}
+
 function formatGoogleSignInError(err: unknown): Error {
   const raw = err instanceof Error ? err.message : String(err || '');
   const code = (err as { code?: string })?.code || '';
@@ -374,7 +400,7 @@ function formatGoogleSignInError(err: unknown): Error {
       'Thiếu tệp android/app/google-services.json hoặc thiếu Web Client ID (default_web_client_id) cho package com.viluong.ai.business.'
     );
   }
-  if (lower.includes('cancel') || lower.includes('12501') || lower.includes('popup-closed-by-user')) {
+  if (isUserCancelledGoogleSignIn(code, raw)) {
     return new Error('Anh đã đóng hoặc hủy màn hình chọn tài khoản Google. Bấm lại nút Google để đăng nhập.');
   }
   if (lower.includes('api_not_connected') || lower.includes('api not connected')) {
