@@ -661,7 +661,11 @@ export async function playOrSearchMedia(
         ? playVideoTrackList(result.playableItems, 0)
         : playMusicTrackList(result.playableItems, 0, {
             searchNotice: firstSourceNotice(result.playableItems[0]),
-            viewMode: options?.openFull ? 'full' : 'mini',
+            // YouTube's official IFrame must remain visible; open its player surface
+            // automatically on Android instead of mounting an invisible audio-only frame.
+            viewMode: options?.openFull || (isNativeAndroid() && Boolean(result.playableItems[0]?.youtubeVideoId))
+              ? 'full'
+              : 'mini',
           });
     if (first) {
       const isPreview = first.sourceId === 'itunes_preview';
