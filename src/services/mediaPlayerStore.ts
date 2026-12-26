@@ -32,6 +32,8 @@ export interface MediaChannelState {
   errorMessage: string | null;
   searchNotice: string | null;
   endedAtMs: number | null;
+  /** Changes on every explicit play request, even when the same video ID is requested again. */
+  engineGeneration: number;
 }
 
 export interface MediaPlayerState {
@@ -93,6 +95,7 @@ const emptyChannel = (): MediaChannelState => ({
   errorMessage: null,
   searchNotice: null,
   endedAtMs: null,
+  engineGeneration: 0,
 });
 
 function withProjection(
@@ -505,6 +508,7 @@ export function playMusicTrackList(
     errorMessage: null,
     searchNotice: options?.searchNotice !== undefined ? options.searchNotice : firstSourceNotice(track),
     endedAtMs: null,
+    engineGeneration: state.music.engineGeneration + 1,
   };
   // Do not retain a paused video track: it leaves a stale video card/frame visible
   // while the replacement music track is loading.
@@ -556,6 +560,7 @@ export function playVideoTrackList(
     errorMessage: null,
     searchNotice: options?.searchNotice ?? null,
     endedAtMs: null,
+    engineGeneration: state.video.engineGeneration + 1,
   };
 
   setGlobalSelfAudioState({
