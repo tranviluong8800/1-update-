@@ -1324,6 +1324,38 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     if (settings.assistantReadAloud) speakAndGlow(spoken);
   };
 
+  const openShoppingSearchInWeb = async (query: string, speechReply?: string): Promise<boolean> => {
+    const cleanQuery = query.trim();
+    if (!cleanQuery) return false;
+    const action: BrowserAction = {
+      type: 'search',
+      query: cleanQuery,
+      source: 'all',
+      speechReply: speechReply || `Đang mở tab Web tìm mua "${cleanQuery}" trên đa sàn.`,
+      actionLabel: `Tìm đa sàn: ${cleanQuery}`,
+    };
+    setShowMiniBrowser(true);
+    onNavigateTab('web');
+
+    // TabWeb is lazy-mounted on first visit. Wait for its imperative browser
+    // handle instead of firing once before the ref exists and losing the voice search.
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const browser = miniBrowserRef.current;
+      if (browser) {
+        const result = browser.dispatchAction(action);
+        if (result.ok) return true;
+      }
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+    }
+
+    showCapsuleNotice({
+      severity: 'warning',
+      title: 'Chưa mở được tìm kiếm đa sàn',
+      message: 'Tab Web chưa sẵn sàng. Anh mở tab Web và thử lại lệnh tìm sản phẩm nhé.',
+    });
+    return false;
+  };
+
   const handleSend = async (
     overrideText?: string,
     sendOpts?: { source?: 'voice' | 'text' }
@@ -2444,18 +2476,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             type: 'search',
             query: resolvedQuery,
             source: 'all',
-            speechReply:
-              prodRes.ttsSummary || `Đang mở tab Web tìm mua "${resolvedQuery}" trên đa sàn.`,
+            speechReply: prodRes.ttsSummary || `Đang mở tab Web tìm mua "${resolvedQuery}" trên đa sàn.`,
             actionLabel: `Tìm đa sàn: ${resolvedQuery}`,
           };
-          setShowMiniBrowser(true);
-          onNavigateTab('web');
-          const dispatched = miniBrowserRef.current?.dispatchAction(shopAction);
-          if (!dispatched) {
-            window.setTimeout(() => {
-              miniBrowserRef.current?.dispatchAction(shopAction);
-            }, 80);
-          }
+          await openShoppingSearchInWeb(resolvedQuery, shopAction.speechReply);
           onAddMessage({
             id: `msg-${Date.now()}-shop`,
             role: 'assistant',
@@ -3012,14 +3036,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             speechReply: prodRes?.ttsSummary || `Đang mở tìm mua "${pq}" trong tab Web.`,
             actionLabel: `Tìm đa sàn: ${pq}`,
           };
-          setShowMiniBrowser(true);
-          onNavigateTab('web');
-          const dispatched = miniBrowserRef.current?.dispatchAction(shopAction);
-          if (!dispatched) {
-            window.setTimeout(() => {
-              miniBrowserRef.current?.dispatchAction(shopAction);
-            }, 80);
-          }
+          await openShoppingSearchInWeb(pq, shopAction.speechReply);
         } else if (action.type === 'call_contact') {
           const query = action.contactName || text;
           const matched = customers.find((c) => c.name.toLowerCase().includes(query.toLowerCase()));
