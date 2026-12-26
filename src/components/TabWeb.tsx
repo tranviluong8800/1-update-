@@ -1176,10 +1176,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
             data-vl-video-player="true"
             className={videoFullscreen
               ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
-              : videoPopupOpen
-                ? 'fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-screen max-h-[100dvh] max-w-none flex-col overflow-y-auto rounded-none border-0 bg-black p-2 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white shadow-none'
-                : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
-            style={videoPopupCollapsed ? { visibility: 'hidden' as const, width: '2px', height: '2px' } : undefined}
+              : videoPopupCollapsed
+                ? 'fixed bottom-24 right-3 z-[2147483000] m-0 flex w-[min(48vw,220px)] flex-col overflow-hidden rounded-2xl border border-white/50 bg-black p-1 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)]'
+                : videoPopupOpen
+                  ? 'fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-screen max-h-[100dvh] max-w-none flex-col overflow-y-auto rounded-none border-0 bg-black p-2 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white shadow-none'
+                  : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
           >
             <div
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
@@ -1187,7 +1188,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
-              className={`relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+              className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0 flex-1">
                 <div className={`truncate whitespace-nowrap text-sm font-black ${videoPopupOpen ? 'text-white' : 'text-slate-900'}`}>🎬 Trình phát video · {videoTrack.title}</div>
@@ -1329,7 +1330,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               )}
             </div>
 
-            <div className={videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
+            <div className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
               <div
                 onPointerDown={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
                 onPointerUp={endVideoControlsInteraction}
