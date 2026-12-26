@@ -65,34 +65,41 @@ object NativeShellOverlayHost {
         try {
             val payloadText = JSONTokener(raw ?: "null").nextValue() as? String ?: return
             if (payloadText.isBlank()) return
-            val payload = JSONObject(payloadText)
+            migrateLegacyBrowserData(activity, JSONObject(payloadText))
+        } catch (_: Throwable) {
+            // Bad or unavailable legacy localStorage must never block Native Shell startup.
+        }
+    }
 
-            val historyPrefs = activity.getSharedPreferences("vl_native_web_history", android.content.Context.MODE_PRIVATE)
+    @JvmStatic
+    fun migrateLegacyBrowserData(context: android.content.Context, payload: JSONObject) {
+        try {
+            val historyPrefs = context.getSharedPreferences("vl_native_web_history", android.content.Context.MODE_PRIVATE)
             val existingHistory = JSONArray(historyPrefs.getString("entries", "[]") ?: "[]")
             val importedHistory = payload.optJSONArray("history") ?: JSONArray()
             val importedCustomSources = payload.optJSONArray("customSources") ?: JSONArray()
             historyPrefs.edit().putString(
                 "entries",
                 mergeEntries(existingHistory, importedHistory, 40, importedCustomSources).toString()
-            ).apply()
+            ).commit()
 
-            val bookmarkPrefs = activity.getSharedPreferences("vl_native_web_bookmarks", android.content.Context.MODE_PRIVATE)
+            val bookmarkPrefs = context.getSharedPreferences("vl_native_web_bookmarks", android.content.Context.MODE_PRIVATE)
             val existingBookmarks = JSONArray(bookmarkPrefs.getString("entries", "[]") ?: "[]")
             val importedBookmarks = payload.optJSONArray("bookmarks") ?: JSONArray()
             bookmarkPrefs.edit().putString(
                 "entries",
                 mergeEntries(existingBookmarks, importedBookmarks, 100, JSONArray()).toString()
-            ).apply()
+            ).commit()
 
-            val customPrefs = activity.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
+            val customPrefs = context.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
             val existingCustom = JSONArray(customPrefs.getString("entries", "[]") ?: "[]")
             val importedCustom = payload.optJSONArray("customSources") ?: JSONArray()
             customPrefs.edit().putString(
                 "entries",
                 mergeCustomSources(existingCustom, importedCustom, 40).toString()
-            ).apply()
+            ).commit()
 
-            val settings = activity.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
+            val settings = context.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
             val editor = settings.edit()
             var changed = false
             if (!settings.contains("desktop_mode")) {
@@ -113,9 +120,9 @@ object NativeShellOverlayHost {
                     changed = true
                 }
             }
-            if (changed) editor.apply()
-        } catch (_: Throwable) {
-            // Bad or unavailable legacy localStorage must never block Native Shell startup.
+            if (changed) editor.commit()
+        } catch (error: Throwable) {
+            android.util.Log.w("ViluongBrowserMigration", "Could not migrate native browser preferences.", error)
         }
     }
 
