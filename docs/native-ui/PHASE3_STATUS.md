@@ -103,7 +103,7 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Regression mới: nativeOverviewNavigationParity 39 assertion; nativeSettingsContactsParity 13 assertion; nativeInvoiceWifiPrinterParity 15 assertion; nativeInvoicePrintParity 25 assertion (20 template IDs khớp chính xác danh sách Web, Android Print Manager dùng template metadata/CSS, carbon two-copy ép 2 bản trên cả 3 transport). Các bộ Drive, Automation, Media Volume, Invoice Assets và Native TTS cũng nằm trong Guard.
 - Guard #168 SUCCESS trên HEAD 68151f2c450bff94db8c9f5a8229876fca3da1e0. Release #1344 SUCCESS trên đúng HEAD 68151f2c450bff94db8c9f5a8229876fca3da1e0: TypeScript, bundle, Capacitor sync, 5 widget checks, Gradle Release, xác minh chữ ký V2/package/version và upload artifact đều SUCCESS; artifact 78,195,969 bytes. Release #1342 SUCCESS trên commit 6b402349ab4ef0c26d91ae3c7da71c5eba7611de.
 - main vẫn giữ SHA c9d42e2216c77ae5a2c6389e4bc275c280d33fb8. Không có kiểm thử HONOR/ADB thực tế trong môi trường hiện tại; install/upgrade, permission, restore, widget/tile, media process-death và máy in vật lý vẫn là cổng nghiệm thu thiết bị.
-- Giai đoạn 3 chưa được đánh dấu hoàn tất: Release tại HEAD mới nhất đã xanh; còn cổng runtime HONOR/MagicOS (install/upgrade, permission, restore, widget/tile, media process-death, mic/TTS nền, 20 mẫu hóa đơn, máy in vật lý) và các mục OPEN SECURITY AUDIT còn lại: PII plaintext trong Room index/summary, cleartext HTTP policy, backup/Keystore restore portability, QUERY_ALL_PACKAGES và OAuth/runtime forensic.
+- Giai đoạn 3 chưa được đánh dấu hoàn tất: còn cổng runtime HONOR/MagicOS (install/upgrade, permission, restore, widget/tile, media process-death, mic/TTS nền, 20 mẫu hóa đơn, máy in vật lý), cleartext HTTP policy cho browser/LAN, Keystore portability và OAuth/account-switch, backup/Logcat forensic. Room typed PII, Room payloadJson migration, package visibility, direct call/SMS và Android backup đã được source-mitigate + regression; chưa thay thế runtime acceptance.
 
 
 
@@ -113,13 +113,13 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Migration Android đọc bản localStorage/Capacitor Preferences cũ như nguồn phục hồi một lần; chỉ xóa bản cũ sau khi lưu mã hóa và đọc kiểm tra chính xác. Khi bridge/Keystore lỗi, giữ bản phục hồi cũ, cảnh báo và không tạo bản plaintext mới.
 - Google Drive OAuth token được mã hóa trong SharedPreferences riêng, gắn Firebase UID, xác minh sau ghi và chỉ giải mã bằng Keystore alias đã tồn tại. Nếu ghi thất bại, token chỉ giữ trong RAM phiên hiện tại; không tạo bản localStorage mới.
 - Widget weather key đã tách khỏi file SharedPreferences chứa giao diện/cache, có AES-GCM alias riêng, migration ciphertext có xác minh và tombstone để không hồi sinh key sau khi người dùng xóa.
-- Android Backup vẫn bật. Rule legacy và Android 12+ loại trừ đúng các SharedPreferences chứa credential cùng thư mục archive DB raw trước Room; không loại trừ toàn bộ database/files/external-files, giữ backup dữ liệu nghiệp vụ và widget display settings.
+- Android Backup vẫn bật. Rule legacy và Android 12+ loại trừ credential SharedPreferences, private notification cache, archive trước Room và đúng bốn file Room DB/WAL/SHM/journal do ciphertext phụ thuộc Android Keystore theo thiết bị. Không loại trừ toàn bộ database/files/external-files; preferences an toàn và database không liên quan vẫn eligible.
 - MainActivity xác minh HMAC-SHA256 cho intent nội bộ của VoiceInteractionService/foreground service/bubble; loại bỏ command extras không tin cậy, kiểm tra Android default-assistant role với system ASSIST. Lệnh gọi điện của AI chỉ tạo thẻ chờ xác nhận; người dùng bấm Gọi ngay mới mở dialer, sau đó xác nhận lần cuối trên dialer.
 - Notification Reader native vẫn ghi History nhưng không gọi proactive Assistant Work analyzer. Media query không còn ghi nguyên văn vào Logcat và yêu cầu phát lại chờ mở khóa tự hết hạn sau 24 giờ.
 - Regression bổ sung: API vault 76 assertion; widget secret 17; backup exclusion 21; Google Drive token 17; assistant intent HMAC 28; assistant call confirmation 11; Notification Reader boundary 8; media privacy 8.
 - Guard #? tại commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` SUCCESS: 11 nhóm Bun test, 0 lỗi; các Native JVM data-integrity guards đều SUCCESS. Commit tiếp theo thay câu thông báo xác nhận dialer và cập nhật test/docs đang chờ Guard/Release riêng; không dùng Guard cũ để kết luận HEAD mới đã xanh.
 - `main` giữ nguyên SHA `c9d42e2216c77ae5a2c6389e4bc275c280d33fb8`; chỉ làm trên `fix/video-player`.
-- Các việc chưa thể đóng bằng CI: backup forensic trên Android; chuyển thiết bị/gỡ-cài lại và phục hồi Keystore; PII plaintext trong Room index/summary; cleartext HTTP policy; QUICKBOOT broadcast authenticity; QUERY_ALL_PACKAGES/Play declaration; OAuth scope/account switching; runtime HONOR/MagicOS cho install/upgrade, permissions, widget/tile, mic/TTS nền, media process-death, 20 mẫu hóa đơn và máy in thật.
+- Các việc chưa thể đóng bằng CI: backup forensic và restore Google Drive trên thiết bị sạch; chuyển thiết bị/gỡ-cài lại và phục hồi/re-auth Keystore; PII còn lại trong WebView localStorage/LevelDB và archive lịch sử cần forensic; cleartext HTTP policy cho browser/LAN; QUICKBOOT delivery trên HONOR; Google OAuth scope/account-switch; app visibility Android 11+/MagicOS; runtime install/upgrade, quyền, widget/tile, mic/TTS nền, media process-death, 20 mẫu hóa đơn và máy in thật.
 - **Giai đoạn 3 tiếp tục IN PROGRESS. Không có xác nhận HONOR/ADB thật; không đánh dấu hoàn tất khi các cổng runtime và security còn mở.**
 
 
@@ -296,3 +296,11 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Không tắt Android backup toàn app: shared preferences không chứa secret vẫn được sao lưu; các database không liên quan cũng không bị loại. Dữ liệu nghiệp vụ cần chuyển máy/khôi phục dùng bản JSON snapshot Google Drive hoặc bản backup người dùng chủ động xuất.
 - Regression `nativeBackupCredentialExclusion.test.ts` xác nhận bốn file Room bị loại ở cả legacy backup, cloud backup và device transfer, trong khi không exclude toàn bộ database domain.
 - Cần thử restore thực tế trên máy HONOR sạch để xác nhận app nạp snapshot Google Drive sau cài đặt và không dựa vào SQLite ciphertext từ OS backup.
+
+
+## Trạng thái kiểm soát bảo mật sau các sửa đổi mới — 26-12-2026
+
+- **Đã có source mitigation + Guard:** Room summary PII chỉ được làm rỗng sau khi decrypt và đối chiếu payload; legacy `payloadJson` trong năm bảng Room được mã hóa/read-back; key mới chỉ khởi tạo khi DB chưa có ciphertext; Room bridge khóa UID theo FirebaseAuth Native.
+- **Đã có source mitigation + Guard:** loại bỏ `QUERY_ALL_PACKAGES`, `CALL_PHONE`, `SEND_SMS`; giữ MAIN/LAUNCHER + package query tường minh; gọi qua ACTION_DIAL, SMS qua ACTION_SENDTO; Android backup loại đúng Room DB cùng sidecars vì Keystore key không portable.
+- **Còn OPEN:** backup/restore forensic trên Android/HONOR; dữ liệu cũ trong WebView localStorage/LevelDB/archive; Keystore recovery/re-auth khi chuyển thiết bị; cleartext browser/LAN; OAuth scope/account-switch; QUICKBOOT/foreground limits; toàn bộ nghiệm thu thiết bị và máy in thật.
+- Launcher không đổi: `MainActivity` vẫn là entrypoint. Giai đoạn 3 tiếp tục IN PROGRESS tới khi cổng runtime trên thiết bị thật được nghiệm thu.

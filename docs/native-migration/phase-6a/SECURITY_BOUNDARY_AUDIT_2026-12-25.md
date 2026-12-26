@@ -12,9 +12,9 @@
 | Finding | Mức độ | Trạng thái |
 |---|---|---|
 | SEC-HTTP-01 — Cleartext HTTP được bật ở base-config toàn cục | P1 / HIGH | CONFIRMED |
-| SEC-BACKUP-01 — Android Auto Backup bật, chưa có rule giới hạn SharedPreferences/DB/external app files | P1 / HIGH | CONFIRMED CONFIGURATION; cần đo dataset/runtime |
+| SEC-BACKUP-01 — Android Auto Backup bật với rule loại credentials, Room ciphertext không portable và pre-Room archive; Capacitor Preferences/WebView LevelDB vẫn cần forensic | P1 / HIGH | SOURCE POLICY MITIGATED; DATASET/RUNTIME REQUIRED |
 | SEC-KEY-RESTORE-01 — Room/API vault ciphertext phụ thuộc Android Keystore, không portable tự động khi restore sang installation/thiết bị khác | P1 / HIGH AVAILABILITY | DESIGN RISK CONFIRMED; read path hardened fail-closed; recovery/runtime test REQUIRED |
-| SEC-PII-DB-01 — Các cột summary PII trong Room lưu plaintext | P1 / HIGH | CONFIRMED |
+| SEC-PII-DB-01 — Typed Room PII summary và legacy payloadJson có source migration; localStorage/LevelDB và archive lịch sử cần forensic | P1 / HIGH | ROOM SOURCE MITIGATED; LEGACY COPY FORENSIC REQUIRED |
 | SEC-DRIVE-01 — Native Google Drive request có HTTPS host/path allowlist và không tự follow redirect | POSITIVE CONTROL | CONFIRMED |
 
 Không tự ý tắt cleartext, Auto Backup hoặc đổi khóa trong lượt này. Những thay đổi này có thể ảnh hưởng WebView/browser, restore thiết bị và dữ liệu kinh doanh; cần inventory/test và migration có rollback trước.
@@ -75,11 +75,11 @@ Android Developers ghi rõ từ Android 9 (API 28), cleartext mặc định bị
 
 | Vị trí | Bằng chứng source | Rủi ro |
 |---|---|---|
-| Room DB `viluong_business_native.db` | `NativeBusinessDatabase.getInstance()` dùng `Room.databaseBuilder(..., "viluong_business_native.db")` | Có dữ liệu tóm tắt khách hàng/đơn hàng plaintext trong các cột Room; payload JSON đầy đủ được AES-GCM mã hóa riêng |
+| Room DB `viluong_business_native.db` | `NativeBusinessDatabase.getInstance()` dùng `Room.databaseBuilder(..., "viluong_business_native.db")` | Typed customer name/phone/address summary được làm rỗng; payload JSON ở AES-GCM. Cần forensic file backup cũ/LevelDB/archive trên thiết bị |
 | SharedPreferences `vl_secure_api_vault` | `ViLuongBridgePlugin.saveSecureApiKeys()` | Mã hóa AES-GCM thành công mới ghi; nếu lỗi thì reject và giữ nguyên entry cũ, không còn plaintext fallback. Legacy record từng lưu `is_enc=false` có thể còn tồn tại; cần inventory và xử lý migration |
 | SharedPreferences `viluong_google_drive_auth_v1` | `NativeGoogleDrivePlugin.prefs()` | Access token được AES-GCM; IV/ciphertext/expiry/UID vẫn nằm trong vùng SharedPreferences có thể backup |
 | Capacitor Preferences | `apiKeyManager.ts`, `serviceKeys.ts` | Config/key còn được lưu vào Preferences ngoài Native vault; cần kiểm tra backing file thực tế và chính sách backup |
-| External app files | `NativeDatabaseBackupPlugin.captureBeforeRoomOpen()` | Archive `VILUONG_BUSINESS_DB_PRE_ROOM_*.zip` được đặt trong `getExternalFilesDir(DIRECTORY_DOWNLOADS)/VILUONG_BUSINESS_DB_BACKUP`, là vùng Auto Backup mặc định bao gồm |
+| Internal app files | `NativeDatabaseBackupPlugin.captureBeforeRoomOpen()` | Archive mới được ghi trong `files/VILUONG_BUSINESS_DB_BACKUP`; legacy + Android 12+ rules exclude file domain. Archive cũ ở external-files được giữ nguyên và cần forensic |
 
 ### Tác động
 
@@ -402,7 +402,7 @@ These are source/CI results, **not runtime device evidence**. The legacy plainte
 
 ### Remaining open security/data availability items
 
-- SEC-BACKUP-01 remains OPEN but source policy is now explicit: legacy and Android 12+ rules exclude device-bound API/service/widget/Google Drive credential prefs, the private notification text cache, and pre-Room archive files. Actual backup contents/restore still require device verification; Capacitor Preferences and WebView LevelDB remain shared containers and are not excluded wholesale.
+- SEC-BACKUP-01 source policy is hardened but runtime remains OPEN: exact Room DB/WAL/SHM/journal, credentials, notification cache and archive paths are excluded; verify actual backup contents on supported Android/OEMs. Capacitor Preferences and WebView LevelDB remain shared containers. The mixed notification prefs file remains backup-eligible to preserve Reader/Quick Settings/TTS settings, so verify timing and failure behavior.
 - SEC-KEY-RESTORE-01 remains OPEN: Room payload and encrypted Google Drive/API credentials depend on device-local Keystore keys. The secure API-key code preserves readable legacy fallbacks when available, but does not make ciphertext portable across reinstall/device migration.
 - SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain PII in plaintext while complete JSON payloads are encrypted. Do not change schema or query semantics until a reversible migration and performance tests exist.
 - SEC-HTTP-01, exported-intent validation, QUERY_ALL_PACKAGES scope and runtime log/backup forensic tests remain subject to their existing audit/test requirements.
@@ -419,7 +419,7 @@ Source HEAD at the time of this addendum: `6497542a9528ff8352b77d92d7e426f1bdda0
 - Legacy localStorage/Capacitor Preferences copies are migration inputs only. The migration removes those mirrors after a successful encrypted read-back. If the bridge or decryption is unavailable, the existing legacy recovery copy is retained and a warning is raised; no fresh plaintext fallback is written on Android.
 - Google Drive OAuth tokens use a dedicated encrypted SharedPreferences vault, account-UID binding, read-back verification and an existing-key-only decrypt path. A failed Keystore save keeps the token in memory for the current session and does not create a new plaintext localStorage copy.
 - Widget weather credentials use a dedicated SharedPreferences file and separate AES-GCM Keystore alias. Legacy ciphertext migration decrypts and verifies before best-effort cleanup; a durable clear tombstone prevents an uncleared legacy copy from resurrecting a user-cleared key.
-- Android backup remains enabled. Explicit legacy and Android 12+ extraction rules exclude the device-bound credential SharedPreferences files and only the pre-Room raw database archive directory in app-specific external/internal files. They do not exclude the entire database, files or external-files domains; widget appearance/cache preferences remain eligible.
+- Android backup remains enabled. Explicit legacy and Android 12+ rules exclude device-bound credential preferences, private notification text, exact Room DB/WAL/SHM/journal files, and pre-Room archive directories. They do not exclude the entire database, files or external-files domains; unrelated data remains eligible.
 - Internal voice intents from the app's own VoiceInteractionService, foreground service and bubble service are HMAC-SHA256 authenticated with an Android Keystore key. MainActivity strips untrusted command extras, refuses unauthorized system-assistant entry unless the app holds the default-assistant role, and only consumes command text from a valid signed intent.
 - Assistant call-contact commands now prepare a pending call card. The dialer opens only after the user presses "Gọi ngay"; the app then accurately tells the user to confirm once more in the system dialer.
 - Native Notification Reader events are retained in History but cannot trigger the separate proactive Assistant Work analyzer. Media search text is no longer written to Logcat; deferred playback requests expire after 24 hours.
@@ -428,7 +428,7 @@ Source HEAD at the time of this addendum: `6497542a9528ff8352b77d92d7e426f1bdda0
 
 - `nativeApiKeyVaultSecurity.test.ts`: 76 source assertions at the latest Guard run before this addendum.
 - `nativeWidgetSecretStoreMigration.test.ts`: 17 assertions.
-- `nativeBackupCredentialExclusion.test.ts`: 21 assertions for scoped backup exclusions and preservation of unrelated app data.
+- `nativeBackupCredentialExclusion.test.ts`: 35 assertions for credential, notification cache, exact Room DB/sidecar and archive exclusions while preserving unrelated app data.
 - `nativeGoogleDriveTokenVault.test.ts`: 17 assertions.
 - `nativeAssistantIntentSecurity.test.ts`: 28 assertions.
 - `nativeAssistantCallConfirmation.test.ts`: 11 assertions (latest commit queued for Guard at addendum time).
@@ -439,10 +439,10 @@ The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed succes
 
 ### Remaining OPEN items — do not close from source checks alone
 
-- SEC-BACKUP-01 is reduced but remains OPEN: inspect actual backup contents on supported Android versions/OEMs. Capacitor Preferences and WebView LevelDB are shared containers and remain included. Legacy notification text now migrates in the non-exported MY_PACKAGE_REPLACED worker before it finishes, with a MainActivity pre-WebView fallback; the old mixed prefs file remains backup-eligible to preserve Reader/Quick Settings/TTS settings, so verify backup timing if migration fails or backup starts before the receiver completes.
+- SEC-BACKUP-01 source policy is hardened but runtime remains OPEN: exact Room DB/WAL/SHM/journal, credentials, notification cache and archive paths are excluded; verify actual backup contents on supported Android/OEMs. Capacitor Preferences and WebView LevelDB remain shared containers. Legacy notification text migrates before worker completion with a MainActivity pre-WebView fallback; the mixed prefs file remains backup-eligible to preserve Reader/Quick Settings/TTS settings, so verify timing and failure behavior.
 - SEC-KEY-RESTORE-01 remains OPEN: Room payload and Android Keystore-bound credentials are device-bound. No wrapped recovery key or verified uninstall/reinstall/new-device recovery flow exists yet. Do not silently regenerate a key or claim cross-device portability.
-- SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain plaintext PII while full JSON payloads are encrypted. Any schema/index change requires reversible migration, search parity and performance testing.
-- SEC-HTTP-01 remains OPEN: broad cleartext policy is still enabled to support current WebView/browser/LAN flows. Inventory and test app-owned endpoints before narrowing policy.
+- SEC-PII-DB-01 Room source-mitigated: typed identity summaries are redacted only after exact authenticated payload match and legacy Room payloadJson copies are migrated. Remaining PII in WebView localStorage/LevelDB, historical archives and existing backups requires forensic review before full closure.
+- SEC-HTTP-01 remains OPEN because broad cleartext is still needed by hybrid browser/LAN pathways; inventory app-owned endpoints before narrowing. SEC-PKG-01 source mitigation is complete: `QUERY_ALL_PACKAGES` removed; remaining review is Android 11+/HONOR visibility and distribution declaration if Google Play is used.
 - SEC-BOOT-01 partially mitigated: `BootCompletedReceiver` is now `exported=false`, so third-party apps cannot directly inject boot/update broadcasts while Android system boot/update delivery remains enabled. Vendor QUICKBOOT delivery/authenticity and HONOR boot recovery still require device testing.
 - SEC-PKG-01 source mitigation: the broad `QUERY_ALL_PACKAGES` permission has been removed. Android package visibility is now limited to the `MAIN/LAUNCHER` intent query plus explicit package entries for supported messaging/social, media/maps, Vietnamese banks/e-wallets and system dialers. `getInstalledApplications()` therefore receives Android-filtered visible packages; profile duplicates continue through `LauncherApps.getActivityList()`. Remaining gate: Android 11+/HONOR runtime verification that the supported app inventory, notification-monitor choices, voice app-name lookup and cloned/work profiles retain expected coverage. Add a package-specific query for any newly supported target; do not restore broad visibility.
 - SEC-CONTACTS-01 remains OPEN: Google People API OAuth scope, consent, account switching, expiry, duplicate handling and denial behavior require isolated-account tests.
@@ -582,3 +582,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Android backup remains enabled for safe preferences and unrelated app files/database content. Business data migration between devices must use the app's portable JSON/Google Drive snapshot restore or an explicitly exported user archive; do not depend on OS restoration of the Room ciphertext file.
 - Updated `nativeBackupCredentialExclusion.test.ts` to enforce these four exact exclusions in both modern backup modes while preventing a broad database-domain exclusion.
 - This changes device-transfer behavior and requires a real HONOR clean-install/restore test before the Stage 3 gate can close.
+
+
+## Addendum 20 — Consolidated current security status (26-12-2026)
+
+- Supersedes older statements that still describe `CALL_PHONE`/`SEND_SMS` as present, `SmsManager` as active, `QUERY_ALL_PACKAGES` as required, Room typed PII summaries as unmitigated, or Android OS backup as including the Room ciphertext database.
+- Current source state is documented in Addenda 6–19: broad package visibility removed; direct call/SMS permissions removed and user-confirmation intents retained; Room typed identity summaries and legacy Room payload copies have source migrations; normal Room writes cannot regenerate a missing key when encrypted rows exist; Google requests are bound to initiating Firebase UID; Android backup excludes exact non-portable Room DB/sidecars.
+- The audit remains **OPEN for runtime/data-availability evidence**, not because those source findings remain unchanged. Remaining gates include WebView/localStorage/LevelDB and historic archive forensic, Auto Backup dataset verification, Keystore recovery across reinstall/device transfer, OAuth scopes/account switching, HTTP/LAN/browser separation, HONOR boot/permission/media and physical printer tests.

@@ -34,7 +34,7 @@
 - Alias tên legacy `contactsSms` chỉ yêu cầu `READ_CONTACTS`; không còn gom `CALL_PHONE` hoặc `SEND_SMS`.
 - `contactsWrite` gồm `READ_CONTACTS`, `WRITE_CONTACTS`.
 
-Hàm `isContactsAndSmsGrantedInternal()` hiện chỉ phản ánh READ_CONTACTS; trạng thái danh bạ không phụ thuộc quyền gọi điện hoặc SMS. Tên alias còn chữ Sms là tên tương thích cũ, không phải phạm vi quyền đang xin. `CALL_PHONE` và `SEND_SMS` vẫn còn trong Manifest/direct native SMS method; chưa xóa cho tới khi hoàn tất call-graph và runtime verification.
+Hàm `isContactsAndSmsGrantedInternal()` hiện chỉ phản ánh READ_CONTACTS; trạng thái danh bạ không phụ thuộc quyền gọi điện hoặc SMS. Tên alias còn chữ Sms là tên tương thích cũ. `CALL_PHONE` và `SEND_SMS` đã gỡ khỏi Manifest; legacy sendSms chỉ mở ACTION_SENDTO, không còn SmsManager/direct send.
 
 ## 3. Cuộc gọi — luôn chuyển sang system dialer
 
@@ -73,7 +73,7 @@ Các service exported quan trọng có manifest permission bảo vệ:
 - User-facing runtime verification: NOT TESTED.
 - MainActivity exported voice command: source mitigation implemented (HMAC Keystore + strip untrusted extras + default-assistant gate); device runtime validation remains OPEN.
 - ContactsSms alias scope: source narrowed to READ_CONTACTS only; runtime permission UX still OPEN.
-- Direct SmsManager call path: OPEN P2 (method exists; frontend call site not found in inspected TS files).
+- Direct SmsManager call path: SOURCE CLOSED — legacy bridge opens ACTION_SENDTO only; Android 11+/HONOR runtime composer behavior remains to be tested.
 - Không sửa code để tránh xung đột Giai đoạn 3/5.
 
 
@@ -124,3 +124,10 @@ Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
 - Legacy bridge `sendSms` được giữ tương thích nhưng chỉ mở `ACTION_SENDTO`; kết quả trả `sent=false`, `composerOpened=true`. Việc mở composer không bị báo nhầm là gửi thành công.
 - Regression `nativePermissionScope.test.ts` xác nhận không còn hai quyền, không còn direct SmsManager và giữ nguyên composer/dialer.
 - Còn cần thử trên HONOR/MagicOS: mở dialer/SMS composer khi cả hai quyền đều không tồn tại trong Manifest, và xác nhận app không hiện permission prompt.
+
+
+## 13. Đồng bộ lại trạng thái sau thu gọn quyền — 26-12-2026
+
+- Các dòng cũ mô tả CALL_PHONE/SEND_SMS còn trong Manifest và SmsManager gửi trực tiếp đã được supersede: hai quyền đã gỡ; ACTION_DIAL/ACTION_SENDTO giữ xác nhận hệ thống.
+- QUERY_ALL_PACKAGES cũng đã gỡ; còn kiểm tra khả năng nhìn thấy đúng app hỗ trợ trên Android 11+/HONOR và rà Play declaration nếu phát hành Google Play.
+- Chỉ READ_CONTACTS/WRITE_CONTACTS còn cho tra cứu/tạo danh bạ; runtime permission UX, Google People consent/account switch/expiry và revocation vẫn OPEN.
