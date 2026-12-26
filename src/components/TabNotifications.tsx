@@ -23,6 +23,7 @@ import {
   nativeGetRecentNativeNotifications,
   nativeOpenAppSettings,
   nativeSetNotificationPlaybackPaused,
+  nativeSetNotificationReaderEnabled,
   nativeSyncNotificationTtsConfig,
   type InstalledAppInfo,
 } from '../utils/capacitorBridge';
@@ -815,6 +816,39 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* One master switch controls notification reading and hourly announcements together. */}
+      <div className="app-card p-4 flex items-center justify-between gap-3 border border-sky-300/50 dark:border-sky-500/30">
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="text-sm font-extrabold">ĐỌC THÔNG BÁO + ĐỌC GIỜ TỰ ĐỘNG</h3>
+          <p className="text-[11px] app-text-muted leading-snug">
+            Một công tắc chung cho đọc Zalo/ngân hàng và đọc giờ theo các mốc 00h–23h đã chọn. Không ảnh hưởng công tắc Trợ lý AI.
+          </p>
+          {readerTileEnabled !== null && (
+            <p className="text-[10px] font-bold text-sky-700 dark:text-sky-300">
+              Quick Settings: {readerTileEnabled ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+            </p>
+          )}
+        </div>
+        <LiquidToggle
+          checked={settings.notificationReadingEnabled !== false}
+          onChange={() => {
+            const enabled = settings.notificationReadingEnabled === false;
+            onUpdateSettings({ notificationReadingEnabled: enabled });
+            setReaderTileEnabled(enabled);
+            if (isNativeAndroid()) {
+              void nativeSetNotificationReaderEnabled(enabled).then((ok) => {
+                if (!ok) {
+                  void getBridge()?.getQuickSettingsFeatureStates?.().then((state) => {
+                    if (state) setReaderTileEnabled(Boolean(state.notificationReaderEnabled));
+                  }).catch(() => {});
+                }
+              });
+            }
+          }}
+          ariaLabel="Bật hoặc tắt chung đọc thông báo và đọc giờ tự động"
+        />
+      </div>
+
       {/* Notification Read Mode & Immediate Stop Control */}
       <div className="app-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
