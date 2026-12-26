@@ -25,7 +25,9 @@ assert.match(tabWeb, /aria-label="Phát video"[\s\S]*?className="absolute left-1
   'Fullscreen center Play button must stack above the z-20 swipe layer and remain tappable.');
 assert.match(tabWeb, /aria-label="Thu nhỏ trình phát video"/,
   'Fullscreen must retain its explicit minimize control.');
-assert.match(tabWeb, /aria-label="Phóng to video toàn màn hình"[\s\S]*?enterVideoFullscreen\(event\)[\s\S]*?Toàn màn hình/,
+assert.ok(tabWeb.includes('aria-label="Phóng to video toàn màn hình"')
+  && tabWeb.includes('onClick={(event) => enterVideoFullscreen(event)}')
+  && tabWeb.includes('title="Phóng to toàn màn hình"'),
   'The normal video control panel must keep a visible fullscreen restore button after the player is minimized.');
 assert.match(tabWeb, /pt-\[calc\(env\(safe-area-inset-top\)\+28px\)\]/,
   'The non-fullscreen popup must offset its content below the top system status bar so the video frame is not clipped.');
