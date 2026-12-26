@@ -36,7 +36,7 @@ export function reportMediaPlaybackError(error: unknown, context: string): void 
     showCapsuleNotice({
       severity: 'error',
       title: 'Đã chặn lỗi trình phát media',
-      message: parts.name + ': ' + parts.message + '. Ứng dụng giữ nguyên phiên; thử mở liên kết video ngoài.',
+      message: parts.name + ': ' + parts.message + '. Ứng dụng giữ nguyên phiên; anh có thể thử lại trong tab Web.',
       details,
       durationMs: 12000,
     });
