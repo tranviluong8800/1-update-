@@ -12,7 +12,6 @@ import {
 import { showFloatingToast } from './toastBus';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
 import {
-  nativeClearMediaSession,
   nativePauseEmbeddedBrowserMedia,
   nativeSetMediaFullscreenActive,
   nativeSetVideoPictureInPictureEligible,
@@ -154,8 +153,6 @@ let state: MediaPlayerState = withProjection(emptyChannel(), emptyChannel(), nul
 const stateListeners = new Set<(snap: MediaPlayerState) => void>();
 const commandListeners = new Set<(cmd: MediaPlayerCommand) => void>();
 
-let lastMediaSessionKey = '';
-let lastMediaSessionSentAtMs = 0;
 // Monotonic token prevents a slow media search from replacing a newer user command.
 let latestMediaRequestId = 0;
 
@@ -188,14 +185,9 @@ function stopCurrentMediaEngines(): void {
 }
 
 function syncNativeMediaSessionSnapshot(_snap: MediaPlayerState): void {
-  // Do not publish music or video MediaSessions to Android System UI.
-  // HONOR Magic Capsule creates a floating live-media card as soon as a
-  // MediaSession becomes active, even before the user presses Play.
-  // In-app controls continue to work through the existing player state/commands.
-  if (lastMediaSessionKey !== 'system-media-disabled') {
-    lastMediaSessionKey = 'system-media-disabled';
-    void nativeClearMediaSession();
-  }
+  // NativeMusicPlaybackService is the single owner of the Android MediaSession.
+  // Never clear it from this React state projection: doing so removes lock-screen,
+  // headset and system transport controls while native audio is still playing.
 }
 
 function emitState() {
