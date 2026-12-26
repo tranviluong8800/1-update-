@@ -96,6 +96,7 @@ interface TabWebProps {
 
 const AUTO_HIDE_AFTER_END_MS = 10_000;
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
+type VideoDisplayMode = 'fit' | 'fill' | 'stretch' | 'original';
 
 export const TabWeb: React.FC<TabWebProps> = ({
   isTabActive,
@@ -125,6 +126,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoControlsInteracting, setVideoControlsInteracting] = useState(false);
   const [videoControlsActivityVersion, setVideoControlsActivityVersion] = useState(0);
   const [videoQuality, setVideoQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('video'));
+  const [videoDisplayMode, setVideoDisplayMode] = useState<VideoDisplayMode>(() => {
+    try {
+      const saved = localStorage.getItem('vl_video_display_mode');
+      return saved === 'fill' || saved === 'stretch' || saved === 'original' ? saved : 'fit';
+    } catch { return 'fit'; }
+  });
 
   const [videoAvailableQualities, setVideoAvailableQualities] = useState<string[]>([]);
   const [videoQualityNote, setVideoQualityNote] = useState('');
@@ -811,9 +818,21 @@ export const TabWeb: React.FC<TabWebProps> = ({
     clearVideoLongPress(true);
     if (gesture?.mode === 'seek' && gesture.duration > 0) {
       const dx = event.clientX - gesture.startX;
-      const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+      let duration = gesture.duration;
+      const livePlayer = videoYtPlayerRef.current;
+      if (livePlayer && videoYtReadyRef.current) {
+        try {
+          const liveDuration = livePlayer.getDuration?.();
+          if (Number.isFinite(liveDuration) && liveDuration > 0) duration = liveDuration;
+        } catch { /* Keep duration captured at gesture start. */ }
+      }
+      const next = Math.max(0, Math.min(duration, gesture.startTime + (dx / gesture.width) * duration));
       setVideoSeekDraft(null);
-      seekVideoTo(next);
+      if (livePlayer && videoYtReadyRef.current) {
+        try { livePlayer.seekTo(next, true); } catch { seekVideoTo(next); }
+      } else {
+        seekVideoTo(next);
+      }
     } else if (gesture?.mode === 'brightness') {
       setVideoBrightnessDraft((current) => current);
     }
@@ -1313,6 +1332,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
 
             <div
+              data-video-display={videoDisplayMode}
               className={videoFullscreen
                 ? 'vl-video-fullscreen-stage absolute inset-0 flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-none'
                 : 'relative aspect-video overflow-hidden rounded-[22px] border-2 border-white/90 bg-slate-950 shadow-[inset_0_0_20px_rgba(0,0,0,.6)]'}
@@ -1426,6 +1446,19 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <div className="flex items-center gap-1.5 text-[10px]">
                   {videoFullscreen && (
+                    <label className="flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 text-[10px] font-bold text-white">
+                      <span>Khung hình</span>
+                      <select value={videoDisplayMode} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => {
+                        const mode = event.target.value as VideoDisplayMode;
+                        setVideoDisplayMode(mode);
+                        try { localStorage.setItem('vl_video_display_mode', mode); } catch { /* Preference is optional. */ }
+                      }} aria-label="Kích thước hiển thị video toàn màn hình" className="max-w-[112px] bg-transparent text-white outline-none">
+                        <option value="fit" className="bg-slate-900 text-white">Vừa màn hình</option>
+                        <option value="fill" className="bg-slate-900 text-white">Lấp đầy</option>
+                        <option value="stretch" className="bg-slate-900 text-white">Kéo giãn</option>
+                        <option value="original" className="bg-slate-900 text-white">Nguyên tỷ lệ</option>
+                      </select>
+                    </label>
                     <label className="flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 text-[10px] font-bold text-white">
                       <span>Tốc độ</span>
                       <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[76px] bg-transparent text-white outline-none">
