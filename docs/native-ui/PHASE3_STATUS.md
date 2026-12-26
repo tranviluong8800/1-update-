@@ -90,7 +90,7 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Đơn gần đây có thao tác Sửa, Zalo và In phiếu. Zalo tái sử dụng `nativeOpenZalo`; In phiếu mở `NativeInvoiceScreen` và truyền đúng ID đơn đang chọn để tự chọn trước trong danh sách hóa đơn.
 - Regression `tests/nativeOverviewNavigationParity.test.ts` hiện có 30 source assertions; Guard #129 SUCCESS tại commit `300db95d912eaa131ade713eabb0b8118515c33f`. Commit mới `cceca19fa1371e5cdf57b4dcc53fc01d42c64e76` có thêm Zalo/preselect invoice, Guard #130 và Release #1306 đang chờ kết quả.
 - Release #1302 SUCCESS trên `ee471ab8...`, #1303 SUCCESS trên `e2134ca...`, #1304 SUCCESS trên `1bee694...` (artifact release APK 78,147,083 bytes). Release #1305 đang chạy trên `300db95...`; #1306 chạy trên commit mới, chưa tính PASS.
-- Dashboard Native có thao tác Sửa/Zalo/In phiếu/Xóa trực tiếp cho từng đơn gần đây; Xóa có xác nhận, trạng thái đang xử lý và gọi Native repository để hoàn tồn/cập nhật dữ liệu. Native đã có combinedClickable long-press mở DropdownMenu theo đúng đơn với Sửa/In phiếu/Zalo/Xóa; các nút thao tác tường minh vẫn giữ. Weather refresh và TTS test còn dùng service hiện có trong WebView qua event bridge; đây chưa phải độc lập WebView. Weather refresh và TTS test còn dùng service hiện có trong WebView qua event bridge; đây chưa phải độc lập WebView.
+- Dashboard Native có thao tác Sửa/Zalo/In phiếu/Xóa trực tiếp cho từng đơn gần đây; Xóa có xác nhận, trạng thái đang xử lý và gọi Native repository để hoàn tồn/cập nhật dữ liệu. Native đã có combinedClickable long-press mở DropdownMenu theo đúng đơn với Sửa/In phiếu/Zalo/Xóa; các nút thao tác tường minh vẫn giữ. Tác vụ Test 10x đã chuyển sang gọi trực tiếp `NotificationReaderService` và `AudioCoordinator` dùng chung, không còn cần WebView event; nút cập nhật thời tiết vẫn giữ event tới forecast pipeline hiện có trong App để tránh tạo weather client thứ hai.
 - **Giai đoạn 3 chưa hoàn tất:** runtime HONOR/MagicOS, thiết bị/printer, widget/tile, restore/cài nâng cấp, media process-death và kiểm thử quyền nền vẫn cần thiết bị thật.
 
 
@@ -311,3 +311,11 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Scope Google được khóa thành đúng năm mục: `drive.file` cho file backup do app tạo/chọn, `calendar.events` cho sự kiện, `contacts` cho People API tìm/tạo liên hệ, `userinfo.email` và `userinfo.profile` cho nhận diện tài khoản. Không xin full Drive, full Calendar hoặc Gmail.
 - Native Google token vault giới hạn thời gian lưu token từ 60 giây đến tối đa 3.600 giây, bất kể caller truyền giá trị nào; đọc token vẫn kiểm tra hạn và UID Firebase hiện hành.
 - Regression mới `nativeGoogleOAuthScope.test.ts` — 8 assertions; `nativeGoogleDriveTokenVault.test.ts` tăng lên 40 assertions. Consent, thu hồi, account-switch và People API trên HONOR vẫn cần runtime test.
+
+
+## Tách Test 10x của Dashboard Native khỏi WebView — 26-12-2026
+
+- Nút Test 10x gọi trực tiếp `NotificationReaderService.replayLastNotificationTenTimes(...)`; service tiếp tục lấy notification cache hiện có và đưa nội dung vào `AudioCoordinator.replayNotificationBatchTenTimes(...)`.
+- Không thêm SpeechRecognizer, TTS engine hoặc queue mới; Notification Reader vẫn chỉ đọc thông báo, tách biệt Assistant Work.
+- Regression `nativeOverviewNavigationParity.test.ts` xác nhận đường gọi Native trực tiếp, không phụ thuộc WebView event, và vẫn dùng AudioCoordinator hiện tại.
+- Nút cập nhật thời tiết vẫn gọi forecast pipeline hiện hữu qua WebView event vì native widget chỉ chiếu snapshot đã xác minh; chưa tự tạo weather client/API thứ hai.

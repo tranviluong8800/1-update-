@@ -2288,10 +2288,11 @@ private fun OverviewScreen(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                dispatchNativeWebEvent(
-                                    context as? MainActivity,
-                                    "vl-native-overview-replay-notification",
-                                    JSONObject()
+                                // Reuse the existing Notification Reader service and shared AudioCoordinator.
+                                // The Native dashboard must not bounce this action through the WebView.
+                                NotificationReaderService.replayLastNotificationTenTimes(
+                                    context,
+                                    "Kiểm tra đọc thông báo Vĩ Lương Business"
                                 )
                             }.padding(6.dp)
                         )

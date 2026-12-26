@@ -39,7 +39,18 @@ assert.ok(shell.includes('modifier.clickable(onClick = onClick)'), 'Overview KPI
 assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_weather_snapshot")'), 'Native Overview must load the existing weather snapshot.');
 assert.ok(overview.includes('vl-native-overview-refresh-weather'), 'Native Overview weather refresh must call the existing Web weather engine.');
 assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_notification_logs")'), 'Native Overview must load the existing notification activity log.');
-assert.ok(overview.includes('vl-native-overview-replay-notification'), 'Native Overview must reuse the existing notification replay handler.');
+assert.ok(overview.includes('NotificationReaderService.replayLastNotificationTenTimes(context,'), 'Native Overview must call the existing Notification Reader service directly.');
+assert.ok(!overview.includes('vl-native-overview-replay-notification'), 'Native Overview notification replay must not depend on a WebView event.');
+const notificationReader = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NotificationReaderService.java',
+  'utf8',
+);
+const replayStart = notificationReader.indexOf('public static void replayLastNotificationTenTimes(');
+const replayEnd = notificationReader.indexOf('// TTS CONFIGURATION', replayStart);
+assert.ok(replayStart >= 0 && replayEnd > replayStart, 'Notification Reader must expose the existing replay service.');
+const replayMethod = notificationReader.slice(replayStart, replayEnd);
+assert.ok(replayMethod.includes('AudioCoordinator.getInstance(appCtx)'), 'Native replay must use the shared AudioCoordinator instance.');
+assert.ok(replayMethod.includes('.replayNotificationBatchTenTimes(target.trim())'), 'Native replay must retain the existing notification TTS queue.');
 assert.ok(overview.includes('vl-native-overview-open-zalo'), 'Native Overview must expose the existing Zalo action on recent orders.');
 assert.ok(overview.includes('onOpenInvoice(org.json.JSONObject(order.toString()))'), 'Recent orders must open invoice preview for the selected order.');
 assert.ok(overview.includes('repo.deleteOrder(uid, orderId)'), 'Dashboard deletion must use the existing inventory/customer reconciliation repository.');
@@ -56,6 +67,7 @@ assert.ok(shell.includes('NativeInvoiceScreen(uid, initialOrderId = invoiceOrder
 assert.ok(invoice.includes('LaunchedEffect(initialOrderId)'), 'Native invoice must preselect an order opened from Overview.');
 assert.ok(app.includes("window.addEventListener('vl-native-overview-open-zalo'"), 'The existing native Zalo opener must receive the Overview request.');
 assert.ok(app.includes("window.addEventListener('vl-native-overview-refresh-weather'"), 'The existing App weather service must receive the Native refresh event.');
-assert.ok(app.includes("window.addEventListener('vl-native-overview-replay-notification'"), 'The existing App notification replay service must receive the Native test event.');
+assert.ok(app.includes('const handleReplayLastNotificationTenTimes = async () =>'), 'React/Web Overview must retain its existing notification replay behavior.');
+assert.ok(app.includes("window.addEventListener('vl-native-overview-replay-notification'"), 'The legacy replay event listener remains available for compatibility.');
 
-console.log('Native Overview navigation, dashboard, weather, notification, Zalo, invoice, long-press and delete parity: 39 assertions passed.');
+console.log('Native Overview navigation, dashboard, weather, native notification replay, Zalo, invoice, long-press and delete parity: 44 assertions passed.');
