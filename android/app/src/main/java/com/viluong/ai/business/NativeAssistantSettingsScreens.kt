@@ -917,6 +917,18 @@ internal fun NativeSettingsScreen(uid: String) {
         }
     }
 
+    val shopGpsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.any { it }) {
+            shopGpsBusy = true
+            shopGpsStatus = "Đang lấy GPS và xác định địa chỉ cửa hàng..."
+            dispatchNativeWebEvent(activity, "vl-native-settings-use-shop-gps", JSONObject())
+        } else {
+            shopGpsBusy = false
+            shopGpsStatus = "Chưa được cấp quyền vị trí Android."
+        }
+    }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -1177,9 +1189,20 @@ internal fun NativeSettingsScreen(uid: String) {
             )
             OutlinedButton(
                 onClick = {
-                    shopGpsBusy = true
-                    shopGpsStatus = "Đang lấy GPS và xác định địa chỉ cửa hàng..."
-                    dispatchNativeWebEvent(activity, "vl-native-settings-use-shop-gps", JSONObject())
+                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (!fine && !coarse) {
+                        shopGpsBusy = true
+                        shopGpsStatus = "Đang xin quyền vị trí Android..."
+                        shopGpsPermissionLauncher.launch(arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        ))
+                    } else {
+                        shopGpsBusy = true
+                        shopGpsStatus = "Đang lấy GPS và xác định địa chỉ cửa hàng..."
+                        dispatchNativeWebEvent(activity, "vl-native-settings-use-shop-gps", JSONObject())
+                    }
                 },
                 enabled = !shopGpsBusy,
                 modifier = Modifier.fillMaxWidth()
