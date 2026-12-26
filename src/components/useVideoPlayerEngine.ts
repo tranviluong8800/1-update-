@@ -23,6 +23,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
   const forcePlayOnRetryRef = useRef(false);
+  const pendingPlaybackCommandRef = useRef<'play' | 'pause' | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
   const resumeSnapshotRef = useRef<{ trackId: string; currentTimeSec: number; wasPlaying: boolean } | null>(null);
@@ -175,6 +176,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               try {
               readyRef.current = true;
+              const pendingPlaybackCommand = pendingPlaybackCommandRef.current;
+              pendingPlaybackCommandRef.current = null;
               const sourceRates = event.target.getAvailablePlaybackRates?.() || [1];
               const supported = VIDEO_PLAYBACK_RATES.filter((rate) => sourceRates.includes(rate));
               const rates = supported.includes(1) ? supported : [1];
@@ -202,7 +205,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   resumeSnapshotRef.current = null;
                   if (resumeSnapshot.wasPlaying || forcePlayAfterRetry) event.target.playVideo();
                   else event.target.pauseVideo();
-                } else event.target.playVideo();
+                } else if (pendingPlaybackCommand === 'pause') event.target.pauseVideo();
+                else event.target.playVideo();
+                if (pendingPlaybackCommand === 'play') event.target.playVideo();
               } catch { /* Autoplay may be blocked. */ }
               } catch (error) {
                 reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady');
@@ -330,14 +335,19 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       }
       return;
     }
-    if (!track || !playerRef.current || !readyRef.current) return;
-    if (command.type === 'play') {
-      audioTaskManager.notifyMediaPlaybackState(true, Boolean(command.byUser));
-      try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
-    } else if (command.type === 'pause') {
-      audioTaskManager.notifyMediaPlaybackState(false, Boolean(command.byUser));
-      try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { /* Ignore. */ }
-    } else if (command.type === 'seek') {
+    if (!track) return;
+    if (command.type === 'play' || command.type === 'pause') {
+      pendingPlaybackCommandRef.current = command.type;
+      audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
+      if (!playerRef.current || !readyRef.current) return;
+      pendingPlaybackCommandRef.current = null;
+      if (command.type === 'play') {
+        try { applyVolume(audioTaskManager.getEffectiveMediaVolume()); playerRef.current.playVideo(); } catch { /* Ignore. */ }
+      } else {
+        try { playerRef.current.pauseVideo(); _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); } catch { /* Ignore. */ }
+      }
+    } else if (!playerRef.current || !readyRef.current) return;
+    else if (command.type === 'seek') {
       try { playerRef.current.seekTo(command.seconds, true); _updateChannelTelemetry('video', { currentTimeSec: command.seconds }); } catch { /* Ignore. */ }
     }
   }), []);
