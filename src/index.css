@@ -555,6 +555,54 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   background: #000 !important;
 }
 
+/* Real fullscreen display modes: size the YouTube iframe viewport, not just a label. */
+.vl-video-fullscreen-stage[data-video-display="fit"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="fit"] > iframe {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(100vw, 177.7778dvh) !important;
+  height: min(56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  transform: translate(-50%, -50%) !important;
+}
+.vl-video-fullscreen-stage[data-video-display="fill"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="fill"] > iframe {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: max(100vw, 177.7778dvh) !important;
+  height: max(56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  transform: translate(-50%, -50%) !important;
+}
+.vl-video-fullscreen-stage[data-video-display="stretch"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="stretch"] > iframe {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  aspect-ratio: auto !important;
+  transform: none !important;
+}
+.vl-video-fullscreen-stage[data-video-display="original"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="original"] > iframe {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(1280px, 100vw, 177.7778dvh) !important;
+  height: min(720px, 56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  transform: translate(-50%, -50%) !important;
+}
+
 .vl-video-fullscreen-shell > div:first-child {
   position: absolute !important;
   top: max(8px, env(safe-area-inset-top)) !important;
