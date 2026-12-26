@@ -266,7 +266,6 @@ export const DEFAULT_CUSTOM_SOURCES: CustomBrowserSource[] = [
     enabled: false,
     builtin: true,
   },
-,
   {
     id: 'custom:facebook-marketplace',
     name: 'Facebook Marketplace',
