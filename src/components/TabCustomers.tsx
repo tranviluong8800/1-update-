@@ -652,22 +652,23 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[90] bg-slate-900/55 backdrop-blur-md flex items-end sm:items-center justify-center p-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5"
+            className="fixed inset-0 z-[90] bg-slate-950/65 backdrop-blur-lg flex items-end sm:items-center justify-center p-3 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5"
             onClick={() => setCalendarTarget(null)}
           >
             <div
-              className="app-card max-w-lg w-full max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-24px)] flex flex-col overflow-hidden shadow-2xl"
+              className="app-card max-w-lg w-full max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-24px)] min-h-[70dvh] flex flex-col overflow-hidden shadow-2xl bg-slate-50/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 border border-white/70 dark:border-slate-600/70 backdrop-blur-2xl"
+              style={{ height: '78dvh', minHeight: 'min(70dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px))' }}
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
-              <div className="p-4 sm:p-5 border-b border-white/30 flex items-start justify-between gap-3">
+              <div className="p-4 sm:p-5 border-b border-slate-300 dark:border-slate-700 flex items-start justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <Icon3D name="calendar" size={36} />
                   <div className="min-w-0">
                     <h3 className="text-base font-extrabold truncate">
                       Lịch Giao Máy &amp; Bảo Hành
                     </h3>
-                    <p className="text-xs app-text-muted truncate">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 truncate">
                       {calendarTarget.name} · {calendarTarget.phone}
                     </p>
                   </div>
@@ -682,10 +683,10 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
               </div>
 
               {/* Modal Body */}
-              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 min-h-0 overscroll-contain">
                 {/* Google Connection & Sync Controls */}
-                <div className="app-card-muted p-3.5 space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="app-card-muted p-3.5 space-y-3 bg-white/90 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-sm">
+                  <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="font-bold">
                       {hasGoogleAccessToken
                         ? `Google Lịch: ${googleProfile?.email || 'Đã kết nối'}`
@@ -774,9 +775,9 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
 
                 {/* Reminders List */}
                 {customerReminders.length === 0 ? (
-                  <div className="app-card-muted p-6 text-center space-y-2">
-                    <p className="text-sm font-bold">Chưa có lịch hẹn nào cho khách này</p>
-                    <p className="text-xs app-text-muted">
+                  <div className="app-card-muted p-6 text-center space-y-3 bg-white/90 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <p className="text-base font-extrabold text-slate-900 dark:text-slate-100">Chưa có lịch hẹn nào cho khách này"</p>
+                    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                       Khi anh tạo hoặc cập nhật đơn hàng, lịch ngày giao máy và ngày bảo hành sẽ tự động được lưu tại đây.
                     </p>
                   </div>
@@ -786,10 +787,10 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                       const isWarranty = rem.type === 'warranty';
                       const prefillUrl = rem.googleEventUrl || buildGoogleCalendarPrefillUrl(rem);
                       return (
-                        <div key={rem.id} className="app-card-muted p-4 space-y-2.5">
+                        <div key={rem.id} className="app-card-muted p-4 space-y-3 bg-white/90 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-sm">
                           <div className="flex items-start justify-between gap-2">
                             <div className="space-y-0.5 min-w-0">
-                              <div className="flex items-center gap-2 text-xs font-extrabold">
+                              <div className="flex items-center gap-2 text-sm font-extrabold">
                                 <span
                                   className={
                                     isWarranty
@@ -799,16 +800,16 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                                 >
                                   {isWarranty ? '🛡️ Ngày bảo hành' : '🚚 Ngày giao máy'}
                                 </span>
-                                <span className="app-text-muted font-mono">#{rem.orderCode}</span>
+                                <span className="text-xs text-slate-600 dark:text-slate-300 font-mono">#{rem.orderCode}</span>
                               </div>
-                              <p className="text-sm font-extrabold truncate">{rem.productName}</p>
+                              <p className="text-base font-extrabold text-slate-900 dark:text-slate-100 truncate">{rem.productName}</p>
                             </div>
                             <div className="text-right shrink-0">
-                              <p className="text-sm font-mono font-extrabold text-purple-700 dark:text-purple-300">
+                              <p className="text-base font-mono font-extrabold text-purple-800 dark:text-purple-200">
                                 {rem.targetDateDisplay}
                               </p>
                               <p
-                                className={`text-[11px] font-bold ${
+                                className={`text-xs font-bold ${
                                   rem.syncStatus === 'synced'
                                     ? 'text-emerald-700 dark:text-emerald-300'
                                     : rem.syncStatus === 'error'
