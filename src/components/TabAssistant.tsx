@@ -185,6 +185,8 @@ interface TabAssistantProps {
   activeEmbed: ActiveEmbedState | null;
   onSetActiveEmbed: React.Dispatch<React.SetStateAction<ActiveEmbedState | null>>;
   onSetWebMediaPlayerVisible: (visible: boolean) => void;
+  movieTextOnlyMode: boolean;
+  onSetMovieTextOnlyMode: (active: boolean) => void;
 }
 
 interface BrowserSpeechRecognition {
@@ -202,6 +204,24 @@ interface BrowserSpeechRecognition {
   onend: () => void;
   start: () => void;
   stop: () => void;
+}
+
+function buildMovieTextOnlyReply(movie: Awaited<ReturnType<typeof lookupMoviePublic>>): string {
+  const links = (movie.links || [])
+    .filter((link, index, all) => Boolean(link.url) && all.findIndex((candidate) => candidate.url === link.url) === index)
+    .slice(0, 5);
+  if (links.length === 0 && movie.fallbackUrl) {
+    links.push({ label: 'Tìm thông tin phim', url: movie.fallbackUrl });
+  }
+  return [
+    `Phim: ${movie.title || movie.query}`,
+    movie.year ? `Năm: ${movie.year}` : '',
+    movie.genre ? `Thể loại: ${movie.genre}` : '',
+    movie.summary || '',
+    '',
+    'Liên kết tham khảo (mở ngoài ứng dụng):',
+    ...links.map((link) => `${link.label}: ${link.url}`),
+  ].filter((line) => line !== '').join('\\n');
 }
 
 function isShoppingOrSuggestionQuery(rawText: string): boolean {
@@ -337,6 +357,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   activeEmbed,
   onSetActiveEmbed: setActiveEmbed,
   onSetWebMediaPlayerVisible,
+  movieTextOnlyMode,
+  onSetMovieTextOnlyMode,
 }) => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -945,18 +967,14 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     onUpdateSettings,
   ]);
 
+  // This helper is intentionally music-only. Movie commands never enter the media player store.
   const triggerPlayMusic = async (
     title: string,
     artist: string,
-    kind: 'music' | 'movie' = 'music',
     searchOnlyMode = false
   ) => {
     const query = `${title} ${artist}`.trim();
-    return playOrSearchMedia(query, kind, {
-      searchOnlyMode,
-      openSearchAutomatically: kind !== 'movie',
-      openFull: kind === 'movie',
-    });
+    return playOrSearchMedia(query, 'music', { searchOnlyMode });
   };
 
   const openMovieInApp = (query: string, url?: string): void => {
@@ -2013,48 +2031,33 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
 
         if (mediaKind === 'movie') {
+          // Hard isolate movie lookup: unmount TabWeb, AssistantMiniBrowser, LiquidMediaPlayer
+          // and the useVideoPlayerEngine hook before any movie lookup starts.
+          onSetMovieTextOnlyMode(true);
           setLoading(true);
           try {
-            const [movieRes, outcome] = await Promise.all([
-              lookupMoviePublic(localIntent.query),
-              triggerPlayMusic(localIntent.query, '', 'movie', false),
-            ]);
-            const hasInAppTrack = Boolean(outcome.track?.playableInApp && outcome.track.youtubeVideoId);
-            if (hasInAppTrack) {
-              onSetWebMediaPlayerVisible(true);
-              setShowMiniBrowser(false);
-              onNavigateTab('web', { assistantMovieSession: true });
-            } else {
-              openMovieInApp(localIntent.query, outcome.searchResult.externalOptions[0]?.url);
-            }
-            const movieConfirmation = hasInAppTrack
-              ? 'Đang mở phim bằng trình phát video trong ứng dụng.'
-              : 'Đang mở kết quả phim trong trình duyệt nội bộ ở tab Web.';
+            const movieRes = await lookupMoviePublic(localIntent.query, { includeTrailers: false });
+            const reply = buildMovieTextOnlyReply(movieRes);
             onAddMessage({
-              id: `msg-${Date.now()}-movie`,
+              id: `msg-${Date.now()}-movie-text-only`,
               role: 'assistant',
-              text: `${movieRes.ttsSummary}\\n\\n${movieConfirmation}`,
+              text: reply,
               timestamp: new Date().toISOString(),
-              mediaOptions: outcome.searchResult.externalOptions.map((option) => ({
-                id: option.id, label: option.label, url: option.url,
-              })),
-              movieInfo: {
-                title: movieRes.title, year: movieRes.year, genre: movieRes.genre,
-                summary: movieRes.summary, thumbnailUrl: movieRes.thumbnailUrl, links: movieRes.links,
-              },
-              actionSummary: `Kết quả video: ${movieRes.title}`,
+              actionSummary: `Kết quả phim dạng chữ: ${movieRes.title}`,
             });
-            if (settings.assistantReadAloud) speakAndGlow(movieConfirmation, false);
+            if (settings.assistantReadAloud) speakAndGlow(movieRes.ttsSummary, false);
           } catch (error) {
-            reportMediaPlaybackError(error, 'TabAssistant.voiceMovieSearch');
-            showCapsuleNotice({ severity: 'warning', title: 'Không mở được video', message: 'Trình phát nội bộ gặp lỗi. Anh có thể thử lại trong tab Web.' });
+            const detail = error instanceof Error ? error.message : String(error);
+            console.error('[VL-MOVIE-TEXT-ONLY-LOOKUP]', detail);
+            const reply = 'Chưa tra cứu được thông tin phim lúc này. Không gọi trình phát hoặc trình duyệt nội bộ; anh thử lại sau.';
             onAddMessage({
-              id: `msg-${Date.now()}-movie-error`,
+              id: `msg-${Date.now()}-movie-text-only-error`,
               role: 'assistant',
-              text: 'Không mở được video trong ứng dụng lúc này. Anh thử lại trong tab Web nhé.',
+              text: reply,
               timestamp: new Date().toISOString(),
-              actionSummary: 'Lỗi trình phát video đã được cô lập',
+              actionSummary: 'Tra cứu phim dạng chữ gặp lỗi',
             });
+            if (settings.assistantReadAloud) speakAndGlow(reply, false);
           } finally {
             setLoading(false);
           }
@@ -2062,6 +2065,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         }
 
         // Music keeps its existing in-app/native playback path.
+        onSetMovieTextOnlyMode(false);
         closeAndStopMedia();
         setActiveEmbed(null);
         onSetWebMediaPlayerVisible(true);
@@ -2071,7 +2075,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         try {
           const isSearchOnly = localIntent.kind === 'search_media' ? Boolean(localIntent.searchOnly) : false;
           const [outcome, musicRes] = await Promise.all([
-            triggerPlayMusic(localIntent.query, '', 'music', isSearchOnly),
+            triggerPlayMusic(localIntent.query, '', isSearchOnly),
             lookupMusicPublic(localIntent.query, ''),
           ]);
           const externalOpts = musicRes.externalOptions.map((option) => ({
@@ -2472,7 +2476,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         setLoading(true);
         try {
           const [outcome, musicRes] = await Promise.all([
-            triggerPlayMusic(localIntent.songTitle, localIntent.artist, 'music', false),
+            triggerPlayMusic(localIntent.songTitle, localIntent.artist, false),
             lookupMusicPublic(localIntent.songTitle, localIntent.artist),
           ]);
           const externalOpts = musicRes.externalOptions.map((o) => ({
@@ -3016,41 +3020,61 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             action.type === 'search_media' ? action.mediaKind : 'music';
           const title = action.songTitle || action.query || text;
           const artist = action.artist || '';
-          let outcome: Awaited<ReturnType<typeof triggerPlayMusic>>;
+
           if (mediaKind === 'movie') {
-            outcome = await triggerPlayMusic(title, artist, 'movie', false);
-            if (outcome.track?.playableInApp && outcome.track.youtubeVideoId) {
-              onSetWebMediaPlayerVisible(true);
-              setShowMiniBrowser(false);
-              onNavigateTab('web', { assistantMovieSession: true });
-              musicSpokenReply = 'Đang mở phim bằng trình phát video trong ứng dụng.';
-            } else {
-              openMovieInApp(title, outcome.searchResult.externalOptions[0]?.url);
-              musicSpokenReply = 'Đang mở kết quả phim trong trình duyệt nội bộ ở tab Web.';
+            // Do not ask the media router for a movie track. Keep only metadata + plain URLs.
+            onSetMovieTextOnlyMode(true);
+            setLoading(true);
+            try {
+              const movieRes = await lookupMoviePublic(title, { includeTrailers: false });
+              const reply = buildMovieTextOnlyReply(movieRes);
+              onAddMessage({
+                id: `msg-${Date.now()}-movie-text-only-ai`,
+                role: 'assistant',
+                text: reply,
+                timestamp: new Date().toISOString(),
+                actionSummary: `Kết quả phim dạng chữ: ${movieRes.title}`,
+              });
+              if (settings.assistantReadAloud) speakAndGlow(movieRes.ttsSummary, false);
+            } catch (error) {
+              const detail = error instanceof Error ? error.message : String(error);
+              console.error('[VL-MOVIE-TEXT-ONLY-AI]', detail);
+              const reply = 'Chưa tra cứu được thông tin phim lúc này. Không gọi trình phát hoặc trình duyệt nội bộ; anh thử lại sau.';
+              onAddMessage({
+                id: `msg-${Date.now()}-movie-text-only-ai-error`,
+                role: 'assistant',
+                text: reply,
+                timestamp: new Date().toISOString(),
+                actionSummary: 'Tra cứu phim dạng chữ gặp lỗi',
+              });
+              if (settings.assistantReadAloud) speakAndGlow(reply, false);
+            } finally {
+              setLoading(false);
             }
-          } else {
-            closeAndStopMedia();
-            setActiveEmbed(null);
-            onSetWebMediaPlayerVisible(true);
-            setShowMiniBrowser(false);
-            onNavigateTab('web');
-            outcome = await triggerPlayMusic(title, artist, 'music', Boolean(action.searchOnly));
-            musicSpokenReply = outcome.spokenReply;
+            return;
           }
-          musicPlaybackStarted = mediaKind === 'music' && outcome.status === 'playing_in_app';
+
+          // Music is the only action routed through the in-app player.
+          onSetMovieTextOnlyMode(false);
+          closeAndStopMedia();
+          setActiveEmbed(null);
+          onSetWebMediaPlayerVisible(true);
+          setShowMiniBrowser(false);
+          onNavigateTab('web');
+          const outcome = await triggerPlayMusic(title, artist, Boolean(action.searchOnly));
+          musicPlaybackStarted = outcome.status === 'playing_in_app';
+          musicSpokenReply = outcome.spokenReply;
           aiMediaOptions = outcome.searchResult.externalOptions.slice(0, 4).map((o) => ({
             id: o.id,
             label: o.label,
             url: o.url,
           }));
           if (outcome.track) {
-            if (mediaKind === 'music') {
-              musicObj = {
-                title: outcome.track.title,
-                artist: outcome.track.artist,
-                videoId: outcome.track.youtubeVideoId,
-              };
-            }
+            musicObj = {
+              title: outcome.track.title,
+              artist: outcome.track.artist,
+              videoId: outcome.track.youtubeVideoId,
+            };
             actionSummary = `${outcome.track.sourceLabel}: ${outcome.track.title}`;
           } else {
             actionSummary = `Đang mở kết quả tìm kiếm: ${title}`;
@@ -4104,7 +4128,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                   </div>
                 )}
 
-                {msg.mediaOptions && msg.mediaOptions.length > 0 && (
+                {!movieTextOnlyMode && msg.mediaOptions && msg.mediaOptions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {msg.mediaOptions.map((opt) => (
                       <button
@@ -4119,7 +4143,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                   </div>
                 )}
 
-                {msg.movieInfo && (
+                {!movieTextOnlyMode && msg.movieInfo && (
                   <div className="p-3 rounded-2xl bg-white/65 border border-white/85 text-slate-900 space-y-2">
                     <div className="flex items-start gap-2.5">
                       {msg.movieInfo.thumbnailUrl && (
