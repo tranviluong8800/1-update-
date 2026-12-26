@@ -9,6 +9,10 @@ import {
   Info,
   Trash2,
   X,
+  Music2,
+  Pause,
+  Play,
+  SkipForward,
 } from 'lucide-react';
 import {
   AiDiagnosticEntry,
@@ -20,6 +24,7 @@ import {
   clearErrorHistory,
   dismissFloatingToast,
   advanceFloatingToast,
+  setFloatingToastCollapsed,
   FloatingToastPayload,
   formatErrorHistoryForCopy,
   registerDiagnosticsDrawerOpener,
@@ -70,6 +75,7 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 
 export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
+  const [collapsed, setCollapsed] = useState(true);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -93,6 +99,7 @@ export const FloatingToastBubble: React.FC = () => {
     const unsub = subscribeFloatingToast((next) => {
       setExiting(false);
       setPaused(false);
+      setCollapsed(!next);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
       if (next) { startedAtRef.current = 0; remainingRef.current = next.durationMs; }
@@ -132,11 +139,7 @@ export const FloatingToastBubble: React.FC = () => {
   // Respect each notice's configured reading time. Pointer contact subtracts
   // only elapsed time, so the countdown pauses while the user is touching it.
   useEffect(() => {
-    if (!toast || diagOpen) return;
-    // Action notices stay expanded until the user acts. Passive notices behave
-    // like ordinary notification banners: advance to the next item or disappear;
-    // they must never collapse into a persistent camera-cutout capsule.
-    if (toast.actions?.length || toast.onDismiss) return;
+    if (!toast || collapsed || diagOpen) return;
     if (paused) {
       if (startedAtRef.current > 0) {
         remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
@@ -151,7 +154,7 @@ export const FloatingToastBubble: React.FC = () => {
       remainingRef.current = toast.durationMs;
       setExiting(false);
       const advanced = advanceFloatingToast(toast.id);
-      if (!advanced) dismissFloatingToast(toast.id);
+      if (!advanced) setCollapsed(true);
     }, waitMs);
     return () => {
       window.clearTimeout(timer);
@@ -160,8 +163,13 @@ export const FloatingToastBubble: React.FC = () => {
         startedAtRef.current = 0;
       }
     };
-  }, [toast, paused, diagOpen]);
+  }, [toast, collapsed, paused, diagOpen]);
 
+  const expandCapsule = () => {
+    remainingRef.current = toast?.durationMs ?? 8000;
+    setCollapsed(false);
+    if (toast) setFloatingToastCollapsed(toast.id, false);
+  };
 
   const handleCloseToast = () => {
     if (!toast) return;
@@ -203,43 +211,78 @@ export const FloatingToastBubble: React.FC = () => {
         <div
           data-no-tab-swipe="true"
           role="status"
-          aria-live={toast.severity === 'error' ? 'assertive' : 'polite'}
-          className={`fixed left-1/2 top-[calc(env(safe-area-inset-top)+12px)] z-[999] w-[min(92vw,420px)] -translate-x-1/2 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
-          style={{ contain: 'layout paint', isolation: 'isolate', boxSizing: 'border-box', touchAction: 'pan-y' }}
+          aria-live={toast?.severity === 'error' ? 'assertive' : 'polite'}
+          className={`vl-camera-pill fixed left-1/2 z-[999] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 -translate-y-2' : 'opacity-100 translate-y-0'}`}
+          style={{
+            position: 'fixed',
+            top: 'var(--notice-top, calc(var(--pill-top, 8px) + var(--pill-height, 34px) + 8px))',
+            left: 'var(--cutout-center-x, 50%)',
+            transform: 'translateX(-50%)',
+            zIndex: 999,
+            overflow: 'hidden',
+            contain: 'layout paint',
+            isolation: 'isolate',
+            boxSizing: 'border-box',
+            maxWidth: '94vw',
+            touchAction: 'pan-y',
+          }}
           onPointerDown={() => setPaused(true)}
           onPointerUp={() => setPaused(false)}
           onPointerCancel={() => setPaused(false)}
           onPointerLeave={() => setPaused(false)}
         >
-          <div className={`relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${SEVERITY_STYLES[toast.severity].shell}`}>
-            <div className="flex min-w-0 items-center gap-2">
-              <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
-                <SeverityIcon severity={toast.severity} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="whitespace-normal break-words text-[12px] font-extrabold leading-4">{toast.title || 'Thông báo'}</p>
-                <p className="whitespace-pre-wrap break-words text-[11px] leading-[1.45] opacity-90">{toast.message}</p>
-                {toast.details && toast.details.trim() !== toast.message.trim() && (
-                  <p className="mt-1 whitespace-pre-wrap break-words border-t border-slate-300/50 pt-1 text-[10px] leading-[1.4] opacity-80">{toast.details}</p>
-                )}
-              </div>
-              {toast.showDiagnosticsButton && (
-                <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full bg-white/70 p-2 text-violet-700"><Activity className="h-4 w-4" /></button>
+          {collapsed ? (
+            <button
+              type="button"
+              aria-label="Mở thông báo"
+              onClick={expandCapsule}
+              className={`vl-camera-capsule-collapsed relative flex h-[var(--pill-height,34px)] min-w-[112px] max-w-[min(76vw,210px)] items-center gap-[6px] overflow-hidden rounded-full border border-white/55 px-3 text-white shadow-[0_0_18px_rgba(105,92,255,.42)] backdrop-blur-2xl`}
+              style={{ width: 'max(112px, min(210px, calc(var(--cutout-width, 84px) + 28px)))', height: 'var(--pill-height, 34px)' }}
+            >
+              {toast && <SeverityIcon severity={toast.severity} />}
+              {toast && <span className="max-w-[128px] truncate text-[10px] font-bold">{toast.title || toast.message}</span>}
+              {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
+            </button>
+          ) : (
+            <div className={`vl-camera-capsule-expanded relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
+              {toast && (
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
+                    <SeverityIcon severity={toast.severity}/>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="whitespace-normal break-words text-[12px] font-extrabold leading-4">{toast.title || 'Thông báo'}</p>
+                    <p className="whitespace-pre-wrap break-words text-[11px] leading-[1.45] opacity-90">{toast.message}</p>
+                    {toast.details && toast.details.trim() !== toast.message.trim() && (
+                      <p className="mt-1 whitespace-pre-wrap break-words border-t border-slate-300/50 pt-1 text-[10px] leading-[1.4] opacity-80">{toast.details}</p>
+                    )}
+                  </div>
+                  {toast.showDiagnosticsButton && (
+                    <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full bg-white/70 p-2 text-violet-700"><Activity className="h-4 w-4"/></button>
+                  )}
+                  <button type="button" onClick={handleCloseToast} aria-label="Đóng thông báo" className="shrink-0 rounded-full border border-white/80 bg-white/75 p-1.5 text-slate-600 shadow-sm"><X className="h-4 w-4"/></button>
+                </div>
               )}
-              <button type="button" onClick={handleCloseToast} aria-label="Đóng thông báo" className="shrink-0 rounded-full border border-white/80 bg-white/75 p-1.5 text-slate-600 shadow-sm"><X className="h-4 w-4" /></button>
-            </div>
-            {toast.actions && toast.actions.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {toast.actions.map((action, index) => (
-                  <button key={`${toast.id}-action-${index}`} type="button" onClick={() => { try { action.onClick(); } finally { dismissFloatingToast(toast.id); } }} className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${action.primary ? 'border-violet-300 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md' : 'border-white/80 bg-white/75 text-slate-700'}`}>{action.label}</button>
-                ))}
+              {toast?.actions && toast.actions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {toast.actions.map((action, index) => (
+                    <button
+                      key={`${toast.id}-action-${index}`}
+                      type="button"
+                      onClick={() => { try { action.onClick(); } finally { dismissFloatingToast(toast.id); } }}
+                      className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${action.primary ? 'border-violet-300 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md' : 'border-white/80 bg-white/75 text-slate-700'}`}
+                    >{action.label}</button>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
+                <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu nhỏ viên nang" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
+                  Thu nhỏ
+                </button>
               </div>
-            )}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
-              <span className="text-[9px] text-slate-500">Thông báo</span>
             </div>
-          </div>
+          )}
         </div>
       )}
       {diagOpen && (
