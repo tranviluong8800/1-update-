@@ -58,39 +58,14 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
         // If Android rejects the background service start, startWakeSession already posts a safe
         // tap-to-open notification instead of stealing focus from the current app.
         if (locked || !hasOverlay) {
-            Intent wakeIntent = new Intent(ctx, MainActivity.class);
-            wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
-            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED, !hasOverlay);
-            wakeIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, hasOverlay);
-            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_SESSION_ID, sessionId);
-            wakeIntent.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER, "system_assist");
-            if (!prefilledQuery.isEmpty()) {
-                wakeIntent.putExtra(MainActivity.EXTRA_WAKE_REMAINDER, prefilledQuery);
-            }
-            wakeIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+            NativeWakeRouter.launch(
+                ctx,
+                prefilledQuery,
+                locked,
+                "system_assist",
+                sessionId,
+                !hasOverlay
             );
-
-            boolean launched = false;
-            try {
-                if (locked) {
-                    startVoiceActivity(wakeIntent);
-                } else {
-                    startAssistantActivity(wakeIntent);
-                }
-                launched = true;
-            } catch (Throwable ignored) {
-                launched = false;
-            }
-
-            if (!launched) {
-                try {
-                    ctx.startActivity(wakeIntent);
-                } catch (Exception ignored) {
-                }
-            }
 
             ViLuongBridgePlugin.emitLockScreenWakeEvent(
                 locked,
