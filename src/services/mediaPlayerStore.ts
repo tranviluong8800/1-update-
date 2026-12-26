@@ -685,7 +685,10 @@ export async function playOrSearchMedia(
   // Honest fallback — never claim an external search link is an in-app stream.
   const targetOpt = result.externalOptions[0];
   let externalOpened = false;
-  if (options?.openSearchAutomatically !== false && targetOpt) {
+  const keepAndroidMusicInsideApp = isNativeAndroid() && kind === 'music';
+  // A voice "play music" request must not launch YouTube Music as a fallback.
+  // Only a verified direct audio URL may enter the Android in-app music player.
+  if (!keepAndroidMusicInsideApp && options?.openSearchAutomatically !== false && targetOpt) {
     audioTaskManager.markExternalAppOpened();
     const externalResult = await openMediaExternalOptionWithStatus(targetOpt);
     if (externalResult.pendingUnlock) {
@@ -704,13 +707,8 @@ export async function playOrSearchMedia(
     stopMusic(true);
   }
 
-  const isAndroidFullTrackHandoff = isNativeAndroid() && kind === 'music';
-  const honestMsg = isAndroidFullTrackHandoff
-    ? externalOpened
-      ? `Đã mở liên kết YouTube Music chính thức cho "${trimmed}" để phát bản đầy đủ. Nguồn phát do YouTube Music xử lý; ứng dụng không giả lập luồng âm thanh.`
-      : options?.openSearchAutomatically === false
-        ? `Chưa lấy được luồng phát trực tiếp hợp lệ trong app cho "${trimmed}". Anh bấm YouTube Music bên dưới để phát bản đầy đủ.`
-        : `Chưa mở được YouTube Music cho "${trimmed}". Anh kiểm tra ứng dụng đã cài đặt hoặc bấm liên kết YouTube Music bên dưới.`
+  const honestMsg = keepAndroidMusicInsideApp
+    ? `Em chưa tìm được nguồn âm thanh hợp lệ để phát trực tiếp bài "${trimmed}" trong trình phát Vĩ Lương BUSINESS. Em không mở YouTube Music thay thế. Nguồn hiện có thể chỉ là kết quả tìm kiếm; cần luồng âm thanh trực tiếp được nhà cung cấp cho phép để phát toàn bài.`
     : options?.openSearchAutomatically === false
       ? `Chưa lấy được luồng phát trực tiếp trong ứng dụng cho "${trimmed}". Anh có thể bấm liên kết ${targetOpt?.label || 'YouTube'} bên dưới để mở thủ công.`
       : externalOpened
@@ -719,11 +717,11 @@ export async function playOrSearchMedia(
 
   showFloatingToast({
     severity: externalOpened ? 'success' : 'info',
-    title: isAndroidFullTrackHandoff ? 'YouTube Music · Bản đầy đủ' : 'Nguồn nhạc bên ngoài',
+    title: keepAndroidMusicInsideApp ? 'Trình phát nhạc Vĩ Lương' : 'Nguồn nhạc bên ngoài',
     message: honestMsg,
   });
   return {
-    status: 'opened_external_search',
+    status: keepAndroidMusicInsideApp ? 'empty' : 'opened_external_search',
     spokenReply: honestMsg,
     chatReply: honestMsg,
     searchResult: result,
