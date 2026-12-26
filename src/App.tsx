@@ -410,8 +410,8 @@ export default function App() {
 
   const [showMiniBrowser, setShowMiniBrowser] = useState(true);
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
-  // Set only while an Assistant movie request is forced into text + external links mode.
-  const [movieTextOnlyMode, setMovieTextOnlyMode] = useState(false);
+  // Diagnostic isolation switch: disconnect both Assistant music and movie commands from all in-app player trees.
+  const [assistantMediaSafeMode, setAssistantMediaSafeMode] = useState(false);
   const miniBrowserRef = useRef<AssistantMiniBrowserHandle | null>(null);
   const [activeEmbed, setActiveEmbed] = useState<ActiveEmbedState | null>(null);
 
@@ -1298,7 +1298,7 @@ export default function App() {
     options?: { assistantMovieSession?: boolean }
   ) => {
     // Explicitly opening the Web tab restores the normal Web/player surfaces.
-    if (tabId === 'web') setMovieTextOnlyMode(false);
+    if (tabId === 'web') setAssistantMediaSafeMode(false);
     if (tabId === 'customers') { setSalesSection('customers'); tabId = 'orders'; }
     else if (tabId === 'inventory') { setSalesSection('inventory'); tabId = 'orders'; }
     else if (tabId === 'orders') { setSalesSection('create'); }
@@ -6970,8 +6970,8 @@ export default function App() {
               activeEmbed={activeEmbed}
               onSetActiveEmbed={setActiveEmbed}
               onSetWebMediaPlayerVisible={setShowWebMediaPlayer}
-              movieTextOnlyMode={movieTextOnlyMode}
-              onSetMovieTextOnlyMode={setMovieTextOnlyMode}
+              assistantMediaSafeMode={assistantMediaSafeMode}
+              onSetAssistantMediaSafeMode={setAssistantMediaSafeMode}
               onAddMessage={(msg) => setMessages((prev) => [...prev, msg])}
               onClearChat={() => setMessages([])}
               onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
@@ -7006,7 +7006,7 @@ export default function App() {
           </div>
         )}
 
-        {visitedTabs.includes('web') && !movieTextOnlyMode && (
+        {visitedTabs.includes('web') && !assistantMediaSafeMode && (
           <div className={activeTab === 'web' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web'}>
             <MediaPlaybackErrorBoundary>
             <TabWeb
@@ -7747,7 +7747,7 @@ export default function App() {
 
       {/* App-wide capsule is reserved for notifications; media playback never creates a floating pill. */}
       <FloatingToastBubble />
-      {!movieTextOnlyMode && (
+      {!assistantMediaSafeMode && (
         <MediaPlaybackErrorBoundary>
           <LiquidMediaPlayer
             activeTab={activeTab}
