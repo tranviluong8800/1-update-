@@ -52,6 +52,7 @@ import android.os.UserHandle;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.ContactsContract;
+import android.provider.CalendarContract;
 import android.provider.AlarmClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -2361,6 +2362,32 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** Opens the Android calendar event editor with all event fields prefilled; user confirms saving. */
+    @PluginMethod
+    public void openCalendarEvent(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            String title = call.getString("title", "Sự kiện mới");
+            long startAt = call.getLong("startAt", 0L);
+            long endAt = call.getLong("endAt", 0L);
+            if (title == null || title.trim().isEmpty()) throw new IllegalArgumentException("Thiếu tên sự kiện.");
+            if (startAt <= System.currentTimeMillis() - 60000L || endAt <= startAt) throw new IllegalArgumentException("Thời gian sự kiện không hợp lệ hoặc đã qua.");
+            Intent intent = new Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI);
+            intent.putExtra(CalendarContract.Events.TITLE, title.trim());
+            intent.putExtra(CalendarContract.Events.DESCRIPTION, call.getString("description", "Tạo từ Trợ lý Vĩ Lương Business"));
+            intent.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startAt);
+            intent.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endAt);
+            intent.putExtra(CalendarContract.Events.ALL_DAY, call.getBoolean("allDay", false));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            ret.put("opened", true);
+            ret.put("requiresUserSave", true);
+        } catch (Exception e) {
+            ret.put("opened", false);
+            ret.put("error", e.getMessage() != null ? e.getMessage() : "Không mở được ứng dụng Lịch.");
+        }
+        call.resolve(ret);
+    }
     /** Delegates alarms/timers to the user's configured Clock app. */
     @PluginMethod
     public void setDeviceAlarm(PluginCall call) {
