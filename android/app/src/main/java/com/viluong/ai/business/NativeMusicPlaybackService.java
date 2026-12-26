@@ -263,7 +263,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
         int requestedIndex = intent.getIntExtra("startIndex", 0);
         queueIndex = Math.max(0, Math.min(mediaItems.size() - 1, requestedIndex));
+        float requestedVolumePercent = intent.getFloatExtra("volume", 100f);
         replaceQueue(accepted, mediaItems, queueIndex, "music", true);
+        player.setVolume(normalizeVolumePercent(requestedVolumePercent));
+        saveState();
+        publish(false);
     }
 
     private void startDirectVideo(Intent intent) throws Exception {
@@ -335,6 +339,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         publish(false);
     }
 
+    private static float normalizeVolumePercent(float volumePercent) {
+        if (Float.isNaN(volumePercent) || Float.isInfinite(volumePercent)) return 1f;
+        return Math.max(0f, Math.min(100f, volumePercent)) / 100f;
+    }
+
     private void handleControl(String action, long positionMs, float requestedVolume, boolean byUser) {
         if (player == null) return;
         if (action == null) action = "pause";
@@ -367,7 +376,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 }
                 break;
             case "volume":
-                player.setVolume(Math.max(0f, Math.min(1f, requestedVolume)));
+                player.setVolume(normalizeVolumePercent(requestedVolume));
                 break;
             case "duck":
                 appDucked = true;
@@ -470,6 +479,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             payload.put("wantsPlay", active && player.getPlayWhenReady());
             payload.put("positionMs", position);
             payload.put("durationMs", duration);
+            payload.put("volume", player.getVolume() * 100f);
             payload.put("index", queueIndex);
             payload.put("queueJson", queue.toString());
             payload.put("error", lastError);
@@ -491,7 +501,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 .putString(KEY_QUEUE, queue.toString())
                 .putInt(KEY_INDEX, queueIndex)
                 .putLong(KEY_POSITION, position)
-                .putFloat(KEY_VOLUME, 1f)
+                .putFloat(KEY_VOLUME, player == null ? 100f : player.getVolume() * 100f)
                 .putBoolean(KEY_WANTS_PLAY, active && player.getPlayWhenReady() && !userPaused)
                 .putBoolean(KEY_IS_PLAYING, active && player.isPlaying())
                 .putBoolean(KEY_EXPLICITLY_STOPPED, explicitlyStopped)

@@ -253,6 +253,7 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
             android:theme="@style/AppTheme.NoActionBar"
+            android:supportsPictureInPicture="true"
             android:screenOrientation="unspecified" />
 
         <!-- Dedicated Liquid Glass 3D Floating Assistant Overlay Service -->

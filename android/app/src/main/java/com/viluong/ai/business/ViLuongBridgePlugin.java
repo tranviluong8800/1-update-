@@ -1212,7 +1212,7 @@ public class ViLuongBridgePlugin extends Plugin {
     public void startNativeMusicPlayback(PluginCall call) {
         String tracksJson = call.getString("tracksJson", "[]");
         int startIndex = call.getInt("startIndex", 0);
-        double volume = call.getDouble("volume", 1.0);
+        double volume = call.getDouble("volume", 100.0);
         try {
             Intent intent = new Intent(getContext(), NativeMusicPlaybackService.class);
             intent.setAction("vl.music.START");
@@ -1234,8 +1234,8 @@ public class ViLuongBridgePlugin extends Plugin {
         intent.putExtra("control", action);
         intent.putExtra("positionMs", call.getLong("positionMs", 0L));
         intent.putExtra("byUser", Boolean.TRUE.equals(call.getBoolean("byUser", false)));
-        Double volumeValue = call.getDouble("volume", 1.0);
-        intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 1.0f);
+        Double volumeValue = call.getDouble("volume", 100.0);
+        intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 100.0f);
         try {
             if ("stop".equalsIgnoreCase(action)) {
                 getContext().startService(intent);

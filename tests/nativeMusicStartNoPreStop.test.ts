@@ -58,6 +58,17 @@ assert.ok(activity.includes('if (controlsVisible && !scrubbing)'), 'Controls aut
 assert.ok(activity.includes('CONTROLS_HIDE_MS = 3500L'), 'Controls auto-hide after 3.5 seconds.');
 assert.ok(activity.includes('WindowInsetsControllerCompat'), 'Fullscreen uses WindowInsetsControllerCompat.');
 assert.ok(activity.includes('TrackSelectionOverride'), 'Quality selection uses Media3 track overrides.');
+assert.ok(manifest.includes('android:supportsPictureInPicture="true"'), 'Native video Activity must declare Android PiP support.');
+assert.ok(activity.includes('setAutoEnterEnabled(controller != null && controller.isPlaying())'), 'Android 12+ enters PiP automatically only while video is playing.');
+assert.ok(activity.includes('enterPictureInPictureMode(buildPictureInPictureParams())'), 'Android 8–11 use explicit PiP when leaving the player.');
+assert.ok(activity.includes('onPictureInPictureModeChanged('), 'Native video player updates controls when entering or leaving PiP.');
+assert.ok(activity.includes('if (isFinishing()) {\n                stopSharedSession();\n            }'), 'Only an explicit Activity finish stops playback from onStop.');
+assert.ok(activity.includes('playerView.setPlayer(null);'), 'Background Activity detaches its video surface while MediaSession audio continues.');
+assert.ok(activity.includes('if (playerView != null && controller != null && !isInPictureInPictureMode())'), 'Returning to the Activity reattaches the shared Media3 player surface.');
+assert.ok(service.includes('normalizeVolumePercent(requestedVolume)'), 'Native service maps the app 0–100 media volume to ExoPlayer 0–1.');
+assert.ok(service.includes('intent.getFloatExtra("volume", 100f)'), 'Native queue start applies the configured media volume.');
+assert.ok(service.includes('player.getVolume() * 100f'), 'Persisted native media volume reflects the actual player volume.');
+
 assert.ok(activity.includes('MP4 một luồng'), 'The UI explains the single-stream MP4 limitation.');
 
 assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct video streams use Media3 PlayerView.');

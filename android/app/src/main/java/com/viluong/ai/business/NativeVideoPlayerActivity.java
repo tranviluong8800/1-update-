@@ -1,15 +1,19 @@
 package com.viluong.ai.business;
 
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
+import android.util.Rational;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -106,6 +110,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     private final Player.Listener playerListener = new Player.Listener() {
         @Override public void onIsPlayingChanged(boolean isPlaying) {
             updatePlayButton();
+            refreshPictureInPictureParams();
             scheduleHideControls();
         }
         @Override public void onPlaybackStateChanged(int state) {
@@ -125,6 +130,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         buildPlayerUi();
+        refreshPictureInPictureParams();
         connectSession();
         enterImmersiveMode();
         handler.postDelayed(this::updateProgress, 400L);
@@ -280,6 +286,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                     titleView.setText(controller.getMediaMetadata().title);
                 }
                 updatePlayButton();
+                refreshPictureInPictureParams();
                 updateProgress();
                 scheduleHideControls();
             } catch (Throwable error) {
@@ -527,10 +534,75 @@ public final class NativeVideoPlayerActivity extends Activity {
         stopAndClose();
     }
 
+    private PictureInPictureParams buildPictureInPictureParams() {
+        PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder()
+            .setAspectRatio(new Rational(16, 9));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(controller != null && controller.isPlaying());
+        }
+        return builder.build();
+    }
+
+    private void refreshPictureInPictureParams() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                setPictureInPictureParams(buildPictureInPictureParams());
+            } catch (Throwable error) {
+                android.util.Log.w("VLNativeVideo", "Could not update PiP parameters", error);
+            }
+        }
+    }
+
+    @Override public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        // Android 8–11 need an explicit PiP request. Android 12+ uses the
+        // auto-enter flag refreshed with the current playing state.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                && controller != null && controller.isPlaying() && !isFinishing()) {
+            try {
+                enterPictureInPictureMode(buildPictureInPictureParams());
+            } catch (Throwable error) {
+                android.util.Log.w("VLNativeVideo", "Could not enter PiP", error);
+            }
+        }
+    }
+
+    @Override public void onPictureInPictureModeChanged(
+            boolean inPictureInPictureMode, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig);
+        if (inPictureInPictureMode) {
+            setControlsVisible(false);
+            if (gestureLayer != null) gestureLayer.setVisibility(View.GONE);
+        } else {
+            if (gestureLayer != null) gestureLayer.setVisibility(View.VISIBLE);
+            setControlsVisible(true);
+            refreshPictureInPictureParams();
+        }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        // Reattach the Activity surface when returning from background. The
+        // Media3 service retains ownership of playback while the surface is absent.
+        if (playerView != null && controller != null && !isInPictureInPictureMode()) {
+            playerView.setPlayer(controller);
+        }
+        refreshPictureInPictureParams();
+    }
+
     @Override protected void onStop() {
-        // Video is never allowed to become background audio. Explicitly clear
-        // the shared service queue on Home/lock/exit; rotation keeps playback.
-        if (!isChangingConfigurations()) stopSharedSession();
+        // The MediaSessionService keeps direct-stream audio alive when this
+        // Activity is backgrounded or the screen locks. PiP keeps the video
+        // surface visible; otherwise detach only the surface to avoid rendering
+        // video frames in the background. Explicit close and Recents removal
+        // still stop the shared session.
+        if (!isChangingConfigurations() && !isInPictureInPictureMode()) {
+            if (isFinishing()) {
+                stopSharedSession();
+            }
+            if (playerView != null) playerView.setPlayer(null);
+        }
         super.onStop();
     }
     @Override protected void onDestroy() {
