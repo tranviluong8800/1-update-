@@ -31,8 +31,12 @@ object NotificationTtsQueue {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pending = ArrayDeque<String>()
 
+    // Match AudioCoordinator exactly: notification speech uses the same
+    // Android media stream as assistant speech and ordinary media playback.
+    // USAGE_ASSISTANCE_ACCESSIBILITY can be routed to a separate accessibility
+    // gain path on some OEM builds, making notification speech unexpectedly quiet.
     private val audioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+        .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
@@ -370,6 +374,10 @@ object NotificationTtsQueue {
             putFloat(
                 TextToSpeech.Engine.KEY_PARAM_VOLUME,
                 volumePercent / 100f
+            )
+            putInt(
+                TextToSpeech.Engine.KEY_PARAM_STREAM,
+                AudioManager.STREAM_MUSIC
             )
         }
 
