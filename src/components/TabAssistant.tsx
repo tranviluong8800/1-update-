@@ -2035,6 +2035,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           // and the useVideoPlayerEngine hook before any movie lookup starts.
           onSetMovieTextOnlyMode(true);
           setLoading(true);
+          // Yield one frame so App commits the unmount of TabWeb and LiquidMediaPlayer before lookup begins.
+          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
           try {
             const movieRes = await lookupMoviePublic(localIntent.query, { includeTrailers: false });
             const reply = buildMovieTextOnlyReply(movieRes);
@@ -3025,6 +3027,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             // Do not ask the media router for a movie track. Keep only metadata + plain URLs.
             onSetMovieTextOnlyMode(true);
             setLoading(true);
+            // Wait for React to unmount the player/browser subtree before any movie lookup work.
+            await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
             try {
               const movieRes = await lookupMoviePublic(title, { includeTrailers: false });
               const reply = buildMovieTextOnlyReply(movieRes);
