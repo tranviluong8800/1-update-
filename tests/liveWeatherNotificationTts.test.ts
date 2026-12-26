@@ -6,6 +6,7 @@ const engine = readFileSync('src/utils/assistantEngine.ts', 'utf8');
 const tab = readFileSync('src/components/TabNotifications.tsx', 'utf8');
 const publicLookup = readFileSync('src/services/publicWebLookup.ts', 'utf8');
 const receiver = readFileSync('android/app/src/main/java/com/viluong/ai/business/WeatherAlertReceiver.java', 'utf8');
+const bridge = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const boot = readFileSync('android/app/src/main/java/com/viluong/ai/business/BootCompletedReceiver.java', 'utf8');
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
 
@@ -22,7 +23,9 @@ assert.match(receiver, /setAndAllowWhileIdle/, 'Native alarm must wake during Do
 assert.match(receiver, /CHECK_INTERVAL_MS = 15L \* 60L \* 1000L/, 'Weather checks must be re-armed periodically.');
 assert.match(receiver, /eventAt > now \+ 60L \* 60L \* 1000L/, 'Only weather events within the next hour qualify.');
 assert.match(receiver, /KEY_LAST_EVENT/, 'A persisted event signature must prevent repeated alerts.');
-assert.match(receiver, /enqueueNotificationSpeech\(message, false\)/, 'Weather warning must enter the Notification TTS queue.');
+assert.match(receiver, /enqueueNotificationSpeech\(message, false\)/, 'Background weather warning must enter the Notification TTS queue.');
+assert.match(bridge, /public void speakNotificationTts\(PluginCall call\)/, 'Foreground weather test must expose Notification TTS.');
+assert.match(app, /speakWeatherNotification\(forecast\.speechMessage\)/, 'Foreground weather warning must use Notification TTS, not Assistant Work.');
 assert.doesNotMatch(receiver, /enqueueAssistantSpeech/, 'Weather warning must never enter the Assistant Work speech queue.');
 assert.match(boot, /WeatherAlertReceiver\.restoreSchedule\(safeContext\)/, 'The alarm must be restored after boot or app replacement.');
 assert.match(manifest, /android:name="\.WeatherAlertReceiver"/, 'The native alarm receiver must be registered.');

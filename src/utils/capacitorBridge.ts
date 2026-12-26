@@ -585,6 +585,7 @@ export interface ViLuongBridgePlugin {
       timestamp: number;
     }>;
   }>;
+  speakNotificationTts?: (options: { text: string; interruptReplayBatch?: boolean }) => Promise<{ queued: boolean; reason?: string }>;
   speakNativeTts: (options: {
     text: string;
     interrupt?: boolean;

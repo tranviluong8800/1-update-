@@ -5332,6 +5332,27 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void speakNotificationTts(PluginCall call) {
+        String text = call.getString("text", "");
+        boolean interruptReplayBatch = call.getBoolean("interruptReplayBatch", false);
+        String trimmed = text == null ? "" : text.trim();
+        SharedPreferences prefs = getContext().getSharedPreferences(NotificationReaderService.PREFS_NAME, Context.MODE_PRIVATE);
+        if (trimmed.isEmpty() || !prefs.getBoolean(NotificationReaderService.KEY_TTS_ENABLED, true)) {
+            JSObject ret = new JSObject();
+            ret.put("queued", false);
+            ret.put("reason", trimmed.isEmpty() ? "empty_text" : "notification_tts_disabled");
+            call.resolve(ret);
+            return;
+        }
+        AudioCoordinator coordinator = AudioCoordinator.getInstance(getContext());
+        coordinator.refreshTtsConfigFromPrefs();
+        coordinator.enqueueNotificationSpeech(trimmed, interruptReplayBatch);
+        JSObject ret = new JSObject();
+        ret.put("queued", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void stopNativeSpeech(PluginCall call) {
         AudioCoordinator.getInstance(getContext()).stopAllTts();
         JSObject ret = new JSObject();

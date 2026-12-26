@@ -3603,6 +3603,23 @@ export default function App() {
     speakAction('Đã tắt toàn bộ Micro. Đọc thông báo và giọng nói trợ lý vẫn hoạt động bình thường.');
   };
 
+  const speakWeatherNotification = (text: string) => {
+    const bridge = getBridge();
+    if (isNativeAndroid()) {
+      if (bridge?.speakNotificationTts) {
+        void bridge.speakNotificationTts({ text, interruptReplayBatch: false }).catch(() => {});
+      }
+      return;
+    }
+    speakVietnamese(text, {
+      volume: settings.assistantVolume,
+      persona: settings.voicePersona,
+      enabled: settings.assistantEnabled && settings.assistantReadAloud !== false,
+      interrupt: true,
+      isAlert: true,
+    });
+  };
+
   const runAutoStormCheck = async (forceTestAlert = false, speakOnSuccess = false, allowWhenDisabled = false) => {
     const enabled = settings.weatherAlertEnabled !== false && settings.stormAlertEnabled !== false;
     if (!enabled && !forceTestAlert && !speakOnSuccess && !allowWhenDisabled) return;
@@ -3762,13 +3779,7 @@ export default function App() {
         if (shouldSpeakStorm) {
           lastStormSpokenSigRef.current = alertSig;
           stormAutoRepeatCountRef.current = 0;
-          speakVietnamese(forecast.speechMessage, {
-            volume: settings.assistantVolume,
-            persona: settings.voicePersona,
-            enabled: settings.assistantEnabled && settings.assistantReadAloud !== false,
-            interrupt: true,
-            isAlert: true,
-          });
+          speakWeatherNotification(forecast.speechMessage);
         }
       }
     } else {
@@ -3779,12 +3790,7 @@ export default function App() {
       setStormBadge(null);
       setRainAlertMessage(null);
       if (forceTestAlert || speakOnSuccess) {
-        speakVietnamese(safeSummaryLine, {
-          volume: settings.assistantVolume,
-          persona: settings.voicePersona,
-          enabled: settings.assistantEnabled && settings.assistantReadAloud !== false,
-          interrupt: true,
-        });
+        speakWeatherNotification(safeSummaryLine);
       } else if (
         enabled && !forecast.isHeavyRainOrStorm
         && (forecast.fishing?.score ?? 0) >= 85
