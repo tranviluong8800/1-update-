@@ -2737,13 +2737,60 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void openZaloChat(PluginCall call) {
-        String phone = call.getString("phone", "");
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://zalo.me/" + phone));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(intent);
-        JSObject ret = new JSObject();
-        ret.put("opened", true);
-        call.resolve(ret);
+        String rawPhone = call.getString("phone", "");
+        String phone = rawPhone == null ? "" : rawPhone.replaceAll("[^0-9]", "");
+        if (phone.startsWith("84") && phone.length() == 11) {
+            phone = "0" + phone.substring(2);
+        }
+        if (phone.length() != 10 || !phone.startsWith("0")) {
+            JSObject ret = new JSObject();
+            ret.put("opened", false);
+            ret.put("error", "Số điện thoại Zalo không hợp lệ.");
+            call.resolve(ret);
+            return;
+        }
+
+        Uri profileUri = Uri.parse("https://zalo.me/" + phone);
+        Intent zaloIntent = new Intent(Intent.ACTION_VIEW, profileUri);
+        zaloIntent.setPackage("com.zing.zalo");
+        zaloIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+        zaloIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        try {
+            // Ưu tiên mở liên kết hồ sơ ngay trong ứng dụng Zalo đã cài.
+            if (zaloIntent.resolveActivity(getContext().getPackageManager()) != null) {
+                getContext().startActivity(zaloIntent);
+                JSObject ret = new JSObject();
+                ret.put("opened", true);
+                ret.put("target", "zalo");
+                call.resolve(ret);
+                return;
+            }
+
+            // Nếu máy chưa cài Zalo hoặc bản Zalo không nhận liên kết hồ sơ,
+            // chuyển liên kết ra trình duyệt hệ thống thay vì làm treo bridge.
+            Intent browserIntent = new Intent(Intent.ACTION_VIEW, profileUri);
+            browserIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (browserIntent.resolveActivity(getContext().getPackageManager()) != null) {
+                getContext().startActivity(browserIntent);
+                JSObject ret = new JSObject();
+                ret.put("opened", true);
+                ret.put("target", "browser");
+                call.resolve(ret);
+                return;
+            }
+
+            JSObject ret = new JSObject();
+            ret.put("opened", false);
+            ret.put("error", "Không tìm thấy Zalo hoặc trình duyệt để mở hồ sơ.");
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("opened", false);
+            ret.put("error", e.getMessage() != null ? e.getMessage() : "Android không mở được hồ sơ Zalo.");
+            call.resolve(ret);
+        }
     }
 
     public static class ContactLookupResult {
