@@ -7269,33 +7269,38 @@ export default function App() {
             />
           </div>
         )}
-        {/* Bottom spacer reserving fixed bottom tab bar height + 14px protruding center orb */}
-        <div
-          className="lg:hidden shrink-0 pointer-events-none"
-          style={{ height: `${activeTab === 'assistant' || bottomNavAutoHidden ? 0 : keyboardOffset > 100 ? Math.min(keyboardOffset + 24, 340) : bottomBarHeight + 24}px` }}
-          aria-hidden="true"
-        />
+        {/* Bottom navigation now participates in the app flex layout; no overlay spacer is needed. */}
+        <div className="lg:hidden h-0 shrink-0 pointer-events-none" aria-hidden="true" />
       </main>
 
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
         ref={bottomNavRef}
-        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || (bottomNavAutoHidden) ? 'vl-bottom-nav-hidden' : ''}`}
+        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
-          position: 'fixed',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          transform: keyboardOffset > 100 || (bottomNavAutoHidden)
-            ? 'translate3d(0, calc(100% + 32px), 0)'
+          // Keep the navigation in the root flex flow instead of overlaying page content.
+          // Collapsing its height while hidden gives the main area the freed viewport back.
+          position: 'relative',
+          left: 'auto',
+          right: 'auto',
+          bottom: 'auto',
+          width: '100%',
+          flexShrink: 0,
+          height: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
+          minHeight: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
+          padding: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
+          borderWidth: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
+          overflow: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
+          transform: keyboardOffset > 100 || bottomNavAutoHidden
+            ? 'translate3d(0, 100%, 0)'
             : 'translate3d(0, 0, 0)',
-          opacity: keyboardOffset > 100 || (bottomNavAutoHidden) ? 0 : 1,
-          visibility: keyboardOffset > 100 || (bottomNavAutoHidden) ? 'hidden' : 'visible',
-          transition: 'transform 180ms ease-out, opacity 120ms ease-out, visibility 0s linear 180ms',
-          willChange: 'transform, opacity',
-          pointerEvents: keyboardOffset > 100 || (bottomNavAutoHidden) ? 'none' : 'auto',
+          opacity: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
+          visibility: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
+          transition: 'height 180ms ease-out, min-height 180ms ease-out, padding 180ms ease-out, transform 180ms ease-out, opacity 120ms ease-out',
+          willChange: 'height, transform, opacity',
+          pointerEvents: keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
         }}
-        aria-hidden={keyboardOffset > 100 || undefined}
+        aria-hidden={keyboardOffset > 100 || bottomNavAutoHidden || undefined}
       >
         <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
