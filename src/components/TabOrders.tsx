@@ -195,7 +195,7 @@ interface TabOrdersProps {
     order: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
     opts?: { skipActionTts?: boolean }
   ) => Order | null;
-  onDeleteOrder?: (orderId: string) => void;
+  onDeleteOrder?: (orderId: string) => boolean | void;
   onSaveBankAccount: (bank: BankAccountSaved) => void;
   onPreviewOrder: (order: Order) => void;
   onSpeakAction: (text: string) => void;
@@ -1921,7 +1921,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                       if ((event.target as HTMLElement).closest("button, a, input, textarea, select, summary")) return;
                       setSelectedOrderId(order.id);
                     }}
-                    className={`saved-order-card app-card-muted touch-callout-none relative flex min-w-0 flex-col overflow-hidden border transition-all duration-200 ${savedOrderColumns === 1 ? 'p-3' : savedOrderColumns === 2 ? 'p-2' : 'p-1.5'} cursor-pointer ${
+                    className={`saved-order-card app-card-muted touch-callout-none select-none relative flex min-w-0 flex-col overflow-hidden border transition-all duration-200 ${savedOrderColumns === 1 ? 'p-3' : savedOrderColumns === 2 ? 'p-2' : 'p-1.5'} cursor-pointer ${
                       order.remainingAmount > 0 ? 'border-red-500/90 ring-1 ring-red-400/35' : 'border-white/50'
                     } ${
                       isPressing
@@ -2109,12 +2109,14 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         onClose={closeBubble}
         onEdit={startEditingOrder}
         onDelete={(ord) => {
+          const deleted = onDeleteOrder?.(ord.id);
+          if (deleted === false) return false;
           if (editingOrderId === ord.id) {
             setEditingOrderId(null);
             setEditingOrderCode(null);
             setPrefillNotice('');
           }
-          onDeleteOrder?.(ord.id);
+          return true;
         }}
       />
 

@@ -15,7 +15,7 @@ interface TabInventoryProps {
   orders: Order[];
   onAddItem: (item: Omit<InventoryItem, 'id' | 'createdAt'>) => void;
   onUpdateItem: (id: string, item: Omit<InventoryItem, 'id' | 'createdAt'>) => void;
-  onDeleteItem: (id: string) => void;
+  onDeleteItem: (id: string) => boolean | void;
   onQuickCreateOrder: (item: InventoryItem) => void;
   onSpeakAction: (text: string) => void;
 }
@@ -534,7 +534,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                     onPointerCancel={finishCardLongPress}
                     onContextMenu={(event) => { event.preventDefault(); }}
                     onClick={() => { if (longPressTriggeredRef.current) { longPressTriggeredRef.current = false; return; } setQuickActionsItemId(null); setSelectedInventoryId(item.id); }}
-                    className={inventoryColumns === 1 ? "flex min-w-0 items-center gap-3 p-3 text-left" : inventoryColumns === 2 ? "flex min-w-0 flex-col gap-2 p-2 text-left" : "flex min-w-0 flex-col gap-1.5 p-1.5 text-left"}
+                    className={(inventoryColumns === 1 ? "flex min-w-0 items-center gap-3 p-3 text-left" : inventoryColumns === 2 ? "flex min-w-0 flex-col gap-2 p-2 text-left" : "flex min-w-0 flex-col gap-1.5 p-1.5 text-left") + " select-none touch-callout-none"}
                   >
                     <div className={inventoryColumns === 1 ? "relative h-28 w-32 shrink-0 overflow-hidden rounded-xl bg-white/70" : inventoryColumns === 2 ? "relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/70" : "relative aspect-square w-full overflow-hidden rounded-lg bg-white/70"}>
                       {image ? <img src={image} alt={item.name} className="h-full w-full object-cover" referrerPolicy="no-referrer" /> : <div className="flex h-full w-full items-center justify-center"><Icon3D name="inventory" size={32} /></div>}
@@ -557,7 +557,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                       )}
                     </div>
                   </button>
-                  {quickActionsItemId === item.id && <div data-inventory-quick-actions="true" className="absolute inset-x-1 bottom-1 z-20 flex items-center justify-center gap-2 rounded-xl border border-white/70 bg-slate-950/90 p-2 shadow-xl backdrop-blur-xl" onPointerDown={(event) => event.stopPropagation()}><button type="button" onClick={() => { setQuickActionsItemId(null); handleEditItem(item); }} className="min-h-[34px] rounded-lg bg-white px-4 text-xs font-black text-blue-900">✏️ Sửa</button><button type="button" onClick={() => { setQuickActionsItemId(null); setConfirmDeleteItemId(item.id); }} className="min-h-[34px] rounded-lg bg-rose-500 px-4 text-xs font-black text-white">🗑️ Xóa</button><button type="button" onClick={() => setQuickActionsItemId(null)} className="min-h-[34px] rounded-lg bg-white/15 px-3 text-xs font-bold text-white">Đóng</button></div>}
+                  {quickActionsItemId === item.id && <div data-inventory-quick-actions="true" className="absolute inset-x-1 bottom-1 z-30 flex items-center justify-center gap-1.5 rounded-xl border border-white/70 bg-slate-950/95 p-1.5 shadow-xl backdrop-blur-xl select-none" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}><button type="button" onClick={() => { setQuickActionsItemId(null); handleEditItem(item); }} className="min-h-[30px] rounded-lg bg-white px-2.5 text-[11px] font-black text-blue-900">✏️ Sửa</button><button type="button" onClick={() => { setQuickActionsItemId(null); setConfirmDeleteItemId(item.id); }} className="min-h-[30px] rounded-lg bg-rose-500 px-2.5 text-[11px] font-black text-white">🗑️ Xóa</button><button type="button" onClick={() => setQuickActionsItemId(null)} className="min-h-[30px] rounded-lg bg-white/15 px-2.5 text-[11px] font-bold text-white">Đóng</button></div>}
                 </article>
               );
             })}
@@ -568,15 +568,16 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
         const target = inventory.find((entry) => entry.id === confirmDeleteItemId);
         if (!target) return null;
         return createPortal(
-          <div className="fixed inset-0 z-[2147483000] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setConfirmDeleteItemId(null); }}>
+          <div className="fixed inset-0 z-[2147483600] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setConfirmDeleteItemId(null); }} onPointerDown={(event) => event.stopPropagation()}>
             <section role="alertdialog" aria-modal="true" aria-labelledby="inventory-delete-title" className="w-full max-w-sm rounded-2xl border border-white/80 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
               <h2 id="inventory-delete-title" className="text-base font-black">Xác nhận xóa máy?</h2>
               <p className="mt-2 text-sm font-bold">{target.name}</p>
               <p className="mt-1 text-sm text-slate-600">Tồn kho hiện tại: {target.stock} máy.</p>
+              <p className="mt-1 break-all text-[10px] text-slate-500">Mã bản ghi: {target.id}</p>
               <p className="mt-3 text-xs text-red-700">Máy sẽ bị xóa khỏi kho. Thao tác này không thể tự hoàn tác.</p>
               <div className="mt-4 flex justify-end gap-2">
-                <button type="button" onClick={() => setConfirmDeleteItemId(null)} className="btn-glass-secondary min-h-[38px] rounded-lg px-4 text-xs font-bold">Hủy</button>
-                <button type="button" onClick={() => { onDeleteItem(target.id); setConfirmDeleteItemId(null); setQuickActionsItemId(null); }} className="btn-glass-danger min-h-[38px] rounded-lg px-4 text-xs font-black">Xác nhận xóa</button>
+                <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setConfirmDeleteItemId(null); }} className="btn-glass-secondary min-h-[36px] rounded-lg px-3 text-[11px] font-bold">Hủy</button>
+                <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); const deleted = onDeleteItem(target.id); if (deleted === false) return; setConfirmDeleteItemId(null); setQuickActionsItemId(null); }} className="btn-glass-danger min-h-[36px] rounded-lg px-3 text-[11px] font-black">Xác nhận xóa</button>
               </div>
             </section>
           </div>,

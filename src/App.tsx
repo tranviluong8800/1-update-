@@ -1756,12 +1756,7 @@ export default function App() {
   }, []);
 
   const persistBusinessArray = (key: 'vl_orders' | 'vl_customers' | 'vl_inventory', value: unknown[]) => {
-    if (value.length === 0) {
-      try {
-        const existing = JSON.parse(localStorage.getItem(key) || '[]');
-        if (Array.isArray(existing) && existing.length > 0) return;
-      } catch { return; }
-    }
+    // Persist empty arrays too: retaining the previous rows resurrects deleted records.
     saveStorageSafe(key, value);
   };
   useEffect(() => persistBusinessArray('vl_orders', orders), [orders]);
@@ -4439,38 +4434,42 @@ export default function App() {
     return updatedOrder;
   };
 
-  const handleDeleteOrder = (orderId: string) => {
-    const targetOrder = safeArray<Order>(orders).find((o) => o.id === orderId);
+  const handleDeleteOrder = (orderId: string): boolean => {
+    const orderRows = safeArray<Order>(ordersRef.current);
+    const targetOrder = orderRows.find((order) => order.id === orderId);
+    if (!targetOrder) return false;
     if (!persistBusinessDeletionMarker('orders', orderId, googleProfile?.uid)) {
       showCapsuleNotice({ severity: 'error', title: 'Chưa xóa đơn hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
-      return;
+      return false;
     }
-    const targetCustomer = targetOrder
-      ? findCustomerForOrder(targetOrder, safeArray<Customer>(customers))
-      : undefined;
-    if (targetOrder) {
-      const inventoryRows = safeArray<InventoryItem>(inventory);
-      const linkedInventory = findInventoryItemForOrder(targetOrder, inventoryRows);
-      const returnedQuantity = linkedInventory
-        ? getReturnedOrderStockQuantity(targetOrder, linkedInventory, inventoryRows)
-        : 0;
-      if (linkedInventory && returnedQuantity > 0) {
-        setInventory((prev) => safeArray<InventoryItem>(prev).map((item) =>
-          item.id === linkedInventory.id
-            ? { ...item, stock: Math.max(0, Number(item.stock || 0) + returnedQuantity) }
-            : item
-        ));
-      }
+
+    const customerRows = safeArray<Customer>(customersRef.current);
+    const targetCustomer = findCustomerForOrder(targetOrder, customerRows);
+    const inventoryRows = safeArray<InventoryItem>(inventoryRef.current);
+    const linkedInventory = findInventoryItemForOrder(targetOrder, inventoryRows);
+    const returnedQuantity = linkedInventory
+      ? getReturnedOrderStockQuantity(targetOrder, linkedInventory, inventoryRows)
+      : 0;
+    if (linkedInventory && returnedQuantity > 0) {
+      const nextInventory = inventoryRows.map((item) =>
+        item.id === linkedInventory.id
+          ? { ...item, stock: Math.max(0, Number(item.stock || 0) + returnedQuantity) }
+          : item
+      );
+      inventoryRef.current = nextInventory;
+      setInventory(nextInventory);
     }
-    const nextOrders = safeArray<Order>(orders).filter((order) => order.id !== orderId);
+
+    const nextOrders = orderRows.filter((order) => order.id !== orderId);
+    ordersRef.current = nextOrders;
     setOrders(nextOrders);
     if (targetCustomer) {
-      setCustomers((prev) => safeArray<Customer>(prev).map((customer) => {
+      const nextCustomers = customerRows.map((customer) => {
         if (customer.id !== targetCustomer.id) return customer;
         const linkedOrders = nextOrders.filter((order) =>
           order.customerId
             ? order.customerId === customer.id
-            : Boolean(findCustomerForOrder(order, prev))
+            : Boolean(findCustomerForOrder(order, customerRows))
         );
         const latest = [...linkedOrders].sort((left, right) =>
           String(right.createdAt || '').localeCompare(String(left.createdAt || ''))
@@ -4484,7 +4483,9 @@ export default function App() {
           lastOrderCode: latest?.orderCode || '',
           lastOrderDate: latest?.createdAt || '',
         };
-      }));
+      });
+      customersRef.current = nextCustomers;
+      setCustomers(nextCustomers);
     }
     setPendingSyncOrders((prev) => prev.filter((id) => id !== orderId));
     const nextReminders = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
@@ -4492,11 +4493,10 @@ export default function App() {
     setCalendarReminders(nextReminders);
     dispatchActionTtsEvent('delete', {
       entity: 'đơn hàng',
-      label: targetOrder?.orderCode,
-      message: targetOrder
-        ? `Đã xóa đơn ${targetOrder.orderCode} của ${targetOrder.customerName}`
-        : 'Đã xóa đơn hàng',
+      label: targetOrder.orderCode,
+      message: `Đã xóa đơn ${targetOrder.orderCode} của ${targetOrder.customerName}`,
     });
+    return true;
   };
 
   const handleEditOrderFromList = (targetOrder: Order) => {
@@ -6747,28 +6747,22 @@ export default function App() {
                               });
                             }}
                             onDeleteItem={(id) => {
-                              const targetItem = safeArray<InventoryItem>(inventory).find((i) => i.id === id);
-                              if (!targetItem) return;
-                              const itemName = stripAccentsLower(targetItem.name || '');
-                              const linkedOrders = safeArray<Order>(orders).filter((order) => {
-                                const linkedInventoryId = String(order.inventoryId || '').trim();
-                                if (linkedInventoryId) return linkedInventoryId === id;
-                                return stripAccentsLower(order.productName || '') === itemName;
-                              });
-                              if (linkedOrders.length > 0) {
-                                speakAction('Không thể xóa máy ' + targetItem.name + ' vì đang được gắn với ' + linkedOrders.length + ' đơn hàng. Hãy giữ máy trong kho để bảo toàn liên kết.');
-                                return;
-                              }
+                              const currentInventory = safeArray<InventoryItem>(inventoryRef.current);
+                              const targetItem = currentInventory.find((item) => item.id === id);
+                              if (!targetItem) return false;
                               if (!persistBusinessDeletionMarker('inventory', id, googleProfile?.uid)) {
                                 showCapsuleNotice({ severity: 'error', title: 'Chưa xóa máy', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
-                                return;
+                                return false;
                               }
-                              setInventory((prev) => safeArray<InventoryItem>(prev).filter((i) => i.id !== id));
+                              const nextInventory = currentInventory.filter((item) => item.id !== id);
+                              inventoryRef.current = nextInventory;
+                              setInventory(nextInventory);
                               dispatchActionTtsEvent('delete', {
                                 entity: 'kho máy',
-                                label: targetItem?.name,
-                                message: targetItem ? `Đã xóa máy ${targetItem.name} khỏi kho` : 'Đã xóa máy khỏi kho',
+                                label: targetItem.name,
+                                message: `Đã xóa máy ${targetItem.name} khỏi kho`,
                               });
+                              return true;
                             }}
                             onQuickCreateOrder={(item) => {
                               setOrderPrefill({
@@ -6808,35 +6802,37 @@ export default function App() {
                           onEditOrder={(ord) => handleEditOrderFromList(ord)}
                           onDeleteOrder={handleDeleteOrder}
                           onDeleteCustomer={(customer) => {
-                            const customerName = stripAccentsLower(customer.name || '');
-                            const placeholderPhone = normalizeVNPhone('0900000000');
-                            const linkedOrders = safeArray<Order>(orders).filter((order) => {
-                              if (findCustomerForOrder(order, customers)?.id === customer.id) return true;
-                              const orderCustomerId = String(order.customerId || '').trim();
-                              const hasResolvableCustomerId = Boolean(
-                                orderCustomerId && customers.some((item) => item.id === orderCustomerId)
-                              );
-                              if (hasResolvableCustomerId) return false;
-                              const orderPhone = normalizeVNPhone(order.phone || '');
-                              const hasRealPhone = Boolean(orderPhone && orderPhone !== placeholderPhone);
-                              if (hasRealPhone) {
-                                const customerPhones = [customer.phone, ...(customer.phoneAliases || [])]
-                                  .map((value) => normalizeVNPhone(String(value || '')))
-                                  .filter(Boolean);
-                                return customerPhones.includes(orderPhone);
-                              }
-                              return stripAccentsLower(order.customerName || '') === customerName;
-                            });
-                            if (linkedOrders.length > 0) {
-                              speakAction('Không thể xóa hồ sơ ' + customer.name + ' vì còn ' + linkedOrders.length + ' đơn hàng liên kết hoặc đơn cũ chưa xác định được hồ sơ. Hãy giữ hồ sơ để bảo toàn lịch sử.');
-                              return;
-                            }
-                            if (!persistBusinessDeletionMarker('customers', customer.id, googleProfile?.uid)) {
+                            const currentCustomers = safeArray<Customer>(customersRef.current);
+                            const targetCustomer = currentCustomers.find((item) => item.id === customer.id);
+                            if (!targetCustomer) return false;
+                            if (!persistBusinessDeletionMarker('customers', targetCustomer.id, googleProfile?.uid)) {
                               showCapsuleNotice({ severity: 'error', title: 'Chưa xóa khách hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
-                              return;
+                              return false;
                             }
-                            setCustomers((prev) => safeArray<Customer>(prev).filter((item) => item.id !== customer.id));
-                            speakAction('Đã xóa hồ sơ khách hàng ' + customer.name + '.');
+                            const nextCustomers = currentCustomers.filter((item) => item.id !== targetCustomer.id);
+                            customersRef.current = nextCustomers;
+                            setCustomers(nextCustomers);
+                            speakAction('Đã xóa hồ sơ khách hàng ' + targetCustomer.name + '. Lịch sử đơn hàng vẫn được giữ nguyên.');
+                            return true;
+                          }}
+                          onUpdateCustomer={(customerId, updates) => {
+                            const currentCustomers = safeArray<Customer>(customersRef.current);
+                            const targetCustomer = currentCustomers.find((item) => item.id === customerId);
+                            if (!targetCustomer) return false;
+                            const nextPhone = String(updates.phone || '').trim();
+                            const oldPhone = String(targetCustomer.phone || '').trim();
+                            const phoneAliases = [...(targetCustomer.phoneAliases || [])];
+                            if (oldPhone && nextPhone && normalizeVNPhone(oldPhone) !== normalizeVNPhone(nextPhone)
+                              && !phoneAliases.some((phoneValue) => normalizeVNPhone(phoneValue) === normalizeVNPhone(oldPhone))) {
+                              phoneAliases.push(oldPhone);
+                            }
+                            const nextCustomers = currentCustomers.map((item) => item.id === customerId
+                              ? { ...item, name: updates.name.trim(), phone: nextPhone, address: updates.address.trim(), phoneAliases }
+                              : item);
+                            customersRef.current = nextCustomers;
+                            setCustomers(nextCustomers);
+                            speakAction('Đã cập nhật thông tin khách hàng ' + updates.name.trim() + '.');
+                            return true;
                           }}
                           onSpeakAction={speakAction}
                           onSyncCustomerCalendar={async (customer, options) => {

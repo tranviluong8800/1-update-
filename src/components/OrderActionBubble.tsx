@@ -21,6 +21,7 @@ export function useLongPressOrder() {
 
   const timerRef = useRef<number | null>(null);
   const startPointRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -62,6 +63,7 @@ export function useLongPressOrder() {
         if (target?.closest('button, a, input, select, textarea')) return;
 
         clearTimer();
+        longPressTriggeredRef.current = false;
         const cardEl = e.currentTarget;
         startPointRef.current = { x: e.clientX, y: e.clientY };
         setPressingOrderId(order.id);
@@ -69,6 +71,7 @@ export function useLongPressOrder() {
         timerRef.current = window.setTimeout(() => {
           timerRef.current = null;
           startPointRef.current = null;
+          longPressTriggeredRef.current = true;
           setPressingOrderId(null);
           if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
             navigator.vibrate(18);
@@ -83,6 +86,12 @@ export function useLongPressOrder() {
         if (Math.hypot(dx, dy) > 10) {
           clearTimer();
         }
+      },
+      onClickCapture: (e: React.MouseEvent<HTMLElement>) => {
+        if (!longPressTriggeredRef.current) return;
+        longPressTriggeredRef.current = false;
+        e.preventDefault();
+        e.stopPropagation();
       },
       onPointerUp: () => clearTimer(),
       onPointerCancel: () => clearTimer(),
@@ -116,7 +125,7 @@ interface OrderActionBubbleProps {
   theme?: ThemeId;
   onClose: () => void;
   onEdit: (order: Order) => void;
-  onDelete: (order: Order) => void;
+  onDelete: (order: Order) => boolean | void;
 }
 
 export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
@@ -157,7 +166,7 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
 
   const content = (
     <div
-      className={`theme-${theme} fixed inset-0 z-50 bg-slate-950/20 backdrop-blur-[2px]`}
+      className={`theme-${theme} fixed inset-0 z-[2147483600] bg-slate-950/20 backdrop-blur-[2px]`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -165,6 +174,7 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
         style={{
           position: 'fixed',
           left: `${bubbleLeft}px`,
@@ -174,7 +184,7 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
         }}
       >
         <div
-          className={`order-bubble-pop relative rounded-3xl p-3.5 shadow-2xl border backdrop-blur-2xl ${
+          className={`order-bubble-pop relative rounded-2xl p-2.5 shadow-2xl border backdrop-blur-2xl select-none ${
             isDark
               ? 'bg-slate-900/92 text-slate-50 border-white/35'
               : 'bg-white/92 text-slate-900 border-white/90'
@@ -198,7 +208,7 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
             }`}
           />
 
-          <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
+          <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
             <span className="text-[11px] font-extrabold opacity-75 truncate">
               #{order.orderCode} · {order.customerName}
             </span>
@@ -206,55 +216,56 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Đóng"
-              className="text-xs font-extrabold opacity-60 hover:opacity-100 px-1.5 py-0.5 cursor-pointer"
+              className="text-[10px] font-extrabold opacity-70 hover:opacity-100 px-1.5 py-1 cursor-pointer"
             >
               ✕
             </button>
           </div>
 
           {!confirmDelete ? (
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-3 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   onEdit(order);
                 }}
-                className="btn-glass-3d flex-1 min-h-[44px] px-3 py-2 text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="btn-glass-3d min-w-0 min-h-[36px] px-2 py-1 text-[11px] font-extrabold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
               >
-                <Icon3D name="edit" size={28} />
-                <span>Sửa đơn</span>
+                <Icon3D name="edit" size={22} />
+                <span>Sửa</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="btn-glass-danger flex-1 min-h-[44px] px-3 py-2 text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                className="btn-glass-danger min-w-0 min-h-[36px] px-2 py-1 text-[11px] font-extrabold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
               >
-                <Icon3D name="trash" size={28} />
-                <span>Xóa đơn</span>
+                <Icon3D name="trash" size={22} />
+                <span>Xóa</span>
               </button>
+              <button type="button" onClick={onClose} className="btn-glass-secondary min-w-0 min-h-[36px] px-2 py-1 text-[11px] font-extrabold">Đóng</button>
             </div>
           ) : (
             <div className="space-y-2.5">
-              <p className="text-xs font-bold px-1 leading-snug">
-                Xác nhận xóa đơn #{order.orderCode} ({order.customerName})?
+              <p className="text-[11px] font-bold px-1 leading-snug break-words">
+                Xác nhận xóa đơn <b>#{order.orderCode}</b> của <b>{order.customerName}</b> · {order.productName}. ID: <code>{order.id}</code>
               </p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="btn-glass-secondary flex-1 min-h-[42px] px-3 text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="btn-glass-secondary flex-1 min-h-[36px] px-2 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                 >
                   Hủy
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    onClose();
-                    onDelete(order);
+                    const deleted = onDelete(order);
+                    if (deleted !== false) onClose();
                   }}
-                  className="btn-glass-danger flex-1 min-h-[42px] px-3 text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                  className="btn-glass-danger flex-1 min-h-[36px] px-2 text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
                 >
                   Xác nhận xóa
                 </button>

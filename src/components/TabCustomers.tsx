@@ -33,8 +33,9 @@ interface TabCustomersProps {
   onOpenShopSettings?: () => void;
   onOrderForCustomer: (customer: Customer) => void;
   onEditOrder?: (order: Order) => void;
-  onDeleteOrder?: (orderId: string) => void;
-  onDeleteCustomer?: (customer: Customer) => void;
+  onDeleteOrder?: (orderId: string) => boolean | void;
+  onDeleteCustomer?: (customer: Customer) => boolean | void;
+  onUpdateCustomer?: (customerId: string, updates: { name: string; phone: string; address: string }) => boolean | void;
   onSpeakAction: (text: string) => void;
   onSyncCustomerCalendar: (
     customer: Customer,
@@ -111,6 +112,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   onEditOrder,
   onDeleteOrder,
   onDeleteCustomer,
+  onUpdateCustomer,
   onSpeakAction,
   onSyncCustomerCalendar,
   onSignInAndSyncCustomer,
@@ -131,7 +133,10 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   const [confirmPatchPending, setConfirmPatchPending] = useState(false);
   const [heldCustomerId, setHeldCustomerId] = useState<string | null>(null);
   const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
-  const [confirmDeleteCustomer, setConfirmDeleteCustomer] = useState(false);
+  const [confirmDeleteCustomerId, setConfirmDeleteCustomerId] = useState<string | null>(null);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [customerEditDraft, setCustomerEditDraft] = useState({ name: '', phone: '', address: '' });
+  const customerHoldTriggeredRef = useRef(false);
 
   useEffect(() => {
     if (!selectedCustomerId) return;
@@ -141,7 +146,8 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     document.documentElement.style.overflow = 'hidden';
     const unregisterBack = registerBackModalHandler('customers-detail', () => {
       setSelectedCustomerId(null);
-      setConfirmDeleteCustomer(false);
+      setConfirmDeleteCustomerId(null);
+      setEditingCustomerId(null);
       return true;
     });
     return () => {
@@ -164,10 +170,12 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   const startCustomerHold = (event: React.PointerEvent<HTMLDivElement>, customerId: string) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest('button, a, input, textarea, select, [role="button"]')) return;
+    if (target.closest('button, a, input, textarea, select')) return;
     clearCustomerHold();
+    customerHoldTriggeredRef.current = false;
     holdStartRef.current = { x: event.clientX, y: event.clientY };
     holdTimerRef.current = setTimeout(() => {
+      customerHoldTriggeredRef.current = true;
       setHeldCustomerId(customerId);
       setConfirmDeleteOrderId(null);
       holdTimerRef.current = null;
@@ -179,6 +187,38 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     const dx = event.clientX - holdStartRef.current.x;
     const dy = event.clientY - holdStartRef.current.y;
     if (Math.hypot(dx, dy) > 12) clearCustomerHold();
+  };
+
+  useEffect(() => {
+    if (!heldCustomerId) return;
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('[data-customer-quick-actions="true"]')) return;
+      setHeldCustomerId(null);
+      setConfirmDeleteOrderId(null);
+    };
+    window.addEventListener('pointerdown', closeOutside, true);
+    return () => window.removeEventListener('pointerdown', closeOutside, true);
+  }, [heldCustomerId]);
+
+  const beginCustomerEdit = (customer: Customer) => {
+    clearCustomerHold();
+    setHeldCustomerId(null);
+    setSelectedCustomerId(customer.id);
+    setEditingCustomerId(customer.id);
+    setCustomerEditDraft({ name: customer.name || '', phone: customer.phone || '', address: customer.address || '' });
+  };
+
+  const saveCustomerEdit = (customerId: string) => {
+    const name = customerEditDraft.name.trim();
+    if (!name || !onUpdateCustomer) return;
+    const updated = onUpdateCustomer(customerId, {
+      name,
+      phone: customerEditDraft.phone.trim(),
+      address: customerEditDraft.address.trim(),
+    });
+    if (updated === false) return;
+    setEditingCustomerId(null);
   };
 
   useEffect(() => {
@@ -374,6 +414,12 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 key={customer.id}
                 role="button"
                 tabIndex={0}
+                onClickCapture={(event) => {
+                  if (!customerHoldTriggeredRef.current) return;
+                  customerHoldTriggeredRef.current = false;
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest('button, a, input, textarea, select')) return;
                   setSelectedCustomerId(customer.id);
@@ -390,24 +436,14 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 className={'app-card app-card-interactive min-w-0 w-full overflow-hidden border select-none touch-pan-y ' + (customerColumns === 1 ? 'p-3 sm:p-4 space-y-3' : customerColumns === 2 ? 'p-2 space-y-2' : 'p-1.5 space-y-1.5') + ' ' + (currentDebt > 0 ? 'border-red-500/70 ring-1 ring-red-400/25' : 'border-blue-300/70 ring-1 ring-violet-300/25')}
                 style={{ minWidth: 0, overflow: 'hidden' }}
               >
-                {heldCustomerId === customer.id && latestOrder && (
-                  <div className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-2 space-y-2" onClick={(e) => e.stopPropagation()}>
-                    <p className="text-[11px] font-extrabold truncate">THAO TÁC · {customer.name} · #{latestOrder.orderCode}</p>
-                    {confirmDeleteOrderId === latestOrder.id ? (
-                      <div className="space-y-2" role="alertdialog" aria-modal="true" aria-label={`Xác nhận xóa đơn ${latestOrder.orderCode} của khách ${customer.name}`}>
-                        <p className="text-[11px] font-semibold text-red-700 dark:text-red-300">Xác nhận xóa đơn #{latestOrder.orderCode} của khách {customer.name} ({latestOrder.productName})? Lịch giao máy/bảo hành liên quan cũng sẽ bị xóa.</p>
-                        <div className="flex gap-2">
-                          <button type="button" onClick={() => { onDeleteOrder?.(latestOrder.id); setConfirmDeleteOrderId(null); setHeldCustomerId(null); }} className="min-h-[34px] rounded-lg bg-red-600 px-3 text-[11px] font-extrabold text-white"><span aria-hidden="true">🗑️ </span>Xác nhận xóa</button>
-                          <button type="button" onClick={() => setConfirmDeleteOrderId(null)} className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-bold">Hủy</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {onEditOrder && <button type="button" onClick={() => { clearCustomerHold(); setHeldCustomerId(null); onEditOrder(latestOrder); }} className="btn-glass-3d min-h-[34px] px-3 text-[11px] font-extrabold"><span aria-hidden="true">✏️ </span>Sửa</button>}
-                        {onDeleteOrder && <button type="button" onClick={() => setConfirmDeleteOrderId(latestOrder.id)} className="min-h-[34px] rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-[11px] font-extrabold text-red-700 dark:text-red-300"><span aria-hidden="true">🗑️ </span>Xóa</button>}
-                        <button type="button" onClick={() => setHeldCustomerId(null)} className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-bold">Đóng</button>
-                      </div>
-                    )}
+                {heldCustomerId === customer.id && (
+                  <div data-customer-quick-actions="true" className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-1.5 space-y-1.5 select-none" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+                    <p className="truncate px-1 text-[10px] font-extrabold">THAO TÁC · {customer.name}</p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {onUpdateCustomer && <button type="button" onClick={() => beginCustomerEdit(customer)} className="btn-glass-3d min-h-[30px] rounded-lg px-2 text-[11px] font-extrabold">✏️ Sửa</button>}
+                      {onDeleteCustomer && <button type="button" onClick={() => { setHeldCustomerId(null); setConfirmDeleteCustomerId(customer.id); }} className="min-h-[30px] rounded-lg bg-rose-500 px-2 text-[11px] font-extrabold text-white">🗑️ Xóa</button>}
+                      <button type="button" onClick={() => setHeldCustomerId(null)} className="btn-glass-secondary min-h-[30px] rounded-lg px-2 text-[11px] font-bold">Đóng</button>
+                    </div>
                   </div>
                 )}
                 {customerColumns === 1 ? (
@@ -431,13 +467,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                         {customer.address && <p className="line-clamp-2 text-[11px] app-text-muted">{customer.address}</p>}
                       </div>
                     </div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      <button type="button" onClick={callCustomer} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">☎️</span>Gọi</button>
-                      <button type="button" onClick={zaloCustomer} className="btn-glass-3d inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">💬</span>Zalo</button>
-                      {customer.address && <button type="button" onClick={() => setMapTarget(customer)} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">📍</span>Bản đồ</button>}
-                      <button type="button" onClick={() => openCalendarModalForCustomer(customer)} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">📅</span>Lịch{matchingForCard.length ? ' · ' + matchingForCard.length : ''}{matchingForCard.length && !allSynced ? ' •' : ''}</button>
-                      <button type="button" onClick={() => onOrderForCustomer(customer)} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">➕</span>Bán thêm</button>
-                    </div>
+
                   </>
                 ) : customerColumns === 2 ? (
                   <>
@@ -452,11 +482,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                       <span className="text-[10px] app-text-muted">Tổng mua</span>
                       <strong className="whitespace-nowrap text-xs font-extrabold font-mono tabular-nums text-blue-700 dark:text-blue-300">{formatShortVND(customer.totalSpent)}</strong>
                     </div>
-                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                      <button type="button" onClick={callCustomer} className="btn-glass-secondary min-h-[34px] flex-1 rounded-lg px-1 text-[10px] font-bold">Gọi</button>
-                      <button type="button" onClick={zaloCustomer} className="btn-glass-3d min-h-[34px] flex-1 rounded-lg px-1 text-[10px] font-bold">Zalo</button>
-                      <button type="button" aria-label="Thao tác khác" onClick={() => setHeldCustomerId(heldCustomerId === customer.id ? null : customer.id)} className="btn-glass-secondary min-h-[34px] w-9 shrink-0 rounded-lg text-sm font-extrabold">···</button>
-                    </div>
+
                   </>
                 ) : (
                   <>
@@ -469,9 +495,16 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                       <span className="text-[9px] app-text-muted">Tổng mua</span>
                       <strong className="whitespace-nowrap text-[10px] font-extrabold font-mono tabular-nums text-blue-700 dark:text-blue-300">{formatShortVND(customer.totalSpent)}</strong>
                     </div>
-                    <button type="button" aria-label="Thao tác khác" onClick={() => setHeldCustomerId(heldCustomerId === customer.id ? null : customer.id)} className="btn-glass-secondary min-h-[30px] w-full rounded-lg px-1 text-[10px] font-bold">···</button>
+
                   </>
                 )}
+                <div className="grid w-full min-w-0 grid-cols-5 gap-1 pt-1" onClick={(event) => event.stopPropagation()}>
+                  <button type="button" title="Gọi" aria-label="Gọi khách hàng" disabled={!customer.phone} onClick={callCustomer} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold disabled:opacity-40"><span aria-hidden="true">☎️</span>{customerColumns === 1 && <span>Gọi</span>}</button>
+                  <button type="button" title="Zalo" aria-label="Mở Zalo" disabled={!customer.phone} onClick={zaloCustomer} className="btn-glass-3d flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold disabled:opacity-40"><span aria-hidden="true">💬</span>{customerColumns === 1 && <span>Zalo</span>}</button>
+                  <button type="button" title={customer.address ? 'Bản đồ' : 'Chưa có địa chỉ'} aria-label="Bản đồ" disabled={!customer.address} onClick={() => setMapTarget(customer)} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold disabled:opacity-35"><span aria-hidden="true">📍</span>{customerColumns === 1 && <span>Bản đồ</span>}</button>
+                  <button type="button" title={`Lịch giao máy và bảo hành: ${matchingForCard.length}`} aria-label={`Lịch, ${matchingForCard.length} sự kiện`} onClick={() => openCalendarModalForCustomer(customer)} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold"><span aria-hidden="true">📅</span>{customerColumns === 1 && <span>Lịch{matchingForCard.length ? ` · ${matchingForCard.length}` : ''}</span>}</button>
+                  <button type="button" title="Bán thêm" aria-label="Bán thêm cho khách" onClick={() => onOrderForCustomer(customer)} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold"><span aria-hidden="true">➕</span>{customerColumns === 1 && <span>Bán thêm</span>}</button>
+                </div>
               </div>
             );
           })}
@@ -493,7 +526,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Hồ sơ khách hàng"
-            onClick={(event) => { if (event.target === event.currentTarget) { setSelectedCustomerId(null); setConfirmDeleteCustomer(false); } }}
+            onClick={(event) => { if (event.target === event.currentTarget) { setSelectedCustomerId(null); setConfirmDeleteCustomerId(null); setEditingCustomerId(null); } }}
             onTouchStart={(event) => event.stopPropagation()}
             onTouchMove={(event) => event.stopPropagation()}
             onTouchEnd={(event) => event.stopPropagation()}
@@ -506,9 +539,21 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
             <div className="vl-customer-detail-panel customer-detail-print-panel mx-auto flex w-full max-w-[680px] min-h-0 flex-col overflow-hidden rounded-[24px] border border-white/90 bg-gradient-to-br from-white via-blue-50 to-violet-100 text-slate-900 shadow-2xl" style={{ maxHeight: 'calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)))' }}>
               <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/80 bg-white/65 px-4 py-2.5">
                 <div className="min-w-0"><p className="text-[10px] font-bold tracking-wider text-slate-500">HỒ SƠ KHÁCH HÀNG</p><h2 className="truncate text-lg font-extrabold">{customer.name}</h2></div>
-                <button type="button" aria-label="Đóng hồ sơ khách hàng" onClick={() => { setSelectedCustomerId(null); setConfirmDeleteCustomer(false); }} className="btn-glass-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full">✕</button>
+                <button type="button" aria-label="Đóng hồ sơ khách hàng" onClick={() => { setSelectedCustomerId(null); setConfirmDeleteCustomerId(null); setEditingCustomerId(null); }} className="btn-glass-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-full">✕</button>
               </header>
               <div className="vl-customer-detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
+              {editingCustomerId === customer.id && (
+                <form onSubmit={(event) => { event.preventDefault(); saveCustomerEdit(customer.id); }} className="mb-3 space-y-2 rounded-2xl border border-violet-300/70 bg-white/85 p-3 text-slate-900 shadow-sm">
+                  <h3 className="text-sm font-extrabold">Sửa thông tin khách hàng</h3>
+                  <label className="block text-[11px] font-bold">Tên khách hàng<input value={customerEditDraft.name} onChange={(event) => setCustomerEditDraft((prev) => ({ ...prev, name: event.target.value }))} className="app-input mt-1 min-h-[38px] w-full rounded-lg px-2 text-sm" required /></label>
+                  <label className="block text-[11px] font-bold">Số điện thoại<input type="tel" value={customerEditDraft.phone} onChange={(event) => setCustomerEditDraft((prev) => ({ ...prev, phone: event.target.value }))} className="app-input mt-1 min-h-[38px] w-full rounded-lg px-2 text-sm" /></label>
+                  <label className="block text-[11px] font-bold">Địa chỉ<textarea value={customerEditDraft.address} onChange={(event) => setCustomerEditDraft((prev) => ({ ...prev, address: event.target.value }))} className="app-input mt-1 min-h-[64px] w-full rounded-lg p-2 text-sm" /></label>
+                  <div className="flex gap-2">
+                    <button type="submit" className="btn-glass-3d min-h-[34px] flex-1 rounded-lg px-3 text-xs font-extrabold">Lưu thông tin</button>
+                    <button type="button" onClick={() => setEditingCustomerId(null)} className="btn-glass-secondary min-h-[34px] rounded-lg px-3 text-xs font-bold">Hủy</button>
+                  </div>
+                </form>
+              )}
               <div className={debt > 0 ? "rounded-[26px] border-2 border-red-500 bg-red-50 p-4" : "rounded-[26px] border-2 border-emerald-500 bg-emerald-50 p-4"}>
                 <p className="font-mono text-sm">{customer.phone}</p>{customer.address && <p className="mt-2 text-sm">{customer.address}</p>}
                 <p className="mt-3 text-xs text-slate-500">Tổng mua</p><p className="text-xl font-extrabold">{formatVND(customer.totalSpent)}</p>
@@ -516,7 +561,30 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 <p className="mt-2 text-sm">{customer.orderCount} đơn hàng · Máy gần nhất: {latestOrder?.productName || customer.lastProduct || "Chưa có"}</p>
               </div>
               {latestOrder?.productImage && <img src={latestOrder.productImage} alt={latestOrder.productName} className="mx-auto mt-2.5 block w-full rounded-2xl border border-white bg-white/60 object-contain" style={{ height: 'clamp(112px, 18dvh, 190px)' }} />}
-              <div className="mt-3 space-y-2"><h3 className="font-extrabold">Lịch sử đơn hàng</h3>{matchingOrders.map((order) => <div key={order.id} className="rounded-2xl border border-white bg-white/70 p-3"><p className="font-bold">#{order.orderCode} · {order.productName}</p><p className="text-sm">{formatVND(order.totalPrice)} · Còn nợ {formatVND(order.remainingAmount)}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => { setSelectedCustomerId(null); onEditOrder?.(order); }} className="btn-glass-secondary rounded-xl px-3 py-2 text-xs">Sửa đơn</button><button type="button" onClick={() => { setSelectedCustomerId(null); onOrderForCustomer(customer); }} className="btn-glass-3d rounded-xl px-3 py-2 text-xs">Bán thêm</button></div></div>)}</div>
+              <div className="mt-3 space-y-2">
+                <h3 className="font-extrabold">Lịch sử đơn hàng</h3>
+                {matchingOrders.map((order) => (
+                  <div key={order.id} className="rounded-2xl border border-white bg-white/70 p-3">
+                    <p className="font-bold">#{order.orderCode} · {order.productName}</p>
+                    <p className="text-sm">{formatVND(order.totalPrice)} · Còn nợ {formatVND(order.remainingAmount)}</p>
+                    {confirmDeleteOrderId === order.id ? (
+                      <div className="mt-2 space-y-2 rounded-xl border border-red-300 bg-red-50 p-2" role="alertdialog" aria-modal="true" aria-label={`Xác nhận xóa đơn ${order.orderCode}`}>
+                        <p className="break-words text-[11px] font-bold text-red-800">Xóa đơn <b>#{order.orderCode}</b> của <b>{customer.name}</b> · {order.productName}? Mã bản ghi: <code>{order.id}</code></p>
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => { const deleted = onDeleteOrder?.(order.id); if (deleted === false) return; setConfirmDeleteOrderId(null); setHeldCustomerId(null); }} className="min-h-[32px] rounded-lg bg-red-600 px-3 text-[11px] font-extrabold text-white">Xác nhận xóa</button>
+                          <button type="button" onClick={() => setConfirmDeleteOrderId(null)} className="btn-glass-secondary min-h-[32px] rounded-lg px-3 text-[11px] font-bold">Hủy</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => { setSelectedCustomerId(null); onEditOrder?.(order); }} className="btn-glass-secondary rounded-xl px-3 py-2 text-xs">Sửa đơn</button>
+                        <button type="button" onClick={() => { setSelectedCustomerId(null); onOrderForCustomer(customer); }} className="btn-glass-3d rounded-xl px-3 py-2 text-xs">Bán thêm</button>
+                        {onDeleteOrder && <button type="button" onClick={() => setConfirmDeleteOrderId(order.id)} className="rounded-xl border border-red-400/60 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">Xóa đơn</button>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => void nativeCallPhone(customer.phone, customer.name)} className="btn-glass-secondary min-h-[44px] rounded-2xl">Gọi</button>
                 <button type="button" onClick={() => void nativeOpenZalo(customer.phone)} className="btn-glass-3d min-h-[44px] rounded-2xl">Zalo</button>
@@ -531,21 +599,31 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
               </div>
               {onDeleteCustomer && (
                 <div className="mt-3 border-t border-red-300/60 pt-3">
-                  {confirmDeleteCustomer ? (
-                    <div className="space-y-2 rounded-xl border border-red-400/50 bg-red-50 p-3 text-sm">
-                      <p className="font-bold text-red-800">Chỉ xóa được hồ sơ không còn đơn hàng liên kết. Lịch sử đơn hàng đang tồn tại sẽ được bảo toàn.</p>
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => { onDeleteCustomer(customer); setConfirmDeleteCustomer(false); setSelectedCustomerId(null); }} className="min-h-[40px] rounded-xl bg-red-600 px-4 text-xs font-extrabold text-white">Xác nhận xóa</button>
-                        <button type="button" onClick={() => setConfirmDeleteCustomer(false)} className="btn-glass-secondary min-h-[40px] rounded-xl px-4 text-xs font-bold">Hủy</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button type="button" onClick={() => setConfirmDeleteCustomer(true)} className="min-h-[40px] w-full rounded-xl border border-red-500/50 bg-red-500/10 text-xs font-extrabold text-red-700 dark:text-red-300">Xóa hồ sơ khách hàng</button>
-                  )}
+                  <button type="button" onClick={() => setConfirmDeleteCustomerId(customer.id)} className="min-h-[36px] w-full rounded-xl border border-red-500/50 bg-red-500/10 text-xs font-extrabold text-red-700 dark:text-red-300">Xóa hồ sơ khách hàng</button>
                 </div>
               )}
               </div>
             </div>
+          </div>,
+          document.body
+        );
+      })()}
+      {confirmDeleteCustomerId && (() => {
+        const targetCustomer = customers.find((item) => item.id === confirmDeleteCustomerId);
+        if (!targetCustomer) return null;
+        return createPortal(
+          <div className="fixed inset-0 z-[2147483600] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setConfirmDeleteCustomerId(null); }} onPointerDown={(event) => event.stopPropagation()}>
+            <section role="alertdialog" aria-modal="true" aria-labelledby="customer-delete-title" className="w-full max-w-sm rounded-2xl border border-white/80 bg-gradient-to-br from-white via-blue-50 to-violet-100 p-4 text-slate-900 shadow-2xl">
+              <h2 id="customer-delete-title" className="text-base font-black">Xác nhận xóa khách hàng?</h2>
+              <p className="mt-2 text-sm font-bold">{targetCustomer.name}</p>
+              <p className="mt-1 text-xs text-slate-600">{targetCustomer.phone || 'Chưa có số điện thoại'}</p>
+              <p className="mt-1 break-all text-[10px] text-slate-500">Mã bản ghi: {targetCustomer.id}</p>
+              <p className="mt-3 text-xs text-red-700">Hồ sơ khách sẽ bị xóa. Lịch sử các đơn hàng đã tạo vẫn được giữ nguyên.</p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setConfirmDeleteCustomerId(null)} className="btn-glass-secondary min-h-[36px] rounded-lg px-3 text-[11px] font-bold">Hủy</button>
+                <button type="button" onClick={() => { const deleted = onDeleteCustomer?.(targetCustomer); if (deleted === false) return; if (selectedCustomerId === targetCustomer.id) setSelectedCustomerId(null); setEditingCustomerId(null); setHeldCustomerId(null); setConfirmDeleteCustomerId(null); }} className="btn-glass-danger min-h-[36px] rounded-lg px-3 text-[11px] font-black">Xác nhận xóa</button>
+              </div>
+            </section>
           </div>,
           document.body
         );
