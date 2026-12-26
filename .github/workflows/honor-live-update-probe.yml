@@ -26,11 +26,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK 37
+      - name: Install Android SDK Platform 37.0 (same verified setup as main APK workflow)
         shell: bash
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
             SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
@@ -42,7 +43,21 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
           set -o pipefail
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel=3 "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          PLATFORM_DIR="$SDK_ROOT/platforms/android-37"
+          if [ ! -f "$PLATFORM_DIR/android.jar" ]; then
+            SOURCE_PLATFORM=""
+            for candidate in "$SDK_ROOT"/platforms/android-37*; do
+              if [ -f "$candidate/android.jar" ]; then SOURCE_PLATFORM="$candidate"; break; fi
+            done
+            test -n "$SOURCE_PLATFORM"
+            if [ ! -e "$PLATFORM_DIR" ]; then ln -s "$SOURCE_PLATFORM" "$PLATFORM_DIR"; fi
+          fi
+          test -f "$PLATFORM_DIR/android.jar"
+          test -d "$SDK_ROOT/platform-tools"
+          test -d "$SDK_ROOT/build-tools/37.0.0"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "Android SDK Platform 37 verified."
 
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
