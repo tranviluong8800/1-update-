@@ -183,6 +183,19 @@ class NativeDataMigrationActivity : BridgeActivity() {
             }
         }
 
+        // Browser history, bookmarks, custom search providers and browser settings
+        // are held in dedicated native SharedPreferences consumed by NativeWebScreen.
+        NativeShellOverlayHost.migrateLegacyBrowserData(
+            this,
+            JSONObject()
+                .put("history", values.optJSONArray("vl_mini_browser_history_v1") ?: JSONArray())
+                .put("bookmarks", values.optJSONArray("vl_web_saved_pages_v1") ?: JSONArray())
+                .put("customSources", values.optJSONArray("vl_mini_browser_custom_sources_v1") ?: JSONArray())
+                .put("desktopMode", values.optString("vl_web_desktop_mode_v1", ""))
+                .put("adBlockEnabled", values.optString("vl_web_ad_block_enabled_v1", ""))
+                .put("autoTranslate", values.optString("web_auto_translate_vi", ""))
+        )
+
         val oldSuggestions = arrayValue("vl_proactive_notifs_v1")
         if (oldSuggestions != null) {
             val current = try { NativeRoomRecordStore.readArray(this, firebaseUid, "vl_proactive_notifs_v1") }
