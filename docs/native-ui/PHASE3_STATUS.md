@@ -188,3 +188,12 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Guard #352 SUCCESS tại commit `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba`: recent-cache migration 29 assertions; boot receiver 17; Assistant Work 43; Logcat privacy 9; backup exclusions 27; 11 Bun groups PASS, 0 FAIL; toàn bộ Native JVM data-integrity guards PASS.
 - Release #1528 đang chạy trên source commit đó; chờ ký APK V2, package/version và artifact.
 - **Giai đoạn 3 vẫn IN PROGRESS.**
+
+
+## Củng cố ranh giới gọi điện và xác thực lệnh thoại — 26-12-2026
+
+- Native phone helper đã bỏ nhánh `ACTION_CALL`; luôn mở `ACTION_DIAL`, kể cả khi thiết bị đã cấp CALL_PHONE. Người dùng xác nhận trong Assistant trước khi mở dialer và Android vẫn giữ bước xác nhận cuối.
+- Thêm `nativeDialerConfirmationBoundary.test.ts`; cập nhật `nativePermissionScope.test.ts` để cấm hồi quy direct-call. Guard #365 SUCCESS tại source commit `9a0a0dd0a033200ddca1cd38463c1d839a679211`; các assertion source về HMAC Keystore, stripping command ngoài và default-assistant gate vẫn PASS.
+- Đồng bộ lại security/parity docs: SEC-INTENT-01 đã được source-mitigate; chỉ đóng hoàn toàn sau companion-APK và default-assistant runtime trên HONOR/MagicOS. Cập nhật permission audit để không còn mô tả sai ACTION_CALL.
+- Release #1541 được kích hoạt trên source commit `9a0a0dd0a033200ddca1cd38463c1d839a679211`; tại thời điểm ghi nhận vẫn đang chạy Gradle cache/build. Không coi là PASS cho tới khi ký V2, package/version và artifact đều xác minh.
+- **Giai đoạn 3 vẫn IN PROGRESS:** cần kiểm thử thiết bị HONOR thật (voice/default assistant, permissions, restore/backup, widgets/tiles, media process-death, 20 mẫu hóa đơn và máy in), cùng các security/data availability gates còn OPEN trong audit. Không thay thế các bước này bằng CI source tests.
