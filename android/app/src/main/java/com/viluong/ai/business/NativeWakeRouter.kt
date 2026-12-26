@@ -6,6 +6,14 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.util.Log
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import java.security.MessageDigest
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONObject
 
@@ -15,6 +23,8 @@ internal object NativeWakeRouter {
     private const val PREFS = "vl_native_wake_queue_v1"
     private const val KEY_PENDING = "pending"
     private const val MAX_COMMAND_CHARS = 4000
+    private const val HMAC_ALIAS = "ViLuongNativeWakeHmacV1"
+    private const val HMAC_TTL_MS = 24L * 60L * 60L * 1000L
 
     fun launch(
         context: Context,
@@ -32,6 +42,7 @@ internal object NativeWakeRouter {
             .put("sessionId", sessionId)
             .put("shouldListen", shouldListen && command.isBlank())
             .put("createdAt", System.currentTimeMillis())
+        event.put("signature", sign(event))
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         check(prefs.edit().putString(KEY_PENDING, event.toString()).commit()) {
             "Không lưu được câu lệnh trợ lý đang chờ mở Native Shell."
@@ -97,7 +108,12 @@ internal object NativeWakeRouter {
             return null
         }
         val createdAt = item.optLong("createdAt", 0L)
-        if (createdAt <= 0L || System.currentTimeMillis() - createdAt > 2 * 60 * 1000L) {
+        val age = System.currentTimeMillis() - createdAt
+        val signature = item.optString("signature")
+        if (createdAt <= 0L || age < 0L || age > HMAC_TTL_MS ||
+            signature.isBlank() || !verify(item, signature)
+        ) {
+            Log.w(TAG, "Rejected expired or unauthenticated native assistant wake payload.")
             prefs.edit().remove(KEY_PENDING).commit()
             return null
         }
@@ -105,6 +121,59 @@ internal object NativeWakeRouter {
             throw IllegalStateException("Không xóa được câu lệnh trợ lý đã lấy khỏi hàng đợi.")
         }
         return item
+    }
+
+    private fun sign(event: JSONObject): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(getOrCreateHmacKey())
+        return Base64.encodeToString(mac.doFinal(canonicalMaterial(event)), Base64.NO_WRAP)
+    }
+
+    private fun verify(event: JSONObject, signature: String): Boolean {
+        return try {
+            val supplied = Base64.decode(signature, Base64.NO_WRAP)
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(getExistingHmacKey())
+            val expected = mac.doFinal(canonicalMaterial(event))
+            MessageDigest.isEqual(expected, supplied)
+        } catch (error: Throwable) {
+            Log.w(TAG, "Native wake HMAC verification failed.", error)
+            false
+        }
+    }
+
+    private fun canonicalMaterial(event: JSONObject): ByteArray {
+        val fields = arrayOf(
+            event.optString("command"),
+            event.optBoolean("locked").toString(),
+            event.optString("trigger"),
+            event.optLong("sessionId").toString(),
+            event.optBoolean("shouldListen").toString(),
+            event.optLong("createdAt").toString()
+        )
+        return fields.joinToString("\n").toByteArray(Charsets.UTF_8)
+    }
+
+    private fun getExistingHmacKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!store.containsAlias(HMAC_ALIAS)) {
+            throw IllegalStateException("Native wake HMAC key is missing.")
+        }
+        return store.getKey(HMAC_ALIAS, null) as? SecretKey
+            ?: throw IllegalStateException("Native wake HMAC key is unavailable.")
+    }
+
+    private fun getOrCreateHmacKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(HMAC_ALIAS, null)
+        if (existing is SecretKey) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(HMAC_ALIAS, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .build()
+        )
+        return generator.generateKey()
     }
 
     fun hasPending(context: Context): Boolean =
