@@ -73,30 +73,6 @@ Xem bằng chứng, mức độ và test bắt buộc trong `SECURITY_BOUNDARY_A
 
 ## 7. Exported Intent security
 
-`MainActivity` được export để nhận ACTION_ASSIST/ACTION_VOICE_COMMAND; code hiện lấy extra `vl_pending_voice_command` rồi đẩy vào AI assistant handler mà chưa thấy xác minh caller/default-assistant identity. Xem SEC-INTENT-01 trong `SECURITY_BOUNDARY_AUDIT_2026-12-25.md`; cần test companion APK, không thử trên tài khoản/dữ liệu thực.
+`MainActivity` vẫn exported để Android mở ACTION_ASSIST/ACTION_VOICE_COMMAND, nhưng command text không còn được tin cậy chỉ vì có intent-filter hoặc extra. `handleWakeIntent()` chỉ chuyển pending command khi HMAC nội bộ hợp lệ; intent ngoài bị xóa các trường command/query và không được tự bật mic. System Assist không có chữ ký nội bộ chỉ được đi tiếp khi app là default assistant, và không thể chèn command text. Regression `nativeAssistantIntentSecurity.test.ts` kiểm tra ranh giới source; test companion APK và default-assistant trên HONOR vẫn bắt buộc.
 
 
-## 8. Permission scope
-
-- `contactsSms` alias gộp READ_CONTACTS/CALL_PHONE/SEND_SMS; cần tách just-in-time.
-- CALL_PHONE được dùng với ACTION_CALL trực tiếp khi permission có sẵn; kết hợp SEC-INTENT-01 tạo rủi ro gọi điện qua lệnh ngoài không xác thực.
-- Native `sendSms()` có direct SmsManager call nhưng chưa tìm thấy frontend call site trong các file TS đã kiểm tra; không kết luận đang được sử dụng.
-- Các VoiceInteraction, Recognition, NotificationListener và Quick Settings services exported có bind permission; MainActivity là ngoại lệ cần xác thực nguồn lệnh.
-Xem `PERMISSION_SCOPE_AUDIT_2026-12-25.md`.
-
-
-## 9. Native customer contact actions — HEAD 89e973d
-
-Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e bổ sung:
-- Gọi: mở system dialer bằng ACTION_DIAL; người dùng tự bấm Gọi.
-- Zalo: mở URL zalo.me theo số điện thoại.
-- Bản đồ: mở geo search theo địa chỉ.
-- Lưu danh bạ: mở system contact editor bằng ACTION_INSERT; người dùng hoàn tất lưu trong UI hệ thống.
-- Xóa khách tách thành nút riêng.
-
-Đây là đường thao tác an toàn hơn direct call/direct contacts write từ màn hình khách hàng. Nó không đóng SEC-INTENT-01 vì external assistant intent vẫn có đường khác vào TabAssistant/bridge. Cần test quay lại app sau khi đóng system contact editor, số điện thoại thiếu/sai và không có app xử lý Zalo/Maps.
-
-
-## 10. Widget provider registration check
-
-Manifest hiện đăng ký năm widget provider: WeatherCalendar, SplitGlass, HeroCenter, UltraClear và Horizon. FlipClockWeatherWidgetProvider.java cùng XML metadata tồn tại nhưng không có receiver entry trong Manifest nên không phải widget độc lập có thể bind từ launcher tại HEAD 4d47150. Nếu sản phẩm muốn có FlipClock làm widget thứ sáu, cần quyết định và thêm đăng ký sau khi chủ sở hữu Giai đoạn 3/5 bàn giao; nếu không, đánh dấu class/resource này là legacy/orphan. Android yêu cầu provider subclass được đăng ký trong Manifest với APPWIDGET_UPDATE filter và provider metadata.
