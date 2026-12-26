@@ -27,7 +27,7 @@ assert.ok(service.includes('clearPlayerSafely(false)'), 'Source replacement clea
 assert.ok(service.includes('private void clearPlayerSafely(boolean resetVolume)'), 'Player teardown isolates each state transition so OEM exceptions cannot skip queue clearing.');
 assert.ok(service.includes('try { active.clearMediaItems(); }'), 'Queue clearing is attempted even if pause or stop throws.');
 assert.ok(service.includes('ExoPlayer oldPlayer = player;\n        player = null;'), 'Destroy detaches the player before independent release steps.');
-assert.ok(service.includes('player.clearMediaItems()'), 'Stop clears the playing queue and releases the audio item.');
+assert.ok(service.includes('active.clearMediaItems()'), 'Stop clears the playing queue and releases the audio item.');
 assert.ok(service.includes('START_NOT_STICKY'), 'Killed service does not auto-resurrect stale music.');
 assert.ok(service.includes('vl.media.START_VIDEO'), 'Direct video source uses the shared ExoPlayer.');
 assert.ok(service.includes('vl.media.STOP'), 'MediaSession exposes an explicit Stop action.');
