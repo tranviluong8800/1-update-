@@ -692,70 +692,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     });
   };
 
-  // Attach non-passive native TouchEvent listeners to the fullscreen gesture layer.
-  // React's delegated touch listeners may be passive on some Android WebView/OEM builds,
-  // which can drop preventDefault and interrupt a swipe before the gesture state machine sees it.
-  useEffect(() => {
-    const layer = videoGestureLayerRef.current;
-    if (!layer) return;
-    const asPointerLike = (event: TouchEvent, touch: Touch): React.PointerEvent<HTMLDivElement> => ({
-      currentTarget: layer,
-      target: event.target,
-      clientX: touch.clientX,
-      clientY: touch.clientY,
-      pointerType: 'touch',
-      pointerId: -1,
-      preventDefault: () => event.preventDefault(),
-    } as unknown as React.PointerEvent<HTMLDivElement>);
-    const onStart = (event: TouchEvent) => {
-      if (!videoFullscreenRef.current || event.changedTouches.length !== 1) return;
-      const touch = event.changedTouches[0];
-      if (!touch) return;
-      if (event.cancelable) event.preventDefault();
-      beginVideoControlsInteraction();
-      handleVideoGestureStart(asPointerLike(event, touch));
-    };
-    const onMove = (event: TouchEvent) => {
-      if (!videoGestureRef.current || event.changedTouches.length !== 1) return;
-      if (event.cancelable) event.preventDefault();
-      const touch = event.changedTouches[0];
-      if (touch) handleVideoGestureMove(asPointerLike(event, touch));
-    };
-    const onEnd = (event: TouchEvent) => {
-      const gesture = videoGestureRef.current;
-      if (!gesture) return;
-      const touch = event.changedTouches[0];
-      handleVideoGestureEnd({
-        currentTarget: layer,
-        target: event.target,
-        clientX: touch?.clientX ?? gesture.lastX,
-        clientY: touch?.clientY ?? gesture.lastY,
-        pointerType: 'touch',
-        pointerId: -1,
-        preventDefault: () => event.preventDefault(),
-      } as unknown as React.PointerEvent<HTMLDivElement>);
-    };
-    const onCancel = () => {
-      videoGestureRef.current = null;
-      clearVideoLongPress(true);
-      setVideoSeekDraft(null);
-      setVideoBrightnessDraft(null);
-      if (audioTaskManager.isUserMediaVolumeDragActive?.()) audioTaskManager.endUserMediaVolumeDrag();
-      endVideoControlsInteraction();
-    };
-    layer.addEventListener('touchstart', onStart, { passive: false });
-    layer.addEventListener('touchmove', onMove, { passive: false });
-    layer.addEventListener('touchend', onEnd, { passive: false });
-    layer.addEventListener('touchcancel', onCancel, { passive: false });
-    return () => {
-      layer.removeEventListener('touchstart', onStart);
-      layer.removeEventListener('touchmove', onMove);
-      layer.removeEventListener('touchend', onEnd);
-      layer.removeEventListener('touchcancel', onCancel);
-    };
-  }, [videoFullscreen]);
-
-
   const handleVideoGestureMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const gesture = videoGestureRef.current;
     if (!gesture) return;
@@ -824,6 +760,70 @@ export const TabWeb: React.FC<TabWebProps> = ({
       revealVideoFullscreenControls();
     }
   };
+
+  // Attach non-passive native TouchEvent listeners to the fullscreen gesture layer.
+  // React's delegated touch listeners may be passive on some Android WebView/OEM builds,
+  // which can drop preventDefault and interrupt a swipe before the gesture state machine sees it.
+  useEffect(() => {
+    const layer = videoGestureLayerRef.current;
+    if (!layer) return;
+    const asPointerLike = (event: TouchEvent, touch: Touch): React.PointerEvent<HTMLDivElement> => ({
+      currentTarget: layer,
+      target: event.target,
+      clientX: touch.clientX,
+      clientY: touch.clientY,
+      pointerType: 'touch',
+      pointerId: -1,
+      preventDefault: () => event.preventDefault(),
+    } as unknown as React.PointerEvent<HTMLDivElement>);
+    const onStart = (event: TouchEvent) => {
+      if (!videoFullscreenRef.current || event.changedTouches.length !== 1) return;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      if (event.cancelable) event.preventDefault();
+      beginVideoControlsInteraction();
+      handleVideoGestureStart(asPointerLike(event, touch));
+    };
+    const onMove = (event: TouchEvent) => {
+      if (!videoGestureRef.current || event.changedTouches.length !== 1) return;
+      if (event.cancelable) event.preventDefault();
+      const touch = event.changedTouches[0];
+      if (touch) handleVideoGestureMove(asPointerLike(event, touch));
+    };
+    const onEnd = (event: TouchEvent) => {
+      const gesture = videoGestureRef.current;
+      if (!gesture) return;
+      const touch = event.changedTouches[0];
+      handleVideoGestureEnd({
+        currentTarget: layer,
+        target: event.target,
+        clientX: touch?.clientX ?? gesture.lastX,
+        clientY: touch?.clientY ?? gesture.lastY,
+        pointerType: 'touch',
+        pointerId: -1,
+        preventDefault: () => event.preventDefault(),
+      } as unknown as React.PointerEvent<HTMLDivElement>);
+    };
+    const onCancel = () => {
+      videoGestureRef.current = null;
+      clearVideoLongPress(true);
+      setVideoSeekDraft(null);
+      setVideoBrightnessDraft(null);
+      audioTaskManager.endUserMediaVolumeDrag();
+      endVideoControlsInteraction();
+    };
+    layer.addEventListener('touchstart', onStart, { passive: false });
+    layer.addEventListener('touchmove', onMove, { passive: false });
+    layer.addEventListener('touchend', onEnd, { passive: false });
+    layer.addEventListener('touchcancel', onCancel, { passive: false });
+    return () => {
+      layer.removeEventListener('touchstart', onStart);
+      layer.removeEventListener('touchmove', onMove);
+      layer.removeEventListener('touchend', onEnd);
+      layer.removeEventListener('touchcancel', onCancel);
+    };
+  }, [videoFullscreen, beginVideoControlsInteraction, handleVideoGestureStart, handleVideoGestureMove, handleVideoGestureEnd, clearVideoLongPress, endVideoControlsInteraction]);
+
 
   const music = playerState.music;
   const video = playerState.video;
