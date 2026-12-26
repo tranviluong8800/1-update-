@@ -35,4 +35,4 @@ assert.ok(inventory.includes('overflow-y-auto'),
 assert.ok(diagnostics.includes('fixed inset-0 z-[90] flex items-start justify-center'),
   'The global diagnostics panel must open at the safe top edge instead of covering bottom controls.');
 
-console.log('Global mobile viewport, all-tab bottom-nav clearance and diagnostics overlay regression: 12 assertions passed.');
+console.log('Global mobile viewport, all-tab bottom-nav clearance and diagnostics overlay regression: 11 assertions passed.');
