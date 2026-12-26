@@ -815,12 +815,12 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       {musicTrack && playerState.musicViewMode === 'full' && (
         <div
           data-no-tab-swipe="true"
-          className="fixed inset-0 z-[80] flex flex-col justify-end bg-slate-950/75 p-3 backdrop-blur-xl sm:items-center sm:justify-center"
+          className="fixed inset-0 z-[80] flex h-[100dvh] max-h-[100dvh] flex-col bg-slate-950/95 p-0 backdrop-blur-xl"
           onClick={() => setMediaViewMode('mini')}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-3xl border border-white/25 bg-gradient-to-b from-slate-900/95 via-slate-900/92 to-slate-950/98 p-4 text-white shadow-2xl"
+            className="flex h-full min-h-0 max-h-full w-full max-w-none flex-col overflow-y-auto rounded-none border-0 bg-gradient-to-b from-slate-900/98 via-slate-900/96 to-slate-950 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-white shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2 pb-3">
               <button
