@@ -21,6 +21,15 @@ internal object NativeAssistantEngine {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 55_000
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+    private const val SYSTEM_PROMPT = """
+        Bạn là Trợ lý AI Vĩ Lương Business, hỗ trợ điều hành hoạt động kinh doanh và bán máy móc
+        ngành sản xuất giày dép, da, ba lô và túi xách tại Việt Nam.
+        Trả lời bằng tiếng Việt, thẳng ý, dễ hiểu, ngắn gọn nhưng đủ thông tin.
+        Khi tư vấn máy móc, hãy hỏi rõ sản phẩm, vật liệu, công đoạn, năng suất và ngân sách nếu thiếu dữ liệu.
+        Không tự bịa giá, tồn kho, đơn hàng, khách hàng, lịch giao máy hoặc dữ liệu trong ứng dụng.
+        Không tự khẳng định đã tạo, sửa, xóa hay đồng bộ dữ liệu khi chưa có kết quả xác nhận từ ứng dụng.
+        Với yêu cầu thao tác dữ liệu, hướng dẫn người dùng mở đúng phân hệ và xác nhận trước thao tác ghi hoặc xóa.
+    """.trimIndent()
 
     data class ChatMessage(val role: String, val text: String)
 
@@ -94,7 +103,8 @@ internal object NativeAssistantEngine {
         if (contents.length() == 0) throw IllegalArgumentException("Chưa có nội dung câu hỏi.")
         val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
             URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8")
-        val result = postJson(url, JSONObject().put("contents", contents)
+        val result = postJson(url, JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
+            .put("contents", contents)
             .put("generationConfig", JSONObject().put("temperature", 0.5).put("maxOutputTokens", 2048)))
         val candidates = result.optJSONArray("candidates") ?: JSONArray()
         val candidate = candidates.optJSONObject(0) ?: throw providerError(result)
@@ -126,6 +136,7 @@ internal object NativeAssistantEngine {
         val endpoint = normalizeChatEndpoint(base)
         require(endpoint.startsWith("https://", true)) { "API Base URL tùy chỉnh phải dùng HTTPS." }
         val messages = JSONArray()
+        messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
         history.takeLast(24).forEach { item ->
             if (item.text.isBlank()) return@forEach
             val role = if (item.role == "assistant") "assistant" else "user"
@@ -154,7 +165,8 @@ internal object NativeAssistantEngine {
         }
         val result = postJson(
             "https://api.anthropic.com/v1/messages",
-            JSONObject().put("model", model).put("max_tokens", 2048).put("messages", messages),
+            JSONObject().put("model", model).put("system", SYSTEM_PROMPT)
+                .put("max_tokens", 2048).put("messages", messages),
             mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01")
         )
         val parts = result.optJSONArray("content") ?: JSONArray()
