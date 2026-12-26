@@ -122,17 +122,60 @@ internal fun readNativeWebStorage(activity: Activity?, key: String, callback: (S
         }
     }
 }
-internal fun dispatchNativeWebEvent(activity: MainActivity?, eventName: String, detail: JSONObject) {
+internal fun dispatchNativeWebEvent(activity: Activity?, eventName: String, detail: JSONObject) {
     if (activity == null || activity.isFinishing || activity.isDestroyed) return
-    val webView = activity.getBridge()?.getWebView() ?: return
+    if (activity !is MainActivity) {
+        NativeShellActionRouter.dispatch(activity, eventName, detail)
+        return
+    }
+    val webView = activity.getBridge()?.getWebView()
+    if (webView == null) {
+        NativeShellActionRouter.dispatch(activity, eventName, detail)
+        return
+    }
     val script = "window.dispatchEvent(new CustomEvent(" + JSONObject.quote(eventName) +
         ",{detail:" + detail.toString() + "}));"
-    activity.runOnUiThread { try { webView.evaluateJavascript(script, null) } catch (_: Throwable) { } }
+    activity.runOnUiThread {
+        try { webView.evaluateJavascript(script, null) }
+        catch (error: Throwable) {
+            android.util.Log.w("ViluongNativeSettings", "Could not dispatch legacy compatibility event '$eventName'.", error)
+            NativeShellActionRouter.dispatch(activity, eventName, detail)
+        }
+    }
 }
 
-internal fun requestNativeBackupSnapshot(activity: MainActivity?, callback: (String) -> Unit) {
+internal fun requestNativeBackupSnapshot(activity: Activity?, callback: (String) -> Unit) {
     if (activity == null || activity.isFinishing || activity.isDestroyed) {
         callback("")
+        return
+    }
+    if (activity !is MainActivity) {
+        try {
+            fun readJson(key: String, fallback: Any): Any {
+                val raw = NativeSettingsStore.get(activity, key)
+                if (raw.isBlank()) return fallback
+                return try { JSONTokener(raw).nextValue() ?: fallback } catch (_: Throwable) { fallback }
+            }
+            val snapshot = JSONObject()
+                .put("app", "VĨ LƯƠNG BUSINESS")
+                .put("version", "1.0.0")
+                .put("exportedAt", java.time.Instant.now().toString())
+                .put("settings", readJson("vl_settings", JSONObject()))
+                .put("savedBank", readJson("vl_saved_bank", JSONObject()))
+                .put("monitoredApps", readJson("vl_monitored_apps", JSONArray()))
+                .put("notifications", readJson("vl_notifications", JSONArray()))
+                .put("notificationLogs", readJson("vl_notification_logs", JSONArray()))
+                .put("proactiveSuggestions", readJson("vl_proactive_notifs_v1", JSONArray()))
+                .put("chatMessages", readJson("vl_chat_messages", JSONArray()))
+                .put("learnedHabits", readJson("vl_learned_habits", JSONObject()))
+                .put("clearedHabitKeys", readJson("vl_cleared_habit_keys", JSONArray()))
+                .put("calendarReminders", readJson("vl_calendar_reminders", JSONArray()))
+                .put("classification", readJson("vl_classification_config", JSONObject()))
+            callback(snapshot.toString())
+        } catch (error: Throwable) {
+            android.util.Log.e("ViluongNativeSettings", "Could not prepare native backup snapshot.", error)
+            callback("")
+        }
         return
     }
     val webView = activity.getBridge()?.getWebView()
