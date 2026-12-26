@@ -3849,56 +3849,21 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         </div>
       </div>
 
-      {/* 3D Animated Listening Center Stage */}
+      {/* Listening uses the same VL logo and waveform as the native singleton bubble. */}
       {listening && (
         <div className="app-card p-6 text-center space-y-4 overflow-hidden relative">
           <div className="relative mx-auto w-44 h-44 flex items-center justify-center">
-            <span
-              className="absolute inset-0 rounded-full border-2 border-purple-400/50 animate-ping"
-              style={{ animationDuration: '1.6s' }}
-            />
-            <span
-              className="absolute inset-4 rounded-full border-2 border-sky-400/60 animate-ping"
-              style={{ animationDuration: '1.2s' }}
-            />
-            <span className="absolute -top-1 left-6 text-xl animate-bounce">🎵</span>
-            <span
-              className="absolute top-6 -right-1 text-lg animate-bounce"
-              style={{ animationDelay: '0.3s' }}
-            >
-              🎵
-            </span>
-            <span
-              className="absolute bottom-2 left-4 text-base animate-pulse"
-              style={{ animationDelay: '0.2s' }}
-            >
-              ✨
-            </span>
-            <span
-              className="absolute -bottom-1 right-7 text-xl animate-bounce"
-              style={{ animationDelay: '0.5s' }}
-            >
-              🎵
-            </span>
-
+            <VLAssistantLogo className="w-36 h-36" state="listening" />
             <button
               type="button"
               onClick={() => stopListeningNow()}
-              className="relative z-10 w-28 h-28 rounded-full bubble-3d-purple flex flex-col items-center justify-center gap-1.5 cursor-pointer shadow-2xl"
-            >
-              <div className="flex items-center gap-1 h-7">
-                {[0, 1, 2, 3, 4].map((bar) => (
-                  <span
-                    key={bar}
-                    className="w-1.5 rounded-full bg-white voice-bar h-7"
-                    style={{ animationDelay: `${bar * 0.1}s` }}
-                  />
-                ))}
-              </div>
-              <span className="text-[11px] font-extrabold text-white">Chạm để xong</span>
-            </button>
+              aria-label="Dừng nghe"
+              className="absolute inset-0 z-20 rounded-full bg-transparent cursor-pointer"
+            />
+            <span className="absolute -bottom-1 z-30 rounded-full border border-white/70 bg-slate-900/80 px-3 py-1 text-[10px] font-extrabold text-white pointer-events-none">
+              Chạm để xong
+            </span>
           </div>
-
           <div className="space-y-1.5">
             <p className="text-xs font-extrabold uppercase tracking-wider text-purple-700 dark:text-purple-300">
               Đang nghe lệnh tiếng Việt...
@@ -4511,11 +4476,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             </div>
           ))}
 
-          {loading && (
+          {(loading || speakingGlow) && (
             <div className="flex justify-start">
               <div className="app-card-muted px-4 py-2.5 text-xs font-bold flex items-center gap-2">
-                <VLAssistantLogo className="w-7 h-7" state="thinking" />
-                <span>Trợ lý Vĩ Lương đang xử lý...</span>
+                <VLAssistantLogo className="w-7 h-7" state={speakingGlow ? 'speaking' : 'thinking'} />
+                <span>{speakingGlow ? 'Trợ lý Vĩ Lương đang trả lời...' : 'Trợ lý Vĩ Lương đang xử lý...'}</span>
               </div>
             </div>
           )}
