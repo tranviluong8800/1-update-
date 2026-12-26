@@ -638,23 +638,30 @@ public class FloatingBubbleService extends Service {
 
     @Override
     public void onDestroy() {
-        cancelAllSessionTimersOnMain();
-        cancelResumeWakeTimerOnMain();
-
-        AudioCoordinator.getInstance(this)
-            .stopBackgroundCommandRecognition();
-
-        removeOverlayImmediatelyOnMain();
-
-        currentSessionId = 0L;
-        currentState = BubbleState.IDLE;
-        currentCaption = "";
-        overlayAttached = false;
+        // A superseded instance must never clear the active owner's session,
+        // microphone or overlay flags during a rapid service restart.
         if (activeService == this) {
-            activeService = null;
-        }
+            cancelAllSessionTimersOnMain();
+            cancelResumeWakeTimerOnMain();
 
-        AiForegroundService.syncWakePauseFromSavedState();
+            AudioCoordinator.getInstance(this)
+                .stopBackgroundCommandRecognition();
+
+            removeOverlayImmediatelyOnMain();
+
+            currentSessionId = 0L;
+            currentState = BubbleState.IDLE;
+            currentCaption = "";
+            overlayAttached = false;
+            activeService = null;
+
+            AiForegroundService.syncWakePauseFromSavedState();
+        } else {
+            // The new owner already detached this instance's view in onCreate().
+            if (orbView != null) {
+                orbView.stopAnimationLoop();
+            }
+        }
 
         super.onDestroy();
     }
