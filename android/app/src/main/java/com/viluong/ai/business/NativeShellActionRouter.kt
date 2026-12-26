@@ -9,6 +9,14 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.Looper
 import java.util.Locale
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import androidx.core.content.FileProvider
 import java.io.File
 import android.media.AudioManager
@@ -144,6 +152,26 @@ internal object NativeShellActionRouter {
                 NativeSettingsStore.putJson(context, "vl_saved_wifi_printer_v1", payload)
                 publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã lưu máy in trên Android."))
             }
+            "settings:scanWifiPrinters" -> runHistoryAction(context, action) {
+                val printers = scanLocalPrinters()
+                JSONObject()
+                    .put("ok", true)
+                    .put("printers", printers)
+                    .put("message", if (printers.length() == 0) "Không tìm thấy máy in RAW TCP, IPP hoặc LPD trong mạng Wi-Fi hiện tại."
+                        else "Tìm thấy ${printers.length()} thiết bị có cổng máy in trong mạng nội bộ.")
+            }
+            "settings:testWifiPrinter" -> runHistoryAction(context, action) {
+                val ip = payload.optString("ip").trim()
+                val port = payload.optInt("port", 9100).takeIf { it in 1..65535 } ?: 9100
+                val reachable = testPrinterPort(ip, port)
+                JSONObject()
+                    .put("ok", reachable)
+                    .put("reachable", reachable)
+                    .put("ip", ip)
+                    .put("port", port)
+                    .put("message", if (reachable) "Kết nối TCP máy in thành công." else "Không kết nối được máy in tại $ip:$port.")
+                    .put("error", if (reachable) "" else "Máy in không phản hồi trên cổng TCP $port.")
+            }
             "settings:saveInvoiceTemplate" -> {
                 val template = payload.optString("templateId", "standard").ifBlank { "standard" }
                 NativeSettingsStore.put(context, "vl_invoice_template_v1", template)
@@ -257,6 +285,71 @@ internal object NativeShellActionRouter {
                     .put("requestId", payload.optString("requestId", ""))
                     .put("message", "Thao tác '$action' chưa được chuyển xong sang Android Native."))
             }
+        }
+    }
+
+    private fun scanLocalPrinters(): JSONArray {
+        val localAddresses = ArrayList<ByteArray>()
+        val interfaces = NetworkInterface.getNetworkInterfaces()
+        while (interfaces.hasMoreElements()) {
+            val network = interfaces.nextElement()
+            if (!network.isUp || network.isLoopback || !network.name.startsWith("wlan", true) && !network.name.startsWith("eth", true)) continue
+            val addresses = network.inetAddresses
+            while (addresses.hasMoreElements()) {
+                val address = addresses.nextElement()
+                if (address !is Inet4Address || address.isLoopbackAddress || address.isLinkLocalAddress) continue
+                val bytes = address.address
+                val first = bytes[0].toInt() and 0xff
+                val second = bytes[1].toInt() and 0xff
+                if (first == 10 || first == 192 && second == 168 || first == 172 && second in 16..31) {
+                    localAddresses.add(bytes)
+                }
+            }
+        }
+        if (localAddresses.isEmpty()) return JSONArray()
+
+        // Scan only the current private IPv4 /24, only after the user taps Scan.
+        // Ports are standard printer services; no payload is sent to discovered hosts.
+        val targets = LinkedHashSet<String>()
+        localAddresses.forEach { bytes ->
+            for (host in 1..254) {
+                if (host == (bytes[3].toInt() and 0xff)) continue
+                targets.add("${bytes[0].toInt() and 0xff}.${bytes[1].toInt() and 0xff}.${bytes[2].toInt() and 0xff}.$host")
+            }
+        }
+        val executor = Executors.newFixedThreadPool(24)
+        try {
+            val tasks = targets.map { ip ->
+                Callable {
+                    val printerPorts = listOf(9100, 631, 515)
+                    val openPort = printerPorts.firstOrNull { port -> testPrinterPort(ip, port, 220) }
+                    if (openPort != null) JSONObject()
+                        .put("name", "Máy in $ip")
+                        .put("ip", ip)
+                        .put("port", openPort)
+                    else null
+                }
+            }
+            val results = executor.invokeAll(tasks, 7, TimeUnit.SECONDS)
+            val found = JSONArray()
+            results.forEach { future ->
+                try { future.get()?.let(found::put) } catch (_: Throwable) { }
+            }
+            found
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    private fun testPrinterPort(ip: String, port: Int, timeoutMs: Int = 2500): Boolean {
+        if (ip.isBlank() || port !in 1..65535) return false
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(InetAddress.getByName(ip), port), timeoutMs)
+                socket.isConnected
+            }
+        } catch (_: Throwable) {
+            false
         }
     }
 
