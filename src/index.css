@@ -1627,3 +1627,50 @@ body.vl-video-fullscreen-active .app-canvas::before {
   .vl-bottom-nav-center.is-listening .vl-bottom-nav-orb, .vl-nav-listening-ripple,
   .vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after { animation: none !important; }
 }
+
+/* Global mobile viewport contract:
+   the 7-tab bar owns a measured bottom strip and the shared tab viewport ends
+   above it. This protects every tab and every nested scroll region, not only
+   the Orders screen. */
+@media (max-width: 1023px) {
+  .app-canvas {
+    --vl-bottom-nav-height: calc(110px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-canvas > main.app-main-scroll-region {
+    box-sizing: border-box;
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height));
+  }
+
+  .app-canvas > main.app-main-scroll-region.app-main-scroll-region-nav-hidden {
+    max-height: calc(100dvh - var(--content-safe-top, 44px));
+  }
+
+  .app-canvas > nav.vl-bottom-nav {
+    position: fixed !important;
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: var(--vl-bottom-nav-height);
+    min-height: var(--vl-bottom-nav-height);
+    max-height: var(--vl-bottom-nav-height);
+    flex: 0 0 var(--vl-bottom-nav-height);
+    z-index: 40;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-canvas > main.app-main-scroll-region {
+    max-height: none;
+  }
+}
+
