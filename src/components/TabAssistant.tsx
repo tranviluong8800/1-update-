@@ -77,7 +77,7 @@ import {
   matchCustomersByName,
   updateCustomerInquiryStatus,
 } from '../utils/customerInquiryStore';
-import { Globe, X } from 'lucide-react';
+import { Globe, Trash2, X } from 'lucide-react';
 import { AssistantMiniBrowserHandle } from './AssistantMiniBrowser';
 import { ActiveEmbedState } from './TabWeb';
 import {
@@ -3831,14 +3831,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               >
                 Cài đặt đầy đủ →
               </button>
-              <button
-                type="button"
-                onClick={onClearChat}
-                className="btn-glass-secondary min-h-[36px] px-3 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Icon3D name="trash" size={28} />
-                <span>Xóa chat</span>
-              </button>
+
             </div>
           </div>
         </div>
@@ -3874,6 +3867,19 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
       {/* Compact Chat Area + Center Quick Mic */}
       <div className="app-card p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-extrabold app-text-muted">HỘI THOẠI TRỢ LÝ</span>
+          <button
+            type="button"
+            onClick={onClearChat}
+            disabled={messages.length === 0}
+            aria-label="Xóa toàn bộ khung chat Trợ lý AI"
+            className="btn-glass-secondary min-h-[34px] shrink-0 px-3 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Xóa khung chat</span>
+          </button>
+        </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {quickPrompts.map((prompt) => (
             <button
