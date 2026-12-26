@@ -156,8 +156,9 @@ internal object NativeGoogleContactsCalendar {
                                     known.location != event.location || known.startAt != event.startAt)
                             ) {
                                 needsConfirm++
-                                updatedReminders.add(reminderRecord(orderId, event, known.id, "pending_confirmation"))
+                                val pendingRecord = reminderRecord(orderId, event, known.id, "pending_confirmation")
                                     .put("lastError", "Sự kiện đã liên kết có thay đổi; cần xác nhận cập nhật.")
+                                updatedReminders.add(pendingRecord)
                                 continue
                             }
                             if (known != null && allowPatchExisting) {
