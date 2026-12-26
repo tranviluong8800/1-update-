@@ -124,28 +124,14 @@ internal fun NativeCustomerMapDialog(
               });
             }
 
-            const OSM_CACHE_KEY = 'vl_native_osm_cache_v1';
-            function readCache(key, maxAgeMs) {
-              try {
-                const entries = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '[]');
-                if (!Array.isArray(entries)) return null;
-                const entry = entries.find(item => item && item.key === key && Date.now() - item.savedAt <= maxAgeMs);
-                return entry ? entry.value : null;
-              } catch (_) { return null; }
-            }
-            function writeCache(key, value) {
-              try {
-                const entries = JSON.parse(localStorage.getItem(OSM_CACHE_KEY) || '[]');
-                const safe = Array.isArray(entries) ? entries.filter(item => item && item.key !== key) : [];
-                safe.unshift({key:key,savedAt:Date.now(),value:value});
-                localStorage.setItem(OSM_CACHE_KEY, JSON.stringify(safe.slice(0,12)));
-              } catch (_) { }
-            }
+            // Keep geocoded customer addresses only in this dialog's memory.
+            // WebView localStorage is part of the app's persistent LevelDB/backup surface.
+            const geocodeCache = new Map();
 
             async function geocode(address) {
-              const cacheKey = 'geocode:' + address.trim().toLocaleLowerCase('vi');
-              const cached = readCache(cacheKey, 30 * 24 * 60 * 60 * 1000);
-              if (cached) return cached;
+              const cacheKey = address.trim().toLocaleLowerCase('vi');
+              const cached = geocodeCache.get(cacheKey);
+              if (cached) return {...cached, label:address};
               await waitForPublicService();
               const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=vn&accept-language=vi&q=' + encodeURIComponent(address);
               const response = await fetch(url, {headers:{'Accept':'application/json','Accept-Language':'vi'}, cache:'no-store'});
@@ -153,7 +139,7 @@ internal fun NativeCustomerMapDialog(
               const data = await response.json();
               if (!Array.isArray(data) || !data.length) throw new Error('Không tìm thấy địa chỉ: ' + address);
               const point = {lat:Number(data[0].lat), lon:Number(data[0].lon), label:data[0].display_name || address};
-              writeCache(cacheKey, point);
+              geocodeCache.set(cacheKey, {lat:point.lat, lon:point.lon});
               return point;
             }
 
