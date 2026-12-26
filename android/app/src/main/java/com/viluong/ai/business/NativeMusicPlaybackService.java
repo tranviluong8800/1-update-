@@ -117,18 +117,14 @@ public final class NativeMusicPlaybackService extends Service {
             hasAudioFocus = false;
             focusDucked = false;
             resumeOnFocusGain = wantsPlay;
-            if (player != null && player.isPlaying()) {
-                try { player.pause(); } catch (IllegalStateException ignored) {}
-            }
+            pausePlayerSafely();
             publish();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS) {
             focusDucked = false;
             hasAudioFocus = false;
             resumeOnFocusGain = false;
             wantsPlay = false;
-            if (player != null && player.isPlaying()) {
-                try { player.pause(); } catch (IllegalStateException ignored) {}
-            }
+            pausePlayerSafely();
             saveState();
             publish();
         }
@@ -207,7 +203,7 @@ public final class NativeMusicPlaybackService extends Service {
 
             long durationMs = item.optLong("durationMs", 0L);
             long positionMs = Math.max(0L, resumePositionMs);
-            boolean playing = prepared && player != null && player.isPlaying();
+            boolean playing = isPlayerPlayingSafely();
             if (prepared && player != null) {
                 try {
                     positionMs = Math.max(0L, player.getCurrentPosition());
@@ -436,7 +432,7 @@ public final class NativeMusicPlaybackService extends Service {
                         error = "";
                         player.start();
                         userPaused = false;
-                    } catch (IllegalStateException e) {
+                    } catch (Throwable e) {
                         error = "Không thể tiếp tục phát: " + e.getMessage();
                         wantsPlay = false;
                         resumeOnFocusGain = false;
@@ -455,7 +451,7 @@ public final class NativeMusicPlaybackService extends Service {
         }
         else if ("pause".equals(action)) {
             wantsPlay = false; resumeOnFocusGain = false;
-            if (prepared && player != null && player.isPlaying()) player.pause();
+            pausePlayerSafely();
             abandonAudioFocus();
         }
         else if ("next".equals(action)) {
@@ -471,10 +467,10 @@ public final class NativeMusicPlaybackService extends Service {
                 resumePositionMs = 0L;
                 prepareCurrent();
             } else if (prepared && player != null) {
-                player.seekTo(0);
+                seekPlayerSafely(0L);
             }
         }
-        else if ("seek".equals(action)) { if (prepared && player != null) player.seekTo((int)Math.max(0L, pos)); }
+        else if ("seek".equals(action)) { seekPlayerSafely(pos); }
         else if ("volume".equals(action)) { volume = Math.max(0f, Math.min(1f, vol)); applyPlayerGain(); }
         else if ("duck".equals(action)) {
             appDucked = true;
@@ -514,10 +510,42 @@ public final class NativeMusicPlaybackService extends Service {
         publish(byUser);
     }
 
+    private boolean isPlayerPlayingSafely() {
+        MediaPlayer current = player;
+        if (!prepared || current == null) return false;
+        try { return current.isPlaying(); }
+        catch (Throwable error) {
+            Log.w(TAG, "MediaPlayer state query failed", error);
+            return false;
+        }
+    }
+
+    private void pausePlayerSafely() {
+        MediaPlayer current = player;
+        if (current == null) return;
+        try {
+            if (current.isPlaying()) current.pause();
+        } catch (Throwable error) {
+            Log.w(TAG, "MediaPlayer pause failed", error);
+        }
+    }
+
+    private void seekPlayerSafely(long positionMs) {
+        MediaPlayer current = player;
+        if (!prepared || current == null) return;
+        try {
+            current.seekTo((int) Math.min(Integer.MAX_VALUE, Math.max(0L, positionMs)));
+        } catch (Throwable error) {
+            Log.w(TAG, "MediaPlayer seek failed", error);
+        }
+    }
+
     private void applyPlayerGain() {
-        if (player == null) return;
+        MediaPlayer current = player;
+        if (current == null) return;
         float gain = volume * ((appDucked || focusDucked) ? 0.2f : 1f);
-        try { player.setVolume(gain, gain); } catch (IllegalStateException ignored) {}
+        try { current.setVolume(gain, gain); }
+        catch (Throwable error) { Log.w(TAG, "Could not apply native player gain", error); }
     }
 
     private boolean requestAudioFocus() {
@@ -664,7 +692,7 @@ public final class NativeMusicPlaybackService extends Service {
             out.put("title", item != null ? item.optString("title", "") : "");
             out.put("artist", item != null ? item.optString("artist", "") : "");
             out.put("audioPreviewUrl", item != null ? item.optString("audioPreviewUrl", "") : "");
-            out.put("playing", prepared && player != null && player.isPlaying());
+            out.put("playing", isPlayerPlayingSafely());
             out.put("loading", item != null && !prepared && error.isEmpty());
             out.put("positionMs", prepared && player != null ? player.getCurrentPosition() : 0);
             out.put("durationMs", prepared && player != null ? player.getDuration() : 0);

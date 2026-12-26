@@ -38,5 +38,9 @@ assert.ok(service.includes('private long playerGeneration = 0L;'), 'Player repla
 assert.ok(service.includes('playerGeneration++;'), 'Releasing a player must invalidate queued callbacks.');
 assert.ok(service.includes('handleAudioFocusChange(change)'), 'AudioFocus callbacks must be contained by the service lifecycle guard.');
 assert.ok(service.includes('catch (Throwable callbackError)'), 'OEM callback failures must not escape the native service callback.');
+assert.ok(service.includes('private boolean isPlayerPlayingSafely()'), 'Native player state reads must be guarded against OEM IllegalStateException.');
+assert.ok(service.includes('private void pausePlayerSafely()'), 'Pause callbacks must not query or pause a released MediaPlayer directly.');
+assert.ok(service.includes('private void seekPlayerSafely(long positionMs)'), 'Seek callbacks must use the guarded player owner.');
+assert.ok(service.includes('boolean playing = isPlayerPlayingSafely();'), 'Foreground notification state must use guarded player reads.');
 assert.ok(prepare.includes('managedPlayer.prepareAsync();'), 'The managed player must retain asynchronous preparation.');
-console.log('Native Music single-owner stop and player-lifecycle guards: 19 assertions passed.');
+console.log('Native Music single-owner stop and player-lifecycle guards: 23 assertions passed.');
