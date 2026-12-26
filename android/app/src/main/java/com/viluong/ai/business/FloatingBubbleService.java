@@ -1456,58 +1456,18 @@ public class FloatingBubbleService extends Service {
         String command,
         boolean isLocked
     ) {
-        try {
-            Intent intent = new Intent(this, MainActivity.class);
-
-            intent.putExtra(
-                MainActivity.EXTRA_LOCK_SCREEN_WAKE,
-                true
-            );
-
-            intent.putExtra(
-                MainActivity.EXTRA_WAKE_WORD_DETECTED,
-                false
-            );
-
-            intent.putExtra(
-                MainActivity.EXTRA_SKIP_AUTO_LISTEN,
-                true
-            );
-
-            intent.putExtra(
-                MainActivity.EXTRA_PENDING_VOICE_COMMAND,
-                command
-            );
-
-            intent.putExtra(
-                MainActivity.EXTRA_WAKE_SESSION_ID,
-                sessionId
-            );
-
-            intent.putExtra(
-                MainActivity.EXTRA_ASSISTANT_TRIGGER,
-                currentTriggerSource
-            );
-
-            intent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-            );
-
-            MainActivity.authorizeInternalWakeIntent(intent);
-            startActivity(intent);
-            return true;
-
-        } catch (Exception e) {
-            Log.w(
-                TAG,
-                "Background activity launch restricted by Android: "
-                    + e.getMessage()
-            );
-
-            return false;
+        boolean launched = NativeWakeRouter.launch(
+            this,
+            command,
+            isLocked,
+            currentTriggerSource,
+            sessionId,
+            false
+        );
+        if (!launched) {
+            Log.w(TAG, "Background launch of Native Shell was blocked by Android.");
         }
+        return launched;
     }
 
     private String tryInstantLocalTimeDateAnswer(String transcript) {
@@ -2075,32 +2035,14 @@ public class FloatingBubbleService extends Service {
         caption.setElevation(dp(6));
 
         caption.setOnClickListener(v -> {
-            try {
-                Intent open = new Intent(
-                    this,
-                    MainActivity.class
-                );
-
-                open.putExtra(
-                    MainActivity.EXTRA_LOCK_SCREEN_WAKE,
-                    isDeviceLocked()
-                );
-
-                open.putExtra(
-                    MainActivity.EXTRA_SKIP_AUTO_LISTEN,
-                    isSessionActive()
-                );
-
-                open.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                );
-
-                MainActivity.authorizeInternalWakeIntent(open);
-                startActivity(open);
-
-            } catch (Exception ignored) {
-            }
+            NativeWakeRouter.launch(
+                this,
+                "",
+                isDeviceLocked(),
+                currentTriggerSource,
+                currentSessionId,
+                !isSessionActive()
+            );
         });
 
         LinearLayout.LayoutParams capLp =
@@ -2529,44 +2471,20 @@ public class FloatingBubbleService extends Service {
                 nm.createNotificationChannel(ch);
             }
 
-            Intent wakeIntent = new Intent(
+            Intent wakeIntent = NativeWakeRouter.appIntent(context);
+            NativeWakeRouter.launch(
                 context,
-                MainActivity.class
-            );
-
-            wakeIntent.putExtra(
-                MainActivity.EXTRA_LOCK_SCREEN_WAKE,
-                true
-            );
-
-            wakeIntent.putExtra(
-                MainActivity.EXTRA_WAKE_WORD_DETECTED,
+                remainder,
+                true,
+                "wake_tap_notification",
+                0L,
                 remainder == null || remainder.isEmpty()
             );
-
-            if (remainder != null && !remainder.isEmpty()) {
-                wakeIntent.putExtra(
-                    MainActivity.EXTRA_PENDING_VOICE_COMMAND,
-                    remainder
-                );
-
-                wakeIntent.putExtra(
-                    MainActivity.EXTRA_SKIP_AUTO_LISTEN,
-                    true
-                );
-            }
-
-            wakeIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-            );
-            MainActivity.authorizeInternalWakeIntent(wakeIntent);
 
             PendingIntent pi = PendingIntent.getActivity(
                 context,
                 4019,
-                wakeIntent,
+                NativeWakeRouter.appIntent(context),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                     ? PendingIntent.FLAG_IMMUTABLE
                         | PendingIntent.FLAG_UPDATE_CURRENT
