@@ -1458,6 +1458,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <div className="flex items-center gap-1.5 text-[10px]">
                   {videoFullscreen && (
+                    <>
                     <label className="flex items-center gap-1 rounded-full border border-white/25 bg-slate-950/75 px-2 py-1 text-[10px] font-bold text-white">
                       <span>Khung hình</span>
                       <select value={videoDisplayMode} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => {
@@ -1477,6 +1478,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
                       </select>
                     </label>
+                    </>
                   )}
                   {videoVolumeVisible && (
                   <>
