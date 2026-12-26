@@ -40,7 +40,8 @@ assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_weather_sn
 assert.ok(overview.includes('vl-native-overview-refresh-weather'), 'Native Overview weather refresh must call the existing Web weather engine.');
 assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_notification_logs")'), 'Native Overview must load the existing notification activity log.');
 assert.match(overview, /NotificationReaderService\.replayLastNotificationTenTimes\(\s*context\s*,/, 'Native Overview must call the existing Notification Reader service directly with the Activity context.');
-assert.match(overview, /NotificationReaderService\\s*\\.\\s*getStoredRecentNotifications\\(\\s*context\\s*\\)/, 'Native Overview must retrieve the last notification from the existing native notification history.');
+const normalizedOverview = overview.replace(/\s+/g, ' ');
+assert.ok(normalizedOverview.includes('NotificationReaderService .getStoredRecentNotifications(context)'), 'Native Overview must retrieve the last notification from the existing native notification history.');
 assert.ok(overview.includes('it.optString("appName", "")') && overview.includes('it.optString("sender", "")') && overview.includes('it.optString("message", "")'), 'Native replay fallback must preserve the latest app, sender and message content.');
 assert.ok(overview.includes('?: "Kiểm tra đọc thông báo Vĩ Lương Business"'), 'Native replay must retain a safe fallback when no notification is stored.');
 assert.ok(!overview.includes('vl-native-overview-replay-notification'), 'Native Overview notification replay must not depend on a WebView event.');
