@@ -24,16 +24,34 @@ assert.ok(login.includes('firebaseAuth.signInWithCredential(firebaseCredential)'
   'Firebase Authentication must own the signed-in session.');
 assert.ok(login.includes('NativeShellActivity.EXTRA_FIREBASE_UID'),
   'A successful native login must open Native Shell with the active Firebase UID.');
+assert.ok(login.includes('AuthorizationRequest.builder()')
+  && login.includes('Identity.getAuthorizationClient(this)')
+  && login.includes('getAuthorizationResultFromIntent'),
+  'Native login must obtain Google API scopes through Identity AuthorizationClient.');
+for (const scope of [
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/contacts',
+  'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/userinfo.profile',
+]) {
+  assert.ok(login.includes(scope), `Native Google authorization must request ${scope}.`);
+}
+assert.ok(login.includes('NativeGoogleDriveTokenVault.save(this, accessToken, expectedUid, 3500)'),
+  'Google access tokens must be bound to the active Firebase UID and stored in the Keystore vault.');
+assert.ok(login.includes('EXTRA_AUTH_ONLY'),
+  'Settings must be able to reauthorize Google scopes without creating a second Native Shell.');
 assert.doesNotMatch(login, /com\.getcapacitor|android\.webkit\.WebView/,
   'Native sign-in must not depend on Capacitor or an app WebView.');
 assert.ok(gradle.includes("com.google.firebase:firebase-bom:35.3.0")
   && gradle.includes("com.google.firebase:firebase-auth")
   && gradle.includes("androidx.credentials:credentials:1.6.0")
   && gradle.includes("androidx.credentials:credentials-play-services-auth:1.6.0")
-  && gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1"),
+  && gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+  && gradle.includes("com.google.android.gms:play-services-auth:22.0.0"),
   'The native Firebase and Credential Manager dependencies must be present.');
 assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
   && manifest.includes('android:exported="false"'),
   'NativeLoginActivity must be registered as a non-exported internal activity.');
 
-console.log('Native Google/Firebase sign-in source contract: 11 assertions passed.');
+console.log('Native Google/Firebase sign-in source contract: 18 assertions passed.');
