@@ -101,16 +101,10 @@ internal object NativeShellActionRouter {
                 publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã lưu trường in trên Android."))
             }
             "customers:syncGoogleContacts" -> {
-                publishActionResult(context, action, JSONObject()
-                    .put("ok", false)
-                    .put("requestId", payload.optString("requestId", ""))
-                    .put("message", "Chưa có phiên ủy quyền Google Contacts trong Native Shell. Dữ liệu khách hàng trong Room chưa bị thay đổi."))
+                publishActionResult(context, action, NativeGoogleContactsCalendar.syncContact(context, payload))
             }
             "customers:syncGoogleCalendar" -> {
-                publishActionResult(context, action, JSONObject()
-                    .put("ok", false)
-                    .put("requestId", payload.optString("requestId", ""))
-                    .put("message", "Chưa có phiên ủy quyền Google Calendar trong Native Shell. Không tạo sự kiện trùng hoặc ghi lịch khi chưa xác thực."))
+                publishActionResult(context, action, NativeGoogleContactsCalendar.syncCalendar(context, payload))
             }
             else -> {
                 publishActionResult(context, action, JSONObject()
