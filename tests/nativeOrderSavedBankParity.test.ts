@@ -98,7 +98,7 @@ console.log('Native order saved-bank parity regression: 64 assertions passed.');
 
 const reactOrder = readFileSync('src/components/TabOrders.tsx', 'utf8');
 const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx', 'utf8');
-const paymentSheetOpenCalls = reactOrder.match(/setActivePaymentSheet\\('(deposit|shipping|remaining)'\\)/g) || [];
+const paymentSheetOpenCalls = reactOrder.match(/setActivePaymentSheet\('(deposit|shipping|remaining)'\)/g) || [];
 assert.ok(paymentSheetOpenCalls.length >= 3, 'Deposit, shipping and remaining payment actions must open the shared payment sheet.');
 for (const paymentType of ['deposit', 'shipping', 'remaining']) {
   assert.ok(paymentSheetOpenCalls.some((call) => call.includes("'" + paymentType + "'")), 'The shared payment sheet must support ' + paymentType + '.');
