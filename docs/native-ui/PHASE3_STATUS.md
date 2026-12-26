@@ -267,3 +267,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Bổ sung kiểm tra trước khi migrate: chỉ được phép tạo Room Keystore alias mới khi cả năm bảng payload đều chưa có IV hoặc ciphertext. Nếu phát hiện bất kỳ ciphertext nào, mọi payload plaintext cũ chỉ được mã hóa bằng alias đang tồn tại; thiếu/mất alias sẽ giữ nguyên bản gốc và không tạo key thay thế.
 - Cách này vẫn nâng cấp được database đời cũ hoàn toàn plaintext, đồng thời không làm ciphertext hiện có mất khả năng giải mã sau restore hoặc mất Keystore.
 - Regression `nativeRoomPiiPrivacy.test.ts`: 45 assertions.
+
+
+## Chuyển bản chụp DB trước Room vào bộ nhớ riêng tư — 26-12-2026
+
+- Các bản chụp DB/WAL/SHM/Journal mới được lưu dưới `files/VILUONG_BUSINESS_DB_BACKUP` trong internal app storage, không còn ghi mới vào `Android/data/.../Download`. Thư mục này tiếp tục bị loại khỏi Android cloud backup và device transfer.
+- Chia sẻ vẫn dùng FileProvider cấp quyền đọc tạm thời qua system Sharesheet; không mở quyền truy cập rộng. Các archive cũ ở external-files path được giữ nguyên, không di chuyển hoặc xóa.
+- Regression `nativePreRoomBackupArchiveSafety.test.ts` tăng lên 11 assertions, xác nhận internal path, FileProvider và backup exclusions.

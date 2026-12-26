@@ -553,3 +553,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Legacy payload migration first scans all five Room payload tables. It may initialize the Room AES-GCM alias only if no row in any table has an IV or ciphertext; in that all-plaintext case, there is no ciphertext that could become unreadable due to alias replacement.
 - If any ciphertext exists, migration uses `encryptWithExistingKey()` only. A missing alias, partial crypto metadata, decrypt failure or mismatch preserves plaintext rather than generating a replacement key.
 - Regression `nativeRoomPiiPrivacy.test.ts` now verifies the conditional key-creation gate. Runtime restore/alias-loss behavior remains an Android forensic gate.
+
+
+## Addendum 16 — Store new pre-Room raw database archives in app-private storage (26-12-2026)
+
+- New pre-Room SQLite/WAL/SHM/journal snapshots are written under the application's internal `files/VILUONG_BUSINESS_DB_BACKUP` directory, not external app-specific Downloads. FileProvider grants temporary read access only when the user explicitly shares an archive; the existing system Sharesheet action remains unchanged.
+- Android legacy and modern backup rules continue excluding this file path. Previously created archives under older external-files locations are retained untouched; no automatic migration or deletion is performed.
+- Expanded `nativePreRoomBackupArchiveSafety.test.ts` to 11 assertions, covering internal storage, the FileProvider path and backup exclusions. Actual filesystem/backup forensic validation remains an Android runtime gate.

@@ -7,7 +7,6 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
-import android.os.Environment;
 import android.util.Log;
 
 import androidx.core.content.FileProvider;
@@ -67,10 +66,10 @@ public class NativeDatabaseBackupPlugin extends Plugin {
             return;
         }
 
-        File externalDownloads = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-        File outputRoot = externalDownloads != null
-            ? new File(externalDownloads, "VILUONG_BUSINESS_DB_BACKUP")
-            : new File(app.getFilesDir(), "VILUONG_BUSINESS_DB_BACKUP");
+        // Keep the raw pre-Room database archive in app-private internal storage.
+        // Sharing remains available through FileProvider's <files-path> grant.
+        // Existing archives at older external-files locations are never moved or deleted.
+        File outputRoot = new File(app.getFilesDir(), "VILUONG_BUSINESS_DB_BACKUP");
         File staging = new File(app.getNoBackupFilesDir(), "vl_db_pre_room_capture");
         try {
             deleteRecursively(staging);

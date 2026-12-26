@@ -128,4 +128,4 @@ assert.ok(cipher.includes('public static String[] encryptWithExistingKey(String 
 assert.ok(cipher.includes('cipher.init(Cipher.ENCRYPT_MODE, getExistingKey())'),
   'Legacy migration encryption must never create a replacement Keystore key.');
 
-console.log('Native Room PII summary privacy: 45 assertions passed.');
+console.log('Native Room PII summary privacy: 48 assertions passed.');
