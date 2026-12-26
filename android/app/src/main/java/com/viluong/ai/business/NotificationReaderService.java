@@ -251,7 +251,19 @@ public class NotificationReaderService extends NotificationListenerService {
                         KEY_QUICK_TILE_READER_REASON,
                         reason == null ? "" : reason
                 )
-                .apply();
+                .commit();
+
+        // OFF stops only the notification TTS channel; assistant speech and wake
+        // settings remain untouched.
+        if (!enabled) {
+            AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+            if (coordinator != null) coordinator.stopNotificationTtsOnly();
+        }
+        NotificationReaderTileService.requestTileSync(appContext);
+        ViLuongBridgePlugin.emitQuickSettingsFeatureStateChanged(
+                appContext,
+                reason == null ? "notification_reader_state_changed" : reason
+        );
 
         Log.i(
                 TAG,
