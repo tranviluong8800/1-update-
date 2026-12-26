@@ -103,6 +103,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
     setStep('method_and_amount');
     setErrorMsg('');
     setBankSearch('');
+    setReceivedAt(toLocalDateTimeInput(initialValue?.paidAt));
 
     const initMethod = initialValue?.method ?? null;
     setSelectedMethod(initMethod);
@@ -199,6 +200,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
       onSave({
         method: 'cash',
         amount: parsedAmount,
+        paidAt: new Date(receivedAt).toISOString(),
       });
       onClose();
     } else {
@@ -220,6 +222,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
     onSave({
       method: 'transfer',
       amount: parsedAmount,
+      paidAt: new Date(receivedAt).toISOString(),
       bankName: selectedBank.shortName,
       bankCode: selectedBank.code,
       bankLogo: selectedBank.logo,
