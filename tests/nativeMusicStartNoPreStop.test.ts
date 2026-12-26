@@ -114,8 +114,7 @@ assert.match(
 );
 assert.ok(!bubbleMusicBlock.includes('beginRecognition(') && !bubbleMusicBlock.includes('startWakeListening'),
   'Floating bubble music handoff must not create a second microphone engine.');
-assert.ok(!bubbleMusicBlock.includes('beginRecognition(') && !bubbleMusicBlock.includes('startWakeListening'),
-  'Floating bubble music handoff must not create a second microphone engine.');
+
 assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bubble no longer launches a separate external music player directly.');
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
