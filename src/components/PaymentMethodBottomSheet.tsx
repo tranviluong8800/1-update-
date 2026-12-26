@@ -224,12 +224,32 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[95] bg-slate-900/45 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chọn hình thức nhận tiền"
+      data-no-tab-swipe="true"
       onClick={onClose}
+      onTouchStart={(event) => event.stopPropagation()}
+      onTouchMove={(event) => event.stopPropagation()}
+      onTouchEnd={(event) => event.stopPropagation()}
+      onTouchCancel={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerMove={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onPointerCancel={(event) => event.stopPropagation()}
     >
       <div
         className="app-card w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
+        onTouchMove={(event) => event.stopPropagation()}
+        onTouchEnd={(event) => event.stopPropagation()}
+        onTouchCancel={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerMove={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onPointerCancel={(event) => event.stopPropagation()}
       >
         {/* Bottom Sheet Drag Pill & Header */}
         <div className="space-y-2 shrink-0">
