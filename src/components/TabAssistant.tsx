@@ -1006,7 +1006,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
       stage = 'search-and-start-player';
       const outcome = await playOrSearchMedia(query, kind, {
-        openSearchAutomatically: false,
+        // Android full tracks are handed to the official YouTube Music app when no
+        // authorized in-app audio stream exists; other platforms keep manual links.
+        openSearchAutomatically: isNativeAndroid() && kind === 'music',
         searchOnlyMode: false,
         openFull: kind === 'music' ? false : undefined,
       });
@@ -4014,20 +4016,26 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                         key={opt.id + opt.label}
                         type="button"
                         onClick={() => {
-                          if (isNativeAndroid() && (opt.id.startsWith('assistant-media-music-youtube_music-') || opt.url.startsWith('https://music.youtube.com/'))) {
-                            void openMediaExternalOption({
-                              id: 'youtube_music',
-                              label: opt.label,
-                              url: opt.url,
-                            }).then((opened) => {
-                              if (!opened) {
-                                showCapsuleNotice({
-                                  severity: 'warning',
-                                  title: 'Không mở được YouTube Music',
-                                  message: 'Anh kiểm tra YouTube Music đã được cài đặt chưa, hoặc mở liên kết bằng trình duyệt.',
-                                });
-                              }
-                            });
+                          if (opt.id.startsWith('assistant-media-music-')) {
+                            const sourceId = opt.id
+                              .replace(/^assistant-media-music-/, '')
+                              .replace(/-\\d+$/, '');
+                            const allowedSources = ['youtube_music', 'youtube', 'zing_mp3', 'nhaccuatui', 'browser'] as const;
+                            if (allowedSources.includes(sourceId as (typeof allowedSources)[number])) {
+                              void openMediaExternalOption({
+                                id: sourceId as (typeof allowedSources)[number],
+                                label: opt.label,
+                                url: opt.url,
+                              }).then((opened) => {
+                                if (!opened) {
+                                  showCapsuleNotice({
+                                    severity: 'warning',
+                                    title: `Không mở được ${opt.label}`,
+                                    message: 'Anh kiểm tra ứng dụng nguồn đã cài đặt hoặc thử mở liên kết bằng trình duyệt.',
+                                  });
+                                }
+                              });
+                            }
                             return;
                           }
                           openMovieInApp(msg.movieInfo?.title || opt.label, opt.url);
