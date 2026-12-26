@@ -76,6 +76,11 @@ assert.ok(!assistant.includes('stopMusic(true, true)'), 'Assistant bottom contro
 assert.ok(mediaStore.includes('stopMusic(clearTrack = false, byUser = false)'), 'Music stop can distinguish explicit user Stop from automatic source replacement.');
 assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUser });"), 'Explicit user Stop is carried through the single music controller.');
 assert.ok(mediaSearch.includes("if (isNativeAndroid() && kind === 'music')"), 'Android music searches use the native-only direct-stream policy.');
+assert.ok(mediaSearch.includes('searchBackendMediaEndpoint(query, kind, limit)') && mediaSearch.includes('audioPreviewUrl && /^https?:\\/\\//i.test(item.audioPreviewUrl)'), 'Android first accepts only a real direct audio URL from the configured backend.');
+assert.ok(mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'Android falls back to a clearly labeled legal AAC preview inside the app.');
+assert.ok(mediaStore.includes("const keepAndroidMusicInsideApp = isNativeAndroid() && kind === 'music';"), 'Android voice music requests never hand off automatically to an external music app.');
+assert.ok(mediaStore.includes('if (!keepAndroidMusicInsideApp && options?.openSearchAutomatically !== false && targetOpt)'), 'External search fallback remains available for non-Android music and video without hijacking Android music playback.');
+
 assert.ok(mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'Legal direct AAC preview remains the Android fallback.');
 assert.ok(service.includes('stopAndClear(true);'), 'Notification Stop is reported as a user stop so the UI clears.');
 const bubbleMusicStart = bubbleService.indexOf('if (isMusicIntent) {');
