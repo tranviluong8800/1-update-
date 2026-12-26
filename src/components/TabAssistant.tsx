@@ -1006,6 +1006,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     const context = `kind=${kind}; source=${source}; query=${query}`;
     let stage = 'enter-safe-mode';
     try {
+      console.info('[VL-MEDIA-SAFE-START]', context);
       // Isolate both global and Web-tab player trees before any metadata lookup.
       onSetAssistantMediaSafeMode(true);
       setShowMiniBrowser(false);
