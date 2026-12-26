@@ -26,9 +26,9 @@ assert.ok(service.includes('SPOKEN_NOTIFICATION_TTL_MS'), 'Read-once ledger must
 assert.ok(service.includes('KEY_SPOKEN_NOTIFICATION_KEYS'), 'Read-once ledger must persist across service/process restarts.');
 assert.ok(service.includes('notificationIdentityPrefix(pkg, sbn.getTag(), notifId)'), 'Dedupe key must include package, tag and notification ID.');
 assert.ok(service.includes('sha256NotificationContent(sender, message)'), 'Dedupe key must include a content hash.');
-assert.ok(service.includes('if (!markNotificationReadOnce(readOnceKey, now))'), 'Already-read notifications must never re-enter TTS.');
+assert.ok(service.includes('if (willSpeakNative && !markNotificationReadOnce(readOnceKey, now))'), 'Only notifications actually queued for Native TTS are marked read-once.');
 assert.ok(service.includes('onNotificationRemoved(StatusBarNotification sbn)'), 'Notification dismiss callback must be handled.');
-assert.ok(service.includes('clearSpokenNotificationKeysFor(sbn)'), 'Explicit dismissal must clear the matching read-once key.');
+assert.ok(service.includes('Never clear the read-once ledger on dismissal, click, timeout or repost.'), 'Dismissal/repost must not reset the 24-hour read-once key.');
 assert.ok(service.includes('pkg.equals(getPackageName())'), 'The app must ignore its own notifications.');
 assert.ok(service.includes('isProgressOnlyNotification(notification)'), 'Progress-only status cards must be ignored.');
 assert.ok(service.includes('!extras.containsKey(Notification.EXTRA_MESSAGES)'), 'Progress filter must preserve messaging-style notifications.');
