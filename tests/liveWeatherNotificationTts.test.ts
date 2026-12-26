@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const app = readFileSync('src/App.tsx', 'utf8');
+const engine = readFileSync('src/utils/assistantEngine.ts', 'utf8');
+const tab = readFileSync('src/components/TabNotifications.tsx', 'utf8');
+const receiver = readFileSync('android/app/src/main/java/com/viluong/ai/business/WeatherAlertReceiver.java', 'utf8');
+const boot = readFileSync('android/app/src/main/java/com/viluong/ai/business/BootCompletedReceiver.java', 'utf8');
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+
+assert.match(app, /return \{ \.\.\.cached, fromCache: true, dataNote:/, 'Cached weather must be explicitly marked stale.');
+assert.match(app, /setWeatherAlertSchedule\(/, 'App must configure the native background weather alarm.');
+assert.match(app, /setWeatherError\(message\);\s*setWeatherLoading\(false\)/, 'No-location startup must stop loading and show an actionable status.');
+assert.match(app, /settings\.weatherAlertEnabled !== false && settings\.stormAlertEnabled !== false/, 'Turning off the weather alert switch must disable the scheduler.');
+assert.match(engine, /const DEFAULT_CURRENT_WEATHER_LOCATION = '';/, 'No hardcoded default city may be reported as current location.');
+assert.match(engine, /const cleaned = \(locationLabel \|\| ''\)\.trim\(\);\s*if \(!cleaned\) return null;/, 'Weather lookup without GPS or a selected location must fail closed.');
+assert.match(engine, /cacheTtlMs: -1/, 'Weather forecast endpoints must never fall back to stale public-response cache.');
+assert.match(tab, /DỮ LIỆU CŨ/, 'The weather tab must label cached readings as old.');
+assert.match(receiver, /setAndAllowWhileIdle/, 'Native alarm must wake during Doze within Android policy.');
+assert.match(receiver, /CHECK_INTERVAL_MS = 15L \* 60L \* 1000L/, 'Weather checks must be re-armed periodically.');
+assert.match(receiver, /eventAt > now \+ 60L \* 60L \* 1000L/, 'Only weather events within the next hour qualify.');
+assert.match(receiver, /KEY_LAST_EVENT/, 'A persisted event signature must prevent repeated alerts.');
+assert.match(receiver, /enqueueNotificationSpeech\(message, false\)/, 'Weather warning must enter the Notification TTS queue.');
+assert.doesNotMatch(receiver, /enqueueAssistantSpeech/, 'Weather warning must never enter the Assistant Work speech queue.');
+assert.match(boot, /WeatherAlertReceiver\.restoreSchedule\(safeContext\)/, 'The alarm must be restored after boot or app replacement.');
+assert.match(manifest, /android:name="\.WeatherAlertReceiver"/, 'The native alarm receiver must be registered.');
+
+console.log('Live weather cache and background Notification-TTS regression: 16 assertions passed.');

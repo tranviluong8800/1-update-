@@ -99,7 +99,7 @@ export const DynamicWeatherIsland: React.FC<DynamicWeatherIslandProps> = ({
                 )}
                 {weather?.sourceName && (
                   <p className="text-[10px] text-white/55">
-                    Nguồn: {weather.sourceName} · Cập nhật {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                    {weather.fromCache ? 'DỮ LIỆU CŨ · ' : ''}Nguồn: {weather.sourceName} · Cập nhật {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                   </p>
                 )}
                 {stormBadge && stormBadge.pendingDeliveries > 0 && <p className="text-xs font-bold text-amber-300">Có {stormBadge.pendingDeliveries} đơn cần giao hôm nay.</p>}

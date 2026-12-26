@@ -348,6 +348,8 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".WeatherAlertReceiver" android:enabled="true" android:exported="false" />
+
         <!-- Auto-start after reboot or app update -->
         <receiver
             android:name=".BootCompletedReceiver"

@@ -29,6 +29,8 @@ public class BootCompletedReceiver extends BroadcastReceiver {
                     NotificationReaderService.migrateLegacyRecentNotificationPrefs(safeContext);
                 }
 
+                WeatherAlertReceiver.restoreSchedule(safeContext);
+
                 // Re-arm widget updates independently from the background voice preference.
                 android.appwidget.AppWidgetManager widgets =
                     android.appwidget.AppWidgetManager.getInstance(safeContext);

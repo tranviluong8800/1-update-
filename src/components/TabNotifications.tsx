@@ -114,6 +114,8 @@ interface TabNotificationsProps {
   notifications: NotificationItem[];
   notificationLogs?: NotificationLogEntry[];
   weather: WeatherState | null;
+  weatherLoading?: boolean;
+  weatherError?: string;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdateApps: (apps: MonitoredApp[]) => void;
   onReadNotification: (item: NotificationItem) => void;
@@ -134,6 +136,8 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
   notifications,
   notificationLogs = [],
   weather,
+  weatherLoading = false,
+  weatherError = '',
   onUpdateSettings,
   onUpdateApps,
   onReadNotification,
@@ -1214,11 +1218,14 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
                 <span>
                   {weather.city}: {weather.tempC}°C · {weather.condition}
                   <span className="block text-[10px] app-text-muted">
+                    {weather.fromCache ? 'DỮ LIỆU CŨ · ' : 'Dữ liệu trực tiếp · '}
                     {weather.sourceName ? `Nguồn: ${weather.sourceName} · ` : ''}
                     Cập nhật {new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                   </span>
+                  {weather.dataNote && <span className="block text-[10px] text-amber-600">{weather.dataNote}</span>}
+                  {weatherError && <span className="block text-[10px] text-rose-600">{weatherError}</span>}
                 </span>
-              ) : 'Chưa có dữ liệu thời tiết mới từ GPS.'}
+              ) : weatherLoading ? 'Đang cập nhật thời tiết từ vị trí hiện tại…' : (weatherError || 'Chưa có dữ liệu thời tiết. Kiểm tra GPS và kết nối mạng.')}
             </p>
             <button
               type="button"

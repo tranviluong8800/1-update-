@@ -6615,6 +6615,19 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setWeatherAlertSchedule(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        String locationLabel = call.getString("locationLabel", "");
+        Double lat = call.getData().has("lat") && !call.getData().isNull("lat") ? call.getDouble("lat") : null;
+        Double lon = call.getData().has("lon") && !call.getData().isNull("lon") ? call.getDouble("lon") : null;
+        boolean scheduled = WeatherAlertReceiver.configure(getContext(), enabled, locationLabel, lat, lon);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("scheduled", scheduled);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void syncWeatherWidgetReminder(PluginCall call) {
         String text = call.getString("text", "Nhắc việc & lịch giao");
         if (text == null || text.trim().isEmpty()) text = "Nhắc việc & lịch giao";

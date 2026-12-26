@@ -809,8 +809,14 @@ export default function App() {
     openBluetooth?: boolean;
     autoSaveJpg?: boolean;
   }>({});
-  const [weather, setWeather] = useState<WeatherState | null>(() => loadStorage<WeatherState | null>('vl_weather_snapshot', null));
-  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weather, setWeather] = useState<WeatherState | null>(() => {
+    const cached = loadStorage<WeatherState | null>('vl_weather_snapshot', null);
+    if (!cached || !Number.isFinite(Date.parse(cached.checkedAt || ''))) return null;
+    const savedAt = new Date(cached.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+    return { ...cached, fromCache: true, dataNote: `Dữ liệu lưu lúc ${savedAt}; chưa xác minh thời tiết hiện tại.` };
+  });
+  const [weatherLoading, setWeatherLoading] = useState(true);
+  const [weatherError, setWeatherError] = useState('');
   const [rainAlertMessage, setRainAlertMessage] = useState<string | null>(null);
   const [stormBadge, setStormBadge] = useState<{
     badgeText: string;
@@ -3598,8 +3604,10 @@ export default function App() {
   };
 
   const runAutoStormCheck = async (forceTestAlert = false, speakOnSuccess = false, allowWhenDisabled = false) => {
-    const enabled = (settings.stormAlertEnabled ?? settings.weatherAlertEnabled) !== false;
+    const enabled = settings.weatherAlertEnabled !== false && settings.stormAlertEnabled !== false;
     if (!enabled && !forceTestAlert && !speakOnSuccess && !allowWhenDisabled) return;
+    setWeatherLoading(true);
+    setWeatherError('');
 
     const todayStr = new Date().toISOString().slice(0, 10);
     const pendingToday = orders.filter(
@@ -3648,9 +3656,18 @@ export default function App() {
       // Fall back cleanly
     }
 
-    const fallbackCity = settings.manualWeatherLocation?.trim() || ''; 
+    const fallbackCity = settings.manualWeatherLocation?.trim() || '';
+    if (isNativeAndroid()) {
+      const bridge = getBridge();
+      if (bridge?.setWeatherAlertSchedule) {
+        void bridge.setWeatherAlertSchedule({ enabled, locationLabel: fallbackCity, lat: gpsCoords?.lat, lon: gpsCoords?.lon }).catch(() => {});
+      }
+    }
     if (!gpsCoords && !fallbackCity) {
-      showCapsuleNotice({ severity: 'info', title: 'Đang định vị...', message: 'Chưa xác minh được vị trí qua mạng di động hoặc Wi-Fi. Giữ dữ liệu thời tiết đã lưu gần nhất.' });
+      const message = 'Chưa có quyền vị trí hoặc chưa xác định được GPS. Cấp quyền vị trí hoặc chọn địa điểm thủ công để cập nhật thời tiết.';
+      setWeatherError(message);
+      setWeatherLoading(false);
+      showCapsuleNotice({ severity: 'info', title: 'Chưa xác định vị trí', message });
       return;
     }
     let forecast: Awaited<ReturnType<typeof fetchDetailedRainForecast>> = null;
@@ -3661,6 +3678,8 @@ export default function App() {
     }
 
     if (!forecast) {
+      setWeatherError('Không kết nối được nguồn dự báo thời tiết. Dữ liệu đang hiển thị (nếu có) là dữ liệu lưu cũ.');
+      setWeatherLoading(false);
       setStormBadge(null);
       setRainAlertMessage(null);
       {
@@ -3712,6 +3731,8 @@ export default function App() {
       })),
       fishing: forecast.fishing,
     });
+    setWeatherLoading(false);
+    setWeatherError('');
     saveStorageSafe('vl_weather_snapshot', {
       city: forecast.city, tempC: forecast.tempC, condition: forecast.condition,
       weatherCode: forecast.weatherCode ?? -1, humidity: forecast.humidity, windKmh: forecast.windKmh,
@@ -3829,15 +3850,24 @@ export default function App() {
   }, [appReady, settings.proactiveNotifAssistantEnabled, settings.proactiveNotifVoiceEnabled, settings.assistantEnabled, settings.proactiveQuietHoursEnabled, settings.proactiveQuietStartHour, settings.proactiveQuietEndHour]);
 
   useEffect(() => {
+    if (!appReady || !isNativeAndroid()) return;
+    const bridge = getBridge();
+    if (!bridge?.setWeatherAlertSchedule) return;
+    const enabled = settings.weatherAlertEnabled !== false && settings.stormAlertEnabled !== false;
+    void bridge.setWeatherAlertSchedule({ enabled, locationLabel: settings.manualWeatherLocation?.trim() || '' }).catch(() => {});
+  }, [appReady, settings.stormAlertEnabled, settings.weatherAlertEnabled, settings.manualWeatherLocation]);
+
+  useEffect(() => {
     if (!appReady) return;
-    const stormOn = (settings.stormAlertEnabled ?? settings.weatherAlertEnabled) !== false;
+    const stormOn = settings.weatherAlertEnabled !== false && settings.stormAlertEnabled !== false;
     if (!stormOn) {
+      setWeatherLoading(false);
       setStormBadge(null);
       return;
     }
     const initTimer = window.setTimeout(() => {
       void runAutoStormCheck(false, false).catch(() => {});
-    }, 2500);
+    }, 1200);
     const interval = window.setInterval(() => {
       void runAutoStormCheck(false, false).catch(() => {});
     }, 10 * 60 * 1000);
@@ -3883,7 +3913,7 @@ export default function App() {
     try {
       await runAutoStormCheck(false, false, true);
     } catch {
-      setWeather(null);
+      setWeatherError('Nguồn thời tiết chưa phản hồi. Dữ liệu đang hiển thị (nếu có) là dữ liệu lưu cũ.');
       showCapsuleNotice({
         severity: 'warning',
         title: 'Không lấy được thời tiết',
@@ -6977,6 +7007,8 @@ export default function App() {
               notifications={notifications}
               notificationLogs={notificationLogs}
               weather={weather}
+              weatherLoading={weatherLoading}
+              weatherError={weatherError}
               onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
               onUpdateApps={setApps}
               onReadNotification={handleReadNotification}

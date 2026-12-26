@@ -193,6 +193,7 @@ export interface ViLuongBridgePlugin {
   setWeatherWidgetStyle?: (options: { style: number }) => Promise<{ ok: boolean; style?: number; widgetCount?: number }>;
   syncWeatherWidgetWeather?: (options: { city: string; condition: string; tempC: number; tempMaxC?: number | null; tempMinC?: number | null; weatherCode?: number }) => Promise<{ ok: boolean; synced?: boolean; reason?: string }>;
   syncWeatherWidgetReminder?: (options: { text: string }) => Promise<{ ok: boolean }>;
+  setWeatherAlertSchedule?: (options: { enabled: boolean; locationLabel?: string; lat?: number; lon?: number }) => Promise<{ ok: boolean; scheduled?: boolean }>;
   requestNotificationAccess: () => Promise<{ granted: boolean; opened?: boolean }>;
   isNotificationAccessEnabled: () => Promise<{ enabled: boolean }>;
   requestPostNotificationsPermission: () => Promise<{ granted: boolean }>;

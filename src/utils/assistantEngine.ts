@@ -829,7 +829,7 @@ function extractCityFromWeatherQuery(text: string): string {
     /(?:ở|tại)\s+([A-ZÀ-Ỹa-zà-ỹ0-9\s]{2,25}?)(?:\s+(?:hôm nay|tối nay|ngày mai|có mưa|thế nào|sao)|\?|$)/i
   );
   if (customMatch?.[1]?.trim()) return customMatch[1].trim();
-  return DEFAULT_CURRENT_WEATHER_LOCATION;
+  return '';
 }
 
 export function detectLocalIntent(
@@ -1416,7 +1416,7 @@ export async function fetchLiveWeatherVietnam(
     }>(`https://wttr.in/${encodeURIComponent(cityName)}?format=j1`, {
       timeoutMs: 8000,
       preferNativeOnAndroid: true,
-      cacheTtlMs: 0,
+      cacheTtlMs: -1,
     });
     const liveCurrent = backup.fromCache ? undefined : backup.data?.current_condition?.[0];
     const temp = Number(liveCurrent?.temp_C);
@@ -1773,7 +1773,8 @@ function scoreFishingHours(data: {
     const gust = Number(data.hourly?.wind_gusts_10m?.[i] ?? currentGustKmh);
     const hourlyWind = Number(data.hourly?.wind_speed_10m?.[i] ?? currentWindKmh);
     const wind = Math.max(hourlyWind, Math.min(gust, hourlyWind + 12));
-    const temp = Number(data.hourly?.temperature_2m?.[i] ?? data.current?.temperature_2m ?? 26);
+    const temp = Number(data.hourly?.temperature_2m?.[i] ?? data.current?.temperature_2m);
+    if (!Number.isFinite(temp)) continue;
     let score = 100;
     if (probability >= 70) score -= 40; else if (probability >= 45) score -= 22; else if (probability >= 25) score -= 10;
     if (rainMm >= 2) score -= 30; else if (rainMm >= 0.5) score -= 15;
@@ -1808,7 +1809,7 @@ function scoreFishingHours(data: {
   return { score: bestScore, rating, bestHours, detail, pressureTrendHpa: pressureAvailable ? Number(pressureTrend.toFixed(1)) : undefined, pressureAvailable, alertMessage };
 }
 
-const DEFAULT_CURRENT_WEATHER_LOCATION = 'Bình Trị Đông, TP. Hồ Chí Minh, Việt Nam';
+const DEFAULT_CURRENT_WEATHER_LOCATION = '';
 
 function compactWeatherLocation(address: string): string {
   const parts = address.split(',').map((part) => part.trim()).filter(Boolean);
@@ -1827,7 +1828,7 @@ async function resolveStormLocationCoords(
   coords?: { lat: number; lon: number }
 ): Promise<{ lat: number; lon: number; resolvedLocation: string } | null> {
   if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon)) {
-    let resolvedLocation = (locationLabel || DEFAULT_CURRENT_WEATHER_LOCATION).trim();
+    let resolvedLocation = (locationLabel || '').trim() || 'Vị trí GPS';
     try {
       const reverseAddress = await Promise.race([
         osmReverseGeocode(coords.lat, coords.lon),
@@ -1842,7 +1843,7 @@ async function resolveStormLocationCoords(
     return { lat: coords.lat, lon: coords.lon, resolvedLocation };
   }
 
-  const cleaned = (locationLabel || DEFAULT_CURRENT_WEATHER_LOCATION).trim();
+  const cleaned = (locationLabel || '').trim();
   if (!cleaned) return null;
   try {
     const geocoded = await Promise.race([
@@ -1901,7 +1902,7 @@ export async function fetchDetailedRainForecast(
     const forecastResponse = await fetchPublicJsonWithMeta<OpenMeteoForecastData>(url, {
       timeoutMs: 8000,
       preferNativeOnAndroid: true,
-      cacheTtlMs: 0,
+      cacheTtlMs: -1,
     });
 
     let data: OpenMeteoForecastData | null = forecastResponse.fromCache ? null : forecastResponse.data;
@@ -1961,7 +1962,7 @@ export async function fetchDetailedRainForecast(
       }>(backupUrl, {
         timeoutMs: 8000,
         preferNativeOnAndroid: true,
-        cacheTtlMs: 0,
+        cacheTtlMs: -1,
       });
       const current = backup.fromCache ? undefined : backup.data?.current_condition?.[0];
       const currentTemp = Number(current?.temp_C);
