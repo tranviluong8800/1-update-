@@ -47,7 +47,7 @@ const clearEnd = app.indexOf('const handleCreateOrderFromProactiveSuggestion', c
 const clearVoice = app.slice(clearStart, clearEnd);
 assert.ok(clearVoice.includes('window.clearTimeout(proactiveReplyTimerRef.current)'), 'User actions must cancel the pending voice-reply timeout.');
 assert.ok(clearVoice.includes('setActiveProactiveVoiceSuggestion(null)'), 'User actions must clear the active Assistant Work voice session.');
-assert.ok(clearVoice.includes('setAssistantStopSignal((value) => value + 1)'), 'User actions must signal the active native mic owner to stop immediately.');
+assert.ok(clearVoice.includes('void nativeStopAssistantSpeechOnly();'), 'User actions must stop the active native assistant mic owner immediately.');
 assert.ok(clearVoice.includes('activeProactiveVoiceSuggestionRef.current?.id'), 'Mic cancellation must use a synchronous ref rather than a stale React state closure.');
 const activeRefStart = app.indexOf('const activeProactiveVoiceSuggestionRef = useRef');
 const activeRefEnd = app.indexOf('const proactiveReplyTimerRef', activeRefStart);
