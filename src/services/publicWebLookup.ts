@@ -122,7 +122,10 @@ export async function fetchPublicText(
 ): Promise<{ ok: boolean; status: number; body: string; finalUrl: string; error?: string; fromCache?: boolean; cachedAt?: number }> {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_LOOKUP_TIMEOUT_MS;
   const preferNative = options?.preferNativeOnAndroid !== false && isNativeAndroid();
-  const cached = readPublicLookupCache(url, options?.cacheTtlMs ?? PUBLIC_LOOKUP_CACHE_TTL_MS);
+  // cacheTtlMs=0 means live-only: bypass both cache reads and global-cache pruning.
+  const cached = options?.cacheTtlMs === 0
+    ? null
+    : readPublicLookupCache(url, options?.cacheTtlMs ?? PUBLIC_LOOKUP_CACHE_TTL_MS);
   if (preferNative) {
     const nativeRes = await nativeFetchPublicWebUrl(url, timeoutMs);
     if (nativeRes.ok && nativeRes.body) {

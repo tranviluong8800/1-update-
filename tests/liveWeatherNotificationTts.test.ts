@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync('src/App.tsx', 'utf8');
 const engine = readFileSync('src/utils/assistantEngine.ts', 'utf8');
 const tab = readFileSync('src/components/TabNotifications.tsx', 'utf8');
+const publicLookup = readFileSync('src/services/publicWebLookup.ts', 'utf8');
 const receiver = readFileSync('android/app/src/main/java/com/viluong/ai/business/WeatherAlertReceiver.java', 'utf8');
 const boot = readFileSync('android/app/src/main/java/com/viluong/ai/business/BootCompletedReceiver.java', 'utf8');
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
@@ -14,7 +15,8 @@ assert.match(app, /setWeatherError\(message\);\s*setWeatherLoading\(false\)/, 'N
 assert.match(app, /settings\.weatherAlertEnabled !== false && settings\.stormAlertEnabled !== false/, 'Turning off the weather alert switch must disable the scheduler.');
 assert.match(engine, /const DEFAULT_CURRENT_WEATHER_LOCATION = '';/, 'No hardcoded default city may be reported as current location.');
 assert.match(engine, /const cleaned = \(locationLabel \|\| ''\)\.trim\(\);\s*if \(!cleaned\) return null;/, 'Weather lookup without GPS or a selected location must fail closed.');
-assert.match(engine, /cacheTtlMs: -1/, 'Weather forecast endpoints must never fall back to stale public-response cache.');
+assert.match(engine, /cacheTtlMs: 0/, 'Weather forecast endpoints must be live-only.');
+assert.match(publicLookup, /options\?\.cacheTtlMs === 0\s*\?\s*null\s*:\s*readPublicLookupCache/, 'Live-only weather requests must bypass cache without pruning other app caches.');
 assert.match(tab, /DỮ LIỆU CŨ/, 'The weather tab must label cached readings as old.');
 assert.match(receiver, /setAndAllowWhileIdle/, 'Native alarm must wake during Doze within Android policy.');
 assert.match(receiver, /CHECK_INTERVAL_MS = 15L \* 60L \* 1000L/, 'Weather checks must be re-armed periodically.');

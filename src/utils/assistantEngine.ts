@@ -1416,7 +1416,7 @@ export async function fetchLiveWeatherVietnam(
     }>(`https://wttr.in/${encodeURIComponent(cityName)}?format=j1`, {
       timeoutMs: 8000,
       preferNativeOnAndroid: true,
-      cacheTtlMs: -1,
+      cacheTtlMs: 0,
     });
     const liveCurrent = backup.fromCache ? undefined : backup.data?.current_condition?.[0];
     const temp = Number(liveCurrent?.temp_C);
@@ -1902,7 +1902,7 @@ export async function fetchDetailedRainForecast(
     const forecastResponse = await fetchPublicJsonWithMeta<OpenMeteoForecastData>(url, {
       timeoutMs: 8000,
       preferNativeOnAndroid: true,
-      cacheTtlMs: -1,
+      cacheTtlMs: 0,
     });
 
     let data: OpenMeteoForecastData | null = forecastResponse.fromCache ? null : forecastResponse.data;
@@ -1962,7 +1962,7 @@ export async function fetchDetailedRainForecast(
       }>(backupUrl, {
         timeoutMs: 8000,
         preferNativeOnAndroid: true,
-        cacheTtlMs: -1,
+        cacheTtlMs: 0,
       });
       const current = backup.fromCache ? undefined : backup.data?.current_condition?.[0];
       const currentTemp = Number(current?.temp_C);
