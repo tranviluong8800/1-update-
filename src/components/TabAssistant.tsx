@@ -4002,7 +4002,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                         key={opt.id + opt.label}
                         type="button"
                         onClick={() => {
-                          if (isNativeAndroid() && opt.id.startsWith('assistant-media-music-youtube_music-')) {
+                          if (isNativeAndroid() && (opt.id.startsWith('assistant-media-music-youtube_music-') || opt.url.startsWith('https://music.youtube.com/'))) {
                             void openMediaExternalOption({
                               id: 'youtube_music',
                               label: opt.label,
