@@ -2318,22 +2318,34 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'send_message') {
-        if (localIntent.channel === 'sms' && localIntent.phone) {
-          const composer = await nativeOpenSmsComposer(localIntent.phone, localIntent.messageText);
-          const smsReply = composer.opened ? `Đã mở trình soạn SMS cho ${localIntent.contactName}. Tin chưa được gửi; anh kiểm tra và tự bấm Gửi nhé.` : `Không mở được trình soạn SMS: ${composer.error || 'Không rõ nguyên nhân.'}`;
-          onAddMessage({ id: `msg-${Date.now()}-sms`, role: 'assistant', text: smsReply, timestamp: new Date().toISOString(), actionSummary: smsReply });
+        const requestedName = String(localIntent.contactName || '').trim();
+        const contactRes = isNativeAndroid() && requestedName ? await nativeLookupContactPhone(requestedName) : null;
+        const verifiedPhone = contactRes?.found ? String(contactRes.phone || '').trim() : '';
+        const verifiedName = contactRes?.found && contactRes.name ? contactRes.name : requestedName;
+        if (!verifiedPhone) {
+          const missingReply = contactRes && !contactRes.hasPermission
+            ? 'Chưa được cấp quyền đọc danh bạ. Anh cấp quyền Danh bạ rồi yêu cầu gửi tin nhắn lại nhé.'
+            : requestedName + ' không có trong danh bạ, anh vui lòng kiểm tra lại.';
+          onAddMessage({ id: 'msg-' + Date.now() + '-sms-missing', role: 'assistant', text: missingReply, timestamp: new Date().toISOString(), actionSummary: missingReply });
+          if (settings.assistantReadAloud) speakAndGlow(missingReply);
+          return;
+        }
+        if (localIntent.channel === 'sms') {
+          const composer = await nativeOpenSmsComposer(verifiedPhone, localIntent.messageText);
+          const smsReply = composer.opened ? 'Đã mở trình soạn SMS cho ' + verifiedName + ' (' + verifiedPhone + '). Nội dung đã điền sẵn; anh đọc kiểm tra rồi tự bấm Gửi nhé.' : 'Không mở được trình soạn SMS: ' + (composer.error || 'Không rõ nguyên nhân.');
+          onAddMessage({ id: 'msg-' + Date.now() + '-sms', role: 'assistant', text: smsReply, timestamp: new Date().toISOString(), actionSummary: smsReply });
           if (settings.assistantReadAloud) speakAndGlow(smsReply);
           return;
         }
-        const reply = `Em đã soạn tin nhắn cho ${localIntent.contactName}. Anh kiểm tra rồi bấm Gửi nhé:`;
+        const reply = 'Em đã soạn tin nhắn cho ' + verifiedName + '. Anh kiểm tra rồi bấm Gửi nhé:';
         onAddMessage({
-          id: `msg-${Date.now()}-a`,
+          id: 'msg-' + Date.now() + '-a',
           role: 'assistant',
           text: reply,
           timestamp: new Date().toISOString(),
           pendingMessage: {
-            contactName: localIntent.contactName,
-            phone: localIntent.phone,
+            contactName: verifiedName,
+            phone: verifiedPhone,
             channel: localIntent.channel,
             text: localIntent.messageText,
           },
@@ -2341,7 +2353,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         if (settings.assistantReadAloud) speakAndGlow(reply);
         return;
       }
-
       if (localIntent?.kind === 'call_contact') {
         const requestedName = String(localIntent.contactName || '').trim();
         const contactRes = isNativeAndroid() && requestedName ? await nativeLookupContactPhone(requestedName) : null;
