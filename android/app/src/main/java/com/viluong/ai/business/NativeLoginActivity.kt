@@ -326,9 +326,9 @@ class NativeLoginActivity : ComponentActivity() {
             return
         }
         startActivity(
-            Intent(this, NativeShellActivity::class.java)
+            Intent(this, NativeDataMigrationActivity::class.java)
                 .putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
         )
         finish()
     }
