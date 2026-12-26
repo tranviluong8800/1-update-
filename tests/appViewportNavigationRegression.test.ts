@@ -11,6 +11,7 @@ const lockModal = readFileSync('src/components/LockScreenPermissionsModal.tsx', 
 const customerModal = readFileSync('src/components/TabCustomers.tsx', 'utf8');
 const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx', 'utf8');
 const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
+const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
@@ -48,6 +49,8 @@ assert.ok(app.includes('vl-float-above-bottom-nav'),
   'The global speech-unlock bubble must remain above the bottom navigation.');
 assert.ok(tabWeb.includes('vl-float-above-bottom-nav'),
   'The minimized Web video player must remain above the bottom navigation.');
+assert.ok(mediaPlayer.includes('<audio\\n        className="hidden"'),
+  'The headless audio element must not add an unmeasured flex item to the global app shell.');
 assert.ok(lockModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5'),
   'The lock-screen permissions sheet must clear the Android bottom safe area.');
 assert.ok(customerModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5'),
@@ -55,4 +58,4 @@ assert.ok(customerModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:
 assert.ok(paymentSheet.includes('pt-[max(env(safe-area-inset-top),5vh)] pb-[max(env(safe-area-inset-bottom),12px)]'),
   'The payment sheet must clear both Android safe-area edges.');
 
-console.log('Global mobile viewport, all-tab bottom-nav clearance and overlay safe-area regression: 19 assertions passed.');
+console.log('Global mobile viewport, all-tab bottom-nav clearance and overlay safe-area regression: 20 assertions passed.');
