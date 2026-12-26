@@ -917,12 +917,15 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       if (matchedInv?.imageUrl) setProductImage(matchedInv.imageUrl);
     }
     if (typeof parsed.totalPrice === 'number' && parsed.totalPrice > 0) {
+      setManualRemainingStr(null);
       setTotalPriceStr(formatMoneyInput(parsed.totalPrice));
     }
     if (typeof parsed.depositAmount === 'number' && parsed.depositAmount > 0) {
+      setManualRemainingStr(null);
       setDepositStr(formatMoneyInput(parsed.depositAmount));
     }
     if (typeof parsed.shippingFee === 'number' && parsed.shippingFee > 0) {
+      setManualRemainingStr(null);
       setShippingStr(formatMoneyInput(parsed.shippingFee));
     }
     if (parsed.paymentType === 'cash') setDepositMethod('cash');
@@ -1793,7 +1796,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 <summary className="flex min-h-[38px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-extrabold"><span>Phí vận chuyển · {formatVND(shippingFee)}</span><span className="text-xs app-text-muted">Mở ▾</span></summary>
                 <div className="mt-3 space-y-3">
                   <div className="space-y-1.5"><label className="text-xs font-bold">Phí vận chuyển (₫)</label>
-                    <input type="text" inputMode="numeric" value={shippingStr} onChange={(e) => { setManualRemainingStr(null); setShippingStr(formatMoneyInput(e.target.value)); }}} onBlur={() => setShippingStr((v) => v.trim() ? formatMoneyInput(v) : '0')} placeholder="0" className="app-input min-h-[44px] w-full px-3 text-sm font-mono font-bold tabular-nums" />
+                    <input type="text" inputMode="numeric" value={shippingStr} onChange={(e) => { setManualRemainingStr(null); setShippingStr(formatMoneyInput(e.target.value)); }} onBlur={() => setShippingStr((v) => v.trim() ? formatMoneyInput(v) : '0')} placeholder="0" className="app-input min-h-[44px] w-full px-3 text-sm font-mono font-bold tabular-nums" />
                   </div>
                   <div className="flex flex-wrap items-center gap-2"><span className="text-[11px] font-bold app-text-muted">Bên trả phí:</span>
                     <button type="button" onClick={() => { setManualRemainingStr(null); setShippingPaidBy('customer'); }} className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${shippingPaidBy === 'customer' ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>Khách trả</button>
