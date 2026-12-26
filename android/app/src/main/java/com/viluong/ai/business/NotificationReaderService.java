@@ -151,6 +151,7 @@ public class NotificationReaderService extends NotificationListenerService {
     private static volatile NotificationReaderService activeInstance;
 
     private static volatile boolean listenerConnected = false;
+    private static volatile long lastRebindRequestAtMs = 0L;
 
     // Deduplication cache: key = package + notification ID + text.
     private final ConcurrentHashMap<String, Long> recentMessageCache =
@@ -256,8 +257,13 @@ public class NotificationReaderService extends NotificationListenerService {
         // OFF stops only the notification TTS channel; assistant speech and wake
         // settings remain untouched.
         if (!enabled) {
+            // Stop the dedicated notification engine and clear its pending utterances.
+            NotificationTtsQueue.stop(appContext);
+            // Preserve compatibility with the older manual notification replay queue.
             AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
             if (coordinator != null) coordinator.stopNotificationTtsOnly();
+        } else if (isNotificationAccessGranted(appContext) && !isListenerConnected()) {
+            ensureRebindIfPermitted(appContext);
         }
         NotificationReaderTileService.requestTileSync(appContext);
         ViLuongBridgePlugin.emitQuickSettingsFeatureStateChanged(
@@ -289,55 +295,97 @@ public class NotificationReaderService extends NotificationListenerService {
             return false;
         }
 
-        try {
+        final ComponentName component = new ComponentName(
+                context.getPackageName(),
+                NotificationReaderService.class.getName()
+        );
 
+        // Validate the exact in-package service and its system-only binding permission.
+        try {
+            if (!context.getPackageName().equals(component.getPackageName())) {
+                return false;
+            }
+
+            android.content.pm.ServiceInfo serviceInfo =
+                    context.getPackageManager().getServiceInfo(component, 0);
+
+            if (!component.getPackageName().equals(serviceInfo.packageName)
+                    || !android.permission.BIND_NOTIFICATION_LISTENER_SERVICE.equals(serviceInfo.permission)) {
+                Log.e(TAG, "NotificationListener manifest permission/package mismatch");
+                return false;
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "NotificationListener component is missing or invalid", error);
+            return false;
+        }
+
+        // API 27+ exposes the authoritative NotificationManager permission check.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            try {
+                NotificationManager manager = (NotificationManager)
+                        context.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (manager != null) {
+                    return manager.isNotificationListenerAccessGranted(component);
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "NotificationManager access check failed; using secure-setting fallback", error);
+            }
+        }
+
+        // API < 27 fallback: parse complete flattened ComponentName entries.
+        try {
             String flat = android.provider.Settings.Secure.getString(
                     context.getContentResolver(),
                     "enabled_notification_listeners"
             );
 
-            ComponentName cn = new ComponentName(
-                    context,
-                    NotificationReaderService.class
-            );
+            if (flat == null || flat.trim().isEmpty()) {
+                return false;
+            }
 
-            return flat != null
-                    && flat.contains(cn.flattenToString());
+            for (String entry : flat.split(":")) {
+                ComponentName enabledComponent =
+                        ComponentName.unflattenFromString(entry.trim());
 
-        } catch (Exception ignored) {
-
-            return false;
+                if (component.equals(enabledComponent)) {
+                    return true;
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Secure notification-listener setting could not be read", error);
         }
+
+        return false;
     }
 
     public static void ensureRebindIfPermitted(Context context) {
 
-        if (context == null) {
+        if (context == null
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.N
+                || !isNotificationAccessGranted(context)
+                || isListenerConnected()) {
             return;
         }
 
+        long now = android.os.SystemClock.elapsedRealtime();
+        // Avoid hammering MagicOS with duplicate rebind requests when the shade
+        // and Activity resume callbacks arrive close together.
+        if (now - lastRebindRequestAtMs < 2500L) {
+            return;
+        }
+        lastRebindRequestAtMs = now;
+
         try {
-
-            String flat = android.provider.Settings.Secure.getString(
-                    context.getContentResolver(),
-                    "enabled_notification_listeners"
+            ComponentName component = new ComponentName(
+                    context.getPackageName(),
+                    NotificationReaderService.class.getName()
             );
-
-            ComponentName cn = new ComponentName(
-                    context,
-                    NotificationReaderService.class
-            );
-
-            if (flat != null
-                    && flat.contains(cn.flattenToString())
-                    && !isListenerConnected()) {
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    requestRebind(cn);
-                }
-            }
-
-        } catch (Exception ignored) {
+            NotificationListenerService.requestRebind(component);
+            Log.i(TAG, "NOTIFICATION_LISTENER_REBIND_REQUESTED");
+        } catch (Throwable error) {
+            Log.w(TAG, "NotificationListener requestRebind failed", error);
+        } finally {
+            NotificationReaderTileService.requestTileSync(context);
         }
     }
 
@@ -406,6 +454,8 @@ public class NotificationReaderService extends NotificationListenerService {
 
         Log.i(TAG, "LISTENER_CONNECTED: notification access is active; background notification callbacks are enabled");
 
+        // The listener callback is the authoritative connected-state transition.
+        NotificationReaderTileService.requestTileSync(this);
         ensureForegroundServiceAlive(this);
 
         scheduleSpeechCoordinatorInit();
@@ -416,6 +466,11 @@ public class NotificationReaderService extends NotificationListenerService {
 
         listenerConnected = false;
 
+        // Stop only the notification-reader engine; Assistant Work and its TTS
+        // lifecycle remain independent.
+        NotificationTtsQueue.stop(this);
+        NotificationReaderTileService.requestTileSync(this);
+
         Log.e(
                 TAG,
                 "LISTENER_DISCONNECTED: notification callbacks paused; requesting system rebind"
@@ -425,10 +480,10 @@ public class NotificationReaderService extends NotificationListenerService {
 
             try {
 
-                requestRebind(
+                NotificationListenerService.requestRebind(
                         new ComponentName(
-                                this,
-                                NotificationReaderService.class
+                                getPackageName(),
+                                NotificationReaderService.class.getName()
                         )
                 );
 
@@ -464,11 +519,13 @@ public class NotificationReaderService extends NotificationListenerService {
             return;
         }
 
-        AudioCoordinator.getInstance(context)
-                .enqueueNotificationSpeech(
-                        text.trim(),
-                        interruptReplayBatch
-                );
+        if (interruptReplayBatch) {
+            AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+            if (coordinator != null) {
+                coordinator.stopNotificationTtsOnly();
+            }
+        }
+        NotificationTtsQueue.enqueue(context, text.trim());
     }
 
     private static boolean isValidRecentNotificationsJson(String raw) {
@@ -1843,8 +1900,13 @@ public class NotificationReaderService extends NotificationListenerService {
             return;
         }
 
-        listenerConnected = true;
-        activeInstance = this;
+        // Never infer a live bind from a notification callback or a cached setting.
+        // Only onListenerConnected() may set listenerConnected=true.
+        if (!isListenerConnected()) {
+            Log.w(TAG, "NOTIFICATION_IGNORED: listener callback arrived outside connected lifecycle");
+            return;
+        }
+
         String pkg = sbn.getPackageName();
         int profileId = resolveProfileId(sbn);
         String profilePackageKey = monitoredAppKey(profileId, pkg);
@@ -2104,11 +2166,12 @@ public class NotificationReaderService extends NotificationListenerService {
         // Notification Reader only performs TTS. Assistant Work independently scans
         // History and owns every create-order confirmation prompt.
         if (willSpeakNative) {
-            AudioCoordinator coordinator = AudioCoordinator.getInstance(this);
-            coordinator.enqueueNotificationSpeech(
-                    spoken,
-                    coordinator.isReplayBatchActive()
-            );
+            AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+            if (coordinator != null && coordinator.isReplayBatchActive()) {
+                coordinator.stopNotificationTtsOnly();
+            }
+            // Dedicated NotificationTtsQueue engine: no Assistant queue, no order workflow.
+            NotificationTtsQueue.enqueue(this, spoken);
         } else if (globalTtsEnabled
                 && readerTileEnabled
                 && dndSuppressed) {
@@ -2155,6 +2218,9 @@ public class NotificationReaderService extends NotificationListenerService {
         }
 
         recentMessageCache.clear();
+
+        NotificationTtsQueue.shutdown();
+        NotificationReaderTileService.requestTileSync(this);
 
         Log.i(TAG, "NotificationReaderService destroyed");
 

@@ -17,9 +17,7 @@
 
     <!-- Notifications & Notification Listener -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission
-        android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-        tools:ignore="ProtectedPermissions" />
+    <!-- BIND_NOTIFICATION_LISTENER_SERVICE is declared on the service, not requested as an app permission. -->
 
     <!-- 24/7 Background Service & Chinese ROM Keep-Alive -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -222,7 +220,7 @@
             android:label="@string/notification_service_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:enabled="true"
-            android:exported="true"
+            android:exported="false"
             android:stopWithTask="false">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -274,6 +272,9 @@
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
         </service>
 
         <!-- Five independent Liquid Glass home-screen widgets for HONOR/MagicOS launchers. -->

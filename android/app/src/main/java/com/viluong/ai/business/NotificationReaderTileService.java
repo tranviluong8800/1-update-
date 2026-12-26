@@ -1,4 +1,3 @@
-
 package com.viluong.ai.business;
 
 import android.annotation.TargetApi;
@@ -14,275 +13,167 @@ import android.service.quicksettings.TileService;
 import android.util.Log;
 
 /**
- * Independent Quick Settings tile for notification reading.
- *
- * This tile controls notification reading only.
- * It does not control the assistant wake-word microphone.
+ * Independent Quick Settings control for the notification reader.
+ * It never toggles the voice assistant or Assistant Work.
  */
 @TargetApi(Build.VERSION_CODES.N)
 public class NotificationReaderTileService extends TileService {
 
     private static final String TAG = "NotifReaderTile";
-
     private static final int REQUEST_SETTINGS = 3022;
 
     private static final String REASON_PERMISSION =
             "quick_tile_notification_permission_requested";
-
     private static final String REASON_TILE =
             "quick_tile_notification_reader";
 
-    /**
-     * Request Android to refresh this Quick Settings tile.
-     */
     public static void requestTileSync(Context context) {
-
-        if (context == null
-                || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
             return;
         }
 
         try {
-
             Context app = context.getApplicationContext();
-
-            if (app == null) {
-                app = context;
-            }
+            if (app == null) app = context;
 
             TileService.requestListeningState(
                     app,
-                    new ComponentName(
-                            app,
-                            NotificationReaderTileService.class
-                    )
+                    new ComponentName(app, NotificationReaderTileService.class)
             );
-
-        } catch (Exception error) {
-
-            Log.w(
-                    TAG,
-                    "requestListeningState failed: "
-                            + error.getMessage(),
-                    error
-            );
+        } catch (Throwable error) {
+            Log.w(TAG, "requestListeningState failed", error);
         }
     }
 
-    /**
-     * Update tile label, icon, subtitle and active state.
-     */
     private void syncTileState() {
-
         try {
-
             Tile tile = getQsTile();
+            if (tile == null) return;
 
-            if (tile == null) {
-                return;
-            }
-
-            boolean enabled =
+            boolean permissionGranted =
+                    NotificationReaderService.isNotificationAccessGranted(this);
+            boolean listenerConnected =
+                    NotificationReaderService.isListenerConnected();
+            boolean readerEnabled =
                     NotificationReaderService.isReaderEnabled(this);
 
-            boolean accessGranted =
-                    NotificationReaderService.isNotificationAccessGranted(this);
-
-            // Use built-in Android resources to avoid missing app resources.
             tile.setLabel("Đọc thông báo");
+            tile.setIcon(Icon.createWithResource(
+                    this,
+                    R.drawable.ic_tile_notification
+            ));
 
-            tile.setIcon(
-                    Icon.createWithResource(
-                            this,
-                            android.R.drawable.ic_dialog_info
-                    )
-            );
+            boolean active =
+                    permissionGranted && listenerConnected && readerEnabled;
 
-            if (enabled && accessGranted) {
+            tile.setState(active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
 
-                tile.setState(Tile.STATE_ACTIVE);
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (!permissionGranted) {
+                    tile.setSubtitle("Chạm để cấp quyền Notification Access");
+                } else if (!listenerConnected) {
+                    tile.setSubtitle("Đang chờ kết nối dịch vụ");
+                } else if (!readerEnabled) {
+                    tile.setSubtitle("Đang tắt đọc thông báo");
+                } else {
                     tile.setSubtitle("Đang đọc thông báo");
-                }
-
-            } else {
-
-                tile.setState(Tile.STATE_INACTIVE);
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-
-                    if (!accessGranted && enabled) {
-
-                        tile.setSubtitle(
-                                "Đã bật · cần quyền Notification Access"
-                        );
-
-                    } else if (!accessGranted) {
-
-                        tile.setSubtitle(
-                                "Chạm để cấp quyền đọc thông báo"
-                        );
-
-                    } else {
-
-                        tile.setSubtitle(
-                                "Đang tắt đọc thông báo"
-                        );
-                    }
                 }
             }
 
             tile.updateTile();
 
-        } catch (Exception error) {
-
-            Log.e(
-                    TAG,
-                    "syncTileState failed",
-                    error
-            );
+            Log.i(TAG, "TILE_SYNC permission=" + permissionGranted
+                    + " connected=" + listenerConnected
+                    + " enabled=" + readerEnabled
+                    + " active=" + active);
+        } catch (Throwable error) {
+            Log.e(TAG, "syncTileState failed", error);
         }
     }
 
     @Override
     public void onTileAdded() {
-
         super.onTileAdded();
-
         syncTileState();
     }
 
     @Override
     public void onStartListening() {
-
         super.onStartListening();
+
+        if (NotificationReaderService.isNotificationAccessGranted(this)
+                && NotificationReaderService.isReaderEnabled(this)
+                && !NotificationReaderService.isListenerConnected()) {
+            NotificationReaderService.ensureRebindIfPermitted(this);
+        }
 
         syncTileState();
     }
 
-    /**
-     * User taps notification-reader tile.
-     */
     @Override
     public void onClick() {
-
         super.onClick();
 
-        try {
+        boolean permissionGranted =
+                NotificationReaderService.isNotificationAccessGranted(this);
 
-            boolean accessGranted =
-                    NotificationReaderService.isNotificationAccessGranted(this);
-
-            // If notification access is missing, open Android settings.
-            if (!accessGranted) {
-
-                // Save user's intent before opening permission settings.
-                NotificationReaderService.setReaderEnabled(
-                        this,
-                        true,
-                        REASON_PERMISSION
-                );
-
-                openNotificationAccessSettings();
-
-                syncTileState();
-
-                return;
-            }
-
-            // Toggle only notification reader.
-            // Does not modify assistant wake-word state.
-            boolean current =
-                    NotificationReaderService.isReaderEnabled(this);
-
-            boolean next = !current;
-
+        if (!permissionGranted) {
+            // Preserve the user's intent to enable the reader after permission grant.
             NotificationReaderService.setReaderEnabled(
                     this,
-                    next,
-                    REASON_TILE
+                    true,
+                    REASON_PERMISSION
             );
-
-            Log.i(
-                    TAG,
-                    "Notification reader changed: "
-                            + (next ? "ON" : "OFF")
-            );
-
+            openNotificationAccessSettings();
             syncTileState();
-
-        } catch (Exception error) {
-
-            Log.e(
-                    TAG,
-                    "onClick failed",
-                    error
-            );
-
-            syncTileState();
+            return;
         }
+
+        boolean nextEnabled =
+                !NotificationReaderService.isReaderEnabled(this);
+
+        NotificationReaderService.setReaderEnabled(
+                this,
+                nextEnabled,
+                REASON_TILE
+        );
+
+        if (nextEnabled && !NotificationReaderService.isListenerConnected()) {
+            NotificationReaderService.ensureRebindIfPermitted(this);
+        }
+
+        Log.i(TAG, "Notification reader changed: "
+                + (nextEnabled ? "ON" : "OFF"));
+
+        syncTileState();
     }
 
-    /**
-     * Open Android Notification Access settings.
-     */
     private void openNotificationAccessSettings() {
-
-        Intent settingsIntent = new Intent(
+        Intent intent = new Intent(
                 Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-        );
-
-        settingsIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-        );
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
         try {
-
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-
-                PendingIntent pendingIntent =
-                        PendingIntent.getActivity(
-                                this,
-                                REQUEST_SETTINGS,
-                                settingsIntent,
-                                PendingIntent.FLAG_IMMUTABLE
-                                        | PendingIntent.FLAG_UPDATE_CURRENT
-                        );
-
+                PendingIntent pendingIntent = PendingIntent.getActivity(
+                        this,
+                        REQUEST_SETTINGS,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT
+                                | PendingIntent.FLAG_IMMUTABLE
+                );
                 startActivityAndCollapse(pendingIntent);
-
             } else {
-
-                startActivityAndCollapse(settingsIntent);
+                startActivityAndCollapse(intent);
             }
-
-        } catch (Exception error) {
-
-            Log.w(
-                    TAG,
-                    "Cannot collapse tile to notification settings: "
-                            + error.getMessage(),
-                    error
-            );
-
+        } catch (Throwable error) {
+            Log.w(TAG, "startActivityAndCollapse failed; opening Settings directly", error);
             try {
-
-                startActivity(
-                        new Intent(
-                                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-                        ).addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK
-                        )
-                );
-
-            } catch (Exception fallbackError) {
-
-                Log.e(
-                        TAG,
-                        "Cannot open notification access settings",
-                        fallbackError
-                );
+                startActivity(new Intent(
+                        Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Throwable fallbackError) {
+                Log.e(TAG, "Cannot open Notification Access settings", fallbackError);
             }
         }
     }

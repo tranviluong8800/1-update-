@@ -1075,6 +1075,8 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         activityResumed = true;
+        // Refresh the notification-reader tile after returning from system Settings.
+        NotificationReaderTileService.requestTileSync(getApplicationContext());
         try {
             configurePreferredRefreshRate();
         } catch (Exception e) {
@@ -1112,6 +1114,7 @@ public class MainActivity extends BridgeActivity {
                 if (isFinishing() || isDestroyed()) return;
                 try {
                     NotificationReaderService.ensureRebindIfPermitted(getApplicationContext());
+                    NotificationReaderTileService.requestTileSync(getApplicationContext());
                 } catch (Throwable error) {
                     android.util.Log.w("ViLuongMainActivity", "Deferred notification listener rebind skipped", error);
                 }
