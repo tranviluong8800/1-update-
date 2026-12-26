@@ -68,7 +68,7 @@ assert.ok(plugin.includes('if (!expectedUid.equals(activeUid)) return "";')
   'Token reads must reject both stale request identity and mismatched stored token identity.');
 
 
-const readStart = plugin.indexOf('public void getAccessToken(PluginCall call)');
+const readStart = plugin.indexOf('public synchronized void getAccessToken(PluginCall call)');
 const readEnd = plugin.indexOf('@PluginMethod', readStart + 20);
 const readMethod = plugin.slice(readStart, readEnd);
 assert.ok(readMethod.includes('String expectedUid = currentFirebaseUid()'),
