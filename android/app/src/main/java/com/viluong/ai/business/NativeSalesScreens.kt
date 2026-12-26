@@ -1,5 +1,6 @@
 package com.viluong.ai.business
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -440,7 +441,7 @@ internal fun NativeCreateOrderScreen(
     onInventoryPrefillConsumed: () -> Unit
 ) {
     val context = LocalContext.current
-    val activity = context as? MainActivity
+    val activity = context as? Activity
     val repo = remember { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
     val executor = remember { NativeSalesRepository.sharedExecutor() }
     val main = remember { Handler(Looper.getMainLooper()) }
@@ -1151,7 +1152,7 @@ internal fun NativeCustomersScreen(
     onEditOrder: (JSONObject) -> Unit
 ) {
     val context=LocalContext.current
-    val activity=context as? MainActivity
+    val activity=context as? Activity
     val repo=remember{NativeSalesRepository(NativeBusinessDatabase.getInstance(context))}
     val executor=remember{NativeSalesRepository.sharedExecutor()}
     val main=remember{Handler(Looper.getMainLooper())}
@@ -1186,8 +1187,8 @@ internal fun NativeCustomersScreen(
             googleContactsStatus = "Khách hàng chưa có số điện thoại."
             return
         }
-        if(activity == null || activity.isFinishing || activity.isDestroyed || activity.getBridge()?.getWebView() == null) {
-            googleContactsStatus = "Không kết nối được ứng dụng chính để đồng bộ Google Contacts."
+        if(activity == null || activity.isFinishing || activity.isDestroyed) {
+            googleContactsStatus = "Màn hình Native không còn hoạt động."
             return
         }
         googleContactsBusy = true
@@ -1213,8 +1214,8 @@ internal fun NativeCustomersScreen(
             googleCalendarNeedsConfirmCount = 0
             return
         }
-        if(activity==null || activity.isFinishing || activity.isDestroyed || activity.getBridge()?.getWebView() == null) {
-            googleCalendarStatus = "Không kết nối được ứng dụng chính để đồng bộ Google Calendar."
+        if(activity==null || activity.isFinishing || activity.isDestroyed) {
+            googleCalendarStatus = "Màn hình Native không còn hoạt động."
             return
         }
         googleCalendarBusy = true
