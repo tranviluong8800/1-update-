@@ -1344,11 +1344,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
             <div className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
               <div
                 onPointerDown={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
-                onPointerUp={endVideoControlsInteraction}
-                onPointerCancel={endVideoControlsInteraction}
-                onLostPointerCapture={endVideoControlsInteraction}
+                onPointerUp={() => endVideoControlsInteraction()}
+                onPointerCancel={() => endVideoControlsInteraction()}
+                onLostPointerCapture={() => endVideoControlsInteraction()}
                 onTouchStart={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
-                onTouchEnd={endVideoControlsInteraction}
+                onTouchEnd={() => endVideoControlsInteraction()}
               >
             <div className="px-2 pt-2">
               <div className="flex items-center justify-between gap-2">
