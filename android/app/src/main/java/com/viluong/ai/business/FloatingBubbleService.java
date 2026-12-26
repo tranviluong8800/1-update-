@@ -1314,15 +1314,15 @@ public class FloatingBubbleService extends Service {
                     // search flow so Android playback has one Media3 session owner.
                     // Keep the existing wake intent authenticated and prevent a
                     // second microphone startup: the bubble has already heard the command.
-                    Intent assistantIntent = new Intent(appCtx, MainActivity.class);
-                    assistantIntent.setAction(Intent.ACTION_ASSIST);
-                    assistantIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                    assistantIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
-                    assistantIntent.putExtra(MainActivity.EXTRA_PENDING_VOICE_COMMAND, trimmed);
-                    assistantIntent.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER, "floating_bubble_music");
-                    assistantIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, true);
-                    MainActivity.authorizeInternalWakeIntent(assistantIntent);
-                    appCtx.startActivity(assistantIntent);
+                    boolean opened = NativeWakeRouter.launch(
+                        appCtx,
+                        trimmed,
+                        false,
+                        "floating_bubble_music",
+                        sessionId,
+                        false
+                    );
+                    if (!opened) throw new IllegalStateException("Android blocked opening Native Shell.");
                     reply = "Đang chuyển yêu cầu nhạc vào Trợ lý AI Vĩ Lương.";
                 } catch (Throwable error) {
                     Log.w("VLFloatingBubble", "Could not route music request to the in-app Media3 player", error);
