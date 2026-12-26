@@ -34,6 +34,8 @@ export interface MediaTrackItem {
   youtubeVideoId?: string;
   /** Verified direct legal audio stream (e.g. Apple iTunes 30-second AAC preview). */
   audioPreviewUrl?: string;
+  /** Authorized full-length audio stream URL; never an Apple/iTunes preview. */
+  fullTrackAudioUrl?: string;
   /** Verified direct HTTP(S) stream URL (MP4, HLS or DASH); never a YouTube watch page. */
   directPlaybackUrl?: string;
   /** Optional source MIME type used by Media3 for direct streams. */
@@ -253,6 +255,8 @@ async function searchBackendMediaEndpoint(
       thumbnailUrl?: string;
       youtubeVideoId?: string;
       audioPreviewUrl?: string;
+      /** Authorized full-length music stream; distinct from preview URLs. */
+      fullTrackAudioUrl?: string;
       /** Verified direct MP4/HLS/DASH URL, when the backend has rights to provide it. */
       directPlaybackUrl?: string;
       mediaMimeType?: string;
@@ -266,7 +270,7 @@ async function searchBackendMediaEndpoint(
   return data.items
     .filter((item) => {
       const hasYt = Boolean(item.youtubeVideoId && VALID_YT_ID.test(item.youtubeVideoId));
-      const hasAudio = Boolean(item.audioPreviewUrl && /^https?:\/\//i.test(item.audioPreviewUrl));
+      const hasAudio = Boolean((item.audioPreviewUrl && /^https?:\/\//i.test(item.audioPreviewUrl)) || (item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl)));
       const hasDirectVideo = Boolean(
         kind === 'movie' && item.directPlaybackUrl && /^https?:\/\//i.test(item.directPlaybackUrl)
       );
@@ -368,10 +372,15 @@ export async function searchLegalMedia(
     // configured backend for an authorized stream first; discard YouTube IDs,
     // because a watch/video ID cannot be passed to NativeMusicPlaybackService.
     items = (await searchBackendMediaEndpoint(query, kind, limit))
-      .filter((item) => Boolean(item.audioPreviewUrl && (item.audioPreviewUrl.startsWith('https://') || item.audioPreviewUrl.startsWith('http://'))));
+      .filter((item) => Boolean(
+        item.fullTrackAudioUrl &&
+        /^https?:\/\//i.test(item.fullTrackAudioUrl) &&
+        Number.isFinite(item.durationSec) &&
+        Number(item.durationSec) >= 60
+      ));
 
-    // Never substitute Apple's 30-second preview for a requested full song on Android.
-    // The native player accepts only a backend-provided full-track audio stream here.
+    // Fail closed: Android accepts only a separately identified, authorized full-track URL
+    // with a credible duration. audioPreviewUrl is never a native music source.
     // If no authorized full source exists, return no playable item instead of faking playback.
   } else {
     // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
