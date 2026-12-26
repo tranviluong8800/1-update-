@@ -2760,11 +2760,17 @@ public class FloatingBubbleService extends Service {
             }
 
             if (orbBitmap != null) {
-                float pulse =
-                    state == BubbleState.LISTENING
-                        ? 1.0f + 0.018f * smoothLevel
-                        : 1.0f + 0.008f
-                            * (float) Math.sin(phase * 2f);
+                float pulse;
+                if (state == BubbleState.LISTENING) {
+                    pulse = 1.0f + 0.018f * smoothLevel
+                        + 0.004f * (float) Math.sin(phase * 3f);
+                } else if (state == BubbleState.THINKING) {
+                    pulse = 1.0f + 0.007f * (float) Math.sin(phase * 2.5f);
+                } else if (state == BubbleState.SPEAKING) {
+                    pulse = 1.0f + 0.010f * (float) Math.sin(phase * 4f);
+                } else {
+                    pulse = 1.0f + 0.008f * (float) Math.sin(phase * 2f);
+                }
 
                 float dw = w * pulse;
                 float dh = h * pulse;
@@ -2896,17 +2902,22 @@ public class FloatingBubbleService extends Service {
                             0.04f + 0.16f * wave
                         );
 
+                    } else if (state == BubbleState.THINKING) {
+                        height = h * (0.045f + 0.105f * wave);
                     } else {
-                        height = h * (
-                            0.035f + 0.06f * wave
-                        );
+                        height = h * (0.025f + 0.055f * wave);
                     }
 
                     int[] colors = new int[]{
-                        Color.rgb(66, 133, 244),
-                        Color.rgb(234, 67, 53),
-                        Color.rgb(251, 188, 5),
-                        Color.rgb(52, 168, 83)
+                        Color.rgb(37, 99, 235),
+                        Color.rgb(59, 130, 246),
+                        Color.rgb(99, 102, 241),
+                        Color.rgb(124, 58, 237),
+                        Color.rgb(168, 85, 247),
+                        Color.rgb(192, 38, 211),
+                        Color.rgb(219, 39, 119),
+                        Color.rgb(239, 68, 68),
+                        Color.rgb(220, 38, 38)
                     };
 
                     barPaint.setColor(
