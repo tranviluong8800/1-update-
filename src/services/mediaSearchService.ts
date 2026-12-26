@@ -370,11 +370,9 @@ export async function searchLegalMedia(
     items = (await searchBackendMediaEndpoint(query, kind, limit))
       .filter((item) => Boolean(item.audioPreviewUrl && (item.audioPreviewUrl.startsWith('https://') || item.audioPreviewUrl.startsWith('http://'))));
 
-    // If no authorized backend stream exists, use Apple's explicitly labeled
-    // 30-second AAC preview so playback remains inside Vĩ Lương BUSINESS.
-    if (items.length === 0) {
-      items = await searchItunesMusicPreviews(query, limit);
-    }
+    // Never substitute Apple's 30-second preview for a requested full song on Android.
+    // The native player accepts only a backend-provided full-track audio stream here.
+    // If no authorized full source exists, return no playable item instead of faking playback.
   } else {
     // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
     items = await searchYouTubeDataApi(query, kind, limit);
