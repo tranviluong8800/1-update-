@@ -260,6 +260,10 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
         super.onResume()
         ViLuongBridgePlugin.setAppInForeground(true)
         AudioCoordinator.getExistingInstance()?.setAppInForeground(true)
+        // The legacy MainActivity no longer boots the foreground services.
+        // Reconcile the single shared mic/TTS/media service from its preserved
+        // Android preferences after the native UI is actually visible.
+        AiForegroundService.reconcileBackgroundService(this, "native_shell_resume")
     }
 
     override fun onPause() {
