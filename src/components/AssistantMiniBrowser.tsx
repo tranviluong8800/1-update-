@@ -1959,12 +1959,12 @@ export const AssistantMiniBrowser = forwardRef<
           setCompactChrome(false);
         }
       }}
-      className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-all duration-200 ${
+      className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-[box-shadow,border-color] duration-200 ${
         fullScreenMode
-          ? bottomNavHidden ? 'h-[100dvh] min-h-[420px]' : 'h-[calc(100dvh-112px)] min-h-[420px]'
+          ? bottomNavHidden ? 'h-[100svh] min-h-[420px]' : 'h-[calc(100svh-112px)] min-h-[420px]'
           : expanded
-            ? 'h-[76dvh] min-h-[420px]'
-            : 'h-[56dvh] min-h-[380px]'
+            ? 'h-[76svh] min-h-[420px]'
+            : 'h-[56svh] min-h-[380px]'
       }`}
     >
       {/* Compact mobile-browser address bar: one row only. */}
