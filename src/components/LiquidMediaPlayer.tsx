@@ -192,8 +192,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       return;
     }
     const nativeMedia3OwnsSession = channel === 'music'
-      ? Boolean(track.audioPreviewUrl && /^https?:\\/\\//i.test(track.audioPreviewUrl))
-      : Boolean(track.directPlaybackUrl && /^https?:\\/\\//i.test(track.directPlaybackUrl));
+      ? Boolean(track.audioPreviewUrl && (track.audioPreviewUrl.startsWith('https://') || track.audioPreviewUrl.startsWith('http://')))
+      : Boolean(track.directPlaybackUrl && (track.directPlaybackUrl.startsWith('https://') || track.directPlaybackUrl.startsWith('http://')));
     if (nativeMedia3OwnsSession) {
       nativeClearMediaSession();
       return;
