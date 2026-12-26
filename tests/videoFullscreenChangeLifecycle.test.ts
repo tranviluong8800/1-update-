@@ -25,6 +25,11 @@ assert.match(tabWeb, /aria-label="Phát video"[\s\S]*?className="absolute left-1
   'Fullscreen center Play button must stack above the z-20 swipe layer and remain tappable.');
 assert.match(tabWeb, /aria-label="Thu nhỏ trình phát video"/,
   'Fullscreen must retain its explicit minimize control.');
+assert.match(tabWeb, /const videoUiOwnsFullscreen = videoFullscreen;/,
+  'The floating Popup must not activate Android immersive fullscreen or landscape orientation.');
+assert.doesNotMatch(tabWeb, /const videoUiOwnsFullscreen = videoPopupOpen \|\| videoFullscreen/,
+  'Only the explicit fullscreen action may own the native fullscreen lease.');
+
 assert.ok(tabWeb.includes('aria-label="Phóng to video toàn màn hình"')
   && tabWeb.includes('onClick={(event) => enterVideoFullscreen(event)}')
   && tabWeb.includes('title="Phóng to toàn màn hình"'),
