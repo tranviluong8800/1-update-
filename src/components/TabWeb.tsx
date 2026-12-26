@@ -89,6 +89,7 @@ interface TabWebProps {
   showMediaPlayer?: boolean;
   bottomNavHidden?: boolean;
   assistantMovieSessionActive?: boolean;
+  assistantMediaSafeMode?: boolean;
   onUserScroll?: () => void;
 }
 
@@ -106,6 +107,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   showMediaPlayer = true,
   bottomNavHidden = false,
   assistantMovieSessionActive = false,
+  assistantMediaSafeMode = false,
   onUserScroll,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() =>
@@ -165,6 +167,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   } = useVideoPlayerEngine({
     playerState, savedVolume, videoMuted, videoPlaybackRate,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
+    enabled: !assistantMediaSafeMode,
   });
 
   useEffect(() => {
