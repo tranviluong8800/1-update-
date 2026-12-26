@@ -26,6 +26,7 @@ import {
   prevMusicTrack,
   seekMusicTo,
   setMediaViewMode,
+  handleNativeMediaSessionAction,
   stopMusic,
   stopVideo,
   subscribeMediaPlayerCommands,
@@ -42,6 +43,8 @@ import {
   nativeControlMusicPlayback,
   nativeGetMusicPlaybackState,
   nativeStartMusicPlayback,
+  nativeUpdateMediaSession,
+  nativeClearMediaSession,
 } from '../utils/capacitorBridge';
 import { TabId } from '../types/app';
 import { AUDIO_QUALITY_OPTIONS, bestAvailableYouTubeQuality, loadMediaQualityPreference, MediaQualityMode, qualityLabel, saveMediaQualityPreference } from '../services/mediaQuality';
@@ -158,7 +161,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const [musicQuality, setMusicQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('music'));
   const [musicQualityNote, setMusicQualityNote] = useState('');
   const [musicAvailableQualities, setMusicAvailableQualities] = useState<string[]>([]);
-  const [dismissedCapsuleTrackId, setDismissedCapsuleTrackId] = useState<string | null>(null);
   const musicQualityRef = useRef<MediaQualityMode>(musicQuality);
   musicQualityRef.current = musicQuality;
 
@@ -178,6 +180,76 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const nativeMusicTrackIdRef = useRef<string | null>(null);
   activeMusicTrackRef.current = playerState.music.currentTrack;
   isMusicPlayingRef.current = playerState.music.isPlaying;
+
+  // Publish browser/iframe media to Android's system media card. Direct Media3
+  // sources already own a native MediaSession and must not create a duplicate.
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const channel = playerState.activeChannel;
+    const track = channel === 'video' ? playerState.video.currentTrack : playerState.music.currentTrack;
+    if (!channel || !track) {
+      nativeClearMediaSession();
+      return;
+    }
+    const nativeMedia3OwnsSession = channel === 'music'
+      ? Boolean(track.audioPreviewUrl && /^https?:\\/\\//i.test(track.audioPreviewUrl))
+      : Boolean((track as any).nativeMedia3Url);
+    if (nativeMedia3OwnsSession) return;
+    nativeUpdateMediaSession({
+      title: track.title || (channel === 'video' ? 'Video' : 'Nhạc'),
+      artist: track.artist || 'Vĩ Lương BUSINESS',
+      channel,
+      playing: channel === 'video' ? playerState.video.isPlaying : playerState.music.isPlaying,
+      loading: channel === 'video' ? playerState.video.isLoading : playerState.music.isLoading,
+      positionMs: Math.max(0, Math.round((channel === 'video' ? playerState.video.currentTimeSec : playerState.music.currentTimeSec) * 1000)),
+      durationMs: Math.max(0, Math.round(((channel === 'video' ? playerState.video.durationSec : playerState.music.durationSec) || track.durationSec || 0) * 1000)),
+      hasNext: (channel === 'video' ? playerState.video.queue : playerState.music.queue).length > 1,
+      hasPrevious: (channel === 'video' ? playerState.video.currentIndex : playerState.music.currentIndex) > 0,
+    });
+  }, [
+    playerState.activeChannel,
+    playerState.music.currentTrack?.id,
+    playerState.music.isPlaying,
+    playerState.music.isLoading,
+    playerState.music.currentTimeSec,
+    playerState.music.durationSec,
+    playerState.music.currentIndex,
+    playerState.music.queue.length,
+    playerState.video.currentTrack?.id,
+    playerState.video.isPlaying,
+    playerState.video.isLoading,
+    playerState.video.currentTimeSec,
+    playerState.video.durationSec,
+    playerState.video.currentIndex,
+    playerState.video.queue.length,
+  ]);
+
+  // Route Android lock-screen/notification transport controls back to the active in-app player.
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const bridge = getBridge();
+    if (!bridge?.addListener) return;
+    let disposed = false;
+    let handle: { remove: () => Promise<void> } | null = null;
+    bridge.addListener('mediaSessionAction', (payload: any) => {
+      if (disposed) return;
+      const action = payload?.action;
+      if (action === 'play' || action === 'pause' || action === 'next' || action === 'prev' || action === 'close' || action === 'seek') {
+        handleNativeMediaSessionAction(
+          action === 'prev' ? 'previous' : action === 'close' ? 'stop' : action,
+          Number.isFinite(Number(payload?.positionMs)) ? Number(payload.positionMs) : undefined,
+          payload?.channel === 'video' ? 'video' : 'music',
+        );
+      }
+    }).then((listener) => {
+      if (disposed) void listener.remove();
+      else handle = listener;
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+      if (handle) void handle.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const unsubState = subscribeMediaPlayerState(setPlayerState);
@@ -772,76 +844,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         <div ref={ytHostRef} className="h-full w-full" />
       </div>
 
-      {/* Top Media Capsule: replaces the old bottom overlays so the command box and tab bar stay clear. */}
-      {(() => {
-        const capsuleIsVideo = playerState.activeChannel === 'video' && !!video.currentTrack;
-        const capsuleTrack = capsuleIsVideo ? video.currentTrack : music.currentTrack;
-        const capsuleChannel = capsuleIsVideo ? video : music;
-        const shouldShowCapsule = !hideFloatingInWebTab && !!capsuleTrack && capsuleTrack.id !== dismissedCapsuleTrackId && (
-          capsuleIsVideo
-            ? (video.isPlaying || !music.isPlaying)
-            : playerState.musicViewMode !== 'full'
-        );
-        if (!shouldShowCapsule || !capsuleTrack) return null;
-        const openActivePlayer = () => {
-          if (capsuleIsVideo) {
-            onNavigateToTab?.('web');
-          } else {
-            setMediaViewMode('full');
-          }
-        };
-        return (
-          <div
-            data-no-tab-swipe="true"
-            className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+8px)] z-[115] -translate-x-1/2 pointer-events-auto"
-            style={{ width: 'min(94vw, 390px)' }}
-          >
-            <div className="flex min-h-[48px] items-center gap-2 rounded-full border border-white/30 bg-slate-950/95 px-2.5 py-1.5 text-white shadow-2xl shadow-black/30 backdrop-blur-2xl ring-1 ring-black/10">
-                <button
-                  type="button"
-                  onClick={openActivePlayer}
-                  aria-label={capsuleIsVideo ? 'Mở lại trình xem video' : 'Mở lại trình phát nhạc'}
-                  className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${capsuleIsVideo ? 'bg-gradient-to-br from-fuchsia-500 to-violet-700' : 'bg-gradient-to-br from-sky-400 to-indigo-700'}`}
-                >
-                  {capsuleIsVideo ? <Film className="h-4 w-4" /> : <Music2 className="h-4 w-4" />}
-                  {capsuleChannel.isPlaying && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-slate-950 bg-emerald-400" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={openActivePlayer}
-                  className="min-w-0 flex-1 text-left"
-                >
-                  <p className="truncate text-[11px] font-bold leading-4">{capsuleTrack.title}</p>
-                  <p className="flex items-center gap-1 truncate text-[9px] leading-3 text-slate-300">
-                    <span className={capsuleChannel.isPlaying ? 'text-emerald-300' : 'text-slate-400'}>{capsuleChannel.isPlaying ? '♫ Đang phát' : 'Đang tạm dừng'}</span>
-                    <span>·</span>
-                    <span>{capsuleIsVideo ? 'Video' : 'Nhạc'}</span>
-                    <span>·</span>
-                    <span className="tabular-nums">{formatMediaClock(capsuleChannel.currentTimeSec)}</span>
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => capsuleIsVideo ? toggleVideoPlayPause(true) : toggleMusicPlayPause(true)}
-                  aria-label={capsuleChannel.isPlaying ? 'Tạm dừng media' : 'Phát media'}
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${capsuleIsVideo ? 'bg-fuchsia-600' : 'bg-sky-600'} text-white shadow`}
-                >
-                  {capsuleChannel.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDismissedCapsuleTrackId(capsuleTrack.id)}
-                  aria-label="Đóng popup media"
-                  title="Đóng popup"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-rose-500/30 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-            </div>
-          </div>
-        );
-      })()}
-
+      {/* System MediaSession is the only playback popup; no in-app media capsule. */}
       {/* Optional Full Music Modal if triggered when navigating isn't wired */}
       {musicTrack && playerState.musicViewMode === 'full' && (
         <div
