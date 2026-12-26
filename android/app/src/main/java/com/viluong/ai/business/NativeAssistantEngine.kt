@@ -21,7 +21,7 @@ internal object NativeAssistantEngine {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 55_000
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
-    private const val SYSTEM_PROMPT = """
+    private val SYSTEM_PROMPT = """
         Bạn là Trợ lý AI Vĩ Lương Business, hỗ trợ điều hành hoạt động kinh doanh và bán máy móc
         ngành sản xuất giày dép, da, ba lô và túi xách tại Việt Nam.
         Trả lời bằng tiếng Việt, thẳng ý, dễ hiểu, ngắn gọn nhưng đủ thông tin.
