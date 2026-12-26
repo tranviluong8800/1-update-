@@ -76,7 +76,6 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 
 export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
-  const [nativeNoticeSuppressed, setNativeNoticeSuppressed] = useState(false);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -96,27 +95,18 @@ export const FloatingToastBubble: React.FC = () => {
     startY: 0,
   });
 
-  // On Android 16+, route this app's own notice to one native Live Update
-  // when promotion is permitted. Otherwise retain the in-app toast as fallback.
+  // Keep native Android Live Update promotion, but render the in-app notice only
+  // once through DynamicWeatherIsland. A second bottom toast used to cover the player
+  // and bottom navigation on compact screens.
   useEffect(() => {
-    let cancelled = false;
-    if (!toast || !isNativeAndroid()) {
-      setNativeNoticeSuppressed(false);
-      return;
-    }
-    // Hide the in-app copy while the native promotion decision is pending;
-    // restore it immediately if Android cannot post the Live Update.
-    setNativeNoticeSuppressed(true);
+    if (!toast || !isNativeAndroid()) return;
     void nativeShowAppLiveUpdateNotice({
       title: toast.title || 'VĨ LƯƠNG BUSINESS',
       message: toast.message,
       severity: toast.severity,
       durationMs: toast.durationMs,
-    }).then((posted) => {
-      if (!cancelled) setNativeNoticeSuppressed(posted);
     });
     return () => {
-      cancelled = true;
       void nativeCancelAppLiveUpdateNotice();
     };
   }, [toast]);
@@ -224,69 +214,7 @@ export const FloatingToastBubble: React.FC = () => {
 
   return (
     <>
-      {toast && !nativeNoticeSuppressed && (
-        <div
-          data-no-tab-swipe="true"
-          role="status"
-          aria-live={toast?.severity === 'error' ? 'assertive' : 'polite'}
-          className={`vl-app-toast fixed bottom-[calc(env(safe-area-inset-bottom)+96px)] left-1/2 z-[70] w-[min(92vw,420px)] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${exiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'}`}
-          style={{
-            position: 'fixed',
-            bottom: 'calc(env(safe-area-inset-bottom) + 96px)',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 70,
-            overflow: 'hidden',
-            contain: 'layout paint',
-            isolation: 'isolate',
-            boxSizing: 'border-box',
-            maxWidth: '94vw',
-            touchAction: 'pan-y',
-          }}
-          onPointerDown={() => setPaused(true)}
-          onPointerUp={() => setPaused(false)}
-          onPointerCancel={() => setPaused(false)}
-          onPointerLeave={() => setPaused(false)}
-        >
-            <div className={`relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
-              {toast && (
-                <div className="flex min-w-0 items-center gap-2">
-                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${SEVERITY_STYLES[toast.severity].iconWrap}`}>
-                    <SeverityIcon severity={toast.severity}/>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="whitespace-normal break-words text-[12px] font-extrabold leading-4">{toast.title || 'Thông báo'}</p>
-                    <p className="whitespace-pre-wrap break-words text-[11px] leading-[1.45] opacity-90">{toast.message}</p>
-                    {toast.details && toast.details.trim() !== toast.message.trim() && (
-                      <p className="mt-1 whitespace-pre-wrap break-words border-t border-slate-300/50 pt-1 text-[10px] leading-[1.4] opacity-80">{toast.details}</p>
-                    )}
-                  </div>
-                  <button type="button" onClick={handleCloseToast} aria-label="Đóng thông báo" className="shrink-0 rounded-full border border-white/80 bg-white/75 p-1.5 text-slate-600 shadow-sm"><X className="h-4 w-4"/></button>
-                </div>
-              )}
-              {toast?.actions && toast.actions.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {toast.actions.map((action, index) => (
-                    <button
-                      key={`${toast.id}-action-${index}`}
-                      type="button"
-                      onClick={() => { try { action.onClick(); } finally { dismissFloatingToast(toast.id); } }}
-                      className={`max-w-full truncate rounded-full border px-3 py-1.5 text-[10px] font-extrabold ${action.primary ? 'border-violet-300 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md' : 'border-white/80 bg-white/75 text-slate-700'}`}
-                    >{action.label}</button>
-                  ))}
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
-                {toast.showDiagnosticsButton && (
-                  <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
-                    Chẩn đoán
-                  </button>
-                )}
-              </div>
-            </div>
-        </div>
-      )}
+      {/* In-app notices are rendered once by DynamicWeatherIsland at the top safe area. */}
       {diagOpen && (
         <div
           data-no-tab-swipe="true"
