@@ -776,7 +776,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 {/* Reminders List */}
                 {customerReminders.length === 0 ? (
                   <div className="app-card-muted p-6 text-center space-y-3 bg-white/90 dark:bg-slate-800/95 border border-slate-200 dark:border-slate-700 shadow-sm">
-                    <p className="text-base font-extrabold text-slate-900 dark:text-slate-100">Chưa có lịch hẹn nào cho khách này"</p>
+                    <p className="text-base font-extrabold text-slate-900 dark:text-slate-100">Chưa có lịch hẹn nào cho khách này</p>
                     <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                       Khi anh tạo hoặc cập nhật đơn hàng, lịch ngày giao máy và ngày bảo hành sẽ tự động được lưu tại đây.
                     </p>
