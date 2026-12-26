@@ -2835,10 +2835,13 @@ export async function nativeSetBackgroundAssistantEnabled(
 export async function nativeGetAdaptiveVoiceDiagnostics(): Promise<AdaptiveVoiceDiagnosticsSnapshot | null> {
   if (!isNativeAndroid() || !ViLuongBridge?.getAdaptiveVoiceDiagnostics) return null;
   try {
-    const [rawValue, backgroundStatus] = await Promise.all([
+    const [rawValue, backgroundValue] = await Promise.all([
       ViLuongBridge.getAdaptiveVoiceDiagnostics(),
       ViLuongBridge.getBackgroundAssistantStatus().catch(() => null),
     ]);
+    const backgroundStatus = backgroundValue as (BackgroundAssistantStatusSnapshot & {
+      activeEngineReason?: string;
+    }) | null;
     // Native Java uses activeEngineReason/transitionLog, while the UI model
     // uses activeEngineDetail/transitionHistory. Normalize both here so the
     // diagnostic screen never prints "undefined" or silently drops transitions.
@@ -2857,7 +2860,7 @@ export async function nativeGetAdaptiveVoiceDiagnostics(): Promise<AdaptiveVoice
         }));
     return {
       ...raw,
-      activeEngineDetail: raw.activeEngineDetail || raw.activeEngineReason || backgroundStatus?.activeEngineDetail || '',
+      activeEngineDetail: raw.activeEngineDetail || raw.activeEngineReason || backgroundStatus?.activeEngineDetail || backgroundStatus?.activeEngineReason || '',
       transitionHistory,
       backgroundToggleEnabled: backgroundStatus?.enabled ?? raw.backgroundToggleEnabled ?? false,
       serviceRunning: backgroundStatus?.serviceRunning ?? raw.serviceRunning ?? false,
@@ -2868,7 +2871,7 @@ export async function nativeGetAdaptiveVoiceDiagnostics(): Promise<AdaptiveVoice
       wakeListeningActuallyReady: raw.wakeListeningActuallyReady ?? backgroundStatus?.waitingForWakeWord ?? false,
       isDefaultAssistant: raw.isDefaultAssistant ?? raw.roleAssistantHeld ?? false,
       voiceInteractionServiceConnected: raw.voiceInteractionServiceConnected ?? raw.voiceInteractionServiceActive ?? false,
-      summaryNote: raw.summaryNote || backgroundStatus?.activeEngineDetail || '',
+      summaryNote: raw.summaryNote || backgroundStatus?.activeEngineDetail || backgroundStatus?.activeEngineReason || '',
     };
   } catch {
     return null;
