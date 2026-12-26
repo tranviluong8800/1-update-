@@ -194,6 +194,9 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     const closeOutside = (event: PointerEvent) => {
       const target = event.target;
       if (target instanceof Element && target.closest('[data-customer-quick-actions="true"]')) return;
+      event.stopPropagation();
+      event.preventDefault();
+      customerHoldTriggeredRef.current = true;
       setHeldCustomerId(null);
       setConfirmDeleteOrderId(null);
     };
@@ -502,7 +505,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   <button type="button" title="Gọi" aria-label="Gọi khách hàng" disabled={!customer.phone} onClick={callCustomer} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold disabled:opacity-40"><span aria-hidden="true">☎️</span>{customerColumns === 1 && <span>Gọi</span>}</button>
                   <button type="button" title="Zalo" aria-label="Mở Zalo" disabled={!customer.phone} onClick={zaloCustomer} className="btn-glass-3d flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold disabled:opacity-40"><span aria-hidden="true">💬</span>{customerColumns === 1 && <span>Zalo</span>}</button>
                   <button type="button" title={customer.address ? 'Bản đồ' : 'Chưa có địa chỉ'} aria-label="Bản đồ" disabled={!customer.address} onClick={() => setMapTarget(customer)} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold disabled:opacity-35"><span aria-hidden="true">📍</span>{customerColumns === 1 && <span>Bản đồ</span>}</button>
-                  <button type="button" title={`Lịch giao máy và bảo hành: ${matchingForCard.length}`} aria-label={`Lịch, ${matchingForCard.length} sự kiện`} onClick={() => openCalendarModalForCustomer(customer)} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold"><span aria-hidden="true">📅</span>{customerColumns === 1 && <span>Lịch{matchingForCard.length ? ` · ${matchingForCard.length}` : ''}</span>}</button>
+                  <button type="button" title={`Lịch giao máy và bảo hành: ${matchingForCard.length}${matchingForCard.length > 0 && !allSynced ? ' · Còn chờ đồng bộ' : ''}`} aria-label={`Lịch, ${matchingForCard.length} sự kiện${matchingForCard.length > 0 && !allSynced ? ', còn chờ đồng bộ' : ''}`} onClick={() => openCalendarModalForCustomer(customer)} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold"><span aria-hidden="true">📅</span>{customerColumns === 1 && <span>Lịch{matchingForCard.length ? ` · ${matchingForCard.length}` : ''}{matchingForCard.length > 0 && !allSynced ? ' •' : ''}</span>}</button>
                   <button type="button" title="Bán thêm" aria-label="Bán thêm cho khách" onClick={() => onOrderForCustomer(customer)} className="btn-glass-secondary flex min-w-0 min-h-[34px] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg px-0.5 text-[9px] font-bold"><span aria-hidden="true">➕</span>{customerColumns === 1 && <span>Bán thêm</span>}</button>
                 </div>
               </div>
