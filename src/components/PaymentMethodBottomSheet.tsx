@@ -23,7 +23,12 @@ function toLocalDateTimeInput(value?: string): string {
   return `${safe.getFullYear()}-${pad(safe.getMonth() + 1)}-${pad(safe.getDate())}T${pad(safe.getHours())}:${pad(safe.getMinutes())}`;
 }
 
-function getReceivedAtIso(value: string): string {\n  const parsed = new Date(value);\n  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();\n}\n\nfunction formatBankAccountInput(raw: string): string {
+function getReceivedAtIso(value: string): string {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+}
+
+function formatBankAccountInput(raw: string): string {
   const digits = raw.replace(/[^\d]/g, '');
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
 }
