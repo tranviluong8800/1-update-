@@ -83,6 +83,7 @@ import {
   nativeSyncNotificationTtsConfig,
   nativeSyncSystemBarTheme,
   nativeUpdateFloatingBubbleState,
+  nativeStopAssistantSpeechOnly,
   nativeScanWifiPrinters,
   nativeGetFirebaseAuthDiagnostics,
   nativeTestWifiPrinter,
@@ -923,7 +924,6 @@ export default function App() {
   const [showPinUnlockPrompt, setShowPinUnlockPrompt] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [wakeTestSignal, setWakeTestSignal] = useState(0);
-  const [assistantStopSignal, setAssistantStopSignal] = useState(0);
   const [wakeTestRemainder, setWakeTestRemainder] = useState<string | undefined>(undefined);
   const [activeProactiveVoiceSuggestion, setActiveProactiveVoiceSuggestionState] = useState<ProactiveNotifSuggestion | null>(null);
   const activeProactiveVoiceSuggestionRef = useRef<ProactiveNotifSuggestion | null>(null);
@@ -4855,7 +4855,7 @@ export default function App() {
       proactiveReplyTimerRef.current = null;
     }
     setActiveProactiveVoiceSuggestion(null);
-    setAssistantStopSignal((value) => value + 1);
+    void nativeStopAssistantSpeechOnly();
   };
 
   const handleCreateOrderFromProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
