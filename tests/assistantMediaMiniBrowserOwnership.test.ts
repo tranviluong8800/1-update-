@@ -14,6 +14,7 @@ const flow = assistant.slice(start, end);
 assert.ok(flow.includes('playOrSearchMedia(query, kind'), 'Both media types must reach the shared player/search router.');
 assert.ok(flow.includes("onSetAssistantMediaSafeMode(false)"), 'A real media request must restore player surfaces.');
 assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Existing embedded media must be hidden before player handoff.');
+assert.ok(flow.includes("onSetWebMediaPlayerVisible(kind === 'movie')"), 'Movie requests must reveal the in-app video surface while music hides it.');
 assert.ok(flow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Movie requests must activate the in-app Web video surface.');
 assert.ok(!flow.includes('onSetAssistantMediaSafeMode(true)'), 'A media request must not trigger destructive diagnostic teardown.');
 assert.ok(!flow.includes('nativeCloseEmbeddedBrowser'), 'Assistant media requests must not directly close the Native WebView.');
