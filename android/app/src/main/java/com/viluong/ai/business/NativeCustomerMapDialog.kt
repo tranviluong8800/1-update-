@@ -81,7 +81,7 @@ internal fun NativeCustomerMapDialog(
             </div>
           </div>
           <div id="steps"></div>
-          <div id="usage">Dữ liệu © OpenStreetMap · Chỉ dẫn định tuyến qua máy chủ OSRM cộng đồng; thời gian có thể thay đổi.</div>
+          <div id="usage">Địa chỉ cửa hàng/khách được gửi tới Nominatim và OSRM công cộng để tìm đường. Dữ liệu bản đồ © OpenStreetMap.</div>
           <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
           <script>
             const DESTINATION = new TextDecoder().decode(Uint8Array.from(atob("$destination64"), c => c.charCodeAt(0)));
