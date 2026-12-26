@@ -39,6 +39,38 @@ public final class NativeSalesRepository {
     public List<JSONObject> customers(String uid) throws Exception { return read(uid, "customers"); }
     public List<JSONObject> inventory(String uid) throws Exception { return read(uid, "inventory"); }
 
+    /**
+     * Restores only the datasets explicitly present in a validated backup.
+     * Each supplied list replaces its UID-scoped Room dataset atomically.
+     */
+    public synchronized void restoreSnapshot(
+        String uid,
+        JSONArray ordersSnapshot,
+        JSONArray customersSnapshot,
+        JSONArray inventorySnapshot
+    ) throws Exception {
+        String safeUid = uid == null ? "" : uid.trim();
+        if (safeUid.isEmpty()) throw new IllegalArgumentException("Thiếu UID Firebase khi khôi phục dữ liệu.");
+        List<JSONObject> nextOrders = ordersSnapshot == null ? orders(safeUid) : parseSnapshotArray(ordersSnapshot, "đơn hàng");
+        List<JSONObject> nextCustomers = customersSnapshot == null ? customers(safeUid) : parseSnapshotArray(customersSnapshot, "khách hàng");
+        List<JSONObject> nextInventory = inventorySnapshot == null ? inventory(safeUid) : parseSnapshotArray(inventorySnapshot, "kho hàng");
+        persist(safeUid, nextOrders, nextCustomers, nextInventory);
+    }
+
+    private static List<JSONObject> parseSnapshotArray(JSONArray input, String label) throws Exception {
+        if (input.length() > 20000) throw new IllegalArgumentException("Danh sách " + label + " vượt giới hạn 20.000 bản ghi.");
+        List<JSONObject> rows = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        for (int index = 0; index < input.length(); index++) {
+            JSONObject value = input.optJSONObject(index);
+            if (value == null) throw new IllegalArgumentException("Bản sao có bản ghi " + label + " không hợp lệ tại vị trí " + (index + 1) + ".");
+            String id = required(value, "id");
+            if (!ids.add(id)) throw new IllegalArgumentException("Bản sao có ID trùng trong danh sách " + label + ": " + id);
+            rows.add(new JSONObject(value.toString()));
+        }
+        return rows;
+    }
+
     private List<JSONObject> read(String uid, String type) throws Exception {
         List<JSONObject> out = new ArrayList<>();
         if ("orders".equals(type)) {
