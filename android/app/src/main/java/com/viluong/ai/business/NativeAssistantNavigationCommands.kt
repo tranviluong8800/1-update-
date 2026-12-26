@@ -13,7 +13,7 @@ internal object NativeAssistantNavigationCommands {
                 Route("sales_create", "Đã mở màn hình Tạo đơn. Anh nhập thông tin đơn hàng tại đây.")
             containsAny(command, "mo khach hang", "danh sach khach hang", "xem khach hang", "quan ly khach hang") ->
                 Route("sales_customers", "Đã mở danh sách Khách hàng.")
-            containsAny(command, "mo kho", "ton kho", "hang ton", "danh sach kho", "quan ly kho", "san pham trong kho") ->
+            containsAny(command, "mo kho", "mo kho hang", "kho hang", "ton kho", "hang ton", "danh sach kho", "quan ly kho", "san pham trong kho") ->
                 Route("sales_inventory", "Đã mở Kho hàng.")
             containsAny(command, "mo hoa don", "in hoa don", "danh sach hoa don") ->
                 Route("sales_invoice", "Đã mở Hóa đơn.")
@@ -30,7 +30,7 @@ internal object NativeAssistantNavigationCommands {
             containsAny(command, "mo cai dat", "cai dat ung dung") ->
                 Route("settings", "Đã mở Cài đặt.")
             containsAny(command, "mo tro ly", "mo tro ly ai") ->
-                Route("assistant", "Trợ lý AI Vĩ Lương Business xin nghe.")
+                Route("assistant", "Trợ lý AI Vĩ Lương Business xin nghe")
             else -> null
         }
     }
