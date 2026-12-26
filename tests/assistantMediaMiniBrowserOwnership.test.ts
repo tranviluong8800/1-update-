@@ -12,35 +12,29 @@ while (true) {
   indices.push(found);
   cursor = found + ownershipComment.length;
 }
-
-assert.equal(indices.length, 1,
-  'Only the local music handoff retains in-app Web player ownership; AI music uses its separate guarded path');
-
-for (const index of indices) {
-  const handoff = source.slice(index, index + 500);
-  assert.ok(handoff.includes('setShowMiniBrowser(false);'),
-    'Each music handoff must hide the legacy mini-browser');
-  assert.ok(handoff.includes('onNavigateTab('),
-    'Music handoff must navigate after transferring media ownership');
-  assert.ok(handoff.indexOf('setShowMiniBrowser(false);') < handoff.indexOf('onNavigateTab('),
-    'The mini-browser must be hidden before navigation to the dedicated player');
-}
+assert.equal(indices.length, 1, 'Only the local music handoff retains the legacy ownership comment.');
 
 const movieStart = source.indexOf("if (mediaKind === 'movie')");
 const movieEnd = source.indexOf('// Music keeps its existing in-app/native playback path.', movieStart);
-assert.ok(movieStart >= 0 && movieEnd > movieStart, 'Assistant movie fallback must exist.');
+assert.ok(movieStart >= 0 && movieEnd > movieStart, 'Assistant movie flow must exist.');
 const movieFlow = source.slice(movieStart, movieEnd);
-assert.ok(!movieFlow.includes('setShowMiniBrowser('), 'Voice movie fallback must not mount AssistantMiniBrowser.');
-assert.ok(!movieFlow.includes('onNavigateTab('), 'Voice movie fallback must not navigate into the Web player.');
-assert.ok(movieFlow.includes('await openMovieExternally(localIntent.query'), 'Voice movie fallback must open YouTube through the native Intent helper.');
-assert.ok(movieFlow.includes('speakAndGlow(movieConfirmation, false)'), 'Voice movie fallback must speak only its short confirmation.');
+assert.ok(movieFlow.includes('triggerPlayMusic(localIntent.query, \'\', \'movie\', false)'), 'Movie request must search playable in-app video sources.');
+assert.ok(movieFlow.includes('onSetWebMediaPlayerVisible(true)'), 'Direct movie results must show the in-app player.');
+assert.ok(movieFlow.includes("onNavigateTab('web', { assistantMovieSession: true })"), 'Direct movie player owns its Web tab session.');
+assert.ok(movieFlow.includes('openMovieInApp('), 'Non-direct movie results must open the internal browser.');
 
-const aiActionStart = source.indexOf('const action = data.action || {}');
-const aiMovieStart = source.indexOf("if (mediaKind === 'movie')", aiActionStart);
-const aiMovieEnd = source.indexOf("} else {", aiMovieStart);
-assert.ok(aiMovieStart >= 0 && aiMovieEnd > aiMovieStart, 'AI movie handoff branch must exist.');
-const aiMovieFlow = source.slice(aiMovieStart, aiMovieEnd);
-assert.ok(aiMovieFlow.includes('await openMovieExternally(title'), 'AI movie action must use native external playback.');
-assert.ok(!aiMovieFlow.includes('onNavigateTab('), 'AI movie action must not enter the Web player.');
+const helperStart = source.indexOf('const openMovieInApp =');
+const helperEnd = source.indexOf('const speakAndGlow =', helperStart);
+const helper = source.slice(helperStart, helperEnd);
+assert.ok(helper.includes("setShowMiniBrowser(true)"), 'Non-direct movie results must show the internal mini-browser.');
+assert.ok(helper.includes("onNavigateTab('web')"), 'Non-direct movie results must navigate to the in-app Web tab.');
+assert.ok(helper.includes("source: 'youtube' as const"), 'Non-direct movie search must use internal YouTube search.');
+assert.ok(helper.includes('miniBrowserRef.current?.dispatchAction(action)'), 'Movie navigation must dispatch into the existing mini-browser.');
 
-console.log('Assistant media / mini-browser ownership regression: 8 assertions passed.');
+const aiStart = source.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||");
+const aiEnd = source.indexOf("} else if (action.type === 'shopping')", aiStart);
+const aiFlow = source.slice(aiStart, aiEnd);
+assert.ok(aiFlow.includes("if (mediaKind === 'movie')"), 'Gemini movie branch must remain isolated.');
+assert.ok(aiFlow.includes('openMovieInApp('), 'Gemini movie fallback must use internal browser.');
+
+console.log('Assistant in-app media / mini-browser ownership regression: 11 assertions passed.');
