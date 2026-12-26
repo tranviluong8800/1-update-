@@ -2871,6 +2871,10 @@ export async function nativeGetAdaptiveVoiceDiagnostics(): Promise<AdaptiveVoice
       wakeListeningActuallyReady: raw.wakeListeningActuallyReady ?? backgroundStatus?.waitingForWakeWord ?? false,
       isDefaultAssistant: raw.isDefaultAssistant ?? raw.roleAssistantHeld ?? false,
       voiceInteractionServiceConnected: raw.voiceInteractionServiceConnected ?? raw.voiceInteractionServiceActive ?? false,
+      kwsAvailable: raw.kwsAvailable ?? raw.offlineKwsAvailable ?? false,
+      kwsStatusReason: raw.kwsStatusReason || raw.offlineKwsStatusReason || '',
+      kwsEngineDetail: raw.kwsEngineDetail || raw.offlineKwsEngineDetail || '',
+      dspHardwareSupported: raw.dspHardwareSupported ?? raw.dspHotwordUsableByThisApp ?? false,
       summaryNote: raw.summaryNote || backgroundStatus?.activeEngineDetail || backgroundStatus?.activeEngineReason || '',
     };
   } catch {
