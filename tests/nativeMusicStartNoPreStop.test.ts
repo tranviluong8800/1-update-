@@ -39,4 +39,4 @@ assert.ok(service.includes('playerGeneration++;'), 'Releasing a player must inva
 assert.ok(service.includes('handleAudioFocusChange(change)'), 'AudioFocus callbacks must be contained by the service lifecycle guard.');
 assert.ok(service.includes('catch (Throwable callbackError)'), 'OEM callback failures must not escape the native service callback.');
 assert.ok(prepare.includes('managedPlayer.prepareAsync();'), 'The managed player must retain asynchronous preparation.');
-console.log('Native Music single-owner stop and player-lifecycle guards: 15 assertions passed.');
+console.log('Native Music single-owner stop and player-lifecycle guards: 19 assertions passed.');

@@ -147,7 +147,7 @@ public final class NativeMusicPlaybackService extends Service {
         }
     }
 
-reate() {
+    @Override public void onCreate() {
         super.onCreate();
         createChannel();
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
