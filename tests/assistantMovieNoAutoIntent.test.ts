@@ -15,6 +15,11 @@ assert.ok(bridge.includes('return { opened: false, pendingUnlock: false };'), 'B
 assert.ok(native.includes('ActivityNotFoundException opening YouTube package=com.google.android.youtube'), 'Native YouTube app launch must catch missing-app errors.');
 assert.ok(native.includes('SecurityException opening YouTube package=com.google.android.youtube'), 'Native YouTube app launch must catch permission/security errors.');
 assert.ok(native.includes('ActivityNotFoundException opening YouTube web video'), 'Native launcher must catch browser fallback errors.');
+const nativeOpenMethodStart = native.indexOf('public void openYouTubeMedia(PluginCall call)');
+const nativeOpenMethodEnd = native.indexOf('private boolean isRoleAssistantHeldInternal()', nativeOpenMethodStart);
+const nativeOpenMethod = native.slice(nativeOpenMethodStart, nativeOpenMethodEnd);
+assert.ok(nativeOpenMethod.includes('catch (Throwable error)'), 'Native bridge method must catch unexpected Intent failures.');
+assert.ok(nativeOpenMethod.includes('ret.put("opened", false)'), 'Native bridge must resolve safely so the manual link remains usable.');
 
 const movieStart = assistant.indexOf("if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media')");
 const movieBranchStart = assistant.indexOf("if (mediaKind === 'movie')", movieStart);
