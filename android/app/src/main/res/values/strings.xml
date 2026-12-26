@@ -25,10 +25,6 @@
 
     <string name="widget_weather_calendar_description">Widget âm lịch Việt Nam và thời tiết Liquid Glass</string>
     <string name="widget_classic_description">Ngang cổ điển · Classic 3D — âm lịch, thời tiết, nhắc việc và trợ lý AI</string>
-    <string name="widget_split_description">Tầng tách rời · Split Glass — âm lịch, thời tiết, nhắc việc và trợ lý AI</string>
-    <string name="widget_hero_description">Tâm điểm 3D · Hero Center — âm lịch, thời tiết, nhắc việc và trợ lý AI</string>
-    <string name="widget_clear_description">Kính siêu trong · Ultra Clear — âm lịch, thời tiết, nhắc việc và trợ lý AI</string>
-    <string name="widget_horizon_description">Chân trời đổi sắc · Horizon 3D — âm lịch, thời tiết, nhắc việc và trợ lý AI</string>
     <string name="widget_flip_clock_label">VĨ LƯƠNG · Đồng hồ thời tiết Liquid Glass</string>
     <string name="widget_flip_clock_description">Đồng hồ lật, ngày âm lịch Việt Nam, thời tiết hiện tại và nút gọi Trợ lý AI</string>
 </resources>
