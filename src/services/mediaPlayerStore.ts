@@ -651,7 +651,9 @@ export async function playOrSearchMedia(
         return { status: 'empty', spokenReply: 'Đã có lệnh media mới hơn.', chatReply: 'Đã có lệnh media mới hơn.', searchResult: result };
       }
     }
-    const msg = `Đang mở kết quả tìm kiếm ${kind === 'movie' ? 'phim' : 'nhạc'} "${trimmed}" trên ${firstOpt?.label || 'YouTube'}.`;
+    const msg = options.openSearchAutomatically === false
+      ? `Đã tìm thấy liên kết ${kind === 'movie' ? 'video/phim' : 'nhạc'} "${trimmed}" trên ${firstOpt?.label || 'YouTube'}. Anh bấm liên kết bên dưới nếu muốn mở ứng dụng ngoài.`
+      : `Đang mở kết quả tìm kiếm ${kind === 'movie' ? 'phim' : 'nhạc'} "${trimmed}" trên ${firstOpt?.label || 'YouTube'}.`;
     showFloatingToast({ severity: 'info', title: 'Mở kết quả tìm kiếm', message: msg });
     return {
       status: 'opened_external_search',
@@ -701,7 +703,9 @@ export async function playOrSearchMedia(
       return { status: 'empty', spokenReply: 'Đã có lệnh media mới hơn.', chatReply: 'Đã có lệnh media mới hơn.', searchResult: result };
     }
   }
-  const honestMsg = `Đang mở kết quả tìm kiếm "${trimmed}" trên ${targetOpt?.label || 'YouTube'} vì chưa lấy được luồng phát trực tiếp trong ứng dụng.`;
+  const honestMsg = options?.openSearchAutomatically === false
+    ? `Chưa lấy được luồng phát trực tiếp trong ứng dụng cho "${trimmed}". Anh có thể bấm liên kết ${targetOpt?.label || 'YouTube'} bên dưới để mở thủ công.`
+    : `Đang mở kết quả tìm kiếm "${trimmed}" trên ${targetOpt?.label || 'YouTube'} vì chưa lấy được luồng phát trực tiếp trong ứng dụng.`;
   showFloatingToast({
     severity: 'info',
     title: 'Chỉ mở liên kết tìm kiếm',
@@ -709,7 +713,9 @@ export async function playOrSearchMedia(
   });
   return {
     status: 'opened_external_search',
-    spokenReply: `Đang mở kết quả tìm kiếm ${trimmed} trên YouTube.`,
+    spokenReply: options?.openSearchAutomatically === false
+      ? `Chưa tìm được luồng phát video trực tiếp trong ứng dụng. Anh có thể mở liên kết YouTube trong tin nhắn nếu muốn.`
+      : `Đang mở kết quả tìm kiếm ${trimmed} trên YouTube.`,
     chatReply: honestMsg,
     searchResult: result,
   };

@@ -953,7 +953,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     const query = `${title} ${artist}`.trim();
     return playOrSearchMedia(query, kind, {
       searchOnlyMode,
-      openSearchAutomatically: true,
+      // Voice-launched movies stay inside Vĩ Lương. External YouTube/browser
+      // handoff is left to the user's explicit link tap, not an automatic Intent.
+      openSearchAutomatically: kind !== 'movie',
       openFull: kind === 'movie',
     });
   };
@@ -2034,6 +2036,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                     videoId: outcome.track.youtubeVideoId,
                   }
                 : undefined,
+              mediaOptions: outcome?.searchResult.externalOptions.map((option) => ({
+                id: option.id,
+                label: option.label,
+                url: option.url,
+              })),
               movieInfo: {
                 title: movieRes.title,
                 year: movieRes.year,
