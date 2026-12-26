@@ -35,6 +35,17 @@ assert.match(tabWeb, /aria-label="Chuyển video sang chế độ tai nghe"/,
   'Fullscreen must retain its explicit exit-to-background control.');
 assert.match(tabWeb, /aria-label="Tắt tiếng video"|aria-label=\{videoMuted/,
   'Fullscreen must retain the mute/unmute control.');
+assert.ok(tabWeb.includes("const [videoVolumeVisible, setVideoVolumeVisible] = useState(false)")
+  && tabWeb.includes("}, 5000);"),
+  'Video volume controls must auto-hide five seconds after being revealed.');
+assert.ok(tabWeb.includes("bridge.addListener('systemMediaVolumeChanged'")
+  && tabWeb.includes("showVideoVolumeForFiveSeconds();"),
+  'Hardware STREAM_MUSIC volume key events must reveal and refresh the in-player volume row.');
+assert.ok(tabWeb.includes("if (videoFullscreen) revealVideoFullscreenControls();"),
+  'Hardware volume keys must also reveal fullscreen controls while the video is fullscreen.');
+assert.ok(tabWeb.includes("{videoVolumeVisible && (")
+  && tabWeb.includes('aria-label="Âm lượng riêng của video"'),
+  'The volume slider must not remain visible when its five-second display window expires.');
 assert.match(tabWeb, /aria-label="Tua video"/,
   'Fullscreen must retain the seek slider.');
 assert.match(tabWeb, /const isFullscreenTap = Boolean\(gesture && !gesture\.mode && videoFullscreen\)/,
