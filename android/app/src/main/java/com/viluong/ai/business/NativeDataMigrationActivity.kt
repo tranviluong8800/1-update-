@@ -27,6 +27,8 @@ class NativeDataMigrationActivity : BridgeActivity() {
     private var firebaseUid = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Preserve the existing Room database before Bridge/plugin startup can open it.
+        NativeDatabaseBackupCaptureGuard.captureBeforeRoom(this)
         // Register the existing bridge plugin before BridgeActivity constructs its WebView.
         registerPlugin(ViLuongBridgePlugin::class.java)
         super.onCreate(savedInstanceState)
