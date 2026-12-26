@@ -12,6 +12,7 @@ import {
 import { showFloatingToast } from './toastBus';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
 import {
+  isNativeAndroid,
   nativePauseEmbeddedBrowserMedia,
   nativeSetMediaFullscreenActive,
   nativeSetVideoPictureInPictureEligible,
