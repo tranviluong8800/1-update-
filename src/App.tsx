@@ -2693,7 +2693,9 @@ export default function App() {
           },
           {
             source: 'native',
-            skipJsTts: Boolean(payload?.spokenByNative),
+            // Native NotificationReaderService is the sole TTS owner for system notifications.
+            // WebView receives this event for History only, even when Native suppresses speech.
+            skipJsTts: true,
             logLine: typeof payload?.logLine === 'string' ? payload.logLine : undefined,
           }
         );
