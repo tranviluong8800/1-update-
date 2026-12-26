@@ -796,7 +796,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const video = playerState.video;
   const musicTrack = music.currentTrack;
   const hasMultipleMusic = music.queue.length > 1;
-  const hideFloatingInWebTab = activeTab === 'web';
 
   return (
     <>
