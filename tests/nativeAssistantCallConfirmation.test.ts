@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const engine = readFileSync('src/utils/assistantEngine.ts', 'utf8');
 const localCallStart = assistant.indexOf("if (localIntent?.kind === 'call_contact')");
 const localCallEnd = assistant.indexOf("if (localIntent?.kind === 'maps_directions')", localCallStart);
 const localCall = assistant.slice(localCallStart, localCallEnd);
