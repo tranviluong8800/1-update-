@@ -732,18 +732,20 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       let latest: AdaptiveVoiceDiagnosticsSnapshot | null = null;
       for (let attempt = 0; attempt < 12; attempt += 1) {
         await new Promise<void>((resolve) => window.setTimeout(resolve, 500));
-        latest = await nativeGetAdaptiveVoiceDiagnostics();
-        setLocalVoiceDiag(latest);
-        if (latest.audioRecordDisabled || latest.audioRecordError) break;
+        const snapshot = await nativeGetAdaptiveVoiceDiagnostics();
+        latest = snapshot;
+        setLocalVoiceDiag(snapshot);
+        if (snapshot.audioRecordDisabled || snapshot.audioRecordError) break;
         if (
-          latest.audioRecordHealthy &&
-          (latest.audioRecordReadSuccessCount ?? 0) > previousReadCount &&
-          latest.wakeListeningActuallyReady
+          snapshot.audioRecordHealthy &&
+          (snapshot.audioRecordReadSuccessCount ?? 0) > previousReadCount &&
+          snapshot.wakeListeningActuallyReady
         ) break;
       }
 
       if (
-        latest?.audioRecordHealthy &&
+        latest &&
+        latest.audioRecordHealthy &&
         (latest.audioRecordReadSuccessCount ?? 0) > previousReadCount &&
         latest.wakeListeningActuallyReady
       ) {
