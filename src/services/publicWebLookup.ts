@@ -313,7 +313,10 @@ export interface PublicMovieLookupResult {
   ttsSummary: string;
 }
 
-export async function lookupMoviePublic(rawMovieQuery: string): Promise<PublicMovieLookupResult> {
+export async function lookupMoviePublic(
+  rawMovieQuery: string,
+  options: { includeTrailers?: boolean } = {}
+): Promise<PublicMovieLookupResult> {
   const query = rawMovieQuery
     .replace(/^(?:mở|xem|tìm|tra cứu|thông tin|lịch chiếu)\s+phim\s*/i, '')
     .replace(/\b(?:vietsub|thuyết minh|lồng tiếng|full hd|mới nhất)\b/gi, '')
@@ -364,7 +367,9 @@ export async function lookupMoviePublic(rawMovieQuery: string): Promise<PublicMo
         };
       }>
     >(`https://api.tvmaze.com/search/shows?q=${encoded}`, { timeoutMs: 7000 }),
-    searchLegalMedia(`${query} phim trailer`, 'movie', 4).catch(() => null),
+    options.includeTrailers === false
+      ? Promise.resolve(null)
+      : searchLegalMedia(`${query} phim trailer`, 'movie', 4).catch(() => null),
   ]);
 
   let title = query;
