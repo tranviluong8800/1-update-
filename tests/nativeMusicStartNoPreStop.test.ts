@@ -107,8 +107,13 @@ const bubbleMusicBlock = bubbleService.slice(bubbleMusicStart, bubbleMusicEnd);
 assert.ok(bubbleMusicStart >= 0 && bubbleMusicEnd > bubbleMusicStart, 'Floating bubble music command handler exists.');
 assert.ok(bubbleMusicBlock.includes('NativeWakeRouter.launch(') && bubbleMusicBlock.includes('"floating_bubble_music"'), 'Floating bubble hands music intent to the authenticated native assistant pipeline.');
 assert.ok(!bubbleMusicBlock.includes('MainActivity.class'), 'Floating bubble music must not reopen the legacy WebView Activity.');
-assert.ok(bubbleMusicBlock.includes('sessionId,\n                        false') || bubbleMusicBlock.includes('sessionId, false'),
-  'Floating bubble music handoff suppresses a second microphone session.');
+assert.match(
+  bubbleMusicBlock,
+  /NativeWakeRouter\\.launch\\([\\s\\S]*?"floating_bubble_music"[\\s\\S]*?sessionId,\\s*false/,
+  'Floating bubble music handoff must suppress a second microphone session.'
+);
+assert.ok(!bubbleMusicBlock.includes('beginRecognition(') && !bubbleMusicBlock.includes('startWakeListening'),
+  'Floating bubble music handoff must not create a second microphone engine.');
 assert.ok(!bubbleMusicBlock.includes('beginRecognition(') && !bubbleMusicBlock.includes('startWakeListening'),
   'Floating bubble music handoff must not create a second microphone engine.');
 assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bubble no longer launches a separate external music player directly.');
