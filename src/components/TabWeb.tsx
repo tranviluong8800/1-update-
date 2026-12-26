@@ -1320,7 +1320,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               />
 
               {!video.isPlaying && !video.isLoading && (
-                <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
+                <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label="Phát video" className="absolute left-1/2 top-1/2 z-30 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 text-blue-700 shadow-[0_0_30px_rgba(255,255,255,.8)] backdrop-blur-xl"><Play className="ml-1 h-10 w-10 fill-current" /></button>
               )}
               {!videoFullscreen && (
                 <div className="absolute bottom-2 right-2 z-20 flex gap-1.5">
