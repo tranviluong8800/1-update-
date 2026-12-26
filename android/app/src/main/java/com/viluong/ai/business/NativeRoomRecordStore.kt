@@ -54,15 +54,23 @@ internal object NativeRoomRecordStore {
             changed = true
             break
         }
-        if (changed) writeArray(context, uid, "vl_proactive_notifs_v1", suggestions)
+        if (changed) {
+            writeArray(context, uid, "vl_proactive_notifs_v1", suggestions)
+            NativeSettingsStore.put(context, "vl_proactive_notifs_v1", suggestions.toString())
+        }
         return changed
     }
 
     fun clearHistory(context: Context, clearSuggestions: Boolean) {
         val uid = currentUid()
         if (uid.isBlank()) throw IllegalStateException("Không có phiên Firebase hợp lệ.")
-        if (clearSuggestions) writeArray(context, uid, "vl_proactive_notifs_v1", JSONArray())
-        else writeArray(context, uid, "vl_notification_logs", JSONArray())
+        if (clearSuggestions) {
+            writeArray(context, uid, "vl_proactive_notifs_v1", JSONArray())
+            NativeSettingsStore.put(context, "vl_proactive_notifs_v1", "[]")
+        } else {
+            writeArray(context, uid, "vl_notification_logs", JSONArray())
+            NativeSettingsStore.put(context, "vl_notification_logs", "[]")
+        }
     }
 
     fun getSuggestion(context: Context, id: String): JSONObject? {
