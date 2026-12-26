@@ -1911,7 +1911,16 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                   if (card) openBubbleForOrder(order, card);
                 };
                 const callOrder = () => void nativeCallPhone(order.phone, order.customerName);
-                const zaloOrder = () => void nativeOpenZalo(order.phone);
+                const zaloOrder = async () => {
+                  const opened = await nativeOpenZalo(order.phone);
+                  if (!opened) {
+                    showCapsuleNotice({
+                      severity: 'warning',
+                      title: 'Không mở được Zalo',
+                      message: `Không thể mở hồ sơ Zalo theo số ${order.phone}. Kiểm tra số điện thoại và ứng dụng Zalo trên máy.`,
+                    });
+                  }
+                };
                 return (
                   <article
                     key={order.id}
