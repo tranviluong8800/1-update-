@@ -368,20 +368,58 @@ export async function searchLegalMedia(
   let items: MediaTrackItem[] = [];
 
   if (isNativeAndroid() && kind === 'music') {
-    // The internal Android player requires a real direct audio URL. Search the
-    // configured backend for an authorized stream first; discard YouTube IDs,
-    // because a watch/video ID cannot be passed to NativeMusicPlaybackService.
-    items = (await searchBackendMediaEndpoint(query, kind, limit))
-      .filter((item) => Boolean(
-        item.fullTrackAudioUrl &&
-        /^https?:\/\//i.test(item.fullTrackAudioUrl) &&
-        Number.isFinite(item.durationSec) &&
-        Number(item.durationSec) >= 60
-      ));
+    // 1) Prefer a separately identified, authorized full-length audio stream.
+    // Only these tracks are routed to NativeMusicPlaybackService / Media3.
+    const backendItems = await searchBackendMediaEndpoint(query, kind, limit);
+    const nativeFullTracks = backendItems.filter((item) => Boolean(
+      item.fullTrackAudioUrl &&
+      /^https?:\/\//i.test(item.fullTrackAudioUrl) &&
+      Number.isFinite(item.durationSec) &&
+      Number(item.durationSec) >= 60
+    ));
 
-    // Fail closed: Android accepts only a separately identified, authorized full-track URL
-    // with a credible duration. audioPreviewUrl is never a native music source.
-    // If no authorized full source exists, return no playable item instead of faking playback.
+    if (nativeFullTracks.length > 0) {
+      items = nativeFullTracks;
+    } else {
+      // 2) A YouTube watch ID is not an audio URL, but the official IFrame API
+      // can play the complete embeddable track inside the existing app player.
+      // Never send this ID to Media3 and never open an external YouTube app.
+      const backendYouTube = backendItems.filter((item) =>
+        Boolean(item.youtubeVideoId && VALID_YT_ID.test(item.youtubeVideoId))
+      );
+
+      if (backendYouTube.length > 0) {
+        items = backendYouTube;
+      } else {
+        const nativeYt = await nativeResolveYouTubeTrack(query, limit);
+        if (nativeYt.ok && nativeYt.items.length > 0) {
+          items = nativeYt.items
+            .filter((it) => Boolean(it.videoId && VALID_YT_ID.test(it.videoId)))
+            .map((it) => {
+              const vid = String(it.videoId).trim();
+              const title = decodeHtmlEntities(it.title || query);
+              const artist = decodeHtmlEntities(it.artist || 'YouTube');
+              return {
+                id: `yt-native-${vid}`,
+                kind,
+                title,
+                artist,
+                sourceId: 'youtube' as const,
+                sourceLabel: 'YouTube · Phát nhúng trong ứng dụng',
+                thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                playableInApp: true,
+                isSearchOnly: false,
+                youtubeVideoId: vid,
+                externalUrl: it.externalUrl || `https://www.youtube.com/watch?v=${vid}`,
+                externalOptions: buildOfficialExternalOptions(title, kind, vid),
+              };
+            });
+        }
+      }
+    }
+
+    // Deliberately do not fall back to iTunes 30-second previews on Android.
+    // If no full stream or embeddable YouTube result exists, return search-only.
   } else {
     // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
     items = await searchYouTubeDataApi(query, kind, limit);
