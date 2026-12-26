@@ -842,6 +842,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
         } else {
           seekVideoTo(next);
         }
+      } else {
+        showFloatingToast({ severity: 'warning', title: 'Video chưa sẵn sàng tua', message: 'Thời lượng video chưa được YouTube cung cấp. Đợi video phát ổn định rồi vuốt lại.' });
       }
     } else if (gesture?.mode === 'brightness') {
       setVideoBrightnessDraft((current) => current);
