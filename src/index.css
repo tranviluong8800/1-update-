@@ -1407,3 +1407,140 @@ body.vl-video-fullscreen-active .app-canvas::before {
     height: 36px;
   }
 }
+
+/* Shared transparent Vĩ Lương assistant orb + blue/red electric listening state. */
+.vl-assistant-logo {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+}
+.vl-assistant-logo-image {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  height: 88%;
+  object-fit: contain;
+  transform: translateX(-50%);
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px rgba(74, 150, 255, .16));
+}
+.vl-assistant-electric {
+  position: absolute;
+  z-index: 20;
+  inset: -5% -5% 5%;
+  width: 110%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.vl-electric-arc,
+.vl-electric-highlight,
+.vl-electric-branch {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.vl-electric-arc {
+  stroke-width: 2.15;
+  stroke-dasharray: 13 4 3 7;
+  opacity: .62;
+  animation: vl-electric-flow 2.8s linear infinite, vl-electric-flicker 1.8s ease-in-out infinite;
+}
+.vl-electric-blue {
+  stroke: #39baff;
+  filter: drop-shadow(0 0 2px #168bff) drop-shadow(0 0 5px rgba(0, 126, 255, .8));
+}
+.vl-electric-red {
+  stroke: #ff5c6d;
+  filter: drop-shadow(0 0 2px #ff334e) drop-shadow(0 0 5px rgba(255, 35, 75, .75));
+}
+.vl-electric-highlight {
+  stroke-width: 1;
+  stroke-dasharray: 5 8 2 10;
+  opacity: .52;
+  animation: vl-electric-flow 1.5s linear infinite reverse;
+}
+.vl-electric-branch {
+  stroke-width: 1.45;
+  stroke-dasharray: 8 5 2 6;
+  opacity: .58;
+  animation: vl-electric-flicker 1.1s steps(2, end) infinite;
+}
+.vl-electric-spark {
+  opacity: .35;
+  filter: drop-shadow(0 0 3px currentColor);
+  animation: vl-electric-spark 1.2s ease-in-out infinite alternate;
+}
+.vl-electric-spark.vl-electric-blue { fill: #73dcff; }
+.vl-electric-spark.vl-electric-red { fill: #ff9aa8; }
+.vl-assistant-wave {
+  position: absolute;
+  z-index: 30;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  width: 47%;
+  height: 14%;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.vl-assistant-wave-bar {
+  display: block;
+  width: 2.8%;
+  min-height: 2px;
+  border-radius: 999px;
+  transform: scaleY(.58);
+  transform-origin: 50% 100%;
+  opacity: .78;
+  box-shadow: 0 0 4px currentColor, 0 0 7px rgba(91, 112, 255, .28);
+  animation: vl-assistant-wave-pulse .68s ease-in-out infinite alternate;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-arc {
+  stroke-width: 2.8;
+  opacity: .98;
+  animation-duration: .72s, .54s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-highlight {
+  stroke-width: 1.5;
+  opacity: .9;
+  animation-duration: .54s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-branch {
+  stroke-width: 1.9;
+  opacity: .98;
+  animation-duration: .48s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-spark {
+  opacity: 1;
+  animation-duration: .32s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-assistant-wave-bar {
+  opacity: 1;
+  animation-duration: .38s;
+}
+.vl-assistant-logo[data-assistant-state="idle"] .vl-assistant-wave-bar {
+  animation-duration: 1.1s;
+}
+@keyframes vl-electric-flow {
+  to { stroke-dashoffset: -54; }
+}
+@keyframes vl-electric-flicker {
+  0%, 100% { opacity: .52; }
+  42% { opacity: 1; }
+  57% { opacity: .68; }
+}
+@keyframes vl-electric-spark {
+  from { opacity: .25; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1.25); }
+}
+@keyframes vl-assistant-wave-pulse {
+  from { transform: scaleY(.38); }
+  to { transform: scaleY(1.08); }
+}

@@ -39,7 +39,6 @@ import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.TypedValue;
-import android.util.Base64;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -2615,9 +2614,9 @@ public class FloatingBubbleService extends Service {
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint spinnerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint musicNotePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint imagePaint =
             new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint electricPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         private final Bitmap orbBitmap;
         private final Matrix shaderMatrix = new Matrix();
@@ -2634,30 +2633,15 @@ public class FloatingBubbleService extends Service {
             super(context);
 
             Bitmap loaded = null;
-
             try (
                 java.io.InputStream in =
-                    context.getAssets().open("vl_assistant_logo.webp.b64");
-                java.io.ByteArrayOutputStream bytes =
-                    new java.io.ByteArrayOutputStream()
+                    context.getAssets().open("public/vl_assistant_logo.webp")
             ) {
-                byte[] buffer = new byte[4096];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    bytes.write(buffer, 0, read);
-                }
-                byte[] imageBytes = Base64.decode(
-                    bytes.toString("UTF-8").trim(),
-                    Base64.DEFAULT
-                );
-                loaded = BitmapFactory.decodeByteArray(
-                    imageBytes, 0, imageBytes.length
-                );
+                loaded = BitmapFactory.decodeStream(in);
             } catch (Exception error) {
-                Log.e(TAG, "Unable to load shared VL assistant logo asset", error);
+                Log.e(TAG, "Unable to load original transparent VL assistant logo", error);
             }
-
-            orbBitmap = removeWhiteMatte(loaded);
+            orbBitmap = loaded;
 
             imagePaint.setFilterBitmap(true);
             imagePaint.setDither(true);
@@ -2670,88 +2654,112 @@ public class FloatingBubbleService extends Service {
             barPaint.setStyle(Paint.Style.FILL);
             barPaint.setColor(Color.argb(242, 255, 255, 255));
 
-            musicNotePaint.setTypeface(
-                Typeface.create("sans-serif", Typeface.BOLD)
-            );
-
-            musicNotePaint.setTextAlign(Paint.Align.CENTER);
-
-            musicNotePaint.setShadowLayer(
-                dp(3),
-                0f,
-                0f,
-                Color.CYAN
-            );
         }
 
-        /**
-         * Removes the white matte baked into the shared square logo export.
-         * This keeps the original VL artwork while making its white canvas
-         * transparent over the native blue/red Liquid Glass orb.
-         */
-        private static Bitmap removeWhiteMatte(Bitmap source) {
-            if (source == null) {
-                return null;
-            }
+        private void drawElectricArc(
+                Canvas canvas,
+                float cx,
+                float cy,
+                float radius,
+                float startDegrees,
+                float sweepDegrees,
+                int red,
+                int green,
+                int blue,
+                float strength
+        ) {
+            if (strength <= 0f) return;
 
-            Bitmap output;
-            try {
-                output = source.copy(Bitmap.Config.ARGB_8888, true);
-            } catch (RuntimeException error) {
-                Log.w(TAG, "Unable to prepare transparent assistant logo", error);
-                return source;
-            }
-            if (output == null) {
-                return source;
-            }
+            float flicker = 0.72f + 0.28f
+                * (float) Math.sin(phase * 5.5f + startDegrees);
+            int alpha = Math.max(0, Math.min(255,
+                Math.round((55f + 190f * strength) * flicker)
+            ));
 
-            int width = output.getWidth();
-            int height = output.getHeight();
-            int[] pixels = new int[width * height];
-            output.getPixels(pixels, 0, width, 0, 0, width, height);
-
-            for (int i = 0; i < pixels.length; i++) {
-                int pixel = pixels[i];
-                int originalAlpha = Color.alpha(pixel);
-                if (originalAlpha == 0) {
-                    continue;
-                }
-
-                int red = Color.red(pixel);
-                int green = Color.green(pixel);
-                int blue = Color.blue(pixel);
-                int whiteMatte = Math.min(red, Math.min(green, blue));
-                int remaining = 255 - whiteMatte;
-
-                if (remaining <= 8) {
-                    pixels[i] = Color.TRANSPARENT;
-                    continue;
-                }
-
-                int alpha = (originalAlpha * remaining + 127) / 255;
-                int cleanRed = Math.max(0, Math.min(255,
-                    ((red - whiteMatte) * 255 + remaining / 2) / remaining));
-                int cleanGreen = Math.max(0, Math.min(255,
-                    ((green - whiteMatte) * 255 + remaining / 2) / remaining));
-                int cleanBlue = Math.max(0, Math.min(255,
-                    ((blue - whiteMatte) * 255 + remaining / 2) / remaining));
-
-                pixels[i] = Color.argb(
-                    alpha, cleanRed, cleanGreen, cleanBlue
+            android.graphics.Path bolt = new android.graphics.Path();
+            final int segments = 30;
+            for (int i = 0; i <= segments; i++) {
+                float t = i / (float) segments;
+                float angle = (float) Math.toRadians(
+                    startDegrees + sweepDegrees * t
                 );
+                float jitter = (
+                    (float) Math.sin(i * 1.73f + phase * 5.0f) * dp(1)
+                    + (float) Math.sin(i * 3.11f - phase * 3.0f) * dp(1)
+                ) * strength;
+                float rr = radius + jitter;
+                float x = cx + (float) Math.cos(angle) * rr;
+                float y = cy + (float) Math.sin(angle) * rr;
+                if (i == 0) bolt.moveTo(x, y);
+                else bolt.lineTo(x, y);
             }
 
-            output.setPixels(pixels, 0, width, 0, 0, width, height);
-            return output;
+            electricPaint.setStyle(Paint.Style.STROKE);
+            electricPaint.setStrokeCap(Paint.Cap.ROUND);
+            electricPaint.setStrokeJoin(Paint.Join.ROUND);
+            electricPaint.setColor(Color.argb(alpha, red, green, blue));
+            electricPaint.setStrokeWidth(Math.max(1f, dp(3) * strength));
+            electricPaint.setShadowLayer(
+                Math.max(1f, dp(6) * strength),
+                0f,
+                0f,
+                Color.argb(alpha, red, green, blue)
+            );
+            canvas.drawPath(bolt, electricPaint);
+
+            electricPaint.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            electricPaint.setColor(Color.argb(
+                Math.min(255, alpha + 28), 235, 250, 255
+            ));
+            electricPaint.setStrokeWidth(Math.max(1f, dp(1)));
+            canvas.drawPath(bolt, electricPaint);
+
+            if (strength >= 0.42f) {
+                for (int i = 6; i <= 24; i += 9) {
+                    float t = i / (float) segments;
+                    float angle = (float) Math.toRadians(
+                        startDegrees + sweepDegrees * t
+                    );
+                    float sx = cx + (float) Math.cos(angle) * radius;
+                    float sy = cy + (float) Math.sin(angle) * radius;
+                    float radialX = (float) Math.cos(angle);
+                    float radialY = (float) Math.sin(angle);
+                    float tangentX = -radialY;
+                    float tangentY = radialX;
+                    float direction = (i % 2 == 0) ? 1f : -1f;
+                    float reach = dp(9) * strength;
+
+                    android.graphics.Path branch = new android.graphics.Path();
+                    branch.moveTo(sx, sy);
+                    branch.lineTo(
+                        sx + radialX * reach * 0.45f
+                            + tangentX * dp(2) * direction,
+                        sy + radialY * reach * 0.45f
+                            + tangentY * dp(2) * direction
+                    );
+                    branch.lineTo(
+                        sx + radialX * reach
+                            - tangentX * dp(2) * direction,
+                        sy + radialY * reach
+                            - tangentY * dp(2) * direction
+                    );
+
+                    electricPaint.setColor(Color.argb(
+                        Math.min(255, alpha + 20), red, green, blue
+                    ));
+                    electricPaint.setStrokeWidth(Math.max(1f, dp(1) * strength));
+                    electricPaint.setShadowLayer(
+                        Math.max(1f, dp(3) * strength),
+                        0f,
+                        0f,
+                        Color.argb(alpha, red, green, blue)
+                    );
+                    canvas.drawPath(branch, electricPaint);
+                }
+            }
+            electricPaint.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
         }
 
-        /**
-         * FIX: LiquidGlassBubbleView là static nested class,
-         * vì vậy không thể gọi dp() của FloatingBubbleService.
-         *
-         * Hàm này tự chuyển đổi dp sang pixel dựa trên Context
-         * của chính View, không phụ thuộc instance lớp bên ngoài.
-         */
         private int dp(int value) {
             return Math.round(
                 TypedValue.applyDimension(
@@ -2844,14 +2852,15 @@ public class FloatingBubbleService extends Service {
                     pulse = 1.0f + 0.008f * (float) Math.sin(phase * 2f);
                 }
 
-                float dw = w * pulse;
-                float dh = h * pulse;
+                float imageSize = Math.min(w, h) * 0.84f;
+                float dw = imageSize * pulse;
+                float dh = dw;
 
                 // Two independently rotating blue/red glass orbits. The logo bitmap
                 // remains untouched; only the light rings and subtle sparkles animate.
                 float logoCenterX = w * 0.5f;
-                float logoCenterY = h * 0.5f;
-                float orbitRadius = Math.min(w, h) * 0.455f;
+                float logoCenterY = imageSize * 0.5f + dp(1);
+                float orbitRadius = imageSize * 0.515f;
                 RectF orbitRect = new RectF(
                     logoCenterX - orbitRadius,
                     logoCenterY - orbitRadius,
@@ -2920,11 +2929,25 @@ public class FloatingBubbleService extends Service {
                     canvas.drawCircle(sx, sy, Math.max(dp(1), dp(1) * twinkle), sparklePaint);
                 }
 
+                float electricStrength =
+                    state == BubbleState.LISTENING ? 1.0f
+                        : state == BubbleState.THINKING ? 0.58f
+                        : state == BubbleState.SPEAKING ? 0.42f
+                        : 0.20f;
+                drawElectricArc(
+                    canvas, logoCenterX, logoCenterY, orbitRadius * 1.015f,
+                    112f, 150f, 35, 175, 255, electricStrength
+                );
+                drawElectricArc(
+                    canvas, logoCenterX, logoCenterY, orbitRadius * 1.015f,
+                    -62f, 150f, 255, 55, 78, electricStrength
+                );
+
                 RectF imageRect = new RectF(
-                    (w - dw) * 0.5f,
-                    (h - dh) * 0.5f,
-                    (w + dw) * 0.5f,
-                    (h + dh) * 0.5f
+                    logoCenterX - dw * 0.5f,
+                    logoCenterY - dh * 0.5f,
+                    logoCenterX + dw * 0.5f,
+                    logoCenterY + dh * 0.5f
                 );
 
                 canvas.drawBitmap(
@@ -2935,7 +2958,7 @@ public class FloatingBubbleService extends Service {
                 );
 
                 float centerX = w * 0.5f;
-                float baseline = h * 0.73f;
+                float baseline = h * 0.965f;
 
                 int count = 9;
 
@@ -2964,20 +2987,20 @@ public class FloatingBubbleService extends Service {
 
                     if (state == BubbleState.LISTENING) {
                         height = h * (
-                            0.035f
-                                + 0.12f * wave
-                                + 0.08f * smoothLevel
+                            0.018f
+                                + 0.075f * wave
+                                + 0.035f * smoothLevel
                         );
 
                     } else if (state == BubbleState.SPEAKING) {
                         height = h * (
-                            0.04f + 0.16f * wave
+                            0.020f + 0.060f * wave
                         );
 
                     } else if (state == BubbleState.THINKING) {
-                        height = h * (0.045f + 0.105f * wave);
+                        height = h * (0.018f + 0.052f * wave);
                     } else {
-                        height = h * (0.025f + 0.055f * wave);
+                        height = h * (0.010f + 0.030f * wave);
                     }
 
                     int[] colors = new int[]{
@@ -3006,44 +3029,6 @@ public class FloatingBubbleService extends Service {
                         barPaint
                     );
                 }
-
-                float orbit = Math.min(w, h) * 0.39f;
-
-                float noteAlpha =
-                    150f + 80f * (
-                        0.5f + 0.5f
-                            * (float) Math.sin(phase * 2.4f)
-                    );
-
-                musicNotePaint.setColor(
-                    Color.argb(
-                        (int) noteAlpha,
-                        226,
-                        232,
-                        255
-                    )
-                );
-
-                musicNotePaint.setTextSize(
-                    Math.max(dp(12), w * 0.19f)
-                );
-
-                float noteOffset =
-                    (float) Math.sin(phase * 1.4f) * dp(2);
-
-                canvas.drawText(
-                    "♪",
-                    w * 0.5f - orbit,
-                    h * 0.27f + noteOffset,
-                    musicNotePaint
-                );
-
-                canvas.drawText(
-                    "♫",
-                    w * 0.5f + orbit,
-                    h * 0.62f - noteOffset,
-                    musicNotePaint
-                );
 
                 return;
             }

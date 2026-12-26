@@ -1,16 +1,65 @@
 import React from 'react';
-import { VL_ASSISTANT_LOGO_DATA_URL } from '../assets/vlAssistantLogo';
+import { VL_ASSISTANT_LOGO_SRC } from '../assets/vlAssistantLogo';
 
 export type VLAssistantVisualState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
-export const VLAssistantLogo: React.FC<{ state?: VLAssistantVisualState; className?: string }> = ({ state = 'idle', className = '' }) => (
-  <span className={'vl-assistant-logo relative inline-flex items-center justify-center overflow-visible ' + className} data-assistant-state={state} aria-label="Trợ lý AI Vĩ Lương">
-    <span className="absolute -inset-[12%] rounded-full border-2 border-blue-500/75 animate-[spin_7s_linear_infinite]" />
-    <span className="absolute -inset-[17%] rounded-full border-2 border-rose-500/65 border-l-transparent border-t-transparent animate-[spin_5s_linear_infinite_reverse]" />
-    <img src={VL_ASSISTANT_LOGO_DATA_URL} alt="Logo VL Trợ lý AI" draggable={false} className="relative z-10 h-full w-full object-contain rounded-full [clip-path:circle(49%)] mix-blend-multiply animate-[pulse_3.4s_ease-in-out_infinite]" />
-    <span className="absolute -bottom-[12%] left-1/2 z-20 flex h-[24%] -translate-x-1/2 items-end gap-[2px] pointer-events-none" aria-hidden="true">
-      {[0,1,2,3,4,5,6].map((bar) => (
-        <span key={bar} className="w-[2px] rounded-full bg-gradient-to-t from-blue-600 via-violet-500 to-rose-500 shadow-[0_0_5px_rgba(59,130,246,.55)] animate-pulse" style={{ height: (state === 'idle' ? [20,35,55,75,55,35,20] : state === 'listening' ? [25,55,85,100,85,55,25] : state === 'thinking' ? [35,35,70,35,70,35,35] : [20,75,45,100,45,75,20])[bar] + '%', animationDelay: (bar * 85) + 'ms' }} />
+const WAVE_HEIGHTS: Record<VLAssistantVisualState, number[]> = {
+  idle: [14, 22, 34, 48, 62, 74, 62, 48, 34, 22, 14],
+  listening: [20, 34, 52, 74, 94, 100, 94, 74, 52, 34, 20],
+  thinking: [18, 28, 42, 58, 74, 82, 74, 58, 42, 28, 18],
+  speaking: [16, 32, 54, 82, 66, 100, 66, 82, 54, 32, 16],
+};
+
+const WAVE_COLORS = [
+  '#168BFF', '#258DFF', '#3D80FF', '#5B70FF', '#7862F8',
+  '#9655EE', '#B34BDE', '#D340BD', '#E53C91', '#F04470', '#FF4A58',
+];
+
+export const VLAssistantLogo: React.FC<{
+  state?: VLAssistantVisualState;
+  className?: string;
+}> = ({ state = 'idle', className = '' }) => (
+  <span
+    className={'vl-assistant-logo relative inline-flex items-center justify-center overflow-visible ' + className}
+    data-assistant-state={state}
+    aria-label="Trợ lý AI Vĩ Lương"
+  >
+    <img
+      src={VL_ASSISTANT_LOGO_SRC}
+      alt="Logo Vĩ Lương BUSINESS"
+      draggable={false}
+      className="vl-assistant-logo-image"
+    />
+
+    <svg
+      className="vl-assistant-electric"
+      viewBox="0 0 100 100"
+      role="presentation"
+      aria-hidden="true"
+    >
+      <path className="vl-electric-arc vl-electric-blue" d="M48 4 C29 5 12 21 9 40 C6 56 12 70 24 79" />
+      <path className="vl-electric-arc vl-electric-red" d="M52 4 C71 5 88 21 91 40 C94 56 88 70 76 79" />
+      <path className="vl-electric-highlight vl-electric-blue" d="M43 9 C27 12 16 26 14 42 C13 52 17 61 23 68" />
+      <path className="vl-electric-highlight vl-electric-red" d="M57 9 C73 12 84 26 86 42 C87 52 83 61 77 68" />
+      <path className="vl-electric-branch vl-electric-blue" d="M14 27 L19 24 L17 32 L23 29 L21 38 L28 34 M10 52 L15 49 L13 57 L20 55" />
+      <path className="vl-electric-branch vl-electric-red" d="M86 27 L81 24 L83 32 L77 29 L79 38 L72 34 M90 52 L85 49 L87 57 L80 55" />
+      <circle className="vl-electric-spark vl-electric-blue" cx="10" cy="42" r="1.4" />
+      <circle className="vl-electric-spark vl-electric-blue" cx="23" cy="77" r="1.1" />
+      <circle className="vl-electric-spark vl-electric-red" cx="90" cy="42" r="1.4" />
+      <circle className="vl-electric-spark vl-electric-red" cx="77" cy="77" r="1.1" />
+    </svg>
+
+    <span className="vl-assistant-wave" aria-hidden="true">
+      {WAVE_HEIGHTS[state].map((height, index) => (
+        <span
+          key={index}
+          className="vl-assistant-wave-bar"
+          style={{
+            height: height + '%',
+            backgroundColor: WAVE_COLORS[index],
+            animationDelay: (index * 55) + 'ms',
+          }}
+        />
       ))}
     </span>
   </span>
