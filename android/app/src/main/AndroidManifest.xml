@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Allow ACTION_SET_ALARM / ACTION_SET_TIMER intents to the configured Clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- Voice Assistant & Audio -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
