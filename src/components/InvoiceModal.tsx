@@ -158,6 +158,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const captureCanvasCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
   const [printModalOpen, setPrintModalOpen] = useState(initialOpenBluetooth);
+  const [showPrintSettings, setShowPrintSettings] = useState(false);
   const [filePrintOpen, setFilePrintOpen] = useState(false);
   const [printOptions, setPrintOptions] = useState<PrintOptionsConfig>(() => ({
     paperSize: 'A4',
@@ -536,20 +537,20 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-md overflow-y-auto p-3 sm:p-6">
-      <div className="max-w-2xl mx-auto space-y-3">
-        {/* Top Controls Outside Print / JPG Capture Area */}
+    <div className="fixed inset-0 z-50 h-[100dvh] bg-slate-100 text-slate-900 flex flex-col overflow-hidden">
+      <div className="w-full max-w-3xl mx-auto flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 space-y-3">
+        {/* Compact full-screen invoice preview toolbar */}
+        <div className="no-print flex items-center justify-between gap-2">
+          <button type="button" onClick={onClose} className="btn-glass-secondary min-h-[40px] px-3 text-xs font-extrabold cursor-pointer">
+            ← Quay lại
+          </button>
+          <span className="text-sm font-extrabold text-slate-800">Xem trước đơn hàng</span>
+          <button type="button" onClick={() => setShowPrintSettings((value) => !value)} className="btn-glass-3d min-h-[40px] px-3 text-xs font-extrabold cursor-pointer">
+            {showPrintSettings ? 'Ẩn tùy chỉnh' : 'Tùy chỉnh'}
+          </button>
+        </div>
+        {showPrintSettings && (
         <div className="no-print space-y-2.5">
-          <div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-glass-3d min-h-[44px] px-5 py-2.5 text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <span>← Quay lại ứng dụng</span>
-            </button>
-          </div>
-
           {/* Selectable Invoice Line Checkboxes (Persisted across orders) */}
           <div className="app-card p-3.5 sm:p-4 space-y-3 border border-white/80">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -831,6 +832,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Exact A4 / A5 / Thermal Print Sheet (Captured by html2canvas & window.print, crisp white background) */}
         <div
@@ -2053,6 +2055,21 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </>
             );
           })()}
+        </div>
+      </div>
+
+      </div>
+      <div className="no-print shrink-0 border-t border-slate-300/80 bg-white/95 backdrop-blur-xl px-3 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
+        <div className="max-w-3xl mx-auto grid grid-cols-3 gap-2">
+          <button type="button" onClick={() => setPrintModalOpen(true)} className="btn-glass-3d min-h-[46px] px-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+            <Icon3D name="print" size={25} /><span>In phiếu</span>
+          </button>
+          <button type="button" onClick={handleSavePdf} disabled={savingPdf} className="btn-glass-secondary min-h-[46px] px-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
+            <Icon3D name="pdf" size={25} /><span>{savingPdf ? 'Đang lưu...' : 'Lưu PDF'}</span>
+          </button>
+          <button type="button" onClick={handleSaveJpg} disabled={savingJpg} className="btn-glass-secondary min-h-[46px] px-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
+            <Icon3D name="camera" size={25} /><span>{savingJpg ? 'Đang lưu...' : 'Lưu JPG'}</span>
+          </button>
         </div>
       </div>
 
