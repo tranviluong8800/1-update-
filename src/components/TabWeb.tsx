@@ -1519,16 +1519,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
             {!videoFullscreen && (
               <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={(event) => enterVideoFullscreen(event)}
-                  aria-label="Phóng to video toàn màn hình"
-                  title="Phóng to toàn màn hình"
-                  className="flex min-h-9 items-center gap-1.5 rounded-full border border-sky-200/60 bg-sky-500/20 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-lg backdrop-blur-xl"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  Toàn màn hình
-                </button>
                 <button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button>
               </div>
             )}
