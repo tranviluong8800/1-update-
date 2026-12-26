@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -300,6 +302,8 @@ private fun NativeWebScreen() {
     var isEditingAddress by remember { mutableStateOf(false) }
     val editingAddressState by rememberUpdatedState(isEditingAddress)
     val voiceListeningState by rememberUpdatedState(voiceListening)
+    val voiceSessionState by rememberUpdatedState(voiceSession)
+    var requestedVoicePermissionSession by remember { mutableStateOf(-1) }
     var pageTitle by rememberSaveable { mutableStateOf("") }
     var browserNotice by rememberSaveable { mutableStateOf("") }
     var pendingExternalPackage by remember { mutableStateOf("") }
@@ -933,6 +937,18 @@ private fun NativeWebScreen() {
         })
     }
 
+    val voicePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val session = requestedVoicePermissionSession
+        if (session != voiceSessionState) return@rememberLauncherForActivityResult
+        if (granted) beginNativeVoiceRecognition(session)
+        else {
+            voiceListening = false
+            browserNotice = "Chưa được cấp quyền micro."
+        }
+    }
+
     fun toggleNativeVoiceSearch() {
         if (voiceListening) {
             voiceSession++
@@ -953,22 +969,8 @@ private fun NativeWebScreen() {
         }
         if (act.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
             != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            val mainActivity = act as? MainActivity
-            if (mainActivity == null) {
-                voiceListening = false
-                browserNotice = "Không thể xin quyền micro trong màn hình hiện tại."
-                return
-            }
-            mainActivity.requestEmbeddedBrowserPermissions(
-                arrayOf(android.Manifest.permission.RECORD_AUDIO)
-            ) { granted ->
-                if (session != voiceSession) return@requestEmbeddedBrowserPermissions
-                if (granted) beginNativeVoiceRecognition(session)
-                else {
-                    voiceListening = false
-                    browserNotice = "Chưa được cấp quyền micro."
-                }
-            }
+            requestedVoicePermissionSession = session
+            voicePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
         } else {
             beginNativeVoiceRecognition(session)
         }
