@@ -37,6 +37,7 @@ import android.provider.Settings;
 import android.speech.SpeechRecognizer;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
+import android.util.Base64;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -2635,9 +2636,22 @@ public class FloatingBubbleService extends Service {
             Bitmap loaded = null;
             try (
                 java.io.InputStream in =
-                    context.getAssets().open("public/vl_assistant_logo.webp")
+                    context.getAssets().open("vl_assistant_logo.webp.b64");
+                java.io.ByteArrayOutputStream bytes =
+                    new java.io.ByteArrayOutputStream()
             ) {
-                loaded = BitmapFactory.decodeStream(in);
+                byte[] buffer = new byte[4096];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    bytes.write(buffer, 0, read);
+                }
+                byte[] imageBytes = Base64.decode(
+                    bytes.toString("UTF-8").trim(),
+                    Base64.DEFAULT
+                );
+                loaded = BitmapFactory.decodeByteArray(
+                    imageBytes, 0, imageBytes.length
+                );
             } catch (Exception error) {
                 Log.e(TAG, "Unable to load original transparent VL assistant logo", error);
             }
