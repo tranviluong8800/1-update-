@@ -429,6 +429,22 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         cancelled = true;
         // Deliberately do not stop/release the native player on React component cleanup.
       };
+    } else if (isNativeAndroid() && track.audioPreviewUrl) {
+      // Apple/iTunes and other preview URLs are never accepted as full-song Android playback.
+      _updateChannelTelemetry('music', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'Đây chỉ là bản nghe thử, không phải luồng nhạc đầy đủ. Android đã chặn phát để tránh dừng sau 30 giây.',
+      });
+      audioTaskManager.notifyMediaPlaybackState(false, false);
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Nguồn nhạc chỉ có bản nghe thử',
+        message: 'Ứng dụng không phát bản preview 30 giây như một bài hát đầy đủ.',
+      });
+      return () => {
+        cancelled = true;
+      };
     } else if (track.youtubeVideoId && isNativeAndroid()) {
       // A YouTube video ID is not an authorized direct audio stream. Never
       // autoplay it inside a hidden WebView/IFrame on Android: that bypasses
