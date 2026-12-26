@@ -127,6 +127,42 @@ internal object NativeShellActionRouter {
                 NativeSettingsStore.putJson(context, "vl_native_print_fields_v1", payload)
                 publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã lưu trường in trên Android."))
             }
+            "settings:restoreBackup" -> runHistoryAction(context, action) {
+                val uid = NativeRoomRecordStore.currentUid()
+                if (uid.isBlank()) throw IllegalStateException("Không có phiên Firebase hợp lệ để khôi phục.")
+                val repository = NativeSalesRepository(NativeBusinessDatabase.getInstance(context))
+                repository.restoreSnapshot(
+                    uid,
+                    payload.optJSONArray("orders"),
+                    payload.optJSONArray("customers"),
+                    payload.optJSONArray("inventory")
+                )
+                val safeSettings = payload.optJSONObject("settings")
+                if (safeSettings != null) NativeSettingsStore.putJson(context, "vl_settings", safeSettings)
+                val safeKeys = arrayOf(
+                    "savedBank" to "vl_saved_bank",
+                    "monitoredApps" to "vl_monitored_apps",
+                    "notifications" to "vl_notifications",
+                    "notificationLogs" to "vl_notification_logs",
+                    "proactiveSuggestions" to "vl_proactive_notifs_v1",
+                    "chatMessages" to "vl_chat_messages",
+                    "learnedHabits" to "vl_learned_habits",
+                    "clearedHabitKeys" to "vl_cleared_habit_keys",
+                    "calendarReminders" to "vl_calendar_reminders",
+                    "classification" to "vl_classification_config"
+                )
+                for ((jsonKey, storeKey) in safeKeys) {
+                    if (payload.has(jsonKey) && !payload.isNull(jsonKey)) {
+                        NativeSettingsStore.put(context, storeKey, payload.get(jsonKey).toString())
+                    }
+                }
+                JSONObject()
+                    .put("ok", true)
+                    .put("message", "Đã khôi phục dữ liệu được chọn vào Room Native và kho Android. API Key được giữ nguyên, không nhập từ tệp JSON.")
+                    .put("orderCount", payload.optJSONArray("orders")?.length() ?: repository.orders(uid).size)
+                    .put("customerCount", payload.optJSONArray("customers")?.length() ?: repository.customers(uid).size)
+                    .put("inventoryCount", payload.optJSONArray("inventory")?.length() ?: repository.inventory(uid).size)
+            }
             "history:clearAll" -> runHistoryAction(context, action) {
                 NativeRoomRecordStore.clearHistory(context, false)
                 JSONObject().put("ok", true).put("message", "Đã xóa lịch sử thông báo trong Room.")
