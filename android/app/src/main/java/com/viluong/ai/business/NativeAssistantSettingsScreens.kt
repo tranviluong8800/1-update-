@@ -269,6 +269,7 @@ internal fun NativeAssistantScreen(uid: String) {
     val activity = context as? Activity
     val handler = remember { Handler(Looper.getMainLooper()) }
     val coordinator = remember(context) { AudioCoordinator.getInstance(context) }
+    val chatScope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(emptyList<NativeAssistantMessage>()) }
     var input by rememberSaveable { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
@@ -300,6 +301,23 @@ internal fun NativeAssistantScreen(uid: String) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
+    fun saveNativeChat(rows: List<NativeAssistantMessage>) {
+        if (activity is MainActivity) return
+        try {
+            val json = JSONArray()
+            rows.takeLast(60).forEach { row ->
+                json.put(JSONObject()
+                    .put("id", row.id)
+                    .put("role", row.role)
+                    .put("text", row.text)
+                    .put("timestamp", System.currentTimeMillis()))
+            }
+            NativeSettingsStore.put(context, "vl_chat_messages", json.toString())
+        } catch (error: Throwable) {
+            status = "Không lưu được lịch sử chat Native: ${error.message}"
+        }
+    }
+
     fun sendCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty() || busy) return
@@ -307,8 +325,53 @@ internal fun NativeAssistantScreen(uid: String) {
         busy = true
         status = "Đang xử lý câu hỏi..."
         input = ""
-        val delivered = ViLuongBridgePlugin.emitNativeVoiceCommand(0L, command, false, "native_shell")
-        if (!delivered) status = "Đã xếp lệnh chờ đồng bộ với Trợ lý AI"
+
+        // Keep the current React/Capacitor bridge path working during the staged
+        // migration. A standalone NativeShellActivity never calls that bridge;
+        // it talks directly to the selected AI provider and stores chat in Android.
+        if (activity is MainActivity) {
+            val delivered = ViLuongBridgePlugin.emitNativeVoiceCommand(0L, command, false, "native_shell")
+            if (!delivered) status = "Không gửi được lệnh qua Trợ lý AI. Kiểm tra kết nối ứng dụng."
+            return
+        }
+
+        val userMessage = NativeAssistantMessage(
+            "native-user-${System.currentTimeMillis()}",
+            "user",
+            command
+        )
+        val historyWithUser = (messages + userMessage).takeLast(60)
+        messages = historyWithUser
+        saveNativeChat(historyWithUser)
+        chatScope.launch {
+            try {
+                val answer = withContext(Dispatchers.IO) {
+                    NativeAssistantEngine.reply(
+                        context,
+                        historyWithUser.map { NativeAssistantEngine.ChatMessage(it.role, it.text) }
+                    )
+                }
+                val assistantMessage = NativeAssistantMessage(
+                    "native-assistant-${System.currentTimeMillis()}",
+                    "assistant",
+                    answer
+                )
+                val completed = (historyWithUser + assistantMessage).takeLast(60)
+                messages = completed
+                saveNativeChat(completed)
+                pendingBaseline = -1
+                busy = false
+                status = "Đã trả lời bằng AI Native"
+                val settings = NativeSettingsStore.getJson(context, "vl_settings")
+                if (settings.optBoolean("assistantReadAloud", true)) {
+                    coordinator.enqueueAssistantSpeech(answer, false)
+                }
+            } catch (error: Throwable) {
+                busy = false
+                pendingBaseline = -1
+                status = error.message ?: "Không kết nối được nhà cung cấp AI."
+            }
+        }
     }
 
     fun beginRecognition() {
