@@ -6593,7 +6593,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
@@ -6995,7 +6995,7 @@ export default function App() {
         )}
 
         {visitedTabs.includes('assistant') && (
-          <div className={activeTab === 'assistant' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'assistant'}>
+          <div className={activeTab === 'assistant' ? 'block h-full min-h-0' : 'hidden'} style={activeTab === 'assistant' ? { height: `calc(100% - ${keyboardOffset > 100 ? 0 : bottomBarHeight + 24}px)` } : undefined} aria-hidden={activeTab !== 'assistant'}>
             <TabAssistant
               settings={settings}
               messages={messages}
@@ -7221,7 +7221,7 @@ export default function App() {
         {/* Bottom spacer reserving fixed bottom tab bar height + 14px protruding center orb */}
         <div
           className="lg:hidden shrink-0 pointer-events-none"
-          style={{ height: `${keyboardOffset > 100 ? Math.min(keyboardOffset + 24, 340) : activeTab === 'web' && webNavHidden ? 0 : bottomBarHeight + 24}px` }}
+          style={{ height: `${activeTab === 'assistant' || (activeTab === 'web' && webNavHidden) ? 0 : keyboardOffset > 100 ? Math.min(keyboardOffset + 24, 340) : bottomBarHeight + 24}px` }}
           aria-hidden="true"
         />
       </main>
