@@ -171,7 +171,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             .setSessionActivity(PendingIntent.getActivity(
                 this,
                 701,
-                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                NativeWakeRouter.appIntent(this),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .build();
         mainHandler.postDelayed(progressTicker, 1000L);
