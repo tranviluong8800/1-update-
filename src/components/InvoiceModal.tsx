@@ -322,7 +322,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     setJpgError('');
     try {
       const canvas = await captureSheetCanvas();
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
+      const jpegBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Không mã hóa được ảnh để tạo PDF.')), 'image/jpeg', 0.92);
+      });
+      const imgData = new Uint8Array(await jpegBlob.arrayBuffer());
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
