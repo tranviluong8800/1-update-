@@ -219,7 +219,7 @@ export const FloatingToastBubble: React.FC = () => {
 
   return (
     <>
-      {toast && (
+      {toast && !nativeNoticeSuppressed && (
         <div
           data-no-tab-swipe="true"
           role="status"
