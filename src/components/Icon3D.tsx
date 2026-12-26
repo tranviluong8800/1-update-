@@ -24,6 +24,7 @@ export type Icon3DName =
   | 'speaker'
   | 'phone'
   | 'address'
+  | 'map'
   | 'cash'
   | 'transfer'
   | 'bank'
@@ -75,6 +76,7 @@ const PALETTE: Record<Icon3DName, { from: string; to: string; glow: string }> = 
   speaker: { from: '#38bdf8', to: '#6366f1', glow: 'rgba(99, 102, 241, 0.4)' },
   phone: { from: '#4ade80', to: '#0d9488', glow: 'rgba(13, 148, 136, 0.4)' },
   address: { from: '#fb7185', to: '#dc2626', glow: 'rgba(220, 38, 38, 0.42)' },
+  map: { from: '#38bdf8', to: '#2563eb', glow: 'rgba(37, 99, 235, 0.48)' },
   cash: { from: '#34d399', to: '#15803d', glow: 'rgba(21, 128, 61, 0.4)' },
   transfer: { from: '#60a5fa', to: '#7c3aed', glow: 'rgba(124, 58, 237, 0.4)' },
   bank: { from: '#38bdf8', to: '#1d4ed8', glow: 'rgba(29, 78, 216, 0.4)' },
@@ -235,6 +237,16 @@ function renderGlyph(name: Icon3DName) {
         <>
           <path d="M24 12a9 9 0 0 1 9 9c0 6.8-9 15-9 15s-9-8.2-9-15a9 9 0 0 1 9-9Z" fill="white" />
           <circle cx="24" cy="21" r="3.4" fill="#dc2626" />
+        </>
+      );
+    case 'map':
+      return (
+        <>
+          <path d="M8 14.5 19 10l10 4 11-4v23.5L29 38l-10-4-11 4Z" fill="white" fillOpacity="0.96" />
+          <path d="M19 10v24M29 14v24" stroke="#2563eb" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="m13 25 5-4 5 3 6-5" fill="none" stroke="#0ea5e9" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M31 16a5.2 5.2 0 0 1 5.2 5.2c0 3.8-5.2 8.4-5.2 8.4s-5.2-4.6-5.2-8.4A5.2 5.2 0 0 1 31 16Z" fill="#f97316" stroke="white" strokeWidth="1.2" />
+          <circle cx="31" cy="21.2" r="1.8" fill="white" />
         </>
       );
     case 'cash':
