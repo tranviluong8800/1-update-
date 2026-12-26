@@ -991,7 +991,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (kind === 'movie') {
         onNavigateTab('web', { assistantMovieSession: true });
       } else {
-        setMediaViewMode('mini');
+        // Voice-requested music opens the full-screen player immediately.
+        setMediaViewMode('full');
       }
       setLoading(true);
 
@@ -1014,7 +1015,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       });
 
       if (kind === 'music' && outcome.status === 'playing_in_app') {
-        setMediaViewMode('mini');
+        setMediaViewMode('full');
       }
 
       const mediaOptions = (outcome.searchResult?.externalOptions || [])
