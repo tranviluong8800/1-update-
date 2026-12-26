@@ -1878,23 +1878,21 @@ export const AssistantMiniBrowser = forwardRef<
     const existing = editingSourceId
       ? customSources.find((source) => source.id === editingSourceId && !source.builtin)
       : undefined;
-    const updated = existing
+    const created: CustomBrowserSource = {
+      id: `custom:${Date.now().toString(36)}`,
+      name,
+      domain,
+      searchUrlTemplate: finalTemplate,
+      enabled: true,
+      builtin: false,
+    };
+    const updated: CustomBrowserSource[] = existing
       ? customSources.map((source) =>
           source.id === existing.id
             ? { ...source, name, domain, searchUrlTemplate: finalTemplate }
             : source
         )
-      : [
-          ...customSources,
-          {
-            id: `custom:${Date.now().toString(36)}`,
-            name,
-            domain,
-            searchUrlTemplate: finalTemplate,
-            enabled: true,
-            builtin: false,
-          },
-        ];
+      : [...customSources, created];
     setCustomSources(updated);
     saveCustomBrowserSources(updated);
     setNewSourceName('');
