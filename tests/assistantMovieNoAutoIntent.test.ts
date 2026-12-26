@@ -54,7 +54,7 @@ const rawReplyStart = assistant.indexOf('const rawReply =');
 const rawReplyEnd = assistant.indexOf('const finalReply =', rawReplyStart);
 const rawReply = assistant.slice(rawReplyStart, rawReplyEnd);
 assert.ok(rawReply.includes("action.type === 'play_movie' || action.mediaKind === 'movie'"), 'AI movie action must bypass long model description.');
-assert.ok(rawReply.includes(': musicSpokenReply'), 'AI movie reply must use only the short launch confirmation.');
+assert.ok(rawReply.includes('? musicSpokenReply'), 'AI movie reply must use only the short launch confirmation.');
 assert.ok(assistant.includes('speakAndGlow(isMovieAction ? musicSpokenReply : botMsg.text'), 'AI movie TTS must speak the short confirmation, not the card description.');
 
 const manualUiStart = assistant.indexOf('{msg.mediaOptions &&');
