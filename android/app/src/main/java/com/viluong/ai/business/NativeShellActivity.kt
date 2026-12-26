@@ -82,6 +82,18 @@ class NativeShellActivity : ComponentActivity() {
             Toast.makeText(this, "Phiên Firebase không hợp lệ hoặc đã thay đổi. Native Shell không ghi dữ liệu.", Toast.LENGTH_LONG).show()
             finish(); return
         }
+        // Migrate existing encrypted API/service keys from the previous Capacitor
+        // installation before Native AI or Settings screens read their native vault.
+        try {
+            val migration = NativeLegacySecureVaultMigration.migrate(this)
+            android.util.Log.i(
+                "ViluongNativeShell",
+                "Legacy secure vault migration: migrated=${migration.optInt("migratedCount")}, preserved=${migration.optInt("preservedCount")}"
+            )
+        } catch (error: Throwable) {
+            android.util.Log.e("ViluongNativeShell", "Legacy secure vault migration failed; source vaults remain untouched.", error)
+        }
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
