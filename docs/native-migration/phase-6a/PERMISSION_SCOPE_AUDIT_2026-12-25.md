@@ -30,11 +30,11 @@
 
 ## 2. Permission alias quá rộng
 
-`ViLuongBridgePlugin` khai báo:
-- `contactsSms` gồm `READ_CONTACTS`, `CALL_PHONE`, `SEND_SMS`.
+`ViLuongBridgePlugin` hiện khai báo:
+- Alias tên legacy `contactsSms` chỉ yêu cầu `READ_CONTACTS`; không còn gom `CALL_PHONE` hoặc `SEND_SMS`.
 - `contactsWrite` gồm `READ_CONTACTS`, `WRITE_CONTACTS`.
 
-Hàm `isContactsAndSmsGrantedInternal()` chỉ đánh dấu hoàn tất nếu READ_CONTACTS, CALL_PHONE và SEND_SMS đều được cấp; `requestContactsAndSmsPermissions()` yêu cầu cả ba cùng lúc. Đây là phạm vi rộng hơn nhu cầu chỉ tra cứu danh bạ. Cần hỏi quyền riêng theo hành động (đọc danh bạ / đồng bộ / gọi / gửi SMS), không gom vào một onboarding step nếu không thực sự cần.
+Hàm `isContactsAndSmsGrantedInternal()` hiện chỉ phản ánh READ_CONTACTS; trạng thái danh bạ không phụ thuộc quyền gọi điện hoặc SMS. Tên alias còn chữ Sms là tên tương thích cũ, không phải phạm vi quyền đang xin. `CALL_PHONE` và `SEND_SMS` vẫn còn trong Manifest/direct native SMS method; chưa xóa cho tới khi hoàn tất call-graph và runtime verification.
 
 ## 3. Cuộc gọi — luôn chuyển sang system dialer
 
@@ -72,7 +72,7 @@ Các service exported quan trọng có manifest permission bảo vệ:
 - Permission inventory: static audit completed.
 - User-facing runtime verification: NOT TESTED.
 - MainActivity exported voice command: source mitigation implemented (HMAC Keystore + strip untrusted extras + default-assistant gate); device runtime validation remains OPEN.
-- ContactsSms alias scope: OPEN P2.
+- ContactsSms alias scope: source narrowed to READ_CONTACTS only; runtime permission UX still OPEN.
 - Direct SmsManager call path: OPEN P2 (method exists; frontend call site not found in inspected TS files).
 - Không sửa code để tránh xung đột Giai đoạn 3/5.
 
