@@ -199,6 +199,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeBusinessDatabase db = database();
             NativeMigrationDao dao = db.migrationDao();
+            boolean allowKeyInitialization = !db.hasEncryptedPayloadRows();
             boolean replaceExisting = Boolean.TRUE.equals(call.getBoolean("replaceExisting"));
             String ordersJson = records.getString("vl_orders");
             String customersJson = records.getString("vl_customers");
@@ -209,9 +210,9 @@ public class NativeDataMigrationPlugin extends Plugin {
             List<NativeOrderEntity> orders = new ArrayList<>();
             List<NativeCustomerEntity> customers = new ArrayList<>();
             List<NativeInventoryEntity> inventory = new ArrayList<>();
-            parseOrders(uid, ordersJson, orders);
-            parseCustomers(uid, customersJson, customers);
-            parseInventory(uid, inventoryJson, inventory);
+            parseOrders(uid, ordersJson, orders, allowKeyInitialization);
+            parseCustomers(uid, customersJson, customers, allowKeyInitialization);
+            parseInventory(uid, inventoryJson, inventory, allowKeyInitialization);
             List<NativeRecordEntity> rawRows = new ArrayList<>();
             rawRows.add(createRawRecord(uid, "vl_orders", ordersJson));
             rawRows.add(createRawRecord(uid, "vl_customers", customersJson));
@@ -333,6 +334,7 @@ public class NativeDataMigrationPlugin extends Plugin {
 
     private void upsertTypedRow(String uid, String type, JSONObject value) throws Exception {
         NativeBusinessDatabase db = database();
+        boolean allowKeyInitialization = !db.hasEncryptedPayloadRows();
         db.runInTransaction(() -> {
             try {
                 List<NativeOrderEntity> orders = new ArrayList<>();
@@ -340,13 +342,13 @@ public class NativeDataMigrationPlugin extends Plugin {
                 List<NativeInventoryEntity> inventory = new ArrayList<>();
                 JSONArray one = new JSONArray().put(value);
                 if ("orders".equals(type)) {
-                    parseOrders(uid, one.toString(), orders);
+                    parseOrders(uid, one.toString(), orders, allowKeyInitialization);
                     db.migrationDao().upsertOrder(orders.get(0));
                 } else if ("customers".equals(type)) {
-                    parseCustomers(uid, one.toString(), customers);
+                    parseCustomers(uid, one.toString(), customers, allowKeyInitialization);
                     db.migrationDao().upsertCustomer(customers.get(0));
                 } else {
-                    parseInventory(uid, one.toString(), inventory);
+                    parseInventory(uid, one.toString(), inventory, allowKeyInitialization);
                     db.migrationDao().upsertInventoryItem(inventory.get(0));
                 }
                 upsertRawRecord(uid, "vl_" + type, readTypedRows(uid, type).toString());

@@ -14,13 +14,13 @@ assert.ok(orderStart >= 0 && customerStart > orderStart && inventoryStart > cust
   'Typed Room import parsers must remain present.');
 const orderParser = migration.slice(orderStart, customerStart);
 const customerParser = migration.slice(customerStart, inventoryStart);
-assert.ok(orderParser.includes('NativePayloadCipher.encrypt(value.toString())'),
+assert.ok(orderParser.includes('NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization)'),
   'Order must be encrypted before PII summary projection.');
 assert.ok(orderParser.includes('row.customerName = NativeRoomPiiProjection.summaryValue('),
   'Order customer name must not be stored in plaintext summary columns.');
 assert.ok(orderParser.includes('row.phone = NativeRoomPiiProjection.summaryValue('),
   'Order phone must not be stored in plaintext summary columns.');
-assert.ok(customerParser.includes('NativePayloadCipher.encrypt(value.toString())'),
+assert.ok(customerParser.includes('NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization)'),
   'Customer must be encrypted before PII summary projection.');
 assert.ok(customerParser.includes('row.name = NativeRoomPiiProjection.summaryValue('),
   'Customer name must not be stored in plaintext summary columns.');
@@ -36,11 +36,11 @@ assert.ok(orderWriteStart >= 0 && customerWriteStart > orderWriteStart && invent
   'Native Room CRUD writer must retain its order/customer/inventory batches.');
 const orderWriter = sales.slice(orderWriteStart, customerWriteStart);
 const customerWriter = sales.slice(customerWriteStart, inventoryWriteStart);
-assert.ok(orderWriter.includes('NativePayloadCipher.encrypt(value.toString())'),
+assert.ok(orderWriter.includes('NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization)'),
   'Native CRUD must encrypt order payload before projecting its summary.');
 assert.ok(orderWriter.includes('NativeRoomPiiProjection.summaryValue('),
   'Native CRUD must not reintroduce plaintext order contact fields.');
-assert.ok(customerWriter.includes('NativePayloadCipher.encrypt(value.toString())'),
+assert.ok(customerWriter.includes('NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization)'),
   'Native CRUD must encrypt customer payload before projecting its summary.');
 assert.ok(customerWriter.includes('NativeRoomPiiProjection.summaryValue('),
   'Native CRUD must not reintroduce plaintext customer identity fields.');
@@ -102,10 +102,11 @@ assert.ok(payloadMigration.includes('boolean allowKeyInitialization = !hasAnyEnc
   'A new Room key may be initialized only when every Room payload table has no ciphertext.');
 assert.ok(payloadMigration.includes('private static boolean hasAnyEncryptedPayload(SupportSQLiteDatabase db)'),
   'Legacy migration must inspect all Room payload tables before deciding whether key creation is safe.');
-assert.ok(payloadMigration.includes('NativePayloadCipher.encryptWithExistingKey(legacyJson)'),
+assert.ok(payloadMigration.includes('NativePayloadCipher.encryptForStore(legacyJson, allowKeyInitialization)'),
   'When any ciphertext already exists, legacy plaintext must use only the existing Room Keystore key.');
-assert.ok(payloadMigration.includes('allowKeyInitialization\n                            ? NativePayloadCipher.encrypt(legacyJson)'),
-  'A new Room key may be created only for an entirely plaintext-only Room database.');
+assert.ok(payloadMigration.includes('allowKeyInitialization = !hasAnyEncryptedPayload(db)')
+  && payloadMigration.includes('NativePayloadCipher.encryptForStore(legacyJson, allowKeyInitialization)'),
+  'Room legacy payload encryption must use the one-time safe key policy computed before table migration.');
 assert.ok(payloadMigration.includes('legacyJson.equals(NativePayloadCipher.decrypt(encrypted[0], encrypted[1]))'),
   'New ciphertext must be decrypted and compared byte-for-byte before plaintext removal.');
 assert.ok(payloadMigration.includes('legacyJson.equals(NativePayloadCipher.decrypt(oldIv, oldCiphertext))'),
@@ -123,9 +124,9 @@ assert.ok(database.includes('private static final class LegacyPayloadUpdate'),
 assert.ok(payloadMigration.includes('db.beginTransaction()') && payloadMigration.includes('db.setTransactionSuccessful()'),
   'Legacy payload encryption must run transactionally.');
 const cipher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativePayloadCipher.java', 'utf8');
-assert.ok(cipher.includes('public static String[] encryptWithExistingKey(String plainText)'),
+assert.ok(cipher.includes('public static synchronized String[] encryptWithExistingKey(String plainText)'),
   'Payload migration must expose an encryption path that requires the original alias.');
-assert.ok(cipher.includes('cipher.init(Cipher.ENCRYPT_MODE, getExistingKey())'),
+assert.ok(cipher.includes('allowKeyInitialization ? getOrCreateKey() : getExistingKey()'),
   'Legacy migration encryption must never create a replacement Keystore key.');
 
 const cipherSource = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativePayloadCipher.java', 'utf8');

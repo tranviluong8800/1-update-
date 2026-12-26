@@ -62,7 +62,7 @@ for (const key of ['vl_orders', 'vl_customers', 'vl_inventory']) {
   check(completedRecord.includes(key),
     `Legacy snapshot dispatch must retain the ${key} data key`);
 }
-for (const parser of ['parseOrders(uid, raw, orders)', 'parseCustomers(uid, raw, customers)', 'parseInventory(uid, raw, inventory)']) {
+for (const parser of ['parseOrders(uid, raw, orders, allowKeyInitialization)', 'parseCustomers(uid, raw, customers, allowKeyInitialization)', 'parseInventory(uid, raw, inventory, allowKeyInitialization)']) {
   check(completedRecord.includes(parser),
     `Legacy snapshot must validate through ${parser}`);
 }
@@ -71,7 +71,7 @@ for (const parser of ['parseOrders(uid, raw, orders)', 'parseCustomers(uid, raw,
 const syncBody = methodBody('public void syncLocalStorageToRoom(');
 const transactionPosition = syncBody.indexOf('db.runInTransaction(');
 check(transactionPosition >= 0, 'Full sync must retain its Room transaction');
-for (const parser of ['parseOrders(uid, ordersJson, orders)', 'parseCustomers(uid, customersJson, customers)', 'parseInventory(uid, inventoryJson, inventory)']) {
+for (const parser of ['parseOrders(uid, ordersJson, orders, allowKeyInitialization)', 'parseCustomers(uid, customersJson, customers, allowKeyInitialization)', 'parseInventory(uid, inventoryJson, inventory, allowKeyInitialization)']) {
   const parserPosition = syncBody.indexOf(parser);
   check(parserPosition >= 0 && parserPosition < transactionPosition,
     `Full sync must run ${parser} before the Room write transaction`);
