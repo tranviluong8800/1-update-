@@ -999,8 +999,8 @@ export default function App() {
   const bottomNavRef = useRef<HTMLElement>(null);
   const [bottomBarHeight, setBottomBarHeight] = useState(86);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
-  const [webNavHidden, setWebNavHidden] = useState(false);
-  const webNavIdleTimerRef = useRef<number | null>(null);
+  const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
+  const bottomNavIdleTimerRef = useRef<number | null>(null);
 
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
@@ -1262,34 +1262,32 @@ export default function App() {
     window.setTimeout(() => setTabSlideDir(null), 240);
   };
 
-  const handleWebContentScroll = () => {
-    if (activeTabRef.current !== 'web') return;
-    setWebNavHidden(true);
-    if (webNavIdleTimerRef.current !== null) {
-      window.clearTimeout(webNavIdleTimerRef.current);
+  const handleBottomNavContentScroll = () => {
+    setBottomNavAutoHidden(true);
+    if (bottomNavIdleTimerRef.current !== null) {
+      window.clearTimeout(bottomNavIdleTimerRef.current);
     }
-    webNavIdleTimerRef.current = window.setTimeout(() => {
-      setWebNavHidden(false);
-      webNavIdleTimerRef.current = null;
+    bottomNavIdleTimerRef.current = window.setTimeout(() => {
+      setBottomNavAutoHidden(false);
+      bottomNavIdleTimerRef.current = null;
     }, 800);
   };
 
+  // Capture scrolls from the main page and nested scroll containers on every tab.
+  // The fixed navigation reappears after scrolling settles; keyboard handling remains independent.
   useEffect(() => {
-    if (activeTab !== 'web') {
-      setWebNavHidden(false);
-      if (webNavIdleTimerRef.current !== null) {
-        window.clearTimeout(webNavIdleTimerRef.current);
-        webNavIdleTimerRef.current = null;
-      }
-      return;
+    setBottomNavAutoHidden(false);
+    if (bottomNavIdleTimerRef.current !== null) {
+      window.clearTimeout(bottomNavIdleTimerRef.current);
+      bottomNavIdleTimerRef.current = null;
     }
-    const onScroll = () => handleWebContentScroll();
+    const onScroll = () => handleBottomNavContentScroll();
     window.addEventListener('scroll', onScroll, true);
     return () => window.removeEventListener('scroll', onScroll, true);
   }, [activeTab]);
 
   useEffect(() => () => {
-    if (webNavIdleTimerRef.current !== null) window.clearTimeout(webNavIdleTimerRef.current);
+    if (bottomNavIdleTimerRef.current !== null) window.clearTimeout(bottomNavIdleTimerRef.current);
   }, []);
 
   useEffect(() => {
@@ -7077,9 +7075,9 @@ export default function App() {
               activeEmbed={activeEmbed}
               onSetActiveEmbed={setActiveEmbed}
               showMediaPlayer={showWebMediaPlayer}
-              bottomNavHidden={webNavHidden}
+              bottomNavHidden={bottomNavAutoHidden}
               assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
-              onUserScroll={handleWebContentScroll}
+              onUserScroll={handleBottomNavContentScroll}
             />
             </MediaPlaybackErrorBoundary>
           </div>
@@ -7219,7 +7217,7 @@ export default function App() {
         {/* Bottom spacer reserving fixed bottom tab bar height + 14px protruding center orb */}
         <div
           className="lg:hidden shrink-0 pointer-events-none"
-          style={{ height: `${activeTab === 'assistant' || (activeTab === 'web' && webNavHidden) ? 0 : keyboardOffset > 100 ? Math.min(keyboardOffset + 24, 340) : bottomBarHeight + 24}px` }}
+          style={{ height: `${activeTab === 'assistant' || bottomNavAutoHidden ? 0 : keyboardOffset > 100 ? Math.min(keyboardOffset + 24, 340) : bottomBarHeight + 24}px` }}
           aria-hidden="true"
         />
       </main>
@@ -7227,20 +7225,20 @@ export default function App() {
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
         ref={bottomNavRef}
-        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'vl-bottom-nav-hidden' : ''}`}
+        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || (bottomNavAutoHidden) ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           position: 'fixed',
           left: 0,
           right: 0,
           bottom: 0,
-          transform: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden)
+          transform: keyboardOffset > 100 || (bottomNavAutoHidden)
             ? 'translate3d(0, calc(100% + 32px), 0)'
             : 'translate3d(0, 0, 0)',
-          opacity: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 0 : 1,
-          visibility: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'hidden' : 'visible',
+          opacity: keyboardOffset > 100 || (bottomNavAutoHidden) ? 0 : 1,
+          visibility: keyboardOffset > 100 || (bottomNavAutoHidden) ? 'hidden' : 'visible',
           transition: 'transform 180ms ease-out, opacity 120ms ease-out, visibility 0s linear 180ms',
           willChange: 'transform, opacity',
-          pointerEvents: keyboardOffset > 100 || (activeTab === 'web' && webNavHidden) ? 'none' : 'auto',
+          pointerEvents: keyboardOffset > 100 || (bottomNavAutoHidden) ? 'none' : 'auto',
         }}
         aria-hidden={keyboardOffset > 100 || undefined}
       >
