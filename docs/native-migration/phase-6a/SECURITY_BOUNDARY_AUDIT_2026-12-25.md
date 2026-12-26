@@ -596,3 +596,11 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Centralized Google consent requests exactly five scopes: `drive.file`, `calendar.events`, `contacts` (required for People API search/create), `userinfo.email`, and `userinfo.profile`. Full Drive, full Calendar and Gmail scopes are not requested by either native or web sign-in.
 - Native Google token vault clamps persisted access-token lifetime to 60–3,600 seconds, even if a caller supplies an oversized expiry. Existing account UID checks, Keystore encryption/read-back and queued-request identity revalidation remain in place.
 - Added `nativeGoogleOAuthScope.test.ts` with 8 source assertions and expanded `nativeGoogleDriveTokenVault.test.ts` to 40 assertions. Runtime consent screens, token revocation/expiry, account switching and Contacts permission denial remain OPEN.
+
+
+## Addendum 22 — Explicit HTTP/LAN compatibility boundary for the embedded browser (26-12-2026)
+
+- Inventory confirms that the broad Android cleartext allowance is currently required by the user-facing embedded browser, which deliberately accepts user-selected `http://` top-level pages. The browser is also used for local-network workflows; raw printer/LAN endpoints are not made safe by disabling browser HTTP.
+- The native WebView still disables file/content access and file-origin universal access. Mixed-content resources are blocked by default; the compatibility exception is limited to the explicit Shopee host allowlist. Invalid HTTPS certificates are always cancelled; no SSL proceed path is present.
+- Added `nativeCleartextBrowserBoundary.test.ts` to lock these eight source-level constraints and prevent accidental broadening of file access, mixed content or SSL bypass.
+- **SEC-HTTP-01 remains OPEN:** do not flip the global cleartext switch until HTTP browser and LAN/printer paths are separated and validated on HONOR. The next safe architectural step is to route app-owned LAN operations through narrowly scoped native transports while preserving user-selected HTTP browsing as a separate, explicit capability.
