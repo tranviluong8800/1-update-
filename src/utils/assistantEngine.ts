@@ -929,7 +929,7 @@ export function detectLocalIntent(
     return {
       kind: 'maps_directions',
       destination,
-      embedUrl: `https://www.google.com/maps/@10.7626,106.6022,14z`,
+      embedUrl: `https://maps.google.com/maps?output=embed&daddr=${encodeURIComponent(destination)}`,
       mapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`,
     };
   }
@@ -1024,11 +1024,14 @@ export function detectLocalIntent(
     lower.includes('mo phim ') ||
     lower.includes('tim phim ') ||
     lower.includes('lich chieu phim ') ||
-    lower.includes('thong tin phim ')
+    lower.includes('thong tin phim ') ||
+    /^(?:mo|xem|phat|bat)\s+video\b/.test(lower) ||
+    lower.includes('phat video ') ||
+    lower.includes('xem video ')
   ) {
     const cleanedMovie = text
       .replace(
-        /^(?:hãy\s+)?(?:mở|xem|phát|bật|tìm|kiếm|tra\s*cứu|tra|lịch\s*chiếu|thông\s*tin|review)\s+(?:giúp\s+tôi\s+|cho\s+tôi\s+)?/i,
+        /^(?:hãy\s+)?(?:mở|xem|phát|bật|tìm|kiếm|tra\s*cứu|tra|lịch\s*chiếu|thông\s*tin|review)\s+(?:(?:video|phim)\s+)?(?:giúp\s+tôi\s+|cho\s+tôi\s+)?/i,
         ''
       )
       .replace(/\b(?:và\s+mở\s+cho\s+tôi\s+xem|cho\s+tôi\s+xem|giúp\s+tôi|nhé|nha)\b/gi, '')
