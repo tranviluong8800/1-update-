@@ -275,9 +275,14 @@ internal fun NativeAssistantScreen(uid: String) {
     var listening by remember { mutableStateOf(false) }
     var partialText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Trợ lý AI sẵn sàng") }
+    var status by remember { mutableStateOf("Trợ lý AI Vĩ Lương Business xin nghe") }
     var pendingBaseline by remember { mutableStateOf(-1) }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(uid) {
+        // Keep the required greeting identical across voice wake and manual open.
+        coordinator.enqueueAssistantSpeech("Trợ lý AI Vĩ Lương Business xin nghe", true)
+    }
 
     LaunchedEffect(activity, uid) {
         while (true) {
