@@ -51,8 +51,11 @@ assert.ok(assistant.includes('https://www.youtube.com/results?search_query='), '
 assert.ok(!assistant.includes('lookupMusicPublic('), 'Assistant must not resolve music metadata/streams during diagnostic mode.');
 assert.ok(assistant.includes('!assistantMediaSafeMode && msg.mediaOptions'), 'Old media action buttons must be hidden in diagnostic mode.');
 
-assert.ok(app.includes("visitedTabs.includes('web') && !assistantMediaSafeMode"), 'TabWeb/AssistantMiniBrowser must unmount for both media types.');
-assert.ok(app.includes("className={assistantMediaSafeMode ? 'hidden' : ''}") && app.includes('<LiquidMediaPlayer'), 'Global LiquidMediaPlayer must unmount for both media types.');
+assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb/AssistantMiniBrowser must remain mounted for both media types.');
+assert.ok(app.includes("activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'"), 'TabWeb must be hidden rather than unmounted during media isolation.');
+assert.ok(app.includes('assistantMediaSafeMode={assistantMediaSafeMode}'), 'App must pass the safe-mode state to TabWeb.');
+assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The YouTube iframe must be suspended without tearing down Native WebView ownership.');
+assert.ok(engine.includes('if (!enabled) {') && engine.includes('stopEngine();'), 'Video engine must release its iframe while disabled.');
 assert.ok(app.includes('assistantMediaSafeMode={assistantMediaSafeMode}'), 'App must pass the shared media isolation state.');
 assert.ok(app.includes('onSetAssistantMediaSafeMode={setAssistantMediaSafeMode}'), 'Assistant must be able to enable media isolation.');
 assert.ok(app.includes("if (tabId === 'web') setAssistantMediaSafeMode(false);"), 'Manual Web navigation must be the explicit restore path.');
