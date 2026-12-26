@@ -1006,9 +1006,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
       stage = 'search-and-start-player';
       const outcome = await playOrSearchMedia(query, kind, {
-        // Android full tracks are handed to the official YouTube Music app when no
-        // authorized in-app audio stream exists; other platforms keep manual links.
-        openSearchAutomatically: isNativeAndroid() && kind === 'music',
+        // Android must never auto-launch YouTube Music as a substitute for a missing
+        // full-track stream. It stays in-app and reports when no authorized source exists.
+        openSearchAutomatically: !(isNativeAndroid() && kind === 'music'),
         searchOnlyMode: false,
         openFull: kind === 'music' ? false : undefined,
       });
