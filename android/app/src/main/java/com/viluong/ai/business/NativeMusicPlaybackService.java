@@ -235,8 +235,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         for (int i = 0; i < incoming.length(); i++) {
             JSONObject item = incoming.optJSONObject(i);
             if (item == null) continue;
-            String url = item.optString("audioPreviewUrl", "").trim();
-            if (!isHttpUrl(url)) continue;
+            String url = item.optString("fullTrackAudioUrl", "").trim();
+            long durationSec = item.optLong("durationSec", 0L);
+            // Never accept a preview URL as a requested full song. Require the
+            // explicit full-track field and a plausible duration before Media3 starts.
+            if (!isHttpUrl(url) || durationSec < 60L) continue;
 
             String id = item.optString("id", "track-" + i);
             String title = item.optString("title", "Âm thanh");
@@ -462,7 +465,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             payload.put("trackId", active ? item.optString("id", "") : "");
             payload.put("title", active ? item.optString("title", "") : "");
             payload.put("artist", active ? item.optString("artist", "") : "");
-            payload.put("audioPreviewUrl", active ? item.optString("audioPreviewUrl", "") : "");
+            payload.put("audioPreviewUrl", active ? item.optString("fullTrackAudioUrl", "") : "");
             payload.put("playing", active && player.isPlaying());
             payload.put("loading", active && player.getPlaybackState() == Player.STATE_BUFFERING);
             payload.put("wantsPlay", active && player.getPlayWhenReady());
