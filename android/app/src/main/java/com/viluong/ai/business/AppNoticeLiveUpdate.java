@@ -55,6 +55,25 @@ public final class AppNoticeLiveUpdate {
             if (content != null) builder.setContentIntent(content);
             builder.setRequestPromotedOngoing(true);
             manager.notify(NOTIFICATION_ID, builder.build());
+
+            // Suppress the in-app copy only after Android itself confirms promotion.
+            // canPostPromotedNotifications() alone is only a permission check.
+            boolean actuallyPromoted = false;
+            android.service.notification.StatusBarNotification[] active = manager.getActiveNotifications();
+            if (active != null) {
+                for (android.service.notification.StatusBarNotification item : active) {
+                    if (item != null && item.getId() == NOTIFICATION_ID
+                            && (item.getNotification().flags & Notification.FLAG_PROMOTED_ONGOING) != 0) {
+                        actuallyPromoted = true;
+                        break;
+                    }
+                }
+            }
+            if (!actuallyPromoted) {
+                manager.cancel(NOTIFICATION_ID);
+                return false;
+            }
+
             lastContext = app;
             HANDLER.removeCallbacks(AUTO_DISMISS);
             HANDLER.postDelayed(AUTO_DISMISS, Math.max(5000L, Math.min(15000L, durationMs)));
