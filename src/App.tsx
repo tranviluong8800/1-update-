@@ -7021,11 +7021,12 @@ export default function App() {
           </div>
         )}
 
-        {visitedTabs.includes('web') && !assistantMediaSafeMode && (
-          <div className={activeTab === 'web' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web'}>
+        {visitedTabs.includes('web') && (
+          <div className={activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web' || assistantMediaSafeMode}>
             <MediaPlaybackErrorBoundary>
             <TabWeb
               isTabActive={activeTab === 'web'}
+              assistantMediaSafeMode={assistantMediaSafeMode}
               showMiniBrowser={showMiniBrowser}
               onOpenMiniBrowser={(q) => {
                 setShowMiniBrowser(true);
