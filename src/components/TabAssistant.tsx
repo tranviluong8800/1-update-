@@ -54,6 +54,8 @@ import {
   nativeStopAssistantSpeechOnly,
   nativeRequestEnableBluetooth,
   nativeOpenSmsComposer,
+  nativeSetDeviceAlarm,
+  nativeSetSystemVolume,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
 import {
@@ -2250,6 +2252,18 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         return;
       }
 
+      if (localIntent?.kind === 'device_alarm') {
+        const alarm = await nativeSetDeviceAlarm({ hour: localIntent.hour, minute: localIntent.minute, dayOffset: localIntent.dayOffset, message: 'Vĩ Lương Business' });
+        const timeLabel = String(localIntent.hour).padStart(2, '0') + ':' + String(localIntent.minute).padStart(2, '0');
+        const reply = alarm.requested
+          ? (localIntent.dayOffset === 1
+              ? 'Đã chuyển lệnh báo thức ' + timeLabel + ' ngày mai sang ứng dụng Đồng hồ. Anh kiểm tra ngày mai trên màn hình Đồng hồ và xác nhận lưu báo thức nhé.'
+              : 'Đã gửi lệnh đặt báo thức ' + timeLabel + ' tới ứng dụng Đồng hồ.')
+          : 'Không đặt được báo thức: ' + (alarm.error || 'Ứng dụng Đồng hồ không nhận lệnh.');
+        onAddMessage({ id: 'msg-' + Date.now() + '-alarm', role: 'assistant', text: reply, timestamp: new Date().toISOString(), actionSummary: reply });
+        if (settings.assistantReadAloud) speakAndGlow(reply);
+        return;
+      }
       if (localIntent?.kind === 'device_control') {
         let reply = '';
         const action = localIntent.action;
