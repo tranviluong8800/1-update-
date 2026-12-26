@@ -30,4 +30,4 @@ assert.doesNotMatch(receiver, /enqueueAssistantSpeech/, 'Weather warning must ne
 assert.match(boot, /WeatherAlertReceiver\.restoreSchedule\(safeContext\)/, 'The alarm must be restored after boot or app replacement.');
 assert.match(manifest, /android:name="\.WeatherAlertReceiver"/, 'The native alarm receiver must be registered.');
 
-console.log('Live weather cache and background Notification-TTS regression: 16 assertions passed.');
+console.log('Live weather cache and background Notification-TTS regression: 18 assertions passed.');
