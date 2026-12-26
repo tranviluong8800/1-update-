@@ -125,12 +125,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoControlsInteracting, setVideoControlsInteracting] = useState(false);
   const [videoControlsActivityVersion, setVideoControlsActivityVersion] = useState(0);
   const [videoQuality, setVideoQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('video'));
-  const [videoDisplayMode, setVideoDisplayMode] = useState<'fit' | 'fill' | 'stretch' | 'original'>(() => {
-    try {
-      const value = window.localStorage.getItem('vl_video_display_mode');
-      return value === 'fill' || value === 'stretch' || value === 'original' ? value : 'fit';
-    } catch { return 'fit'; }
-  });
+
   const [videoAvailableQualities, setVideoAvailableQualities] = useState<string[]>([]);
   const [videoQualityNote, setVideoQualityNote] = useState('');
   const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
@@ -190,7 +185,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     applyVolume: applyVolumeToVideoEngine,
     retryCurrentVideo: retryVideoYtEngine,
   } = useVideoPlayerEngine({
-    playerState, savedVolume, videoMuted, videoPlaybackRate, videoDisplayMode,
+    playerState, savedVolume, videoMuted, videoPlaybackRate,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
     enabled: !assistantMediaSafeMode,
   });
@@ -511,9 +506,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
   }
 
-  useEffect(() => {
-    try { window.localStorage.setItem('vl_video_display_mode', videoDisplayMode); } catch { /* Storage may be unavailable in WebView. */ }
-  }, [videoDisplayMode]);
+
 
   useEffect(() => {
     const handleBrowserFullscreenChange = () => {
@@ -1225,22 +1218,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     {VIDEO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value} className="text-slate-900">{option.label}</option>)}
                   </select>
                 )}
-                {videoTrack.youtubeVideoId && (
-                  <select
-                    aria-label="Chế độ hiển thị video"
-                    title="Chế độ hiển thị video"
-                    value={videoDisplayMode}
-                    onChange={(event) => setVideoDisplayMode(event.target.value as 'fit' | 'fill' | 'stretch' | 'original')}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => event.stopPropagation()}
-                    className="h-9 max-w-[112px] rounded-full border border-white/25 bg-slate-900/90 px-2 text-[11px] font-extrabold text-white shadow-lg"
-                  >
-                    <option value="fit" className="text-slate-900">Vừa khung</option>
-                    <option value="fill" className="text-slate-900">Lấp đầy</option>
-                    <option value="stretch" className="text-slate-900">Kéo giãn</option>
-                    <option value="original" className="text-slate-900">Nguyên bản</option>
-                  </select>
-                )}
+
                 {videoFullscreen ? (
                   <>
                     <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg"><Headphones className="h-4 w-4" /></button>
