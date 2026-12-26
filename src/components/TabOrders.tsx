@@ -1986,7 +1986,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                           <details className="saved-order-more relative h-[38px] w-[42px] shrink-0">
                             <summary aria-label="Thêm thao tác đơn hàng" title="Thêm thao tác" className="flex h-[38px] w-[42px] cursor-pointer list-none items-center justify-center rounded-xl border border-violet-300/60 bg-violet-500/15 p-0 text-violet-700"><span className="text-xl font-black leading-none" aria-hidden="true">···</span></summary>
                             <div className="saved-order-menu absolute bottom-full right-0 z-30 mb-2 grid min-w-[132px] gap-1 rounded-2xl border border-white/80 bg-white/95 p-2 text-slate-800 shadow-xl backdrop-blur-xl">
-                              <button type="button" onClick={(event) => { event.stopPropagation(); openMaps(); }}>Maps</button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); openMaps(); }} className="flex items-center gap-2"><Icon3D name="map" size={24}/>Maps</button>
                               <button type="button" onClick={(event) => { event.stopPropagation(); printOrder(); }}>In phiếu</button>
                               <button type="button" onClick={(event) => { event.stopPropagation(); editOrder(); }}>Sửa đơn</button>
                               <button type="button" onClick={(event) => { event.stopPropagation(); requestDelete(event); }}>Xóa đơn</button>
@@ -2102,7 +2102,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
               <footer className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/80 bg-white/75 p-2.5">
                 <button type="button" onClick={() => void nativeCallPhone(order.phone, order.customerName)} className="btn-glass-secondary min-h-[42px] rounded-xl">Gọi</button>
                 <button type="button" onClick={() => void nativeOpenZalo(order.phone)} className="btn-glass-secondary min-h-[42px] rounded-xl">Zalo</button>
-                <button type="button" onClick={() => openSavedOrderMap(order)} className="btn-glass-secondary min-h-[42px] rounded-xl">Maps</button>
+                <button type="button" onClick={() => openSavedOrderMap(order)} className="btn-glass-secondary min-h-[42px] rounded-xl flex items-center justify-center gap-1.5"><Icon3D name="map" size={24}/>Maps</button>
                 <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[42px] rounded-xl">In</button>
                 <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[42px] rounded-xl">Sửa</button>
                 <button type="button" onClick={(event) => { setSelectedOrderId(null); const el=document.querySelector(`[data-order-card="true"][data-order-id="${order.id}"]`) as HTMLElement | null; if(el) openBubbleForOrder(order,el); }} className="btn-glass-danger min-h-[42px] rounded-xl">Xóa</button>
