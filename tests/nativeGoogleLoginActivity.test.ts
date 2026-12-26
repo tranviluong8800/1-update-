@@ -54,4 +54,4 @@ assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
   && manifest.includes('android:exported="false"'),
   'NativeLoginActivity must be registered as a non-exported internal activity.');
 
-console.log('Native Google/Firebase sign-in source contract: 18 assertions passed.');
+console.log('Native Google/Firebase sign-in source contract: 19 assertions passed.');
