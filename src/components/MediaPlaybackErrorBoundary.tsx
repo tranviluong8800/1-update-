@@ -13,7 +13,7 @@ export class MediaPlaybackErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     reportMediaPlaybackError(
-      new Error(`${error.name}: ${error.message}\\n${info.componentStack || ''}`),
+      new Error(error.name + ': ' + error.message + '\n' + (info.componentStack || '')),
       'MediaPlaybackErrorBoundary.componentDidCatch'
     );
   }
