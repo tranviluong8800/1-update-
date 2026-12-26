@@ -190,10 +190,23 @@ internal fun ViluongNativeShell(firebaseUid: String) {
         NativeShellNavigation.setHandler { target ->
             activity?.runOnUiThread {
                 when (target) {
-                    "orders" -> {
+                    "orders", "sales_create" -> {
                         selectedSalesSection = VlSalesSection.CREATE
                         selectedTab = VlMainTab.SALES
                     }
+                    "sales_customers" -> {
+                        selectedSalesSection = VlSalesSection.CUSTOMERS
+                        selectedTab = VlMainTab.SALES
+                    }
+                    "sales_inventory" -> {
+                        selectedSalesSection = VlSalesSection.INVENTORY
+                        selectedTab = VlMainTab.SALES
+                    }
+                    "sales_invoice" -> {
+                        selectedSalesSection = VlSalesSection.INVOICE
+                        selectedTab = VlMainTab.SALES
+                    }
+                    "overview" -> selectedTab = VlMainTab.OVERVIEW
                     "web" -> selectedTab = VlMainTab.WEB
                     "assistant" -> selectedTab = VlMainTab.ASSISTANT
                     "notifications" -> selectedTab = VlMainTab.NOTICES
