@@ -101,10 +101,18 @@ public final class HourlyAnnouncementReceiver extends BroadcastReceiver {
                     long triggerAt = candidate.atZone(zone).toInstant().toEpochMilli();
                     AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
                     if (alarms == null) return false;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent(context));
+                    PendingIntent alarmIntent = pendingIntent(context);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                            && alarms.canScheduleExactAlarms()) {
+                        // Use an exact idle-capable alarm when Android grants the special access.
+                        alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, alarmIntent);
+                        Log.i(TAG, "Exact hourly alarm scheduled for " + candidate);
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        // Keep the feature working when exact-alarm access is not granted.
+                        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, alarmIntent);
+                        Log.w(TAG, "Exact-alarm access unavailable; scheduled an idle-capable inexact alarm for " + candidate);
                     } else {
-                        alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent(context));
+                        alarms.set(AlarmManager.RTC_WAKEUP, triggerAt, alarmIntent);
                     }
                     Log.i(TAG, "Next hourly announcement scheduled for " + candidate);
                     return true;
