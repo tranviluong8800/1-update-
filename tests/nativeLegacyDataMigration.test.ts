@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const migration = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationActivity.kt',
+  'utf8',
+);
+const vaultMigration = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeLegacySecureVaultMigration.kt',
+  'utf8',
+);
+const login = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeLoginActivity.kt',
+  'utf8',
+);
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+
+assert.ok(migration.includes('class NativeDataMigrationActivity : BridgeActivity()'),
+  'The one-time migration must read the same Capacitor origin used by the previous app.');
+assert.ok(migration.includes('LEGACY_ORIGIN = "https://localhost"')
+  && migration.includes("origin !== 'https://localhost'"),
+  'The migration must only read the trusted legacy app origin.');
+assert.ok(migration.includes('vl_orders') && migration.includes('vl_customers')
+  && migration.includes('vl_inventory') && migration.includes('vl_settings'),
+  'The migration must include the business data sets and user settings.');
+assert.ok(migration.includes('repository.restoreSnapshot(')
+  && migration.includes('if (currentOrders.isEmpty()) oldOrders else null')
+  && migration.includes('if (currentCustomers.isEmpty()) oldCustomers else null')
+  && migration.includes('if (currentInventory.isEmpty()) oldInventory else null'),
+  'Legacy business data must only fill empty Room tables and never overwrite existing native records.');
+assert.ok(migration.includes('NativeRoomRecordStore.writeArray')
+  && migration.includes('NativeSettingsStore.put'),
+  'History, notifications and settings must be copied into native storage.');
+assert.ok(migration.includes('KEY_COMPLETE')
+  && migration.includes('getBoolean(KEY_COMPLETE, false)'),
+  'The data migration must be idempotent and run only once after success.');
+assert.ok(migration.includes('window.location.origin')
+  && migration.includes('document.readyState'),
+  'The migration must verify the local app origin and wait for a ready document.');
+assert.ok(migration.includes('NativeDataMigrationActivity.EXTRA_MIGRATION_MESSAGE') === false,
+  'The migration must not depend on a UI return channel to save business data.');
+
+assert.ok(vaultMigration.includes('vl_secure_api_vault')
+  && vaultMigration.includes('ViLuongApiVaultAesKey')
+  && vaultMigration.includes('api_slots_enc'),
+  'The AI API key vault migration must read the existing encrypted key and preferences.');
+assert.ok(vaultMigration.includes('vl_secure_service_api_vault')
+  && vaultMigration.includes('ViLuongServiceApiVaultAesKey')
+  && vaultMigration.includes('service_keys_enc'),
+  'The service API key vault migration must read the existing encrypted key and preferences.');
+assert.ok(vaultMigration.includes('getExistingKey(alias)')
+  && !vaultMigration.includes('KeyGenerator.getInstance'),
+  'Legacy vault migration must never generate a replacement key for old ciphertext.');
+assert.ok(vaultMigration.includes('NativeSettingsStore.put(context, vault.targetKey, plaintext)')
+  && vaultMigration.includes('readBack == plaintext'),
+  'Secrets must be re-encrypted and read-back verified by the native secure store.');
+assert.ok(!vaultMigration.includes('.clear()') && !vaultMigration.includes('.remove(vault.entry)'),
+  'The legacy secure vault must remain intact after migration.');
+
+assert.ok(login.includes('NativeDataMigrationActivity::class.java'),
+  'A native login must run the legacy data migration before opening the Compose shell.');
+assert.ok(manifest.includes('android:name=".NativeDataMigrationActivity"')
+  && manifest.includes('android:exported="false"'),
+  'The migration activity must be internal and non-exported.');
+
+console.log('Native legacy data and secure vault migration contracts passed.');
