@@ -410,6 +410,8 @@ export default function App() {
 
   const [showMiniBrowser, setShowMiniBrowser] = useState(true);
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
+  // Set only while an Assistant movie request is forced into text + external links mode.
+  const [movieTextOnlyMode, setMovieTextOnlyMode] = useState(false);
   const miniBrowserRef = useRef<AssistantMiniBrowserHandle | null>(null);
   const [activeEmbed, setActiveEmbed] = useState<ActiveEmbedState | null>(null);
 
@@ -1295,6 +1297,8 @@ export default function App() {
     tabId: TabId,
     options?: { assistantMovieSession?: boolean }
   ) => {
+    // Explicitly opening the Web tab restores the normal Web/player surfaces.
+    if (tabId === 'web') setMovieTextOnlyMode(false);
     if (tabId === 'customers') { setSalesSection('customers'); tabId = 'orders'; }
     else if (tabId === 'inventory') { setSalesSection('inventory'); tabId = 'orders'; }
     else if (tabId === 'orders') { setSalesSection('create'); }
@@ -6966,6 +6970,8 @@ export default function App() {
               activeEmbed={activeEmbed}
               onSetActiveEmbed={setActiveEmbed}
               onSetWebMediaPlayerVisible={setShowWebMediaPlayer}
+              movieTextOnlyMode={movieTextOnlyMode}
+              onSetMovieTextOnlyMode={setMovieTextOnlyMode}
               onAddMessage={(msg) => setMessages((prev) => [...prev, msg])}
               onClearChat={() => setMessages([])}
               onUpdateSettings={(patch: Partial<AppSettings>) => setSettings((prev: AppSettings) => ({ ...prev, ...patch }))}
@@ -7000,7 +7006,7 @@ export default function App() {
           </div>
         )}
 
-        {visitedTabs.includes('web') && (
+        {visitedTabs.includes('web') && !movieTextOnlyMode && (
           <div className={activeTab === 'web' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web'}>
             <MediaPlaybackErrorBoundary>
             <TabWeb
@@ -7741,12 +7747,14 @@ export default function App() {
 
       {/* App-wide capsule is reserved for notifications; media playback never creates a floating pill. */}
       <FloatingToastBubble />
-      <MediaPlaybackErrorBoundary>
-        <LiquidMediaPlayer
-          activeTab={activeTab}
-          onNavigateToTab={handleSelectTab}
-        />
-      </MediaPlaybackErrorBoundary>
+      {!movieTextOnlyMode && (
+        <MediaPlaybackErrorBoundary>
+          <LiquidMediaPlayer
+            activeTab={activeTab}
+            onNavigateToTab={handleSelectTab}
+          />
+        </MediaPlaybackErrorBoundary>
+      )}
     </div>
   );
 }
