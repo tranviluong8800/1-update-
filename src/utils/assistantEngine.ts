@@ -85,6 +85,7 @@ export type AssistantIntentResult =
   | { kind: 'device_timer'; seconds: number; label: string }
   | { kind: 'calendar_event'; title: string; startAt: number; endAt: number; allDay: boolean; description: string }
   | { kind: 'system_screen'; screen: string; label: string }
+  | { kind: 'device_volume'; stream: 'ring' | 'notification' | 'alarm' | 'call'; operation: 'up' | 'down' | 'set' | 'read'; value?: number; label: string }
 
   | {
       kind: 'send_message';
@@ -956,6 +957,13 @@ export function detectLocalIntent(
     return { kind: 'stop_notification_reading' };
   }
 
+  const volumeStream = lower.includes('chuong') ? 'ring' : lower.includes('thong bao') ? 'notification' : lower.includes('bao thuc') ? 'alarm' : (lower.includes('cuoc goi') || lower.includes('dam thoai')) ? 'call' : null;
+  if (volumeStream && (lower.includes('am luong') || lower.includes('to len') || lower.includes('nho lai'))) {
+    const setMatch = lower.match(/(?:dat|chinh|de)\s+am\s+luong\s+(?:chuong|thong bao|bao thuc|cuoc goi|dam thoai)\s*(?:ve|muc)?\s*(\d{1,3})\s*%?/);
+    const operation = setMatch ? 'set' : (lower.includes('tang') || lower.includes('to len')) ? 'up' : (lower.includes('giam') || lower.includes('nho lai')) ? 'down' : 'read';
+    const labels = { ring: 'chuông', notification: 'thông báo', alarm: 'báo thức', call: 'cuộc gọi' } as const;
+    return { kind: 'device_volume', stream: volumeStream, operation, value: setMatch ? Math.max(0,Math.min(100,Number(setMatch[1]))) : undefined, label: labels[volumeStream] };
+  }
   const volSetMatch = lower.match(
     /(?:dat|chinh|de)\s+am\s+luong\s*(?:nhac|phim|media)?\s*(?:len|xuong|ve|thanh)?\s*(\d{1,3})\s*%?/
   );
