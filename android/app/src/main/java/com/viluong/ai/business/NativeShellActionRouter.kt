@@ -134,7 +134,7 @@ internal object NativeShellActionRouter {
             AiForegroundService.setBackgroundAssistantEnabled(context, enabled, "native_settings")
         }
         if (patch.has("notificationReaderEnabled")) {
-            NotificationReaderService.setReaderEnabled(context, patch.optBoolean("notificationReaderEnabled"))
+            NotificationReaderService.setReaderEnabled(context, patch.optBoolean("notificationReaderEnabled"), "native_settings")
         }
         if (patch.has("assistantReadAloud")) {
             context.getSharedPreferences("vl_native_voice_settings", Context.MODE_PRIVATE)
