@@ -2122,11 +2122,8 @@ public class NotificationReaderService extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rankingMap, int reason) {
         super.onNotificationRemoved(sbn, rankingMap, reason);
-        // Only explicit user dismissal/click clears the read-once key. App updates,
-        // timeout and system refreshes must not make the same message speak again.
-        if (sbn != null && (reason == REASON_CANCEL || reason == REASON_CANCEL_ALL || reason == REASON_CLICK)) {
-            clearSpokenNotificationKeysFor(sbn);
-        }
+        // Never clear the read-once ledger on dismissal, click, timeout or repost.
+        // A notification identity remains spoken-once for its full 24-hour TTL.
     }
 
     // ---------------------------------------------------------------------
