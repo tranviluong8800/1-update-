@@ -2971,8 +2971,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
         if (action.type === 'play_music' || action.type === 'play_movie' ||
             (action.type === 'search_media' && (action.mediaKind === 'music' || action.mediaKind === 'movie'))) {
-          const mediaKind = action.type === 'play_movie' ? 'movie' :
-            action.type === 'search_media' ? action.mediaKind : 'music';
+          const mediaKind: 'movie' | 'music' =
+            action.type === 'play_movie' || action.mediaKind === 'movie' ? 'movie' : 'music';
           const title = action.songTitle || action.query || text;
           const artist = action.artist || '';
           await runAssistantMediaSafeReply(mediaKind, title, artist, 'ai-action');
