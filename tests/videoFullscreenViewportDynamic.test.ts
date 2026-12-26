@@ -53,21 +53,31 @@ for (const edge of ['left', 'top', 'right', 'bottom']) {
 }
 
 
-const cleanupStart = surface.indexOf('return () => {', surface.indexOf('previousFullscreenRef.current = fullscreen;'));
-const cleanupEnd = surface.indexOf('    }, [fullscreen]);', cleanupStart);
-const fullscreenCleanup = surface.slice(cleanupStart, cleanupEnd);
 assert.ok(
-  fullscreenCleanup.includes('placeholder.parentNode.insertBefore(node, placeholder);'),
-  'Fullscreen cleanup must restore the existing player node at its original parent.',
+  surface.includes("import { createPortal } from 'react-dom';"),
+  'The player must use a React portal so React event delegation remains valid outside #root.',
 );
 assert.ok(
-  fullscreenCleanup.includes('placeholder.parentNode.removeChild(placeholder);'),
-  'Fullscreen cleanup must remove only the placeholder after restoring the player.',
+  surface.includes('createPortal(<section ref={setRef} {...sectionProps} style={style}>{children}</section>, portalHost)'),
+  'The same React-managed player surface must remain mounted in a stable portal container.',
 );
 assert.ok(
-  !fullscreenCleanup.includes('placeholder.parentNode.removeChild(node);'),
-  'Fullscreen cleanup must never remove the restored player node.',
+  surface.includes('portalHost.dataset.vlVideoPlayer = \'true\';'),
+  'The portal host must be identifiable by fullscreen CSS so other body overlays are hidden safely.',
 );
+assert.ok(
+  !surface.includes('document.body.appendChild(node)'),
+  'The React-owned player node must never be imperatively reparented out of its React event root.',
+);
+assert.ok(
+  surface.includes('placeholder.style.height = `${sectionHeight}px`'),
+  'The original layout position must reserve the measured player height outside fullscreen.',
+);
+assert.ok(
+  surface.includes("window.addEventListener('scroll', sync, true)"),
+  'The portal surface must follow its original layout anchor while the page scrolls.',
+);
+
 assert.ok(
   surface.includes('if (!viewportSyncActive || viewportFrame !== null) return;'),
   'Late native acknowledgements must not schedule viewport work after cleanup.',
