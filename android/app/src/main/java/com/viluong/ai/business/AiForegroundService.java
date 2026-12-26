@@ -937,28 +937,40 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean hasNext,
         boolean hasPrevious
     ) {
-        // Media-session publishing is intentionally disabled for both in-app
-        // music and video. Do not start a foreground service just to publish
-        // a system media card; remove any stale card left by an older build.
-        mediaActive = false;
-        mediaPlaying = false;
-        mediaBuffering = false;
-        mediaVideo = false;
-        mediaTitle = "";
-        mediaArtist = "";
-        mediaPositionMs = 0L;
-        mediaDurationMs = 0L;
-        mediaHasNext = false;
-        mediaHasPrevious = false;
+        mediaActive = active && title != null && !title.trim().isEmpty();
+        mediaPlaying = mediaActive && playing;
+        mediaBuffering = mediaActive && buffering;
+        mediaVideo = mediaActive && video;
+        mediaTitle = mediaActive ? title.trim() : "";
+        mediaArtist = artist == null ? "" : artist.trim();
+        mediaPositionMs = Math.max(0L, positionMs);
+        mediaDurationMs = Math.max(0L, durationMs);
+        mediaHasNext = hasNext;
+        mediaHasPrevious = hasPrevious;
         videoPipEligible = false;
         AiForegroundService svc = activeService;
+        if (!mediaActive) {
+            if (svc != null && svc.mainHandler != null) svc.mainHandler.post(svc::clearMediaSessionOnMain);
+            else if (context != null) {
+                try {
+                    NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(MEDIA_NOTIF_ID);
+                } catch (Exception ignored) { }
+            }
+            return;
+        }
         if (svc != null && svc.mainHandler != null) {
-            svc.mainHandler.post(svc::clearMediaSessionOnMain);
-        } else if (context != null) {
+            svc.mainHandler.post(svc::syncMediaSessionOnMain);
+            return;
+        }
+        if (context != null) {
             try {
-                NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-                if (nm != null) nm.cancel(MEDIA_NOTIF_ID);
-            } catch (Exception ignored) {
+                Intent intent = new Intent(context.getApplicationContext(), AiForegroundService.class);
+                intent.setAction(ACTION_KEEP_NOTIF_ALIVE);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.getApplicationContext().startForegroundService(intent);
+                else context.getApplicationContext().startService(intent);
+            } catch (Throwable error) {
+                Log.e(TAG, "Could not start media-session foreground owner", error);
             }
         }
     }
@@ -1277,11 +1289,82 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private synchronized void syncMediaSessionOnMain() {
-        // Deliberately do not publish a system MediaSession or media notification.
-        // HONOR Magic Capsule displays an intrusive live-media card as soon as
-        // a session becomes active, including while a player is only preparing.
-        // Playback and all in-app controls remain owned by the Web/native player.
-        clearMediaSessionOnMain();
+        if (!mediaActive) {
+            clearMediaSessionOnMain();
+            return;
+        }
+        try {
+            if (mediaSession == null) {
+                mediaSession = new MediaSession(getApplicationContext(), "ViLuongBusinessMedia");
+                mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+                mediaSession.setCallback(new MediaSession.Callback() {
+                    @Override public void onPlay() { ViLuongBridgePlugin.emitMediaSessionAction("play"); }
+                    @Override public void onPause() { ViLuongBridgePlugin.emitMediaSessionAction("pause"); }
+                    @Override public void onSkipToNext() { ViLuongBridgePlugin.emitMediaSessionAction("next"); }
+                    @Override public void onSkipToPrevious() { ViLuongBridgePlugin.emitMediaSessionAction("prev"); }
+                    @Override public void onStop() { ViLuongBridgePlugin.emitMediaSessionAction("close"); }
+                    @Override public void onSeekTo(long position) { ViLuongBridgePlugin.emitMediaSessionAction("seek", position); }
+                }, mainHandler);
+            }
+            mediaSession.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaArtist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, "Vĩ Lương BUSINESS")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs)
+                .build());
+            long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
+                | PlaybackState.ACTION_SEEK_TO;
+            if (mediaHasNext) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+            if (mediaHasPrevious) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+            int state = mediaBuffering ? PlaybackState.STATE_BUFFERING
+                : mediaPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
+            mediaSession.setPlaybackState(new PlaybackState.Builder()
+                .setActions(actions)
+                .setState(state, mediaPositionMs, 1.0f)
+                .build());
+            mediaSession.setActive(true);
+            Intent openIntent = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent openPi = PendingIntent.getActivity(this, 1002, openIntent,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                    : PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, MEDIA_CHANNEL_ID)
+                : new Notification.Builder(this);
+            builder.setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle(mediaTitle)
+                .setContentText(mediaArtist.isEmpty() ? "Vĩ Lương BUSINESS" : mediaArtist)
+                .setContentIntent(openPi)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
+                .setOnlyAlertOnce(true)
+                .setOngoing(mediaPlaying)
+                .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Trước",
+                    mediaActionPendingIntent(ACTION_MEDIA_PREV, 1003)).build())
+                .addAction(new Notification.Action.Builder(
+                    mediaPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                    mediaPlaying ? "Tạm dừng" : "Phát",
+                    mediaActionPendingIntent(ACTION_MEDIA_PLAY_PAUSE, 1004)).build())
+                .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_next, "Tiếp",
+                    mediaActionPendingIntent(ACTION_MEDIA_NEXT, 1005)).build())
+                .setStyle(new Notification.MediaStyle()
+                    .setMediaSession(mediaSession.getSessionToken())
+                    .setShowActionsInCompactView(0, 1, 2));
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(MEDIA_NOTIF_ID, builder.build());
+        } catch (Throwable error) {
+            Log.e(TAG, "MediaSession publish failed", error);
+        }
+    }
+
+    private PendingIntent mediaActionPendingIntent(String action, int requestCode) {
+        Intent intent = new Intent(this, AiForegroundService.class).setAction(action);
+        return PendingIntent.getService(this, requestCode, intent,
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                : PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private synchronized void clearMediaSessionOnMain() {
@@ -1932,6 +2015,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {
                 manager.createNotificationChannel(channel);
+            NotificationChannel mediaChannel = new NotificationChannel(
+                MEDIA_CHANNEL_ID, "Điều khiển phát media", NotificationManager.IMPORTANCE_LOW);
+            mediaChannel.setDescription("Điều khiển nhạc và video đang phát của Vĩ Lương BUSINESS.");
+            mediaChannel.setShowBadge(false);
+            manager.createNotificationChannel(mediaChannel);
             }
         }
     }
