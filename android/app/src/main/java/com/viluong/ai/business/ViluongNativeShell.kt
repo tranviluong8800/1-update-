@@ -2122,7 +2122,7 @@ private fun OverviewScreen(
 
     LaunchedEffect(uid) {
         loadData()
-        val nativeActivity = context as? MainActivity
+        val nativeActivity = context as? Activity
         readNativeWebStorage(nativeActivity, "vl_weather_snapshot") { raw ->
             weather = try { org.json.JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { null }
         }
@@ -2238,7 +2238,7 @@ private fun OverviewScreen(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                val nativeActivity = context as? MainActivity
+                                val nativeActivity = context as? Activity
                                 val previousCheckedAt = weather?.optString("checkedAt").orEmpty()
                                 weatherLoading = true
                                 dispatchNativeWebEvent(nativeActivity, "vl-native-overview-refresh-weather", JSONObject())
@@ -2364,7 +2364,7 @@ private fun OverviewScreen(
                                     onClick = {
                                         activeOrderMenuId = ""
                                         dispatchNativeWebEvent(
-                                            context as? MainActivity,
+                                            context as? Activity,
                                             "vl-native-overview-open-zalo",
                                             JSONObject().put("phone", order.optString("phone"))
                                         )
@@ -2396,7 +2396,7 @@ private fun OverviewScreen(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.clickable {
                                         dispatchNativeWebEvent(
-                                            context as? MainActivity,
+                                            context as? Activity,
                                             "vl-native-overview-open-zalo",
                                             JSONObject().put("phone", order.optString("phone"))
                                         )
