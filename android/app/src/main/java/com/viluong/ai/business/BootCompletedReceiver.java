@@ -30,6 +30,7 @@ public class BootCompletedReceiver extends BroadcastReceiver {
                 }
 
                 WeatherAlertReceiver.restoreSchedule(safeContext);
+                HourlyAnnouncementReceiver.restoreSchedule(safeContext);
 
                 // Re-arm widget updates independently from the background voice preference.
                 android.appwidget.AppWidgetManager widgets =
