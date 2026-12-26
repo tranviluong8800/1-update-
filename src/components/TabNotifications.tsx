@@ -170,6 +170,7 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
   const [notifPaused, setNotifPaused] = useState<boolean>(
     () => audioTaskManager.getSnapshot().notificationPaused
   );
+  const [readerTileEnabled, setReaderTileEnabled] = useState<boolean | null>(null);
   const [failedIconPkgs, setFailedIconPkgs] = useState<Record<string, boolean>>({});
   const [visibleAppLimit, setVisibleAppLimit] = useState(60);
   const scanRequestRef = useRef(0);
@@ -197,6 +198,30 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
     return audioTaskManager.subscribe((snap) => {
       setNotifPaused(snap.notificationPaused);
     });
+  }, []);
+
+  // Reflect the native notification-reader Tile state without touching assistant controls.
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const bridge = getBridge();
+    if (!bridge) return;
+    let active = true;
+    let listener: { remove: () => Promise<void> } | null = null;
+    void bridge.getQuickSettingsFeatureStates?.().then((state) => {
+      if (active && state) setReaderTileEnabled(Boolean(state.notificationReaderEnabled));
+    }).catch(() => {});
+    void bridge.addListener?.('quickSettingsFeatureStateChanged', (state: any) => {
+      if (active && state && typeof state.notificationReaderEnabled === 'boolean') {
+        setReaderTileEnabled(state.notificationReaderEnabled);
+      }
+    }).then((handle) => {
+      if (!active) void handle.remove().catch(() => {});
+      else listener = handle;
+    }).catch(() => {});
+    return () => {
+      active = false;
+      void listener?.remove().catch(() => {});
+    };
   }, []);
 
   const closeAppPicker = useCallback(() => {
@@ -791,6 +816,11 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
             <h3 className="text-sm font-extrabold">Chế độ đọc thông báo</h3>
             <p className="text-[11px] opacity-75">
               Tự xếp hàng và không làm ngắt micro khi trợ lý đang nghe lệnh.
+              {readerTileEnabled !== null && (
+                <span className="ml-2 font-bold">
+                  · Quick Settings: {readerTileEnabled ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+                </span>
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
