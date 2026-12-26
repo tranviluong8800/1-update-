@@ -194,7 +194,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     const nativeMedia3OwnsSession = channel === 'music'
       ? Boolean(track.audioPreviewUrl && /^https?:\\/\\//i.test(track.audioPreviewUrl))
       : Boolean((track as any).nativeMedia3Url);
-    if (nativeMedia3OwnsSession) return;
+    if (nativeMedia3OwnsSession) {
+      nativeClearMediaSession();
+      return;
+    }
     nativeUpdateMediaSession({
       title: track.title || (channel === 'video' ? 'Video' : 'Nhạc'),
       artist: track.artist || 'Vĩ Lương BUSINESS',
