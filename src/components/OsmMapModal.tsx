@@ -374,6 +374,11 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
           );
           return false;
         }
+        // The OS confirms that Location is enabled; do not retain an old
+        // "GPS is off" banner merely because a fresh fix is still unavailable.
+        if (nativeRes && !nativeRes.gpsDisabled) {
+          setGpsDisabled(false);
+        }
         if (nativeRes?.permissionDenied) {
           setGpsLoading(false);
           setGpsDisabled(false);
