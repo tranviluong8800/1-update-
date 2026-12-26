@@ -36,13 +36,9 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
     private static final String PREFS = "vl_weather_calendar_widget";
     private static final String KEY_STYLE = "style";
     private static final String KEY_WEATHER = "weather_cache";
-    private static final int STYLE_COUNT = 5;
+    private static final int STYLE_COUNT = 1;
     private static final String[] STYLE_LABELS = {
         "Ngang cổ điển · Classic 3D",
-        "Tầng tách rời · Split Glass",
-        "Tâm điểm 3D · Hero Center",
-        "Kính siêu trong · Ultra Clear",
-        "Chân trời đổi sắc · Horizon 3D",
     };
     private static final String KEY_WEATHER_CITY = "weather_city";
     private static final String KEY_WEATHER_CONDITION = "weather_condition";
@@ -78,20 +74,9 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     public static void cancelWeatherRefreshIfNoWidgets(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        // The refresh alarm serves the entire five-provider widget family. Do not
-        // cancel it when only the classic provider is empty while another style remains.
-        Class<? extends AppWidgetProvider>[] providers = new Class[] {
-            WeatherCalendarWidgetProvider.class,
-            SplitGlassWeatherWidgetProvider.class,
-            HeroCenterWeatherWidgetProvider.class,
-            UltraClearWeatherWidgetProvider.class,
-            HorizonWeatherWidgetProvider.class
-        };
-        int remainingWidgetCount = 0;
-        for (Class<? extends AppWidgetProvider> provider : providers) {
-            int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
-            if (ids != null) remainingWidgetCount += ids.length;
-        }
+        // Only the Classic 3D provider remains registered for the weather widget.
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, WeatherCalendarWidgetProvider.class));
+        int remainingWidgetCount = ids == null ? 0 : ids.length;
         if (remainingWidgetCount > 0) return;
         android.app.AlarmManager alarms = (android.app.AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
@@ -104,12 +89,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
 
     public static void refreshAll(Context context) {
         AppWidgetManager manager=AppWidgetManager.getInstance(context);
-        refreshProvider(context, manager, WeatherCalendarWidgetProvider.class,
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_STYLE, 0));
-        refreshProvider(context, manager, SplitGlassWeatherWidgetProvider.class, 1);
-        refreshProvider(context, manager, HeroCenterWeatherWidgetProvider.class, 2);
-        refreshProvider(context, manager, UltraClearWeatherWidgetProvider.class, 3);
-        refreshProvider(context, manager, HorizonWeatherWidgetProvider.class, 4);
+        refreshProvider(context, manager, WeatherCalendarWidgetProvider.class, 0);
         // Refresh the separate flip-clock widget once, not once per legacy provider.
         refreshFlipClockWidgets(context);
     }
@@ -186,8 +166,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
                 : "";
         String reminder=p.getString("reminder","Nhắc nợ · Lịch giao hàng");
         for(int id:ids){
-            int[] layouts={R.layout.widget_lunar_weather,R.layout.widget_weather_calendar_split,R.layout.widget_weather_calendar_hero,R.layout.widget_weather_calendar_clear,R.layout.widget_weather_calendar_horizon};
-            RemoteViews v=new RemoteViews(c.getPackageName(),layouts[Math.floorMod(style,5)]);
+            RemoteViews v=new RemoteViews(c.getPackageName(), R.layout.widget_lunar_weather);
             v.setTextViewText(R.id.widget_time,java.time.LocalTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("HH:mm")));
             v.setTextViewText(R.id.widget_solar,solar);
             v.setTextViewText(R.id.widget_lunar,lunarText);
@@ -210,9 +189,7 @@ public class WeatherCalendarWidgetProvider extends AppWidgetProvider {
             }
             v.setTextViewText(R.id.widget_reminder,reminder);
             v.setTextViewText(R.id.widget_style,STYLE_LABELS[Math.floorMod(style,STYLE_LABELS.length)]);
-            int[] bgs={R.drawable.widget_glass_classic,R.drawable.widget_glass_split,R.drawable.widget_glass_hero,R.drawable.widget_glass_clear,R.drawable.widget_glass_horizon};
-            int background=bgs[Math.floorMod(style,5)];
-            if(style==4){background=hour<11?R.drawable.widget_glass_horizon_morning:(hour<18?R.drawable.widget_glass_horizon_evening:R.drawable.widget_glass_horizon_night); if(!holiday.isEmpty()) background=R.drawable.widget_glass_horizon_evening;}
+            int background = R.drawable.widget_glass_classic;
             v.setInt(R.id.widget_root,"setBackgroundResource",background);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 try {
