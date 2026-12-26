@@ -1544,3 +1544,38 @@ body.vl-video-fullscreen-active .app-canvas::before {
   from { transform: scaleY(.38); }
   to { transform: scaleY(1.08); }
 }
+
+
+/* Center assistant navigation: tactile 3D listening feedback, without a second mic control. */
+.vl-bottom-nav-center .vl-bottom-nav-orb-wrap { position: relative; isolation: isolate; perspective: 700px; }
+.vl-bottom-nav-center.is-listening .vl-bottom-nav-orb {
+  transform: translateY(-3px) scale(1.06) rotateX(7deg);
+  filter: saturate(1.35) brightness(1.12);
+  box-shadow: 0 0 0 2px rgba(125,211,252,.72), 0 0 0 7px rgba(99,102,241,.24),
+    0 0 24px rgba(56,189,248,.85), 0 0 38px rgba(139,92,246,.58),
+    inset 0 2px 8px rgba(255,255,255,.7);
+  animation: vl-nav-assistant-3d-pulse .9s ease-in-out infinite alternate;
+}
+.vl-nav-listening-ripple {
+  position: absolute; z-index: -1; inset: -10px; border: 2px solid rgba(125,211,252,.9);
+  border-radius: 50%; pointer-events: none; animation: vl-nav-assistant-ripple 1.25s ease-out infinite;
+}
+.vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after {
+  content: ""; position: absolute; inset: -7px; border: 1px solid rgba(196,181,253,.85);
+  border-radius: inherit; animation: vl-nav-assistant-ripple 1.25s ease-out .42s infinite;
+}
+.vl-bottom-nav-center.is-listening .vl-bottom-nav-center-label {
+  color: #2563eb; text-shadow: 0 0 8px rgba(96,165,250,.55); font-weight: 900;
+}
+@keyframes vl-nav-assistant-3d-pulse {
+  from { transform: translateY(-1px) scale(1.02) rotateX(2deg); }
+  to { transform: translateY(-4px) scale(1.09) rotateX(10deg); }
+}
+@keyframes vl-nav-assistant-ripple {
+  0% { transform: scale(.72); opacity: .9; }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-bottom-nav-center.is-listening .vl-bottom-nav-orb, .vl-nav-listening-ripple,
+  .vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after { animation: none !important; }
+}
