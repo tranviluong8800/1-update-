@@ -538,3 +538,11 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - `NativeDataMigrationPlugin.normalizedUid()` no longer trusts a non-empty UID supplied by JavaScript. It resolves the current native FirebaseAuth user and rejects missing sessions or mismatches before any Room read, write, snapshot or restore operation is scheduled.
 - This adds an authenticated identity gate in addition to the existing per-UID DAO predicates and the independent `openNativeShell` UID check.
 - Extended `nativeDaoUidIsolation.test.ts` with 4 source assertions. Android account-switch and offline-session behavior still require runtime validation.
+
+
+## Addendum 14 — Encrypt remaining legacy Room payloadJson copies (26-12-2026)
+
+- Room open now checks legacy plaintext `payloadJson` copies across `native_records`, `native_staging_records`, `native_orders`, `native_customers` and `native_inventory`. A plaintext-only row is encrypted using an existing Room Keystore alias and removed from plaintext only after exact AES-GCM decrypt/read-back equality. An already-encrypted row loses a plaintext mirror only when the current ciphertext decrypts to exactly the same string.
+- The migration never creates or rotates the Room alias. Missing aliases, partial IV/ciphertext metadata, oversized payloads, corrupt ciphertext or mismatched mirrors are preserved untouched. Each update compares the original payload and crypto metadata to avoid overwriting a changed row.
+- The full pass runs transactionally before verified PII summary redaction. No schema bump or business payload rewrite is introduced.
+- `nativeRoomPiiPrivacy.test.ts` now locks the five-table coverage, existing-key-only behavior, exact read-back and rollback-safe update conditions. This is source mitigation only; historical Android backups, pre-Room archive files and physical SQLite/WAL remnants still require device forensic inspection.

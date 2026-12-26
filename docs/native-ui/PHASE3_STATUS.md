@@ -252,3 +252,11 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Native Room sync trước đây chỉ kiểm tra UID không rỗng rồi dùng làm partition key; JavaScript có thể truyền UID khác. Plugin hiện lấy UID trực tiếp từ FirebaseAuth Native và chỉ cho phép sync/đọc/import/snapshot khi UID caller trùng chính xác user đang đăng nhập.
 - Nếu FirebaseAuth không có user hoặc UID không khớp, plugin từ chối trước khi truy cập Room. `openNativeShell` giữ nguyên lớp kiểm tra UID độc lập; DAO vẫn tiếp tục thêm điều kiện `WHERE uid = :uid` cho toàn bộ thao tác.
 - Regression `nativeDaoUidIsolation.test.ts` tăng thêm 4 assertion cho ranh giới UID Native.
+
+
+## Mã hóa bản sao payload Room cũ còn plaintext — 26-12-2026
+
+- Khi Room mở DB, app quét `native_records`, `native_staging_records`, `native_orders`, `native_customers` và `native_inventory` để xử lý các `payloadJson` plaintext còn sót từ phiên bản cũ.
+- Chỉ xóa bản plaintext sau khi mã hóa bằng alias Room Keystore hiện có và decrypt/read-back khớp chính xác; nếu hàng đã có ciphertext thì chỉ xóa mirror khi decrypt hiện tại khớp chính xác. Cặp IV/ciphertext thiếu một nửa, key không tồn tại, dữ liệu quá lớn hoặc mismatch đều giữ nguyên nguồn cũ.
+- Migration không tạo lại Keystore alias, không đổi Room schema, không rewrite payload nghiệp vụ, và giữ nguyên ID/UID/chunk/order/inventory. Cùng transaction với điều kiện cập nhật đối chiếu lại giá trị cũ.
+- Regression `nativeRoomPiiPrivacy.test.ts` tăng lên 42 assertions; chờ Guard/Release mới.

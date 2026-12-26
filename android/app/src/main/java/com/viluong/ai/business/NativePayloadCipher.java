@@ -29,6 +29,20 @@ public final class NativePayloadCipher {
         };
     }
 
+    /**
+     * Encrypt legacy plaintext using only the existing Room key. This migration path must
+     * not create a replacement alias when encrypted rows may still depend on the original.
+     */
+    public static String[] encryptWithExistingKey(String plainText) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, getExistingKey());
+        byte[] encrypted = cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8));
+        return new String[] {
+            Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP),
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        };
+    }
+
     public static String decrypt(String iv, String payload) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(

@@ -57,6 +57,7 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
                             @Override
                             public void onOpen(SupportSQLiteDatabase database) {
                                 super.onOpen(database);
+                                encryptLegacyPayloadCopies(database);
                                 redactVerifiedPiiSummaries(database);
                             }
                         }).build();
@@ -67,6 +68,134 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
         return instance;
     }
 
+
+    private static final class LegacyPayloadUpdate {
+        final String[] keys;
+        final String plaintext;
+        final String oldIv;
+        final String oldCiphertext;
+        final String nextIv;
+        final String nextCiphertext;
+
+        LegacyPayloadUpdate(
+            String[] keys, String plaintext, String oldIv, String oldCiphertext,
+            String nextIv, String nextCiphertext
+        ) {
+            this.keys = keys;
+            this.plaintext = plaintext;
+            this.oldIv = oldIv;
+            this.oldCiphertext = oldCiphertext;
+            this.nextIv = nextIv;
+            this.nextCiphertext = nextCiphertext;
+        }
+    }
+
+    /**
+     * Encrypt legacy payloadJson copies in-place. Data is removed from the plaintext
+     * column only after an existing-key AES-GCM write/read-back matches exactly, or
+     * an existing ciphertext is decrypted and verified to match the plaintext mirror.
+     * Rows with partial crypto metadata, missing keys, oversized values or any mismatch
+     * remain untouched for recovery. The existing Room key is never regenerated here.
+     */
+    private static void encryptLegacyPayloadCopies(SupportSQLiteDatabase db) {
+        boolean transactionStarted = false;
+        int migrated = 0;
+        try {
+            db.beginTransaction();
+            transactionStarted = true;
+            migrated += migrateLegacyPayloadTable(db, "native_records", new String[] {"uid", "recordKey"});
+            migrated += migrateLegacyPayloadTable(db, "native_staging_records", new String[] {"uid", "recordKey", "chunkIndex"});
+            migrated += migrateLegacyPayloadTable(db, "native_orders", new String[] {"uid", "id"});
+            migrated += migrateLegacyPayloadTable(db, "native_customers", new String[] {"uid", "id"});
+            migrated += migrateLegacyPayloadTable(db, "native_inventory", new String[] {"uid", "id"});
+            db.setTransactionSuccessful();
+        } catch (Throwable error) {
+            Log.w(TAG, "Unable to encrypt verified legacy Room payload copies; original values were retained.", error);
+        } finally {
+            if (transactionStarted) {
+                try {
+                    db.endTransaction();
+                } catch (Throwable error) {
+                    Log.w(TAG, "Unable to finish legacy Room payload encryption transaction.", error);
+                }
+            }
+        }
+        if (migrated > 0) {
+            Log.i(TAG, "Encrypted verified legacy Room payload copies: " + migrated);
+        }
+    }
+
+    private static int migrateLegacyPayloadTable(
+        SupportSQLiteDatabase db, String table, String[] keyColumns
+    ) throws Exception {
+        StringBuilder selectColumns = new StringBuilder();
+        for (String column : keyColumns) {
+            if (selectColumns.length() > 0) selectColumns.append(", ");
+            selectColumns.append(column);
+        }
+        String sql = "SELECT " + selectColumns
+            + ", payloadJson, payloadIv, payloadCiphertext FROM " + table
+            + " WHERE IFNULL(payloadJson, '') <> ''";
+        List<LegacyPayloadUpdate> updates = new ArrayList<>();
+        try (Cursor cursor = db.query(sql)) {
+            while (cursor.moveToNext()) {
+                String[] keys = new String[keyColumns.length];
+                for (int i = 0; i < keyColumns.length; i++) {
+                    keys[i] = cursor.isNull(i) ? "" : cursor.getString(i);
+                }
+                int jsonIndex = keyColumns.length;
+                String legacyJson = cursor.isNull(jsonIndex) ? "" : cursor.getString(jsonIndex);
+                String oldIv = cursor.isNull(jsonIndex + 1) ? "" : cursor.getString(jsonIndex + 1);
+                String oldCiphertext = cursor.isNull(jsonIndex + 2) ? "" : cursor.getString(jsonIndex + 2);
+                if (legacyJson.isEmpty() || legacyJson.length() > 24 * 1024 * 1024) continue;
+
+                String nextIv = oldIv;
+                String nextCiphertext = oldCiphertext;
+                try {
+                    if (oldIv.isEmpty() && oldCiphertext.isEmpty()) {
+                        String[] encrypted = NativePayloadCipher.encryptWithExistingKey(legacyJson);
+                        if (encrypted.length != 2
+                            || !legacyJson.equals(NativePayloadCipher.decrypt(encrypted[0], encrypted[1]))) {
+                            continue;
+                        }
+                        nextIv = encrypted[0];
+                        nextCiphertext = encrypted[1];
+                    } else if (!oldIv.isEmpty() && !oldCiphertext.isEmpty()) {
+                        if (!legacyJson.equals(NativePayloadCipher.decrypt(oldIv, oldCiphertext))) continue;
+                    } else {
+                        // Partial metadata is ambiguous; keep the original plaintext for recovery.
+                        continue;
+                    }
+                } catch (Exception ignored) {
+                    // Missing Keystore aliases, malformed ciphertext and failed read-back are fail-closed.
+                    continue;
+                }
+                updates.add(new LegacyPayloadUpdate(
+                    keys, legacyJson, oldIv, oldCiphertext, nextIv, nextCiphertext
+                ));
+            }
+        }
+
+        StringBuilder where = new StringBuilder(" WHERE ");
+        for (int i = 0; i < keyColumns.length; i++) {
+            if (i > 0) where.append(" AND ");
+            where.append(keyColumns[i]).append("=?");
+        }
+        where.append(" AND payloadJson=? AND IFNULL(payloadIv, '')=? AND IFNULL(payloadCiphertext, '')=?");
+        String updateSql = "UPDATE " + table
+            + " SET payloadJson='', payloadIv=?, payloadCiphertext=? " + where;
+        for (LegacyPayloadUpdate update : updates) {
+            Object[] args = new Object[2 + update.keys.length + 3];
+            args[0] = update.nextIv;
+            args[1] = update.nextCiphertext;
+            for (int i = 0; i < update.keys.length; i++) args[2 + i] = update.keys[i];
+            args[2 + update.keys.length] = update.plaintext;
+            args[3 + update.keys.length] = update.oldIv;
+            args[4 + update.keys.length] = update.oldCiphertext;
+            db.execSQL(updateSql, args);
+        }
+        return updates.size();
+    }
 
     /**
      * Remove legacy plaintext customer identifiers from Room's typed summary/index

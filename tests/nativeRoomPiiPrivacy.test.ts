@@ -80,4 +80,46 @@ assert.match(dao, /SELECT \* FROM native_orders WHERE uid = :uid ORDER BY create
 assert.ok(/version\s*=\s*2\s*,/.test(database),
   'This value-only privacy cleanup must not bump or destructively rebuild the Room schema.');
 
-console.log('Native Room PII summary privacy: 27 assertions passed.');
+
+const payloadMigrationStart = database.indexOf('private static void encryptLegacyPayloadCopies(');
+const payloadMigrationEnd = database.indexOf('private static int redactVerifiedOrderPii(', payloadMigrationStart);
+assert.ok(payloadMigrationStart >= 0 && payloadMigrationEnd > payloadMigrationStart,
+  'Room must retain its fail-closed legacy payload migration before PII summary cleanup.');
+const payloadMigration = database.slice(payloadMigrationStart, payloadMigrationEnd);
+for (const table of [
+  'native_records',
+  'native_staging_records',
+  'native_orders',
+  'native_customers',
+  'native_inventory',
+]) {
+  assert.ok(payloadMigration.includes(`migrateLegacyPayloadTable(db, "${table}"`),
+    `Legacy plaintext payloads must be migrated for ${table}.`);
+}
+assert.ok(database.includes('encryptLegacyPayloadCopies(database);'),
+  'Room open must run legacy payload encryption before clearing PII summaries.');
+assert.ok(payloadMigration.includes('NativePayloadCipher.encryptWithExistingKey(legacyJson)'),
+  'Legacy plaintext must be encrypted only with the existing Room Keystore key.');
+assert.ok(payloadMigration.includes('legacyJson.equals(NativePayloadCipher.decrypt(encrypted[0], encrypted[1]))'),
+  'New ciphertext must be decrypted and compared byte-for-byte before plaintext removal.');
+assert.ok(payloadMigration.includes('legacyJson.equals(NativePayloadCipher.decrypt(oldIv, oldCiphertext))'),
+  'An existing encrypted mirror may be removed only when its decrypted payload matches exactly.');
+assert.ok(payloadMigration.includes('oldIv.isEmpty() && oldCiphertext.isEmpty()'),
+  'Only rows with both encryption fields empty may be freshly encrypted.');
+assert.ok(payloadMigration.includes('else if (!oldIv.isEmpty() && !oldCiphertext.isEmpty())'),
+  'Rows with complete existing encryption metadata must be verified, not overwritten.');
+assert.ok(payloadMigration.includes('Partial metadata is ambiguous; keep the original plaintext for recovery.'),
+  'Partial encryption metadata must preserve original plaintext rather than risking data loss.');
+assert.ok(payloadMigration.includes('AND payloadJson=? AND IFNULL(payloadIv, \'\')=? AND IFNULL(payloadCiphertext, \'\')=?'),
+  'Cleanup update must compare the original payload and crypto fields before replacing them.');
+assert.ok(payloadMigration.includes('private static final class LegacyPayloadUpdate'),
+  'Legacy payload migration must retain original values until verification completes.');
+assert.ok(payloadMigration.includes('db.beginTransaction()') && payloadMigration.includes('db.setTransactionSuccessful()'),
+  'Legacy payload encryption must run transactionally.');
+const cipher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativePayloadCipher.java', 'utf8');
+assert.ok(cipher.includes('public static String[] encryptWithExistingKey(String plainText)'),
+  'Payload migration must expose an encryption path that requires the original alias.');
+assert.ok(cipher.includes('cipher.init(Cipher.ENCRYPT_MODE, getExistingKey())'),
+  'Legacy migration encryption must never create a replacement Keystore key.');
+
+console.log('Native Room PII summary privacy: 42 assertions passed.');
