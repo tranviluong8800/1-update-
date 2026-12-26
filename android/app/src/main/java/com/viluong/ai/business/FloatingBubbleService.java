@@ -2654,9 +2654,10 @@ public class FloatingBubbleService extends Service {
                 Log.e(TAG, "Unable to load shared VL assistant logo asset", error);
             }
 
-            orbBitmap = loaded;
+            orbBitmap = removeWhiteMatte(loaded);
 
             imagePaint.setFilterBitmap(true);
+            imagePaint.setDither(true);
 
             rimPaint.setStyle(Paint.Style.STROKE);
             ringPaint.setStyle(Paint.Style.STROKE);
@@ -2678,6 +2679,67 @@ public class FloatingBubbleService extends Service {
                 0f,
                 Color.CYAN
             );
+        }
+
+        /**
+         * Removes the white matte baked into the shared square logo export.
+         * This keeps the original VL artwork while making its white canvas
+         * transparent over the native blue/red Liquid Glass orb.
+         */
+        private static Bitmap removeWhiteMatte(Bitmap source) {
+            if (source == null) {
+                return null;
+            }
+
+            Bitmap output;
+            try {
+                output = source.copy(Bitmap.Config.ARGB_8888, true);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Unable to prepare transparent assistant logo", error);
+                return source;
+            }
+            if (output == null) {
+                return source;
+            }
+
+            int width = output.getWidth();
+            int height = output.getHeight();
+            int[] pixels = new int[width * height];
+            output.getPixels(pixels, 0, width, 0, 0, width, height);
+
+            for (int i = 0; i < pixels.length; i++) {
+                int pixel = pixels[i];
+                int originalAlpha = Color.alpha(pixel);
+                if (originalAlpha == 0) {
+                    continue;
+                }
+
+                int red = Color.red(pixel);
+                int green = Color.green(pixel);
+                int blue = Color.blue(pixel);
+                int whiteMatte = Math.min(red, Math.min(green, blue));
+                int remaining = 255 - whiteMatte;
+
+                if (remaining <= 8) {
+                    pixels[i] = Color.TRANSPARENT;
+                    continue;
+                }
+
+                int alpha = (originalAlpha * remaining + 127) / 255;
+                int cleanRed = Math.max(0, Math.min(255,
+                    ((red - whiteMatte) * 255 + remaining / 2) / remaining));
+                int cleanGreen = Math.max(0, Math.min(255,
+                    ((green - whiteMatte) * 255 + remaining / 2) / remaining));
+                int cleanBlue = Math.max(0, Math.min(255,
+                    ((blue - whiteMatte) * 255 + remaining / 2) / remaining));
+
+                pixels[i] = Color.argb(
+                    alpha, cleanRed, cleanGreen, cleanBlue
+                );
+            }
+
+            output.setPixels(pixels, 0, width, 0, 0, width, height);
+            return output;
         }
 
         /**
