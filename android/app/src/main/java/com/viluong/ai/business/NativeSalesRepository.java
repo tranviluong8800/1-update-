@@ -485,17 +485,22 @@ public final class NativeSalesRepository {
         List<NativeInventoryEntity> inventoryRows = new ArrayList<>();
         for (JSONObject value : orders) {
             NativeOrderEntity row = new NativeOrderEntity();
-            row.uid=uid; row.id=required(value,"id"); row.orderCode=value.optString("orderCode",""); row.customerName=value.optString("customerName","");
-            row.phone=value.optString("phone",""); row.productName=value.optString("productName",""); row.totalPrice=value.optDouble("totalPrice",0);
+            row.uid=uid; row.id=required(value,"id"); row.orderCode=value.optString("orderCode",""); row.productName=value.optString("productName",""); row.totalPrice=value.optDouble("totalPrice",0);
             row.depositAmount=value.optDouble("depositAmount",0); row.remainingAmount=value.optDouble("remainingAmount",0); row.status=value.optString("status","");
             row.deliveryDate=value.optString("deliveryDate",""); row.createdAt=value.optString("createdAt","");
-            String[] enc=NativePayloadCipher.encrypt(value.toString()); row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; orderRows.add(row);
+            String[] enc=NativePayloadCipher.encrypt(value.toString());
+            row.customerName=NativeRoomPiiProjection.summaryValue(value.optString("customerName",""),enc[0],enc[1]);
+            row.phone=NativeRoomPiiProjection.summaryValue(value.optString("phone",""),enc[0],enc[1]);
+            row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; orderRows.add(row);
         }
         for (JSONObject value : customers) {
             NativeCustomerEntity row = new NativeCustomerEntity();
-            row.uid=uid; row.id=required(value,"id"); row.name=value.optString("name",""); row.phone=value.optString("phone","");
-            row.address=value.optString("address",""); row.totalSpent=value.optDouble("totalSpent",0); row.totalDebt=value.optDouble("totalDebt",0);
-            row.orderCount=value.optInt("orderCount",0); String[] enc=NativePayloadCipher.encrypt(value.toString()); row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; customerRows.add(row);
+            row.uid=uid; row.id=required(value,"id"); row.totalSpent=value.optDouble("totalSpent",0); row.totalDebt=value.optDouble("totalDebt",0);
+            row.orderCount=value.optInt("orderCount",0); String[] enc=NativePayloadCipher.encrypt(value.toString());
+            row.name=NativeRoomPiiProjection.summaryValue(value.optString("name",""),enc[0],enc[1]);
+            row.phone=NativeRoomPiiProjection.summaryValue(value.optString("phone",""),enc[0],enc[1]);
+            row.address=NativeRoomPiiProjection.summaryValue(value.optString("address",""),enc[0],enc[1]);
+            row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; customerRows.add(row);
         }
         for (JSONObject value : inventory) {
             NativeInventoryEntity row = new NativeInventoryEntity();

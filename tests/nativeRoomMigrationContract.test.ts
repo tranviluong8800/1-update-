@@ -106,4 +106,11 @@ for (const { method, table, pk } of tables) {
     `${method} must account for legacy column variants while copying rows`);
 }
 
-console.log(`Native Room schema migration contract: ${assertions} assertions passed.`);
+assert.ok(source.includes('.addCallback(new RoomDatabase.Callback()'),
+  'Room must run PII summary cleanup after its database is opened.');
+assert.ok(source.includes('redactVerifiedPiiSummaries(database)'),
+  'Room open callback must invoke the verified PII summary cleanup.');
+assert.ok(source.includes('NativePayloadCipher.decrypt(iv, ciphertext)'),
+  'PII summary cleanup must authenticate the encrypted payload before redacting old summary values.');
+
+console.log(`Native Room schema migration contract: ${assertions + 3} assertions passed.`);

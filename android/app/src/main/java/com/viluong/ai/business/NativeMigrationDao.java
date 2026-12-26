@@ -25,7 +25,7 @@ public interface NativeMigrationDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) void insertCustomers(List<NativeCustomerEntity> rows);
     @Insert(onConflict = OnConflictStrategy.REPLACE) void upsertCustomer(NativeCustomerEntity row);
-    @Query("SELECT * FROM native_customers WHERE uid = :uid ORDER BY name COLLATE NOCASE ASC, id ASC") List<NativeCustomerEntity> getCustomers(String uid);
+    @Query("SELECT * FROM native_customers WHERE uid = :uid ORDER BY id ASC") List<NativeCustomerEntity> getCustomers(String uid);
     @Query("SELECT * FROM native_customers WHERE uid = :uid AND id = :id LIMIT 1") NativeCustomerEntity getCustomerById(String uid, String id);
     @Query("DELETE FROM native_customers WHERE uid = :uid") void clearCustomers(String uid);
     @Query("DELETE FROM native_customers WHERE uid = :uid AND id = :id") int deleteCustomerById(String uid, String id);

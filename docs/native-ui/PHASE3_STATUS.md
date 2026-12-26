@@ -218,3 +218,12 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 
 - NativeGoogleDrivePlugin từ chối lưu token khi UID được truyền lên rỗng hoặc khác UID Firebase Native đang đăng nhập. Gate chạy trước encrypt/staging/commit; cơ chế AES-GCM read-back, kiểm tra UID khi đọc và Drive/Calendar/People allowlist giữ nguyên.
 - Regression `nativeGoogleDriveTokenVault.test.ts`: 22 assertions (thêm gate UID trước encrypt/staging). Chờ Guard/Release trên HEAD mới.
+
+
+## Thu hẹp PII plaintext trong Room — 26-12-2026
+
+- Native Room không còn ghi tên/số điện thoại khách từ đơn hàng và tên/số điện thoại/địa chỉ khách vào các cột summary/index plaintext ở những lần import hoặc CRUD mới. Các trường đó chỉ còn trong payload AES-GCM đã mã hóa; giá trị summary không bị xóa nếu cặp IV/ciphertext chưa đầy đủ.
+- Khi mở DB hiện hữu, Room duyệt các hàng cũ có summary PII và ciphertext. Chỉ sau khi Keystore decrypt thành công, JSON ID cùng mọi trường PII phải khớp chính xác summary đang lưu, callback mới xóa các cột summary đó trong cùng một transaction. Ciphertext thiếu, sai, key mất hoặc payload không khớp thì giữ nguyên hàng, không phá dữ liệu.
+- Customer DAO chuyển sang sắp xếp theo ID vì cột tên đã được làm rỗng; payload đầy đủ vẫn được decrypt để cấp dữ liệu cho UI. Schema vẫn version 2, không destructive migration.
+- Regression mới: `nativeRoomPiiPrivacy.test.ts` và JVM `NativeRoomPiiProjectionTest`; Guard/Release mới phải xanh trước khi chấp nhận source change.
+- Đây là source mitigation. DB backup cũ, raw pre-Room archive và các hàng không thể xác minh do Keystore/ciphertext lỗi vẫn là rủi ro; cần forensic backup/restore và kiểm tra trực tiếp trên Android/HONOR trước khi đóng SEC-PII-DB-01.

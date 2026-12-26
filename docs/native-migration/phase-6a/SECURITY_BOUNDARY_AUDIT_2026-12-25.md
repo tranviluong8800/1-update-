@@ -502,3 +502,12 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - The Android Google token vault now rejects a write unless the supplied account UID is non-empty and exactly matches the currently authenticated native Firebase UID. The check happens before encryption, staging or publication; the existing encrypted read-back verification and read-time UID check remain intact.
 - This closes the source-level gap where a delayed/mistargeted bridge call could persist a token under an account UID different from the current Firebase identity. No token is written when Firebase identity cannot be read or does not match.
 - Expanded `tests/nativeGoogleDriveTokenVault.test.ts` to 22 assertions covering UID validation before encryption/staging. Still require account-switch and stale-request runtime tests on Android/HONOR.
+
+
+## Addendum 9 — Remove verified PII from Room summary columns (26-12-2026)
+
+- Order `customerName`/`phone` and customer `name`/`phone`/`address` are no longer written into plaintext typed-row summary columns by either the snapshot/import parser or Native CRUD repository. The full JSON record remains AES-GCM encrypted and is still decrypted by existing read paths; all unrelated amounts, status, IDs, inventory and stock behavior remain unchanged.
+- A Room `onOpen` callback performs a value-only cleanup of legacy typed rows. It decrypts the stored payload using the existing-key-only `NativePayloadCipher.decrypt`, verifies ID and every PII field exactly match the plaintext summary, then clears those summary columns transactionally. A missing/invalid key, malformed ciphertext or mismatched payload causes that row to remain untouched. No schema version bump or destructive migration is introduced.
+- Customer read order is now stable by ID rather than by the intentionally blank name summary. Order chronology remains sorted by `createdAt`.
+- Added a pure JVM PII projection test and source-level regression checks. The cleanup does not rewrite encrypted payloads, create a replacement Keystore key, or log customer values.
+- This does not close forensic gates for older raw `native_records` JSON, pre-Room archives, retained historical backups, or device restore behavior. Confirm on an isolated Android/HONOR test account before closing SEC-PII-DB-01.

@@ -1,11 +1,16 @@
 package com.viluong.ai.business;
 
 import android.content.Context;
+import android.database.Cursor;
+import android.util.Log;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.List;
 
 @Database(
     entities = {
@@ -20,6 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
     exportSchema = false
 )
 public abstract class NativeBusinessDatabase extends RoomDatabase {
+    private static final String TAG = "NativeBusinessDatabase";
     private static volatile NativeBusinessDatabase INSTANCE;
 
     public abstract NativeMigrationDao migrationDao();
@@ -46,12 +52,137 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
                         context.getApplicationContext(),
                         NativeBusinessDatabase.class,
                         "viluong_business_native.db"
-                    ).addMigrations(MIGRATION_1_2).build();
+                    ).addMigrations(MIGRATION_1_2)
+                        .addCallback(new RoomDatabase.Callback() {
+                            @Override
+                            public void onOpen(SupportSQLiteDatabase database) {
+                                super.onOpen(database);
+                                redactVerifiedPiiSummaries(database);
+                            }
+                        }).build();
                     INSTANCE = instance;
                 }
             }
         }
         return instance;
+    }
+
+
+    /**
+     * Remove legacy plaintext customer identifiers from Room's typed summary/index
+     * columns only after the encrypted payload decrypts and reproduces every value
+     * being removed. Missing/invalid Keystore keys or mismatched ciphertext leave
+     * the original row untouched. The encrypted payload remains the source of truth.
+     */
+    private static void redactVerifiedPiiSummaries(SupportSQLiteDatabase db) {
+        boolean transactionStarted = false;
+        int redactedOrders = 0;
+        int redactedCustomers = 0;
+        try {
+            db.beginTransaction();
+            transactionStarted = true;
+            redactedOrders = redactVerifiedOrderPii(db);
+            redactedCustomers = redactVerifiedCustomerPii(db);
+            db.setTransactionSuccessful();
+        } catch (Throwable error) {
+            Log.w(TAG, "Unable to redact verified Room PII summaries; original values were retained.", error);
+        } finally {
+            if (transactionStarted) {
+                try {
+                    db.endTransaction();
+                } catch (Throwable error) {
+                    Log.w(TAG, "Unable to finish Room PII summary cleanup transaction.", error);
+                }
+            }
+        }
+        if (redactedOrders + redactedCustomers > 0) {
+            Log.i(TAG, "Redacted verified Room PII summary fields: orders="
+                + redactedOrders + ", customers=" + redactedCustomers);
+        }
+    }
+
+    private static int redactVerifiedOrderPii(SupportSQLiteDatabase db) throws Exception {
+        List<String[]> verifiedRows = new ArrayList<>();
+        String sql = "SELECT uid, id, customerName, phone, payloadIv, payloadCiphertext "
+            + "FROM native_orders WHERE IFNULL(payloadIv, '') <> '' "
+            + "AND IFNULL(payloadCiphertext, '') <> '' "
+            + "AND (IFNULL(customerName, '') <> '' OR IFNULL(phone, '') <> '')";
+        try (Cursor cursor = db.query(sql)) {
+            while (cursor.moveToNext()) {
+                String uid = cursor.getString(0);
+                String id = cursor.getString(1);
+                String customerName = cursor.isNull(2) ? "" : cursor.getString(2);
+                String phone = cursor.isNull(3) ? "" : cursor.getString(3);
+                String iv = cursor.getString(4);
+                String ciphertext = cursor.getString(5);
+                try {
+                    JSONObject payload = new JSONObject(NativePayloadCipher.decrypt(iv, ciphertext));
+                    if (matchesOrderPiiPayload(payload, id, customerName, phone)) {
+                        verifiedRows.add(new String[] {uid, id});
+                    }
+                } catch (Exception ignored) {
+                    // Preserve the entire row if its existing key or ciphertext is unavailable.
+                }
+            }
+        }
+        for (String[] row : verifiedRows) {
+            db.execSQL(
+                "UPDATE native_orders SET customerName='', phone='' WHERE uid=? AND id=?",
+                new Object[] {row[0], row[1]}
+            );
+        }
+        return verifiedRows.size();
+    }
+
+    private static int redactVerifiedCustomerPii(SupportSQLiteDatabase db) throws Exception {
+        List<String[]> verifiedRows = new ArrayList<>();
+        String sql = "SELECT uid, id, name, phone, address, payloadIv, payloadCiphertext "
+            + "FROM native_customers WHERE IFNULL(payloadIv, '') <> '' "
+            + "AND IFNULL(payloadCiphertext, '') <> '' "
+            + "AND (IFNULL(name, '') <> '' OR IFNULL(phone, '') <> '' OR IFNULL(address, '') <> '')";
+        try (Cursor cursor = db.query(sql)) {
+            while (cursor.moveToNext()) {
+                String uid = cursor.getString(0);
+                String id = cursor.getString(1);
+                String name = cursor.isNull(2) ? "" : cursor.getString(2);
+                String phone = cursor.isNull(3) ? "" : cursor.getString(3);
+                String address = cursor.isNull(4) ? "" : cursor.getString(4);
+                String iv = cursor.getString(5);
+                String ciphertext = cursor.getString(6);
+                try {
+                    JSONObject payload = new JSONObject(NativePayloadCipher.decrypt(iv, ciphertext));
+                    if (matchesCustomerPiiPayload(payload, id, name, phone, address)) {
+                        verifiedRows.add(new String[] {uid, id});
+                    }
+                } catch (Exception ignored) {
+                    // Preserve the entire row if its existing key or ciphertext is unavailable.
+                }
+            }
+        }
+        for (String[] row : verifiedRows) {
+            db.execSQL(
+                "UPDATE native_customers SET name='', phone='', address='' WHERE uid=? AND id=?",
+                new Object[] {row[0], row[1]}
+            );
+        }
+        return verifiedRows.size();
+    }
+
+    private static boolean matchesOrderPiiPayload(
+        JSONObject payload, String id, String customerName, String phone
+    ) {
+        return id != null && id.equals(payload.optString("id", ""))
+            && customerName.equals(payload.optString("customerName", ""))
+            && phone.equals(payload.optString("phone", ""));
+    }
+
+    private static boolean matchesCustomerPiiPayload(
+        JSONObject payload, String id, String name, String phone, String address
+    ) {
+        return id != null && id.equals(payload.optString("id", ""))
+            && name.equals(payload.optString("name", ""))
+            && phone.equals(payload.optString("phone", ""))
+            && address.equals(payload.optString("address", ""));
     }
 
     private static boolean hasColumn(SupportSQLiteDatabase db, String table, String column) {

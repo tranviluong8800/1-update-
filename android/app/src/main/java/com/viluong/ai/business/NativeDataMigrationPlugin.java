@@ -612,8 +612,6 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.uid = uid; NativeBusinessRecordGuard.requireUniqueId(seenIds, value.optString("id", ""), "đơn hàng", i);
             row.id = requiredId(value, i, "đơn hàng");
             row.orderCode = value.optString("orderCode", "");
-            row.customerName = value.optString("customerName", "");
-            row.phone = value.optString("phone", "");
             row.productName = value.optString("productName", "");
             row.totalPrice = value.optDouble("totalPrice", 0);
             row.depositAmount = value.optDouble("depositAmount", 0);
@@ -623,6 +621,8 @@ public class NativeDataMigrationPlugin extends Plugin {
             row.createdAt = value.optString("createdAt", "");
             row.payloadJson = "";
             String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.customerName = NativeRoomPiiProjection.summaryValue(value.optString("customerName", ""), encrypted[0], encrypted[1]);
+            row.phone = NativeRoomPiiProjection.summaryValue(value.optString("phone", ""), encrypted[0], encrypted[1]);
             row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
             output.add(row);
         }
@@ -636,14 +636,14 @@ public class NativeDataMigrationPlugin extends Plugin {
             NativeCustomerEntity row = new NativeCustomerEntity();
             row.uid = uid; NativeBusinessRecordGuard.requireUniqueId(seenIds, value.optString("id", ""), "khách hàng", i);
             row.id = requiredId(value, i, "khách hàng");
-            row.name = value.optString("name", "");
-            row.phone = value.optString("phone", "");
-            row.address = value.optString("address", "");
             row.totalSpent = value.optDouble("totalSpent", 0);
             row.totalDebt = value.optDouble("totalDebt", 0);
             row.orderCount = value.optInt("orderCount", 0);
             row.payloadJson = "";
             String[] encrypted = NativePayloadCipher.encrypt(value.toString());
+            row.name = NativeRoomPiiProjection.summaryValue(value.optString("name", ""), encrypted[0], encrypted[1]);
+            row.phone = NativeRoomPiiProjection.summaryValue(value.optString("phone", ""), encrypted[0], encrypted[1]);
+            row.address = NativeRoomPiiProjection.summaryValue(value.optString("address", ""), encrypted[0], encrypted[1]);
             row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1];
             output.add(row);
         }
