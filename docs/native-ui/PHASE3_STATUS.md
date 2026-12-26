@@ -205,3 +205,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Giữ nguyên giao diện và luồng quét app, notification monitor, voice app-name lookup, app clone/work profile; chỉ thu hẹp phạm vi package Android cho phép nhìn thấy.
 - Regression mới: `nativePackageVisibilityScope.test.ts` — 26 assertions. Chờ Guard/Release trên HEAD mới; chưa có kết quả runtime Android 11+/HONOR.
 - **Giai đoạn 3 vẫn IN PROGRESS** cho tới khi kiểm tra visibility thực tế, quyền/backup/Keystore, và toàn bộ nghiệm thu thiết bị HONOR/MagicOS.
+
+
+## Chặn lệnh thoại mở app khi thiếu tên — 26-12-2026
+
+- `openAppByName()` trước đây cho phép chuỗi tìm kiếm rỗng đi vào phép so khớp `contains("")`; điều này có thể chọn và mở ứng dụng đầu tiên trong danh sách thay vì báo thiếu tên.
+- Native bridge hiện chuẩn hóa yêu cầu trước khi quét; chuỗi rỗng sau chuẩn hóa bị từ chối ngay với `opened=false`, đồng thời bỏ qua nhãn ứng dụng rỗng. So khớp tên chính xác và không dấu vẫn giữ nguyên.
+- Regression mới: `nativeVoiceOpenAppNameGuard.test.ts` — 8 assertions. Chờ Guard/Release trên HEAD mới.

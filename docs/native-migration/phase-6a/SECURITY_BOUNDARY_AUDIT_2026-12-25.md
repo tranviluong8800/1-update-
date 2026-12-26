@@ -488,3 +488,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - `getInstalledApps()` continues to enumerate accessible profiles through `LauncherApps.getProfiles()/getActivityList()`; PackageManager only returns packages Android considers visible to this app. Notification-monitor selection, launcher discovery and voice lookup code paths remain in place.
 - Added `tests/nativePackageVisibilityScope.test.ts` to lock the absence of broad visibility, launcher intent query, supported explicit packages and both installed-app lookup paths. The regression contains 26 assertions.
 - This is source-level scope reduction, not a claim of device parity. Android 11+/HONOR tests must confirm inventory completeness for supported banks/messengers, user-installed launchable apps, default SMS/dialer apps and cloned/work profiles. Add explicit package queries for new supported targets rather than requesting broad visibility.
+
+
+## Addendum 7 — Empty voice app-name rejection (26-12-2026)
+
+- Fixed a fail-open edge case in `ViLuongBridgePlugin.openAppByName()`: an empty normalized request made every label match through `contains("")`, potentially opening the first installed app.
+- The bridge now rejects an empty request before package enumeration and skips empty application labels. Non-empty accent-insensitive matching is preserved.
+- Added `tests/nativeVoiceOpenAppNameGuard.test.ts` with 8 source assertions. Runtime voice recognition and app launch still require HONOR/MagicOS device validation.

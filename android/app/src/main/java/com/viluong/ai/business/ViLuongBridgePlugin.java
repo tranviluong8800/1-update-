@@ -2578,6 +2578,15 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void openAppByName(PluginCall call) {
         String requested = call.getString("appName", "").trim().toLowerCase(Locale.ROOT);
+        String normalizedRequested = Normalizer.normalize(requested, Normalizer.Form.NFD)
+            .replaceAll("[\\p{InCombiningDiacriticalMarks}]", "").trim();
+        if (normalizedRequested.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("opened", false);
+            ret.put("error", "Thiếu tên ứng dụng cần mở.");
+            call.resolve(ret);
+            return;
+        }
         boolean opened = false;
         String matchedPackage = "";
         String error = null;
@@ -2592,10 +2601,11 @@ public class ViLuongBridgePlugin extends Plugin {
                 if (app.packageName.equals(getContext().getPackageName())) continue;
                 CharSequence labelCs = pm.getApplicationLabel(app);
                 String label = labelCs != null ? labelCs.toString().toLowerCase(Locale.ROOT) : "";
-                String normalizedLabel = Normalizer.normalize(label, Normalizer.Form.NFD).replaceAll("[\\p{InCombiningDiacriticalMarks}]", "");
-                String normalizedRequest = Normalizer.normalize(requested, Normalizer.Form.NFD).replaceAll("[\\p{InCombiningDiacriticalMarks}]", "");
-                int score = normalizedLabel.equals(normalizedRequest) ? 3
-                    : normalizedLabel.contains(normalizedRequest) || normalizedRequest.contains(normalizedLabel) ? 1 : 0;
+                String normalizedLabel = Normalizer.normalize(label, Normalizer.Form.NFD)
+                    .replaceAll("[\\p{InCombiningDiacriticalMarks}]", "").trim();
+                if (normalizedLabel.isEmpty()) continue;
+                int score = normalizedLabel.equals(normalizedRequested) ? 3
+                    : normalizedLabel.contains(normalizedRequested) || normalizedRequested.contains(normalizedLabel) ? 1 : 0;
                 if (score > bestScore && pm.getLaunchIntentForPackage(app.packageName) != null) {
                     best = app;
                     bestScore = score;
