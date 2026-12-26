@@ -100,6 +100,67 @@ internal object NativeShellActionRouter {
                 NativeSettingsStore.putJson(context, "vl_native_print_fields_v1", payload)
                 publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã lưu trường in trên Android."))
             }
+            "history:clearAll" -> runHistoryAction(context, action) {
+                NativeRoomRecordStore.clearHistory(context, false)
+                JSONObject().put("ok", true).put("message", "Đã xóa lịch sử thông báo trong Room.")
+            }
+            "history:clearSuggestions" -> runHistoryAction(context, action) {
+                NativeRoomRecordStore.clearHistory(context, true)
+                JSONObject().put("ok", true).put("message", "Đã dọn danh sách gợi ý trong Room.")
+            }
+            "history:markSuggestionOrdered" -> runHistoryAction(context, action) {
+                val changed = NativeRoomRecordStore.updateSuggestionStatus(
+                    context, payload.optString("id"), "ordered"
+                )
+                JSONObject().put("ok", changed).put("message",
+                    if (changed) "Đã cập nhật trạng thái gợi ý." else "Không tìm thấy gợi ý cần cập nhật.")
+            }
+            "history:deferSuggestion" -> runHistoryAction(context, action) {
+                val changed = NativeRoomRecordStore.updateSuggestionStatus(
+                    context, payload.optString("id"), "deferred",
+                    payload.optString("deferReason").ifBlank { "Người dùng chọn nhắc lại sau" }
+                )
+                JSONObject().put("ok", changed).put("message",
+                    if (changed) "Đã lưu gợi ý để xử lý sau." else "Không tìm thấy gợi ý cần cập nhật.")
+            }
+            "history:dismissSuggestion" -> runHistoryAction(context, action) {
+                val changed = NativeRoomRecordStore.updateSuggestionStatus(
+                    context, payload.optString("id"), "dismissed"
+                )
+                JSONObject().put("ok", changed).put("message",
+                    if (changed) "Đã bỏ qua gợi ý." else "Không tìm thấy gợi ý cần cập nhật.")
+            }
+            "history:replayLog" -> {
+                val speech = payload.optString("speechText").ifBlank {
+                    payload.optString("content").ifBlank { payload.optString("message") }
+                }
+                speakHistoryText(context, action, speech)
+            }
+            "history:replaySuggestion" -> {
+                val speech = payload.optString("speechPrompt").ifBlank {
+                    payload.optString("rawMessage")
+                }
+                speakHistoryText(context, action, speech)
+            }
+            "history:saveReminderFromSuggestion" -> {
+                val result = saveSuggestionReminder(context, payload)
+                publishActionResult(context, action, result)
+            }
+            "notification:read" -> {
+                val text = listOf(payload.optString("sender"), payload.optString("message"))
+                    .filter { it.isNotBlank() }.joinToString(": ")
+                if (text.isNotBlank()) NotificationTtsQueue.enqueue(context, text, true)
+                markNotificationRead(context, payload)
+                publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã gửi thông báo vào hàng đợi Đọc tin."))
+            }
+            "notification:markRead" -> {
+                markNotificationRead(context, payload)
+                publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã đánh dấu thông báo đã đọc."))
+            }
+            "notification:markAllRead" -> {
+                markAllNotificationsRead(context)
+                publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã đánh dấu tất cả thông báo đã đọc."))
+            }
             "customers:syncGoogleContacts" -> {
                 publishActionResult(context, action, NativeGoogleContactsCalendar.syncContact(context, payload))
             }
@@ -113,6 +174,128 @@ internal object NativeShellActionRouter {
                     .put("message", "Thao tác '$action' chưa được chuyển xong sang Android Native."))
             }
         }
+    }
+
+    private fun runHistoryAction(
+        context: Context,
+        action: String,
+        operation: () -> JSONObject
+    ) {
+        NativeSalesRepository.sharedExecutor().execute {
+            val result = try {
+                operation()
+            } catch (error: Throwable) {
+                JSONObject().put("ok", false)
+                    .put("message", error.message ?: "Không cập nhật được dữ liệu lịch sử Room.")
+            }
+            publishActionResult(context, action, result)
+        }
+    }
+
+    private fun speakHistoryText(context: Context, action: String, rawText: String) {
+        val text = rawText.trim()
+        if (text.isBlank()) {
+            publishActionResult(context, action, JSONObject().put("ok", false).put("message", "Không có nội dung để đọc lại."))
+            return
+        }
+        try {
+            AudioCoordinator.getInstance(context).enqueueAssistantSpeech(text, true)
+            publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã phát lại nội dung bằng giọng nói."))
+        } catch (error: Throwable) {
+            publishActionResult(context, action, JSONObject().put("ok", false)
+                .put("message", error.message ?: "Không đọc lại được nội dung."))
+        }
+    }
+
+    private fun saveSuggestionReminder(context: Context, suggestion: JSONObject): JSONObject {
+        val id = suggestion.optString("id").trim()
+        if (id.isBlank()) return JSONObject().put("ok", false).put("message", "Gợi ý không có mã ID.")
+        val extracted = suggestion.optJSONObject("extracted") ?: JSONObject()
+        val date = extracted.optString("deliveryDate").trim().ifBlank {
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        }
+        val name = extracted.optString("customerName").ifBlank { suggestion.optString("sender") }
+        val product = extracted.optString("productName").ifBlank { suggestion.optString("group") }
+        val phone = extracted.optString("phone")
+        val targetDisplay = try {
+            val parts = date.split("-")
+            if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else date
+        } catch (_: Throwable) { date }
+        val reminderId = "rem-pro-$id"
+        val record = JSONObject()
+            .put("id", reminderId)
+            .put("orderId", id)
+            .put("orderCode", "NHAC-TB")
+            .put("customerName", name.ifBlank { "Khách từ thông báo" })
+            .put("phone", phone)
+            .put("productName", product)
+            .put("type", "delivery")
+            .put("targetDateIso", date)
+            .put("targetDateDisplay", targetDisplay)
+            .put("title", "[Nhắc việc] ${name.ifBlank { suggestion.optString("appName") }}")
+            .put("description", suggestion.optString("rawMessage"))
+            .put("location", "")
+            .put("syncStatus", "pending")
+            .put("updatedAt", java.time.Instant.now().toString())
+        val existing = try { JSONArray(NativeSettingsStore.get(context, "vl_calendar_reminders").ifBlank { "[]" }) }
+            catch (_: Throwable) { JSONArray() }
+        val merged = JSONArray()
+        var replaced = false
+        for (index in 0 until existing.length()) {
+            val item = existing.optJSONObject(index) ?: continue
+            if (item.optString("id") == reminderId) {
+                merged.put(record)
+                replaced = true
+            } else merged.put(item)
+        }
+        if (!replaced) merged.put(record)
+        NativeSettingsStore.put(context, "vl_calendar_reminders", merged.toString())
+        NativeSalesRepository.sharedExecutor().execute {
+            try { NativeRoomRecordStore.updateSuggestionStatus(context, id, "reminded") }
+            catch (error: Throwable) { Log.w(TAG, "Could not update reminder suggestion state.", error) }
+        }
+        return JSONObject().put("ok", true).put("message", "Đã lưu nhắc việc trên Android. Mục này đang chờ đồng bộ lịch.")
+    }
+
+    private fun markNotificationRead(context: Context, notification: JSONObject) {
+        updateNotificationStatuses(context) { item ->
+            if (matchesNotification(item, notification)) {
+                item.put("readAloud", true).put("read", true)
+            }
+        }
+    }
+
+    private fun markAllNotificationsRead(context: Context) {
+        updateNotificationStatuses(context) { item ->
+            item.put("readAloud", true).put("read", true)
+        }
+    }
+
+    private fun updateNotificationStatuses(context: Context, mutation: (JSONObject) -> Unit) {
+        try {
+            val existing = JSONArray(NativeSettingsStore.get(context, "vl_notifications").ifBlank { "[]" })
+            for (index in 0 until existing.length()) {
+                val item = existing.optJSONObject(index) ?: continue
+                mutation(item)
+            }
+            NativeSettingsStore.put(context, "vl_notifications", existing.toString())
+        } catch (error: Throwable) {
+            Log.w(TAG, "Could not update native notification read statuses.", error)
+        }
+    }
+
+    private fun matchesNotification(stored: JSONObject, incoming: JSONObject): Boolean {
+        val incomingId = incoming.optString("id").trim()
+        val storedId = stored.optString("id").trim()
+        if (incomingId.isNotBlank() && (incomingId == storedId ||
+            incomingId == stored.optString("uniqueKey") ||
+            incomingId == stored.optString("notifId"))) return true
+        val packageName = incoming.optString("packageName")
+        val notifId = incoming.optString("notifId")
+        val timestamp = incoming.optString("timestamp")
+        return packageName.isNotBlank() && packageName == stored.optString("packageName") &&
+            notifId.isNotBlank() && notifId == stored.optString("notifId") &&
+            (timestamp.isBlank() || timestamp == stored.optString("timestamp"))
     }
 
     private fun applyNativeSettings(context: Context, patch: JSONObject) {
