@@ -40,7 +40,7 @@ assert.ok(nativeWake.includes('KEY_ALGORITHM_HMAC_SHA256')
   && nativeWake.includes('KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY'),
   'Native wake HMAC keys must be hardware-backed Android Keystore signing keys.');
 assert.ok(manifest.includes('android:name=".NativeWakeEntryActivity"')
-  && /android:name=".NativeWakeEntryActivity"[\\s\\S]*?android:exported="false"/.test(manifest),
+  && /android:name=".NativeWakeEntryActivity"[\s\S]*?android:exported="false"/.test(manifest),
   'The wake notification trampoline must remain non-exported.');
 
 
