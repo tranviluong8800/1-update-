@@ -2330,7 +2330,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         try {
           const gps = await getQuickGpsForMaps(3000);
           const destEnc = encodeURIComponent(localIntent.destination);
-          const embedUrl = buildOsmEmbedUrl(gps.coords);
+          const embedUrl = gps.coords
+            ? `https://maps.google.com/maps?output=embed&saddr=${gps.coords.lat},${gps.coords.lon}&daddr=${destEnc}`
+            : `https://maps.google.com/maps?output=embed&daddr=${destEnc}`;
           const externalUrl = gps.coords
             ? `https://www.google.com/maps/dir/?api=1&origin=${gps.coords.lat},${gps.coords.lon}&destination=${destEnc}`
             : localIntent.mapsUrl;
