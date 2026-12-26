@@ -8,9 +8,10 @@ const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 
 const localStart = assistant.indexOf("if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media')");
-const localEnd = assistant.indexOf("if (localIntent?.kind === 'stop_music')", localStart);
-assert.ok(localStart >= 0 && localEnd > localStart, 'Assistant movie intent branch must exist.');
-const localMovieFlow = assistant.slice(localStart, localEnd);
+const localMovieStart = assistant.indexOf("if (mediaKind === 'movie')", localStart);
+const localMusicStart = assistant.indexOf('// Music keeps its existing in-app/native playback path.', localMovieStart);
+assert.ok(localStart >= 0 && localMovieStart > localStart && localMusicStart > localMovieStart, 'Assistant movie intent branch must exist.');
+const localMovieFlow = assistant.slice(localMovieStart, localMusicStart);
 assert.ok(localMovieFlow.includes('onSetMovieTextOnlyMode(true)'), 'Direct movie commands must enable text-only isolation.');
 assert.ok(localMovieFlow.includes("lookupMoviePublic(localIntent.query, { includeTrailers: false })"), 'Direct movie lookup must skip trailer/media search.');
 assert.ok(!localMovieFlow.includes('triggerPlayMusic('), 'Direct movie commands must not call the media router/player.');
@@ -21,14 +22,15 @@ assert.ok(!localMovieFlow.includes('movieInfo:'), 'Direct movie output must not 
 assert.ok(!localMovieFlow.includes('mediaOptions:'), 'Direct movie output must use plain-text URLs only.');
 
 const aiStart = assistant.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||", assistant.indexOf('const action = data.action || {}'));
-const aiEnd = assistant.indexOf("} else if (action.type === 'shopping') {", aiStart);
-assert.ok(aiStart >= 0 && aiEnd > aiStart, 'AI media action branch must exist.');
-const aiMovieFlow = assistant.slice(aiStart, aiEnd);
+const aiMovieStart = assistant.indexOf("if (mediaKind === 'movie')", aiStart);
+const aiMusicStart = assistant.indexOf('// Music is the only action routed through the in-app player.', aiMovieStart);
+assert.ok(aiStart >= 0 && aiMovieStart > aiStart && aiMusicStart > aiMovieStart, 'AI movie action branch must exist.');
+const aiMovieFlow = assistant.slice(aiMovieStart, aiMusicStart);
 assert.ok(aiMovieFlow.includes('onSetMovieTextOnlyMode(true)'), 'AI movie actions must enable text-only isolation.');
 assert.ok(aiMovieFlow.includes("lookupMoviePublic(title, { includeTrailers: false })"), 'AI movie lookup must skip trailer/media search.');
 assert.ok(!aiMovieFlow.includes("triggerPlayMusic(title, artist, 'movie'"), 'AI movie actions must not call the media router/player.');
 assert.ok(!aiMovieFlow.includes('openMovieInApp('), 'AI movie actions must not open AssistantMiniBrowser.');
-assert.ok(aiMovieFlow.includes("triggerPlayMusic(title, artist, Boolean(action.searchOnly))"), 'Music actions must retain the music-only player route.');
+assert.ok(assistant.includes("triggerPlayMusic(title, artist, Boolean(action.searchOnly))"), 'Music actions must retain the music-only player route.');
 
 assert.ok(assistant.includes("return playOrSearchMedia(query, 'music', { searchOnlyMode })"), 'The shared Assistant playback helper must be music-only.');
 assert.ok(assistant.includes('!movieTextOnlyMode && msg.mediaOptions'), 'Movie-only mode must suppress old media-option buttons.');
