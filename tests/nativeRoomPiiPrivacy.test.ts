@@ -56,7 +56,7 @@ assert.ok(projection.includes('return plaintextValue == null ? "" : plaintextVal
 
 assert.ok(database.includes('.addCallback(new RoomDatabase.Callback()'),
   'Room open must invoke the verified legacy PII cleanup.');
-assert.ok(database.includes('redactVerifiedPiiSummaries(db)'),
+assert.ok(database.includes('redactVerifiedPiiSummaries(database)'),
   'Room open must attempt the legacy summary cleanup.');
 assert.ok(database.includes('NativePayloadCipher.decrypt(iv, ciphertext)'),
   'Legacy summary cleanup must decrypt the payload before changing stored values.');

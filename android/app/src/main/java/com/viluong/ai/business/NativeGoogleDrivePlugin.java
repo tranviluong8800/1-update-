@@ -103,6 +103,10 @@ public class NativeGoogleDrivePlugin extends Plugin {
                 throw new IllegalStateException("Staged Google token encrypted storage did not verify.");
             }
 
+            if (!cleanUid.equals(currentFirebaseUid())) {
+                throw new IllegalStateException("Tài khoản Google đã thay đổi trong lúc lưu token.");
+            }
+
             boolean saved = preferences.edit()
                 .putString(KEY_IV, storedIv)
                 .putString(KEY_CIPHER, storedCipher)
@@ -132,12 +136,14 @@ public class NativeGoogleDrivePlugin extends Plugin {
             String cipherText = p.getString(KEY_CIPHER, "");
             long expiry = p.getLong(KEY_EXPIRY, 0L);
             String uid = p.getString(KEY_UID, "");
+            String expectedUid = currentFirebaseUid();
             String token = "";
-            boolean accountMatches = !uid.isEmpty() && uid.equals(currentFirebaseUid());
+            boolean accountMatches = !expectedUid.isEmpty() && !uid.isEmpty() && uid.equals(expectedUid);
             if (accountMatches && !iv.isEmpty() && !cipherText.isEmpty()
                 && expiry > System.currentTimeMillis() + 15000L) {
                 token = decryptToken(iv, cipherText);
             }
+            if (!expectedUid.equals(currentFirebaseUid())) token = "";
             JSObject result = new JSObject();
             result.put("token", token);
             result.put("valid", !token.isEmpty());
@@ -258,6 +264,10 @@ public class NativeGoogleDrivePlugin extends Plugin {
                 InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
                 String responseBody = stream == null ? "" : readUtf8(stream, MAX_RESPONSE_BYTES);
                 String responseType = connection.getContentType() == null ? "" : connection.getContentType();
+                if (!requestUid.equals(currentFirebaseUid())) {
+                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
+                    return;
+                }
                 resolveResponse(call, status, responseBody, responseType);
             } catch (Exception error) {
                 JSObject result = new JSObject();
@@ -315,7 +325,8 @@ public class NativeGoogleDrivePlugin extends Plugin {
         String iv = p.getString(KEY_IV, "");
         String cipherText = p.getString(KEY_CIPHER, "");
         if (iv.isEmpty() || cipherText.isEmpty()) return "";
-        return decryptToken(iv, cipherText);
+        String token = decryptToken(iv, cipherText);
+        return expectedUid.equals(currentFirebaseUid()) ? token : "";
     }
 
     private String readUtf8(InputStream input, int maxBytes) throws Exception {

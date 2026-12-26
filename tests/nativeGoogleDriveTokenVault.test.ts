@@ -23,7 +23,7 @@ assert.ok(decryptMethod.includes('getExistingKey()'), 'Google Drive token decryp
 assert.ok(!decryptMethod.includes('getOrCreateKey()'), 'Google Drive token reads must never create replacement Keystore keys.');
 assert.ok(plugin.includes('if (!store.containsAlias(KEY_ALIAS))'), 'Missing Google Drive Keystore alias must fail closed.');
 assert.ok(plugin.includes('if (!(existing instanceof SecretKey))'), 'Invalid Google Drive Keystore entries must fail closed.');
-assert.ok(plugin.includes('if (tokenUid.isEmpty() || !tokenUid.equals(currentFirebaseUid())) return "";'), 'Google Drive tokens must remain bound to the current Firebase UID.');
+assert.ok(plugin.includes('if (tokenUid.isEmpty() || !tokenUid.equals(expectedUid) || !tokenUid.equals(activeUid)) return "";'), 'Google Drive tokens must remain bound to the expected and current Firebase UID.');
 assert.ok(plugin.includes('connection.setInstanceFollowRedirects(false)'), 'Bearer-token requests must not automatically follow redirects.');
 assert.ok(plugin.includes('"https".equalsIgnoreCase(uri.getScheme())'), 'Google Drive and Calendar requests must be HTTPS only.');
 assert.ok(plugin.includes('"people.googleapis.com".equals(host)'), 'People API access must remain explicitly host-allowlisted.');
@@ -41,10 +41,10 @@ assert.ok(saveMethod.includes('if (cleanUid.isEmpty() || !cleanUid.equals(authen
 assert.ok(saveMethod.includes('Google token không khớp tài khoản Firebase đang đăng nhập.'),
   'A rejected cross-account token write must return a clear account-mismatch error.');
 
-const requestStart = source.indexOf('public void request(PluginCall call)');
-const requestEnd = source.indexOf('private void resolveResponse(', requestStart);
+const requestStart = plugin.indexOf('public void request(PluginCall call)');
+const requestEnd = plugin.indexOf('private void resolveResponse(', requestStart);
 assert.ok(requestStart >= 0 && requestEnd > requestStart, 'Google request bridge must remain available.');
-const requestMethod = source.slice(requestStart, requestEnd);
+const requestMethod = plugin.slice(requestStart, requestEnd);
 const requestUidIndex = requestMethod.indexOf('final String requestUid = currentFirebaseUid()');
 const executorIndex = requestMethod.indexOf('executorForRequest(requestUrl).execute');
 assert.ok(requestUidIndex >= 0 && executorIndex > requestUidIndex,
@@ -53,8 +53,20 @@ assert.ok(requestMethod.includes('readValidToken(requestUid)'),
   'A queued request must read only a token bound to its original account UID.');
 assert.ok((requestMethod.match(/requestUid\.equals\(currentFirebaseUid\(\)\)/g) || []).length >= 4,
   'The account identity must be revalidated before opening, uploading, and completing a queued request.');
-assert.ok(source.includes('if (!expectedUid.equals(activeUid)) return "";')
-  && source.includes('!tokenUid.equals(expectedUid)'),
+assert.ok(plugin.includes('if (!expectedUid.equals(activeUid)) return "";')
+  && plugin.includes('!tokenUid.equals(expectedUid)'),
   'Token reads must reject both stale request identity and mismatched stored token identity.');
 
-console.log('Native Google Drive credential vault: 27 assertions passed.');
+
+const readStart = plugin.indexOf('public void getAccessToken(PluginCall call)');
+const readEnd = plugin.indexOf('@PluginMethod', readStart + 20);
+const readMethod = plugin.slice(readStart, readEnd);
+assert.ok(readMethod.includes('String expectedUid = currentFirebaseUid()'),
+  'Google token reads must snapshot the Firebase UID before decrypting.');
+assert.ok(readMethod.includes('if (!expectedUid.equals(currentFirebaseUid())) token = "";'),
+  'A token decrypted during an account switch must not be returned to JavaScript.');
+assert.ok(plugin.includes('if (!cleanUid.equals(currentFirebaseUid()))'),
+  'The token save flow must recheck Firebase identity after encryption and before publication.');
+assert.ok(plugin.includes('if (!requestUid.equals(currentFirebaseUid())) {\n                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");\n                    return;\n                }\n                resolveResponse(call, status, responseBody, responseType);'),
+  'A Google API response downloaded under a previous account must not be delivered to the new session.');
+console.log('Native Google Drive credential vault: 34 assertions passed.');
