@@ -14,7 +14,7 @@ assert.ok(!service.includes('Log.i(TAG, "Đã nhận thông báo: " + appName'),
 assert.ok(service.includes('recordRecentNotification(') && service.includes('logLine,'), 'The complete notification line must still be retained in app History.');
 assert.ok(service.includes('ViLuongBridgePlugin.emitNotificationEvent(') && service.includes('                logLine,'), 'The complete notification line must still reach the app History event, not Logcat.');
 assert.ok(service.includes('String spoken = ('), 'Notification Reader speech behavior must remain intact.');
-assert.ok(service.includes('coordinator.enqueueNotificationSpeech('), 'Native Notification Reader must continue speaking notifications when enabled.');
+assert.ok(service.includes('NotificationTtsQueue.enqueue(this, spoken)'), 'Native Notification Reader must route speech through its dedicated TTS queue.');
 
 
 const audio = readFileSync(
