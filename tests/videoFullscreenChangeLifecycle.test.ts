@@ -19,4 +19,19 @@ assert.match(tabWeb, /browserFullscreenOwnedRef\.current = false;\s*try \{\s*con
 assert.match(tabWeb, /CSS\/native fallback has no fullscreenElement/,
   'CSS/native fallback must not be mistaken for a browser fullscreen exit');
 
-console.log('Browser fullscreen exit lifecycle regression: 6 assertions passed.');
+assert.match(tabWeb, /ref=\{videoGestureLayerRef\}[\s\S]*?pointerEvents: videoFullscreen \? 'auto' : 'none'/,
+  'Swipe gesture layer must remain fullscreen-only so embedded YouTube controls are not blocked.');
+assert.match(tabWeb, /aria-label="Phát video"[\s\S]*?className="absolute left-1\/2 top-1\/2 z-30/,
+  'Fullscreen center Play button must stack above the z-20 swipe layer and remain tappable.');
+assert.match(tabWeb, /aria-label="Thu nhỏ trình phát video"/,
+  'Fullscreen must retain its explicit minimize control.');
+assert.match(tabWeb, /aria-label="Chuyển video sang chế độ tai nghe"/,
+  'Fullscreen must retain its explicit exit-to-background control.');
+assert.match(tabWeb, /aria-label="Tắt tiếng video"|aria-label=\{videoMuted/,
+  'Fullscreen must retain the mute/unmute control.');
+assert.match(tabWeb, /aria-label="Tua video"/,
+  'Fullscreen must retain the seek slider.');
+assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
+  'Fullscreen must retain the playback speed selector.');
+
+console.log('Browser fullscreen exit lifecycle and controls regression passed.');
