@@ -34,25 +34,9 @@ internal object NativeWakeRouter {
             "Không lưu được câu lệnh trợ lý đang chờ mở Native Shell."
         }
 
-        val uid = try { FirebaseAuth.getInstance().currentUser?.uid.orEmpty().trim() }
-            catch (error: Throwable) {
-                Log.w(TAG, "Firebase auth is not initialized for native wake routing.", error)
-                ""
-            }
-        val destination = if (uid.isNotBlank()) {
-            val migrationComplete = context.getSharedPreferences(
-                "vl_legacy_data_migration_v1", Context.MODE_PRIVATE
-            ).getBoolean("complete", false)
-            if (migrationComplete) NativeShellActivity::class.java else NativeDataMigrationActivity::class.java
-        } else {
-            NativeLoginActivity::class.java
-        }
-
-        val intent = Intent(context, destination).apply {
-            if (uid.isNotBlank()) putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid)
+        val intent = appIntent(context).apply {
             putExtra(NativeShellActivity.EXTRA_WAKE_FROM_ASSISTANT, true)
             putExtra(NativeShellActivity.EXTRA_WAKE_LOCKED, locked)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         return try {
             context.startActivity(intent)
@@ -60,6 +44,26 @@ internal object NativeWakeRouter {
         } catch (error: Throwable) {
             Log.w(TAG, "Could not open Native Shell for assistant wake.", error)
             false
+        }
+    }
+
+    fun appIntent(context: Context): Intent {
+        val uid = try { FirebaseAuth.getInstance().currentUser?.uid.orEmpty().trim() }
+            catch (error: Throwable) {
+                Log.w(TAG, "Firebase auth is not initialized for native app routing.", error)
+                ""
+            }
+        val destination = if (uid.isBlank()) {
+            NativeLoginActivity::class.java
+        } else {
+            val migrationComplete = context.getSharedPreferences(
+                "vl_legacy_data_migration_v1", Context.MODE_PRIVATE
+            ).getBoolean("complete", false)
+            if (migrationComplete) NativeShellActivity::class.java else NativeDataMigrationActivity::class.java
+        }
+        return Intent(context, destination).apply {
+            if (uid.isNotBlank()) putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
     }
 
