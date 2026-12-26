@@ -197,3 +197,11 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Đồng bộ lại security/parity docs: SEC-INTENT-01 đã được source-mitigate; chỉ đóng hoàn toàn sau companion-APK và default-assistant runtime trên HONOR/MagicOS. Cập nhật permission audit để không còn mô tả sai ACTION_CALL.
 - Release #1541 được kích hoạt trên source commit `9a0a0dd0a033200ddca1cd38463c1d839a679211`; tại thời điểm ghi nhận vẫn đang chạy Gradle cache/build. Không coi là PASS cho tới khi ký V2, package/version và artifact đều xác minh.
 - **Giai đoạn 3 vẫn IN PROGRESS:** cần kiểm thử thiết bị HONOR thật (voice/default assistant, permissions, restore/backup, widgets/tiles, media process-death, 20 mẫu hóa đơn và máy in), cùng các security/data availability gates còn OPEN trong audit. Không thay thế các bước này bằng CI source tests.
+
+
+## Cập nhật package visibility — 26-12-2026
+
+- Đã loại bỏ quyền rộng `QUERY_ALL_PACKAGES`. Danh sách app dùng intent query `MAIN/LAUNCHER` và package query cụ thể; các app người dùng có thể mở vẫn được PackageManager/LauncherApps trả về theo visibility policy của Android. Danh sách ứng dụng nhắn tin, media/maps, ngân hàng/e-wallet và dialer hệ thống có package entry tường minh.
+- Giữ nguyên giao diện và luồng quét app, notification monitor, voice app-name lookup, app clone/work profile; chỉ thu hẹp phạm vi package Android cho phép nhìn thấy.
+- Regression mới: `nativePackageVisibilityScope.test.ts` — 26 assertions. Chờ Guard/Release trên HEAD mới; chưa có kết quả runtime Android 11+/HONOR.
+- **Giai đoạn 3 vẫn IN PROGRESS** cho tới khi kiểm tra visibility thực tế, quyền/backup/Keystore, và toàn bộ nghiệm thu thiết bị HONOR/MagicOS.

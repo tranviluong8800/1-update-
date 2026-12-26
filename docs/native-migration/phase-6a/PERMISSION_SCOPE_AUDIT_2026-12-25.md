@@ -5,7 +5,7 @@
 - Source HEAD: `06f95a99a416232fe8f3f20737d027c79fe2e8ad`
 - Audit-doc HEAD trước cập nhật: `28def21bb009a4942a743cfd7f7031e3a7580393`
 - Ngày: 2026-12-25 (UTC+7)
-- Chỉ static source review; không sửa Manifest, permission aliases, MainActivity hoặc Bridge.
+- Audit gốc là static source review; thay đổi Manifest/Bridge phát sinh sau đó được ghi riêng trong các mục cập nhật có Guard/Release xác minh.
 
 ## 1. Ma trận quyền
 
@@ -21,7 +21,7 @@
 | WRITE_CONTACTS | syncCustomerToPhoneContacts; alias contactsWrite | Cần khi user bật đồng bộ danh bạ |
 | CALL_PHONE | Manifest còn khai báo quyền; phone helper hiện luôn mở ACTION_DIAL và không đọc quyền CALL_PHONE | Không còn đường gọi trực tiếp trong helper; giữ quyền trong manifest cho tới khi kiểm tra toàn bộ call graph và bản phát hành, không xin quyền trong flow gọi hiện tại |
 | SEND_SMS | Native plugin sendSms gọi SmsManager trực tiếp khi có permission | Side effect gửi SMS; chưa tìm thấy call site frontend trực tiếp trong các file đã kiểm tra; cần xác minh trước khi giữ |
-| QUERY_ALL_PACKAGES | ViLuongBridgePlugin dùng getInstalledApplications/queryIntentActivities để dựng danh sách app | Cần cho chức năng quét/khởi chạy/monitored apps nhưng nhạy cảm; chỉ giữ app list local và giới hạn theo lựa chọn user |
+| QUERY_ALL_PACKAGES | Đã gỡ khỏi Manifest; PackageManager list bị Android giới hạn theo MAIN/LAUNCHER và package allowlist; LauncherApps xử lý hồ sơ khả dụng | Không yêu cầu quyền toàn bộ; còn phải kiểm tra Android 11+/HONOR để xác nhận danh sách app, ngân hàng, notification monitor và hồ sơ kép |
 | CAMERA | setFlashlight() dùng CameraManager và request alias camera | Dùng cho đèn pin; tên quyền Camera có thể làm user hiểu là app chụp ảnh, UI phải giải thích đúng chức năng |
 | BLUETOOTH_CONNECT/SCAN | Bridge request runtime permission khi kết nối/quét máy in | Cần cho Bluetooth printer; test Android 12+ và khi revoke |
 | READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE / WRITE_EXTERNAL_STORAGE | Manifest khai báo; Native Inventory picker sử dụng system document picker/URI grants cho ảnh/video ở flow mới | Cần audit các flow legacy còn phụ thuộc quyền rộng; không xóa trước khi kiểm tra React/print/export |
@@ -107,3 +107,11 @@ Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
 - Chỉ đồng bộ khi có token hợp lệ; nếu thiếu/hết hạn, UI báo người dùng kết nối lại qua luồng Google hiện hữu trong Settings, không tự bật đăng nhập hoặc đổi tài khoản.
 - Các event đã sync trước đó không tự PATCH: kết quả trả số lượng cần xác nhận, nút riêng gửi `allowPatchExisting=true` sau khi người dùng xác nhận.
 - Run #991 tại commit `af230a6035e742963720308ada8a8bb42a4ae573` SUCCESS: web lint/type-check/build, Capacitor sync, widget checks, signed Release, V2 signature, certificate/package/version verification và artifact upload. Đây chỉ là CI evidence; cần test trên HONOR: scope Calendar có sẵn/thiếu, token hết hạn, event mới, event cũ cần PATCH và nhấn “Để sau”/xác nhận.
+
+
+## 11. Thu hẹp package visibility — 26-12-2026
+
+- Đã bỏ `QUERY_ALL_PACKAGES`; giữ intent query `MAIN/LAUNCHER` để phát hiện ứng dụng người dùng có thể mở, cùng các package query tường minh cho Zalo/Messenger, ứng dụng nhắn tin, media/maps, ngân hàng/e-wallet và dialer hệ thống.
+- Native app inventory tiếp tục dùng `getInstalledApplications()` trên tập package Android cho phép nhìn thấy; các hồ sơ có thể truy cập tiếp tục được duyệt qua `LauncherApps`. Voice lookup dùng cùng tập nhìn thấy và chỉ mở app có launch intent.
+- Guard mới kiểm tra Manifest không xin quyền tổng, launcher visibility query, package allowlist và hai luồng inventory/voice lookup.
+- **Chưa đóng nghiệm thu runtime:** phải xác nhận trên Android 11+ và HONOR/MagicOS rằng app list, notification-monitor, default SMS/dialer và app clone/work profile hoạt động như trước. Không bật lại `QUERY_ALL_PACKAGES` để khắc phục thiếu package; chỉ bổ sung package query cụ thể sau khi xác minh tên package.

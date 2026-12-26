@@ -1660,6 +1660,11 @@ public class ViLuongBridgePlugin extends Plugin {
                 } catch (Exception ignored) {
                 }
 
+                // Keep package visibility scoped by AndroidManifest.xml <queries>:
+                // MAIN/LAUNCHER exposes apps the user can launch, while explicit package
+                // entries cover supported messaging, media, maps, banks and system dialers.
+                // Without QUERY_ALL_PACKAGES, PackageManager filters this list to those
+                // visible packages; LauncherApps below separately handles accessible profiles.
                 List<ApplicationInfo> allPackages = pm.getInstalledApplications(PackageManager.GET_META_DATA);
                 Map<String, ApplicationInfo> appsByProfileKey = new HashMap<>();
                 Map<String, Integer> profileIdByKey = new HashMap<>();
@@ -2578,6 +2583,8 @@ public class ViLuongBridgePlugin extends Plugin {
         String error = null;
         try {
             PackageManager pm = getContext().getPackageManager();
+            // Launcher visibility is provided by the MAIN/LAUNCHER <queries> intent;
+            // keep name lookup limited to launchable/explicitly queried packages.
             List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
             ApplicationInfo best = null;
             int bestScore = 0;

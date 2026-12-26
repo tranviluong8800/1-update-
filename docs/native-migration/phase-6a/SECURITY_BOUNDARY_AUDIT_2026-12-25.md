@@ -444,7 +444,7 @@ The Guard for commit `54b45cb2d2391af3c2834e83664d2cfcfa1b670a` completed succes
 - SEC-PII-DB-01 remains OPEN: Room query/summary columns still contain plaintext PII while full JSON payloads are encrypted. Any schema/index change requires reversible migration, search parity and performance testing.
 - SEC-HTTP-01 remains OPEN: broad cleartext policy is still enabled to support current WebView/browser/LAN flows. Inventory and test app-owned endpoints before narrowing policy.
 - SEC-BOOT-01 partially mitigated: `BootCompletedReceiver` is now `exported=false`, so third-party apps cannot directly inject boot/update broadcasts while Android system boot/update delivery remains enabled. Vendor QUICKBOOT delivery/authenticity and HONOR boot recovery still require device testing.
-- SEC-PKG-01 remains OPEN for Play distribution readiness: `QUERY_ALL_PACKAGES` purpose/declaration and targeted-query fallback require a distribution decision and Android 11+ runtime checks.
+- SEC-PKG-01 source mitigation: the broad `QUERY_ALL_PACKAGES` permission has been removed. Android package visibility is now limited to the `MAIN/LAUNCHER` intent query plus explicit package entries for supported messaging/social, media/maps, Vietnamese banks/e-wallets and system dialers. `getInstalledApplications()` therefore receives Android-filtered visible packages; profile duplicates continue through `LauncherApps.getActivityList()`. Remaining gate: Android 11+/HONOR runtime verification that the supported app inventory, notification-monitor choices, voice app-name lookup and cloned/work profiles retain expected coverage. Add a package-specific query for any newly supported target; do not restore broad visibility.
 - SEC-CONTACTS-01 remains OPEN: Google People API OAuth scope, consent, account switching, expiry, duplicate handling and denial behavior require isolated-account tests.
 - Runtime forensic checks remain required for backup contents, Logcat, permissions, process death, lock-screen wake, widgets/tiles, media, OAuth and physical printing.
 
@@ -480,3 +480,11 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - This closes only the additional map-cache copy. SEC-PII-DB-01 remains OPEN because Room query/summary columns still contain plaintext PII; backup forensic and HONOR runtime validation remain OPEN.
 
 **Conclusion:** map geocoding no longer persists customer addresses in WebView DOM storage. This is source/CI evidence, not a device forensic result. Giai đoạn 3 remains IN PROGRESS.
+
+
+## Addendum 6 — Narrow Android package visibility (26-12-2026)
+
+- Removed `android.permission.QUERY_ALL_PACKAGES` from the application manifest. App inventory and voice app-name lookup still use Android PackageManager, but visibility is bounded by the manifest `MAIN/LAUNCHER` query and explicit package entries for supported messaging/social, media/maps, Vietnamese banks/e-wallets and system dialers.
+- `getInstalledApps()` continues to enumerate accessible profiles through `LauncherApps.getProfiles()/getActivityList()`; PackageManager only returns packages Android considers visible to this app. Notification-monitor selection, launcher discovery and voice lookup code paths remain in place.
+- Added `tests/nativePackageVisibilityScope.test.ts` to lock the absence of broad visibility, launcher intent query, supported explicit packages and both installed-app lookup paths. The regression contains 26 assertions.
+- This is source-level scope reduction, not a claim of device parity. Android 11+/HONOR tests must confirm inventory completeness for supported banks/messengers, user-installed launchable apps, default SMS/dialer apps and cloned/work profiles. Add explicit package queries for new supported targets rather than requesting broad visibility.
