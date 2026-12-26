@@ -1680,3 +1680,11 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
   max-height: 100dvh !important;
 }
 \n
+
+/* Floating controls must never occupy the 7-tab navigation hit area. */
+@media (max-width: 1023px) {
+  .vl-float-above-bottom-nav {
+    bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;
+  }
+}
+\n
