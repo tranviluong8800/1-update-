@@ -210,6 +210,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const autoJpgTriggeredRef = useRef(false);
 
   useEffect(() => {
+    if (!savedJpg?.dataUrl?.startsWith('blob:')) return;
+    const previewUrl = savedJpg.dataUrl;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [savedJpg]);
+
+  useEffect(() => {
     return registerBackModalHandler('invoice-modal', () => {
       if (filePrintOpen) {
         setFilePrintOpen(false);
@@ -458,8 +464,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
       }
 
-      // Keep the preview URL lazy: only materialize a data URL when the user opens it.
-      const dataUrl = `data:image/jpeg;base64,${base64Data}`;
+      // Reuse the encoded Blob for preview/share instead of expanding it into another
+      // large base64 data URL in Android WebView memory.
+      const dataUrl = URL.createObjectURL(jpegBlob);
       setSavedJpg({ dataUrl, fileName });
       onSpeakAction('Đã lưu đơn dạng JPG');
     } catch (err: unknown) {
