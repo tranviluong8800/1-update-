@@ -32,11 +32,21 @@ assert.ok(service.includes('Never clear the read-once ledger on dismissal, click
 assert.ok(service.includes('pkg.equals(getPackageName())'), 'The app must ignore its own notifications.');
 assert.ok(service.includes('isProgressOnlyNotification(notification)'), 'Progress-only status cards must be ignored.');
 assert.ok(service.includes('!extras.containsKey(Notification.EXTRA_MESSAGES)'), 'Progress filter must preserve messaging-style notifications.');
-assert.ok(audio.includes('utteranceId != null && utteranceId.equals(activeUtteranceId)'), 'TTS callbacks must match the active utterance ID.');
+assert.ok(audio.includes('private boolean isCurrentTtsUtteranceOnMain(String utteranceId)')
+  && audio.includes('!utteranceId.equals(activeUtteranceId)'), 'TTS callbacks must match the active utterance ID.');
+assert.ok(audio.includes('activeNotificationUtteranceGeneration == notificationSpeechGeneration.get()'), 'Notification callbacks must also match the current reader generation.');
 assert.ok(audio.includes('!activeUtteranceFinished.get()'), 'TTS callbacks must finish an utterance only once.');
-assert.ok(audio.includes('if (item.retryCount < 1)'), 'A failed speak() call may retry at most once.');
-assert.ok(audio.includes('finishActiveUtteranceOnMain();'), 'TTS callbacks finish/advance the queue without recursively speaking the same utterance.');
+assert.ok(audio.includes('notificationSpeechGeneration.incrementAndGet();')
+  && audio.includes('notificationQueue.clear();'), 'Reader Tile OFF must invalidate and clear notification speech immediately.');
+assert.ok(audio.includes('activeNotificationUtteranceId = null;')
+  && audio.includes('sharedTts.stop();'), 'Reader Tile OFF must cancel the active notification utterance and stop its TTS output.');
+assert.ok(audio.includes('Never run a cancelled notification callback'), 'Cancelled notification callbacks must not enqueue or retry speech.');
+assert.ok(audio.includes('item.notificationGeneration != notificationSpeechGeneration.get()'), 'Stale notification items must not be spoken or retried.');
+assert.ok(audio.includes('if (!NotificationReaderService.isReaderEnabled(appContext)) return;'), 'Notification enqueue must remain disabled while the reader Tile is OFF.');
+assert.ok(service.includes('AudioCoordinator.getExistingInstance()')
+  && service.includes('coordinator.stopNotificationTtsOnly();'), 'Reader Tile OFF must stop only the notification TTS channel.');
+assert.ok(!service.includes('stopAllTts()') && !service.includes('stopAssistantTtsOnly()'), 'Reader Tile OFF must never stop assistant speech.');
 
-console.log('Native notification read-once and TTS loop guards: 14 assertions passed.');
+console.log('Native notification read-once, privacy and reader Tile stop guards passed.');
 
 console.log('Native notification Logcat privacy and TTS loop guards passed.');
