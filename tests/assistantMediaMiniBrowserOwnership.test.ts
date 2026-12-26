@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
+const mini = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
+const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
+const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 
 const localMediaStart = assistant.indexOf("if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media')");
 const localMediaEnd = assistant.indexOf("if (localIntent?.kind === 'stop_music')", localMediaStart);
@@ -27,6 +30,10 @@ assert.ok(aiFlow.includes("runAssistantMediaSafeReply(mediaKind, title, artist, 
 assert.ok(!aiFlow.includes('miniBrowserRef') && !aiFlow.includes('openMovieInApp('), 'AI media actions must not open AssistantMiniBrowser.');
 
 assert.ok(assistant.includes("return playOrSearchMedia(") === false, 'Assistant component must not directly route media commands to playback.');
-assert.ok(app.includes("visitedTabs.includes('web') && !assistantMediaSafeMode"), 'TabWeb/mini-browser subtree must unmount while safe mode is active.');
-assert.ok(app.includes("className={assistantMediaSafeMode ? 'hidden' : ''}") && app.includes('<LiquidMediaPlayer'), 'Global LiquidMediaPlayer must unmount while safe mode is active.');
+assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb must remain mounted during Assistant media isolation.');
+assert.ok(app.includes("activeTab === 'web' && !assistantMediaSafeMode ? 'block' : 'hidden'"), 'TabWeb must be hidden, not unmounted, during safe mode.');
+assert.ok(app.includes('assistantMediaSafeMode={assistantMediaSafeMode}'), 'TabWeb must receive the safe-mode state.');
+assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The video iframe engine must be suspended while safe mode is active.');
+assert.ok(engine.includes('if (!enabled) {') && engine.includes('stopEngine();'), 'Suspending video must release the iframe without unmounting the Native browser owner.');
+assert.ok(mini.includes('nativePauseEmbeddedBrowserMedia();') && mini.includes('nativeCloseEmbeddedBrowser();'), 'Hiding the mini browser pauses media; Native WebView close is reserved for real component teardown.');
 console.log('Assistant music/movie browser and player ownership guard: 12 assertions passed.');
