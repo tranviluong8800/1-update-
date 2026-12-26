@@ -1838,25 +1838,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
         </div>
       </div>
 
-      {/* Real Google Drive Sync Service Panel */}
-      <GoogleDriveSyncPanel
-        settings={settings}
-        customers={customers}
-        onUpdateSettings={onUpdateSettings}
-        onRestoreBackup={onRestoreBackup}
-        onSpeakText={(t) => onSpeakText(t)}
-        onSignedInProfile={(profile) => {
-          onSignedInProfile?.(profile);
-          void refreshNativeMigrationStatus(profile.uid);
-        }}
-        onSignedOutProfile={() => {
-          onSignedOutProfile?.();
-          setNativeMigrationStatus(null);
-        }}
-        onRunSmartBackupNow={onRunSmartBackupNow}
-        onOpenRestoreModal={onOpenRestoreModal}
-      />
-
       {/* Row 1: Google Account + Cloud Sync */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="app-card-muted p-4 space-y-4">
@@ -1989,6 +1970,25 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
               />
             </div>
           </div>
+
+      {/* Real Google Drive Sync Service Panel */}
+      <GoogleDriveSyncPanel
+        settings={settings}
+        customers={customers}
+        onUpdateSettings={onUpdateSettings}
+        onRestoreBackup={onRestoreBackup}
+        onSpeakText={(t) => onSpeakText(t)}
+        onSignedInProfile={(profile) => {
+          onSignedInProfile?.(profile);
+          void refreshNativeMigrationStatus(profile.uid);
+        }}
+        onSignedOutProfile={() => {
+          onSignedOutProfile?.();
+          setNativeMigrationStatus(null);
+        }}
+        onRunSmartBackupNow={onRunSmartBackupNow}
+        onOpenRestoreModal={onOpenRestoreModal}
+      />
 
           <div className="flex flex-wrap gap-2.5">
             <button
