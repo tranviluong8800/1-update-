@@ -13,7 +13,7 @@ const holdEnd = app.indexOf('const endAssistantNavHold = () =>', holdStart);
 assert.ok(holdStart >= 0 && holdEnd > holdStart, 'Assistant nav long-press handler must exist.');
 const holdHandler = app.slice(holdStart, holdEnd);
 
-assert.ok(holdHandler.includes("if (activeTab === 'assistant') return;"), 'Long-press on the Assistant tab itself must be a no-op.');
+assert.ok(!holdHandler.includes("if (activeTab === 'assistant') return;"), 'Long-press must work even while the Assistant tab is active.');
 assert.ok(holdHandler.includes("bridge.showFloatingBubble({"), 'Long-press outside the Assistant tab must request the existing native floating bubble.');
 assert.ok(holdHandler.includes("trigger: 'nav_hold'"), 'The floating bubble must identify navigation long-press as its trigger.');
 assert.ok(!app.includes("new CustomEvent('vl-assistant-nav-hold')"), 'The old web-tab listener event must not start a second microphone session.');
