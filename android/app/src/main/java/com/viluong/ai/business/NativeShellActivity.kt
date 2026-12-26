@@ -68,6 +68,10 @@ class NativeShellActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val firebaseUid = intent.getStringExtra(EXTRA_FIREBASE_UID)?.trim().orEmpty()
+        val migrationMessage = intent.getStringExtra(NativeDataMigrationActivity.EXTRA_MIGRATION_MESSAGE).orEmpty()
+        if (migrationMessage.startsWith("Không")) {
+            Toast.makeText(this, migrationMessage, Toast.LENGTH_LONG).show()
+        }
         if (firebaseUid.isEmpty()) {
             Toast.makeText(this, "Chưa có phiên Firebase đang đăng nhập. Không thể mở Native Shell.", Toast.LENGTH_LONG).show()
             finish(); return
