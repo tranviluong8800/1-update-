@@ -37,6 +37,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -97,6 +99,9 @@ public class NotificationReaderService extends NotificationListenerService {
             "vl_proactive_work";
 
     private static final long DEDUPE_WINDOW_MS = 3000L;
+    private static final long SPOKEN_NOTIFICATION_TTL_MS = 24L * 60L * 60L * 1000L;
+    private static final String KEY_SPOKEN_NOTIFICATION_KEYS = "spoken_notification_keys_v2";
+    private static final int MAX_SPOKEN_NOTIFICATION_KEYS = 1500;
 
     private static final int MAX_STORED_RECENT = 2000;
 
@@ -150,6 +155,11 @@ public class NotificationReaderService extends NotificationListenerService {
     // Deduplication cache: key = package + notification ID + text.
     private final ConcurrentHashMap<String, Long> recentMessageCache =
             new ConcurrentHashMap<>();
+    // Durable read-once ledger: package + tag/id + SHA-256(normalized content).
+    private final ConcurrentHashMap<String, Long> spokenNotificationLedger =
+            new ConcurrentHashMap<>();
+    private volatile boolean spokenLedgerLoaded = false;
+    private final Object spokenLedgerLock = new Object();
 
     private Handler mainHandler;
     private boolean speechCoordinatorInitScheduled = false;
@@ -1185,6 +1195,100 @@ public class NotificationReaderService extends NotificationListenerService {
     // NOTIFICATION DEDUPLICATION
     // ---------------------------------------------------------------------
 
+    private void loadSpokenNotificationLedger() {
+        if (spokenLedgerLoaded) return;
+        synchronized (spokenLedgerLock) {
+            if (spokenLedgerLoaded) return;
+            try {
+                SharedPreferences prefs = getSharedPreferences(RECENT_PREFS_NAME, Context.MODE_PRIVATE);
+                JSONObject stored = new JSONObject(prefs.getString(KEY_SPOKEN_NOTIFICATION_KEYS, "{}"));
+                long now = System.currentTimeMillis();
+                Iterator<String> keys = stored.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    long timestamp = stored.optLong(key, 0L);
+                    if (timestamp > 0L && now - timestamp < SPOKEN_NOTIFICATION_TTL_MS) {
+                        spokenNotificationLedger.put(key, timestamp);
+                    }
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Unable to load read-once notification ledger", error);
+            }
+            spokenLedgerLoaded = true;
+        }
+    }
+
+    private void persistSpokenNotificationLedgerLocked() {
+        try {
+            JSONObject stored = new JSONObject();
+            for (Map.Entry<String, Long> entry : spokenNotificationLedger.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    stored.put(entry.getKey(), entry.getValue());
+                }
+            }
+            getSharedPreferences(RECENT_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_SPOKEN_NOTIFICATION_KEYS, stored.toString()).apply();
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to persist read-once notification ledger", error);
+        }
+    }
+
+    private boolean markNotificationReadOnce(String key, long now) {
+        loadSpokenNotificationLedger();
+        synchronized (spokenLedgerLock) {
+            Iterator<Map.Entry<String, Long>> it = spokenNotificationLedger.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<String, Long> entry = it.next();
+                if (entry.getValue() == null || now - entry.getValue() >= SPOKEN_NOTIFICATION_TTL_MS) it.remove();
+            }
+            if (spokenNotificationLedger.containsKey(key)) return false;
+            spokenNotificationLedger.put(key, now);
+            while (spokenNotificationLedger.size() > MAX_SPOKEN_NOTIFICATION_KEYS) {
+                String oldestKey = null;
+                long oldestAt = Long.MAX_VALUE;
+                for (Map.Entry<String, Long> entry : spokenNotificationLedger.entrySet()) {
+                    long at = entry.getValue() == null ? 0L : entry.getValue();
+                    if (at < oldestAt) { oldestAt = at; oldestKey = entry.getKey(); }
+                }
+                if (oldestKey == null) break;
+                spokenNotificationLedger.remove(oldestKey);
+            }
+            persistSpokenNotificationLedgerLocked();
+            return true;
+        }
+    }
+
+    private void clearSpokenNotificationKeysFor(StatusBarNotification sbn) {
+        if (sbn == null) return;
+        loadSpokenNotificationLedger();
+        String prefix = notificationIdentityPrefix(sbn.getPackageName(), sbn.getTag(), sbn.getId()) + "|";
+        synchronized (spokenLedgerLock) {
+            boolean changed = false;
+            Iterator<String> keys = spokenNotificationLedger.keySet().iterator();
+            while (keys.hasNext()) {
+                if (keys.next().startsWith(prefix)) { keys.remove(); changed = true; }
+            }
+            if (changed) persistSpokenNotificationLedgerLocked();
+        }
+    }
+
+    private static String notificationIdentityPrefix(String packageName, String tag, int id) {
+        return String.valueOf(packageName) + "|" + String.valueOf(tag == null ? "" : tag) + "|" + id;
+    }
+
+    private static String sha256NotificationContent(String sender, String message) {
+        String normalized = (sender == null ? "" : sender.trim().toLowerCase(Locale.ROOT))
+                + "\\n" + (message == null ? "" : message.replaceAll("\\\\s+", " ").trim().toLowerCase(Locale.ROOT));
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(normalized.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            return hex.toString();
+        } catch (Exception error) {
+            return Integer.toHexString(normalized.hashCode());
+        }
+    }
+
     private void purgeExpiredDedupeEntries(long now) {
 
         Iterator<Map.Entry<String, Long>> it =
@@ -1844,32 +1948,14 @@ public class NotificationReaderService extends NotificationListenerService {
         // Remove expired dedupe entries.
         purgeExpiredDedupeEntries(now);
 
-        // Deduplicate only the same package + notification ID + text.
-        String dedupeKey =
-                profilePackageKey + "|" + notifId + "|" + message;
-
-        Long prevTs = recentMessageCache.get(dedupeKey);
-
-        if (prevTs != null
-                && (now - prevTs) < DEDUPE_WINDOW_MS) {
-
+        // Read-once identity survives listener callbacks and process restarts.
+        // Include the notification tag as well as ID so apps reusing IDs remain distinct.
+        String contentHash = sha256NotificationContent(sender, message);
+        String readOnceKey = notificationIdentityPrefix(pkg, sbn.getTag(), notifId)
+                + "|" + contentHash;
+        if (!markNotificationReadOnce(readOnceKey, now)) {
+            Log.d(TAG, "NOTIFICATION_TTS_DEDUPED: package=" + pkg + ", id=" + notifId);
             return;
-        }
-
-        recentMessageCache.put(
-                dedupeKey,
-                now
-        );
-
-        if (mainHandler != null) {
-
-            mainHandler.postDelayed(
-                    () -> recentMessageCache.remove(
-                            dedupeKey,
-                            now
-                    ),
-                    DEDUPE_WINDOW_MS
-            );
         }
 
         // Keep foreground service alive.
@@ -2010,6 +2096,18 @@ public class NotificationReaderService extends NotificationListenerService {
                     TAG,
                     "Skipped normal notification TTS because Quick Settings reader Tile is OFF."
             );
+        }
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        super.onNotificationRemoved(sbn);
+        if (sbn == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
+        int reason = sbn.getReason();
+        // Only explicit user dismissal/click clears the read-once key. App updates,
+        // timeout and system refreshes must not make the same message speak again.
+        if (reason == REASON_CANCEL || reason == REASON_CANCEL_ALL || reason == REASON_CLICK) {
+            clearSpokenNotificationKeysFor(sbn);
         }
     }
 
