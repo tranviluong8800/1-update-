@@ -168,11 +168,11 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   };
 
   const startCustomerHold = (event: React.PointerEvent<HTMLDivElement>, customerId: string) => {
+    customerHoldTriggeredRef.current = false;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (target.closest('button, a, input, textarea, select')) return;
     clearCustomerHold();
-    customerHoldTriggeredRef.current = false;
     holdStartRef.current = { x: event.clientX, y: event.clientY };
     holdTimerRef.current = setTimeout(() => {
       customerHoldTriggeredRef.current = true;
