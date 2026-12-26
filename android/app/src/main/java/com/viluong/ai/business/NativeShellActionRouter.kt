@@ -24,6 +24,23 @@ internal object NativeShellActionRouter {
                 "vl-native-api-key-config-updated" -> {
                     NativeSettingsStore.put(appContext, "vl_api_key_manager_v1", detail.toString())
                 }
+                "vl-native-monitored-apps-updated" -> {
+                    val apps = detail.optJSONArray("apps") ?: org.json.JSONArray()
+                    val monitored = LinkedHashSet<String>()
+                    val disabled = LinkedHashSet<String>()
+                    for (index in 0 until apps.length()) {
+                        val item = apps.optJSONObject(index) ?: continue
+                        val packageName = item.optString("packageName").trim()
+                        if (packageName.isBlank()) continue
+                        if (item.optBoolean("installed", false) && item.optBoolean("selected", false)) {
+                            monitored.add(packageName)
+                        } else {
+                            disabled.add(packageName)
+                        }
+                    }
+                    NativeSettingsStore.put(appContext, "vl_monitored_apps", apps.toString())
+                    NotificationReaderService.saveMonitoredPackages(appContext, monitored, disabled)
+                }
                 "vl-native-settings-media-volume" -> {
                     val volume = detail.optInt("volume", -1)
                     val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
