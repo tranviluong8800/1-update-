@@ -306,6 +306,7 @@ export const AssistantMiniBrowser = forwardRef<
   const [newSourceName, setNewSourceName] = useState('');
   const [newSourceTemplate, setNewSourceTemplate] = useState('');
   const [newSourceError, setNewSourceError] = useState<string | null>(null);
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [voiceListening, setVoiceListening] = useState(false);
   const [nativeProgress, setNativeProgress] = useState(0);
@@ -1874,23 +1875,35 @@ export const AssistantMiniBrowser = forwardRef<
     }
     const finalTemplate = rawTpl.startsWith('https://') ? rawTpl : `https://${rawTpl.replace(/^http:\/\//i, '')}`;
     const domain = extractDomainFromUrl(normalized);
-    const created: CustomBrowserSource = {
-      id: `custom:${Date.now().toString(36)}`,
-      name,
-      domain,
-      searchUrlTemplate: finalTemplate,
-      enabled: true,
-      builtin: false,
-    };
-    const updated = [...customSources, created];
+    const existing = editingSourceId
+      ? customSources.find((source) => source.id === editingSourceId && !source.builtin)
+      : undefined;
+    const updated = existing
+      ? customSources.map((source) =>
+          source.id === existing.id
+            ? { ...source, name, domain, searchUrlTemplate: finalTemplate }
+            : source
+        )
+      : [
+          ...customSources,
+          {
+            id: `custom:${Date.now().toString(36)}`,
+            name,
+            domain,
+            searchUrlTemplate: finalTemplate,
+            enabled: true,
+            builtin: false,
+          },
+        ];
     setCustomSources(updated);
     saveCustomBrowserSources(updated);
     setNewSourceName('');
     setNewSourceTemplate('');
+    setEditingSourceId(null);
     showFloatingToast({
       severity: 'success',
-      title: 'Đã thêm nguồn tìm kiếm',
-      message: `${name} (${domain}) đã được gắn vào thanh tab.`,
+      title: existing ? 'Đã cập nhật sàn' : 'Đã thêm nguồn tìm kiếm',
+      message: `${name} (${domain}) đã được lưu vào cấu hình và thanh sàn.`,
     });
   };
 
@@ -2053,6 +2066,18 @@ export const AssistantMiniBrowser = forwardRef<
             <button type="button" onClick={handleReload} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><RotateCw className="mr-1 inline h-3.5 w-3.5" /> Tải lại trang</button>
             <button type="button" onClick={async () => { const result = await nativeOpenWebDownloads(); if (!result.opened) onStatusToast?.(result.error || 'Không mở được trình quản lý tải xuống.'); }} className="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quản lý tải xuống</button>
             <button type="button" onClick={async () => { const url = await nativeGetCurrentEmbeddedVideoUrl(); if (url) setPendingDownloadUrl(url); else onStatusToast?.('Không tìm thấy URL video trực tiếp. Nguồn có thể dùng iframe, blob hoặc luồng streaming.'); }} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Tìm video đang phát</button>
+          </div>
+          <div className="rounded-xl border border-sky-300/50 bg-sky-50/70 dark:bg-sky-950/25 p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold">QUẢN LÝ SÀN & WEBSITE</p>
+                <p className="text-[10px] app-text-muted">Bật/tắt, sửa hoặc thêm sàn mới. Thứ tự danh sách được giữ sau khi lưu.</p>
+              </div>
+              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">{customSources.filter((source) => source.enabled).length} đang bật</span>
+            </div>
+            <button type="button" onClick={() => { saveCustomBrowserSources(customSources); showFloatingToast({ severity: 'success', title: 'Đã lưu cấu hình sàn', message: 'Cấu hình các sàn đã được lưu trên thiết bị.' }); }} className="w-full rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white">
+              Lưu / cập nhật cấu hình sàn
+            </button>
           </div>
           <div className="space-y-1.5">
             <div className="text-[11px] font-black text-slate-500">TRANG ĐÃ LƯU ({savedPages.length})</div>
@@ -2488,6 +2513,15 @@ export const AssistantMiniBrowser = forwardRef<
                     <p className="text-[10px] app-text-muted truncate">{cs.domain}</p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {!cs.builtin && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingSourceId(cs.id); setNewSourceName(cs.name); setNewSourceTemplate(cs.searchUrlTemplate); setNewSourceError(null); }}
+                        className="rounded-lg px-2 py-1 text-[10px] font-extrabold bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-200"
+                      >
+                        Sửa
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -2512,6 +2546,7 @@ export const AssistantMiniBrowser = forwardRef<
                           const updated = customSources.filter((x) => x.id !== cs.id);
                           setCustomSources(updated);
                           saveCustomBrowserSources(updated);
+                          if (editingSourceId === cs.id) { setEditingSourceId(null); setNewSourceName(''); setNewSourceTemplate(''); }
                         }}
                         aria-label={`Xóa nguồn ${cs.name}`}
                         className="p-1 rounded-lg text-rose-600 hover:bg-rose-500/15 cursor-pointer"
@@ -2525,7 +2560,7 @@ export const AssistantMiniBrowser = forwardRef<
             </div>
 
             <form onSubmit={handleAddCustomSource} className="app-card-muted p-3 space-y-2">
-              <p className="text-xs font-extrabold">Thêm website / sàn tùy chỉnh (HTTPS)</p>
+              <p className="text-xs font-extrabold">{editingSourceId ? 'Cập nhật website / sàn (HTTPS)' : 'Thêm website / sàn tùy chỉnh (HTTPS)'}</p>
               <input
                 type="text"
                 value={newSourceName}
@@ -2549,9 +2584,18 @@ export const AssistantMiniBrowser = forwardRef<
                 type="submit"
                 className="btn-glass-3d px-3.5 py-1.5 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                Lưu nguồn tìm kiếm
+                {editingSourceId ? '✓' : <Plus className="w-3.5 h-3.5" />}
+                {editingSourceId ? 'Lưu cập nhật sàn' : 'Thêm sàn vào danh sách'}
               </button>
+              {editingSourceId && (
+                <button
+                  type="button"
+                  onClick={() => { setEditingSourceId(null); setNewSourceName(''); setNewSourceTemplate(''); setNewSourceError(null); }}
+                  className="ml-2 rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-1.5 text-xs font-bold"
+                >
+                  Hủy sửa
+                </button>
+              )}
             </form>
           </div>
         ) : activeTab.videoId ? (
