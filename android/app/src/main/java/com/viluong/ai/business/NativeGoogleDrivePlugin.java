@@ -66,7 +66,7 @@ public class NativeGoogleDrivePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void saveAccessToken(PluginCall call) {
+    public synchronized void saveAccessToken(PluginCall call) {
         String token = call.getString("token");
         String uid = call.getString("accountUid");
         if (uid == null) uid = "";
@@ -110,8 +110,8 @@ public class NativeGoogleDrivePlugin extends Plugin {
             boolean saved = preferences.edit()
                 .putString(KEY_IV, storedIv)
                 .putString(KEY_CIPHER, storedCipher)
-                .putLong(KEY_EXPIRY, preferences.getLong(KEY_EXPIRY + "_staging", expiry))
-                .putString(KEY_UID, preferences.getString(KEY_UID + "_staging", cleanUid))
+                .putLong(KEY_EXPIRY, expiry)
+                .putString(KEY_UID, cleanUid)
                 .remove(KEY_IV + "_staging")
                 .remove(KEY_CIPHER + "_staging")
                 .remove(KEY_EXPIRY + "_staging")
@@ -129,7 +129,7 @@ public class NativeGoogleDrivePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void getAccessToken(PluginCall call) {
+    public synchronized void getAccessToken(PluginCall call) {
         try {
             SharedPreferences p = prefs();
             String iv = p.getString(KEY_IV, "");
@@ -156,7 +156,7 @@ public class NativeGoogleDrivePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void clearAccessToken(PluginCall call) {
+    public synchronized void clearAccessToken(PluginCall call) {
         boolean cleared = prefs().edit()
             .remove(KEY_IV)
             .remove(KEY_CIPHER)

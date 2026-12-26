@@ -524,3 +524,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 
 - The Google API bridge now rejects allowlisted hostnames when the URL specifies a non-default TLS port, user-info credentials, or a fragment. Bearer authorization is sent only to HTTPS requests on the exact Google API hosts using the standard HTTPS port.
 - Added regression assertions to `nativeGoogleDriveTokenVault.test.ts`; existing Drive, Calendar and People API path allowlists remain unchanged.
+
+
+## Addendum 12 — Serialize Google token vault mutations (26-12-2026)
+
+- Android token save/read/clear methods are now synchronized on the plugin instance so concurrent bridge calls cannot interleave the shared staging slot. After ciphertext is decrypted and verified, publication uses the locally verified expiry and UID rather than re-reading mutable staging metadata.
+- This closes a concurrent-write race where two near-simultaneous account token saves could otherwise mix staging metadata. UID validation and active-account rechecks remain in place.
+- Expanded `nativeGoogleDriveTokenVault.test.ts` to 38 source assertions. A real account-switch test remains an Android runtime requirement.

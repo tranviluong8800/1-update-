@@ -42,6 +42,12 @@ assert.ok(encryptionIndex > uidGateIndex && stagingIndex > encryptionIndex,
   'A token must pass the account UID gate before encryption and staging.');
 assert.ok(saveMethod.includes('if (cleanUid.isEmpty() || !cleanUid.equals(authenticatedUid))'),
   'Empty or mismatched account UIDs must be rejected fail-closed.');
+assert.ok(plugin.includes('public synchronized void saveAccessToken(PluginCall call)')
+  && plugin.includes('public synchronized void getAccessToken(PluginCall call)')
+  && plugin.includes('public synchronized void clearAccessToken(PluginCall call)'),
+  'Token save/read/clear mutations must serialize to protect the shared staging slot.');
+assert.ok(saveMethod.includes('.putLong(KEY_EXPIRY, expiry)') && saveMethod.includes('.putString(KEY_UID, cleanUid)'),
+  'Active token publication must use the local verified expiry and UID, not mutable staging metadata.');
 assert.ok(saveMethod.includes('Google token không khớp tài khoản Firebase đang đăng nhập.'),
   'A rejected cross-account token write must return a clear account-mismatch error.');
 
@@ -73,4 +79,4 @@ assert.ok(plugin.includes('if (!cleanUid.equals(currentFirebaseUid()))'),
   'The token save flow must recheck Firebase identity after encryption and before publication.');
 assert.ok(plugin.includes('if (!requestUid.equals(currentFirebaseUid())) {\n                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");\n                    return;\n                }\n                resolveResponse(call, status, responseBody, responseType);'),
   'A Google API response downloaded under a previous account must not be delivered to the new session.');
-console.log('Native Google Drive credential vault: 36 assertions passed.');
+console.log('Native Google Drive credential vault: 38 assertions passed.');

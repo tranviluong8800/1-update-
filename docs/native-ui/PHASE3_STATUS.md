@@ -239,3 +239,9 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 
 - NativeGoogleDrivePlugin tiếp tục chỉ chấp nhận đúng host HTTPS Google đã allowlist, đồng thời từ chối URL có port khác 443, user-info hoặc fragment trước khi gắn bearer token.
 - Giữ nguyên endpoint Drive/Calendar/People hiện có; regression `nativeGoogleDriveTokenVault.test.ts` tăng lên 36 assertions.
+
+
+## Tuần tự hóa thao tác Google token vault — 26-12-2026
+
+- Các thao tác save/read/clear token được đồng bộ để không chồng lấn vùng staging dùng chung. Sau khi ciphertext xác minh đúng, dữ liệu publish dùng expiry và UID cục bộ đã xác minh, không đọc lại metadata staging có thể đã bị request khác ghi đè.
+- Giữ nguyên AES-GCM/Keystore, UID gate và Drive/Calendar/People API. Regression `nativeGoogleDriveTokenVault.test.ts`: 38 assertions.
