@@ -18,7 +18,6 @@ import {
 import {
   attachDoubleShakeListener,
   buildPlaceCardsFromQuery,
-  buildShoppingItemsForProduct,
   canPlayAnyTingNow,
   createAmbientNoiseMonitor,
   detectLocalIntent,
@@ -2540,34 +2539,35 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         }
         setLoading(true);
         try {
-          const prodRes = await lookupProductsPublic(localIntent.productQuery);
-          const resolvedQuery = (prodRes.query || localIntent.productQuery || text).trim();
-          const fallbackItems = buildShoppingItemsForProduct(resolvedQuery);
+          // Open the Web tab immediately; do not make the user wait for a marketplace API.
+          const searchQuery = (localIntent.productQuery || text).trim();
+          const openingReply = `Đang mở tab Web để tìm "${searchQuery}" trên các sàn đang bật. Anh có thể chạm Shopee, TikTok Shop, Lazada hoặc sàn đã thêm để xem kết quả riêng.`;
           const shopAction: BrowserAction = {
             type: 'search',
-            query: resolvedQuery,
+            query: searchQuery,
             source: 'all',
-            speechReply: prodRes.ttsSummary || `Đang mở tab Web tìm mua "${resolvedQuery}" trên đa sàn.`,
-            actionLabel: `Tìm đa sàn: ${resolvedQuery}`,
+            speechReply: openingReply,
+            actionLabel: `Tìm đa sàn: ${searchQuery}`,
           };
-          await openShoppingSearchInWeb(resolvedQuery, shopAction.speechReply);
+          const opened = await openShoppingSearchInWeb(searchQuery, openingReply);
+          const prodRes = await lookupProductsPublic(searchQuery);
+          const resolvedQuery = (prodRes.query || searchQuery).trim();
+          const verifiedSummary = prodRes.items.length > 0
+            ? `${prodRes.ttsSummary} Em đã mở Tab Web để anh xem thêm từng sàn.`
+            : opened
+              ? openingReply
+              : 'Chưa mở được Tab Web và chưa lấy được sản phẩm thực tế. Anh thử lại khi kết nối mạng ổn định.';
           onAddMessage({
             id: `msg-${Date.now()}-shop`,
             role: 'assistant',
-            text: shopAction.speechReply,
+            text: verifiedSummary,
             timestamp: new Date().toISOString(),
             productResults: prodRes.items,
-            shoppingItems: fallbackItems,
-            mediaOptions: prodRes.fallbackLinks.map((f) => ({
-              id: f.store.toLowerCase(),
-              label: `Mở ${f.store}`,
-              url: f.url,
-            })),
             embedType: 'shopping',
-            actionSummary: shopAction.actionLabel,
+            actionSummary: `Tìm đa sàn: ${resolvedQuery}`,
           });
           if (settings.assistantReadAloud) {
-            speakAndGlow(shopAction.speechReply, false);
+            speakAndGlow(verifiedSummary, false);
           }
         } finally {
           setLoading(false);
