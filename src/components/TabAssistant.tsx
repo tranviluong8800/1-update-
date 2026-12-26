@@ -4019,7 +4019,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                           if (opt.id.startsWith('assistant-media-music-')) {
                             const sourceId = opt.id
                               .replace(/^assistant-media-music-/, '')
-                              .replace(/-\\d+$/, '');
+                              .replace(/-[0-9]+$/, '');
                             const allowedSources = ['youtube_music', 'youtube', 'zing_mp3', 'nhaccuatui', 'browser'] as const;
                             if (allowedSources.includes(sourceId as (typeof allowedSources)[number])) {
                               void openMediaExternalOption({
