@@ -24,7 +24,6 @@ import {
   clearErrorHistory,
   dismissFloatingToast,
   advanceFloatingToast,
-  setFloatingToastCollapsed,
   FloatingToastPayload,
   formatErrorHistoryForCopy,
   registerDiagnosticsDrawerOpener,
@@ -75,7 +74,6 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 
 export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
-  const [collapsed, setCollapsed] = useState(true);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -99,9 +97,6 @@ export const FloatingToastBubble: React.FC = () => {
     const unsub = subscribeFloatingToast((next) => {
       setExiting(false);
       setPaused(false);
-      const isApplePreviewNotice = Boolean(next && (/apple music|youtube music/i.test(next.title || '') || /nghe thử 30s|preview 30s/i.test(next.message || '')));
-      // Keep the music notice expanded; it must not turn into a persistent mini capsule.
-      setCollapsed(next ? !isApplePreviewNotice : true);
       setSwipeOffset({ x: 0, y: 0 });
       setToast(next);
       if (next) { startedAtRef.current = 0; remainingRef.current = next.durationMs; }
@@ -141,7 +136,7 @@ export const FloatingToastBubble: React.FC = () => {
   // Respect each notice's configured reading time. Pointer contact subtracts
   // only elapsed time, so the countdown pauses while the user is touching it.
   useEffect(() => {
-    if (!toast || collapsed || diagOpen) return;
+    if (!toast || diagOpen) return;
     if (paused) {
       if (startedAtRef.current > 0) {
         remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
@@ -155,8 +150,7 @@ export const FloatingToastBubble: React.FC = () => {
       startedAtRef.current = 0;
       remainingRef.current = toast.durationMs;
       setExiting(false);
-      const advanced = advanceFloatingToast(toast.id);
-      if (!advanced) setCollapsed(true);
+      advanceFloatingToast(toast.id);
     }, waitMs);
     return () => {
       window.clearTimeout(timer);
@@ -167,17 +161,10 @@ export const FloatingToastBubble: React.FC = () => {
     };
   }, [toast, collapsed, paused, diagOpen]);
 
-  const expandCapsule = () => {
-    remainingRef.current = toast?.durationMs ?? 8000;
-    setCollapsed(false);
-    if (toast) setFloatingToastCollapsed(toast.id, false);
-  };
-
   const handleCloseToast = () => {
     if (!toast) return;
-    setExiting(true);
-    const currentId = toast.id;
-    window.setTimeout(() => dismissFloatingToast(currentId), 120);
+    // X clears the current notice and its queued notices; it never minimizes to a corner pill.
+    dismissFloatingToast(toast.id, true);
   };
 
   const handleCopyAllDiagnostics = async () => {
@@ -214,7 +201,7 @@ export const FloatingToastBubble: React.FC = () => {
           data-no-tab-swipe="true"
           role="status"
           aria-live={toast?.severity === 'error' ? 'assertive' : 'polite'}
-          className={`vl-app-toast fixed bottom-[calc(env(safe-area-inset-bottom)+96px)] left-1/2 z-[70] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${collapsed ? 'w-auto' : 'w-[min(92vw,420px)]'} ${exiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'}`}
+          className={`vl-app-toast fixed bottom-[calc(env(safe-area-inset-bottom)+96px)] left-1/2 z-[70] w-[min(92vw,420px)] px-1 overflow-hidden transition-[opacity,transform] duration-300 ease-out ${exiting ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'}`}
           style={{
             position: 'fixed',
             bottom: 'calc(env(safe-area-inset-bottom) + 96px)',
@@ -233,19 +220,6 @@ export const FloatingToastBubble: React.FC = () => {
           onPointerCancel={() => setPaused(false)}
           onPointerLeave={() => setPaused(false)}
         >
-          {collapsed ? (
-            <button
-              type="button"
-              aria-label="Mở thông báo"
-              onClick={expandCapsule}
-              className="relative flex min-h-11 min-w-[180px] max-w-[min(88vw,320px)] items-center gap-2 overflow-hidden rounded-2xl border border-white/80 bg-white/95 px-4 py-3 text-slate-800 shadow-xl backdrop-blur-xl"
-              style={{ width: 'min(320px, 88vw)' }}
-            >
-              {toast && <SeverityIcon severity={toast.severity} />}
-              {toast && <span className="max-w-[128px] truncate text-[10px] font-bold">{toast.title || toast.message}</span>}
-              {toast && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 shadow-[0_0_8px_2px_rgba(103,232,249,.8)]"/>}
-            </button>
-          ) : (
             <div className={`relative flex min-w-0 max-h-[42dvh] flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[24px] border border-white/65 p-3 shadow-[0_12px_38px_rgba(60,70,150,.3)] backdrop-blur-2xl ${toast ? SEVERITY_STYLES[toast.severity].shell : 'bg-gradient-to-br from-white/95 via-sky-50/95 to-violet-50/95 text-slate-800'}`}>
               {toast && (
                 <div className="flex min-w-0 items-center gap-2">
@@ -259,9 +233,6 @@ export const FloatingToastBubble: React.FC = () => {
                       <p className="mt-1 whitespace-pre-wrap break-words border-t border-slate-300/50 pt-1 text-[10px] leading-[1.4] opacity-80">{toast.details}</p>
                     )}
                   </div>
-                  {toast.showDiagnosticsButton && (
-                    <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full bg-white/70 p-2 text-violet-700"><Activity className="h-4 w-4"/></button>
-                  )}
                   <button type="button" onClick={handleCloseToast} aria-label="Đóng thông báo" className="shrink-0 rounded-full border border-white/80 bg-white/75 p-1.5 text-slate-600 shadow-sm"><X className="h-4 w-4"/></button>
                 </div>
               )}
@@ -279,14 +250,13 @@ export const FloatingToastBubble: React.FC = () => {
               )}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600">{toast.severity === 'success' ? 'XONG' : toast.severity === 'warning' ? 'LƯU Ý' : toast.severity === 'error' ? 'LỖI' : 'TIN NHẮN'}</span>
-                {!(/apple music|youtube music/i.test(toast.title || '') || /nghe thử 30s|preview 30s/i.test(toast.message || '')) && (
-                  <button type="button" onClick={() => { setCollapsed(true); if (toast) setFloatingToastCollapsed(toast.id, true); }} aria-label="Thu gọn thông báo" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
-                    Thu nhỏ
+                {toast.showDiagnosticsButton && (
+                  <button type="button" onClick={triggerOpenDiagnosticsDrawer} aria-label="Mở chẩn đoán" className="rounded-full border border-white/80 bg-white/70 px-3 py-1 text-[10px] font-bold text-violet-700">
+                    Chẩn đoán
                   </button>
                 )}
               </div>
             </div>
-          )}
         </div>
       )}
       {diagOpen && (
