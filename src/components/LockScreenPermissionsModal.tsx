@@ -245,7 +245,7 @@ export const LockScreenPermissionsModal: React.FC<LockScreenPermissionsModalProp
 
   return (
     <div className="fixed inset-0 z-[65] bg-slate-950/55 backdrop-blur-md flex items-end sm:items-center justify-center p-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5">
-      <div className="app-card max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-24px)] overflow-y-auto">
+      <div className="app-card max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto" style={{ maxHeight: 'calc(100dvh - max(20px, env(safe-area-inset-top)) - max(20px, env(safe-area-inset-bottom)))' }}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0 flex-1">
             <Icon3D name="shield" size={48} className="shrink-0" />
