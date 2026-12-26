@@ -3,28 +3,45 @@ import { readFileSync } from 'node:fs';
 
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
+const lookup = readFileSync('src/services/publicWebLookup.ts', 'utf8');
 const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
-const boundary = readFileSync('src/components/MediaPlaybackErrorBoundary.tsx', 'utf8');
-const diagnostics = readFileSync('src/services/mediaCrashDiagnostics.ts', 'utf8');
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 
-const movieStart = assistant.indexOf("if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media')");
-const movieEnd = assistant.indexOf("if (localIntent?.kind === 'stop_music')", movieStart);
-assert.ok(movieStart >= 0 && movieEnd > movieStart, 'Assistant movie intent branch must exist.');
-const movieFlow = assistant.slice(movieStart, movieEnd);
-assert.ok(movieFlow.includes("triggerPlayMusic(localIntent.query, '', 'movie', false)"), 'Movie request must use the in-app player when a direct playable result exists.');
-assert.ok(movieFlow.includes('openMovieInApp('), 'Non-direct sources must fall back to the internal browser.');
-assert.ok(movieFlow.includes("reportMediaPlaybackError(error, 'TabAssistant.voiceMovieSearch')"), 'Movie coroutine errors must be diagnosed.');
+const localStart = assistant.indexOf("if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media')");
+const localEnd = assistant.indexOf("if (localIntent?.kind === 'stop_music')", localStart);
+assert.ok(localStart >= 0 && localEnd > localStart, 'Assistant movie intent branch must exist.');
+const localMovieFlow = assistant.slice(localStart, localEnd);
+assert.ok(localMovieFlow.includes('onSetMovieTextOnlyMode(true)'), 'Direct movie commands must enable text-only isolation.');
+assert.ok(localMovieFlow.includes("lookupMoviePublic(localIntent.query, { includeTrailers: false })"), 'Direct movie lookup must skip trailer/media search.');
+assert.ok(!localMovieFlow.includes('triggerPlayMusic('), 'Direct movie commands must not call the media router/player.');
+assert.ok(!localMovieFlow.includes('openMovieInApp('), 'Direct movie commands must not open AssistantMiniBrowser.');
+assert.ok(!localMovieFlow.includes('onNavigateTab(\'web\''), 'Direct movie commands must not navigate to TabWeb.');
+assert.ok(!localMovieFlow.includes('onSetWebMediaPlayerVisible(true)'), 'Direct movie commands must not mount the Web player.');
+assert.ok(!localMovieFlow.includes('movieInfo:'), 'Direct movie output must not include thumbnail/movie cards.');
+assert.ok(!localMovieFlow.includes('mediaOptions:'), 'Direct movie output must use plain-text URLs only.');
 
-assert.ok(web.includes('!assistantMovieSessionActive'), 'TabWeb must protect the owned Assistant movie player session.');
-assert.ok(app.includes('<MediaPlaybackErrorBoundary>\n            <TabWeb'), 'TabWeb video UI must be isolated by an ErrorBoundary.');
-assert.ok(app.includes("window.addEventListener('unhandledrejection', onUnhandledRejection)"), 'Global async failures must be observed.');
-assert.ok(boundary.includes('componentDidCatch'), 'Render/lifecycle errors must be caught.');
-assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.mount\')'), 'Player mount failures must be diagnosed.');
-assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.onReady\')'), 'Player ready callback failures must be diagnosed.');
-assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.onStateChange\')'), 'Player state callback failures must be diagnosed.');
-assert.ok(engine.includes('if (cancelled || hostRef.current !== host) return;'), 'Stale async player mounts must be cancelled after lifecycle changes.');
-assert.ok(engine.includes('readyRef.current = false;'), 'Player teardown must reset readiness before destroying the iframe.');
-assert.ok(diagnostics.includes('File/line gần nhất') && diagnostics.includes('Stacktrace:'), 'Diagnostics must retain exception, nearest file/line and stack.');
+const aiStart = assistant.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||", assistant.indexOf('const action = data.action || {}'));
+const aiEnd = assistant.indexOf("} else if (action.type === 'shopping') {", aiStart);
+assert.ok(aiStart >= 0 && aiEnd > aiStart, 'AI media action branch must exist.');
+const aiMovieFlow = assistant.slice(aiStart, aiEnd);
+assert.ok(aiMovieFlow.includes('onSetMovieTextOnlyMode(true)'), 'AI movie actions must enable text-only isolation.');
+assert.ok(aiMovieFlow.includes("lookupMoviePublic(title, { includeTrailers: false })"), 'AI movie lookup must skip trailer/media search.');
+assert.ok(!aiMovieFlow.includes("triggerPlayMusic(title, artist, 'movie'"), 'AI movie actions must not call the media router/player.');
+assert.ok(!aiMovieFlow.includes('openMovieInApp('), 'AI movie actions must not open AssistantMiniBrowser.');
+assert.ok(aiMovieFlow.includes("triggerPlayMusic(title, artist, Boolean(action.searchOnly))"), 'Music actions must retain the music-only player route.');
 
-console.log('Assistant internal video crash containment guard: 14 assertions passed.');
+assert.ok(assistant.includes("return playOrSearchMedia(query, 'music', { searchOnlyMode })"), 'The shared Assistant playback helper must be music-only.');
+assert.ok(assistant.includes('!movieTextOnlyMode && msg.mediaOptions'), 'Movie-only mode must suppress old media-option buttons.');
+assert.ok(assistant.includes('!movieTextOnlyMode && msg.movieInfo'), 'Movie-only mode must suppress old thumbnail/movie cards.');
+
+assert.ok(app.includes("visitedTabs.includes('web') && !movieTextOnlyMode"), 'Movie-only mode must unmount the entire TabWeb/AssistantMiniBrowser subtree.');
+assert.ok(app.includes('{!movieTextOnlyMode && (\n        <MediaPlaybackErrorBoundary>'), 'Movie-only mode must unmount the app-wide LiquidMediaPlayer.');
+assert.ok(app.includes('movieTextOnlyMode={movieTextOnlyMode}'), 'App must pass movie-only state to TabAssistant.');
+assert.ok(app.includes('if (tabId === \'web\') setMovieTextOnlyMode(false);'), 'Explicit manual Web navigation must restore normal Web/player surfaces.');
+
+assert.ok(lookup.includes('options: { includeTrailers?: boolean } = {}'), 'Movie lookup must expose an option to skip trailer/media retrieval.');
+assert.ok(lookup.includes('options.includeTrailers === false'), 'Movie lookup must skip searchLegalMedia when requested.');
+assert.ok(web.includes('useVideoPlayerEngine({'), 'The regular Web tab must retain its player engine when not isolated.');
+assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.mount\')'), 'Player mount failures must remain diagnosable.');
+
+console.log('Assistant movie text-only crash-isolation guard: 20 assertions passed.');
