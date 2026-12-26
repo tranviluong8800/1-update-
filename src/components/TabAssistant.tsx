@@ -54,6 +54,7 @@ import {
   nativeStopAssistantSpeechOnly,
   nativeRequestEnableBluetooth,
   nativeOpenSmsComposer,
+  nativeOpenYouTubeMedia,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
 import {
@@ -954,11 +955,24 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     const query = `${title} ${artist}`.trim();
     return playOrSearchMedia(query, kind, {
       searchOnlyMode,
-      // Voice-launched movies stay inside Vĩ Lương. External YouTube/browser
-      // handoff is left to the user's explicit link tap, not an automatic Intent.
       openSearchAutomatically: kind !== 'movie',
       openFull: kind === 'movie',
     });
+  };
+
+  const openMovieExternally = async (
+    query: string,
+    options: Array<{ url: string }> = []
+  ): Promise<{ opened: boolean; pendingUnlock: boolean }> => {
+    const safeUrl = options.find((option) => /^https:\/\/(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(option.url))?.url
+      || `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+    try {
+      const result = await nativeOpenYouTubeMedia({ query, url: safeUrl });
+      return result;
+    } catch (error) {
+      reportMediaPlaybackError(error, 'TabAssistant.openMovieExternally');
+      return { opened: false, pendingUnlock: false };
+    }
   };
 
   const speakAndGlow = (
@@ -2010,7 +2024,13 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               lookupMoviePublic(localIntent.query),
               triggerPlayMusic(localIntent.query, '', 'movie', true),
             ]);
-            const movieSummaryMsg = `${movieRes.ttsSummary}\n\nChạm một liên kết bên dưới để mở video bằng ứng dụng ngoài. Trợ lý không khởi chạy Intent hoặc trình phát nhúng tự động.`;
+            const launch = await openMovieExternally(localIntent.query, outcome.searchResult.externalOptions);
+            const movieConfirmation = launch.pendingUnlock
+              ? 'Màn hình đang khóa. Em sẽ mở YouTube khi anh mở khóa điện thoại.'
+              : launch.opened
+                ? 'Đang mở video bằng YouTube. Nếu chưa mở được, anh có thể chọn liên kết bên dưới.'
+                : 'Em chưa mở được YouTube tự động. Anh chọn nút YouTube bên dưới để mở video.';
+            const movieSummaryMsg = `${movieRes.ttsSummary}\n\n${movieConfirmation}`;
             onAddMessage({
               id: `msg-${Date.now()}-movie`,
               role: 'assistant',
@@ -2032,7 +2052,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               actionSummary: `Kết quả video: ${movieRes.title}`,
             });
             if (settings.assistantReadAloud) {
-              speakAndGlow(sanitizeTextForTts(movieRes.ttsSummary, 340), false);
+              speakAndGlow(movieConfirmation, false);
             }
           } catch (error) {
             reportMediaPlaybackError(error, 'TabAssistant.voiceMovieSearch');
@@ -3003,16 +3023,28 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const mediaKind = action.type === 'play_movie' ? 'movie' :
             action.type === 'search_media' ? action.mediaKind : 'music';
           const title = action.songTitle || action.query || text;
-          closeAndStopMedia();
-          setActiveEmbed(null);
-          onSetWebMediaPlayerVisible(true);
-          // The dedicated player owns this surface; avoid mounting a second full-screen browser.
-          setShowMiniBrowser(false);
-          onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
           const artist = action.artist || '';
-          const outcome = await triggerPlayMusic(title, artist, mediaKind, Boolean(action.searchOnly));
+          let outcome: Awaited<ReturnType<typeof triggerPlayMusic>>;
+          if (mediaKind === 'movie') {
+            // Never enter the WebView/YouTube iframe player for voice movie commands.
+            // Use the guarded native Intent path; links remain available as manual fallback.
+            outcome = await triggerPlayMusic(title, artist, 'movie', true);
+            const launch = await openMovieExternally(title, outcome.searchResult.externalOptions);
+            musicSpokenReply = launch.pendingUnlock
+              ? 'Màn hình đang khóa. Em sẽ mở YouTube khi anh mở khóa điện thoại.'
+              : launch.opened
+                ? 'Đang mở video bằng YouTube.'
+                : 'Em chưa mở được YouTube tự động. Anh có thể bấm liên kết YouTube bên dưới.';
+          } else {
+            closeAndStopMedia();
+            setActiveEmbed(null);
+            onSetWebMediaPlayerVisible(true);
+            setShowMiniBrowser(false);
+            onNavigateTab('web');
+            outcome = await triggerPlayMusic(title, artist, 'music', Boolean(action.searchOnly));
+            musicSpokenReply = outcome.spokenReply;
+          }
           musicPlaybackStarted = mediaKind === 'music' && outcome.status === 'playing_in_app';
-          musicSpokenReply = outcome.spokenReply;
           aiMediaOptions = outcome.searchResult.externalOptions.slice(0, 4).map((o) => ({
             id: o.id,
             label: o.label,
@@ -3135,9 +3167,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const rawReply = isMapSearch
           ? `OK, sau đây là kết quả cho "${searchQuery}":`
           : (action.type === 'play_music' || action.type === 'play_movie' || action.type === 'search_media')
-            ? (musicSpokenReply === 'Em chưa thể mở nhạc khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.'
+            ? (action.type === 'play_movie' || action.mediaKind === 'movie'
                 ? musicSpokenReply
-                : String(data.reply || '').trim() || musicSpokenReply)
+                : (musicSpokenReply === 'Em chưa thể mở nhạc khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.'
+                    ? musicSpokenReply
+                    : String(data.reply || '').trim() || musicSpokenReply))
             : String(data.reply || '').trim();
         const finalReply = action.type === 'call_contact'
           ? (pendingCallPayload
@@ -3163,7 +3197,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         };
         onAddMessage(botMsg);
         if (settings.assistantReadAloud && !(action.type === 'play_music' && musicSpokenReply === 'Em chưa thể mở nhạc khi màn hình đang khóa. Anh mở khóa điện thoại giúp em nhé.')) {
-          speakAndGlow(botMsg.text, action.type !== 'play_music' && !musicPlaybackStarted);
+          const isMovieAction = action.type === 'play_movie' || action.mediaKind === 'movie';
+          speakAndGlow(isMovieAction ? musicSpokenReply : botMsg.text, !isMovieAction && action.type !== 'play_music' && !musicPlaybackStarted);
         }
       } catch (err: unknown) {
         const stillConnected = await isNetworkConnected();
