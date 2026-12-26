@@ -3036,6 +3036,7 @@ public class ViLuongBridgePlugin extends Plugin {
     public void syncCustomerToPhoneContacts(PluginCall call) {
         final String name = call.getString("name", "").trim();
         final String phone = call.getString("phone", "").trim();
+        final String address = call.getString("address", "").trim();
         if (name.isEmpty() || phone.replaceAll("[^0-9]", "").length() < 8) {
             JSObject ret = new JSObject();
             ret.put("created", false);
@@ -3104,6 +3105,14 @@ public class ViLuongBridgePlugin extends Plugin {
                     .withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, phone)
                     .withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE)
                     .build());
+                if (!address.isEmpty()) {
+                    ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
+                        .withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0)
+                        .withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE)
+                        .withValue(ContactsContract.CommonDataKinds.StructuredPostal.FORMATTED_ADDRESS, address)
+                        .withValue(ContactsContract.CommonDataKinds.StructuredPostal.TYPE, ContactsContract.CommonDataKinds.StructuredPostal.TYPE_HOME)
+                        .build());
+                }
                 ctx.getContentResolver().applyBatch(ContactsContract.AUTHORITY, ops);
                 JSObject ret = new JSObject();
                 ret.put("created", true);
