@@ -287,35 +287,22 @@ Media query có thể chứa nội dung tìm kiếm riêng tư. Logcat có thể
 **Trạng thái:** OPEN / P2. Không sửa ViLuongBridgePlugin trong 6A vì Giai đoạn 3/5 đang sở hữu bridge.
 
 
-## 12. SEC-BOOT-01 — Exported BootCompletedReceiver accepts a vendor-specific QUICKBOOT action
+## 12. SEC-BOOT-01 — BootCompletedReceiver is private; QUICKBOOT action is not externally addressable
 
-**P2 / POTENTIAL EXTERNAL TRIGGER — static path confirmed; runtime exploitability not confirmed**
+**Source boundary verified; OEM boot-delivery runtime remains OPEN.**
 
-### Bằng chứng
-- AndroidManifest khai báo BootCompletedReceiver với android:exported=true, không có android:permission.
-- Receiver xử lý ACTION_BOOT_COMPLETED, ACTION_LOCKED_BOOT_COMPLETED, ACTION_MY_PACKAGE_REPLACED và chuỗi android.intent.action.QUICKBOOT_POWERON.
-- Ba action chuẩn đầu tiên được Android SDK mô tả là system broadcasts/protected actions; ACTION_BOOT_COMPLETED yêu cầu RECEIVE_BOOT_COMPLETED để nhận và chỉ system mới được gửi protected broadcast. Android SDK reference không liệt kê QUICKBOOT_POWERON là action chuẩn.
-- Receiver không kiểm tra sender UID/package hay nguồn broadcast trước khi chạy nhánh QUICKBOOT_POWERON.
-- Với QUICKBOOT_POWERON, code load config và gọi AiForegroundService.shouldRunForegroundServiceOnBoot(). Điều kiện true nếu background assistant toggle đang bật cùng lockScreenAssistantEnabled, hoặc Notification Access đang được cấp; sau đó receiver gọi startForegroundService(AiForegroundService) với EXTRA_FROM_BOOT.
-- AiForegroundService chỉ là internal service exported=false; tuy nhiên receiver có thể là entrypoint để yêu cầu service khởi động.
+### Current evidence
+- Current `AndroidManifest.xml` declares `.BootCompletedReceiver` with `android:exported="false"`. It listens for BOOT_COMPLETED, LOCKED_BOOT_COMPLETED, QUICKBOOT_POWERON and MY_PACKAGE_REPLACED.
+- Current receiver handles those actions only after Android delivers the broadcast to this app's private receiver. Third-party applications cannot address the receiver directly because it is not exported.
+- The earlier finding that the receiver was exported is stale and is withdrawn. The remaining uncertainty is whether HONOR/MagicOS delivers QUICKBOOT_POWERON to a non-exported manifest receiver and whether boot restoration works under OEM background limits.
 
-### Đánh giá
+### Required runtime validation
+1. Reboot the HONOR device and verify standard BOOT_COMPLETED/LOCKED_BOOT_COMPLETED behavior.
+2. Verify whether HONOR sends QUICKBOOT_POWERON to this private receiver; record logs without notification contents or credentials.
+3. Test background assistant OFF/ON, lock-screen assistant OFF/ON, and Notification Access combinations; ensure no unwanted mic/FGS start.
+4. Verify MY_PACKAGE_REPLACED migration still runs before backup can capture stale notification cache.
 
-Không kết luận đây chắc chắn là khai thác được: QUICKBOOT_POWERON được một số OEM dùng cho quick reboot/fast boot; Android SDK không cung cấp guarantee về protection level của chuỗi OEM này, và background FGS restrictions có thể chặn việc khởi động tùy Android version/device state. Tuy vậy, do receiver exported và không có permission gate/caller validation, cần test xem third-party APK có thể explicit-broadcast action này để đánh thức service ngoài ý muốn hay không.
-
-### Test bắt buộc
-1. Companion APK gửi explicit broadcast tới BootCompletedReceiver với QUICKBOOT_POWERON khi app target ở nền.
-2. Test khi background assistant OFF, ON + lockScreenAssistantEnabled, Notification Access granted, và từng tổ hợp riêng.
-3. Ghi lại FGS start result/exception trên Android 12/14/15+ và HONOR MagicOS.
-4. Gửi ACTION_BOOT_COMPLETED / ACTION_LOCKED_BOOT_COMPLETED / ACTION_MY_PACKAGE_REPLACED giả: phải bị Android chặn do protected-broadcast policy.
-5. Xác minh không khởi động mic/FGS ngoài ý muốn và không thay đổi trạng thái user preferences.
-
-### Hành động đề xuất
-- Nếu QUICKBOOT action không thật sự cần trên HONOR/OEM mục tiêu, loại bỏ khỏi receiver sau khi xác minh boot recovery chuẩn.
-- Nếu cần, giới hạn theo permission hoặc xác thực nguồn OEM đã có thể kiểm tra; không làm hỏng AUTO START hợp lệ.
-- Giữ WidgetActionReceiver exported=false (positive control).
-
-**Trạng thái:** OPEN / P2 / runtime validation required. Không sửa manifest/receiver trong Giai đoạn 6A.
+**Status:** external-trigger concern CLOSED by `exported=false`; HONOR boot-delivery and foreground-service behavior remain OPEN runtime checks.
 
 ## SEC-PACKAGE-01 — Broad installed-app visibility and Google Play policy eligibility
 
