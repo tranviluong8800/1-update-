@@ -1958,7 +1958,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                         <div className="saved-order-actions saved-order-actions-full saved-order-actions-slim mt-2 flex items-center gap-2" aria-label="Thao tác đơn hàng">
                           <button type="button" title="Gọi" aria-label="Gọi" onClick={(event) => { event.stopPropagation(); callOrder(); }}><Icon3D name="phone" size={28}/><span>Gọi</span></button>
                           <button type="button" title="Zalo" aria-label="Zalo" onClick={(event) => { event.stopPropagation(); zaloOrder(); }}><Icon3D name="zalo" size={28}/><span>Zalo</span></button>
-                          <button type="button" title="Maps" aria-label="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }}><Icon3D name="address" size={28}/><span>Maps</span></button>
+                          <button type="button" title="Maps" aria-label="Maps" onClick={(event) => { event.stopPropagation(); openMaps(); }}><Icon3D name="map" size={28}/><span>Maps</span></button>
                           <button type="button" title="In phiếu" aria-label="In phiếu" onClick={(event) => { event.stopPropagation(); printOrder(); }}><Icon3D name="print" size={28}/><span>In</span></button>
                           <details className="saved-order-more relative shrink-0">
                             <summary aria-label="Sửa hoặc xóa đơn" title="Thêm thao tác">···</summary>
