@@ -478,12 +478,32 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="no-print fixed inset-0 z-[120] bg-slate-950 flex items-stretch justify-center p-0 overflow-hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chọn máy in"
+      data-no-tab-swipe="true"
       onClick={onClose}
+      onTouchStart={(event) => event.stopPropagation()}
+      onTouchMove={(event) => event.stopPropagation()}
+      onTouchEnd={(event) => event.stopPropagation()}
+      onTouchCancel={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerMove={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onPointerCancel={(event) => event.stopPropagation()}
     >
       <div
-        className="app-card w-full sm:max-w-xl rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col shadow-2xl"
+        className="app-card bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 w-full max-w-none h-[100dvh] max-h-[100dvh] rounded-none p-4 sm:p-6 space-y-4 flex flex-col overflow-y-auto overscroll-contain shadow-none"
         onClick={(e) => e.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
+        onTouchMove={(event) => event.stopPropagation()}
+        onTouchEnd={(event) => event.stopPropagation()}
+        onTouchCancel={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onPointerMove={(event) => event.stopPropagation()}
+        onPointerUp={(event) => event.stopPropagation()}
+        onPointerCancel={(event) => event.stopPropagation()}
       >
         {/* Header + 3 Step Progress */}
         <div className="space-y-3 shrink-0">
