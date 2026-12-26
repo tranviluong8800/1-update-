@@ -418,6 +418,26 @@ internal fun NativeAssistantScreen(uid: String) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginRecognition() else status = "Chưa được cấp quyền Micro"
     }
+
+    DisposableEffect(uid, coordinator) {
+        val unregisterWake = NativeAssistantWakeBus.register { wake ->
+            val command = wake.optString("command").trim()
+            if (command.isNotBlank()) {
+                sendCommand(command)
+            } else if (wake.optBoolean("shouldListen", false)) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    beginRecognition()
+                } else {
+                    status = "Đang xin quyền Micro để nghe câu lệnh tiếp theo..."
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            } else {
+                status = "Trợ lý AI đã sẵn sàng."
+            }
+        }
+        onDispose { unregisterWake() }
+    }
+
     fun toggleMic() {
         if (listening) {
             coordinator.stopCommandRecognition()
