@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { InventoryItem, Order } from '../types/app';
 import { normalizeInventoryRecords, normalizeOrderRecords, safeArray } from '../utils/businessDataNormalization';
-import { stripAccentsLower } from '../utils/assistantEngine';
 import { compressImageFileToDataUrl, formatMoneyInput, formatShortVND, formatVND, parseMoneyInput } from '../utils/format';
 import { Icon3D } from './Icon3D';
 import { registerBackModalHandler } from '../utils/backNavigation';
@@ -18,19 +17,6 @@ interface TabInventoryProps {
   onDeleteItem: (id: string) => boolean | void;
   onQuickCreateOrder: (item: InventoryItem) => void;
   onSpeakAction: (text: string) => void;
-}
-
-interface LearnedMachineTemplate {
-  id: string;
-  source: 'Kho' | 'Đơn hàng';
-  name: string;
-  price: number;
-  condition?: string;
-  imageUrl?: string;
-  warranty?: string;
-  productionYear?: string;
-  imageUrls?: string[];
-  videoUrl?: string;
 }
 
 const DEFAULT_MACHINE_CONDITION = 'Máy mới 100%, mô tơ liền trục';
@@ -93,75 +79,6 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     window.addEventListener('pointerdown', closeActions, true);
     return () => window.removeEventListener('pointerdown', closeActions, true);
   }, [quickActionsItemId]);
-
-  const learnedTemplates = useMemo<LearnedMachineTemplate[]>(() => {
-    const map = new Map<string, LearnedMachineTemplate>();
-
-    for (const item of inventory) {
-      const cleanName = item.name.trim();
-      if (!cleanName) continue;
-      const key = stripAccentsLower(cleanName);
-      if (!map.has(key)) {
-        map.set(key, {
-          id: `inv:${item.id}`,
-          source: 'Kho',
-          name: cleanName,
-          price: item.price,
-          condition: item.condition,
-          imageUrl: item.imageUrl || item.imageUrls?.[0],
-          imageUrls: item.imageUrls,
-          videoUrl: item.videoUrl,
-          warranty: item.warranty,
-          productionYear: item.productionYear,
-        });
-      }
-    }
-
-    for (const ord of orders) {
-      const cleanName = ord.productName.trim();
-      if (!cleanName) continue;
-      const key = stripAccentsLower(cleanName);
-      const existing = map.get(key);
-      if (!existing) {
-        map.set(key, {
-          id: `ord:${ord.id}`,
-          source: 'Đơn hàng',
-          name: cleanName,
-          price: ord.totalPrice,
-          condition: ord.warranty?.trim()
-            ? `Bảo hành ${ord.warranty.trim()}`
-            : DEFAULT_MACHINE_CONDITION,
-          imageUrl: ord.productImage,
-          warranty: ord.warranty,
-        });
-      } else {
-        if (!existing.imageUrl && ord.productImage) {
-          existing.imageUrl = ord.productImage;
-        }
-        if (existing.price <= 0 && ord.totalPrice > 0) {
-          existing.price = ord.totalPrice;
-        }
-      }
-    }
-
-    return Array.from(map.values());
-  }, [inventory, orders]);
-
-  const handleSelectLearnedTemplate = (templateId: string) => {
-    const found = learnedTemplates.find((m) => m.id === templateId);
-    if (!found) return;
-    setName(found.name);
-    if (found.price > 0) {
-      setPriceDisplay(formatMoneyInput(found.price));
-    }
-    if (found.condition) {
-      setCondition(found.condition);
-    }
-    setImageUrls(found.imageUrls?.length ? found.imageUrls : found.imageUrl ? [found.imageUrl] : []);
-    setVideoUrl(found.videoUrl || '');
-    setWarranty(found.warranty || '');
-    setProductionYear(found.productionYear || '');
-  };
 
   const readFileAsDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -344,45 +261,15 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
         <div hidden={!inventoryFormExpanded} className="mt-3 border-t border-white/70 pt-3">
           <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
-          <label className="text-xs font-bold">
-            Gợi ý từ máy đã tạo ({learnedTemplates.length})
-          </label>
-          <select
-            aria-label="Chọn nhanh từ máy đã tạo trong Kho và Đơn hàng"
-            value=""
-            onChange={(e) => handleSelectLearnedTemplate(e.target.value)}
-            className="w-full min-h-[42px] px-3 text-xs app-input cursor-pointer"
-          >
-            <option value="">
-              {learnedTemplates.length > 0
-                ? `-- Chọn từ Kho & Đơn đã tạo (${learnedTemplates.length}) --`
-                : '-- Chưa có gợi ý (tự học từ Kho & Đơn đã tạo) --'}
-            </option>
-            {learnedTemplates.map((m) => (
-              <option key={m.id} value={m.id}>
-                [{m.source}] {m.name}
-                {m.price > 0 ? ` (${formatVND(m.price)})` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
           <label className="text-xs font-bold">Tên máy / Model</label>
           <input
             type="text"
             required
-            list="inventory-machine-suggestions"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Nhập tên máy anh bán..."
             className="w-full min-h-[44px] px-3.5 text-sm app-input"
           />
-          <datalist id="inventory-machine-suggestions">
-            {learnedTemplates.map((m) => (
-              <option key={m.id} value={m.name} />
-            ))}
-          </datalist>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
