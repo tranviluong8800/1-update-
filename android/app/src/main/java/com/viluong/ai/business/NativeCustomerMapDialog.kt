@@ -281,7 +281,7 @@ internal fun NativeCustomerMapDialog(
                     factory = { ctx ->
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
+                            settings.domStorageEnabled = false
                             settings.loadsImagesAutomatically = true
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
