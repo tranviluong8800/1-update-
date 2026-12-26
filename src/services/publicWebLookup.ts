@@ -394,7 +394,7 @@ export async function lookupMoviePublic(
       title = summaryJson.title || wikiFirst.title;
       summary = sanitizeTextForTts(summaryJson.extract, 320);
       if (summaryJson.description) genre = sanitizeTextForTts(summaryJson.description, 80);
-      if (summaryJson.thumbnail?.source) thumbnailUrl = summaryJson.thumbnail.source;
+      if (options.includeTrailers !== false && summaryJson.thumbnail?.source) thumbnailUrl = summaryJson.thumbnail.source;
       const yearHit = `${summaryJson.extract} ${summaryJson.description || ''}`.match(/\b(19\d{2}|20[0-2]\d)\b/);
       if (yearHit) year = yearHit[1];
       if (summaryJson.content_urls?.mobile?.page) {
@@ -410,7 +410,7 @@ export async function lookupMoviePublic(
     if (!genre && itHit.primaryGenreName) genre = itHit.primaryGenreName;
     const rawDesc = itHit.longDescription || itHit.shortDescription || '';
     if (rawDesc) summary = sanitizeTextForTts(rawDesc, 300);
-    if (!thumbnailUrl && itHit.artworkUrl100) {
+    if (options.includeTrailers !== false && !thumbnailUrl && itHit.artworkUrl100) {
       thumbnailUrl = itHit.artworkUrl100.replace('100x100bb', '400x400bb');
     }
     if (itHit.trackViewUrl) {
@@ -424,14 +424,14 @@ export async function lookupMoviePublic(
     if (!year && tvHit.premiered) year = tvHit.premiered.slice(0, 4);
     if (!genre && tvHit.genres?.length) genre = tvHit.genres.join(', ');
     if (tvHit.summary) summary = sanitizeTextForTts(tvHit.summary, 280);
-    if (!thumbnailUrl && tvHit.image?.medium) thumbnailUrl = tvHit.image.medium;
+    if (options.includeTrailers !== false && !thumbnailUrl && tvHit.image?.medium) thumbnailUrl = tvHit.image.medium;
     if (tvHit.url) {
       links.push({ label: 'Chi tiết TVMaze', url: tvHit.url });
     }
   }
 
   const trailerItems = mediaRes?.playableItems || [];
-  if (!thumbnailUrl && trailerItems[0]?.thumbnailUrl) {
+  if (options.includeTrailers !== false && !thumbnailUrl && trailerItems[0]?.thumbnailUrl) {
     thumbnailUrl = trailerItems[0].thumbnailUrl;
   }
   if (trailerItems[0]?.externalUrl) {
