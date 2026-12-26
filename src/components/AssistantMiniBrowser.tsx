@@ -1983,7 +1983,8 @@ export const AssistantMiniBrowser = forwardRef<
             {activeTab.pageUrl ? <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
             <input
               type="text"
-              value={activeTab.inputValue}
+              value={activeTab.pageUrl ? activeDomainLabel : activeTab.inputValue}
+              onFocus={() => { if (activeTab.pageUrl) updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: currentExternalUrl })); }}
               onChange={(e) => updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: e.target.value }))}
               placeholder={activeDomainLabel || "Tìm kiếm hoặc nhập địa chỉ"}
               aria-label="Địa chỉ hoặc tìm kiếm"
@@ -2015,6 +2016,11 @@ export const AssistantMiniBrowser = forwardRef<
           <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenExternalUrl(currentExternalUrl); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Mở trình duyệt ngoài</button>
           {currentPackageHint && <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenOfficialAppOrWeb(currentExternalUrl, currentPackageHint); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Smartphone className="w-4 h-4" /> Mở ứng dụng</button>}
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setTabs((prev) => prev.length > 1 ? prev : [createEmptyTab('all')]); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Globe className="w-4 h-4" /> Tab đang mở: {tabs.length}</button>
+          <button type="button" onClick={() => { setMenuOpen(false); handleGoHome(); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Home className="w-4 h-4" /> Trang chủ</button>
+          <button type="button" onClick={() => { setMenuOpen(false); handleGoForward(); }} disabled={!canGoForward} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2 disabled:opacity-35"><ArrowRight className="w-4 h-4" /> Tiến tới</button>
+          <button type="button" onClick={async () => { setMenuOpen(false); const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) onStatusToast?.(result.error || 'Không thể mở video nổi trên thiết bị này.'); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><PictureInPicture2 className="w-4 h-4" /> Video nổi</button>
+          <button type="button" onClick={() => { setMenuOpen(false); setExpanded((v) => !v); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2">{expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />} {expanded ? 'Thu gọn khung Web' : 'Mở rộng khung Web'}</button>
+          <div className="col-span-2 border-t border-slate-200 dark:border-slate-700 pt-2 space-y-1"><p className="px-1 text-[10px] font-black uppercase opacity-60">Các tab đang mở</p>{tabs.map((tab) => <div key={tab.id} className="flex items-center gap-1"><button type="button" onClick={() => { setActiveTabId(tab.id); setMenuOpen(false); setShowHistory(false); setNativeAlert(null); }} className="min-w-0 flex-1 truncate rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-2 text-left text-xs font-bold">{tab.label}</button>{tabs.length > 1 && <button type="button" onClick={() => handleCloseTab(tab.id)} aria-label="Đóng tab" className="rounded-lg p-2 text-rose-600"><X className="w-4 h-4" /></button>}</div>)}</div>
         </div>
       )}
 
