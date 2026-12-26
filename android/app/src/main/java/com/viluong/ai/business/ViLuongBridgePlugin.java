@@ -6073,14 +6073,22 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void openYouTubeMedia(PluginCall call) {
-        String videoId = call.getString("videoId", "").trim();
-        String query = call.getString("query", "").trim();
-        String fallbackUrl = call.getString("url", "").trim();
-        MusicLaunchResult res = launchYouTubeMediaInternal(getContext(), videoId, query, fallbackUrl);
         JSObject ret = new JSObject();
-        ret.put("opened", res.opened);
-        ret.put("pendingUnlock", res.pendingUnlock);
-        ret.put("method", res.method);
+        try {
+            String videoId = call.getString("videoId", "").trim();
+            String query = call.getString("query", "").trim();
+            String fallbackUrl = call.getString("url", "").trim();
+            MusicLaunchResult res = launchYouTubeMediaInternal(getContext(), videoId, query, fallbackUrl);
+            ret.put("opened", res.opened);
+            ret.put("pendingUnlock", res.pendingUnlock);
+            ret.put("method", res.method);
+        } catch (Throwable error) {
+            Log.e("ViLuongMedia", "openYouTubeMedia failed; keep manual result links available", error);
+            ret.put("opened", false);
+            ret.put("pendingUnlock", false);
+            ret.put("method", "safe_fallback");
+            ret.put("error", error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage()));
+        }
         call.resolve(ret);
     }
 
