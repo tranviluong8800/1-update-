@@ -42,10 +42,16 @@ internal object NativeWakeRouter {
             .put("sessionId", sessionId)
             .put("shouldListen", shouldListen && command.isBlank())
             .put("createdAt", System.currentTimeMillis())
-        event.put("signature", sign(event))
+        try {
+            event.put("signature", sign(event))
+        } catch (error: Throwable) {
+            Log.e(TAG, "Could not sign native assistant wake payload.", error)
+            return false
+        }
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        check(prefs.edit().putString(KEY_PENDING, event.toString()).commit()) {
-            "Không lưu được câu lệnh trợ lý đang chờ mở Native Shell."
+        if (!prefs.edit().putString(KEY_PENDING, event.toString()).commit()) {
+            Log.e(TAG, "Could not persist native assistant wake payload.")
+            return false
         }
 
         val intent = appIntent(context).apply {
