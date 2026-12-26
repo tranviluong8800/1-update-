@@ -319,6 +319,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const [showNameSug, setShowNameSug] = useState(false);
   const [showAddressSug, setShowAddressSug] = useState(false);
   const [showOrderMapModal, setShowOrderMapModal] = useState(false);
+  const [mapOrderOverride, setMapOrderOverride] = useState<{ address: string; name: string; phone?: string } | null>(null);
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
   const [contactSearch, setContactSearch] = useState('');
   const [deviceContacts, setDeviceContacts] = useState<Array<{ name: string; phone: string }>>([]);
@@ -1900,9 +1901,21 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 const isPressing = pressingOrderId === order.id;
                 const isBubbleOpen = bubbleAnchor?.order.id === order.id;
                 const fullPrice = `${Math.round(Number.isFinite(order.totalPrice) ? order.totalPrice : 0).toLocaleString('vi-VN')}đ`;
-                const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address || order.customerName)}`;
                 const actionButtonClass = "flex min-h-[42px] min-w-0 flex-1 basis-[calc(33.333%-8px)] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1 text-[10px] font-bold shadow-sm transition active:scale-95";
-                const openMaps = () => window.open(mapsUrl, '_blank', 'noopener,noreferrer');
+                const openMaps = () => {
+                  const destination = String(order.address || '').trim();
+                  if (!destination) {
+                    onSpeakAction(`Đơn của ${order.customerName || 'khách hàng'} chưa có địa chỉ giao hàng. Anh vui lòng bổ sung địa chỉ trước khi mở bản đồ.`);
+                    return;
+                  }
+                  setMapOrderOverride({
+                    address: destination,
+                    name: order.customerName?.trim() || 'Điểm giao hàng',
+                    phone: order.phone?.trim() || undefined,
+                  });
+                  setShowOrderMapModal(true);
+                  onSpeakAction(`Đang mở bản đồ, xác định vị trí hiện tại và tìm địa chỉ giao hàng của ${order.customerName || 'khách hàng'}.`);
+                };
                 const printOrder = () => onPreviewOrder(order);
                 const editOrder = () => startEditingOrder(order);
                 const requestDelete = (event: React.MouseEvent<HTMLElement>) => {
@@ -2165,16 +2178,21 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       {/* Interactive OpenStreetMap + Leaflet Directions Modal */}
       <OsmMapModal
         isOpen={showOrderMapModal}
-        destinationAddress={address || settings.shopAddress || OWNER_IDENTITY.shopAddress}
-        destinationLabel={customerName.trim() || 'Điểm giao máy'}
-        customerPhone={phone.trim() || undefined}
+        destinationAddress={mapOrderOverride?.address || address || settings.shopAddress || OWNER_IDENTITY.shopAddress}
+        destinationLabel={mapOrderOverride?.name || customerName.trim() || 'Điểm giao máy'}
+        customerPhone={mapOrderOverride?.phone || phone.trim() || undefined}
         shopAddress={settings.shopAddress || OWNER_IDENTITY.shopAddress}
         shopLat={settings.shopLat}
         shopLon={settings.shopLon}
         shopAddressConfigured={Boolean(settings.shopAddressConfigured)}
         onOpenShopSettings={onOpenShopSettings}
-        onClose={() => setShowOrderMapModal(false)}
-        onSelectAddress={(pickedAddress) => setAddress(pickedAddress)}
+        onClose={() => {
+          setShowOrderMapModal(false);
+          setMapOrderOverride(null);
+        }}
+        onSelectAddress={(pickedAddress) => {
+          if (!mapOrderOverride) setAddress(pickedAddress);
+        }}
         onSpeakAction={onSpeakAction}
       />
 
