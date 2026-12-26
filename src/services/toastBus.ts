@@ -36,7 +36,6 @@ const ERROR_HISTORY_STORAGE_KEY = 'vl_app_error_history_v1';
 const MAX_ERROR_HISTORY = 50;
 
 let activeToast: FloatingToastPayload | null = null;
-let activeToastCollapsed = false;
 const toastQueue: FloatingToastPayload[] = [];
 const MAX_QUEUED_NOTICES = 12;
 const listeners = new Set<ToastListener>();
@@ -205,19 +204,7 @@ export function showCapsuleNotice(input: {
 
   if (!activeToast) {
     activeToast = next;
-    activeToastCollapsed = false;
     emit();
-  } else if (activeToastCollapsed) {
-    // Action-bearing notices (for example, delete confirmation) remain active
-    // until the user acts or closes them. Passive notices advance FIFO while
-    // collapsed so a burst never leaves later notices stranded.
-    if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
-    toastQueue.push(next);
-    if (!activeToast.actions?.length && !activeToast.onDismiss) {
-      activeToast = toastQueue.shift() || next;
-      activeToastCollapsed = false;
-      emit();
-    }
   } else {
     if (toastQueue.length >= MAX_QUEUED_NOTICES) toastQueue.shift();
     toastQueue.push(next);
@@ -228,32 +215,28 @@ export function showCapsuleNotice(input: {
 /** Backwards-compatible entry point: all legacy notices use the single capsule bus. */
 export const showFloatingToast = showCapsuleNotice;
 
-export function dismissFloatingToast(toastId?: string): void {
-  if (!activeToast) return;
+export function dismissFloatingToast(toastId?: string, clearQueued = false): void {
+  if (!activeToast) {
+    if (clearQueued) toastQueue.length = 0;
+    return;
+  }
   if (toastId && activeToast.id !== toastId) return;
   const dismissed = activeToast;
-  activeToast = toastQueue.shift() || null;
-  activeToastCollapsed = false;
+  if (clearQueued) toastQueue.length = 0;
+  activeToast = clearQueued ? null : (toastQueue.shift() || null);
   try { dismissed.onDismiss?.(); } catch { /* A dismiss callback cannot break the notice bus. */ }
-  activeToastCollapsed = false;
   emit();
 }
 
-export function setFloatingToastCollapsed(toastId: string, collapsed: boolean): void {
-  if (!activeToast || activeToast.id !== toastId) return;
-  activeToastCollapsed = collapsed;
-}
-
+/** Expire a passive notice; action-bearing notices remain until acted on or closed. */
 export function advanceFloatingToast(toastId: string): boolean {
   if (!activeToast || activeToast.id !== toastId) return false;
-  if (toastQueue.length === 0 || activeToast.actions?.length || activeToast.onDismiss) {
-    activeToastCollapsed = true;
-    return false;
-  }
-  activeToast = toastQueue.shift() || activeToast;
-  activeToastCollapsed = false;
+  if (activeToast.actions?.length || activeToast.onDismiss) return false;
+  const dismissed = activeToast;
+  activeToast = toastQueue.shift() || null;
+  try { dismissed.onDismiss?.(); } catch { /* Isolate dismiss callbacks. */ }
   emit();
-  return true;
+  return activeToast !== null;
 }
 
 export function getActiveFloatingToast(): FloatingToastPayload | null {
