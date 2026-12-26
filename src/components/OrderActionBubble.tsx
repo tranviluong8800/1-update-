@@ -58,12 +58,12 @@ export function useLongPressOrder() {
   const getCardHandlers = useCallback(
     (order: Order) => ({
       onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        longPressTriggeredRef.current = false;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         const target = e.target as HTMLElement | null;
         if (target?.closest('button, a, input, select, textarea')) return;
 
         clearTimer();
-        longPressTriggeredRef.current = false;
         const cardEl = e.currentTarget;
         startPointRef.current = { x: e.clientX, y: e.clientY };
         setPressingOrderId(order.id);
