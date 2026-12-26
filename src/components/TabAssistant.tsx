@@ -2322,36 +2322,29 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'call_contact') {
-        let resolvedName = localIntent.contactName;
-        let resolvedPhone = localIntent.phone;
-        if (!resolvedPhone && isNativeAndroid()) {
-          const contactRes = await nativeLookupContactPhone(localIntent.contactName);
-          if (contactRes?.found && contactRes.phone) {
-            resolvedPhone = contactRes.phone;
-            if (contactRes.name) resolvedName = contactRes.name;
-          }
-        }
-
-        // Never place a phone call directly from a voice/AI command. Keep the
-        // number in a pending action and require an explicit user tap on "Gọi ngay".
+        const requestedName = String(localIntent.contactName || '').trim();
+        const contactRes = isNativeAndroid() && requestedName ? await nativeLookupContactPhone(requestedName) : null;
+        const resolvedName = contactRes?.found && contactRes.name ? contactRes.name : requestedName;
+        const resolvedPhone = contactRes?.found ? String(contactRes.phone || '').trim() : '';
+        // Ignore any phone guessed by speech parsing; only Android Contacts is trusted.
         const reply = resolvedPhone
-          ? `Đã tìm thấy ${resolvedName} (${resolvedPhone}). Anh kiểm tra số rồi bấm Gọi ngay để xác nhận:`
-          : `Chưa thấy số của ${resolvedName} trong danh bạ. Anh nhập số bên dưới để gọi nhé:`;
+          ? 'Đã tìm thấy đúng liên hệ ' + resolvedName + ' (' + resolvedPhone + '). Anh kiểm tra số rồi bấm Gọi ngay để xác nhận:'
+          : !isNativeAndroid()
+            ? 'Chức năng tra cứu danh bạ điện thoại chỉ dùng được trên Android. Anh vui lòng kiểm tra lại ' + requestedName + '.'
+            : contactRes && !contactRes.hasPermission
+              ? 'Chưa được cấp quyền đọc danh bạ. Anh cấp quyền Danh bạ rồi yêu cầu gọi lại cho ' + requestedName + ' nhé.'
+              : requestedName + ' không có trong danh bạ, anh vui lòng kiểm tra lại.';
         onAddMessage({
-          id: `msg-${Date.now()}-a`,
+          id: 'msg-' + Date.now() + '-a',
           role: 'assistant',
           text: reply,
           timestamp: new Date().toISOString(),
           actionSummary: undefined,
-          pendingCall: {
-            contactName: resolvedName,
-            phone: resolvedPhone,
-          },
+          pendingCall: resolvedPhone ? { contactName: resolvedName, phone: resolvedPhone } : undefined,
         });
         if (settings.assistantReadAloud) speakAndGlow(reply);
         return;
       }
-
       if (localIntent?.kind === 'maps_directions') {
         onSetWebMediaPlayerVisible(false);
         setMediaViewMode('hidden');
@@ -3039,24 +3032,17 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           };
           await openShoppingSearchInWeb(pq, shopAction.speechReply);
         } else if (action.type === 'call_contact') {
-          const query = action.contactName || text;
-          const matched = customers.find((c) => c.name.toLowerCase().includes(query.toLowerCase()));
-          let targetName = matched?.name || query;
-          let targetPhone = action.phone || matched?.phone || '';
-          if (!targetPhone && isNativeAndroid()) {
-            const contactRes = await nativeLookupContactPhone(query);
-            if (contactRes?.found && contactRes.phone) {
-              targetPhone = contactRes.phone;
-              if (contactRes.name) targetName = contactRes.name;
-            }
-          }
-          pendingCallPayload = targetPhone
-            ? { contactName: targetName, phone: targetPhone }
-            : undefined;
+          const query = String(action.contactName || text || '').trim();
+          const contactRes = isNativeAndroid() && query ? await nativeLookupContactPhone(query) : null;
+          const targetName = contactRes?.found && contactRes.name ? contactRes.name : query;
+          const targetPhone = contactRes?.found ? String(contactRes.phone || '').trim() : '';
+          // Never trust action.phone or the business customer cache for calls.
+          pendingCallPayload = targetPhone ? { contactName: targetName, phone: targetPhone } : undefined;
           actionSummary = targetPhone
-            ? `Đã chuẩn bị cuộc gọi tới ${targetName}; cần anh xác nhận bằng nút Gọi ngay.`
-            : `Chưa tìm thấy số của ${query} để gọi`;
-        } else if (action.type === 'send_message') {
+            ? 'Đã tìm thấy đúng liên hệ ' + targetName + '; cần anh xác nhận bằng nút Gọi ngay.'
+            : contactRes && !contactRes.hasPermission
+              ? 'Chưa được cấp quyền đọc danh bạ để tìm ' + query + '.'
+              : query + ' không có trong danh bạ, anh vui lòng kiểm tra lại.';        } else if (action.type === 'send_message') {
           const query = action.contactName || '';
           const matched = customers.find((c) => c.name.toLowerCase().includes(query.toLowerCase()));
           if (matched?.phone || action.phone) {
