@@ -85,6 +85,8 @@ export interface BackgroundAssistantStatusSnapshot {
   audioRecordHealthy: boolean;
   audioRecordError: string;
   wakeLoopMonitoring: boolean;
+  /** True while the single AudioRecord capture worker is still alive, including shutdown. */
+  audioMonitorThreadAlive?: boolean;
   waitingForWakeWord: boolean;
   notificationPermissionGranted: boolean;
   notificationListenerConnected: boolean;
