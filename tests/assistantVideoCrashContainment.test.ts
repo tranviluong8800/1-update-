@@ -30,6 +30,7 @@ const handler = assistant.slice(handlerStart, handlerEnd);
 assert.ok(handler.includes('try {') && handler.includes('} catch (error)') && handler.includes('} finally {'), 'The full media request must be guarded.');
 assert.ok(handler.includes('[VL-MEDIA-REQUEST-START]') && handler.includes('[VL-MEDIA-REQUEST-ERROR]') && handler.includes('[VL-MEDIA-REQUEST-RESULT]'), 'Media lifecycle diagnostics must record start, error and outcome.');
 assert.ok(handler.includes('playOrSearchMedia(query, kind'), 'Both kinds must invoke the real shared playback router.');
+assert.ok(handler.includes("onSetWebMediaPlayerVisible(kind === 'movie')"), 'Video surface visibility must follow media kind.');
 assert.ok(!handler.includes('onSetAssistantMediaSafeMode(true)'), 'The request must not tear down the player/WebView tree.');
 
 assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb must remain mounted to retain Native WebView ownership.');
