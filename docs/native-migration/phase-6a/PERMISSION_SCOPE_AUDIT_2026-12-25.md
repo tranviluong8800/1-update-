@@ -131,3 +131,9 @@ Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
 - Các dòng cũ mô tả CALL_PHONE/SEND_SMS còn trong Manifest và SmsManager gửi trực tiếp đã được supersede: hai quyền đã gỡ; ACTION_DIAL/ACTION_SENDTO giữ xác nhận hệ thống.
 - QUERY_ALL_PACKAGES cũng đã gỡ; còn kiểm tra khả năng nhìn thấy đúng app hỗ trợ trên Android 11+/HONOR và rà Play declaration nếu phát hành Google Play.
 - Chỉ READ_CONTACTS/WRITE_CONTACTS còn cho tra cứu/tạo danh bạ; runtime permission UX, Google People consent/account switch/expiry và revocation vẫn OPEN.
+
+
+## 14. Thu hẹp tiếp package visibility cho cuộc gọi — 26-12-2026
+
+- Gỡ intent query `android.intent.action.CALL` khỏi Manifest vì mọi luồng gọi hiện dùng `ACTION_DIAL`; giữ intent query `DIAL` để Android chọn system dialer.
+- Regression `nativePackageVisibilityScope.test.ts` tăng lên 28 assertions, xác nhận DIAL còn và CALL không còn.

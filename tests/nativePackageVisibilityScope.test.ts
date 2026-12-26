@@ -64,4 +64,4 @@ assert.ok(openByName.includes('pm.getInstalledApplications(PackageManager.GET_ME
 assert.ok(openByName.includes('Launcher visibility is provided by the MAIN/LAUNCHER <queries> intent'),
   'Voice lookup must document the scoped visibility contract.');
 
-console.log('Native package visibility scope: 26 assertions passed.');
+console.log('Native package visibility scope: 28 assertions passed.');
