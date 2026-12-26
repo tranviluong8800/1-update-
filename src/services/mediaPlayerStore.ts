@@ -682,8 +682,9 @@ export async function playOrSearchMedia(
     }
   }
 
-  // Honest fallback — NEVER fake "Đang phát" for search-only links!
+  // Honest fallback — never claim an external search link is an in-app stream.
   const targetOpt = result.externalOptions[0];
+  let externalOpened = false;
   if (options?.openSearchAutomatically !== false && targetOpt) {
     audioTaskManager.markExternalAppOpened();
     const externalResult = await openMediaExternalOptionWithStatus(targetOpt);
@@ -694,20 +695,36 @@ export async function playOrSearchMedia(
     if (!isCurrentMediaRequest(requestId)) {
       return { status: 'empty', spokenReply: 'Đã có lệnh media mới hơn.', chatReply: 'Đã có lệnh media mới hơn.', searchResult: result };
     }
+    externalOpened = Boolean(externalResult.opened);
   }
-  const honestMsg = options?.openSearchAutomatically === false
-    ? `Chưa lấy được luồng phát trực tiếp trong ứng dụng cho "${trimmed}". Anh có thể bấm liên kết ${targetOpt?.label || 'YouTube'} bên dưới để mở thủ công.`
-    : `Đang mở kết quả tìm kiếm "${trimmed}" trên ${targetOpt?.label || 'YouTube'} vì chưa lấy được luồng phát trực tiếp trong ứng dụng.`;
+
+  // A failed new music search must not leave an unrelated previous track displayed
+  // as if it were the result of this request.
+  if (kind === 'music' && result.playableItems.length === 0) {
+    stopMusic(true);
+  }
+
+  const isAndroidFullTrackHandoff = isNativeAndroid() && kind === 'music';
+  const honestMsg = isAndroidFullTrackHandoff
+    ? externalOpened
+      ? `Đã mở YouTube Music chính thức để phát bản đầy đủ của "${trimmed}". Nhạc được phát bằng ứng dụng YouTube Music, không phải luồng giả trong trình phát nội bộ.`
+      : options?.openSearchAutomatically === false
+        ? `Chưa lấy được luồng phát trực tiếp hợp lệ trong app cho "${trimmed}". Anh bấm YouTube Music bên dưới để phát bản đầy đủ.`
+        : `Chưa mở được YouTube Music cho "${trimmed}". Anh kiểm tra ứng dụng đã cài đặt hoặc bấm liên kết YouTube Music bên dưới.`
+    : options?.openSearchAutomatically === false
+      ? `Chưa lấy được luồng phát trực tiếp trong ứng dụng cho "${trimmed}". Anh có thể bấm liên kết ${targetOpt?.label || 'YouTube'} bên dưới để mở thủ công.`
+      : externalOpened
+        ? `Đã mở kết quả tìm kiếm "${trimmed}" trên ${targetOpt?.label || 'YouTube'}.`
+        : `Không mở được liên kết tìm kiếm "${trimmed}" trên ${targetOpt?.label || 'YouTube'}.`;
+
   showFloatingToast({
-    severity: 'info',
-    title: 'Chỉ mở liên kết tìm kiếm',
+    severity: externalOpened ? 'success' : 'info',
+    title: isAndroidFullTrackHandoff ? 'YouTube Music · Bản đầy đủ' : 'Nguồn nhạc bên ngoài',
     message: honestMsg,
   });
   return {
     status: 'opened_external_search',
-    spokenReply: options?.openSearchAutomatically === false
-      ? `Chưa tìm được luồng phát video trực tiếp trong ứng dụng. Anh có thể mở liên kết YouTube trong tin nhắn nếu muốn.`
-      : `Đang mở kết quả tìm kiếm ${trimmed} trên YouTube.`,
+    spokenReply: honestMsg,
     chatReply: honestMsg,
     searchResult: result,
   };
