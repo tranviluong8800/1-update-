@@ -1,5 +1,7 @@
 package com.viluong.ai.business
 
+import android.app.Activity
+
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
