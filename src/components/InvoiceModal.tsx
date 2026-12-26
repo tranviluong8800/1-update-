@@ -158,7 +158,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const captureCanvasCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
   const [printModalOpen, setPrintModalOpen] = useState(initialOpenBluetooth);
-  const [showPrintSettings, setShowPrintSettings] = useState(false);
+  const [showPrintSettings, setShowPrintSettings] = useState(true);
   const [filePrintOpen, setFilePrintOpen] = useState(false);
   const [printOptions, setPrintOptions] = useState<PrintOptionsConfig>(() => ({
     paperSize: 'A4',
@@ -275,9 +275,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     showPriceTotal || showPriceShipping || showDepositLine || showRemainingLine;
   const showFragileNotice = activeFields.showFragileNotice;
 
+  // Settings may store the brand logo as an embedded data URL or a synced
+  // HTTPS/blob URL. Accept only image-safe sources so the saved brand mark is
+  // rendered on the invoice instead of silently falling back to the VL glyph.
+  const shopLogoSrc = typeof settings.businessLogoUrl === 'string'
+    ? settings.businessLogoUrl.trim()
+    : '';
   const isCustomUploadedLogo =
-    Boolean(settings.businessLogoUrl) &&
-    settings.businessLogoUrl.startsWith('data:image/');
+    /^(data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,|https:\/\/|http:\/\/|blob:)/i.test(shopLogoSrc);
 
   const captureSheetCanvas = async (): Promise<HTMLCanvasElement> => {
     const el = sheetRef.current;
@@ -864,7 +869,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             const renderShopLogo = (sizeClass = 'w-16 h-16') =>
               isCustomUploadedLogo ? (
                 <img
-                  src={settings.businessLogoUrl}
+                  src={shopLogoSrc}
                   alt="Logo VĨ LƯƠNG BUSINESS"
                   className={`${sizeClass} rounded-2xl object-cover shrink-0`}
                   referrerPolicy="no-referrer"
