@@ -32,4 +32,10 @@ assert.ok(lookup.includes('boolean exactNameMatch'), 'Android Contacts lookup mu
 assert.ok(!lookup.includes('normName.contains'), 'Partial/fuzzy contact names must never be selected for calls.');
 assert.ok(lookup.includes('boolean ambiguous = false'), 'Multiple distinct numbers for one exact name must not be guessed.');
 assert.ok(lookup.includes('extractDirectPhoneDigits(query)'), 'Only a literal phone-number query may bypass contact-name lookup.');
-console.log('Native Assistant call confirmation and exact contact lookup: 19 assertions passed.');
+const alarmParserStart = engine.indexOf("const alarmMatch = lower.match");
+const alarmParserEnd = engine.indexOf("// Deterministic device commands", alarmParserStart);
+const alarmParser = engine.slice(alarmParserStart, alarmParserEnd);
+assert.ok(alarmParser.includes("kind: 'device_alarm'"), 'Alarm commands must be routed locally without an API key.');
+assert.ok(assistant.includes("localIntent?.kind === 'device_alarm'"), 'Native alarm intent must be handled before the online AI route.');
+assert.ok(assistant.includes('nativeSetDeviceAlarm('), 'Local alarm intent must call the Android Clock bridge.');
+console.log('Native Assistant exact contacts and API-free alarm routing: 22 assertions passed.');
