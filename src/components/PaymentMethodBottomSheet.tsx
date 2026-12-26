@@ -16,6 +16,13 @@ interface PaymentMethodBottomSheetProps {
 
 type SheetStep = 'method_and_amount' | 'bank_list' | 'bank_account';
 
+function toLocalDateTimeInput(value?: string): string {
+  const date = value ? new Date(value) : new Date();
+  const safe = Number.isNaN(date.getTime()) ? new Date() : date;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${safe.getFullYear()}-${pad(safe.getMonth() + 1)}-${pad(safe.getDate())}T${pad(safe.getHours())}:${pad(safe.getMinutes())}`;
+}
+
 function formatBankAccountInput(raw: string): string {
   const digits = raw.replace(/[^\d]/g, '');
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
@@ -89,7 +96,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
   const [selectedBank, setSelectedBank] = useState<VietnameseBank | null>(null);
   const [accountNumberStr, setAccountNumberStr] = useState('');
   const [accountName, setAccountName] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');\n  const [receivedAt, setReceivedAt] = useState(toLocalDateTimeInput());
 
   useEffect(() => {
     if (!isOpen) return;
@@ -224,7 +231,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
 
   return (
     <div
-      className="fixed inset-0 z-[95] bg-slate-900/45 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[95] bg-slate-900/45 backdrop-blur-md flex items-start sm:items-center justify-center px-0 pt-[max(env(safe-area-inset-top),5vh)] pb-[max(env(safe-area-inset-bottom),12px)] sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Chọn hình thức nhận tiền"
@@ -240,7 +247,7 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
       onPointerCancel={(event) => event.stopPropagation()}
     >
       <div
-        className="app-card w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col shadow-2xl"
+        className="app-card w-full sm:max-w-lg rounded-b-[28px] sm:rounded-[28px] p-4 sm:p-6 space-y-3 max-h-[90dvh] flex flex-col overflow-y-auto overscroll-contain shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         onTouchStart={(event) => event.stopPropagation()}
         onTouchMove={(event) => event.stopPropagation()}
@@ -381,6 +388,16 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
                       Xóa
                     </button>
                   )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-extrabold">Ngày và giờ nhận {selectedMethod === 'cash' ? 'tiền mặt' : 'chuyển khoản'}</label>
+                  <input
+                    type="datetime-local"
+                    value={receivedAt}
+                    onChange={(e) => setReceivedAt(e.target.value)}
+                    className="w-full min-h-[44px] px-3 text-sm font-semibold app-input"
+                  />
                 </div>
 
                 {errorMsg && (
@@ -529,6 +546,16 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
               >
                 Đổi ngân hàng
               </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-extrabold">Ngày và giờ nhận chuyển khoản</label>
+              <input
+                type="datetime-local"
+                value={receivedAt}
+                onChange={(e) => setReceivedAt(e.target.value)}
+                className="w-full min-h-[44px] px-3 text-sm font-semibold app-input"
+              />
             </div>
 
             <div className="space-y-1.5">
