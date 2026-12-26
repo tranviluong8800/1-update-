@@ -6,6 +6,8 @@ const tabWeb = readFileSync(resolve(process.cwd(), 'src/components/TabWeb.tsx'),
 
 assert.match(tabWeb, /const browserFullscreenOwnedRef = useRef\(false\)/,
   'The Web tab must remember whether the video owned the browser Fullscreen API');
+assert.match(tabWeb, /if \(!isNativeAndroid\(\) && surface && typeof surface\.requestFullscreen === 'function'/,
+  'Android WebView must use the native immersive/CSS fullscreen path instead of a browser fullscreen request that can be cancelled by reparenting the surface');
 assert.match(tabWeb, /document\.addEventListener\('fullscreenchange', handleBrowserFullscreenChange\)/,
   'The Web tab must observe browser fullscreen exit events');
 assert.match(tabWeb, /document\.fullscreenElement === surface/,
