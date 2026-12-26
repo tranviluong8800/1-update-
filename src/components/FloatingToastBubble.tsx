@@ -37,6 +37,8 @@ import {
   AdaptiveVoiceDiagnosticsSnapshot,
   isNativeAndroid,
   nativeGetAdaptiveVoiceDiagnostics,
+  nativeShowAppLiveUpdateNotice,
+  nativeCancelAppLiveUpdateNotice,
 } from '../utils/capacitorBridge';
 
 const SEVERITY_STYLES: Record<
@@ -74,6 +76,7 @@ function SeverityIcon({ severity }: { severity: FloatingToastPayload['severity']
 
 export const FloatingToastBubble: React.FC = () => {
   const [toast, setToast] = useState<FloatingToastPayload | null>(null);
+  const [nativeNoticeSuppressed, setNativeNoticeSuppressed] = useState(false);
   const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -92,6 +95,26 @@ export const FloatingToastBubble: React.FC = () => {
     startX: 0,
     startY: 0,
   });
+
+  // On Android 16+, route this app's own notice to one native Live Update
+  // when promotion is permitted. Otherwise retain the in-app toast as fallback.
+  useEffect(() => {
+    let cancelled = false;
+    setNativeNoticeSuppressed(false);
+    if (!toast || !isNativeAndroid()) return;
+    void nativeShowAppLiveUpdateNotice({
+      title: toast.title || 'VĨ LƯƠNG BUSINESS',
+      message: toast.message,
+      severity: toast.severity,
+      durationMs: toast.durationMs,
+    }).then((posted) => {
+      if (!cancelled) setNativeNoticeSuppressed(posted);
+    });
+    return () => {
+      cancelled = true;
+      void nativeCancelAppLiveUpdateNotice();
+    };
+  }, [toast]);
 
   useEffect(() => {
     const unsub = subscribeFloatingToast((next) => {
