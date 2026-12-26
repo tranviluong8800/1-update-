@@ -245,9 +245,11 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     });
   }, [playerState.musicViewMode]);
 
-  const stopMusicEngines = (preserveNativeTrack = false) => {
-    if (!preserveNativeTrack && nativeMusicTrackIdRef.current) {
-      void nativeControlMusicPlayback('stop', { byUser: false });
+  const stopMusicEngines = (forceNativeStop = false, preserveNativeTrack = false) => {
+    const nativeSessionMayExist = Boolean(nativeMusicTrackIdRef.current);
+    if (!preserveNativeTrack && isNativeAndroid() && (forceNativeStop || nativeSessionMayExist)) {
+      // An explicit Android Stop must reach Media3 even if JS lost its readiness flag.
+      void nativeControlMusicPlayback('stop', { byUser: forceNativeStop });
       nativeMusicTrackIdRef.current = null;
       nativeMusicControllerTrackId = null;
     }
@@ -312,7 +314,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     const reuseExistingNativeTrack = Boolean(
       isNativeAndroid() && track.audioPreviewUrl && nativeMusicTrackIdRef.current === track.id
     );
-    stopMusicEngines(reuseExistingNativeTrack);
+    stopMusicEngines(false, reuseExistingNativeTrack);
 
     // Android direct audio streams are played by a dedicated native Foreground Service.
     // YouTube iframe tracks remain on the existing embedded path (subject to YouTube background policy).
@@ -630,7 +632,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       if (cmd.target !== 'music') return;
       const track = activeMusicTrackRef.current;
       if (cmd.type === 'stop') {
-        stopMusicEngines();
+        stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());
         return;
       }
       if (!track) return;
