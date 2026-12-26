@@ -264,6 +264,11 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
     setQueryAddress(destinationAddress || shopAddress || 'Quận Bình Tân, TP.HCM');
     setStatusNote('');
     setShowSteps(false);
+    setDestPoint(null);
+    setRoute(null);
+    setGpsAccuracy(null);
+    setOriginMode('gps');
+    setOriginPoint(DEFAULT_SHOP_COORDS);
 
     const handleViewportResize = () => {
       mapRef.current?.invalidateSize();
@@ -609,6 +614,14 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
         if (cancelled) return;
         if (targetPt) {
           setDestPoint(targetPt);
+          setStatusNote(
+            targetPt.approximate
+              ? 'Đã tìm thấy địa chỉ gần đúng. Anh kiểm tra ghim B trên bản đồ trước khi đi.'
+              : 'Đã ghim vị trí địa chỉ giao hàng trên bản đồ.'
+          );
+        } else {
+          setDestPoint(null);
+          setStatusNote('Chưa xác định được tọa độ địa chỉ này. Anh kiểm tra lại địa chỉ hoặc tìm địa điểm trên bản đồ.');
         }
       } finally {
         if (!cancelled) setLoadingGeo(false);
