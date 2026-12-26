@@ -6,6 +6,7 @@ import {
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
 import { isNativeAndroid } from '../utils/capacitorBridge';
+import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
 type Args = {
@@ -35,6 +36,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const stopEngine = () => {
     pauseRequestedByInterruptRef.current = false;
     isPlayingRef.current = false;
+    readyRef.current = false;
     if (playerRef.current) {
       try { playerRef.current.stopVideo(); } catch { /* Ignore teardown errors. */ }
       try { playerRef.current.destroy(); } catch { /* Ignore teardown errors. */ }
@@ -88,23 +90,27 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     };
     audioTaskManager.registerMediaController(controller);
     const mount = async () => {
+      const host = hostRef.current;
+      if (!host) return;
+      try {
       const YT = await loadYouTubeIframeApi();
-      if (cancelled || !hostRef.current) return;
+      if (cancelled || hostRef.current !== host) return;
       if (!YT?.Player) {
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát YouTube trong ứng dụng. Bấm "Mở trên YouTube" để xem ngay.' });
         return;
       }
       const mountEl = document.createElement('div');
       mountEl.className = 'w-full h-full';
-      hostRef.current.innerHTML = '';
-      hostRef.current.appendChild(mountEl);
+      host.innerHTML = '';
+      host.appendChild(mountEl);
       try {
         playerRef.current = new YT.Player(mountEl, {
           videoId: track.youtubeVideoId!, width: '100%', height: '100%',
           playerVars: { autoplay: 1, playsinline: 1, mute: 0, enablejsapi: 1, rel: 0, modestbranding: 1, controls: 0, origin: window.location.origin },
           events: {
             onReady: (event) => {
-              if (cancelled) return;
+              if (cancelled || playerRef.current !== event.target) return;
+              try {
               readyRef.current = true;
               const sourceRates = event.target.getAvailablePlaybackRates?.() || [1];
               const supported = VIDEO_PLAYBACK_RATES.filter((rate) => sourceRates.includes(rate));
@@ -135,9 +141,14 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   else event.target.pauseVideo();
                 } else event.target.playVideo();
               } catch { /* Autoplay may be blocked. */ }
+              } catch (error) {
+                reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady');
+                _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không thể hoàn tất khởi tạo trình phát video.' });
+              }
             },
             onStateChange: (event) => {
-              if (cancelled) return;
+              if (cancelled || playerRef.current !== event.target) return;
+              try {
               if (event.data === 1) {
                 pauseRequestedByInterruptRef.current = false;
                 const duration = event.target.getDuration();
@@ -156,17 +167,36 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                   _updateChannelTelemetry('video', { isPlaying: false, isLoading: false }); nextVideoTrack();
                 } else markChannelPlaybackEnded('video');
               }
+              } catch (error) {
+                reportMediaPlaybackError(error, 'useVideoPlayerEngine.onStateChange');
+                audioTaskManager.notifyMediaPlaybackState(false, false);
+                _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Đã cô lập lỗi sự kiện video. Anh có thể thử lại trong ứng dụng.' });
+              }
             },
-            onPlaybackRateChange: (event) => { if (!cancelled && Number.isFinite(event.data)) setVideoPlaybackRate(event.data); },
-            onError: () => {
+            onPlaybackRateChange: (event) => {
+              if (cancelled || playerRef.current !== event.target) return;
+              try { if (Number.isFinite(event.data)) setVideoPlaybackRate(event.data); }
+              catch (error) { reportMediaPlaybackError(error, 'useVideoPlayerEngine.onPlaybackRateChange'); }
+            },
+            onError: (event) => {
               if (cancelled) return;
+              const error = new Error('YouTube IFrame playback error code ' + String(event.data));
+              reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Video này hạn chế nhúng trực tiếp hoặc cần mạng ổn định. Dùng nút "Mở trên YouTube" để xem ngay.' });
+              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Video này không phát được trong khung nhúng. Anh thử tìm video khác trong tab Web hoặc tự chọn mở ngoài.' });
             },
           },
         });
-      } catch {
-        _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không khởi tạo được trình phát video YouTube.' });
+      } catch (error) {
+        if (cancelled) return;
+        reportMediaPlaybackError(error, 'useVideoPlayerEngine.YT.Player');
+        _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Trình phát video nội bộ gặp lỗi. Anh có thể thử lại hoặc mở video trong tab Web.' });
+      }
+      } catch (error) {
+        if (cancelled) return;
+        reportMediaPlaybackError(error, 'useVideoPlayerEngine.mount');
+        audioTaskManager.notifyMediaPlaybackState(false, false);
+        _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát video nội bộ. Anh thử lại trong tab Web nhé.' });
       }
     };
     void mount();
