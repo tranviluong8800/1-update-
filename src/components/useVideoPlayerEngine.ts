@@ -124,6 +124,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
     const resumeSnapshot = resumeSnapshotRef.current;
     let cancelled = false;
+    let playerReadyTimer: number | null = null;
     stopEngine();
     const controller: MediaPlaybackController = {
       kind: 'movie',
@@ -156,12 +157,22 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       host.innerHTML = '';
       host.appendChild(mountEl);
       try {
+        playerReadyTimer = window.setTimeout(() => {
+          playerReadyTimer = null;
+          if (cancelled || readyRef.current) return;
+          _updateChannelTelemetry('video', {
+            isPlaying: false,
+            isLoading: false,
+            errorMessage: 'YouTube không phản hồi khi khởi tạo video. Anh kiểm tra mạng hoặc bấm Thử lại.',
+          });
+        }, 15000);
         playerRef.current = new YT.Player(mountEl, {
           videoId: track.youtubeVideoId!, width: '100%', height: '100%',
           playerVars: { autoplay: 1, playsinline: 1, mute: 0, enablejsapi: 1, rel: 0, modestbranding: 1, controls: 0, origin: window.location.origin },
           events: {
             onReady: (event) => {
               if (cancelled || playerRef.current !== event.target) return;
+              if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               try {
               readyRef.current = true;
               const sourceRates = event.target.getAvailablePlaybackRates?.() || [1];
@@ -232,6 +243,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
             },
             onError: (event) => {
               if (cancelled) return;
+              if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
               const error = new Error('YouTube IFrame playback error code ' + String(event.data));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
@@ -240,6 +252,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           },
         });
       } catch (error) {
+        if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
         if (cancelled) return;
         reportMediaPlaybackError(error, 'useVideoPlayerEngine.YT.Player');
         _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Trình phát video nội bộ gặp lỗi. Anh có thể thử lại hoặc mở video trong tab Web.' });
@@ -254,6 +267,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     void mount();
     return () => {
       cancelled = true;
+      if (playerReadyTimer !== null) { window.clearTimeout(playerReadyTimer); playerReadyTimer = null; }
       if (playerRef.current && readyRef.current) {
         try {
           const currentTimeSec = playerRef.current.getCurrentTime();
