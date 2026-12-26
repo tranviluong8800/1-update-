@@ -266,7 +266,7 @@ private fun parseNativeChatMessages(raw: String): List<NativeAssistantMessage> =
 @Composable
 internal fun NativeAssistantScreen(uid: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val activity = context as? MainActivity
+    val activity = context as? Activity
     val handler = remember { Handler(Looper.getMainLooper()) }
     val coordinator = remember(context) { AudioCoordinator.getInstance(context) }
     var messages by remember { mutableStateOf(emptyList<NativeAssistantMessage>()) }
@@ -442,7 +442,7 @@ internal fun NativeAssistantScreen(uid: String) {
 @Composable
 internal fun NativeSettingsScreen(uid: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val activity = context as? MainActivity
+    val activity = context as? Activity
     val backupRepository = remember(context) { NativeSalesRepository(NativeBusinessDatabase.getInstance(context)) }
     val backupExecutor = remember { NativeSalesRepository.sharedExecutor() }
     val backupMainHandler = remember { Handler(Looper.getMainLooper()) }
