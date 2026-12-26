@@ -212,3 +212,9 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - `openAppByName()` trước đây cho phép chuỗi tìm kiếm rỗng đi vào phép so khớp `contains("")`; điều này có thể chọn và mở ứng dụng đầu tiên trong danh sách thay vì báo thiếu tên.
 - Native bridge hiện chuẩn hóa yêu cầu trước khi quét; chuỗi rỗng sau chuẩn hóa bị từ chối ngay với `opened=false`, đồng thời bỏ qua nhãn ứng dụng rỗng. So khớp tên chính xác và không dấu vẫn giữ nguyên.
 - Regression mới: `nativeVoiceOpenAppNameGuard.test.ts` — 8 assertions. Chờ Guard/Release trên HEAD mới.
+
+
+## Khóa UID tài khoản khi lưu Google token — 26-12-2026
+
+- NativeGoogleDrivePlugin từ chối lưu token khi UID được truyền lên rỗng hoặc khác UID Firebase Native đang đăng nhập. Gate chạy trước encrypt/staging/commit; cơ chế AES-GCM read-back, kiểm tra UID khi đọc và Drive/Calendar/People allowlist giữ nguyên.
+- Regression `nativeGoogleDriveTokenVault.test.ts`: 22 assertions (thêm gate UID trước encrypt/staging). Chờ Guard/Release trên HEAD mới.

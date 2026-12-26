@@ -76,11 +76,16 @@ public class NativeGoogleDrivePlugin extends Plugin {
             call.reject("Thiếu Google access token.");
             return;
         }
+        final String cleanUid = uid == null ? "" : uid.trim();
+        final String authenticatedUid = currentFirebaseUid();
+        if (cleanUid.isEmpty() || !cleanUid.equals(authenticatedUid)) {
+            call.reject("Google token không khớp tài khoản Firebase đang đăng nhập.");
+            return;
+        }
         try {
             String[] encrypted = encryptToken(token);
             long expiry = System.currentTimeMillis() + Math.max(60, expiresInSeconds) * 1000L;
             SharedPreferences preferences = prefs();
-            final String cleanUid = uid == null ? "" : uid;
             // Stage the new ciphertext first. Do not replace a working token until
             // the values read back from disk decrypt to the exact original token.
             boolean staged = preferences.edit()

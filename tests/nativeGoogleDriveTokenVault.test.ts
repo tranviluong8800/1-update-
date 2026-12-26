@@ -28,4 +28,16 @@ assert.ok(plugin.includes('connection.setInstanceFollowRedirects(false)'), 'Bear
 assert.ok(plugin.includes('"https".equalsIgnoreCase(uri.getScheme())'), 'Google Drive and Calendar requests must be HTTPS only.');
 assert.ok(plugin.includes('"people.googleapis.com".equals(host)'), 'People API access must remain explicitly host-allowlisted.');
 assert.ok(plugin.includes('"www.googleapis.com".equals(host)'), 'Drive and Calendar access must remain explicitly host-allowlisted.');
-console.log('Native Google Drive credential vault: 17 assertions passed.');
+const uidGateIndex = saveMethod.indexOf('final String authenticatedUid = currentFirebaseUid()');
+const cleanUidIndex = saveMethod.indexOf('final String cleanUid = uid == null ? "" : uid.trim()');
+const encryptionIndex = saveMethod.indexOf('encryptToken(token)');
+const stagingIndex = saveMethod.indexOf('KEY_CIPHER + "_staging"');
+assert.ok(cleanUidIndex >= 0, 'Google token writes must normalize the target account UID.');
+assert.ok(uidGateIndex > cleanUidIndex, 'The authenticated Firebase UID must be read before any token encryption.');
+assert.ok(encryptionIndex > uidGateIndex && stagingIndex > encryptionIndex,
+  'A token must pass the account UID gate before encryption and staging.');
+assert.ok(saveMethod.includes('if (cleanUid.isEmpty() || !cleanUid.equals(authenticatedUid))'),
+  'Empty or mismatched account UIDs must be rejected fail-closed.');
+assert.ok(saveMethod.includes('Google token không khớp tài khoản Firebase đang đăng nhập.'),
+  'A rejected cross-account token write must return a clear account-mismatch error.');
+console.log('Native Google Drive credential vault: 22 assertions passed.');

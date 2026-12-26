@@ -495,3 +495,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Fixed a fail-open edge case in `ViLuongBridgePlugin.openAppByName()`: an empty normalized request made every label match through `contains("")`, potentially opening the first installed app.
 - The bridge now rejects an empty request before package enumeration and skips empty application labels. Non-empty accent-insensitive matching is preserved.
 - Added `tests/nativeVoiceOpenAppNameGuard.test.ts` with 8 source assertions. Runtime voice recognition and app launch still require HONOR/MagicOS device validation.
+
+
+## Addendum 8 — Bind Google token writes to the active Firebase UID (26-12-2026)
+
+- The Android Google token vault now rejects a write unless the supplied account UID is non-empty and exactly matches the currently authenticated native Firebase UID. The check happens before encryption, staging or publication; the existing encrypted read-back verification and read-time UID check remain intact.
+- This closes the source-level gap where a delayed/mistargeted bridge call could persist a token under an account UID different from the current Firebase identity. No token is written when Firebase identity cannot be read or does not match.
+- Expanded `tests/nativeGoogleDriveTokenVault.test.ts` to 22 assertions covering UID validation before encryption/staging. Still require account-switch and stale-request runtime tests on Android/HONOR.
