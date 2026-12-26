@@ -443,9 +443,28 @@ jobs:
 
           # Confirm the configured alias exists in the exact keystore used for signing.
           KEYTOOL_OUTPUT="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS")"
-          KEY_CERT_SHA256="$(printf '%s\n' "$KEYTOOL_OUTPUT" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          if [ -z "$KEY_CERT_SHA256" ]; then
-            echo "::error::Could not read SHA-256 certificate fingerprint for configured alias."
+          KEY_CERT_SHA1="$(printf '%s\\n' "$KEYTOOL_OUTPUT" | sed -n 's/^[[:space:]]*SHA1: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          KEY_CERT_SHA256="$(printf '%s\\n' "$KEYTOOL_OUTPUT" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$KEY_CERT_SHA1" ] || [ -z "$KEY_CERT_SHA256" ]; then
+            echo "::error::Could not read SHA-1/SHA-256 certificate fingerprints for configured alias."
+            exit 1
+          fi
+
+          # Require the release keystore SHA-1 to be registered for this exact Firebase Android app.
+          GOOGLE_SHA1_MATCH="$(KEY_CERT_SHA1="$KEY_CERT_SHA1" node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("app/google-services.json", "utf8"));
+            const clients = Array.isArray(cfg.client) ? cfg.client : [];
+            const fingerprints = clients
+              .filter(c => c?.client_info?.android_client_info?.package_name === "com.viluong.ai.business")
+              .flatMap(c => Array.isArray(c.oauth_client) ? c.oauth_client : [])
+              .filter(o => o?.client_type === 1)
+              .map(o => String(o?.android_info?.certificate_hash || "").replace(/:/g, "").toUpperCase());
+            process.stdout.write(fingerprints.includes(process.env.KEY_CERT_SHA1) ? "match" : "missing");
+          ')"
+          if [ "$GOOGLE_SHA1_MATCH" != "match" ]; then
+            echo "::error::Release keystore SHA-1 is not registered in google-services.json for com.viluong.ai.business."
+            echo "Configured release SHA-1: $KEY_CERT_SHA1"
             exit 1
           fi
 
@@ -457,8 +476,10 @@ jobs:
             echo "::error::APK Signature Scheme v2 verification did not pass."
             exit 1
           }
+          APK_CERT_SHA1="$(sed -n 's/.*certificate SHA-1 digest: *//p' "$RUNNER_TEMP/viluong-apksigner-verify.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           APK_CERT_SHA256="$(sed -n 's/.*certificate SHA-256 digest: *//p' "$RUNNER_TEMP/viluong-apksigner-verify.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          if [ -z "$APK_CERT_SHA256" ] || [ "$APK_CERT_SHA256" != "$KEY_CERT_SHA256" ]; then
+          if [ -z "$APK_CERT_SHA1" ] || [ -z "$APK_CERT_SHA256" ] ||
+             [ "$APK_CERT_SHA1" != "$KEY_CERT_SHA1" ] || [ "$APK_CERT_SHA256" != "$KEY_CERT_SHA256" ]; then
             echo "::error::APK signer certificate does not match the configured keystore alias."
             exit 1
           fi
@@ -470,6 +491,9 @@ jobs:
           }
 
           echo "Verified APK signature matches configured alias: $ANDROID_KEY_ALIAS"
+          echo "Release certificate SHA-1: $KEY_CERT_SHA1"
+          echo "Release certificate SHA-256: $KEY_CERT_SHA256"
+          echo "Release certificate SHA-1 is registered in Firebase google-services.json."
           echo "Verified package: com.viluong.ai.business"
           sha256sum "$APK"
           ls -lh "$APK"
