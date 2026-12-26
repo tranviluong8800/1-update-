@@ -575,17 +575,29 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
-    /** Delivers the independent native music player's current state to the WebView. */
-    public static void emitNativeMusicState(JSONObject payload) {
+    /** Publishes the one Media3 playback owner to the WebView. */
+    public static void emitNativeMediaState(JSONObject payload) {
         if (payload == null) return;
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst == null) return;
         try {
             JSObject data = JSObject.fromJSONObject(payload);
-            inst.notifyListeners("nativeMusicState", data, true);
+            inst.notifyListeners("nativeMediaState", data, true);
+            if ("music".equalsIgnoreCase(payload.optString("channel", "music"))) {
+                inst.notifyListeners("nativeMusicState", data, true);
+            }
         } catch (Throwable error) {
-            Log.w(TAG, "Unable to emit native music state", error);
+            Log.w(TAG, "Unable to emit unified Media3 state", error);
         }
+    }
+
+    /** Backwards-compatible state event for older music UI callers. */
+    public static void emitNativeMusicState(JSONObject payload) {
+        if (payload == null) return;
+        try {
+            if (!payload.has("channel")) payload.put("channel", "music");
+        } catch (Throwable ignored) {}
+        emitNativeMediaState(payload);
     }
 
     public static void emitAssistantBackgroundStateChanged(Context context, String reason) {
@@ -1157,6 +1169,45 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openNativeVideoPlayer(PluginCall call) {
+        String url = call.getString("url", "").trim();
+        String title = call.getString("title", "Video");
+        String artist = call.getString("artist", "Vĩ Lương Business");
+        String mimeType = call.getString("mimeType", "");
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme();
+            if (url.isEmpty() || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
+                call.reject("Video phải có URL HTTP/HTTPS trực tiếp (MP4, HLS hoặc DASH).");
+                return;
+            }
+            Context context = getContext();
+            Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
+            serviceIntent.setAction("vl.media.START_VIDEO");
+            serviceIntent.putExtra("url", url);
+            serviceIntent.putExtra("title", title);
+            serviceIntent.putExtra("artist", artist);
+            serviceIntent.putExtra("mimeType", mimeType);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
+            else context.startService(serviceIntent);
+
+            Intent activityIntent = new Intent(context, NativeVideoPlayerActivity.class);
+            activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            context.startActivity(activityIntent);
+
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            result.put("player", "Media3");
+            call.resolve(result);
+        } catch (Throwable error) {
+            JSObject result = new JSObject();
+            result.put("ok", false);
+            result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
+            call.resolve(result);
+        }
+    }
+
+    @PluginMethod
     public void startNativeMusicPlayback(PluginCall call) {
         String tracksJson = call.getString("tracksJson", "[]");
         int startIndex = call.getInt("startIndex", 0);
@@ -1185,8 +1236,13 @@ public class ViLuongBridgePlugin extends Plugin {
         Double volumeValue = call.getDouble("volume", 1.0);
         intent.putExtra("volume", volumeValue != null ? volumeValue.floatValue() : 1.0f);
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(intent);
-            else getContext().startService(intent);
+            if ("stop".equalsIgnoreCase(action)) {
+                getContext().startService(intent);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(intent);
+            } else {
+                getContext().startService(intent);
+            }
             JSObject ret = new JSObject(); ret.put("ok", true); call.resolve(ret);
         } catch (Throwable error) {
             JSObject ret = new JSObject(); ret.put("ok", false); ret.put("error", error.getMessage()); call.resolve(ret);

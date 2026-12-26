@@ -34,6 +34,10 @@ export interface MediaTrackItem {
   youtubeVideoId?: string;
   /** Verified direct legal audio stream (e.g. Apple iTunes 30-second AAC preview). */
   audioPreviewUrl?: string;
+  /** Verified direct HTTP(S) stream URL (MP4, HLS or DASH); never a YouTube watch page. */
+  directPlaybackUrl?: string;
+  /** Optional source MIME type used by Media3 for direct streams. */
+  mediaMimeType?: string;
   /** Real reported duration in seconds (undefined if unknown — never hardcode fake 4:00). */
   durationSec?: number;
   externalUrl: string;

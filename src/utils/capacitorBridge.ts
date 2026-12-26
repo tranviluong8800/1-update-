@@ -700,6 +700,7 @@ export interface ViLuongBridgePlugin {
       | 'mediaSessionAction'
       | 'systemMediaVolumeChanged'
       | 'nativeMusicState'
+      | 'nativeMediaState'
       | 'nativeSpeechResult'
       | 'nativeSpeechError'
       | 'nativeSpeechEnd'

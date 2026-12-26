@@ -23,6 +23,7 @@ assert.ok(service.includes('private ExoPlayer player;'), 'Service owns the only 
 assert.ok(service.includes('new ExoPlayer.Builder(this)'), 'Media3 ExoPlayer is constructed once in the service.');
 assert.ok(service.includes('new MediaSession.Builder(this, player)'), 'MediaSession is bound to that same player.');
 assert.ok(service.includes('setAudioAttributes(attributes, true)'), 'Media3 acquires/releases Android Audio Focus.');
+assert.ok(service.includes('player.pause();\n        player.setPlayWhenReady(false);\n        player.stop();'), 'Source replacement releases the old Audio Focus before attaching the next source.');
 assert.ok(service.includes('player.clearMediaItems()'), 'Stop clears the playing queue and releases the audio item.');
 assert.ok(service.includes('START_NOT_STICKY'), 'Killed service does not auto-resurrect stale music.');
 assert.ok(service.includes('vl.media.START_VIDEO'), 'Direct video source uses the shared ExoPlayer.');
@@ -51,5 +52,8 @@ assert.ok(activity.includes('MP4 một luồng'), 'The UI explains the single-st
 
 assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct video streams use Media3 PlayerView.');
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
+const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
+assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
+assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
 assert.ok(videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video participates in assistant/media-task pause and stop routing.');
-console.log('Media3 single-owner, ghost-audio stop, native gestures, fullscreen and quality regression: 30 assertions passed.');
+console.log('Media3 single-owner, ghost-audio stop, direct video, gestures, fullscreen and quality regression: 33 assertions passed.');

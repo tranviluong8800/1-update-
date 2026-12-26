@@ -315,6 +315,10 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             queue.put(newQueue.opt(i));
         }
 
+        // Pause first so ExoPlayer abandons Audio Focus from the old source
+        // before the new media item is attached.
+        player.pause();
+        player.setPlayWhenReady(false);
         player.stop();
         player.clearMediaItems();
         player.setVolume(1f);
