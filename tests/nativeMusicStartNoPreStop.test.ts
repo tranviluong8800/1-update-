@@ -76,13 +76,15 @@ assert.ok(!assistant.includes('stopMusic(true, true)'), 'Assistant bottom contro
 assert.ok(mediaStore.includes('stopMusic(clearTrack = false, byUser = false)'), 'Music stop can distinguish explicit user Stop from automatic source replacement.');
 assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUser });"), 'Explicit user Stop is carried through the single music controller.');
 assert.ok(mediaSearch.includes("if (isNativeAndroid() && kind === 'music')"), 'Android music searches use the native-only direct-stream policy.');
-assert.ok(mediaSearch.includes('searchBackendMediaEndpoint(query, kind, limit)') && mediaSearch.includes('audioPreviewUrl &&'), 'Android first accepts only a real direct audio URL from the configured backend.');
+assert.ok(mediaSearch.includes('searchBackendMediaEndpoint(query, kind, limit)') && mediaSearch.includes('fullTrackAudioUrl'), 'Android first accepts only a real direct audio URL from the configured backend.');
 const androidMusicStart = mediaSearch.indexOf("if (isNativeAndroid() && kind === 'music')");
 const androidMusicEnd = mediaSearch.indexOf('\n  } else {', androidMusicStart);
 assert.ok(androidMusicStart >= 0 && androidMusicEnd > androidMusicStart, 'Android music source policy must be explicit.');
 const androidMusicBranch = mediaSearch.slice(androidMusicStart, androidMusicEnd);
 assert.ok(!androidMusicBranch.includes('searchItunesMusicPreviews'), 'Android full-song requests must never fall back to Apple 30-second previews.');
-assert.ok(androidMusicBranch.includes('searchBackendMediaEndpoint(query, kind, limit)'), 'Android full-song playback must require a backend-supplied audio stream.');
+assert.ok(androidMusicBranch.includes('item.fullTrackAudioUrl') && !androidMusicBranch.includes('item.audioPreviewUrl &&'), 'Android accepts only explicit full-track URLs, never preview URLs.');
+assert.ok(service.includes('item.optString("fullTrackAudioUrl"') && service.includes('durationSec < 60L'), 'Native Media3 rejects preview-only queue entries even if a caller bypasses the TypeScript filter.');
+assert.ok(androidMusicBranch.includes('searchBackendMediaEndpoint(query, kind, limit)') && androidMusicBranch.includes('Number(item.durationSec) >= 60'), 'Android full-song playback must require a backend-supplied audio stream.');
 assert.ok(mediaSearch.includes("if (items.length === 0 && kind === 'music') {") && mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'The Apple preview fallback remains available only in the non-Android search branch.');
 assert.ok(mediaStore.includes("const keepAndroidMusicInsideApp = isNativeAndroid() && kind === 'music';"), 'Android voice music requests never hand off automatically to an external music app.');
 assert.ok(mediaStore.includes('if (!keepAndroidMusicInsideApp && options?.openSearchAutomatically !== false && targetOpt)'), 'External search fallback remains available for non-Android music and video without hijacking Android music playback.');
