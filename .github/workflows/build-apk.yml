@@ -453,7 +453,7 @@ jobs:
           # Require the release keystore SHA-1 to be registered for this exact Firebase Android app.
           GOOGLE_SHA1_MATCH="$(KEY_CERT_SHA1="$KEY_CERT_SHA1" node -e '
             const fs = require("fs");
-            const cfg = JSON.parse(fs.readFileSync("app/google-services.json", "utf8"));
+            const cfg = JSON.parse(fs.readFileSync("android/app/google-services.json", "utf8"));
             const clients = Array.isArray(cfg.client) ? cfg.client : [];
             const fingerprints = clients
               .filter(c => c?.client_info?.android_client_info?.package_name === "com.viluong.ai.business")
