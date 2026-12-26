@@ -1,5 +1,5 @@
 import React from 'react';
-import { VL_ASSISTANT_LOGO_DATA_URL } from '../assets/vlAssistantLogo';
+import { VL_ASSISTANT_LOGO_SRC } from '../assets/vlAssistantLogo';
 
 export type VLAssistantVisualState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
@@ -25,7 +25,7 @@ export const VLAssistantLogo: React.FC<{
     aria-label="Trợ lý AI Vĩ Lương"
   >
     <img
-      src={VL_ASSISTANT_LOGO_DATA_URL}
+      src={VL_ASSISTANT_LOGO_SRC}
       alt="Logo Vĩ Lương BUSINESS"
       draggable={false}
       className="vl-assistant-logo-image"

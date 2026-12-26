@@ -6,7 +6,7 @@ const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const logo = readFileSync('src/components/VLAssistantLogo.tsx', 'utf8');
 const logoData = readFileSync('src/assets/vlAssistantLogo.ts', 'utf8');
 const native = readFileSync('android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java', 'utf8');
-const nativeAsset = readFileSync('android/app/src/main/assets/vl_assistant_logo.webp.b64', 'utf8');
+const nativeAsset = readFileSync('android/app/src/main/assets/viluong_assistant_mark.png');
 
 assert.ok(!app.includes('FloatingAssistantBubble') && !app.includes('nativeBubbleOverlayActive'), 'React must not mount or track a second floating assistant overlay.');
 assert.ok(!app.includes('wakeTestSignal') && !app.includes('wakeTestRemainder'), 'React must not retain the removed floating-bubble wake trigger state.');
@@ -17,9 +17,9 @@ assert.ok((app.match(/label: 'Trợ lý AI'/g) || []).length === 1, 'The seven-t
 assert.ok(assistant.includes('state="listening"'), 'Listening stage must use the shared VL logo.');
 assert.ok(assistant.includes("state={speakingGlow ? 'speaking' : 'thinking'}"), 'Thinking and assistant TTS must use the shared VL logo states.');
 assert.ok(logo.includes("'idle' | 'listening' | 'thinking' | 'speaking'"), 'The shared logo component must expose all four visual states.');
-assert.ok(logoData.includes('data:image/webp;base64,'), 'The Web UI must embed the same optimized VL logo asset.');
-assert.ok(nativeAsset.trim().startsWith('UklGR'), 'The Android asset must contain the WebP logo payload.');
-assert.ok(native.includes('vl_assistant_logo.webp.b64') && !native.includes('viluong_business_icon.png'), 'Native bubble must load the new shared VL logo instead of the legacy icon.');
+assert.ok(logoData.includes("'/viluong_assistant_mark.png'"), 'The Web UI must use the original transparent VL assistant mark.');
+assert.ok(nativeAsset.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), 'The Android asset must be the original PNG mark.');
+assert.ok(native.includes('viluong_assistant_mark.png') && !native.includes('viluong_business_icon.png'), 'Native bubble must load the original shared VL mark instead of a corrupted derivative or legacy icon.');
 assert.ok(native.includes('previous.removeOverlayImmediatelyOnMain()'), 'A previous service instance must detach its overlay before a new owner is accepted.');
 assert.ok(native.includes('if (activeService == this)'), 'An old service instance must not clear the newer singleton owner.');
 for (const state of ['IDLE', 'LISTENING', 'THINKING', 'SPEAKING']) {
