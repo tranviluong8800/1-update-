@@ -96,7 +96,8 @@ export const PaymentMethodBottomSheet: React.FC<PaymentMethodBottomSheetProps> =
   const [selectedBank, setSelectedBank] = useState<VietnameseBank | null>(null);
   const [accountNumberStr, setAccountNumberStr] = useState('');
   const [accountName, setAccountName] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');\n  const [receivedAt, setReceivedAt] = useState(toLocalDateTimeInput());
+  const [errorMsg, setErrorMsg] = useState('');
+  const [receivedAt, setReceivedAt] = useState(toLocalDateTimeInput());
 
   useEffect(() => {
     if (!isOpen) return;
