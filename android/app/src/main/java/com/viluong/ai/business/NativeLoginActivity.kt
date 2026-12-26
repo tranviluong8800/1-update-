@@ -3,6 +3,10 @@ package com.viluong.ai.business
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.app.Activity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -42,6 +46,10 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.launch
@@ -53,6 +61,8 @@ import kotlinx.coroutines.launch
 class NativeLoginActivity : ComponentActivity() {
     private lateinit var credentialManager: CredentialManager
     private lateinit var firebaseAuth: FirebaseAuth
+    private lateinit var googleAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
+    private var pendingAuthorizationUid: String = ""
 
     private var busy by mutableStateOf(false)
     private var status by mutableStateOf("Đăng nhập bằng tài khoản Google để mở VĨ LƯƠNG BUSINESS.")
@@ -61,11 +71,23 @@ class NativeLoginActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         credentialManager = CredentialManager.create(applicationContext)
         firebaseAuth = FirebaseAuth.getInstance()
-
-        val currentUser = firebaseAuth.currentUser
-        if (currentUser != null && currentUser.uid.isNotBlank()) {
-            openNativeShell(currentUser.uid)
-            return
+        googleAuthorizationLauncher = registerForActivityResult(
+            ActivityResultContracts.StartIntentSenderForResult()
+        ) { result ->
+            if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+                busy = false
+                status = "Chưa cấp quyền truy cập Google Drive. Hãy thử kết nối lại để dùng sao lưu Google Drive."
+                return@registerForActivityResult
+            }
+            try {
+                val authorization = Identity.getAuthorizationClient(this)
+                    .getAuthorizationResultFromIntent(result.data)
+                finishGoogleAuthorization(authorization, pendingAuthorizationUid)
+            } catch (error: Throwable) {
+                Log.w(TAG, "Google API authorization result could not be read", error)
+                busy = false
+                status = "Không đọc được quyền Google đã cấp. Hãy thử lại."
+            }
         }
 
         setContent {
@@ -77,6 +99,13 @@ class NativeLoginActivity : ComponentActivity() {
                     onCompatibilityMode = ::openCompatibilityLogin
                 )
             }
+        }
+
+        val currentUser = firebaseAuth.currentUser
+        if (currentUser != null && currentUser.uid.isNotBlank()) {
+            busy = true
+            status = "Đang kiểm tra quyền Google Drive cho tài khoản đã đăng nhập…"
+            ensureGoogleApiScopes(currentUser.uid)
         }
     }
 
@@ -143,7 +172,9 @@ class NativeLoginActivity : ComponentActivity() {
                 if (task.isSuccessful) {
                     val uid = firebaseAuth.currentUser?.uid.orEmpty()
                     if (uid.isNotBlank()) {
-                        openNativeShell(uid)
+                        busy = true
+                        status = "Đang xin quyền Drive, Lịch và Danh bạ Google…"
+                        ensureGoogleApiScopes(uid)
                     } else {
                         status = "Firebase đăng nhập thành công nhưng không trả về UID."
                     }
@@ -152,6 +183,97 @@ class NativeLoginActivity : ComponentActivity() {
                     status = "Firebase từ chối đăng nhập. Kiểm tra Google provider, SHA-1/SHA-256 và google-services.json."
                 }
             }
+    }
+
+    private fun ensureGoogleApiScopes(uid: String) {
+        if (uid.isBlank() || uid != firebaseAuth.currentUser?.uid) {
+            busy = false
+            status = "Phiên Firebase đã thay đổi. Hãy đăng nhập lại."
+            return
+        }
+        pendingAuthorizationUid = uid
+        try {
+            val saved = NativeGoogleDriveTokenVault.get(this)
+            if (saved.optBoolean("valid", false) && saved.optString("accountUid") == uid) {
+                openNativeShell(uid)
+                return
+            }
+        } catch (error: Throwable) {
+            Log.w(TAG, "Could not read Google Drive access token vault", error)
+        }
+
+        val scopes = listOf(
+            Scope("https://www.googleapis.com/auth/drive.file"),
+            Scope("https://www.googleapis.com/auth/calendar.events"),
+            Scope("https://www.googleapis.com/auth/contacts"),
+            Scope("https://www.googleapis.com/auth/userinfo.email"),
+            Scope("https://www.googleapis.com/auth/userinfo.profile")
+        )
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(scopes)
+            .build()
+
+        Identity.getAuthorizationClient(this)
+            .authorize(request)
+            .addOnSuccessListener { authorization ->
+                if (authorization.hasResolution()) {
+                    val pendingIntent = authorization.pendingIntent
+                    if (pendingIntent == null) {
+                        busy = false
+                        status = "Google yêu cầu cấp quyền nhưng không trả về màn hình xác nhận."
+                    } else {
+                        try {
+                            googleAuthorizationLauncher.launch(
+                                IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                            )
+                        } catch (error: Throwable) {
+                            Log.e(TAG, "Could not launch Google authorization UI", error)
+                            busy = false
+                            status = "Không mở được màn hình cấp quyền Google."
+                        }
+                    }
+                } else {
+                    finishGoogleAuthorization(authorization, uid)
+                }
+            }
+            .addOnFailureListener { error ->
+                Log.e(TAG, "Google OAuth scopes authorization failed", error)
+                busy = false
+                status = "Không lấy được quyền Google Drive. Kiểm tra Google Play services, OAuth client và thử lại."
+            }
+    }
+
+    private fun finishGoogleAuthorization(authorization: AuthorizationResult, expectedUid: String) {
+        val currentUid = firebaseAuth.currentUser?.uid.orEmpty()
+        if (expectedUid.isBlank() || expectedUid != currentUid) {
+            busy = false
+            status = "Tài khoản Firebase thay đổi trong lúc cấp quyền Google. Token không được lưu."
+            return
+        }
+        val accessToken = authorization.accessToken.orEmpty()
+        if (accessToken.isBlank()) {
+            busy = false
+            status = "Google không trả access token cho Drive/Lịch/Danh bạ. Hãy cấp đủ quyền rồi thử lại."
+            return
+        }
+        try {
+            NativeGoogleDriveTokenVault.save(this, accessToken, expectedUid, 3500)
+            googleEmailFromFirebase()
+            busy = false
+            status = "Đã kết nối Google Drive và cấp quyền cần thiết."
+            openNativeShell(expectedUid)
+        } catch (error: Throwable) {
+            Log.e(TAG, "Could not persist Google API access token", error)
+            busy = false
+            status = "Không lưu được token Google vào Android Keystore. Không mở ứng dụng khi Drive chưa sẵn sàng."
+        }
+    }
+
+    private fun googleEmailFromFirebase() {
+        val email = firebaseAuth.currentUser?.email.orEmpty()
+        if (email.isNotBlank()) {
+            NativeSettingsStore.mergeJson(this, "vl_settings", org.json.JSONObject().put("googleEmail", email))
+        }
     }
 
     private fun openNativeShell(uid: String) {
