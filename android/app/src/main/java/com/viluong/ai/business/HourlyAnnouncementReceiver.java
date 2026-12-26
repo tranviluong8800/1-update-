@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import java.time.LocalDateTime;
@@ -125,10 +127,22 @@ public final class HourlyAnnouncementReceiver extends BroadcastReceiver {
         prefs.edit().putString(KEY_LAST_FIRED, firedKey).apply();
 
         String speech = "Bây giờ là " + hour + " giờ đúng.";
+        final PendingResult pending = goAsync();
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+        final Runnable timeout = () -> {
+            Log.w(TAG, "Hourly announcement receiver timed out while waiting for TTS completion");
+            try { pending.finish(); } catch (Throwable ignored) { }
+        };
+        mainHandler.postDelayed(timeout, 45_000L);
         try {
-            AudioCoordinator.getInstance(app).enqueueAssistantSpeech(speech, false);
+            AudioCoordinator.getInstance(app).enqueueAssistantSpeech(speech, false, () -> {
+                mainHandler.removeCallbacks(timeout);
+                try { pending.finish(); } catch (Throwable ignored) { }
+            });
             Log.i(TAG, "Hourly announcement queued for hour " + hour);
         } catch (Throwable error) {
+            mainHandler.removeCallbacks(timeout);
+            try { pending.finish(); } catch (Throwable ignored) { }
             Log.e(TAG, "Unable to queue hourly announcement", error);
         }
     }
