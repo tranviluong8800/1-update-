@@ -652,11 +652,11 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[90] bg-slate-900/55 backdrop-blur-md flex items-end sm:items-center justify-center p-3 sm:p-5"
+            className="fixed inset-0 z-[90] bg-slate-900/55 backdrop-blur-md flex items-end sm:items-center justify-center p-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5"
             onClick={() => setCalendarTarget(null)}
           >
             <div
-              className="app-card max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl"
+              className="app-card max-w-lg w-full max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-24px)] flex flex-col overflow-hidden shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
