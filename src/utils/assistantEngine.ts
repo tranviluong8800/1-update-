@@ -1114,7 +1114,7 @@ export function detectLocalIntent(
   const eventMatch = text.match(/(?:tạo|tao|thêm|them|đặt|dat|lên lịch|len lich|nhắc lịch|nhac lich)\s*(?:sự kiện|su kien|lịch hẹn|lich hen|lịch|lich)\s*(?:cho|về|ve|là|la)?\s*(.+)$/i);
   if (eventMatch?.[1]) {
     const details = eventMatch[1].trim();
-    const timeMatch = details.match(/(?:lúc|luc)\s*(\d{1,2})(?::|h|g|giờ|gio\s*)(\d{1,2})?\s*(sáng|sang|chiều|chieu|tối|toi)?|(?:^|\s)(\d{1,2})(?::|h|g|giờ|gio\s*)(\d{1,2})?\s*(sáng|sang|chiều|chieu|tối|toi)?/i);
+    const timeMatch = details.match(/(?:lúc|luc)\s*(\d{1,2})(?::|giờ|gio|h|g)(\d{1,2})?\s*(sáng|sang|chiều|chieu|tối|toi)?|(?:^|\s)(\d{1,2})(?::|giờ|gio|h|g)(\d{1,2})?\s*(sáng|sang|chiều|chieu|tối|toi)?/i);
     const dateMatch = details.match(/(ngày\s+mai|ngay\s+mai|hôm nay|hom nay|thứ\s+[2-7]|thu\s+[2-7]|chủ nhật|chu nhat|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)/i);
     if (timeMatch && dateMatch) {
       const now = new Date(); const dateText = stripAccentsLower(dateMatch[1]);
