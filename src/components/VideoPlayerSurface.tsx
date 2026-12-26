@@ -1,4 +1,5 @@
-import React, { forwardRef, useEffect, useRef } from 'react';
+import React, { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { computeVideoViewportInsets } from '../utils/videoFullscreenViewport';
 import {
@@ -13,25 +14,93 @@ type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
 };
 
 /**
- * Owns the video surface's document-level fullscreen lifecycle.
- * The YouTube iframe remains mounted inside this surface, while the music
- * player and its independent audio engine are not touched.
+ * Keep the player in a stable React portal attached to document.body.
+ * The old implementation imperatively moved a React-managed section out of
+ * #root during fullscreen. React's delegated click/pointer handlers are rooted
+ * at the original container, so controls inside that moved subtree could stop
+ * receiving events or behave inconsistently after a tap. A portal preserves
+ * React's event propagation while keeping the iframe mounted across fullscreen
+ * transitions.
  */
 export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProps>(
-  ({ fullscreen, children, ...sectionProps }, forwardedRef) => {
-    const localRef = useRef<HTMLElement | null>(null);
-    const placeholderRef = useRef<Comment | null>(null);
+  ({ fullscreen, children, style, ...sectionProps }, forwardedRef) => {
+    const [portalHost] = useState<HTMLDivElement | null>(() =>
+      typeof document !== 'undefined' ? document.createElement('div') : null,
+    );
+    const placeholderRef = useRef<HTMLDivElement | null>(null);
+    const sectionRef = useRef<HTMLElement | null>(null);
     const previousFullscreenRef = useRef(false);
 
     const setRef = (node: HTMLElement | null) => {
-      localRef.current = node;
+      sectionRef.current = node;
       if (typeof forwardedRef === 'function') forwardedRef(node);
       else if (forwardedRef) forwardedRef.current = node;
     };
 
+    useLayoutEffect(() => {
+      if (!portalHost || typeof document === 'undefined') return;
+      portalHost.dataset.vlVideoPlayer = 'true';
+      portalHost.style.position = 'fixed';
+      portalHost.style.zIndex = fullscreen ? '2147483000' : '1';
+      portalHost.style.pointerEvents = 'auto';
+      portalHost.style.margin = '0';
+      portalHost.style.padding = '0';
+      portalHost.style.border = '0';
+      portalHost.style.background = 'transparent';
+      document.body.appendChild(portalHost);
+      return () => {
+        if (portalHost.parentNode) portalHost.parentNode.removeChild(portalHost);
+      };
+    }, [portalHost]);
+
+    // In normal mode the portal surface is visually anchored to a layout
+    // placeholder at its original position. The player DOM itself never leaves
+    // the React portal, so the YouTube iframe and React controls remain stable.
+    useLayoutEffect(() => {
+      if (!portalHost || fullscreen) return;
+      const placeholder = placeholderRef.current;
+      const section = sectionRef.current;
+      if (!placeholder || !section) return;
+      let frame = 0;
+      let observer: ResizeObserver | null = null;
+      const sync = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const rect = placeholder.getBoundingClientRect();
+          portalHost.style.left = `${rect.left}px`;
+          portalHost.style.top = `${rect.top}px`;
+          portalHost.style.width = `${rect.width}px`;
+          portalHost.style.height = 'auto';
+          portalHost.style.right = 'auto';
+          portalHost.style.bottom = 'auto';
+          portalHost.style.visibility = rect.width > 0 && rect.height > 0 ? 'visible' : 'hidden';
+          const sectionHeight = section.getBoundingClientRect().height;
+          if (sectionHeight > 0) placeholder.style.height = `${sectionHeight}px`;
+        });
+      };
+      sync();
+      window.addEventListener('scroll', sync, true);
+      window.addEventListener('resize', sync);
+      window.visualViewport?.addEventListener('resize', sync);
+      window.visualViewport?.addEventListener('scroll', sync);
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(sync);
+        observer.observe(placeholder);
+        observer.observe(section);
+      }
+      return () => {
+        cancelAnimationFrame(frame);
+        window.removeEventListener('scroll', sync, true);
+        window.removeEventListener('resize', sync);
+        window.visualViewport?.removeEventListener('resize', sync);
+        window.visualViewport?.removeEventListener('scroll', sync);
+        observer?.disconnect();
+      };
+    }, [portalHost, fullscreen]);
+
     useEffect(() => {
-      const node = localRef.current;
-      if (!node || typeof document === 'undefined') return;
+      const node = sectionRef.current;
+      if (!node || !portalHost || typeof document === 'undefined') return;
 
       let viewportFrame: number | null = null;
       let viewportObserver: ResizeObserver | null = null;
@@ -47,22 +116,21 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
           layoutWidth,
           layoutHeight,
           visualViewport
-            ? {
-                width: visualViewport.width,
-                height: visualViewport.height,
-                offsetLeft: visualViewport.offsetLeft,
-                offsetTop: visualViewport.offsetTop,
-              }
+            ? { width: visualViewport.width, height: visualViewport.height, offsetLeft: visualViewport.offsetLeft, offsetTop: visualViewport.offsetTop }
             : null,
         );
+        portalHost.style.left = `${insets.left}px`;
+        portalHost.style.top = `${insets.top}px`;
+        portalHost.style.right = `${insets.right}px`;
+        portalHost.style.bottom = `${insets.bottom}px`;
+        portalHost.style.width = 'auto';
+        portalHost.style.height = 'auto';
         node.style.setProperty('--vl-video-viewport-left', `${insets.left}px`);
         node.style.setProperty('--vl-video-viewport-top', `${insets.top}px`);
         node.style.setProperty('--vl-video-viewport-right', `${insets.right}px`);
         node.style.setProperty('--vl-video-viewport-bottom', `${insets.bottom}px`);
-        // Force a layout read after Android updates WebView viewport metrics.
         void node.getBoundingClientRect();
       };
-
       const scheduleViewportSync = () => {
         if (!viewportSyncActive || viewportFrame !== null) return;
         viewportFrame = window.requestAnimationFrame(() => {
@@ -70,7 +138,6 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
           syncFullscreenViewport();
         });
       };
-
       const removeViewportSync = () => {
         viewportSyncActive = false;
         if (viewportFrame !== null) {
@@ -92,6 +159,8 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
 
       document.documentElement.classList.toggle('vl-video-fullscreen-active', fullscreen);
       document.body.classList.toggle('vl-video-fullscreen-active', fullscreen);
+      portalHost.style.zIndex = fullscreen ? '2147483000' : '1';
+      portalHost.style.visibility = 'visible';
 
       if (fullscreen) {
         window.addEventListener('resize', scheduleViewportSync);
@@ -103,33 +172,18 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
           viewportObserver = new ResizeObserver(scheduleViewportSync);
           viewportObserver.observe(document.documentElement);
         }
-        if (node.parentNode !== document.body) {
-          const placeholder = document.createComment('vl-video-player-home');
-          node.parentNode?.insertBefore(placeholder, node);
-          placeholderRef.current = placeholder;
-          document.body.appendChild(node);
-        }
         syncFullscreenViewport();
         scheduleViewportSync();
-        // Re-sync after native immersive/orientation requests are acknowledged;
-        // resize listeners cover the subsequent Android layout transition.
         void nativeSetImmersiveVideoMode(true).then(scheduleViewportSync);
         void nativeSetVideoOrientation('landscape').then(scheduleViewportSync);
       } else {
-        // Do not release another fullscreen owner's Android window state on
-        // the initial non-fullscreen mount. Only restore after this surface
-        // itself previously entered fullscreen.
         if (previousFullscreenRef.current) {
           void nativeSetImmersiveVideoMode(false);
           void nativeSetVideoOrientation('auto');
           void nativeSetVideoScreenBrightness(-1);
         }
-        const placeholder = placeholderRef.current;
-        if (placeholder?.parentNode) {
-          placeholder.parentNode.insertBefore(node, placeholder);
-          placeholder.parentNode.removeChild(placeholder);
-        }
-        placeholderRef.current = null;
+        portalHost.style.right = 'auto';
+        portalHost.style.bottom = 'auto';
       }
       previousFullscreenRef.current = fullscreen;
 
@@ -137,25 +191,23 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         removeViewportSync();
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
-        // A fullscreen owner can unmount while the screen is being replaced by
-        // Native Shell. Always release Android's window/insets/orientation lease
-        // from cleanup as well as from the normal fullscreen=false transition.
         if (fullscreen) {
           void nativeSetImmersiveVideoMode(false);
           void nativeSetVideoOrientation('auto');
           void nativeSetVideoScreenBrightness(-1);
           previousFullscreenRef.current = false;
         }
-        const placeholder = placeholderRef.current;
-        if (placeholder?.parentNode && node.parentNode === document.body) {
-          placeholder.parentNode.insertBefore(node, placeholder);
-          placeholder.parentNode.removeChild(placeholder);
-        }
-        placeholderRef.current = null;
       };
-    }, [fullscreen]);
+    }, [fullscreen, portalHost]);
 
-    return <section ref={setRef} {...sectionProps}>{children}</section>;
+    if (!portalHost) return <section ref={setRef} {...sectionProps} style={style}>{children}</section>;
+
+    return (
+      <>
+        <div ref={placeholderRef} aria-hidden="true" className="w-full min-w-0" style={{ height: '1px', visibility: 'hidden', pointerEvents: 'none' }} />
+        {createPortal(<section ref={setRef} {...sectionProps} style={style}>{children}</section>, portalHost)}
+      </>
+    );
   }
 );
 
