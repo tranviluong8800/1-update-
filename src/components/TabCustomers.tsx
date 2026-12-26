@@ -437,7 +437,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                 style={{ minWidth: 0, overflow: 'hidden' }}
               >
                 {heldCustomerId === customer.id && (
-                  <div data-customer-quick-actions="true" className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-1.5 space-y-1.5 select-none" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+                  <div data-customer-quick-actions="true" className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-1.5 space-y-1.5 select-none" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => { event.stopPropagation(); customerHoldTriggeredRef.current = false; }}>
                     <p className="truncate px-1 text-[10px] font-extrabold">THAO TÁC · {customer.name}</p>
                     <div className="grid grid-cols-3 gap-1.5">
                       {onUpdateCustomer && <button type="button" onClick={() => beginCustomerEdit(customer)} className="btn-glass-3d min-h-[30px] rounded-lg px-2 text-[11px] font-extrabold">✏️ Sửa</button>}
