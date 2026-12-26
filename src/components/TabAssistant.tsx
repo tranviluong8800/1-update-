@@ -1596,8 +1596,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               localIntent.kind === 'search_media' ||
               localIntent.kind === 'maps_directions' ||
               localIntent.kind === 'maps_search' ||
-              localIntent.kind === 'news_query' ||
-              localIntent.kind === 'knowledge_query' ||
               localIntent.kind === 'media_control' ||
               localIntent.kind === 'time_date_tet' ||
               localIntent.kind === 'weather_query' ||
