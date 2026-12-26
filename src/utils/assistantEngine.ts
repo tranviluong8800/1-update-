@@ -82,6 +82,10 @@ export type AssistantIntentResult =
       minute: number;
       dayOffset: number;
     }
+  | { kind: 'device_timer'; seconds: number; label: string }
+  | { kind: 'calendar_event'; title: string; startAt: number; endAt: number; allDay: boolean; description: string }
+  | { kind: 'system_screen'; screen: string; label: string }
+
   | {
       kind: 'send_message';
       contactName: string;
@@ -1097,6 +1101,37 @@ export function detectLocalIntent(
       artist: parts[1]?.trim() || '',
     };
   }
+
+  // Calendar events and timers are parsed locally; no generative API is involved.
+  const eventMatch = text.match(/(?:tao|them|dat|len lich|nhac lich)\s*(?:su kien|lich hen|lich)\s*(?:cho|ve|la)?\s*(.+)$/i);
+  if (eventMatch?.[1]) {
+    const details = eventMatch[1].trim();
+    const timeMatch = details.match(/(?:luc\s*)?(\d{1,2})(?::|h|g| gio\s*)(\d{1,2})?\s*(sang|chieu|toi)?/i);
+    const dateMatch = details.match(/(ngay\s+mai|hom nay|thu\s+[2-7]|chu nhat|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)/i);
+    if (timeMatch && dateMatch) {
+      const now = new Date(); const dateText = stripAccentsLower(dateMatch[1]);
+      let year = now.getFullYear(), month = now.getMonth(), day = now.getDate();
+      if (dateText === 'ngay mai') { const d = new Date(year, month, day + 1); year=d.getFullYear(); month=d.getMonth(); day=d.getDate(); }
+      else if (/^\d{1,2}[/-]/.test(dateText)) { const parts=dateText.split(/[/-]/).map(Number); day=parts[0]; month=parts[1]-1; if(parts[2]) year=parts[2]<100?2000+parts[2]:parts[2]; }
+      else if (dateText.startsWith('thu ') || dateText === 'chu nhat') { const target=dateText==='chu nhat'?0:Number(dateText.slice(4))%7; const delta=(target-now.getDay()+7)%7||7; const d=new Date(year,month,day+delta); year=d.getFullYear();month=d.getMonth();day=d.getDate(); }
+      let hour=Number(timeMatch[1]); const minute=Number(timeMatch[2]||0); const period=stripAccentsLower(timeMatch[3]||'');
+      if ((period==='chieu'||period==='toi')&&hour<12) hour+=12; if(period==='sang'&&hour===12) hour=0;
+      const startAt=new Date(year,month,day,hour,minute,0,0);
+      const title=details.replace(dateMatch[0],'').replace(timeMatch[0],'').replace(/\b(?:luc|vao|ngay|mai|hom nay|thu|chua|nhe|nha)\b/gi,' ').replace(/\s+/g,' ').trim() || 'Sự kiện mới';
+      if(hour>=0&&hour<=23&&minute>=0&&minute<=59&&startAt.getTime()>Date.now()-60000) return {kind:'calendar_event',title,startAt:startAt.getTime(),endAt:startAt.getTime()+3600000,allDay:false,description:'Tạo từ Trợ lý Vĩ Lương Business'};
+    }
+  }
+  const timerMatch = lower.match(/(?:hen gio|dem nguoc|timer)\s*(\d+)\s*(giay|phut|gio|tieng)/);
+  if (timerMatch) { const amount=Number(timerMatch[1]); const unit=timerMatch[2]; const seconds=amount*(unit==='giay'?1:unit==='phut'?60:3600); if(seconds>0&&seconds<=86400)return {kind:'device_timer',seconds,label:timerMatch[1]+' '+unit}; }
+  if (/^(ve|tro ve) man hinh chinh$/.test(lower)) return {kind:'system_screen',screen:'home',label:'màn hình chính'};
+  if (/^(mo|vao) cai dat$/.test(lower)) return {kind:'system_screen',screen:'general',label:'Cài đặt'};
+  if (lower.includes('cai dat wifi')) return {kind:'system_screen',screen:'wifi',label:'Wi-Fi'};
+  if (lower.includes('cai dat bluetooth')) return {kind:'system_screen',screen:'bluetooth',label:'Bluetooth'};
+  if (lower.includes('cai dat mang') || lower.includes('du lieu di dong')) return {kind:'system_screen',screen:'mobile_data',label:'mạng di động'};
+  if (lower.includes('cai dat vi tri') || lower.includes('bat dinh vi')) return {kind:'system_screen',screen:'location',label:'Vị trí'};
+  if (lower.includes('cai dat pin')) return {kind:'system_screen',screen:'battery',label:'Pin'};
+  if (lower.includes('cai dat man hinh') || lower.includes('do sang')) return {kind:'system_screen',screen:'display',label:'Màn hình'};
+  if (lower.includes('cai dat am thanh')) return {kind:'system_screen',screen:'sound',label:'Âm thanh'};
 
   // Alarm requests are handled natively and never sent to the online AI/API-key route.
   const alarmMatch = lower.match(/(?:dat|hen|tao)\s*(?:bao\s*thuc|bao thuc)?\s*(?:luc\s*)?(\d{1,2})(?::|h|g| gio\s*)(\d{1,2})?\s*(?:phut)?(?:\s*(sang|chieu|toi))?(?:\s*(ngay mai|hom nay))?/);
