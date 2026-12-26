@@ -60,7 +60,7 @@ const calendarBridge = readFileSync('android/app/src/main/java/com/viluong/ai/bu
 assert.ok(calendarBridge.includes('public void openCalendarEvent(PluginCall call)'), 'Native calendar event bridge must be implemented.');
 assert.ok(calendarBridge.includes('CalendarContract.EXTRA_EVENT_BEGIN_TIME'), 'Calendar event must prefill its start time.');
 assert.ok(calendarBridge.includes('ret.put("requiresUserSave", true)'), 'Calendar must ask user to confirm saving.');
-assert.ok(localDeviceParser.includes("kind: 'device_volume'"), 'Ringtone, notification and alarm volume commands must be parsed locally.');
+assert.ok(engine.includes("kind: 'device_volume'"), 'Ringtone, notification and alarm volume commands must be parsed locally.');
 assert.ok(assistant.includes("localIntent?.kind === 'device_volume'"), 'System volume stream commands must have a local Android handler.');
 assert.ok(assistant.includes('nativeSetSystemVolume(localIntent.stream, target)'), 'System volume commands must use the matching Android audio stream.');
 console.log('Native Assistant local alarm, verified messaging and system volume guards passed.');
