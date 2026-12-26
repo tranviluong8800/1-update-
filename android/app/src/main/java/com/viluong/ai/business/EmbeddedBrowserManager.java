@@ -331,6 +331,7 @@ public final class EmbeddedBrowserManager {
         payload.put("url", url != null ? url : currentUrl);
         payload.put("title", title != null ? title : currentTitle);
         payload.put("progress", progress);
+        payload.put("scrollY", webView != null ? webView.getScrollY() : 0);
         payload.put("canGoBack", webView != null && webView.canGoBack());
         payload.put("canGoForward", webView != null && webView.canGoForward());
         payload.put("visible", isVisible);
