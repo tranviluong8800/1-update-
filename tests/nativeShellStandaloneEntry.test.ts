@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+const shell = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeShellActivity.kt',
+  'utf8',
+);
+const login = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeLoginActivity.kt',
+  'utf8',
+);
+const migration = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationActivity.kt',
+  'utf8',
+);
+const host = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeEmbeddedBrowserHost.java',
+  'utf8',
+);
+const browserManager = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java',
+  'utf8',
+);
+
+assert.ok(shell.includes('class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost'),
+  'The production UI Activity must be a standalone Android ComponentActivity.');
+assert.ok(!shell.includes('BridgeActivity') && !shell.includes('getBridge()')
+  && !shell.includes('evaluateJavascript'),
+  'NativeShellActivity must not instantiate or call a Capacitor WebView bridge.');
+assert.ok(login.includes('CredentialManager.create(applicationContext)')
+  && login.includes('FirebaseAuth.getInstance()'),
+  'Native launcher sign-in must use Android Credential Manager and Firebase Authentication.');
+assert.ok(login.includes('NativeDataMigrationActivity::class.java')
+  && login.includes('NativeShellActivity::class.java'),
+  'Native login must choose the one-time data migration or the native shell without launching MainActivity.');
+assert.ok(migration.includes('class NativeDataMigrationActivity : BridgeActivity()')
+  && migration.includes('LEGACY_ORIGIN = "https://localhost"')
+  && migration.includes('KEY_COMPLETE'),
+  'Capacitor BridgeActivity may only remain as a one-time, origin-checked legacy data migration.');
+assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
+  && manifest.includes('android:name=".NativeShellActivity"')
+  && manifest.includes('android:name=".NativeDataMigrationActivity"'),
+  'Manifest must register the native launcher, shell and one-time migration Activities.');
+const activityBlocks = manifest.match(/<activity\b[\s\S]*?<\/activity>/g) || [];
+const launchers = activityBlocks.filter(block =>
+  block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
+);
+assert.equal(launchers.length, 1, 'Only one Activity may be an Android launcher.');
+assert.ok(launchers[0].includes('android:name=".NativeLoginActivity"'),
+  'NativeLoginActivity must be the only app launcher.');
+const mainActivity = activityBlocks.find(block => block.includes('android:name=".MainActivity"')) || '';
+assert.ok(!mainActivity.includes('android.intent.category.LAUNCHER'),
+  'Legacy MainActivity must not appear in the launcher.');
+const migrationActivity = activityBlocks.find(block => block.includes('android:name=".NativeDataMigrationActivity"')) || '';
+assert.ok(migrationActivity.includes('android:exported="false"'),
+  'The legacy data migration trampoline must remain non-exported.');
+
+assert.ok(host.includes('interface NativeEmbeddedBrowserHost')
+  && browserManager.includes('act instanceof NativeEmbeddedBrowserHost')
+  && !browserManager.includes('((MainActivity) act).requestEmbeddedBrowserPermissions'),
+  'Embedded browser permission and file selection must work through an Activity contract, not a MainActivity cast.');
+assert.ok(shell.includes('AiForegroundService.reconcileBackgroundService(this, "native_shell_resume")'),
+  'The native launcher must restore the shared background service after the native UI resumes.');
+
+console.log('Standalone Native Shell entry and lifecycle contracts passed.');
