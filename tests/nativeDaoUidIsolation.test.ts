@@ -75,4 +75,4 @@ check(currentUidMethod.includes('return "";'),
   'Missing native Firebase session must fail closed.');
 
 
-console.log(`Native Room DAO UID isolation: ${assertions + 4} assertions passed.`);
+console.log(`Native Room DAO UID isolation: ${assertions} assertions passed.`)

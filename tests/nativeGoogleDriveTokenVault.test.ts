@@ -5,8 +5,8 @@ const plugin = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeGoogleDrivePlugin.java',
   'utf8',
 );
-const start = plugin.indexOf('public void saveAccessToken(PluginCall call)');
-const end = plugin.indexOf('@PluginMethod\n    public void getAccessToken', start);
+const start = plugin.indexOf('public synchronized void saveAccessToken(PluginCall call)');
+const end = plugin.indexOf('@PluginMethod\n    public synchronized void getAccessToken', start);
 assert.ok(start >= 0 && end > start, 'Google Drive access-token save method must be present.');
 const saveMethod = plugin.slice(start, end);
 assert.ok(saveMethod.includes('.commit()'), 'Google Drive token saves must commit encrypted preferences.');
