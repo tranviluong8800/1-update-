@@ -332,7 +332,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       nativeMusicTrackIdRef.current = track.id;
       nativeMusicControllerTrackId = track.id;
       setMusicAvailableQualities([]);
-      setMusicQualityNote('Đang phát bằng Native Music Player · Foreground Service · MediaSessionCompat (hỗ trợ phát nền).');
+      setMusicQualityNote('Đang phát bằng Native Music Player · Media3 Foreground Service · Android MediaSession (hỗ trợ phát nền).');
 
       const nativeController: MediaPlaybackController = {
         kind: 'music',
