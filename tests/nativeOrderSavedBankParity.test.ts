@@ -79,6 +79,13 @@ assert.ok(app.includes("'orders:saveBankAccount': (payload) =>"), 'The Web shell
 assert.ok(app.includes('setSavedBank({ bankId, bankName, accountNumber, accountOwner })'), 'The Native action must update the shared saved-bank React state.');
 assert.ok(app.includes("saveStorageSafe('vl_saved_bank', savedBank)"), 'The shared saved-bank state must persist through the existing storage key.');
 
+const webOrders = readFileSync('src/components/TabOrders.tsx', 'utf8');
+assert.ok(webOrders.includes('const openSavedOrderMap = useCallback((order: Order) =>'), 'Saved order Maps actions must share the GPS-aware in-app map launcher.');
+assert.ok(webOrders.includes('setMapOrderOverride({'), 'Opening a saved order map must pass the selected order address, customer name and phone into the map modal.');
+assert.ok(webOrders.includes('setShowOrderMapModal(true)'), 'Saved order Maps must open the in-app OpenStreetMap modal instead of a blocked WebView popup.');
+assert.ok(webOrders.includes('destinationAddress={mapOrderOverride?.address || address || settings.shopAddress'), 'The map must geocode the saved order address, not the currently edited draft address.');
+assert.ok(webOrders.includes('destinationLabel={mapOrderOverride?.name || customerName.trim()'), 'The map must label the selected saved-order destination.');
+assert.ok(!webOrders.includes("window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName)"), 'Saved-order detail Maps must not rely on window.open inside Android WebView.');
 console.log('Native order saved-bank parity regression: 64 assertions passed.');
 
 const reactOrder = readFileSync('src/components/TabOrders.tsx', 'utf8');
