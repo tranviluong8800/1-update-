@@ -774,6 +774,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     <>
       {/* Headless real <audio> element for Music AAC previews */}
       <audio
+        className="hidden"
         ref={audioRef}
         preload="metadata"
         onLoadedMetadata={(e) => {
