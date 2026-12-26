@@ -315,12 +315,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             queue.put(newQueue.opt(i));
         }
 
-        // Pause first so ExoPlayer abandons Audio Focus from the old source
-        // before the new media item is attached.
-        player.pause();
-        player.setPlayWhenReady(false);
-        player.stop();
-        player.clearMediaItems();
+        // Release the previous source before attaching the new one. Each
+        // teardown step is isolated so an OEM state exception cannot skip clear.
+        clearPlayerSafely(false);
         AudioAttributes sourceAttributes = new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType("video".equals(newChannel)
@@ -395,12 +392,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         explicitlyStopped = true;
         userPaused = false;
         publishByUser = byUser;
-        if (player != null) {
-            player.pause();
-            player.stop();
-            player.clearMediaItems();
-            player.setVolume(1f);
-        }
+        clearPlayerSafely(true);
         while (queue.length() > 0) queue.remove(queue.length() - 1);
         queueIndex = 0;
         saveStoppedTombstone();
@@ -409,6 +401,29 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         // MediaSessionService removes its notification when the player has no
         // active item and is not playing. Do not force-stop while a controller
         // is still bound; Media3 owns that lifecycle.
+    }
+
+    /**
+     * Teardown each player stage independently. Some OEM Media3/AudioTrack
+     * transitions can throw while changing state; one failed call must never
+     * prevent clearMediaItems() or leave the previous source attached.
+     * All calls are made on the service main thread.
+     */
+    private void clearPlayerSafely(boolean resetVolume) {
+        ExoPlayer active = player;
+        if (active == null) return;
+        try { active.pause(); }
+        catch (Throwable error) { Log.w(TAG, "Player pause during teardown failed", error); }
+        try { active.setPlayWhenReady(false); }
+        catch (Throwable error) { Log.w(TAG, "playWhenReady reset failed", error); }
+        try { active.stop(); }
+        catch (Throwable error) { Log.w(TAG, "Player stop during teardown failed", error); }
+        try { active.clearMediaItems(); }
+        catch (Throwable error) { Log.w(TAG, "Media item clear failed", error); }
+        if (resetVolume) {
+            try { active.setVolume(1f); }
+            catch (Throwable error) { Log.w(TAG, "Player volume reset failed", error); }
+        }
     }
 
     private static boolean isHttpUrl(String url) {
@@ -512,15 +527,17 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
     @Override public void onDestroy() {
         mainHandler.removeCallbacks(progressTicker);
-        if (player != null) {
-            try {
-                player.pause();
-                player.removeListener(playerListener);
-                player.release();
-            } catch (Throwable error) {
-                Log.w(TAG, "Media3 release failed", error);
-            }
-            player = null;
+        ExoPlayer oldPlayer = player;
+        player = null;
+        if (oldPlayer != null) {
+            try { oldPlayer.pause(); }
+            catch (Throwable error) { Log.w(TAG, "Media3 pause during destroy failed", error); }
+            try { oldPlayer.setPlayWhenReady(false); }
+            catch (Throwable error) { Log.w(TAG, "Media3 playWhenReady reset during destroy failed", error); }
+            try { oldPlayer.removeListener(playerListener); }
+            catch (Throwable error) { Log.w(TAG, "Media3 listener removal failed", error); }
+            try { oldPlayer.release(); }
+            catch (Throwable error) { Log.w(TAG, "Media3 release failed", error); }
         }
         if (mediaSession != null) {
             try { mediaSession.release(); } catch (Throwable ignored) {}

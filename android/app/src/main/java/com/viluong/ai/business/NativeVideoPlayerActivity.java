@@ -267,6 +267,11 @@ public final class NativeVideoPlayerActivity extends Activity {
         );
         controllerFuture = new MediaController.Builder(this, token).buildAsync();
         controllerFuture.addListener(() -> {
+            if (isFinishing() || isDestroyed()) {
+                MediaController.releaseFuture(controllerFuture);
+                controllerFuture = null;
+                return;
+            }
             try {
                 controller = controllerFuture.get();
                 playerView.setPlayer(controller);
@@ -501,27 +506,16 @@ public final class NativeVideoPlayerActivity extends Activity {
     private void stopSharedSession() {
         if (stopRequested) return;
         stopRequested = true;
-        boolean commandSent = false;
         try {
-            if (controller != null) {
-                SessionCommand stopCommand = new SessionCommand("vl.media.STOP", Bundle.EMPTY);
-                if (controller.isSessionCommandAvailable(stopCommand)) {
-                    controller.sendCustomCommand(stopCommand, Bundle.EMPTY);
-                    commandSent = true;
-                }
-            }
+            // Deliver STOP directly to the service before this Activity releases
+            // its MediaController. A fire-and-forget session future can be lost
+            // during Activity teardown on some OEM builds.
+            Intent stopIntent = new Intent(this, NativeMusicPlaybackService.class);
+            stopIntent.putExtra("control", "stop");
+            stopIntent.putExtra("byUser", true);
+            startService(stopIntent);
         } catch (Throwable error) {
-            android.util.Log.w("VLNativeVideo", "MediaSession STOP command failed", error);
-        }
-        if (!commandSent) {
-            // Fallback for the short window before MediaController finishes connecting.
-            try {
-                Intent stopIntent = new Intent(this, NativeMusicPlaybackService.class);
-                stopIntent.putExtra("control", "stop");
-                startService(stopIntent);
-            } catch (Throwable error) {
-                android.util.Log.e("VLNativeVideo", "Could not stop native video service", error);
-            }
+            android.util.Log.e("VLNativeVideo", "Could not stop native media service", error);
         }
     }
 
