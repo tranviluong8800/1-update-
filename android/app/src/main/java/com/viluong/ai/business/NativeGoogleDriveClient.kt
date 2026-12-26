@@ -229,7 +229,7 @@ internal object NativeGoogleDriveClient {
         allowEmpty: Boolean = false
     ): ByteArray {
         val uri = Uri.parse(endpoint)
-        require("https".equals(uri.scheme, true) && uri.host in setOf("www.googleapis.com")) {
+        require("https".equals(uri.scheme, true) && "www.googleapis.com".equals(uri.host, true)) {
             "Từ chối gửi token Google đến máy chủ không nằm trong danh sách cho phép."
         }
         var connection: HttpURLConnection? = null
