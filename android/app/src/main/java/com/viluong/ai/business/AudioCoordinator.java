@@ -125,7 +125,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private final Queue<SpeechItem> notificationQueue = new ConcurrentLinkedQueue<>();
     private final AtomicLong utteranceCounter = new AtomicLong(0L);
     // Closed synchronously when the notification-reader Tile is switched OFF.
-    private volatile long notificationSpeechGeneration = 0L;
+    private final AtomicLong notificationSpeechGeneration = new AtomicLong(0L);
     private volatile String activeNotificationUtteranceId = null;
     private volatile long activeNotificationUtteranceGeneration = -1L;
     private final AtomicLong commandSessionCounter = new AtomicLong(0L);
@@ -1013,7 +1013,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (utteranceId == null || !utteranceId.equals(activeUtteranceId)) return false;
         return activeTtsChannel != TtsChannel.NOTIFICATION
             || (utteranceId.equals(activeNotificationUtteranceId)
-                && activeNotificationUtteranceGeneration == notificationSpeechGeneration);
+                && activeNotificationUtteranceGeneration == notificationSpeechGeneration.get());
     }
 
     private void configureTtsEngineOnMain(TextToSpeech engine, TtsChannel channel) {
@@ -1061,7 +1061,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private void finishActiveUtteranceOnMain() {
         if (activeTtsChannel == TtsChannel.NOTIFICATION
-                && activeNotificationUtteranceGeneration != notificationSpeechGeneration) {
+                && activeNotificationUtteranceGeneration != notificationSpeechGeneration.get()) {
             stopActiveNotificationUtteranceOnMain();
             return;
         }
@@ -1206,7 +1206,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     public void stopNotificationTtsOnly() {
         // Invalidate callbacks/enqueues immediately, before the main-thread stop runs.
-        notificationSpeechGeneration++;
+        notificationSpeechGeneration.incrementAndGet();
         mainHandler.post(() -> {
             notificationQueue.clear();
             isReplayBatchActive = false;
@@ -1320,9 +1320,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         }
         final String cleanText = text.trim();
         final String effectiveToken = "ntts_notif_" + utteranceCounter.incrementAndGet();
-        final long generation = notificationSpeechGeneration;
+        final long generation = notificationSpeechGeneration.get();
         mainHandler.post(() -> {
-            if (generation != notificationSpeechGeneration) return;
+            if (generation != notificationSpeechGeneration.get()) return;
             if (interruptReplayBatch && isReplayBatchActive) {
                 flushCallbacksForClearedQueue(notificationQueue, TtsChannel.NOTIFICATION);
                 isReplayBatchActive = false;
@@ -1345,9 +1345,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         if (text == null || text.trim().isEmpty()) return;
         final String cleanText = text.trim();
         final String effectiveToken = "ntts_replay_" + utteranceCounter.incrementAndGet();
-        final long generation = notificationSpeechGeneration;
+        final long generation = notificationSpeechGeneration.get();
         mainHandler.post(() -> {
-            if (generation != notificationSpeechGeneration) return;
+            if (generation != notificationSpeechGeneration.get()) return;
             flushCallbacksForClearedQueue(notificationQueue, TtsChannel.NOTIFICATION);
             isReplayBatchActive = true;
             if (nativeTtsSpeaking && activeTtsChannel == TtsChannel.NOTIFICATION) {
@@ -1395,7 +1395,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         }
 
         if (next != null && next.channel == TtsChannel.NOTIFICATION
-                && next.notificationGeneration != notificationSpeechGeneration) {
+                && next.notificationGeneration != notificationSpeechGeneration.get()) {
             scheduleDrainSpeechQueue();
             return;
         }
@@ -1437,7 +1437,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private void requeueFront(SpeechItem item) {
         if (item.channel == TtsChannel.NOTIFICATION
-                && item.notificationGeneration != notificationSpeechGeneration) return;
+                && item.notificationGeneration != notificationSpeechGeneration.get()) return;
         Queue<SpeechItem> target = item.channel == TtsChannel.ASSISTANT ? assistantQueue : notificationQueue;
         synchronized (target) {
             Deque<SpeechItem> temp = new ArrayDeque<>();
@@ -1450,7 +1450,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private void speakItemOnMain(SpeechItem item) {
         if (item.channel == TtsChannel.NOTIFICATION
-                && item.notificationGeneration != notificationSpeechGeneration) {
+                && item.notificationGeneration != notificationSpeechGeneration.get()) {
             scheduleDrainSpeechQueue();
             return;
         }
@@ -1535,7 +1535,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             // One bounded retry is allowed only when speak() itself returns ERROR.
             // onDone/onError callbacks never re-enqueue or call speak() for this utterance.
             if (item.channel == TtsChannel.NOTIFICATION
-                    && item.notificationGeneration != notificationSpeechGeneration) return;
+                    && item.notificationGeneration != notificationSpeechGeneration.get()) return;
             if (item.retryCount < 1) {
                 item.retryCount++;
                 ensureTtsInitializedOnMain();
