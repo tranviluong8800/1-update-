@@ -38,12 +38,9 @@ public class BootCompletedReceiver extends BroadcastReceiver {
                     safeContext, WeatherCalendarWidgetProvider.class)).length;
                 int flipWidgetCount = widgets.getAppWidgetIds(new android.content.ComponentName(
                     safeContext, FlipClockWeatherWidgetProvider.class)).length;
-                int otherWidgetCount =
-                    widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, SplitGlassWeatherWidgetProvider.class)).length
-                    + widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, HeroCenterWeatherWidgetProvider.class)).length
-                    + widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, UltraClearWeatherWidgetProvider.class)).length
-                    + widgets.getAppWidgetIds(new android.content.ComponentName(safeContext, HorizonWeatherWidgetProvider.class)).length;
-                if (legacyWidgetCount + flipWidgetCount + otherWidgetCount > 0) {
+                // The four retired visual variants no longer have provider classes.
+                // Keep reboot recovery scoped to the retained Classic 3D and flip-clock widgets.
+                if (legacyWidgetCount + flipWidgetCount > 0) {
                     WeatherCalendarWidgetProvider.scheduleWeatherRefresh(safeContext);
                     WeatherCalendarWidgetProvider.refreshAll(safeContext);
                     WeatherCalendarWidgetProvider.refreshFlipClockWidgets(safeContext);
