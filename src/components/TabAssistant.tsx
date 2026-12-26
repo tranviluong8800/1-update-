@@ -54,7 +54,6 @@ import {
   nativeStopAssistantSpeechOnly,
   nativeRequestEnableBluetooth,
   nativeOpenSmsComposer,
-  nativeOpenYouTubeMedia,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
 import {
@@ -960,19 +959,18 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     });
   };
 
-  const openMovieExternally = async (
-    query: string,
-    options: Array<{ url: string }> = []
-  ): Promise<{ opened: boolean; pendingUnlock: boolean }> => {
-    const safeUrl = options.find((option) => /^https:\/\/(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(option.url))?.url
-      || `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-    try {
-      const result = await nativeOpenYouTubeMedia({ query, url: safeUrl });
-      return result;
-    } catch (error) {
-      reportMediaPlaybackError(error, 'TabAssistant.openMovieExternally');
-      return { opened: false, pendingUnlock: false };
-    }
+  const openMovieInApp = (query: string, url?: string): void => {
+    const cleanQuery = query.trim() || 'video';
+    setShowMiniBrowser(true);
+    onSetWebMediaPlayerVisible(false);
+    onNavigateTab('web');
+    window.setTimeout(() => {
+      const action = url
+        ? { type: 'open_url' as const, url, label: cleanQuery, speechReply: '', actionLabel: `Mở trong trình duyệt nội bộ: ${cleanQuery}` }
+        : { type: 'search' as const, query: cleanQuery, source: 'youtube' as const, speechReply: '', actionLabel: `Tìm video trong ứng dụng: ${cleanQuery}` };
+      const result = miniBrowserRef.current?.dispatchAction(action);
+      if (!result?.ok) showCapsuleNotice({ severity: 'warning', title: 'Chưa mở được trình duyệt nội bộ', message: 'Anh vào tab Web và mở lại kết quả video giúp em.' });
+    }, 120);
   };
 
   const speakAndGlow = (
@@ -2014,54 +2012,48 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media') {
         const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
 
-        // Assistant voice movie requests deliberately use a safe external-player
-        // handoff. Do not mount TabWeb/AssistantMiniBrowser or start the in-app
-        // YouTube iframe from the voice coroutine until device crash evidence exists.
         if (mediaKind === 'movie') {
           setLoading(true);
           try {
             const [movieRes, outcome] = await Promise.all([
               lookupMoviePublic(localIntent.query),
-              triggerPlayMusic(localIntent.query, '', 'movie', true),
+              triggerPlayMusic(localIntent.query, '', 'movie', false),
             ]);
-            const launch = await openMovieExternally(localIntent.query, outcome.searchResult.externalOptions);
-            const movieConfirmation = launch.pendingUnlock
-              ? 'Màn hình đang khóa. Em sẽ mở YouTube khi anh mở khóa điện thoại.'
-              : launch.opened
-                ? 'Đang mở video bằng YouTube. Nếu chưa mở được, anh có thể chọn liên kết bên dưới.'
-                : 'Em chưa mở được YouTube tự động. Anh chọn nút YouTube bên dưới để mở video.';
-            const movieSummaryMsg = `${movieRes.ttsSummary}\n\n${movieConfirmation}`;
+            const hasInAppTrack = Boolean(outcome.track?.playableInApp && outcome.track.youtubeVideoId);
+            if (hasInAppTrack) {
+              onSetWebMediaPlayerVisible(true);
+              setShowMiniBrowser(false);
+              onNavigateTab('web');
+            } else {
+              openMovieInApp(localIntent.query, outcome.searchResult.externalOptions[0]?.url);
+            }
+            const movieConfirmation = hasInAppTrack
+              ? 'Đang mở phim bằng trình phát video trong ứng dụng.'
+              : 'Đang mở kết quả phim trong trình duyệt nội bộ ở tab Web.';
             onAddMessage({
               id: `msg-${Date.now()}-movie`,
               role: 'assistant',
-              text: movieSummaryMsg,
+              text: `${movieRes.ttsSummary}\\n\\n${movieConfirmation}`,
               timestamp: new Date().toISOString(),
               mediaOptions: outcome.searchResult.externalOptions.map((option) => ({
-                id: option.id,
-                label: option.label,
-                url: option.url,
+                id: option.id, label: option.label, url: option.url,
               })),
               movieInfo: {
-                title: movieRes.title,
-                year: movieRes.year,
-                genre: movieRes.genre,
-                summary: movieRes.summary,
-                thumbnailUrl: movieRes.thumbnailUrl,
-                links: movieRes.links,
+                title: movieRes.title, year: movieRes.year, genre: movieRes.genre,
+                summary: movieRes.summary, thumbnailUrl: movieRes.thumbnailUrl, links: movieRes.links,
               },
               actionSummary: `Kết quả video: ${movieRes.title}`,
             });
-            if (settings.assistantReadAloud) {
-              speakAndGlow(movieConfirmation, false);
-            }
+            if (settings.assistantReadAloud) speakAndGlow(movieConfirmation, false);
           } catch (error) {
             reportMediaPlaybackError(error, 'TabAssistant.voiceMovieSearch');
+            showCapsuleNotice({ severity: 'warning', title: 'Không mở được video', message: 'Trình phát nội bộ gặp lỗi. Anh có thể thử lại trong tab Web.' });
             onAddMessage({
               id: `msg-${Date.now()}-movie-error`,
               role: 'assistant',
-              text: 'Chưa lấy được thông tin hoặc liên kết video. Ứng dụng đã không khởi chạy trình phát nhúng để tránh lỗi làm gián đoạn phiên làm việc.',
+              text: 'Không mở được video trong ứng dụng lúc này. Anh thử lại trong tab Web nhé.',
               timestamp: new Date().toISOString(),
-              actionSummary: 'Video fallback an toàn',
+              actionSummary: 'Lỗi trình phát video đã được cô lập',
             });
           } finally {
             setLoading(false);
@@ -3026,19 +3018,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           const artist = action.artist || '';
           let outcome: Awaited<ReturnType<typeof triggerPlayMusic>>;
           if (mediaKind === 'movie') {
-            // Never enter the WebView/YouTube iframe player for voice movie commands.
-            // Use the guarded native Intent path; links remain available as manual fallback.
-            closeAndStopMedia();
-            setActiveEmbed(null);
-            onSetWebMediaPlayerVisible(false);
-            setMediaViewMode('hidden');
-            outcome = await triggerPlayMusic(title, artist, 'movie', true);
-            const launch = await openMovieExternally(title, outcome.searchResult.externalOptions);
-            musicSpokenReply = launch.pendingUnlock
-              ? 'Màn hình đang khóa. Em sẽ mở YouTube khi anh mở khóa điện thoại.'
-              : launch.opened
-                ? 'Đang mở video bằng YouTube.'
-                : 'Em chưa mở được YouTube tự động. Anh có thể bấm liên kết YouTube bên dưới.';
+            outcome = await triggerPlayMusic(title, artist, 'movie', false);
+            if (outcome.track?.playableInApp && outcome.track.youtubeVideoId) {
+              onSetWebMediaPlayerVisible(true);
+              setShowMiniBrowser(false);
+              onNavigateTab('web');
+              musicSpokenReply = 'Đang mở phim bằng trình phát video trong ứng dụng.';
+            } else {
+              openMovieInApp(title, outcome.searchResult.externalOptions[0]?.url);
+              musicSpokenReply = 'Đang mở kết quả phim trong trình duyệt nội bộ ở tab Web.';
+            }
           } else {
             closeAndStopMedia();
             setActiveEmbed(null);
@@ -4121,12 +4110,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                       <button
                         key={opt.id + opt.label}
                         type="button"
-                        onClick={() => {
-                          void (async () => {
-                            try { await openDeepLink(opt.url, opt.url); }
-                            catch (error) { reportMediaPlaybackError(error, 'TabAssistant.mediaLinkIntent'); }
-                          })();
-                        }}
+                        onClick={() => openMovieInApp(msg.movieInfo?.title || opt.label, opt.url)}
                         className="btn-glass-secondary min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
                       >
                         {opt.label}
@@ -4166,7 +4150,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                           <button
                             key={idx}
                             type="button"
-                            onClick={() => openDeepLink(lk.url, lk.url)}
+                            onClick={() => openMovieInApp(msg.movieInfo?.title || lk.label, lk.url)}
                             className="btn-glass-3d min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
                           >
                             {lk.label}
