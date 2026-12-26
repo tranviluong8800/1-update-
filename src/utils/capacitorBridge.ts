@@ -2835,7 +2835,41 @@ export async function nativeSetBackgroundAssistantEnabled(
 export async function nativeGetAdaptiveVoiceDiagnostics(): Promise<AdaptiveVoiceDiagnosticsSnapshot | null> {
   if (!isNativeAndroid() || !ViLuongBridge?.getAdaptiveVoiceDiagnostics) return null;
   try {
-    return await ViLuongBridge.getAdaptiveVoiceDiagnostics();
+    const [rawValue, backgroundStatus] = await Promise.all([
+      ViLuongBridge.getAdaptiveVoiceDiagnostics(),
+      ViLuongBridge.getBackgroundAssistantStatus?.().catch(() => null),
+    ]);
+    // Native Java uses activeEngineReason/transitionLog, while the UI model
+    // uses activeEngineDetail/transitionHistory. Normalize both here so the
+    // diagnostic screen never prints "undefined" or silently drops transitions.
+    const raw = rawValue as AdaptiveVoiceDiagnosticsSnapshot & {
+      activeEngineReason?: string;
+      transitionLog?: Array<{ timestamp?: number; fromMode?: string; toMode?: string; reason?: string }>;
+      roleAssistantHeld?: boolean;
+      voiceInteractionServiceActive?: boolean;
+    };
+    const transitionHistory = Array.isArray(raw.transitionHistory) && raw.transitionHistory.length > 0
+      ? raw.transitionHistory
+      : (raw.transitionLog || []).map((entry) => ({
+          ts: Number(entry.timestamp || 0),
+          mode: String(entry.toMode || entry.fromMode || 'UNKNOWN'),
+          reason: String(entry.reason || ''),
+        }));
+    return {
+      ...raw,
+      activeEngineDetail: raw.activeEngineDetail || raw.activeEngineReason || backgroundStatus?.activeEngineDetail || '',
+      transitionHistory,
+      backgroundToggleEnabled: backgroundStatus?.enabled ?? raw.backgroundToggleEnabled ?? false,
+      serviceRunning: backgroundStatus?.serviceRunning ?? raw.serviceRunning ?? false,
+      micFgsActive: backgroundStatus?.micFgsActive ?? raw.micFgsActive ?? false,
+      audioRecordHealthy: raw.audioRecordHealthy ?? backgroundStatus?.audioRecordHealthy ?? false,
+      audioRecordError: raw.audioRecordError || backgroundStatus?.audioRecordError || '',
+      wakeLoopMonitoring: raw.wakeLoopMonitoring ?? backgroundStatus?.wakeLoopMonitoring ?? false,
+      wakeListeningActuallyReady: raw.wakeListeningActuallyReady ?? backgroundStatus?.waitingForWakeWord ?? false,
+      isDefaultAssistant: raw.isDefaultAssistant ?? raw.roleAssistantHeld ?? false,
+      voiceInteractionServiceConnected: raw.voiceInteractionServiceConnected ?? raw.voiceInteractionServiceActive ?? false,
+      summaryNote: raw.summaryNote || backgroundStatus?.activeEngineDetail || '',
+    };
   } catch {
     return null;
   }
