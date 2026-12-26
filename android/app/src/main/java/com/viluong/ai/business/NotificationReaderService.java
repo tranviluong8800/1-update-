@@ -1955,6 +1955,13 @@ public class NotificationReaderService extends NotificationListenerService {
             return;
         }
 
+        // Determine whether this event will actually enter the native TTS queue.
+        // Do not mark it as read when the reader is disabled or DND suppresses speech.
+        boolean globalTtsEnabled = prefs.getBoolean(KEY_TTS_ENABLED, true) && !"off".equals(readMode);
+        boolean readerTileEnabled = isReaderEnabled(this);
+        boolean dndSuppressed = shouldSuppressSpeechForDnd(this);
+        boolean willSpeakNative = globalTtsEnabled && readerTileEnabled && !dndSuppressed;
+
         long now = System.currentTimeMillis();
 
         int notifId = sbn.getId();
@@ -1971,7 +1978,7 @@ public class NotificationReaderService extends NotificationListenerService {
         String contentHash = sha256NotificationContent(sender, message);
         String readOnceKey = notificationIdentityPrefix(pkg, sbn.getTag(), notifId)
                 + "|" + contentHash;
-        if (!markNotificationReadOnce(readOnceKey, now)) {
+        if (willSpeakNative && !markNotificationReadOnce(readOnceKey, now)) {
             Log.d(TAG, "NOTIFICATION_TTS_DEDUPED: package=" + pkg + ", id=" + notifId);
             return;
         }
@@ -2057,20 +2064,8 @@ public class NotificationReaderService extends NotificationListenerService {
                 spoken
         );
 
-        // Global notification TTS preference.
-        boolean globalTtsEnabled = prefs.getBoolean(
-                KEY_TTS_ENABLED,
-                true
-        ) && !"off".equals(readMode);
-
-        // Independent Quick Settings notification-reader switch.
-        boolean readerTileEnabled = isReaderEnabled(this);
-
         // Notification Reader only speaks the selected notification text.
         // It does not ask to create orders or launch the Assistant Work bubble.
-        boolean willSpeakNative = globalTtsEnabled
-                && readerTileEnabled
-                && !shouldSuppressSpeechForDnd(this);
 
         Log.i(
                 TAG,
@@ -2104,7 +2099,7 @@ public class NotificationReaderService extends NotificationListenerService {
             );
         } else if (globalTtsEnabled
                 && readerTileEnabled
-                && shouldSuppressSpeechForDnd(this)) {
+                && dndSuppressed) {
             Log.i(
                     TAG,
                     "Skipped notification TTS because Android Do Not Disturb is active and override toggle is OFF."
