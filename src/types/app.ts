@@ -22,6 +22,8 @@ export interface PaymentDetail {
   bankLogo?: string;
   accountNumber?: string;
   accountName?: string;
+  /** Local receipt date/time, stored as ISO timestamp. */
+  paidAt?: string;
 }
 
 /** A separately recorded receipt against the outstanding order balance. */
