@@ -23,8 +23,12 @@ assert.match(plugin, /public void setHourlyAnnouncementSchedule\(PluginCall call
   'Native bridge must accept selected hours.');
 assert.match(receiver, /setAndAllowWhileIdle\(AlarmManager\.RTC_WAKEUP/,
   'Native scheduling must wake during Doze within Android alarm policy.');
-assert.match(receiver, /AudioCoordinator\.getInstance\(app\)\.enqueueAssistantSpeech\(speech, false\)/,
+assert.match(receiver, /AudioCoordinator\.getInstance\(app\)\.enqueueAssistantSpeech\(speech, false, \(\) =>/,
   'Native receiver must enqueue the hourly announcement through the shared assistant speech queue.');
+assert.match(receiver, /final PendingResult pending = goAsync\(\)/,
+  'The receiver must remain alive while native TTS is being queued and spoken.');
+assert.match(receiver, /pending\.finish\(\)/,
+  'The receiver must release its async broadcast hold after TTS completion or timeout.');
 assert.match(receiver, /KEY_LAST_FIRED|KEY_LAST_FIRED/,
   'Receiver must persist the last fired hour to prevent duplicates.');
 assert.match(receiver, /scheduleNext\(app\);/,
