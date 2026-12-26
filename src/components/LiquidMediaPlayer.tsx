@@ -159,7 +159,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const [musicQuality, setMusicQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('music'));
   const [musicQualityNote, setMusicQualityNote] = useState('');
   const [musicAvailableQualities, setMusicAvailableQualities] = useState<string[]>([]);
-  const [capsuleCollapsed, setCapsuleCollapsed] = useState(false);
+  const [dismissedCapsuleTrackId, setDismissedCapsuleTrackId] = useState<string | null>(null);
   const musicQualityRef = useRef<MediaQualityMode>(musicQuality);
   musicQualityRef.current = musicQuality;
 
@@ -778,7 +778,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         const capsuleIsVideo = playerState.activeChannel === 'video' && !!video.currentTrack;
         const capsuleTrack = capsuleIsVideo ? video.currentTrack : music.currentTrack;
         const capsuleChannel = capsuleIsVideo ? video : music;
-        const shouldShowCapsule = !hideFloatingInWebTab && !!capsuleTrack && (
+        const shouldShowCapsule = !hideFloatingInWebTab && !!capsuleTrack && capsuleTrack.id !== dismissedCapsuleTrackId && (
           capsuleIsVideo
             ? (video.isPlaying || !music.isPlaying)
             : playerState.musicViewMode !== 'full'
@@ -797,18 +797,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
             className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+8px)] z-[115] -translate-x-1/2 pointer-events-auto"
             style={{ width: capsuleCollapsed ? 'auto' : 'min(94vw, 390px)' }}
           >
-            {capsuleCollapsed ? (
-              <button
-                type="button"
-                onClick={() => setCapsuleCollapsed(false)}
-                aria-label="Mở viên nang media"
-                title="Mở điều khiển media"
-                className="flex h-9 items-center gap-2 rounded-full border border-white/35 bg-slate-950/95 px-3 text-white shadow-xl backdrop-blur-2xl"
-              >
-                <span className={`h-2.5 w-2.5 rounded-full ${capsuleChannel.isPlaying ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`} />
-                {capsuleIsVideo ? <Film className="h-4 w-4" /> : <Music2 className="h-4 w-4" />}
-              </button>
-            ) : (
+            <div className="flex min-h-[48px] items-center gap-2 rounded-full border border-white/30 bg-slate-950/95 px-2.5 py-1.5 text-white shadow-2xl shadow-black/30 backdrop-blur-2xl ring-1 ring-black/10">
               <div className="flex min-h-[48px] items-center gap-2 rounded-full border border-white/30 bg-slate-950/95 px-2.5 py-1.5 text-white shadow-2xl shadow-black/30 backdrop-blur-2xl ring-1 ring-black/10">
                 <button
                   type="button"
@@ -843,24 +832,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCapsuleCollapsed(true)}
-                  aria-label="Thu gọn viên nang media"
-                  title="Thu gọn"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-white/15"
-                >
-                  <EyeOff className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => capsuleIsVideo ? stopVideo(true) : stopMusic(true)}
-                  aria-label="Đóng media"
-                  title="Dừng và đóng"
+                  onClick={() => setDismissedCapsuleTrackId(capsuleTrack.id)}
+                  aria-label="Đóng popup media"
+                  title="Đóng popup"
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-rose-500/30 hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
-            )}
           </div>
         );
       })()}
