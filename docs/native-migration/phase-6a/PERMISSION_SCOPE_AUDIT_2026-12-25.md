@@ -19,8 +19,8 @@
 | ACCESS_FINE/COARSE_LOCATION | Weather/Maps/location services; runtime request alias location | Cần runtime; chỉ yêu cầu khi user bật tính năng định vị |
 | READ_CONTACTS | findBestContactPhone/lookup contacts | Cần khi tra cứu contact; phân biệt với việc user chọn một contact qua system picker |
 | WRITE_CONTACTS | syncCustomerToPhoneContacts; alias contactsWrite | Cần khi user bật đồng bộ danh bạ |
-| CALL_PHONE | Manifest còn khai báo quyền; phone helper hiện luôn mở ACTION_DIAL và không đọc quyền CALL_PHONE | Không còn đường gọi trực tiếp trong helper; giữ quyền trong manifest cho tới khi kiểm tra toàn bộ call graph và bản phát hành, không xin quyền trong flow gọi hiện tại |
-| SEND_SMS | Native plugin sendSms gọi SmsManager trực tiếp khi có permission | Side effect gửi SMS; chưa tìm thấy call site frontend trực tiếp trong các file đã kiểm tra; cần xác minh trước khi giữ |
+| CALL_PHONE | Đã gỡ khỏi Manifest; mọi luồng gọi dùng ACTION_DIAL / system dialer | Không có native direct-call path; Android dialer giữ bước xác nhận cuộc gọi cuối |
+| SEND_SMS | Đã gỡ khỏi Manifest; bridge sendSms tương thích cũ chuyển sang ACTION_SENDTO và trả composerOpened, không gửi trực tiếp | Người dùng phải tự bấm Gửi trong ứng dụng SMS; không còn SmsManager side effect |
 | QUERY_ALL_PACKAGES | Đã gỡ khỏi Manifest; PackageManager list bị Android giới hạn theo MAIN/LAUNCHER và package allowlist; LauncherApps xử lý hồ sơ khả dụng | Không yêu cầu quyền toàn bộ; còn phải kiểm tra Android 11+/HONOR để xác nhận danh sách app, ngân hàng, notification monitor và hồ sơ kép |
 | CAMERA | setFlashlight() dùng CameraManager và request alias camera | Dùng cho đèn pin; tên quyền Camera có thể làm user hiểu là app chụp ảnh, UI phải giải thích đúng chức năng |
 | BLUETOOTH_CONNECT/SCAN | Bridge request runtime permission khi kết nối/quét máy in | Cần cho Bluetooth printer; test Android 12+ và khi revoke |
@@ -40,11 +40,11 @@ Hàm `isContactsAndSmsGrantedInternal()` hiện chỉ phản ánh READ_CONTACTS;
 
 `dialPhoneNumberInternal()` hiện luôn dùng `Intent.ACTION_DIAL`, không còn nhánh `ACTION_CALL` kể cả khi CALL_PHONE được cấp. Assistant chỉ gọi helper sau khi người dùng bấm nút xác nhận “Gọi ngay”; sau đó Android dialer vẫn yêu cầu người dùng xác nhận cuộc gọi lần cuối. Regression `nativeAssistantCallConfirmation.test.ts`, `nativePermissionScope.test.ts` và `nativeDialerConfirmationBoundary.test.ts` khóa hành vi này.
 
-Không kết luận có thể xóa quyền CALL_PHONE khỏi Manifest cho tới khi kiểm tra toàn bộ call graph và tích hợp cũ. Luồng exported intent cũng đã có source mitigation: HMAC Keystore cho intent nội bộ, loại bỏ command text từ intent ngoài và kiểm tra default-assistant role; runtime companion APK/HONOR vẫn cần test.
+CALL_PHONE đã được gỡ sau khi xác minh phone helper luôn dùng ACTION_DIAL; không còn quyền tự khởi phát cuộc gọi. Luồng exported intent cũng đã có source mitigation: HMAC Keystore cho intent nội bộ, loại bỏ command text từ intent ngoài và kiểm tra default-assistant role; runtime companion APK/HONOR vẫn cần test.
 
 ## 4. SMS direct capability
 
-Native Plugin có `sendSms()` gọi `SmsManager.sendTextMessage()` khi SEND_SMS được cấp. Trong các frontend file đã kiểm tra (`App.tsx`, `TabAssistant.tsx`, `capacitorBridge.ts`) chưa tìm thấy call site trực tiếp; assistant hiện mở SMS composer và yêu cầu người dùng bấm Gửi. Không kết luận SMS direct method đang được sử dụng; cần kiểm tra dependency/call graph trước khi xóa hoặc giữ.
+Legacy Native `sendSms()` bridge hiện dùng `ACTION_SENDTO` giống luồng SMS composer chung; không gọi `SmsManager`, không yêu cầu `SEND_SMS` và trả `sent=false` / `composerOpened=true` để không báo đã gửi trước khi người dùng bấm Gửi. Không có frontend call site trực tiếp trong các file ứng dụng đã kiểm tra; TypeScript result type vẫn giữ tương thích và bổ sung trạng thái composer.
 
 ## 5. Permission-protected exported services
 
@@ -59,7 +59,7 @@ Các service exported quan trọng có manifest permission bảo vệ:
 ## 6. Test matrix trước nghiệm thu
 
 1. Từng quyền denied/allowed/revoked khi app chạy và khi nền.
-2. Chỉ grant READ_CONTACTS; chỉ grant CALL_PHONE; chỉ grant SEND_SMS; đảm bảo UI không yêu cầu quá quyền không liên quan.
+2. Chỉ cấp READ_CONTACTS: kiểm tra luồng danh bạ; xác nhận ACTION_DIAL và ACTION_SENDTO vẫn mở bình thường mà không xin CALL_PHONE/SEND_SMS.
 3. Voice command call khi app được default assistant và khi không được chọn; third-party explicit Intent phải bị chặn.
 4. Notification Listener revoke; service rebind không giả báo enabled.
 5. Bluetooth scan/connect permission trên Android 12+ và HONOR MagicOS.
@@ -115,3 +115,12 @@ Commit 89e973dbd2e57de84f4b5f3661203c3a3693ce1e thêm:
 - Native app inventory tiếp tục dùng `getInstalledApplications()` trên tập package Android cho phép nhìn thấy; các hồ sơ có thể truy cập tiếp tục được duyệt qua `LauncherApps`. Voice lookup dùng cùng tập nhìn thấy và chỉ mở app có launch intent.
 - Guard mới kiểm tra Manifest không xin quyền tổng, launcher visibility query, package allowlist và hai luồng inventory/voice lookup.
 - **Chưa đóng nghiệm thu runtime:** phải xác nhận trên Android 11+ và HONOR/MagicOS rằng app list, notification-monitor, default SMS/dialer và app clone/work profile hoạt động như trước. Không bật lại `QUERY_ALL_PACKAGES` để khắc phục thiếu package; chỉ bổ sung package query cụ thể sau khi xác minh tên package.
+
+
+## 12. Loại bỏ quyền gọi điện/SMS trực tiếp — 26-12-2026
+
+- Gỡ `CALL_PHONE` và `SEND_SMS` khỏi Manifest. Không có nhánh `ACTION_CALL` hoặc `SmsManager.sendTextMessage` trong native flow.
+- `dialPhoneNumberInternal` giữ `ACTION_DIAL`; Assistant cần xác nhận trước khi mở dialer và Android dialer tiếp tục yêu cầu người dùng xác nhận lần cuối.
+- Legacy bridge `sendSms` được giữ tương thích nhưng chỉ mở `ACTION_SENDTO`; kết quả trả `sent=false`, `composerOpened=true`. Việc mở composer không bị báo nhầm là gửi thành công.
+- Regression `nativePermissionScope.test.ts` xác nhận không còn hai quyền, không còn direct SmsManager và giữ nguyên composer/dialer.
+- Còn cần thử trên HONOR/MagicOS: mở dialer/SMS composer khi cả hai quyền đều không tồn tại trong Manifest, và xác nhận app không hiện permission prompt.

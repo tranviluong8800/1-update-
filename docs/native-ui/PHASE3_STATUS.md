@@ -281,3 +281,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Đường mã hóa mặc định `NativePayloadCipher.encrypt()` hiện chỉ dùng alias đang tồn tại; không tự tạo alias mới nếu khóa cũ mất hoặc database được phục hồi thiếu Keystore.
 - Mọi đường ghi snapshot/staging/đơn hàng/khách hàng/kho đều lấy quyết định từ Room: chỉ cho phép khởi tạo alias khi không có bất kỳ IV/ciphertext nào trong năm bảng payload. Khi đã có ciphertext hoặc không đọc được trạng thái DB, chỉ dùng existing-key path và fail-closed.
 - Điều này ngăn thao tác lưu mới vô tình tạo khóa thay thế làm các bản ghi mã hóa cũ tiếp tục không đọc được. Regression `nativeRoomPiiPrivacy.test.ts` khóa policy này cùng các parser/CRUD chính.
+
+
+## Thu gọn quyền gọi điện và SMS — 26-12-2026
+
+- Gỡ hai quyền `CALL_PHONE` và `SEND_SMS`; gọi điện dùng system dialer, SMS dùng system composer nên app không cần tự gọi hoặc tự gửi.
+- Bridge `sendSms` cũ giữ nguyên tên cho tương thích nhưng chuyển sang `ACTION_SENDTO`, trả `sent=false` / `composerOpened=true`; user bấm Gửi trong app SMS mới gửi.
+- Không xóa các luồng tìm số liên hệ, xác nhận cuộc gọi hoặc soạn tin nhắn. Guard phải xác nhận không có SmsManager/direct ACTION_CALL.

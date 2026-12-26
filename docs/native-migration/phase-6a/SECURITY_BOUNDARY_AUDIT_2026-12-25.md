@@ -567,3 +567,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - The default `NativePayloadCipher.encrypt()` is now existing-key-only. Application writes explicitly select the key policy from current Room DB state; a new alias is permitted only when all five payload tables contain no IV/ciphertext. Any DB inspection error is treated as ciphertext-present and blocks key initialization.
 - Updated snapshot import, staging, raw-record and Native sales CRUD encryption call sites to pass this DB-derived policy. Existing encrypted rows therefore cannot be silently stranded by a newly generated alias after restore/key loss; write attempts fail closed until the original key is available.
 - Legacy all-plaintext databases can still initialize a key safely, and their payloadJson rows are migrated transactionally with exact read-back verification. Runtime key-loss/restore remains an Android test gate.
+
+
+## Addendum 18 — Remove direct-call and direct-SMS permissions (26-12-2026)
+
+- Removed `CALL_PHONE` and `SEND_SMS` from the manifest after the native phone helper was confirmed to use only `ACTION_DIAL` and no direct-call branch exists.
+- Kept the old `sendSms` bridge method for compatibility, but it now opens `ACTION_SENDTO` and explicitly returns `sent=false` / `composerOpened=true`; it never calls `SmsManager` and never claims a text was sent before the user confirms inside the SMS app.
+- Added regression coverage that both manifest permissions stay absent, direct SMS sending remains absent, and the system dialer/SMS composer paths remain available. HONOR/MagicOS UI and permission-prompt testing remains open.

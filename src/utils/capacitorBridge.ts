@@ -394,7 +394,7 @@ export interface ViLuongBridgePlugin {
     message?: string;
     error?: string;
   }>;
-  sendSms: (options: { phone: string; message: string }) => Promise<{ sent: boolean }>;
+  sendSms: (options: { phone: string; message: string }) => Promise<{ sent: boolean; composerOpened?: boolean; error?: string }>;
   startWakeWordService: () => Promise<{ active: boolean }>;
   stopWakeWordService: () => Promise<{ active: boolean }>;
   getBackgroundAssistantStatus: () => Promise<BackgroundAssistantStatusSnapshot>;

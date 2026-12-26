@@ -59,7 +59,6 @@ import android.provider.Telephony;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.speech.SpeechRecognizer;
-import android.telephony.SmsManager;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.CookieManager;
@@ -3068,24 +3067,29 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void sendSms(PluginCall call) {
-        String phone = call.getString("phone", "");
+        String phone = call.getString("phone", "").trim();
         String message = call.getString("message", "");
-        boolean sent = false;
-        if (!phone.isEmpty() && getContext().checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
-            try {
-                SmsManager smsManager = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    ? getContext().getSystemService(SmsManager.class)
-                    : SmsManager.getDefault();
-                if (smsManager != null) {
-                    smsManager.sendTextMessage(phone, null, message, null, null);
-                    sent = true;
-                }
-            } catch (Exception ignored) {
-                sent = false;
-            }
-        }
         JSObject ret = new JSObject();
-        ret.put("sent", sent);
+        if (phone.isEmpty()) {
+            ret.put("sent", false);
+            ret.put("composerOpened", false);
+            ret.put("error", "Thiếu số điện thoại nhận SMS.");
+            call.resolve(ret);
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(phone)));
+            intent.putExtra("sms_body", message);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            // Opening the editor is not equivalent to sending; the user must tap Send.
+            ret.put("sent", false);
+            ret.put("composerOpened", true);
+        } catch (Exception error) {
+            ret.put("sent", false);
+            ret.put("composerOpened", false);
+            ret.put("error", error.getMessage() != null ? error.getMessage() : "Không mở được trình soạn SMS.");
+        }
         call.resolve(ret);
     }
 
