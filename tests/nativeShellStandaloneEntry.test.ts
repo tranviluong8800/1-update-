@@ -39,6 +39,10 @@ assert.ok(migration.includes('class NativeDataMigrationActivity : Activity()')
   && migration.includes('loadDataWithBaseURL')
   && migration.includes('KEY_COMPLETE'),
   'Legacy data migration must use a minimal same-origin Android WebView, not Capacitor or the old React UI.');
+assert.ok(!migration.includes('BridgeActivity')
+  && !migration.includes('registerPlugin(')
+  && !migration.includes('getBridge()'),
+  'The one-time data migration must not boot Capacitor or register the old React bridge.');
 assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
   && manifest.includes('android:name=".NativeShellActivity"')
   && manifest.includes('android:name=".NativeDataMigrationActivity"'),
