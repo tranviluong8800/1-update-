@@ -152,7 +152,6 @@ interface LiquidMediaPlayerProps {
 }
 
 export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
-  activeTab,
   onNavigateToTab,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() => getMediaPlayerState());
