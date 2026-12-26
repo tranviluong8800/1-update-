@@ -184,6 +184,8 @@ export interface NativeGoogleDrivePlugin {
 
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
+  showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
+  cancelAppLiveUpdateNotice?: () => Promise<{ cancelled: boolean }>;
   openNativeShell?: (options: { uid: string }) => Promise<{ opened: boolean }>;
   consumePendingNativeShellTab?: () => Promise<{ tab?: string }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
@@ -723,6 +725,21 @@ const NativeDataMigration = Capacitor.isNativePlatform() ? registerPlugin<Native
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+export async function nativeShowAppLiveUpdateNotice(options: { title?: string; message: string; severity?: string; durationMs?: number }): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.showAppLiveUpdateNotice) return false;
+  try {
+    const result = await ViLuongBridge.showAppLiveUpdateNotice(options);
+    return Boolean(result?.posted);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeCancelAppLiveUpdateNotice(): Promise<void> {
+  if (!isNativeAndroid() || !ViLuongBridge?.cancelAppLiveUpdateNotice) return;
+  try { await ViLuongBridge.cancelAppLiveUpdateNotice(); } catch { /* Keep UI notice dismissal safe. */ }
 }
 
 export interface NativeDatabaseBackupPlugin {
