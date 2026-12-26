@@ -245,6 +245,9 @@ async function searchBackendMediaEndpoint(
       thumbnailUrl?: string;
       youtubeVideoId?: string;
       audioPreviewUrl?: string;
+      /** Verified direct MP4/HLS/DASH URL, when the backend has rights to provide it. */
+      directPlaybackUrl?: string;
+      mediaMimeType?: string;
       durationSec?: number;
       externalUrl: string;
     }>;
@@ -255,8 +258,11 @@ async function searchBackendMediaEndpoint(
   return data.items
     .filter((item) => {
       const hasYt = Boolean(item.youtubeVideoId && VALID_YT_ID.test(item.youtubeVideoId));
-      const hasAudio = Boolean(item.audioPreviewUrl && item.audioPreviewUrl.startsWith('https://'));
-      return hasYt || hasAudio;
+      const hasAudio = Boolean(item.audioPreviewUrl && /^https?:\/\//i.test(item.audioPreviewUrl));
+      const hasDirectVideo = Boolean(
+        kind === 'movie' && item.directPlaybackUrl && /^https?:\/\//i.test(item.directPlaybackUrl)
+      );
+      return hasYt || hasAudio || hasDirectVideo;
     })
     .map((item) => ({
       ...item,

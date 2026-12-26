@@ -1202,7 +1202,9 @@ public class ViLuongBridgePlugin extends Plugin {
             JSONArray queue = new JSONArray(queueJson);
             int index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt("track_index", 0)));
             JSONObject track = queue.optJSONObject(index);
-            boolean active = track != null;
+            String channel = prefs.getString("channel", "music");
+            boolean active = track != null && "music".equalsIgnoreCase(channel);
+            ret.put("channel", channel);
             ret.put("active", active);
             ret.put("trackId", active ? track.optString("id", "") : "");
             ret.put("title", active ? track.optString("title", "") : "");

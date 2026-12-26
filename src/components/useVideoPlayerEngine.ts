@@ -5,7 +5,7 @@ import {
   MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -29,6 +29,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const activeTrackRef = useRef(playerState.video.currentTrack);
   const isPlayingRef = useRef(false);
   const pauseRequestedByInterruptRef = useRef(false);
+  const directNativeVideoRef = useRef(false);
   const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
   configRef.current = { savedVolume, videoMuted, videoPlaybackRate };
   activeTrackRef.current = playerState.video.currentTrack;
@@ -71,10 +72,55 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       return;
     }
     const track = playerState.video.currentTrack;
-    if (!track || !track.playableInApp || track.isSearchOnly || !track.youtubeVideoId) {
+    if (!track || !track.playableInApp || track.isSearchOnly
+        || (!track.youtubeVideoId && !track.directPlaybackUrl)) {
       stopEngine(); resumeSnapshotRef.current = null; return;
     }
     if (playerState.activeChannel !== 'video') { stopEngine(); return; }
+
+    if (isNativeAndroid() && track.directPlaybackUrl) {
+      let cancelled = false;
+      directNativeVideoRef.current = true;
+      const nativeController: MediaPlaybackController = {
+        kind: 'movie',
+        isPlaying: () => getMediaPlayerState().video.isPlaying,
+        pauseForInterrupt: () => { void nativeControlMusicPlayback('pause', { byUser: false }); },
+        resumeFromInterrupt: () => { void nativeControlMusicPlayback('play', { byUser: false }); },
+        applyEffectiveVolume: () => { /* Android STREAM_MUSIC owns output volume. */ },
+        stopAndRelease: () => { void nativeControlMusicPlayback('stop', { byUser: false }); },
+      };
+      audioTaskManager.registerMediaController(nativeController);
+      _updateChannelTelemetry('video', { isLoading: true, isPlaying: false, errorMessage: null });
+      void nativeOpenVideoPlayer({
+        url: track.directPlaybackUrl,
+        title: track.title,
+        artist: track.artist,
+        mimeType: track.mediaMimeType,
+      }).then((result) => {
+        if (cancelled) return;
+        _updateChannelTelemetry('video', {
+          isLoading: false,
+          isPlaying: Boolean(result.ok),
+          errorMessage: result.ok ? null : (result.error || 'Không mở được video Media3.'),
+        });
+      });
+      return () => {
+        cancelled = true;
+        audioTaskManager.unregisterMediaController(nativeController);
+        if (directNativeVideoRef.current) {
+          directNativeVideoRef.current = false;
+          void nativeControlMusicPlayback('stop', { byUser: false });
+        }
+      };
+    }
+    if (!track.youtubeVideoId) {
+      stopEngine();
+      _updateChannelTelemetry('video', {
+        isLoading: false, isPlaying: false,
+        errorMessage: 'Nguồn video không có URL trực tiếp hợp lệ hoặc YouTube ID.',
+      });
+      return;
+    }
     if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
     const resumeSnapshot = resumeSnapshotRef.current;
     let cancelled = false;
@@ -234,10 +280,42 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    let cancelled = false;
+    void import('../utils/capacitorBridge').then(async ({ getBridge }) => {
+      const bridge = getBridge();
+      if (!bridge || cancelled) return;
+      handle = await bridge.addListener('nativeMediaState', (data: any) => {
+        if (data?.channel !== 'video') return;
+        _updateChannelTelemetry('video', {
+          isPlaying: Boolean(data.playing),
+          isLoading: Boolean(data.loading),
+          currentTimeSec: Math.max(0, Number(data.positionMs || 0) / 1000),
+          durationSec: Number(data.durationMs) > 0 ? Number(data.durationMs) / 1000 : undefined,
+          errorMessage: data.error || null,
+        });
+      });
+      if (cancelled && handle) void handle.remove();
+    });
+    return () => {
+      cancelled = true;
+      if (handle) void handle.remove();
+    };
+  }, []);
+
   useEffect(() => subscribeMediaPlayerCommands((command) => {
     if (command.target !== 'video') return;
     const track = activeTrackRef.current;
-    if (command.type === 'stop') { stopEngine(); return; }
+    if (command.type === 'stop') {
+      stopEngine();
+      if (directNativeVideoRef.current) {
+        directNativeVideoRef.current = false;
+        void nativeControlMusicPlayback('stop', { byUser: false });
+      }
+      return;
+    }
     if (!track || !playerRef.current || !readyRef.current) return;
     if (command.type === 'play') {
       audioTaskManager.notifyMediaPlaybackState(true, Boolean(command.byUser));

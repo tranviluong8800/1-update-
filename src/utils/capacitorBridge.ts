@@ -283,6 +283,9 @@ export interface ViLuongBridgePlugin {
     startIndex: number;
     volume: number;
   }) => Promise<{ ok: boolean; service?: string; error?: string }>;
+  openNativeVideoPlayer?: (options: {
+    url: string; title: string; artist?: string; mimeType?: string;
+  }) => Promise<{ ok: boolean; player?: string; error?: string }>;
   controlNativeMusicPlayback?: (options: {
     action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
     positionMs?: number;
@@ -2520,6 +2523,7 @@ export interface NativeMusicPlaybackSnapshot {
   explicitlyStopped?: boolean;
   stoppedTrackId?: string;
   error?: string;
+  channel?: 'music' | 'video';
 }
 
 // Serialize Native Music start/stop/transport commands. A delayed previous
@@ -2570,6 +2574,20 @@ export async function nativeControlMusicPlayback(
       return false;
     }
   });
+}
+
+export async function nativeOpenVideoPlayer(options: {
+  url: string; title: string; artist?: string; mimeType?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.openNativeVideoPlayer) {
+    return { ok: false, error: 'Trình phát Media3 native chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    const result = await ViLuongBridge.openNativeVideoPlayer(options);
+    return { ok: Boolean(result?.ok), error: result?.error };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
 }
 
 export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlaybackSnapshot | null> {
