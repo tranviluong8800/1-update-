@@ -2765,110 +2765,46 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     public static ContactLookupResult findBestContactPhone(Context ctx, String rawQuery, String fallbackPhone) {
-        if (ctx == null) {
-            return new ContactLookupResult(false, rawQuery, "", false);
-        }
+        if (ctx == null) return new ContactLookupResult(false, rawQuery, "", false);
         String query = rawQuery != null ? rawQuery.trim() : "";
-        String cleanFallback = fallbackPhone != null ? fallbackPhone.trim() : "";
         boolean hasContactsPerm = ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
-
-        if (!cleanFallback.isEmpty()) {
-            return new ContactLookupResult(true, query.isEmpty() ? cleanFallback : query, cleanFallback, hasContactsPerm);
-        }
-
+        // Name-based requests never trust AI/customer-cache fallback numbers.
         String directPhone = extractDirectPhoneDigits(query);
-        if (!directPhone.isEmpty()) {
-            return new ContactLookupResult(true, directPhone, directPhone, hasContactsPerm);
-        }
-
-        if (query.isEmpty() || !hasContactsPerm) {
-            return new ContactLookupResult(false, query, "", hasContactsPerm);
-        }
-
+        if (!directPhone.isEmpty()) return new ContactLookupResult(true, directPhone, directPhone, hasContactsPerm);
+        if (query.isEmpty() || !hasContactsPerm) return new ContactLookupResult(false, query, "", hasContactsPerm);
         String normQuery = normalizeLookupText(query);
         String strippedQuery = stripVietnameseHonorifics(normQuery);
-        if (normQuery.isEmpty()) {
-            return new ContactLookupResult(false, query, "", true);
-        }
-
-        String bestName = query;
-        String bestPhone = "";
-        int bestScore = 0;
-
+        if (normQuery.isEmpty()) return new ContactLookupResult(false, query, "", true);
+        String matchedName = "";
+        String matchedPhone = "";
+        boolean ambiguous = false;
         Cursor cursor = null;
         try {
-            cursor = ctx.getContentResolver().query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                new String[]{
-                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                    ContactsContract.CommonDataKinds.Phone.NUMBER
-                },
-                null,
-                null,
-                null
-            );
+            cursor = ctx.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null);
             if (cursor != null) {
                 while (cursor.moveToNext()) {
                     String displayName = cursor.getString(0);
                     String rawPhone = cursor.getString(1);
                     if (displayName == null || rawPhone == null) continue;
-                    String phoneDigits = rawPhone.replaceAll("[^\\d+]", "");
-                    if (phoneDigits.length() < 6) continue;
-
-                    String normName = normalizeLookupText(displayName);
-                    if (normName.isEmpty()) continue;
-                    String strippedName = stripVietnameseHonorifics(normName);
-
-                    int score = 0;
-                    if (normName.equals(normQuery)) {
-                        score = 120;
-                    } else if (!strippedQuery.isEmpty() && (normName.equals(strippedQuery) || strippedName.equals(strippedQuery))) {
-                        score = 110;
-                    } else if (normName.contains(normQuery)) {
-                        score = 85 - Math.min(20, Math.abs(normName.length() - normQuery.length()));
-                    } else if (!strippedQuery.isEmpty() && strippedQuery.length() >= 2 && normName.contains(strippedQuery)) {
-                        score = 78 - Math.min(20, Math.abs(normName.length() - strippedQuery.length()));
-                    } else if (!strippedQuery.isEmpty() && strippedQuery.contains(normName) && normName.length() >= 3) {
-                        score = 70;
-                    } else {
-                        String[] qTokens = (!strippedQuery.isEmpty() ? strippedQuery : normQuery).split("\\s+");
-                        int matchedTokens = 0;
-                        int totalTokens = 0;
-                        for (String qt : qTokens) {
-                            if (qt.length() < 2) continue;
-                            totalTokens++;
-                            if (normName.contains(qt)) {
-                                matchedTokens++;
-                            }
-                        }
-                        if (totalTokens > 0 && matchedTokens == totalTokens) {
-                            score = 65;
-                        } else if (matchedTokens > 0) {
-                            score = 30 * matchedTokens;
-                        }
-                    }
-
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestName = displayName.trim();
-                        bestPhone = rawPhone.trim();
-                    }
+                    String normalizedPhone = rawPhone.trim();
+                    if (normalizedPhone.replaceAll("[^\\d]", "").length() < 6) continue;
+                    String normalizedName = normalizeLookupText(displayName);
+                    String strippedName = stripVietnameseHonorifics(normalizedName);
+                    boolean exactNameMatch = normalizedName.equals(normQuery) || (!strippedQuery.isEmpty() && (normalizedName.equals(strippedQuery) || strippedName.equals(strippedQuery)));
+                    if (!exactNameMatch) continue;
+                    if (matchedPhone.isEmpty()) { matchedName = displayName.trim(); matchedPhone = normalizedPhone; }
+                    else if (!matchedPhone.replaceAll("[^\\d]", "").equals(normalizedPhone.replaceAll("[^\\d]", ""))) { ambiguous = true; break; }
                 }
             }
         } catch (Exception ignored) {
+            return new ContactLookupResult(false, query, "", hasContactsPerm);
         } finally {
-            if (cursor != null) {
-                try {
-                    cursor.close();
-                } catch (Exception ignored) {
-                }
-            }
+            if (cursor != null) try { cursor.close(); } catch (Exception ignored) {}
         }
-
-        boolean found = bestScore >= 40 && !bestPhone.isEmpty();
-        return new ContactLookupResult(found, bestName, found ? bestPhone : "", true);
+        boolean found = !ambiguous && !matchedPhone.isEmpty();
+        return new ContactLookupResult(found, found ? matchedName : query, found ? matchedPhone : "", true);
     }
-
     public static boolean dialPhoneNumberInternal(Context ctx, String phone) {
         if (ctx == null || phone == null || phone.trim().isEmpty()) return false;
         String cleanDial = phone.trim().replaceAll("[^\\d+*#]", "");
