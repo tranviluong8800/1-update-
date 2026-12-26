@@ -9,7 +9,7 @@ internal object NativeAssistantNavigationCommands {
         if (command.isBlank()) return null
 
         return when {
-            containsAny(command, "tao don", "len don", "lap don", "them don", "mo tao don", "mo len don", "don hang") ->
+            containsAny(command, "tao don", "len don", "lap don", "them don", "mo tao don", "mo len don") ->
                 Route("sales_create", "Đã mở màn hình Tạo đơn. Anh nhập thông tin đơn hàng tại đây.")
             containsAny(command, "mo khach hang", "danh sach khach hang", "xem khach hang", "quan ly khach hang") ->
                 Route("sales_customers", "Đã mở danh sách Khách hàng.")
@@ -17,19 +17,19 @@ internal object NativeAssistantNavigationCommands {
                 Route("sales_inventory", "Đã mở Kho hàng.")
             containsAny(command, "mo hoa don", "in hoa don", "danh sach hoa don") ->
                 Route("sales_invoice", "Đã mở Hóa đơn.")
-            containsAny(command, "mo ban hang", "mo don hang", "danh sach don hang", "quan ly don hang") ->
+            containsAny(command, "mo ban hang", "mo don hang", "xem don hang", "danh sach don hang", "quan ly don hang") ->
                 Route("sales_create", "Đã mở phân hệ Bán hàng.")
             containsAny(command, "mo tong quan", "trang chu", "bang dieu khien") ->
                 Route("overview", "Đã mở màn hình Tổng quan.")
             containsAny(command, "mo web", "trinh duyet", "duyet web") ->
                 Route("web", "Đã mở trình duyệt.")
-            containsAny(command, "mo doc tin", "thong bao", "doc thong bao") ->
+            containsAny(command, "mo doc tin", "mo thong bao", "doc thong bao") ->
                 Route("notifications", "Đã mở mục Đọc tin.")
             containsAny(command, "mo lich su", "lich su thong bao") ->
                 Route("history", "Đã mở Lịch sử.")
             containsAny(command, "mo cai dat", "cai dat ung dung") ->
                 Route("settings", "Đã mở Cài đặt.")
-            containsAny(command, "mo tro ly", "tro ly ai") ->
+            containsAny(command, "mo tro ly", "mo tro ly ai") ->
                 Route("assistant", "Trợ lý AI Vĩ Lương Business xin nghe.")
             else -> null
         }
