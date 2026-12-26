@@ -392,19 +392,19 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
               >
                 {heldCustomerId === customer.id && latestOrder && (
                   <div className="rounded-xl border border-purple-400/50 bg-purple-500/10 p-2 space-y-2" onClick={(e) => e.stopPropagation()}>
-                    <p className="text-[11px] font-extrabold truncate">THAO TÁC ĐƠN · #{latestOrder.orderCode}</p>
+                    <p className="text-[11px] font-extrabold truncate">THAO TÁC · {customer.name} · #{latestOrder.orderCode}</p>
                     {confirmDeleteOrderId === latestOrder.id ? (
                       <div className="space-y-2">
-                        <p className="text-[11px] font-semibold text-red-700 dark:text-red-300">Xóa đơn này và lịch giao máy/bảo hành liên quan?</p>
+                        <p className="text-[11px] font-semibold text-red-700 dark:text-red-300">Xác nhận xóa đơn #{latestOrder.orderCode} của khách {customer.name} ({latestOrder.productName})? Lịch giao máy/bảo hành liên quan cũng sẽ bị xóa.</p>
                         <div className="flex gap-2">
-                          <button type="button" onClick={() => { onDeleteOrder?.(latestOrder.id); setConfirmDeleteOrderId(null); setHeldCustomerId(null); }} className="min-h-[34px] rounded-lg bg-red-600 px-3 text-[11px] font-extrabold text-white">Xác nhận xóa</button>
+                          <button type="button" onClick={() => { onDeleteOrder?.(latestOrder.id); setConfirmDeleteOrderId(null); setHeldCustomerId(null); }} className="min-h-[34px] rounded-lg bg-red-600 px-3 text-[11px] font-extrabold text-white"><span aria-hidden="true">🗑️ </span>Xác nhận xóa</button>
                           <button type="button" onClick={() => setConfirmDeleteOrderId(null)} className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-bold">Hủy</button>
                         </div>
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
-                        {onEditOrder && <button type="button" onClick={() => { setHeldCustomerId(null); onEditOrder(latestOrder); }} className="btn-glass-3d min-h-[34px] px-3 text-[11px] font-extrabold">Sửa đơn</button>}
-                        {onDeleteOrder && <button type="button" onClick={() => setConfirmDeleteOrderId(latestOrder.id)} className="min-h-[34px] rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-[11px] font-extrabold text-red-700 dark:text-red-300">Xóa đơn</button>}
+                        {onEditOrder && <button type="button" onClick={() => { clearCustomerHold(); setHeldCustomerId(null); onEditOrder(latestOrder); }} className="btn-glass-3d min-h-[34px] px-3 text-[11px] font-extrabold"><span aria-hidden="true">✏️ </span>Sửa</button>}
+                        {onDeleteOrder && <button type="button" onClick={() => setConfirmDeleteOrderId(latestOrder.id)} className="min-h-[34px] rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-[11px] font-extrabold text-red-700 dark:text-red-300"><span aria-hidden="true">🗑️ </span>Xóa</button>}
                         <button type="button" onClick={() => setHeldCustomerId(null)} className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-bold">Đóng</button>
                       </div>
                     )}
@@ -431,12 +431,12 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                         {customer.address && <p className="line-clamp-2 text-[11px] app-text-muted">{customer.address}</p>}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      <button type="button" onClick={callCustomer} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Gọi</button>
-                      <button type="button" onClick={zaloCustomer} className="btn-glass-3d min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Zalo</button>
-                      {customer.address && <button type="button" onClick={() => setMapTarget(customer)} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Bản đồ</button>}
-                      <button type="button" onClick={() => openCalendarModalForCustomer(customer)} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Lịch{matchingForCard.length ? ' · ' + matchingForCard.length : ''}{matchingForCard.length && !allSynced ? ' •' : ''}</button>
-                      <button type="button" onClick={() => onOrderForCustomer(customer)} className="btn-glass-secondary min-h-[36px] rounded-lg px-2.5 text-[11px] font-bold">Bán thêm</button>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" onClick={callCustomer} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">☎️</span>Gọi</button>
+                      <button type="button" onClick={zaloCustomer} className="btn-glass-3d inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">💬</span>Zalo</button>
+                      {customer.address && <button type="button" onClick={() => setMapTarget(customer)} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">📍</span>Bản đồ</button>}
+                      <button type="button" onClick={() => openCalendarModalForCustomer(customer)} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">📅</span>Lịch{matchingForCard.length ? ' · ' + matchingForCard.length : ''}{matchingForCard.length && !allSynced ? ' •' : ''}</button>
+                      <button type="button" onClick={() => onOrderForCustomer(customer)} className="btn-glass-secondary inline-flex min-h-[36px] min-w-[68px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-bold whitespace-nowrap"><span aria-hidden="true">➕</span>Bán thêm</button>
                     </div>
                   </>
                 ) : customerColumns === 2 ? (
@@ -462,14 +462,14 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
                   <>
                     <div className="flex min-w-0 items-center gap-1">
                       <h3 className="min-w-0 flex-1 truncate text-[11px] font-extrabold leading-tight">{customer.name}</h3>
-                      {currentDebt > 0 && <span className="shrink-0 rounded-full border border-red-400/40 bg-red-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-red-700 dark:text-red-300">Nợ</span>}
+                      {currentDebt > 0 && <span className="max-w-[48%] shrink-0 truncate rounded-full border border-red-400/40 bg-red-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-red-700 dark:text-red-300">Nợ {formatShortVND(currentDebt)}</span>}
                     </div>
                     {image}
                     <div className="flex min-w-0 items-center justify-between gap-1">
                       <span className="text-[9px] app-text-muted">Tổng mua</span>
                       <strong className="whitespace-nowrap text-[10px] font-extrabold font-mono tabular-nums text-blue-700 dark:text-blue-300">{formatShortVND(customer.totalSpent)}</strong>
                     </div>
-                    <button type="button" aria-label="Mở chi tiết khách hàng" onClick={() => setSelectedCustomerId(customer.id)} className="btn-glass-secondary min-h-[30px] w-full rounded-lg px-1 text-[10px] font-bold">···</button>
+                    <button type="button" aria-label="Thao tác khác" onClick={() => setHeldCustomerId(heldCustomerId === customer.id ? null : customer.id)} className="btn-glass-secondary min-h-[30px] w-full rounded-lg px-1 text-[10px] font-bold">···</button>
                   </>
                 )}
               </div>
