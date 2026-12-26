@@ -39,7 +39,7 @@ assert.ok(shell.includes('modifier.clickable(onClick = onClick)'), 'Overview KPI
 assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_weather_snapshot")'), 'Native Overview must load the existing weather snapshot.');
 assert.ok(overview.includes('vl-native-overview-refresh-weather'), 'Native Overview weather refresh must call the existing Web weather engine.');
 assert.ok(overview.includes('readNativeWebStorage(nativeActivity, "vl_notification_logs")'), 'Native Overview must load the existing notification activity log.');
-assert.ok(overview.includes('NotificationReaderService.replayLastNotificationTenTimes(context,'), 'Native Overview must call the existing Notification Reader service directly.');
+assert.match(overview, /NotificationReaderService\.replayLastNotificationTenTimes\(\s*context\s*,/, 'Native Overview must call the existing Notification Reader service directly with the Activity context.');
 assert.ok(!overview.includes('vl-native-overview-replay-notification'), 'Native Overview notification replay must not depend on a WebView event.');
 const notificationReader = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NotificationReaderService.java',
@@ -70,4 +70,4 @@ assert.ok(app.includes("window.addEventListener('vl-native-overview-refresh-weat
 assert.ok(app.includes('const handleReplayLastNotificationTenTimes = async () =>'), 'React/Web Overview must retain its existing notification replay behavior.');
 assert.ok(app.includes("window.addEventListener('vl-native-overview-replay-notification'"), 'The legacy replay event listener remains available for compatibility.');
 
-console.log('Native Overview navigation, dashboard, weather, native notification replay, Zalo, invoice, long-press and delete parity: 44 assertions passed.');
+console.log('Native Overview navigation, dashboard, weather, native notification replay, Zalo, invoice, long-press and delete parity: 46 assertions passed.');
