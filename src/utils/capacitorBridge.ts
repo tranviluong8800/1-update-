@@ -2850,6 +2850,10 @@ export async function nativeGetAdaptiveVoiceDiagnostics(): Promise<AdaptiveVoice
       transitionLog?: Array<{ timestamp?: number; fromMode?: string; toMode?: string; reason?: string }>;
       roleAssistantHeld?: boolean;
       voiceInteractionServiceActive?: boolean;
+      offlineKwsAvailable?: boolean;
+      offlineKwsStatusReason?: string;
+      offlineKwsEngineDetail?: string;
+      dspHotwordUsableByThisApp?: boolean;
     };
     const transitionHistory = Array.isArray(raw.transitionHistory) && raw.transitionHistory.length > 0
       ? raw.transitionHistory
