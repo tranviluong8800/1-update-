@@ -958,7 +958,10 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             @Override
             public void onDone(String utteranceId) {
                 mainHandler.post(() -> {
-                    if (utteranceId != null && utteranceId.equals(activeUtteranceId)) {
+                    // A completion callback may advance the queue once only. It must
+                    // never call speak() again for this same utterance.
+                    if (utteranceId != null && utteranceId.equals(activeUtteranceId)
+                            && !activeUtteranceFinished.get()) {
                         finishActiveUtteranceOnMain();
                     }
                 });
@@ -973,7 +976,10 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             @Override
             public void onError(String utteranceId, int errorCode) {
                 mainHandler.post(() -> {
-                    if (utteranceId == null || utteranceId.equals(activeUtteranceId)) {
+                    // Ignore stale/null callbacks; a previous utterance's error must
+                    // never finish or advance the currently speaking notification.
+                    if (utteranceId != null && utteranceId.equals(activeUtteranceId)
+                            && !activeUtteranceFinished.get()) {
                         Log.w(TAG, "TTS onError code=" + errorCode + " utt=" + utteranceId);
                         finishActiveUtteranceOnMain();
                     }
@@ -983,7 +989,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             @Override
             public void onStop(String utteranceId, boolean interrupted) {
                 mainHandler.post(() -> {
-                    if (utteranceId != null && utteranceId.equals(activeUtteranceId)) {
+                    if (utteranceId != null && utteranceId.equals(activeUtteranceId)
+                            && !activeUtteranceFinished.get()) {
                         Log.w(TAG, "TTS onStop interrupted=" + interrupted + " utt=" + utteranceId);
                         finishActiveUtteranceOnMain();
                     }
@@ -1454,7 +1461,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             ttsReady = false;
             ttsInitializing = false;
             ttsListenerRegistered = false;
-            if (item.retryCount < 2) {
+            // One bounded retry is allowed only when speak() itself returns ERROR.
+            // onDone/onError callbacks never re-enqueue or call speak() for this utterance.
+            if (item.retryCount < 1) {
                 item.retryCount++;
                 ensureTtsInitializedOnMain();
                 requeueFront(item);
