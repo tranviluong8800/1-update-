@@ -7,7 +7,7 @@ import { registerBackModalHandler } from '../utils/backNavigation';
 import { formatShortVND, formatVND, normalizeVNPhone } from '../utils/format';
 import { buildGoogleCalendarPrefillUrl } from '../services/googleCalendar';
 import { syncCustomerToGoogleContacts } from '../services/googleContacts';
-import { nativeCallPhone, nativeOpenZalo } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeCallPhone, nativeOpenZalo, nativePrintWithAndroidPrintManager, nativeRequestWriteContactsPermission, nativeSyncCustomerToPhoneContacts } from '../utils/capacitorBridge';
 import { showFloatingToast } from '../services/toastBus';
 import { Icon3D } from './Icon3D';
 import { OsmMapModal } from './OsmMapModal';
@@ -320,12 +320,74 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     setContactsSyncBusy(true);
     setContactsSyncFeedback('');
     try {
-      const result = await syncCustomerToGoogleContacts(customer.name, customer.phone);
-      setContactsSyncFeedback(result.message);
-      showFloatingToast({ severity: result.ok ? 'success' : 'error', title: 'Google Danh bạ', message: result.message });
+      let message = '';
+      let ok = false;
+      if (isNativeAndroid()) {
+        const granted = await nativeRequestWriteContactsPermission();
+        if (!granted) {
+          message = 'Chưa được cấp quyền Danh bạ. Hãy cho phép Vĩ Lương Business đọc và ghi danh bạ điện thoại.';
+        } else {
+          const result = await nativeSyncCustomerToPhoneContacts(customer.name, customer.phone);
+          ok = Boolean(result.created || result.alreadyExists);
+          message = result.message || result.error || (result.alreadyExists
+            ? 'Số điện thoại đã có trong Danh bạ điện thoại.'
+            : result.created ? 'Đã lưu khách hàng vào Danh bạ điện thoại.' : 'Không thể lưu vào Danh bạ điện thoại.');
+          if (result.permissionRequired) {
+            ok = false;
+            message = 'Thiếu quyền đọc/ghi Danh bạ. Vui lòng cấp quyền trong Cài đặt ứng dụng.';
+          }
+        }
+      } else {
+        const result = await syncCustomerToGoogleContacts(customer.name, customer.phone);
+        ok = result.ok;
+        message = result.message;
+      }
+      setContactsSyncFeedback(message);
+      showFloatingToast({ severity: ok ? 'success' : 'error', title: 'Danh bạ điện thoại', message });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Không thể đồng bộ danh bạ điện thoại.';
+      setContactsSyncFeedback(message);
+      showFloatingToast({ severity: 'error', title: 'Danh bạ điện thoại', message });
     } finally {
       setContactsSyncBusy(false);
     }
+  };
+
+  const handlePrintCustomerProfile = async () => {
+    if (isNativeAndroid()) {
+      const panel = document.querySelector('.customer-detail-print-panel');
+      if (!(panel instanceof HTMLElement)) {
+        showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: 'Không tìm thấy nội dung hồ sơ để in.' });
+        return;
+      }
+      const clone = panel.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll('button, input, textarea, select').forEach((node) => node.remove());
+      const sourceNodes = [panel, ...Array.from(panel.querySelectorAll<HTMLElement>('*'))];
+      const cloneNodes = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))];
+      sourceNodes.forEach((source, index) => {
+        const target = cloneNodes[index];
+        if (!target) return;
+        const computed = window.getComputedStyle(source);
+        for (let i = 0; i < computed.length; i += 1) {
+          const property = computed.item(i);
+          target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
+        }
+      });
+      clone.style.width = '100%';
+      clone.style.maxWidth = 'none';
+      clone.style.maxHeight = 'none';
+      clone.style.height = 'auto';
+      clone.style.overflow = 'visible';
+      clone.style.border = '0';
+      clone.style.borderRadius = '0';
+      const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>@page{size:A4;margin:12mm}html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}*{box-sizing:border-box}img{max-width:100%;height:auto;object-fit:contain}button{display:none!important}</style></head><body>' + clone.outerHTML + '</body></html>';
+      const result = await nativePrintWithAndroidPrintManager({ title: 'Ho_so_khach_hang_' + customer.name.replace(/[^a-zA-Z0-9_-]+/g, '_'), html, paperSize: 'A4', orientation: 'portrait' });
+      if (!result.started) {
+        showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: result.error || 'Không mở được trình in Android.' });
+      }
+      return;
+    }
+    window.print();
   };
 
   const pendingEditUpdatesCount = customerReminders.filter(
@@ -591,7 +653,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => void nativeCallPhone(customer.phone, customer.name)} className="btn-glass-secondary min-h-[44px] rounded-2xl">Gọi</button>
                 <button type="button" onClick={() => void nativeOpenZalo(customer.phone)} className="btn-glass-3d min-h-[44px] rounded-2xl">Zalo</button>
-                <button type="button" onClick={() => window.print()} className="btn-glass-secondary min-h-[44px] rounded-2xl">In hồ sơ</button>
+                <button type="button" onClick={() => void handlePrintCustomerProfile()} className="btn-glass-secondary min-h-[44px] rounded-2xl">In hồ sơ</button>
                 <button type="button" disabled={!debtOrder || !onEditOrder} onClick={() => { if (debtOrder) { setSelectedCustomerId(null); onEditOrder?.(debtOrder); } }} className="btn-glass-secondary min-h-[44px] rounded-2xl disabled:opacity-40">Thu nợ</button>
                 <button type="button" disabled={!latestOrder || !onEditOrder} onClick={() => { if (latestOrder) { setSelectedCustomerId(null); onEditOrder?.(latestOrder); } }} className="btn-glass-secondary min-h-[44px] rounded-2xl disabled:opacity-40">Sửa đơn</button>
                 <button type="button" onClick={() => { setSelectedCustomerId(null); setMapTarget(customer); }} className="btn-glass-secondary min-h-[44px] rounded-2xl">Maps</button>
