@@ -7747,14 +7747,17 @@ export default function App() {
 
       {/* App-wide capsule is reserved for notifications; media playback never creates a floating pill. */}
       <FloatingToastBubble />
-      {!assistantMediaSafeMode && (
+      <div
+        className={assistantMediaSafeMode ? 'hidden' : ''}
+        aria-hidden={assistantMediaSafeMode}
+      >
         <MediaPlaybackErrorBoundary>
           <LiquidMediaPlayer
             activeTab={activeTab}
             onNavigateToTab={handleSelectTab}
           />
         </MediaPlaybackErrorBoundary>
-      )}
+      </div>
     </div>
   );
 }
