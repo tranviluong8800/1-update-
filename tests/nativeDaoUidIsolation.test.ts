@@ -7,6 +7,10 @@ const dao = readFileSync(resolve(
   root,
   'android/app/src/main/java/com/viluong/ai/business/NativeMigrationDao.java',
 ), 'utf8');
+const migrationPlugin = readFileSync(resolve(
+  root,
+  'android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationPlugin.java',
+), 'utf8');
 
 const entities = [
   { file: 'NativeRecordEntity.java', table: 'native_records', keys: ['uid', 'recordKey'] },
@@ -53,4 +57,22 @@ for (const line of queryLines) {
 check(queryLines.length >= 15,
   'DAO must retain the expected scoped read/count/delete query surface');
 
-console.log(`Native Room DAO UID isolation: ${assertions} assertions passed.`);
+const normalizedUidStart = migrationPlugin.indexOf('private String normalizedUid(PluginCall call)');
+const currentUidStart = migrationPlugin.indexOf('private String currentFirebaseUid()', normalizedUidStart);
+const toStagingStart = migrationPlugin.indexOf('private List<NativeStagingRecordEntity> toStagingRows(', currentUidStart);
+check(normalizedUidStart >= 0 && currentUidStart > normalizedUidStart && toStagingStart > currentUidStart,
+  'Room data plugin must read native Firebase identity next to its caller UID gate.');
+const normalizedUidMethod = migrationPlugin.slice(normalizedUidStart, currentUidStart);
+const currentUidMethod = migrationPlugin.slice(currentUidStart, toStagingStart);
+check(normalizedUidMethod.includes('String authenticatedUid = currentFirebaseUid()')
+  && normalizedUidMethod.includes('authenticatedUid.equals(requestedUid)'),
+  'Caller-supplied UID must match the active native Firebase user.');
+check(currentUidMethod.includes('FirebaseAuth')
+  && currentUidMethod.includes('getCurrentUser')
+  && currentUidMethod.includes('getUid()'),
+  'Room UID validation must use native FirebaseAuth identity, not a WebView-provided profile.');
+check(currentUidMethod.includes('return "";'),
+  'Missing native Firebase session must fail closed.');
+
+
+console.log(`Native Room DAO UID isolation: ${assertions + 4} assertions passed.`);

@@ -245,3 +245,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 
 - Các thao tác save/read/clear token được đồng bộ để không chồng lấn vùng staging dùng chung. Sau khi ciphertext xác minh đúng, dữ liệu publish dùng expiry và UID cục bộ đã xác minh, không đọc lại metadata staging có thể đã bị request khác ghi đè.
 - Giữ nguyên AES-GCM/Keystore, UID gate và Drive/Calendar/People API. Regression `nativeGoogleDriveTokenVault.test.ts`: 38 assertions.
+
+
+## Khóa UID ở NativeDataMigrationPlugin — 26-12-2026
+
+- Native Room sync trước đây chỉ kiểm tra UID không rỗng rồi dùng làm partition key; JavaScript có thể truyền UID khác. Plugin hiện lấy UID trực tiếp từ FirebaseAuth Native và chỉ cho phép sync/đọc/import/snapshot khi UID caller trùng chính xác user đang đăng nhập.
+- Nếu FirebaseAuth không có user hoặc UID không khớp, plugin từ chối trước khi truy cập Room. `openNativeShell` giữ nguyên lớp kiểm tra UID độc lập; DAO vẫn tiếp tục thêm điều kiện `WHERE uid = :uid` cho toàn bộ thao tác.
+- Regression `nativeDaoUidIsolation.test.ts` tăng thêm 4 assertion cho ranh giới UID Native.

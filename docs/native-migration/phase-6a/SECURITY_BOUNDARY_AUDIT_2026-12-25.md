@@ -531,3 +531,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Android token save/read/clear methods are now synchronized on the plugin instance so concurrent bridge calls cannot interleave the shared staging slot. After ciphertext is decrypted and verified, publication uses the locally verified expiry and UID rather than re-reading mutable staging metadata.
 - This closes a concurrent-write race where two near-simultaneous account token saves could otherwise mix staging metadata. UID validation and active-account rechecks remain in place.
 - Expanded `nativeGoogleDriveTokenVault.test.ts` to 38 source assertions. A real account-switch test remains an Android runtime requirement.
+
+
+## Addendum 13 — Enforce native Firebase UID at the Room migration bridge (26-12-2026)
+
+- `NativeDataMigrationPlugin.normalizedUid()` no longer trusts a non-empty UID supplied by JavaScript. It resolves the current native FirebaseAuth user and rejects missing sessions or mismatches before any Room read, write, snapshot or restore operation is scheduled.
+- This adds an authenticated identity gate in addition to the existing per-UID DAO predicates and the independent `openNativeShell` UID check.
+- Extended `nativeDaoUidIsolation.test.ts` with 4 source assertions. Android account-switch and offline-session behavior still require runtime validation.

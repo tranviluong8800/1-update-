@@ -441,7 +441,24 @@ public class NativeDataMigrationPlugin extends Plugin {
 
     private String normalizedUid(PluginCall call) {
         String uid = call.getString("uid");
-        return uid == null || uid.trim().isEmpty() ? null : uid.trim();
+        if (uid == null || uid.trim().isEmpty()) return null;
+        String requestedUid = uid.trim();
+        String authenticatedUid = currentFirebaseUid();
+        if (authenticatedUid.isEmpty() || !authenticatedUid.equals(requestedUid)) return null;
+        return requestedUid;
+    }
+
+    /** Caller-supplied Room UID must match the native Firebase session, not merely a JS value. */
+    private String currentFirebaseUid() {
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            Object value = user == null ? null : user.getClass().getMethod("getUid").invoke(user);
+            return value instanceof String ? ((String) value).trim() : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private List<NativeStagingRecordEntity> toStagingRows(String uid, JSObject records) throws Exception {
