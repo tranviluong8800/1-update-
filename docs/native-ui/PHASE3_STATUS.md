@@ -51,7 +51,7 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Có in hồ sơ A4 qua Android Print Manager; WebView in được dọn khi PrintDocumentAdapter hoàn tất.
 - Từng đơn hỗ trợ mở system Calendar insert để người dùng xác nhận lịch giao máy và ngày hết hạn bảo hành; parsing ngày hỗ trợ định dạng ISO, DD/MM/YYYY, DD/MM và thời hạn năm/tháng/tuần/ngày, mặc định 12 tháng khi trường bảo hành có nội dung không phải ngày/thời hạn.
 - Google Contacts dùng lại dịch vụ People API hiện có và token OAuth/Android Keystore; kiểm tra trùng số trước khi tạo, giữ nguyên contact có sẵn. Không thêm DB schema hoặc quyền Contacts mới.
-- CI Release #991 tại commit `af230a6` SUCCESS, V2/package/certificate và artifact đã xác minh. Google Contacts dùng People API hiện có; Google Calendar direct sync dùng `upsertOrderCalendarReminders`/`syncRemindersBatch` với OAuth token hiện tại, không tự đổi tài khoản. Sự kiện cũ cần cập nhật sẽ yêu cầu xác nhận trước PATCH; Calendar `ACTION_INSERT` vẫn là lựa chọn thêm thủ công. Chưa kiểm thử runtime trên HONOR; bản đồ Native vẫn mở geo URI ra app ngoài, chưa có full OSM/OSRM route UI.
+- Google Contacts dùng People API hiện có; Google Calendar direct sync dùng `upsertOrderCalendarReminders`/`syncRemindersBatch` với OAuth token hiện tại, không tự đổi tài khoản. Sự kiện cũ cần cập nhật sẽ yêu cầu xác nhận trước PATCH; Calendar `ACTION_INSERT` vẫn là lựa chọn thêm thủ công. Bản đồ giao máy hiện có Leaflet/OpenStreetMap + Nominatim + OSRM cho ô tô/xe đạp/đi bộ trong Compose dialog, nhưng phần bản đồ vẫn là WebView/JavaScript, phụ thuộc mạng/dịch vụ công cộng và chưa có offline map. Cache địa chỉ geocode đã chuyển sang RAM, không ghi địa chỉ khách vào WebView localStorage.
 
 ## Cập nhật Bán hàng/Kho/Room — 25-12-2026
 

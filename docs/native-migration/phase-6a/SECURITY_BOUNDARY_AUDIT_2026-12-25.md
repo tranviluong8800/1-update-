@@ -505,3 +505,13 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Logcat forensic verification on HONOR/MagicOS and confirmation that no other OEM/service log emits notification text remain runtime gates.
 
 **Conclusion:** notification content logging and post-migration backup exposure are reduced by source changes, and package-replacement migration narrows the pre-first-launch window. Backup timing/contents and device forensic checks remain OPEN. Giai đoạn 3 remains IN PROGRESS.
+
+
+## Addendum 5 — Customer address geocoding cache in Native map (26-12-2026)
+
+- `NativeCustomerMapDialog` previously wrote normalized customer addresses as WebView `localStorage` cache keys and retained geocoder display labels in persistent LevelDB. This created an extra persistent PII copy outside the encrypted Room payload.
+- The map now keeps only geocoded coordinates in a dialog-scoped in-memory `Map`; the address label is reconstructed from the current call. WebView DOM storage is disabled. Existing map tiles, geocoding and route requests remain HTTPS and the in-app OSM/OSRM experience is preserved.
+- Regression `tests/nativeMapGeocodePrivacy.test.ts`: 10 assertions. Guard #? on source commit `36467056f3e3489358b92c300f33bf8bee9cc88f` passed 11 Bun groups, 0 failures, and all isolated Native JVM data-integrity guards.
+- This closes only the additional map-cache copy. SEC-PII-DB-01 remains OPEN because Room query/summary columns still contain plaintext PII; backup forensic and HONOR runtime validation remain OPEN.
+
+**Conclusion:** map geocoding no longer persists customer addresses in WebView DOM storage. This is source/CI evidence, not a device forensic result. Giai đoạn 3 remains IN PROGRESS.
