@@ -1,0 +1,57 @@
+name: HONOR Live Update Probe APK
+
+on:
+  push:
+    branches:
+      - fix/video-player
+    paths:
+      - 'android/live-update-probe/**'
+      - 'android/settings.gradle'
+      - '.github/workflows/honor-live-update-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 37
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x android/gradlew
+
+      - name: Build isolated probe APK
+        working-directory: android
+        run: |
+          set -euo pipefail
+          ./gradlew :live-update-probe:assembleDebug --no-daemon --stacktrace
+          APK="live-update-probe/build/outputs/apk/debug/live-update-probe-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.viluong.ai.business.liveupdateprobe'"
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+      - name: Upload probe APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: viluong-honor-live-update-probe
+          path: android/live-update-probe/build/outputs/apk/debug/live-update-probe-debug.apk
+          if-no-files-found: error
+          retention-days: 30
