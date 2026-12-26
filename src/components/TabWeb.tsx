@@ -449,7 +449,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const surface = videoPopupRef.current;
     // Request fullscreen directly in the tap handler so Android WebView can
     // validate the user gesture; CSS/native fullscreen remains the fallback.
-    if (surface && typeof surface.requestFullscreen === 'function' && document.fullscreenElement !== surface) {
+    // Android WebView uses the native immersive/orientation lease plus the fixed CSS surface.
+    // Do not call Element.requestFullscreen here: moving the surface to document.body in
+    // VideoPlayerSurface's fullscreen effect reparents the active element and can cancel
+    // the browser fullscreen transition on WebView, leaving the button apparently inert.
+    if (!isNativeAndroid() && surface && typeof surface.requestFullscreen === 'function' && document.fullscreenElement !== surface) {
       try {
         const requestResult = surface.requestFullscreen();
         if (requestResult && typeof requestResult.catch === 'function') {
