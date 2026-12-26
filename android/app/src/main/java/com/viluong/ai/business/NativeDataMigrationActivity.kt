@@ -31,7 +31,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         window.decorView.alpha = 0f
-        try { bridge?.webView?.alpha = 0f } catch (_: Throwable) { }
+        try { getBridge()?.getWebView()?.alpha = 0f } catch (_: Throwable) { }
 
         if (firebaseUid.isBlank() || firebaseUid != NativeRoomRecordStore.currentUid()) {
             finishToShell("UID Firebase không hợp lệ; không nhập dữ liệu cũ.")
@@ -50,7 +50,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
     private fun attemptReadLegacyStorage() {
         if (finishedMigration || isFinishing || isDestroyed) return
         attempts++
-        val webView = try { bridge?.webView } catch (_: Throwable) { null }
+        val webView = try { getBridge()?.getWebView() } catch (_: Throwable) { null }
         if (webView == null) {
             retryOrFinish("WebView cũ chưa sẵn sàng.")
             return
@@ -255,7 +255,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        try { bridge?.webView?.stopLoading() } catch (_: Throwable) { }
+        try { getBridge()?.getWebView()?.stopLoading() } catch (_: Throwable) { }
         super.onDestroy()
     }
 
