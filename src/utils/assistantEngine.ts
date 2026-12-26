@@ -77,6 +77,12 @@ export type AssistantIntentResult =
       action: 'flashlight_on' | 'flashlight_off' | 'ringer_normal' | 'ringer_vibrate' | 'ringer_silent' | 'wifi_panel' | 'bluetooth_on' | 'bluetooth_settings';
     }
   | {
+      kind: 'device_alarm';
+      hour: number;
+      minute: number;
+      dayOffset: number;
+    }
+  | {
       kind: 'send_message';
       contactName: string;
       phone?: string;
@@ -1090,6 +1096,19 @@ export function detectLocalIntent(
       songTitle: parts[0]?.trim() || cleanedSong || 'nhạc việt nhẹ nhàng',
       artist: parts[1]?.trim() || '',
     };
+  }
+
+  // Alarm requests are handled natively and never sent to the online AI/API-key route.
+  const alarmMatch = lower.match(/(?:dat|hen|tao)\s*(?:bao\s*thuc|bao thuc)?\s*(?:luc\s*)?(\d{1,2})(?::|h|g| gio\s*)(\d{1,2})?\s*(?:phut)?(?:\s*(sang|chieu|toi))?(?:\s*(ngay mai|hom nay))?/);
+  if (alarmMatch && (lower.includes('bao thuc') || lower.includes('bao thuc') || lower.includes('hen bao'))) {
+    let hour = Number(alarmMatch[1]);
+    const minute = Number(alarmMatch[2] || 0);
+    const period = alarmMatch[3] || '';
+    if (period === 'chieu' || period === 'toi') { if (hour < 12) hour += 12; }
+    else if (period === 'sang' && hour === 12) hour = 0;
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      return { kind: 'device_alarm', hour, minute, dayOffset: lower.includes('ngay mai') ? 1 : 0 };
+    }
   }
 
   // Deterministic device commands are handled locally before the online AI route.
