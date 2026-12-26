@@ -2120,11 +2120,16 @@ public class NotificationReaderService extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         super.onNotificationRemoved(sbn);
-        if (sbn == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
-        int reason = sbn.getReason();
+        // The legacy callback has no removal reason. Keep the ledger entry so
+        // an app refresh/repost cannot replay a message as a new notification.
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rankingMap, int reason) {
+        super.onNotificationRemoved(sbn, rankingMap, reason);
         // Only explicit user dismissal/click clears the read-once key. App updates,
         // timeout and system refreshes must not make the same message speak again.
-        if (reason == REASON_CANCEL || reason == REASON_CANCEL_ALL || reason == REASON_CLICK) {
+        if (sbn != null && (reason == REASON_CANCEL || reason == REASON_CANCEL_ALL || reason == REASON_CLICK)) {
             clearSpokenNotificationKeysFor(sbn);
         }
     }
