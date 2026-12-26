@@ -6625,7 +6625,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`app-main-scroll-region flex-1 min-h-0 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'app-main-scroll-region-nav-hidden' : ''} ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
@@ -7263,12 +7263,12 @@ export default function App() {
       <nav
         className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
-          // Keep the navigation in the root flex flow instead of overlaying page content.
-          // Collapsing its height while hidden gives the main area the freed viewport back.
-          position: 'relative',
-          left: 'auto',
-          right: 'auto',
-          bottom: 'auto',
+          // The mobile bar is fixed to the viewport; app-main-scroll-region reserves
+          // its exact safe-area-aware height so no tab content or buttons sit underneath it.
+          position: 'fixed',
+          left: 0,
+          right: 0,
+          bottom: 0,
           width: '100%',
           flexShrink: 0,
           height: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
