@@ -11,6 +11,7 @@ const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 assert.ok(assistant.includes('playOrSearchMedia,'), 'Assistant must import the shared media playback router.');
 assert.ok(assistant.includes('const runAssistantMediaRequest = async'), 'A single guarded media request handler must exist.');
 assert.ok(assistant.includes('playOrSearchMedia(query, kind'), 'Assistant media handler must start real playback when a playable result exists.');
+assert.ok(assistant.includes("onSetWebMediaPlayerVisible(kind === 'movie')"), 'Movie requests must show the TabWeb player surface.');
 assert.ok(!assistant.includes('buildMovieTextOnlyReply(') && !assistant.includes('buildMusicTextOnlyReply('), 'Assistant media commands must not be replaced by text-only diagnostic replies.');
 assert.ok(!assistant.includes('CHẾ ĐỘ KIỂM TRA AN TOÀN'), 'Assistant must not leave automatic media playback disabled.');
 assert.ok(store.includes('export async function playOrSearchMedia('), 'Shared player router must remain available.');
