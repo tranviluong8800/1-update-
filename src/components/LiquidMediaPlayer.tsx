@@ -380,6 +380,31 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         cancelled = true;
         // Deliberately do not stop/release the native player on React component cleanup.
       };
+    } else if (track.youtubeVideoId && isNativeAndroid()) {
+      // A YouTube video ID is not an authorized direct audio stream. Never
+      // autoplay it inside a hidden WebView/IFrame on Android: that bypasses
+      // NativeMusicPlaybackService and cannot be stopped by its MediaSession.
+      _updateChannelTelemetry('music', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'Nguồn YouTube không có luồng âm thanh trực tiếp để phát qua Media3. Hãy mở YouTube Music bằng liên kết chính thức.',
+      });
+      audioTaskManager.notifyMediaPlaybackState(false, false);
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Nguồn nhạc không hỗ trợ phát nền',
+        message: 'Ứng dụng không tự phát YouTube ẩn trên Android. Hãy mở YouTube Music để nghe bằng trình phát chính thức.',
+        actions: [
+          {
+            label: 'Mở YouTube Music',
+            primary: true,
+            onClick: () => { void openChannelInExternal('music', 'youtube_music'); },
+          },
+        ],
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     const controller: MediaPlaybackController = {
