@@ -53,10 +53,15 @@ assert.ok(gradle.includes("com.google.firebase:firebase-bom:35.3.0")
 assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
   && manifest.includes('android:exported="true"'),
   'NativeLoginActivity must be registered as the internal app launcher.');
-const launcherFilters = manifest.match(/<category android:name="android.intent.category.LAUNCHER"\s*\/>/g) || [];
-assert.equal(launcherFilters.length, 1,
-  'The APK must expose exactly one launcher entry.');
-const launcherActivityBlock = manifest.match(/<activity[\s\S]*?android:name="\.NativeLoginActivity"[\s\S]*?<\/activity>/)?.[0] || '';
+const activityBlocks = manifest.match(/<activity\b[\\s\\S]*?<\\/activity>/g) || [];
+const launcherActivities = activityBlocks.filter(block =>
+  block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
+);
+assert.equal(launcherActivities.length, 1,
+  'The APK must expose exactly one MAIN/LAUNCHER Activity (ignoring <queries> intent visibility declarations).');
+const launcherActivityBlock = activityBlocks.find(block =>
+  block.includes('android:name=".NativeLoginActivity"')
+) || '';
 assert.ok(launcherActivityBlock.includes('android.intent.action.MAIN')
   && launcherActivityBlock.includes('android.intent.category.LAUNCHER'),
   'The app launcher must open Native Google/Firebase login, not the old Capacitor Activity.');
