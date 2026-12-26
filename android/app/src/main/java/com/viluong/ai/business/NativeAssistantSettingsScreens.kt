@@ -917,6 +917,17 @@ internal fun NativeSettingsScreen(uid: String) {
         }
     }
 
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants.values.all { it }
+        dispatchNativeWebEvent(
+            activity,
+            "vl-native-settings-contact-sync-toggle",
+            JSONObject().put("enabled", granted)
+        )
+        if (!granted) contactSyncStatus = "Chưa được cấp đủ quyền Danh bạ Android."
+    }
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micGranted = granted
         if (granted) {
@@ -1531,12 +1542,22 @@ internal fun NativeSettingsScreen(uid: String) {
                     enabled = !contactSyncBusy,
                     onCheckedChange = { next ->
                         contactSyncBusy = true
-                        contactSyncStatus = if (next) "Đang xin quyền Danh bạ..." else "Đang tắt đồng bộ..."
-                        dispatchNativeWebEvent(
-                            activity,
-                            "vl-native-settings-contact-sync-toggle",
-                            JSONObject().put("enabled", next)
-                        )
+                        if (next && (
+                            context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED ||
+                            context.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED
+                        )) {
+                            contactSyncStatus = "Đang xin quyền Danh bạ Android..."
+                            contactsPermissionLauncher.launch(
+                                arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+                            )
+                        } else {
+                            contactSyncStatus = if (next) "Đang bật tự đồng bộ..." else "Đang tắt đồng bộ..."
+                            dispatchNativeWebEvent(
+                                activity,
+                                "vl-native-settings-contact-sync-toggle",
+                                JSONObject().put("enabled", next)
+                            )
+                        }
                     }
                 )
             }
