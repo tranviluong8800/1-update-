@@ -30,4 +30,9 @@ assert.doesNotMatch(receiver, /enqueueAssistantSpeech/, 'Weather warning must ne
 assert.match(boot, /WeatherAlertReceiver\.restoreSchedule\(safeContext\)/, 'The alarm must be restored after boot or app replacement.');
 assert.match(manifest, /android:name="\.WeatherAlertReceiver"/, 'The native alarm receiver must be registered.');
 
-console.log('Live weather cache and background Notification-TTS regression: 18 assertions passed.');
+const assistantTab = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+assert.match(assistantTab, /const nativeGps = await nativeGetCurrentGps\(\)/, 'Assistant weather must prefer the actual Android GPS location.');
+assert.match(assistantTab, /fetchLiveWeatherVietnam\(/, 'Assistant weather must call the live weather data source directly.');
+assert.doesNotMatch(assistantTab, /OpenWeather Key trong Cài đặt/, 'Weather failures must not misleadingly claim an API key is required.');
+assert.match(engine, /fetchPublicJsonWithMeta[\s\S]*?cacheTtlMs: 0/, 'Live weather must bypass cached forecasts.');
+console.log('Live weather no-key, native GPS and no-stale-data guards passed.');
