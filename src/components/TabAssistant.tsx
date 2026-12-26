@@ -123,7 +123,6 @@ import {
   lookupLotteryPublic,
   lookupNewsRss,
   lookupOpenKnowledge,
-  lookupMoviePublic,
   lookupPlacesPublic,
   lookupProductsPublic,
   sanitizeTextForTts,
