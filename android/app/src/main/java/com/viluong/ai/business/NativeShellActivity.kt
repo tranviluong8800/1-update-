@@ -61,19 +61,8 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
             context.getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(NAV_KEY, tab).commit()
 
-            if (context is MainActivity) {
-                // Keep the old overlay path only for the compatibility entry point.
-                NativeShellOverlayHost.hide(context)
-                context.runOnUiThread {
-                    try {
-                        context.getBridge()?.getWebView()?.evaluateJavascript(
-                            "window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));",
-                            null
-                        )
-                    } catch (_: Throwable) { }
-                }
-                return
-            }
+            // All external requests converge on the standalone Compose Activity.
+            // The legacy Capacitor MainActivity is never mounted or queried here.
             if (context is NativeShellActivity && NativeShellNavigation.navigate(tab)) return
 
             val uid = try { FirebaseAuth.getInstance().currentUser?.uid.orEmpty() } catch (_: Throwable) { "" }
