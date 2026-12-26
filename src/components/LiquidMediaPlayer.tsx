@@ -795,10 +795,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           <div
             data-no-tab-swipe="true"
             className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+8px)] z-[115] -translate-x-1/2 pointer-events-auto"
-            style={{ width: capsuleCollapsed ? 'auto' : 'min(94vw, 390px)' }}
+            style={{ width: 'min(94vw, 390px)' }}
           >
             <div className="flex min-h-[48px] items-center gap-2 rounded-full border border-white/30 bg-slate-950/95 px-2.5 py-1.5 text-white shadow-2xl shadow-black/30 backdrop-blur-2xl ring-1 ring-black/10">
-              <div className="flex min-h-[48px] items-center gap-2 rounded-full border border-white/30 bg-slate-950/95 px-2.5 py-1.5 text-white shadow-2xl shadow-black/30 backdrop-blur-2xl ring-1 ring-black/10">
                 <button
                   type="button"
                   onClick={openActivePlayer}
@@ -839,7 +838,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
                 >
                   <X className="h-4 w-4" />
                 </button>
-              </div>
+            </div>
           </div>
         );
       })()}
