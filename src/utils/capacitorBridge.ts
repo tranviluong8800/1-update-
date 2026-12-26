@@ -2137,6 +2137,7 @@ export interface EmbeddedBrowserEventPayload {
   url?: string;
   title?: string;
   progress?: number;
+  scrollY?: number;
   canGoBack?: boolean;
   canGoForward?: boolean;
   visible?: boolean;
