@@ -57,7 +57,7 @@ public final class NativeSalesRepository {
         persist(safeUid, nextOrders, nextCustomers, nextInventory);
     }
 
-    private static List<JSONObject> parseSnapshotArray(JSONArray input, String label) throws Exception {
+    private List<JSONObject> parseSnapshotArray(JSONArray input, String label) throws Exception {
         if (input.length() > 20000) throw new IllegalArgumentException("Danh sách " + label + " vượt giới hạn 20.000 bản ghi.");
         List<JSONObject> rows = new ArrayList<>();
         Set<String> ids = new HashSet<>();
