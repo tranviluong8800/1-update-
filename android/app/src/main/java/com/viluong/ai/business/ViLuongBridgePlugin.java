@@ -2779,10 +2779,9 @@ public class ViLuongBridgePlugin extends Plugin {
         String cleanDial = phone.trim().replaceAll("[^\\d+*#]", "");
         if (cleanDial.isEmpty()) return false;
         try {
-            String action = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-                ? Intent.ACTION_CALL
-                : Intent.ACTION_DIAL;
-            Intent intent = new Intent(action, Uri.parse("tel:" + cleanDial));
+            // Always hand control to the system dialer. Never place a call
+            // directly, even when CALL_PHONE was granted for another workflow.
+            Intent intent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + cleanDial));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(intent);
             return true;
