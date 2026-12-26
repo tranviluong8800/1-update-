@@ -366,6 +366,8 @@ export interface ViLuongBridgePlugin {
   setVideoScreenBrightness: (options: { value: number }) => Promise<{ ok: boolean; error?: string }>;
   setDeviceAlarm: (options: { hour: number; minute: number; message?: string; dayOffset?: number; weekday?: number }) => Promise<{ ok: boolean; requested?: boolean; dayOffset?: number; dateSpecificSupported?: boolean; fallbackOpened?: boolean; error?: string }>;
   setDeviceTimer: (options: { seconds: number; message?: string }) => Promise<{ ok: boolean; requested?: boolean; fallbackOpened?: boolean; error?: string }>;
+  openCalendarEvent: (options: { title: string; startAt: number; endAt: number; description?: string; allDay?: boolean }) => Promise<{ opened: boolean; error?: string }>;
+  setDeviceTimer: (options: { seconds: number; message?: string }) => Promise<{ ok: boolean; requested?: boolean; fallbackOpened?: boolean; error?: string }>;
   openClockScreen: (options: { screen: 'alarms' | 'timers' | 'stopwatch' }) => Promise<{ opened: boolean }>;
   getWifiStatus: () => Promise<{ supported: boolean; enabled: boolean; state?: number; error?: string }>;
   openHomeScreen: () => Promise<{ opened: boolean; error?: string }>;
@@ -1320,6 +1322,15 @@ export async function nativeSetDeviceTimer(options: { seconds: number; message?:
   catch (e) { return { ok: false, requested: false, error: e instanceof Error ? e.message : 'Không gửi được lệnh hẹn giờ.' }; }
 }
 
+export async function nativeSetDeviceTimer(options: { seconds: number; message?: string }) {
+  if (!isNativeAndroid() || !ViLuongBridge?.setDeviceTimer) return { ok: false, requested: false, error: 'Hẹn giờ cần ứng dụng Android.' };
+  try { return await ViLuongBridge.setDeviceTimer(options); } catch (e) { return { ok: false, requested: false, error: e instanceof Error ? e.message : 'Không gửi được lệnh hẹn giờ.' }; }
+}
+
+export async function nativeOpenCalendarEvent(options: { title: string; startAt: number; endAt: number; description?: string; allDay?: boolean }) {
+  if (!isNativeAndroid() || !ViLuongBridge?.openCalendarEvent) return { opened: false, error: 'Tạo sự kiện lịch cần ứng dụng Android.' };
+  try { return await ViLuongBridge.openCalendarEvent(options); } catch (e) { return { opened: false, error: e instanceof Error ? e.message : 'Không mở được lịch.' }; }
+}
 export async function nativeOpenClockScreen(screen: 'alarms' | 'timers' | 'stopwatch') {
   if (!isNativeAndroid() || !ViLuongBridge?.openClockScreen) return false;
   try { return Boolean((await ViLuongBridge.openClockScreen({ screen })).opened); } catch { return false; }
