@@ -50,6 +50,8 @@ internal object NativeShellNavigation {
 class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
     companion object {
         const val EXTRA_FIREBASE_UID = "com.viluong.ai.business.EXTRA_FIREBASE_UID"
+        const val EXTRA_WAKE_FROM_ASSISTANT = "com.viluong.ai.business.EXTRA_WAKE_FROM_ASSISTANT"
+        const val EXTRA_WAKE_LOCKED = "com.viluong.ai.business.EXTRA_WAKE_LOCKED"
         private const val NAV_PREFS = "vl_native_shell_navigation"
         private const val NAV_KEY = "pending_tab"
 
@@ -126,6 +128,10 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
             return
         }
 
+        // Bring a voice-wake request into the native assistant. The queue survives
+        // the one-time legacy-data migration Activity and is consumed only here.
+        dispatchPendingAssistantWake()
+
         // Migrate existing encrypted API/service keys before Native AI or Settings reads the native vault.
         try {
             val migration = NativeLegacySecureVaultMigration.migrate(this)
@@ -148,6 +154,36 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
             ViluongNativeTheme {
                 ViluongNativeShell(firebaseUid)
             }
+        }
+    }
+
+    private fun dispatchPendingAssistantWake() {
+        val wake = try { NativeWakeRouter.consume(this) } catch (error: Throwable) {
+            android.util.Log.e("ViluongNativeShell", "Could not consume native assistant wake.", error)
+            null
+        } ?: return
+        val locked = wake.optBoolean("locked", false)
+        if (locked) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                        android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                )
+            }
+        }
+        NativeShellNavigation.navigate("assistant")
+        NativeAssistantWakeBus.deliver(wake)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_WAKE_FROM_ASSISTANT, false) || NativeWakeRouter.hasPending(this)) {
+            dispatchPendingAssistantWake()
         }
     }
 
