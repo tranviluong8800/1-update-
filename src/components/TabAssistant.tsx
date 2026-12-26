@@ -55,6 +55,10 @@ import {
   nativeRequestEnableBluetooth,
   nativeOpenSmsComposer,
   nativeSetDeviceAlarm,
+  nativeSetDeviceTimer,
+  nativeOpenCalendarEvent,
+  nativeOpenSystemSettings,
+  nativeOpenHomeScreen,
   nativeGetSystemVolume,
   nativeSetSystemVolume,
 } from '../utils/capacitorBridge';
@@ -2206,18 +2210,22 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             /\b(o|tai)\s+(quan|huyen|phuong|xa|thanh pho|tp|tinh)\s+/.test(rawNorm);
 
           let gpsCoords: { lat: number; lon: number } | undefined;
-          if (!userNamedOtherPlace && typeof navigator !== 'undefined' && navigator.geolocation) {
+          if (!userNamedOtherPlace) {
             try {
-              const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
-                navigator.geolocation.getCurrentPosition(resolve, reject, {
-                  timeout: 3200,
-                  maximumAge: 300000,
-                  enableHighAccuracy: false,
-                })
-              );
-              gpsCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-            } catch {
-              // Fall back smoothly
+              const nativeGps = await nativeGetCurrentGps();
+              if (nativeGps?.ok && typeof nativeGps.lat === 'number' && typeof nativeGps.lon === 'number') {
+                gpsCoords = { lat: nativeGps.lat, lon: nativeGps.lon };
+              }
+            } catch { /* Try WebView geolocation below. */ }
+            if (!gpsCoords && !isNativeAndroid() && typeof navigator !== 'undefined' && navigator.geolocation) {
+              try {
+                const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
+                  navigator.geolocation.getCurrentPosition(resolve, reject, {
+                    timeout: 5000, maximumAge: 0, enableHighAccuracy: true,
+                  })
+                );
+                gpsCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+              } catch { /* Use the explicitly configured fallback city. */ }
             }
           }
           const preferredLabel = userNamedOtherPlace
@@ -2241,7 +2249,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         } catch (err: unknown) {
           const errMsg =
             err instanceof Error && err.message
-              ? `Không lấy được dữ liệu thời tiết lúc này: ${err.message}. Anh kiểm tra lại mạng hoặc OpenWeather Key trong Cài đặt nhé.`
+              ? `Không lấy được dữ liệu thời tiết lúc này: ${err.message}. Anh kiểm tra kết nối Internet hoặc chọn địa điểm thời tiết trong Cài đặt nhé.`
               : 'Không lấy được dữ liệu thời tiết lúc này. Anh kiểm tra lại kết nối mạng nhé.';
           onAddMessage({
             id: `msg-${Date.now()}-werr`,
@@ -2259,6 +2267,32 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         return;
       }
 
+      if (localIntent?.kind === 'calendar_event') {
+        const event = await nativeOpenCalendarEvent({ title: localIntent.title, startAt: localIntent.startAt, endAt: localIntent.endAt, allDay: localIntent.allDay, description: localIntent.description });
+        const startLabel = new Date(localIntent.startAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+        const reply = event.opened
+          ? 'Đã mở Lịch với sự kiện “' + localIntent.title + '” lúc ' + startLabel + '. Anh kiểm tra rồi bấm Lưu trên ứng dụng Lịch nhé.'
+          : 'Không mở được sự kiện Lịch: ' + (event.error || 'Android không tìm thấy ứng dụng Lịch.');
+        onAddMessage({ id: 'msg-' + Date.now() + '-calendar', role: 'assistant', text: reply, timestamp: new Date().toISOString(), actionSummary: reply });
+        if (settings.assistantReadAloud) speakAndGlow(reply);
+        return;
+      }
+      if (localIntent?.kind === 'device_timer') {
+        const timer = await nativeSetDeviceTimer({ seconds: localIntent.seconds, message: 'Vĩ Lương Business' });
+        const reply = timer.requested
+          ? 'Đã gửi hẹn giờ ' + localIntent.label + ' tới Đồng hồ Android.'
+          : 'Không đặt được hẹn giờ: ' + (timer.error || 'Ứng dụng Đồng hồ không nhận lệnh.');
+        onAddMessage({ id: 'msg-' + Date.now() + '-timer', role: 'assistant', text: reply, timestamp: new Date().toISOString(), actionSummary: reply });
+        if (settings.assistantReadAloud) speakAndGlow(reply);
+        return;
+      }
+      if (localIntent?.kind === 'system_screen') {
+        const result = localIntent.screen === 'home' ? { opened: await nativeOpenHomeScreen() } : await nativeOpenSystemSettings(localIntent.screen);
+        const reply = result.opened ? 'Đã mở ' + localIntent.label + '.' : 'Không mở được ' + localIntent.label + (('error' in result && result.error) ? ': ' + result.error : '.');
+        onAddMessage({ id: 'msg-' + Date.now() + '-system-screen', role: 'assistant', text: reply, timestamp: new Date().toISOString(), actionSummary: reply });
+        if (settings.assistantReadAloud) speakAndGlow(reply);
+        return;
+      }
       if (localIntent?.kind === 'device_alarm') {
         const alarm = await nativeSetDeviceAlarm({ hour: localIntent.hour, minute: localIntent.minute, dayOffset: localIntent.dayOffset, message: 'Vĩ Lương Business' });
         const timeLabel = String(localIntent.hour).padStart(2, '0') + ':' + String(localIntent.minute).padStart(2, '0');
