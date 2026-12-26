@@ -70,7 +70,9 @@ assert.ok(nativeYoutubeGuard >= 0 && webYoutubeBranch > nativeYoutubeGuard, 'Nat
 assert.ok(!musicPlayer.slice(nativeYoutubeGuard, webYoutubeBranch).includes('new YT.Player'), 'Android YouTube-only music cannot create an IFrame player.');
 assert.ok(musicPlayer.includes('stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());'), 'User Stop always reaches the native service on Android.');
 assert.ok(musicPlayer.includes('(forceNativeStop || nativeSessionMayExist)'), 'Explicit Stop does not depend on a stale JS readiness flag.');
-assert.ok(assistant.includes('onClick={() => stopMusic(true, true)}') && assistant.includes('Dừng nhạc'), 'Assistant has a separate music-only Stop button.');
+assert.ok(assistant.includes("onClick={() => setMediaViewMode('full')}") && assistant.includes('Mở trình phát'), 'Assistant exposes the actual full music player from its mini-player strip.');
+assert.ok(assistant.includes('nowPlaying.title') && assistant.includes("musicPlaying ? pauseMedia() : resumeMedia()"), 'Assistant mini-player shows the current song and playback control.');
+assert.ok(!assistant.includes('stopMusic(true, true)'), 'Assistant bottom controls are not replaced by a standalone Stop button.');
 assert.ok(mediaStore.includes('stopMusic(clearTrack = false, byUser = false)'), 'Music stop can distinguish explicit user Stop from automatic source replacement.');
 assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUser });"), 'Explicit user Stop is carried through the single music controller.');
 assert.ok(mediaSearch.includes("if (isNativeAndroid() && kind === 'music')"), 'Android music searches use the native-only direct-stream policy.');
