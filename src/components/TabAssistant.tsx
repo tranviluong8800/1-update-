@@ -18,6 +18,7 @@ import {
 import {
   attachDoubleShakeListener,
   buildPlaceCardsFromQuery,
+  buildShoppingItemsForProduct,
   canPlayAnyTingNow,
   createAmbientNoiseMonitor,
   detectLocalIntent,
