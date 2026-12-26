@@ -265,7 +265,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [enabled, playerState.video.currentTrack?.id, playerState.activeChannel, retryVersion]);
+  }, [enabled, playerState.video.currentTrack?.id, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
