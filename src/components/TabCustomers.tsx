@@ -361,7 +361,6 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         return;
       }
       const clone = panel.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll('button, input, textarea, select').forEach((node) => node.remove());
       const sourceNodes = [panel, ...Array.from(panel.querySelectorAll<HTMLElement>('*'))];
       const cloneNodes = [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))];
       sourceNodes.forEach((source, index) => {
@@ -372,6 +371,12 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
           const property = computed.item(i);
           target.style.setProperty(property, computed.getPropertyValue(property), computed.getPropertyPriority(property));
         }
+      });
+      clone.querySelectorAll('button, input, textarea, select').forEach((node) => node.remove());
+      clone.querySelectorAll<HTMLElement>('.vl-customer-detail-scroll').forEach((node) => {
+        node.style.maxHeight = 'none';
+        node.style.height = 'auto';
+        node.style.overflow = 'visible';
       });
       clone.style.width = '100%';
       clone.style.maxWidth = 'none';
