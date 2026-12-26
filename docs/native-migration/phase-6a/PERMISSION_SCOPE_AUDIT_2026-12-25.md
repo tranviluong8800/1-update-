@@ -19,7 +19,7 @@
 | ACCESS_FINE/COARSE_LOCATION | Weather/Maps/location services; runtime request alias location | Cần runtime; chỉ yêu cầu khi user bật tính năng định vị |
 | READ_CONTACTS | findBestContactPhone/lookup contacts | Cần khi tra cứu contact; phân biệt với việc user chọn một contact qua system picker |
 | WRITE_CONTACTS | syncCustomerToPhoneContacts; alias contactsWrite | Cần khi user bật đồng bộ danh bạ |
-| CALL_PHONE | dialPhoneNumberInternal chọn ACTION_CALL nếu quyền đã cấp | Side effect gọi thật; nên yêu cầu xác nhận trong app cho lệnh AI/ngoài intent |
+| CALL_PHONE | Manifest còn khai báo quyền; phone helper hiện luôn mở ACTION_DIAL và không đọc quyền CALL_PHONE | Không còn đường gọi trực tiếp trong helper; giữ quyền trong manifest cho tới khi kiểm tra toàn bộ call graph và bản phát hành, không xin quyền trong flow gọi hiện tại |
 | SEND_SMS | Native plugin sendSms gọi SmsManager trực tiếp khi có permission | Side effect gửi SMS; chưa tìm thấy call site frontend trực tiếp trong các file đã kiểm tra; cần xác minh trước khi giữ |
 | QUERY_ALL_PACKAGES | ViLuongBridgePlugin dùng getInstalledApplications/queryIntentActivities để dựng danh sách app | Cần cho chức năng quét/khởi chạy/monitored apps nhưng nhạy cảm; chỉ giữ app list local và giới hạn theo lựa chọn user |
 | CAMERA | setFlashlight() dùng CameraManager và request alias camera | Dùng cho đèn pin; tên quyền Camera có thể làm user hiểu là app chụp ảnh, UI phải giải thích đúng chức năng |
@@ -36,11 +36,11 @@
 
 Hàm `isContactsAndSmsGrantedInternal()` chỉ đánh dấu hoàn tất nếu READ_CONTACTS, CALL_PHONE và SEND_SMS đều được cấp; `requestContactsAndSmsPermissions()` yêu cầu cả ba cùng lúc. Đây là phạm vi rộng hơn nhu cầu chỉ tra cứu danh bạ. Cần hỏi quyền riêng theo hành động (đọc danh bạ / đồng bộ / gọi / gửi SMS), không gom vào một onboarding step nếu không thực sự cần.
 
-## 3. Cuộc gọi có thể được khởi tạo trực tiếp
+## 3. Cuộc gọi — luôn chuyển sang system dialer
 
-`dialPhoneNumberInternal()` chọn `ACTION_CALL` khi CALL_PHONE được cấp, chỉ fallback sang `ACTION_DIAL` khi chưa có quyền. `nativeCallPhone()` gọi native `findAndCallContact()`; TabAssistant gọi nativeCallPhone ở nhánh local voice command và nhánh AI `call_contact`.
+`dialPhoneNumberInternal()` hiện luôn dùng `Intent.ACTION_DIAL`, không còn nhánh `ACTION_CALL` kể cả khi CALL_PHONE được cấp. Assistant chỉ gọi helper sau khi người dùng bấm nút xác nhận “Gọi ngay”; sau đó Android dialer vẫn yêu cầu người dùng xác nhận cuộc gọi lần cuối. Regression `nativeAssistantCallConfirmation.test.ts`, `nativePermissionScope.test.ts` và `nativeDialerConfirmationBoundary.test.ts` khóa hành vi này.
 
-Điều này không mặc định là sai: câu lệnh “Gọi cho X” rõ ràng có thể là user intent. Tuy nhiên, khi kết hợp với SEC-INTENT-01 (MainActivity exported nhận lệnh thoại chưa xác thực caller), một app ngoài có thể giả mạo lệnh gọi nếu command được nhận diện. Cần xác thực nguồn Intent và thêm user confirmation trước ACTION_CALL trong pipeline có thể bị gọi từ external event.
+Không kết luận có thể xóa quyền CALL_PHONE khỏi Manifest cho tới khi kiểm tra toàn bộ call graph và tích hợp cũ. Luồng exported intent cũng đã có source mitigation: HMAC Keystore cho intent nội bộ, loại bỏ command text từ intent ngoài và kiểm tra default-assistant role; runtime companion APK/HONOR vẫn cần test.
 
 ## 4. SMS direct capability
 
@@ -71,7 +71,7 @@ Các service exported quan trọng có manifest permission bảo vệ:
 
 - Permission inventory: static audit completed.
 - User-facing runtime verification: NOT TESTED.
-- MainActivity exported voice command: OPEN P1, owner MainActivity/Bridge.
+- MainActivity exported voice command: source mitigation implemented (HMAC Keystore + strip untrusted extras + default-assistant gate); device runtime validation remains OPEN.
 - ContactsSms alias scope: OPEN P2.
 - Direct SmsManager call path: OPEN P2 (method exists; frontend call site not found in inspected TS files).
 - Không sửa code để tránh xung đột Giai đoạn 3/5.
