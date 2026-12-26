@@ -112,7 +112,7 @@ assert.ok(payloadMigration.includes('Partial metadata is ambiguous; keep the ori
   'Partial encryption metadata must preserve original plaintext rather than risking data loss.');
 assert.ok(payloadMigration.includes('AND payloadJson=? AND IFNULL(payloadIv, \'\')=? AND IFNULL(payloadCiphertext, \'\')=?'),
   'Cleanup update must compare the original payload and crypto fields before replacing them.');
-assert.ok(payloadMigration.includes('private static final class LegacyPayloadUpdate'),
+assert.ok(database.includes('private static final class LegacyPayloadUpdate'),
   'Legacy payload migration must retain original values until verification completes.');
 assert.ok(payloadMigration.includes('db.beginTransaction()') && payloadMigration.includes('db.setTransactionSuccessful()'),
   'Legacy payload encryption must run transactionally.');
