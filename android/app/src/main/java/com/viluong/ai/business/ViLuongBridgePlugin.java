@@ -6699,6 +6699,27 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setHourlyAnnouncementSchedule(PluginCall call) {
+        org.json.JSONArray values = call.getData().optJSONArray("hours");
+        java.util.TreeSet<Integer> selected = new java.util.TreeSet<>();
+        if (values != null) {
+            for (int i = 0; i < values.length(); i++) {
+                int hour = values.optInt(i, -1);
+                if (hour >= 0 && hour <= 23) selected.add(hour);
+            }
+        }
+        int[] hours = new int[selected.size()];
+        int index = 0;
+        for (Integer hour : selected) hours[index++] = hour;
+        boolean scheduled = HourlyAnnouncementReceiver.configure(getContext(), hours);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("scheduled", scheduled);
+        ret.put("selectedCount", hours.length);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void syncWeatherWidgetReminder(PluginCall call) {
         String text = call.getString("text", "Nhắc việc & lịch giao");
         if (text == null || text.trim().isEmpty()) text = "Nhắc việc & lịch giao";
