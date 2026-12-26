@@ -3880,30 +3880,50 @@ export default function App() {
     }
   };
 
-  // 24h Hourly Clock Announcement. Skip the current hour at cold start so
-  // opening/resuming the app never triggers an immediate automatic voice prompt.
+  // Native Android uses AlarmManager so selected hours still announce while
+  // the WebView is backgrounded or the app process is recreated.
+  useEffect(() => {
+    if (!appReady || !isNativeAndroid()) return;
+    const bridge = getBridge();
+    if (!bridge?.setHourlyAnnouncementSchedule) return;
+    void bridge.setHourlyAnnouncementSchedule({
+      hours: settings.hourlyAnnouncementHours,
+    }).then((result) => {
+      if (!result?.ok) console.warn('[HourlyAnnouncement] Native schedule was not accepted');
+    }).catch((error) => {
+      console.warn('[HourlyAnnouncement] Could not sync native schedule', error);
+    });
+  }, [appReady, settings.hourlyAnnouncementHours]);
+
+  // Browser fallback only. The native APK must not rely on a throttled WebView timer.
+  // Hour announcements are independent from the general AI assistant on/off switch.
   const hourlyAnnouncementStartupSkippedRef = useRef(false);
   useEffect(() => {
+    if (isNativeAndroid()) return;
     if (!hourlyAnnouncementStartupSkippedRef.current) {
       lastHourAnnouncedRef.current = new Date().getHours();
       hourlyAnnouncementStartupSkippedRef.current = true;
     }
     const id = window.setInterval(() => {
-      if (!settings.assistantEnabled || settings.hourlyAnnouncementHours.length === 0) return;
+      if (settings.hourlyAnnouncementHours.length === 0) return;
       const now = new Date();
       const hour = now.getHours();
-      const minute = now.getMinutes();
       if (
-        minute === 0 &&
+        now.getMinutes() === 0 &&
         settings.hourlyAnnouncementHours.includes(hour) &&
         lastHourAnnouncedRef.current !== hour
       ) {
         lastHourAnnouncedRef.current = hour;
-        speak(`Bây giờ là ${hour} giờ đúng.`);
+        speakVietnamese(`Bây giờ là ${hour} giờ đúng.`, {
+          volume: settings.assistantVolume,
+          persona: settings.voicePersona,
+          enabled: true,
+          interrupt: false,
+        });
       }
-    }, 20000);
+    }, 15000);
     return () => window.clearInterval(id);
-  }, [settings.assistantEnabled, settings.hourlyAnnouncementHours, settings.assistantVolume, settings.voicePersona]);
+  }, [settings.hourlyAnnouncementHours, settings.assistantVolume, settings.voicePersona]);
 
   useEffect(() => {
     if (!appReady || !isNativeAndroid()) return;
