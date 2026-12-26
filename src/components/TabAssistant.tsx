@@ -3483,7 +3483,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           : '';
 
   return (
-    <div className="space-y-2.5 relative">
+    <div className="relative flex h-full min-h-0 flex-col gap-2.5">
       {/* Compact Top Bar */}
       <div className="app-card px-3.5 sm:px-4 py-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -3881,7 +3881,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       )}
 
       {/* Compact Chat Area + Center Quick Mic */}
-      <div className="app-card p-3.5 sm:p-4 space-y-3">
+      <div className="app-card flex min-h-0 flex-1 flex-col overflow-hidden p-3.5 sm:p-4 gap-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-extrabold app-text-muted">HỘI THOẠI TRỢ LÝ</span>
           <button
@@ -3908,7 +3908,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           ))}
         </div>
 
-        <div className="space-y-3 overflow-y-auto pr-1 max-h-[420px]">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 pb-2">
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -4556,7 +4556,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             e.preventDefault();
             void handleSend(undefined, { source: 'text' });
           }}
-          className="flex items-center gap-2 pt-2 border-t border-white/40"
+          className="sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-t border-white/40 bg-white/70 pt-2 pb-[max(4px,env(safe-area-inset-bottom))] backdrop-blur-xl"
         >
           <input
             type="text"
