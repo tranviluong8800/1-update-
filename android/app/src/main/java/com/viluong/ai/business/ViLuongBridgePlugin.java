@@ -1283,6 +1283,27 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void showAppLiveUpdateNotice(PluginCall call) {
+        String title = call.getString("title", "VĨ LƯƠNG BUSINESS");
+        String message = call.getString("message", "");
+        String severity = call.getString("severity", "info");
+        long durationMs = call.getLong("durationMs", 8000L);
+        boolean posted = AppNoticeLiveUpdate.show(getContext(), title, message, severity, durationMs);
+        JSObject ret = new JSObject();
+        ret.put("posted", posted);
+        ret.put("supported", Build.VERSION.SDK_INT >= 36);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void cancelAppLiveUpdateNotice(PluginCall call) {
+        AppNoticeLiveUpdate.cancel(getContext());
+        JSObject ret = new JSObject();
+        ret.put("cancelled", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void updateMediaSession(PluginCall call) {
         String title = call.getString("title", "");
         String artist = call.getString("artist", "");
