@@ -7350,7 +7350,7 @@ export default function App() {
 
       {/* Explicit Confirmation Modal Before Updating Already-Synced Google Calendar Events */}
       {pendingCalendarPatchConfirm && pendingCalendarPatchConfirm.length > 0 && (
-        <div className="fixed inset-0 z-[95] bg-slate-900/50 backdrop-blur-md flex items-end sm:items-center justify-center p-3 sm:p-5">
+        <div className="fixed inset-0 z-[95] bg-slate-900/50 backdrop-blur-md flex items-end sm:items-center justify-center p-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5">
           <div className="app-card max-w-md w-full p-5 space-y-3.5 shadow-2xl">
             <div className="flex items-center gap-2.5">
               <Icon3D name="calendar" size={36} />
