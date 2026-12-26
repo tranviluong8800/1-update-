@@ -13,8 +13,8 @@ while (true) {
   cursor = found + ownershipComment.length;
 }
 
-assert.equal(indices.length, 2,
-  'Only the two music handoff paths retain in-app Web player ownership');
+assert.equal(indices.length, 1,
+  'Only the local music handoff retains in-app Web player ownership; AI music uses its separate guarded path');
 
 for (const index of indices) {
   const handoff = source.slice(index, index + 500);
@@ -32,5 +32,14 @@ assert.ok(movieStart >= 0 && movieEnd > movieStart, 'Assistant movie fallback mu
 const movieFlow = source.slice(movieStart, movieEnd);
 assert.ok(!movieFlow.includes('setShowMiniBrowser('), 'Voice movie fallback must not mount AssistantMiniBrowser.');
 assert.ok(!movieFlow.includes('onNavigateTab('), 'Voice movie fallback must not navigate into the Web player.');
+assert.ok(movieFlow.includes('await openMovieExternally(localIntent.query'), 'Voice movie fallback must open YouTube through the native Intent helper.');
+assert.ok(movieFlow.includes('speakAndGlow(movieConfirmation, false)'), 'Voice movie fallback must speak only its short confirmation.');
+
+const aiMovieStart = source.indexOf("if (mediaKind === 'movie')");
+const aiMovieEnd = source.indexOf("} else {", aiMovieStart);
+assert.ok(aiMovieStart >= 0 && aiMovieEnd > aiMovieStart, 'AI movie handoff branch must exist.');
+const aiMovieFlow = source.slice(aiMovieStart, aiMovieEnd);
+assert.ok(aiMovieFlow.includes('await openMovieExternally(title'), 'AI movie action must use native external playback.');
+assert.ok(!aiMovieFlow.includes('onNavigateTab('), 'AI movie action must not enter the Web player.');
 
 console.log('Assistant media / mini-browser ownership regression: 8 assertions passed.');
