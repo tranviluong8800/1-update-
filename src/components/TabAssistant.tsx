@@ -85,6 +85,7 @@ import {
   parseAssistantBrowserAction,
 } from '../utils/browserActionEngine';
 import { Icon3D } from './Icon3D';
+import { VLAssistantLogo } from './VLAssistantLogo';
 import { LiquidToggle } from './LiquidControls';
 import {
   AllApiKeysExhaustedError,
@@ -4513,7 +4514,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           {loading && (
             <div className="flex justify-start">
               <div className="app-card-muted px-4 py-2.5 text-xs font-bold flex items-center gap-2">
-                <Icon3D name="assistant" size={28} className="animate-pulse" />
+                <VLAssistantLogo className="w-7 h-7" state="thinking" />
                 <span>Trợ lý Vĩ Lương đang xử lý...</span>
               </div>
             </div>
