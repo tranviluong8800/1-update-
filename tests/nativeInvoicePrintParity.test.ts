@@ -50,4 +50,13 @@ assert.ok(app.includes('.template-showroom_luxury .invoice-header h1,.template-m
 
 assert.ok(bridge.includes('copies?: number;'), 'The Native Wi-Fi bridge must accept a copy count.');
 
-console.log('Native invoice print parity: 25 assertions passed.');
+const invoiceModal = readFileSync('src/components/InvoiceModal.tsx', 'utf8');
+const bluetoothModal = readFileSync('src/components/BluetoothPrintModal.tsx', 'utf8');
+assert.ok(invoiceModal.includes('h-[100dvh]') && invoiceModal.includes('flex flex-col overflow-hidden'), 'Invoice preview must occupy the full device viewport.');
+assert.ok(invoiceModal.includes('max-w-3xl mx-auto flex-1 min-h-0 overflow-y-auto'), 'Invoice paper must be shown in its own full-height scrollable preview area.');
+assert.ok(invoiceModal.includes("const [showPrintSettings, setShowPrintSettings] = useState(false)"), 'Advanced print controls must be collapsed by default to keep the invoice visible.');
+assert.ok(invoiceModal.includes('max-w-3xl mx-auto grid grid-cols-3 gap-2'), 'Print, PDF and JPG actions must remain in a compact fixed bottom toolbar.');
+assert.ok(bluetoothModal.includes('z-[120] bg-slate-950 flex items-stretch'), 'Printer selection must open as a separate opaque full-screen screen, not a translucent bottom sheet over the invoice.');
+assert.ok(bluetoothModal.includes('h-[100dvh] max-h-[100dvh] rounded-none'), 'Printer selection screen must use the full device height.');
+assert.ok(bluetoothModal.includes('data-no-tab-swipe="true"'), 'Printer screen must be excluded from app tab swipe gestures.');
+console.log('Native invoice full-screen preview and dedicated printer screen: 33 assertions passed.');
