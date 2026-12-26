@@ -4,6 +4,15 @@ import { readFileSync } from 'node:fs';
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const service = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
+
+const stopOwnerStart = mediaStore.indexOf('function stopCurrentMediaEngines(): void {');
+const stopOwnerEnd = mediaStore.indexOf('\n}', stopOwnerStart);
+assert.ok(stopOwnerStart >= 0 && stopOwnerEnd > stopOwnerStart, 'Shared media stop owner must exist.');
+const stopOwner = mediaStore.slice(stopOwnerStart, stopOwnerEnd);
+assert.ok(!stopOwner.includes('nativeControlMusicPlayback'), 'The store must not send a duplicate direct Native STOP.');
+assert.ok(stopOwner.includes("emitCommand({ target: 'music', type: 'stop' })"), 'Native Music stop must be routed through the mounted player owner.');
+assert.ok(stopOwner.includes("emitCommand({ target: 'video', type: 'stop' })"), 'Video engine must still receive its stop command.');
 
 const start = bridge.indexOf('export async function nativeStartMusicPlayback(');
 const end = bridge.indexOf('export async function nativeControlMusicPlayback(', start);
@@ -22,5 +31,12 @@ assert.ok(onStart.includes('prepareCurrent();'), 'The new queue must prepare thr
 
 const prepare = service.slice(service.indexOf('private void prepareCurrent()'), service.indexOf('private void handle('));
 assert.ok(prepare.includes('releasePlayer();'), 'Preparing a replacement queue must release the previous MediaPlayer before creating a new one.');
-assert.ok(prepare.includes('player = new MediaPlayer();'), 'Replacement playback must create exactly through the managed service player path.');
-console.log('Native Music foreground-service start ordering: 7 assertions passed.');
+assert.ok(prepare.includes('player = nextPlayer;'), 'The service must publish the exact managed MediaPlayer instance.');
+assert.ok(prepare.includes('if (player != mp || generation != playerGeneration) return;'), 'Late prepared callbacks from a released player must be ignored.');
+assert.ok(prepare.includes('if (player != mp || generation != playerGeneration) return true;'), 'Late error callbacks from a released player must be ignored.');
+assert.ok(service.includes('private long playerGeneration = 0L;'), 'Player replacement must have a monotonically increasing lifecycle generation.');
+assert.ok(service.includes('playerGeneration++;'), 'Releasing a player must invalidate queued callbacks.');
+assert.ok(service.includes('handleAudioFocusChange(change)'), 'AudioFocus callbacks must be contained by the service lifecycle guard.');
+assert.ok(service.includes('catch (Throwable callbackError)'), 'OEM callback failures must not escape the native service callback.');
+assert.ok(prepare.includes('managedPlayer.prepareAsync();'), 'The managed player must retain asynchronous preparation.');
+console.log('Native Music single-owner stop and player-lifecycle guards: 15 assertions passed.');

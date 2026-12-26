@@ -39,6 +39,8 @@ public final class NativeMusicPlaybackService extends Service {
     private JSONArray queue = new JSONArray();
     private int index = 0;
     private MediaPlayer player;
+    // Invalidates callbacks posted by a MediaPlayer instance after it is released or replaced.
+    private long playerGeneration = 0L;
     private boolean prepared = false;
     private boolean wantsPlay = true;
     private float volume = 1f;
@@ -83,7 +85,11 @@ public final class NativeMusicPlaybackService extends Service {
             progressHandler.postDelayed(this, 1000L);
         }
     };
-    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = change -> {
+    private final AudioManager.OnAudioFocusChangeListener focusChangeListener =
+        change -> handleAudioFocusChange(change);
+
+    private void handleAudioFocusChange(int change) {
+        try {
         if (change == AudioManager.AUDIOFOCUS_GAIN) {
             hasAudioFocus = true;
             focusDucked = false;
@@ -126,9 +132,22 @@ public final class NativeMusicPlaybackService extends Service {
             saveState();
             publish();
         }
-    };
 
-    @Override public void onCreate() {
+        } catch (Throwable callbackError) {
+            // OEM AudioFocus callbacks can race MediaPlayer teardown. Never let an
+            // invalid player state escape this callback and terminate the app process.
+            Log.e(TAG, "Audio focus callback failed; releasing the active player", callbackError);
+            resumeOnFocusGain = false;
+            wantsPlay = false;
+            releasePlayer();
+            abandonAudioFocus();
+            try { publish(); } catch (Throwable publishError) {
+                Log.w(TAG, "Could not publish state after AudioFocus failure", publishError);
+            }
+        }
+    }
+
+reate() {
         super.onCreate();
         createChannel();
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -297,74 +316,111 @@ public final class NativeMusicPlaybackService extends Service {
         JSONObject item = queue.optJSONObject(index);
         String url = item != null ? item.optString("audioPreviewUrl", "") : "";
         if (url.isEmpty()) { error = "Nguồn này không có luồng âm thanh trực tiếp."; publish(); return; }
+
         // Preserve the requested play/pause state. This method is also called
         // when changing tracks and after sticky service restoration.
-        prepared = false; error = "";
+        prepared = false;
+        error = "";
         publish();
+
+        MediaPlayer nextPlayer = null;
         try {
-            player = new MediaPlayer();
-            player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            nextPlayer = new MediaPlayer();
+            player = nextPlayer;
+            final MediaPlayer managedPlayer = nextPlayer;
+            final long generation = playerGeneration;
+
+            managedPlayer.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
+            managedPlayer.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build());
             applyPlayerGain();
-            player.setOnPreparedListener(mp -> {
-                prepared = true;
-                // Apply any speech/Audio Focus duck after MediaPlayer enters
-                // Prepared state; an earlier Idle-state setVolume may be ignored.
-                applyPlayerGain();
-                if (resumePositionMs > 0L) {
-                    try { mp.seekTo((int) Math.min(resumePositionMs, Math.max(0, mp.getDuration() - 1000))); }
-                    catch (IllegalStateException ignored) {}
-                    resumePositionMs = 0L;
-                }
-                if (wantsPlay) {
-                    if (requestAudioFocus()) {
+
+            managedPlayer.setOnPreparedListener(mp -> {
+                if (player != mp || generation != playerGeneration) return;
+                try {
+                    prepared = true;
+                    applyPlayerGain();
+                    if (resumePositionMs > 0L) {
                         try {
+                            mp.seekTo((int) Math.min(resumePositionMs, Math.max(0, mp.getDuration() - 1000)));
+                        } catch (IllegalStateException ignored) {}
+                        resumePositionMs = 0L;
+                    }
+                    if (wantsPlay) {
+                        if (requestAudioFocus()) {
                             resumeOnFocusGain = false;
                             error = "";
                             mp.start();
                             userPaused = false;
-                        } catch (IllegalStateException startError) {
-                            error = "Không thể bắt đầu phát sau khi nhận Audio Focus: " + startError.getMessage();
-                            wantsPlay = false;
+                        } else if (lastAudioFocusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
+                            resumeOnFocusGain = true;
+                            error = "Đang chờ ứng dụng khác nhường quyền ưu tiên âm thanh.";
+                        } else {
                             resumeOnFocusGain = false;
-                            abandonAudioFocus();
-                            releasePlayer();
+                            wantsPlay = false;
+                            error = "Android không cấp Audio Focus; hãy thử phát lại.";
                         }
-                    } else if (lastAudioFocusRequestResult == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) {
-                        resumeOnFocusGain = true;
-                        error = "Đang chờ ứng dụng khác nhường quyền ưu tiên âm thanh.";
-                    } else {
-                        resumeOnFocusGain = false;
-                        wantsPlay = false;
-                        error = "Android không cấp Audio Focus; hãy thử phát lại.";
                     }
-                }
-                publish();
-            });
-            player.setOnCompletionListener(mp -> {
-                if (index + 1 < queue.length()) {
-                    index++;
-                    resumePositionMs = 0L;
-                    prepareCurrent();
-                } else {
+                    publish();
+                } catch (Throwable callbackError) {
+                    Log.e(TAG, "MediaPlayer prepared callback failed", callbackError);
+                    error = "Không thể hoàn tất khởi tạo âm thanh: " + callbackError.getMessage();
                     wantsPlay = false;
                     resumeOnFocusGain = false;
+                    abandonAudioFocus();
+                    if (player == mp && generation == playerGeneration) releasePlayer();
+                    publish();
+                }
+            });
+
+            managedPlayer.setOnCompletionListener(mp -> {
+                if (player != mp || generation != playerGeneration) return;
+                try {
+                    if (index + 1 < queue.length()) {
+                        index++;
+                        resumePositionMs = 0L;
+                        prepareCurrent();
+                    } else {
+                        wantsPlay = false;
+                        resumeOnFocusGain = false;
+                        abandonAudioFocus();
+                        publish();
+                    }
+                } catch (Throwable callbackError) {
+                    Log.e(TAG, "MediaPlayer completion callback failed", callbackError);
+                    error = "Lỗi chuyển bài nhạc: " + callbackError.getMessage();
+                    wantsPlay = false;
+                    resumeOnFocusGain = false;
+                    releasePlayer();
                     abandonAudioFocus();
                     publish();
                 }
             });
-            player.setOnErrorListener((mp, what, extra) -> {
-                error = "Lỗi giải mã/phát luồng âm thanh (" + what + "/" + extra + ")";
-                wantsPlay = false;
-                resumeOnFocusGain = false;
-                abandonAudioFocus();
-                releasePlayer();
-                publish();
+
+            managedPlayer.setOnErrorListener((mp, what, extra) -> {
+                if (player != mp || generation != playerGeneration) return true;
+                try {
+                    error = "Lỗi giải mã/phát luồng âm thanh (" + what + "/" + extra + ")";
+                    wantsPlay = false;
+                    resumeOnFocusGain = false;
+                    abandonAudioFocus();
+                    releasePlayer();
+                    publish();
+                } catch (Throwable callbackError) {
+                    Log.e(TAG, "MediaPlayer error callback failed", callbackError);
+                }
                 return true;
             });
-            player.setDataSource(url);
-            player.prepareAsync();
-        } catch (IOException | RuntimeException e) { error = "Không mở được luồng âm thanh: " + e.getMessage(); releasePlayer(); publish(); }
+
+            managedPlayer.setDataSource(url);
+            managedPlayer.prepareAsync();
+        } catch (IOException | RuntimeException e) {
+            error = "Không mở được luồng âm thanh: " + e.getMessage();
+            if (nextPlayer != null && player == nextPlayer) releasePlayer();
+            publish();
+        }
     }
 
     private void handle(String action, long pos) { handleControl(action, pos, volume, false); }
@@ -584,7 +640,17 @@ public final class NativeMusicPlaybackService extends Service {
 
     private void releasePlayer() {
         prepared = false;
-        if (player != null) { try { player.reset(); player.release(); } catch (Throwable ignored) {} player = null; }
+        // Invalidate queued callbacks before detaching and releasing the player.
+        playerGeneration++;
+        MediaPlayer previous = player;
+        player = null;
+        if (previous != null) {
+            try { previous.setOnPreparedListener(null); } catch (Throwable ignored) {}
+            try { previous.setOnCompletionListener(null); } catch (Throwable ignored) {}
+            try { previous.setOnErrorListener(null); } catch (Throwable ignored) {}
+            try { previous.reset(); } catch (Throwable ignored) {}
+            try { previous.release(); } catch (Throwable ignored) {}
+        }
     }
 
     private JSONObject snapshot() { return snapshot(false); }

@@ -13,7 +13,6 @@ import { showFloatingToast } from './toastBus';
 import { setGlobalSelfAudioState } from '../utils/assistantEngine';
 import {
   nativeClearMediaSession,
-  nativeControlMusicPlayback,
   nativePauseEmbeddedBrowserMedia,
   nativeSetMediaFullscreenActive,
   nativeSetVideoPictureInPictureEligible,
@@ -171,10 +170,10 @@ function isCurrentMediaRequest(requestId: number): boolean {
 
 /** Stop both in-app players and detach the old Android media-session projection. */
 function stopCurrentMediaEngines(): void {
-  // Stop the Android MediaPlayer directly as well as notifying mounted UI engines.
-  // The native service can outlive the React player component, so an event alone
-  // is not a reliable way to prevent native music overlapping a new video session.
-  void nativeControlMusicPlayback('stop');
+  // LiquidMediaPlayer is the single owner of NativeMusicPlaybackService. Its
+  // command subscriber sends STOP only when a native queue is active or pending.
+  // Calling the bridge here as well duplicates STOP; even a video-only request
+  // used to start an otherwise idle foreground service just to stop it.
   emitCommand({ target: 'music', type: 'stop' });
   emitCommand({ target: 'video', type: 'stop' });
   nativePauseEmbeddedBrowserMedia();
