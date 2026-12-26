@@ -996,8 +996,6 @@ export default function App() {
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
   const mainScrollRef = useRef<HTMLElement>(null);
-  const bottomNavRef = useRef<HTMLElement>(null);
-  const [bottomBarHeight, setBottomBarHeight] = useState(86);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
   const bottomNavIdleTimerRef = useRef<number | null>(null);
@@ -2174,22 +2172,8 @@ export default function App() {
     };
   }, []);
 
-  // Measure fixed bottom tab bar height & visualViewport keyboard offset so content never hides behind either
+  // Track keyboard viewport changes; the tab bar now reserves its own flex space.
   useEffect(() => {
-    const navEl = bottomNavRef.current;
-    let ro: ResizeObserver | null = null;
-    const syncBarHeight = () => {
-      if (navEl) {
-        const h = Math.round(navEl.getBoundingClientRect().height);
-        if (h > 0) setBottomBarHeight(h);
-      }
-    };
-    syncBarHeight();
-    if (navEl && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(syncBarHeight);
-      ro.observe(navEl);
-    }
-
     const vv = window.visualViewport;
     let scrollTimer: number | null = null;
     const scrollFocusedFieldIntoView = () => {
@@ -2237,15 +2221,12 @@ export default function App() {
     };
     vv?.addEventListener('resize', syncKeyboardOffset);
     vv?.addEventListener('scroll', syncKeyboardOffset);
-    window.addEventListener('resize', syncBarHeight);
     document.addEventListener('focusin', handleFocusIn, true);
 
     return () => {
-      ro?.disconnect();
       if (scrollTimer !== null) window.clearTimeout(scrollTimer);
       vv?.removeEventListener('resize', syncKeyboardOffset);
       vv?.removeEventListener('scroll', syncKeyboardOffset);
-      window.removeEventListener('resize', syncBarHeight);
       document.removeEventListener('focusin', handleFocusIn, true);
     };
   }, []);
@@ -7046,7 +7027,7 @@ export default function App() {
         )}
 
         {visitedTabs.includes('assistant') && (
-          <div className={activeTab === 'assistant' ? 'block h-full min-h-0' : 'hidden'} style={activeTab === 'assistant' ? { height: `calc(100% - ${keyboardOffset > 100 ? 0 : bottomBarHeight + 24}px)` } : undefined} aria-hidden={activeTab !== 'assistant'}>
+          <div className={activeTab === 'assistant' ? 'block h-full min-h-0' : 'hidden'} style={activeTab === 'assistant' ? { height: '100%' } : undefined} aria-hidden={activeTab !== 'assistant'}>
             <TabAssistant
               settings={settings}
               messages={messages}
@@ -7275,7 +7256,6 @@ export default function App() {
 
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
-        ref={bottomNavRef}
         className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           // Keep the navigation in the root flex flow instead of overlaying page content.
