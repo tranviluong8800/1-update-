@@ -244,7 +244,7 @@ export const AssistantMiniBrowser = forwardRef<
   const [expanded, setExpanded] = useState(true);
   const [compactChrome, setCompactChrome] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [showWebSettings, setShowWebSettings] = useState(false);
+  const [showWebSettings, setShowWebSettings] = useState(false);\n  const [menuOpen, setMenuOpen] = useState(false);\n  const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
   const [desktopMode, setDesktopMode] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_desktop_mode_v1') === 'true'; } catch { return false; }
   });
@@ -1965,282 +1965,56 @@ export const AssistantMiniBrowser = forwardRef<
             : 'h-[56dvh] min-h-[380px]'
       }`}
     >
-      {/* 1. Multi-tab strip + Window actions */}
-      <div className="px-2.5 pt-2 pb-1.5 bg-gradient-to-r from-sky-500/20 via-indigo-500/15 to-violet-500/20 border-b border-white/35 flex items-center gap-1.5 shrink-0">
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
-          {tabs.map((t) => {
-            const isActive = t.id === activeTab.id;
-            return (
-              <div
-                key={t.id}
-                className={`group flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold shrink-0 max-w-[148px] border transition ${
-                  isActive
-                    ? 'bg-white/85 dark:bg-slate-800/90 border-sky-400/70 shadow-sm text-slate-900 dark:text-white'
-                    : 'bg-white/30 dark:bg-slate-900/30 border-white/30 opacity-80 hover:opacity-100'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTabId(t.id);
-                    setShowHistory(false);
-                    setNativeAlert(null);
-                  }}
-                  className="flex items-center gap-1 min-w-0 truncate cursor-pointer"
-                >
-                  <Globe className="w-3 h-3 text-sky-600 dark:text-sky-300 shrink-0" />
-                  <span className="truncate">{t.label}</span>
-                </button>
-                {tabs.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => handleCloseTab(t.id)}
-                    aria-label={`Đóng tab ${t.label}`}
-                    className="p-0.5 rounded hover:bg-rose-500/20 text-slate-500 hover:text-rose-600 cursor-pointer shrink-0"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-          {tabs.length < MAX_OPEN_TABS && (
-            <button
-              type="button"
-              onClick={handleAddTab}
-              aria-label="Mở tab trình duyệt mới"
-              className="p-1.5 rounded-xl bg-white/40 hover:bg-white/70 dark:bg-slate-800/50 border border-white/40 cursor-pointer shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => setCompactChrome((v) => !v)}
-            aria-label={compactChrome ? 'Hiện thanh công cụ' : 'Thu gọn thanh công cụ'}
-            title={compactChrome ? 'Hiện thanh công cụ' : 'Thu gọn thanh công cụ cho rộng khung web'}
-            className={`px-2 py-1.5 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 cursor-pointer ${
-              compactChrome
-                ? 'bg-sky-600 text-white border-sky-500'
-                : 'bg-white/45 hover:bg-white/75 dark:bg-slate-800/60 border-white/40'
-            }`}
-          >
-            {compactChrome ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{compactChrome ? 'Thanh' : 'Gọn'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-label={expanded ? 'Thu gọn trình duyệt' : 'Mở rộng trình duyệt'}
-            className="p-1.5 rounded-xl bg-white/45 hover:bg-white/75 dark:bg-slate-800/60 border border-white/40 cursor-pointer"
-          >
-            {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-          {!fullScreenMode && (
-            <button
-              type="button"
-              onClick={() => {
-                if (useNativeWv) {
-                  lastSyncedBoundsRef.current = '';
-                  nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
-                }
-                onClose();
-              }}
-              aria-label="Đóng trình duyệt thu nhỏ"
-              className="p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 text-rose-700 dark:text-rose-300 border border-rose-300/50 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2. Search input bar with Voice Mic */}
-      {!compactChrome && (
+      {/* Compact mobile-browser address bar: one row only. */}
+      {!addressBarCollapsed && (
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            runSearch(activeTab.inputValue);
-          }}
-          className="px-2.5 pt-2 pb-1.5 flex items-center gap-1.5 shrink-0"
+          onSubmit={(e) => { e.preventDefault(); runSearch(activeTab.inputValue); }}
+          className="vl-web-address-bar shrink-0 flex items-center gap-1.5 px-2 py-2 border-b border-white/35 bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-violet-500/15"
         >
-        <div className="flex items-center gap-1.5 flex-1 min-w-0 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-white/70 dark:border-slate-700/80 px-2.5 py-1.5 shadow-inner focus-within:ring-2 focus-within:ring-sky-400/70">
-          <Search className="w-4 h-4 text-sky-600 dark:text-sky-300 shrink-0" />
-          <input
-            type="text"
-            value={activeTab.inputValue}
-            onChange={(e) =>
-              updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: e.target.value }))
-            }
-            placeholder="Tìm sản phẩm, nơi bán hoặc nhập URL..."
-            className="w-full bg-transparent text-xs sm:text-sm font-medium outline-none min-w-0 placeholder:opacity-60"
-          />
-          {activeTab.inputValue && (
-            <button
-              type="button"
-              onClick={() => updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: '' }))}
-              aria-label="Xóa ô tìm kiếm"
-              className="p-0.5 rounded-full hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer shrink-0"
-            >
-              <X className="w-3.5 h-3.5 opacity-70" />
-            </button>
-          )}
-          <button type="button" onClick={() => void handleQuickTranslate()} aria-label={pageTranslated ? 'Trở về bản gốc' : 'Dịch sang tiếng Việt'} title="Dịch nhanh" disabled={!activeTab.pageUrl} className={`px-2 py-1.5 rounded-xl text-[10px] font-black border shrink-0 disabled:opacity-35 ${pageTranslated ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-sky-500/15 text-sky-700 border-sky-300/40'}`}>A/文</button>
-          <button
-            type="button"
-            onClick={handleToggleVoiceSearch}
-            aria-label={voiceListening ? 'Dừng nghe giọng nói' : 'Tìm kiếm bằng giọng nói'}
-            className={`p-1.5 rounded-xl transition cursor-pointer shrink-0 ${
-              voiceListening
-                ? 'bg-rose-500 text-white animate-pulse shadow-md'
-                : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25'
-            }`}
-          >
-            {voiceListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+          <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} aria-label="Quay lại" className="p-2 rounded-xl hover:bg-white/55 disabled:opacity-30 shrink-0">
+            <ArrowLeft className="w-4 h-4" />
           </button>
-        </div>
-        <button
-          type="button"
-          onClick={() => runSearch(activeTab.inputValue)}
-          className="btn-glass-3d min-h-[36px] px-3 text-xs font-extrabold cursor-pointer shrink-0"
-        >
-          Tìm
-        </button>
-        </form>
-      )}
-
-      {/* 3. Navigation bar + Address indicator + External app/browser actions */}
-      <div className="px-2.5 pb-1.5 flex items-center justify-between gap-1.5 border-b border-white/30 shrink-0">
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => void handleGoBack()}
-            disabled={!canGoBack}
-            aria-label="Quay lại"
-            className="p-1.5 rounded-xl hover:bg-white/50 dark:hover:bg-slate-800/60 disabled:opacity-35 cursor-pointer disabled:cursor-default"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
+          <button type="button" onClick={handleReload} aria-label="Tải lại trang" className="p-2 rounded-xl hover:bg-white/55 shrink-0">
+            <RotateCw className={`w-4 h-4 ${activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100) ? 'animate-spin text-sky-600' : ''}`} />
           </button>
-          <button
-            type="button"
-            onClick={handleGoForward}
-            disabled={!canGoForward}
-            aria-label="Tiến tới"
-            className="p-1.5 rounded-xl hover:bg-white/50 dark:hover:bg-slate-800/60 disabled:opacity-35 cursor-pointer disabled:cursor-default"
-          >
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleReload}
-            aria-label="Tải lại trang"
-            className="p-1.5 rounded-xl hover:bg-white/50 dark:hover:bg-slate-800/60 cursor-pointer"
-          >
-            <RotateCw
-              className={`w-3.5 h-3.5 ${
-                activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100)
-                  ? 'animate-spin text-sky-600'
-                  : ''
-              }`}
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-white/60 bg-white/65 dark:bg-slate-900/60 px-2.5 py-2 shadow-inner">
+            {activeTab.pageUrl ? <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
+            <input
+              type="text"
+              value={activeTab.inputValue}
+              onChange={(e) => updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: e.target.value }))}
+              placeholder={activeDomainLabel || "Tìm kiếm hoặc nhập địa chỉ"}
+              aria-label="Địa chỉ hoặc tìm kiếm"
+              className="min-w-0 w-full bg-transparent text-xs font-semibold outline-none placeholder:opacity-65"
             />
-          </button>
-          <button
-            type="button"
-            onClick={handleGoHome}
-            aria-label="Trang chủ trình duyệt"
-            className="p-1.5 rounded-xl hover:bg-white/50 dark:hover:bg-slate-800/60 cursor-pointer"
-          >
-            <Home className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1 min-w-0 flex-1 px-2 py-1 rounded-xl bg-white/45 dark:bg-slate-900/45 border border-white/40 text-[11px]">
-          <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span className="font-semibold truncate">{activeDomainLabel}</span>
-          {activeTab.pageUrl && (
-            <button
-              type="button"
-              onClick={() => {
-                const snap: NavSnapshot = {
-                  source: isDirectWebViewSource(activeTab.source) ? 'all' : activeTab.source,
-                  query: activeTab.query,
-                  pageUrl: null,
-                  pageTitle: activeTab.query || 'Kết quả',
-                  videoId: null,
-                  compareMode: false,
-                };
+            {activeTab.pageUrl && (
+              <button type="button" onClick={() => {
+                const snap: NavSnapshot = { source: isDirectWebViewSource(activeTab.source) ? 'all' : activeTab.source, query: activeTab.query, pageUrl: null, pageTitle: activeTab.query || 'Kết quả', videoId: null, compareMode: false };
                 const nav = pushSnapshot(activeTab, snap);
                 setNativeAlert(null);
-                setCompactChrome(false);
                 updateTab(activeTab.id, (prev) => ({ ...prev, ...snap, inputValue: prev.query, ...nav }));
-              }}
-              className="ml-auto text-[10px] font-bold text-sky-700 dark:text-sky-300 underline shrink-0 cursor-pointer"
-            >
-              Kết quả
-            </button>
-          )}
+              }} className="shrink-0 rounded-lg px-1.5 py-1 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                Kết quả
+              </button>
+            )}
+          </div>
+          <button type="button" onClick={handleAddTab} aria-label="Mở tab mới" disabled={tabs.length >= MAX_OPEN_TABS} className="p-2 rounded-xl border border-white/45 bg-white/45 disabled:opacity-30 shrink-0">
+            <Plus className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => { setShowHistory(false); setMenuOpen((v) => !v); }} aria-label="Menu trình duyệt" aria-expanded={menuOpen} className={`p-2 rounded-xl border border-white/45 shrink-0 ${menuOpen ? 'bg-sky-600 text-white' : 'bg-white/45'}`}>
+            <MoreVertical className="w-4 h-4" />
+          </button>
+        </form>
+      )}
+      {menuOpen && !addressBarCollapsed && (
+        <div className="mx-2 my-1 rounded-2xl border border-sky-300/50 bg-white/95 dark:bg-slate-900/95 p-2 shadow-xl shrink-0 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => { setMenuOpen(false); setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Clock className="w-4 h-4" /> Lịch sử ({history.length})</button>
+          <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Settings2 className="w-4 h-4" /> Cài đặt Web</button>
+          <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenExternalUrl(currentExternalUrl); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Mở trình duyệt ngoài</button>
+          {currentPackageHint && <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenOfficialAppOrWeb(currentExternalUrl, currentPackageHint); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Smartphone className="w-4 h-4" /> Mở ứng dụng</button>}
+          <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setTabs((prev) => prev.length > 1 ? prev : [createEmptyTab('all')]); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Globe className="w-4 h-4" /> Tab đang mở: {tabs.length}</button>
         </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={async () => {
-              const result = await nativeEnterVideoPictureInPicture();
-              if (!result.entered) onStatusToast?.(result.error || 'Không thể mở video nổi trên thiết bị này.');
-            }}
-            aria-label="Phát video nổi trên ứng dụng khác"
-            title="Video nổi trên ứng dụng khác"
-            className="p-1.5 rounded-xl border border-white/40 bg-white/45 dark:bg-slate-800/55 hover:bg-white/75 cursor-pointer"
-          >
-            <PictureInPicture2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => { setShowWebSettings(false); setShowHistory((v) => !v); }}
-            aria-label="Lịch sử tìm kiếm"
-            className={`p-1.5 rounded-xl border cursor-pointer ${
-              showHistory
-                ? 'bg-sky-500 text-white border-sky-400'
-                : 'bg-white/45 dark:bg-slate-800/55 border-white/40 hover:bg-white/75'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => { setShowHistory(false); setShowWebSettings((v) => !v); }}
-            aria-label="Cài đặt riêng trình duyệt Web"
-            title="Cài đặt Web"
-            className={`min-h-[34px] rounded-xl border px-2.5 py-1.5 cursor-pointer flex items-center gap-1.5 ${showWebSettings ? 'bg-sky-600 text-white border-sky-500 shadow-md' : 'bg-white/75 dark:bg-slate-800/70 border-sky-300/60 hover:bg-white'}`}
-          >
-            <Settings2 className="w-4 h-4 shrink-0" />
-            <span className="text-[10px] font-black whitespace-nowrap">Cài đặt Web</span>
-          </button>
-          {currentPackageHint && (
-            <button
-              type="button"
-              onClick={() => void nativeOpenOfficialAppOrWeb(currentExternalUrl, currentPackageHint)}
-              title="Mở bằng ứng dụng chính thức"
-              className="px-2 py-1 rounded-xl bg-white/55 dark:bg-slate-800/65 hover:bg-white/85 border border-white/50 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
-            >
-              <Smartphone className="w-3 h-3 text-indigo-600 dark:text-indigo-300" />
-              <span className="hidden sm:inline">App</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void nativeOpenExternalUrl(currentExternalUrl)}
-            title="Mở bằng trình duyệt ngoài"
-            className="px-2 py-1 rounded-xl bg-white/55 dark:bg-slate-800/65 hover:bg-white/85 border border-white/50 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
-          >
-            <ExternalLink className="w-3 h-3 text-sky-600 dark:text-sky-300" />
-            <span className="hidden sm:inline">Ngoài</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {showWebSettings && (
         <div className="mx-2.5 my-2 rounded-2xl border border-sky-300/50 bg-white/85 dark:bg-slate-900/90 p-3 shadow-lg space-y-3 shrink-0">
