@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const browser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
+const intentEngine = readFileSync('src/utils/assistantEngine.ts', 'utf8');
 
 const helperStart = assistant.indexOf('const openShoppingSearchInWeb = async');
 const helperEnd = assistant.indexOf('const handleSend = async', helperStart);
@@ -25,5 +26,7 @@ assert.ok(assistant.includes('await openShoppingSearchInWeb(pq, shopAction.speec
 assert.ok(browser.includes('{src.label}'), 'The marketplace category bar must render its source labels.');
 assert.ok(browser.includes("const active = activeTab.source === src.id"), 'The selected marketplace must be visibly highlighted.');
 assert.ok(web.includes('<AssistantMiniBrowser'), 'The marketplace browser must be hosted inside TabWeb.');
+assert.ok(intentEngine.includes('goi y\\\\s+(?:tim san pham|noi ban|cho ban|shop|mua)'), 'The exact phrase “gợi ý tìm sản phẩm” must be classified as shopping intent.');
+assert.ok(intentEngine.includes('gợi\\\\s*ý\\\\s*(?:tìm\\\\s*sản\\\\s*phẩm|nơi\\\\s*bán|chỗ\\\\s*bán|shop|mua)?'), 'The spoken suggestion prefix must be stripped before searching the product name.');
 
 console.log('Assistant voice shopping → Web marketplace navigation: 11 assertions passed.');
