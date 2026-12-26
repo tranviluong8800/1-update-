@@ -1319,6 +1319,19 @@ public class NotificationReaderService extends NotificationListenerService {
         boolean hasConcreteMessage;
     }
 
+    private boolean isProgressOnlyNotification(Notification notification) {
+        if (notification == null || notification.extras == null) return false;
+        Bundle extras = notification.extras;
+        boolean hasProgress = extras.containsKey(Notification.EXTRA_PROGRESS)
+                || extras.containsKey(Notification.EXTRA_PROGRESS_MAX)
+                || extras.containsKey(Notification.EXTRA_PROGRESS_INDETERMINATE);
+        if (!hasProgress) return false;
+        // Messaging-style notifications may carry progress-like metadata; preserve
+        // them. Ignore only progress/status cards with no actual message array.
+        return !extras.containsKey(Notification.EXTRA_MESSAGES)
+                && !extras.containsKey(Notification.EXTRA_BIG_TEXT);
+    }
+
     private ExtractedContent extractNotificationContent(
             Notification notification
     ) {
@@ -1829,6 +1842,11 @@ public class NotificationReaderService extends NotificationListenerService {
         }
 
         Notification notification = sbn.getNotification();
+
+        if (isProgressOnlyNotification(notification)) {
+            Log.d(TAG, "NOTIFICATION_IGNORED: progress-only status package=" + pkg + ", id=" + sbn.getId());
+            return;
+        }
 
         // Skip persistent foreground-service and ongoing notifications.
         if ((notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) {
