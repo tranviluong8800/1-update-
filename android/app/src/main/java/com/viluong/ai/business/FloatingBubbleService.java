@@ -2784,18 +2784,18 @@ public class FloatingBubbleService extends Service {
 
                 // Two independently rotating blue/red glass orbits. The logo bitmap
                 // remains untouched; only the light rings and subtle sparkles animate.
-                float centerX = w * 0.5f;
-                float centerY = h * 0.5f;
+                float logoCenterX = w * 0.5f;
+                float logoCenterY = h * 0.5f;
                 float orbitRadius = Math.min(w, h) * 0.455f;
                 RectF orbitRect = new RectF(
-                    centerX - orbitRadius,
-                    centerY - orbitRadius,
-                    centerX + orbitRadius,
-                    centerY + orbitRadius
+                    logoCenterX - orbitRadius,
+                    logoCenterY - orbitRadius,
+                    logoCenterX + orbitRadius,
+                    logoCenterY + orbitRadius
                 );
                 int transparent = Color.argb(0, 255, 255, 255);
                 SweepGradient blueRedOrbit = new SweepGradient(
-                    centerX, centerY,
+                    logoCenterX, logoCenterY,
                     new int[] {
                         Color.rgb(0, 105, 255),
                         Color.argb(20, 0, 105, 255),
@@ -2808,7 +2808,7 @@ public class FloatingBubbleService extends Service {
                     null
                 );
                 Matrix orbitMatrix = new Matrix();
-                orbitMatrix.setRotate((float) Math.toDegrees(phase), centerX, centerY);
+                orbitMatrix.setRotate((float) Math.toDegrees(phase), logoCenterX, logoCenterY);
                 blueRedOrbit.setLocalMatrix(orbitMatrix);
                 ringPaint.setShader(blueRedOrbit);
                 ringPaint.setStyle(Paint.Style.STROKE);
@@ -2817,7 +2817,7 @@ public class FloatingBubbleService extends Service {
                 canvas.drawOval(orbitRect, ringPaint);
 
                 SweepGradient counterOrbit = new SweepGradient(
-                    centerX, centerY,
+                    logoCenterX, logoCenterY,
                     new int[] {
                         Color.argb(15, 0, 105, 255),
                         Color.rgb(40, 160, 255),
@@ -2829,7 +2829,7 @@ public class FloatingBubbleService extends Service {
                     null
                 );
                 Matrix counterMatrix = new Matrix();
-                counterMatrix.setRotate((float) -Math.toDegrees(phase * 0.72f), centerX, centerY);
+                counterMatrix.setRotate((float) -Math.toDegrees(phase * 0.72f), logoCenterX, logoCenterY);
                 counterOrbit.setLocalMatrix(counterMatrix);
                 ringPaint.setShader(counterOrbit);
                 ringPaint.setStrokeWidth(Math.max(dp(1), w * 0.012f));
@@ -2845,8 +2845,8 @@ public class FloatingBubbleService extends Service {
                 for (int i = 0; i < 4; i++) {
                     double angle = phase * (i % 2 == 0 ? 1.0 : -0.72)
                         + i * Math.PI * 0.5;
-                    float sx = centerX + (float) Math.cos(angle) * orbitRadius;
-                    float sy = centerY + (float) Math.sin(angle) * orbitRadius;
+                    float sx = logoCenterX + (float) Math.cos(angle) * orbitRadius;
+                    float sy = logoCenterY + (float) Math.sin(angle) * orbitRadius;
                     float twinkle = 0.45f + 0.55f
                         * (float) Math.sin(phase * 2.4f + i * 1.7f);
                     sparklePaint.setColor(Color.argb(
