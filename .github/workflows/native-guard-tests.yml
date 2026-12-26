@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/video-player
+      - native-apk-migration
   workflow_dispatch:
 
 permissions:
