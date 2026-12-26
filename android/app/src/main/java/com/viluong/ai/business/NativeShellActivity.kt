@@ -23,12 +23,25 @@ import java.util.function.Consumer
 /** Route in-app intents to the active Compose shell without starting the old WebView app. */
 internal object NativeShellNavigation {
     @Volatile private var handler: ((String) -> Unit)? = null
+    @Volatile private var pendingTab: String? = null
 
-    fun setHandler(next: (String) -> Unit) { handler = next }
+    fun setHandler(next: (String) -> Unit) {
+        handler = next
+        val pending = pendingTab
+        if (!pending.isNullOrBlank()) {
+            pendingTab = null
+            next(pending)
+        }
+    }
     fun clearHandler() { handler = null }
     fun navigate(tab: String): Boolean {
-        val current = handler ?: return false
+        val current = handler
+        if (current == null) {
+            pendingTab = tab
+            return false
+        }
         current(tab)
+        pendingTab = null
         return true
     }
 }
