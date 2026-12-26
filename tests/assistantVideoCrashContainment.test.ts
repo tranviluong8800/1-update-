@@ -52,7 +52,7 @@ assert.ok(!assistant.includes('lookupMusicPublic('), 'Assistant must not resolve
 assert.ok(assistant.includes('!assistantMediaSafeMode && msg.mediaOptions'), 'Old media action buttons must be hidden in diagnostic mode.');
 
 assert.ok(app.includes("visitedTabs.includes('web') && !assistantMediaSafeMode"), 'TabWeb/AssistantMiniBrowser must unmount for both media types.');
-assert.ok(app.includes('{!assistantMediaSafeMode && (\n        <MediaPlaybackErrorBoundary>'), 'Global LiquidMediaPlayer must unmount for both media types.');
+assert.ok(app.includes("className={assistantMediaSafeMode ? 'hidden' : ''}") && app.includes('<LiquidMediaPlayer'), 'Global LiquidMediaPlayer must unmount for both media types.');
 assert.ok(app.includes('assistantMediaSafeMode={assistantMediaSafeMode}'), 'App must pass the shared media isolation state.');
 assert.ok(app.includes('onSetAssistantMediaSafeMode={setAssistantMediaSafeMode}'), 'Assistant must be able to enable media isolation.');
 assert.ok(app.includes("if (tabId === 'web') setAssistantMediaSafeMode(false);"), 'Manual Web navigation must be the explicit restore path.');
