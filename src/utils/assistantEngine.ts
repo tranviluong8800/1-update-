@@ -741,75 +741,10 @@ export function playTingSound(
   }
 }
 
-export function buildShoppingItemsForProduct(productQuery: string): AssistantShoppingItem[] {
-  const clean = productQuery.trim() || 'Sản phẩm đang tìm';
-  const norm = stripAccentsLower(clean);
-  const q = encodeURIComponent(clean);
-
-  let refLow = '120.000 đ';
-  let refMid = '280.000 đ';
-  let refHigh = '450.000 đ';
-  let refDeal = '99.000 đ';
-
-  if (
-    norm.includes('may may') ||
-    norm.includes('may go') ||
-    norm.includes('may chat') ||
-    norm.includes('in logo') ||
-    norm.includes('ep logo') ||
-    norm.includes('lang da') ||
-    norm.includes('ba lo') ||
-    norm.includes('tui xach')
-  ) {
-    refLow = '2.800.000 đ';
-    refMid = '5.000.000 đ';
-    refHigh = '7.500.000 đ';
-    refDeal = '2.500.000 đ';
-  } else if (norm.includes('giay')) {
-    refLow = '189.000 đ';
-    refMid = '320.000 đ';
-    refHigh = '590.000 đ';
-    refDeal = '159.000 đ';
-  }
-
-  return [
-    {
-      store: 'Shopee',
-      title: `${clean} (Shopee Mall chính hãng)`,
-      price: `Tham khảo từ ${refLow} — Giao nhanh 2h`,
-      image: '/src/assets/images/machine_postbed_sewing_1796673001911.jpg',
-      deepLink: `shopee://search?keyword=${q}`,
-      fallbackWeb: `https://shopee.vn/search?keyword=${q}`,
-      badgeColor: '#EE4D2D',
-    },
-    {
-      store: 'Lazada',
-      title: `${clean} — LazMall ưu đãi`,
-      price: `Tham khảo từ ${refMid} — Freeship`,
-      image: '/src/assets/images/machine_toe_lasting_1796673002530.jpg',
-      deepLink: `lazada://search?q=${q}`,
-      fallbackWeb: `https://www.lazada.vn/catalog/?q=${q}`,
-      badgeColor: '#0F146D',
-    },
-    {
-      store: 'Tiki',
-      title: `${clean} — TikiTrading 2H`,
-      price: `Tham khảo từ ${refHigh} — Hàng chuẩn 100%`,
-      image: '/src/assets/images/machine_hydraulic_cutter_1796673001216.jpg',
-      deepLink: `tiki://search?q=${q}`,
-      fallbackWeb: `https://tiki.vn/search?q=${q}`,
-      badgeColor: '#1A94FF',
-    },
-    {
-      store: 'TikTok Shop',
-      title: `${clean} — TikTok Shop Deal Hot`,
-      price: `Tham khảo từ ${refDeal} — Voucher Live`,
-      image: '/src/assets/images/machine_logo_embosser_1796673001849.jpg',
-      deepLink: `snssdk1128://search?keyword=${q}`,
-      fallbackWeb: `https://www.tiktok.com/search?q=${q}`,
-      badgeColor: '#111827',
-    },
-  ];
+export function buildShoppingItemsForProduct(_productQuery: string): AssistantShoppingItem[] {
+  // Never fabricate product photos, prices, seller claims, or promotions.
+  // Real marketplace results are rendered from verified lookup responses instead.
+  return [];
 }
 
 function extractCityFromWeatherQuery(text: string): string {
@@ -1223,7 +1158,7 @@ export function detectLocalIntent(
   }
 
   const isShoppingSuggestion =
-    /\b(goi y\s+(?:tim san pham|noi ban|cho ban|shop|mua)|noi ban|cho nao ban|mua o dau|tim mua|tim san pham|tra gia|muon mua|can mua|so sanh gia)\b/.test(
+    /\b(goi y\s+(?:cho toi\s+)?(?:tim san pham|noi ban|cho ban|shop|mua)|noi ban|cho nao ban|mua o dau|tim mua|tim san pham|tra gia|muon mua|can mua|so sanh gia)\b/.test(
       lower
     );
 
@@ -1274,7 +1209,7 @@ export function detectLocalIntent(
     const cleanProd =
       text
         .replace(
-          /^(?:hãy\s+)?(?:gợi\s*ý\s*(?:tìm\s*sản\s*phẩm|nơi\s*bán|chỗ\s*bán|shop|mua)?|nơi\s*bán|chỗ\s*nào\s*bán|tìm\s*kiếm\s*sản\s*phẩm|tìm\s*sản\s*phẩm|tìm\s*mua|tra\s*giá|muốn\s*mua|cần\s*mua|mua\s*ở\s*đâu)\s+/i,
+          /^(?:hãy\s+)?(?:gợi\s*ý\s+cho\s+tôi\s+(?:tìm\s*sản\s*phẩm|nơi\s*bán|chỗ\s*bán|shop|mua)|gợi\s*ý\s*(?:tìm\s*sản\s*phẩm|nơi\s*bán|chỗ\s*bán|shop|mua)?|nơi\s*bán|chỗ\s*nào\s*bán|tìm\s*kiếm\s*sản\s*phẩm|tìm\s*sản\s*phẩm|tìm\s*mua|tra\s*giá|muốn\s*mua|cần\s*mua|mua\s*ở\s*đâu)\s+/i,
           ''
         )
         .replace(/[?？]+$/, '')
