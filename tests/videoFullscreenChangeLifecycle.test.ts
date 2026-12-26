@@ -33,7 +33,7 @@ assert.match(tabWeb, /aria-label="Tua video"/,
   'Fullscreen must retain the seek slider.');
 assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
   'Fullscreen must retain the playback speed selector.');
-assert.match(tabWeb, /videoPopupCollapsed[\\s\\S]*?w-\\[min\\(48vw,220px\\)\\]/,
+assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\\[min\\(48vw,220px\\)\\]/,
   'Minimized video must remain visible as a compact floating video surface, not collapse to a hidden 2px node.');
 assert.match(tabWeb, /videoPopupCollapsed \\? 'hidden' : ''/,
   'The minimized floating surface must hide only its expanded header controls.');
