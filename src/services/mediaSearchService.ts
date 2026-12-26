@@ -331,9 +331,9 @@ async function searchItunesMusicPreviews(query: string, limit = 6): Promise<Medi
 
 /**
  * Searches real, legal media sources only. Never fabricates URLs or guesses video IDs.
- * Android music searches open the official YouTube Music destination for full-track playback.
- * Apple's 30-second iTunes preview is never presented as a full song on Android.
- * YouTube-only results remain official external links and never autoplay in a hidden IFrame.
+ * On Android, music is played only when a real direct audio URL is available to the
+ * in-app native music service. YouTube video IDs are not audio stream URLs.
+ * Apple's iTunes fallback is clearly labeled as a 30-second preview.
  */
 export async function searchLegalMedia(
   rawQuery: string,
@@ -364,51 +364,58 @@ export async function searchLegalMedia(
   let items: MediaTrackItem[] = [];
 
   if (isNativeAndroid() && kind === 'music') {
-    // Never use Apple's 30-second preview as a full song on Android.
-    // Delegate full-track playback to the official YouTube Music app/site.
-    items = [];
-  } else {
-  // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
-  items = await searchYouTubeDataApi(query, kind, limit);
+    // The internal Android player requires a real direct audio URL. Search the
+    // configured backend for an authorized stream first; discard YouTube IDs,
+    // because a watch/video ID cannot be passed to NativeMusicPlaybackService.
+    items = (await searchBackendMediaEndpoint(query, kind, limit))
+      .filter((item) => Boolean(item.audioPreviewUrl && /^https?:\\/\\//i.test(item.audioPreviewUrl)));
 
-  // 2. Server-side /api/media/search (uses server YOUTUBE_API_KEY / YouTube results metadata)
-  if (items.length === 0) {
-    items = await searchBackendMediaEndpoint(query, kind, limit);
-  }
-
-  // 2B. Native Android YouTube search resolver (fetches real ytInitialData directly on APK without backend/API key)
-  if (items.length === 0 && isNativeAndroid()) {
-    const nativeYt = await nativeResolveYouTubeTrack(query, limit);
-    if (nativeYt.ok && nativeYt.items.length > 0) {
-      items = nativeYt.items
-        .filter((it) => Boolean(it.videoId && VALID_YT_ID.test(it.videoId)))
-        .map((it) => {
-          const vid = String(it.videoId).trim();
-          const title = decodeHtmlEntities(it.title || query);
-          const artist = decodeHtmlEntities(it.artist || 'YouTube');
-          return {
-            id: `yt-native-${vid}`,
-            kind,
-            title,
-            artist,
-            sourceId: 'youtube' as const,
-            sourceLabel: 'YouTube (Trực tiếp)',
-            thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-            playableInApp: true,
-            isSearchOnly: false,
-            youtubeVideoId: vid,
-            externalUrl: it.externalUrl || `https://www.youtube.com/watch?v=${vid}`,
-            externalOptions: buildOfficialExternalOptions(title, kind, vid),
-          };
-        });
+    // If no authorized backend stream exists, use Apple's explicitly labeled
+    // 30-second AAC preview so playback remains inside Vĩ Lương BUSINESS.
+    if (items.length === 0) {
+      items = await searchItunesMusicPreviews(query, limit);
     }
-  }
+  } else {
+    // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
+    items = await searchYouTubeDataApi(query, kind, limit);
 
-  // 3. Music legal preview fallback via iTunes Search API (clearly labeled 30s preview)
-  if (items.length === 0 && kind === 'music') {
-    items = await searchItunesMusicPreviews(query, limit);
-  }
+    // 2. Server-side /api/media/search (uses server YOUTUBE_API_KEY / YouTube results metadata)
+    if (items.length === 0) {
+      items = await searchBackendMediaEndpoint(query, kind, limit);
+    }
 
+    // 2B. Native Android YouTube search resolver (for in-app YouTube iframe path)
+    if (items.length === 0 && isNativeAndroid()) {
+      const nativeYt = await nativeResolveYouTubeTrack(query, limit);
+      if (nativeYt.ok && nativeYt.items.length > 0) {
+        items = nativeYt.items
+          .filter((it) => Boolean(it.videoId && VALID_YT_ID.test(it.videoId)))
+          .map((it) => {
+            const vid = String(it.videoId).trim();
+            const title = decodeHtmlEntities(it.title || query);
+            const artist = decodeHtmlEntities(it.artist || 'YouTube');
+            return {
+              id: `yt-native-${vid}`,
+              kind,
+              title,
+              artist,
+              sourceId: 'youtube' as const,
+              sourceLabel: 'YouTube (Trực tiếp)',
+              thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+              playableInApp: true,
+              isSearchOnly: false,
+              youtubeVideoId: vid,
+              externalUrl: it.externalUrl || `https://www.youtube.com/watch?v=${vid}`,
+              externalOptions: buildOfficialExternalOptions(title, kind, vid),
+            };
+          });
+      }
+    }
+
+    // 3. Music legal preview fallback via iTunes Search API
+    if (items.length === 0 && kind === 'music') {
+      items = await searchItunesMusicPreviews(query, limit);
+    }
   }
 
   const playableItems = items.filter((i) => i.playableInApp);
@@ -455,7 +462,7 @@ export async function searchLegalMedia(
     fallbackSearchUrl,
     externalOptions,
     note: isNativeAndroid() && kind === 'music'
-      ? `Đang chuyển "${query}" sang YouTube Music chính thức để phát toàn bộ bài hát. Apple Music preview 30 giây không được dùng làm nguồn phát.`
-      : `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Đang mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
+      ? `Chưa tìm thấy luồng âm thanh được phép phát trực tiếp trong ứng dụng cho "${query}". Em không tự chuyển sang YouTube Music; anh có thể chọn nguồn ngoài nếu muốn.`
+      : `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Có thể mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
   };
 }
