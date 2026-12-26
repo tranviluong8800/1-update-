@@ -50,12 +50,12 @@ assert.ok(clearVoice.includes('setActiveProactiveVoiceSuggestion(null)'), 'User 
 assert.ok(clearVoice.includes('setAssistantStopSignal((value) => value + 1)'), 'User actions must signal the active native mic owner to stop immediately.');
 assert.ok(clearVoice.includes('activeProactiveVoiceSuggestionRef.current?.id'), 'Mic cancellation must use a synchronous ref rather than a stale React state closure.');
 const activeRefStart = app.indexOf('const activeProactiveVoiceSuggestionRef = useRef');
-const activeRefEnd = app.indexOf('const [nativeBubbleOverlayActive', activeRefStart);
+const activeRefEnd = app.indexOf('const proactiveReplyTimerRef', activeRefStart);
 assert.ok(app.slice(activeRefStart, activeRefEnd).includes('activeProactiveVoiceSuggestionRef.current = value'), 'Active Assistant Work ownership must be updated synchronously before state rendering.');
-const bubble = readFileSync('src/components/FloatingAssistantBubble.tsx', 'utf8');
-assert.ok(app.includes('triggerStopListeningSignal={assistantStopSignal}'), 'The app must route Assistant Work cancellation to the existing floating mic owner.');
-assert.ok(bubble.includes('endAssistantSession({ dismissLock: false })'), 'The floating assistant must stop its current recognition session without creating another mic engine.');
-assert.ok(bubble.includes('if (!triggerStopListeningSignal || triggerStopListeningSignal <= 0) return;'), 'The mic stop must be driven only by an explicit Assistant Work cancellation signal.');
+const nativeBubble = readFileSync('android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java', 'utf8');
+assert.ok(!app.includes('FloatingAssistantBubble') && !app.includes('nativeBubbleOverlayActive'), 'React must not own a second assistant bubble or overlay-visibility state.');
+assert.ok(app.includes('void nativeStopAssistantSpeechOnly();'), 'Assistant Work cancellation must stop the native assistant recognizer directly.');
+assert.ok(nativeBubble.includes('stopBackgroundCommandRecognition'), 'The native singleton service remains the sole floating assistant speech owner.');
 const dismissStart = app.indexOf('const handleDismissProactiveSuggestion = (suggestionId: string)');
 const dismissEnd = app.indexOf('const beginProactiveVoiceReply', dismissStart);
 assert.ok(app.slice(dismissStart, dismissEnd).includes('clearProactiveVoiceSession(suggestionId)'), 'No must stop the pending voice session immediately.');
