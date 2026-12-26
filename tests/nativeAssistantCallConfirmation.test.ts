@@ -47,4 +47,17 @@ assert.ok(!smsBlock.includes('localIntent.phone'), 'Customer/parser fallback pho
 assert.ok(smsBlock.includes('nativeOpenSmsComposer(verifiedPhone, localIntent.messageText)'), 'SMS must open prefilled with verified contact number and content.');
 assert.ok(smsBlock.includes('tự bấm Gửi'), 'SMS must remain unsent until the user confirms.');
 assert.ok(assistant.includes("nativeSetSystemVolume('media'"), 'Assistant volume controls must use Android system media volume.');
+const eventParserStart = engine.indexOf('// Calendar events and timers are parsed locally');
+const eventParserEnd = engine.indexOf('// Alarm requests are handled natively', eventParserStart);
+const localDeviceParser = engine.slice(eventParserStart, eventParserEnd);
+assert.ok(localDeviceParser.includes("kind:'calendar_event'"), 'Calendar event commands must be parsed locally without API keys.');
+assert.ok(localDeviceParser.includes("kind:'device_timer'"), 'Timer commands must be parsed locally without API keys.');
+assert.ok(localDeviceParser.includes("kind:'system_screen'"), 'Common Android settings navigation must be parsed locally.');
+assert.ok(assistant.includes('nativeOpenCalendarEvent('), 'Calendar commands must open Android calendar event editor with prefilled fields.');
+assert.ok(assistant.includes('nativeSetDeviceTimer('), 'Timer commands must use Android Clock.');
+assert.ok(assistant.includes('nativeOpenSystemSettings('), 'Settings commands must open Android settings directly.');
+const calendarBridge = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+assert.ok(calendarBridge.includes('public void openCalendarEvent(PluginCall call)'), 'Native calendar event bridge must be implemented.');
+assert.ok(calendarBridge.includes('CalendarContract.EXTRA_EVENT_BEGIN_TIME'), 'Calendar event must prefill its start time.');
+assert.ok(calendarBridge.includes('ret.put("requiresUserSave", true)'), 'Calendar must ask user to confirm saving.');
 console.log('Native Assistant local alarm, verified messaging and system volume guards passed.');
