@@ -180,7 +180,7 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const lastSpokenRouteSigRef = useRef<string>('');
   const gpsWatchIdRef = useRef<string | number | null>(null);
-  const gpsResumeTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
+  const gpsResumeTimerRef = useRef<number | null>(null);
 
   const [queryAddress, setQueryAddress] = useState(destinationAddress);
   const [originMode, setOriginMode] = useState<'shop' | 'gps'>('gps');
