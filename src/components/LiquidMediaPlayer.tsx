@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ExternalLink,
-  EyeOff,
   Film,
   Loader2,
   Music2,
