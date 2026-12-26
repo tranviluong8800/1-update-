@@ -5076,7 +5076,7 @@ export default function App() {
     if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current);
     proactiveReplyTimerRef.current = null;
     if (activeProactiveVoiceSuggestionRef.current) {
-      setAssistantStopSignal((value) => value + 1);
+      void nativeStopAssistantSpeechOnly();
     }
     setActiveProactiveVoiceSuggestion(null);
     proactiveSuggestionsRef.current = [];
