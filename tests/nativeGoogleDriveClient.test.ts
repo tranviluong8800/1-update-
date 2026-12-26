@@ -25,7 +25,7 @@ assert.ok(client.includes('ViLuongBUSINESS/Backup'),
   'Native Drive must preserve the established ViLuongBUSINESS/Backup folder path.');
 assert.ok(client.includes('VĨ LƯƠNG BUSINESS Backups'),
   'Native Drive must continue to inspect the legacy backup folder when the main folder is empty.');
-assert.ok(client.includes('Authorization" to "Bearer $token"'),
+assert.ok(client.includes('setRequestProperty("Authorization", "Bearer $token")'),
   'Drive requests must use the access token in the Authorization header.');
 assert.ok(client.includes('"www.googleapis.com".equals(uri.host, true)')
   && client.includes('"https".equals(uri.scheme, true)'),
@@ -39,8 +39,8 @@ assert.ok(vault.includes('AndroidKeyStore')
   && vault.includes('AES/GCM/NoPadding')
   && vault.includes('viluong_google_drive_token_v1'),
   'Google Drive OAuth tokens must use the existing Android Keystore AES-GCM key.');
-assert.ok(vault.includes('uid == currentUid()')
-  && vault.includes('tokenUid') === false,
+assert.ok(vault.includes('cleanUid == currentUid()')
+  && !vault.includes('tokenUid'),
   'The token vault must reject tokens that do not match the active Firebase UID.');
 
 assert.ok(router.includes('"vl-native-settings-google-connect"')
