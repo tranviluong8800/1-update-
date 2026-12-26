@@ -345,6 +345,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('vl-assistant-nav-listening-state', { detail: { listening } }));
+  }, [listening]);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [speakingGlow, setSpeakingGlow] = useState(false);
   const [showQuickSettings, setShowQuickSettings] = useState(false);
@@ -3468,6 +3471,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           ? 'Lọc ồn nền'
           : '';
 
+  useEffect(() => {
+    const handleNavHold = () => {
+      if (!settings.assistantEnabled || micPaused || pocketPaused || isActivelyListeningRef.current) return;
+      void startListeningWithAnimation();
+    };
+    window.addEventListener('vl-assistant-nav-hold', handleNavHold);
+    return () => window.removeEventListener('vl-assistant-nav-hold', handleNavHold);
+  }, [settings.assistantEnabled, micPaused, pocketPaused]);
+
   return (
     <div className="space-y-2.5 relative">
       {/* Compact Top Bar */}
@@ -4531,20 +4543,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             </button>
           </div>
         )}
-        <div className="flex items-center justify-center gap-3 py-1">
-          {!listening && (
-            <button
-              type="button"
-              onClick={() => startListeningWithAnimation()}
-              disabled={!settings.assistantEnabled}
-              className="w-16 h-16 rounded-full bubble-3d-purple flex flex-col items-center justify-center text-white shadow-xl hover:scale-105 active:scale-95 transition-transform cursor-pointer disabled:opacity-45"
-              title='Bấm để nói hoặc gọi "OK Trợ lý"'
-            >
-              <Icon3D name="mic" size={36} />
-            </button>
-          )}
-        </div>
-
         <form
           onSubmit={(e) => {
             e.preventDefault();
