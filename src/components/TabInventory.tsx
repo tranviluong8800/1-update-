@@ -85,7 +85,11 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
 
   useEffect(() => {
     if (!quickActionsItemId) return;
-    const closeActions = () => setQuickActionsItemId(null);
+    const closeActions = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('[data-inventory-quick-actions="true"]')) return;
+      setQuickActionsItemId(null);
+    };
     window.addEventListener('pointerdown', closeActions, true);
     return () => window.removeEventListener('pointerdown', closeActions, true);
   }, [quickActionsItemId]);
@@ -553,7 +557,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
                       )}
                     </div>
                   </button>
-                  {quickActionsItemId === item.id && <div className="absolute inset-x-1 bottom-1 z-20 flex items-center justify-center gap-2 rounded-xl border border-white/70 bg-slate-950/90 p-2 shadow-xl backdrop-blur-xl" onPointerDown={(event) => event.stopPropagation()}><button type="button" onClick={() => { setQuickActionsItemId(null); handleEditItem(item); }} className="min-h-[34px] rounded-lg bg-white px-4 text-xs font-black text-blue-900">✏️ Sửa</button><button type="button" onClick={() => { setQuickActionsItemId(null); setConfirmDeleteItemId(item.id); }} className="min-h-[34px] rounded-lg bg-rose-500 px-4 text-xs font-black text-white">🗑️ Xóa</button><button type="button" onClick={() => setQuickActionsItemId(null)} className="min-h-[34px] rounded-lg bg-white/15 px-3 text-xs font-bold text-white">Đóng</button></div>}
+                  {quickActionsItemId === item.id && <div data-inventory-quick-actions="true" className="absolute inset-x-1 bottom-1 z-20 flex items-center justify-center gap-2 rounded-xl border border-white/70 bg-slate-950/90 p-2 shadow-xl backdrop-blur-xl" onPointerDown={(event) => event.stopPropagation()}><button type="button" onClick={() => { setQuickActionsItemId(null); handleEditItem(item); }} className="min-h-[34px] rounded-lg bg-white px-4 text-xs font-black text-blue-900">✏️ Sửa</button><button type="button" onClick={() => { setQuickActionsItemId(null); setConfirmDeleteItemId(item.id); }} className="min-h-[34px] rounded-lg bg-rose-500 px-4 text-xs font-black text-white">🗑️ Xóa</button><button type="button" onClick={() => setQuickActionsItemId(null)} className="min-h-[34px] rounded-lg bg-white/15 px-3 text-xs font-bold text-white">Đóng</button></div>}
                 </article>
               );
             })}
