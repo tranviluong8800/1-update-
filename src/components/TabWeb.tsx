@@ -145,6 +145,21 @@ export const TabWeb: React.FC<TabWebProps> = ({
     left: number; top: number; width: number; height: number; startTime: number; duration: number;
     startVolume: number; startBrightness: number; brightnessReady: boolean; controlsWereVisible?: boolean; mode: 'seek' | 'brightness' | 'volume' | 'hold' | null;
   } | null>(null);
+  const videoGestureHandlersRef = useRef<{
+    begin: () => void;
+    start: (event: React.PointerEvent<HTMLDivElement>) => void;
+    move: (event: React.PointerEvent<HTMLDivElement>) => void;
+    end: (event: React.PointerEvent<HTMLDivElement>) => void;
+    clearLongPress: (restoreRate: boolean) => void;
+    finishInteraction: () => void;
+  }>({
+    begin: () => {},
+    start: () => {},
+    move: () => {},
+    end: () => {},
+    clearLongPress: () => {},
+    finishInteraction: () => {},
+  });
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
   const videoPopupDragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, x: 0, y: 0 });
@@ -427,7 +442,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, [savedVolume, videoMuted]);
 
   const enterVideoFullscreen = (event?: React.SyntheticEvent<HTMLButtonElement>) => {
-    event?.preventDefault();
     event?.stopPropagation();
     // Ignore the synthetic click that Android WebView may dispatch after the
     // touch pointer-up already switched the player to fullscreen.
@@ -770,9 +784,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
   };
 
-  // Attach non-passive native TouchEvent listeners to the fullscreen gesture layer.
-  // React's delegated touch listeners may be passive on some Android WebView/OEM builds,
-  // which can drop preventDefault and interrupt a swipe before the gesture state machine sees it.
+  // Keep native touch listeners attached for the active video track.
+  // Refs avoid removing/re-adding listeners on every state change during a swipe.
+  videoGestureHandlersRef.current = {
+    begin: beginVideoControlsInteraction,
+    start: handleVideoGestureStart,
+    move: handleVideoGestureMove,
+    end: handleVideoGestureEnd,
+    clearLongPress: clearVideoLongPress,
+    finishInteraction: endVideoControlsInteraction,
+  };
+
   useEffect(() => {
     const layer = videoGestureLayerRef.current;
     if (!layer) return;
@@ -790,20 +812,21 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const touch = event.changedTouches[0];
       if (!touch) return;
       if (event.cancelable) event.preventDefault();
-      beginVideoControlsInteraction();
-      handleVideoGestureStart(asPointerLike(event, touch));
+      const handlers = videoGestureHandlersRef.current;
+      handlers.begin();
+      handlers.start(asPointerLike(event, touch));
     };
     const onMove = (event: TouchEvent) => {
       if (!videoGestureRef.current || event.changedTouches.length !== 1) return;
       if (event.cancelable) event.preventDefault();
       const touch = event.changedTouches[0];
-      if (touch) handleVideoGestureMove(asPointerLike(event, touch));
+      if (touch) videoGestureHandlersRef.current.move(asPointerLike(event, touch));
     };
     const onEnd = (event: TouchEvent) => {
       const gesture = videoGestureRef.current;
       if (!gesture) return;
       const touch = event.changedTouches[0];
-      handleVideoGestureEnd({
+      videoGestureHandlersRef.current.end({
         currentTarget: layer,
         target: event.target,
         clientX: touch?.clientX ?? gesture.lastX,
@@ -815,11 +838,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
     };
     const onCancel = () => {
       videoGestureRef.current = null;
-      clearVideoLongPress(true);
+      const handlers = videoGestureHandlersRef.current;
+      handlers.clearLongPress(true);
       setVideoSeekDraft(null);
       setVideoBrightnessDraft(null);
       audioTaskManager.endUserMediaVolumeDrag();
-      endVideoControlsInteraction();
+      handlers.finishInteraction();
     };
     layer.addEventListener('touchstart', onStart, { passive: false });
     layer.addEventListener('touchmove', onMove, { passive: false });
@@ -831,7 +855,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       layer.removeEventListener('touchend', onEnd);
       layer.removeEventListener('touchcancel', onCancel);
     };
-  }, [videoFullscreen, beginVideoControlsInteraction, handleVideoGestureStart, handleVideoGestureMove, handleVideoGestureEnd, clearVideoLongPress, endVideoControlsInteraction]);
+  }, [playerState.video.currentTrack?.id]);
 
 
   const music = playerState.music;
@@ -1189,13 +1213,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   <>
                     <button
                       type="button"
-                      onPointerDown={(event) => {
-                        // Handle the action on the initial native pointer event.
-                        // Android WebView/OEM gesture layers can swallow the later click.
-                        event.preventDefault();
-                        event.stopPropagation();
-                        if (event.isPrimary) enterVideoFullscreen(event);
-                      }}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => enterVideoFullscreen(event)}
                       aria-label="Toàn màn hình video"
                       title="Toàn màn hình"
                       className="btn-glass-secondary relative z-[61] flex h-9 items-center gap-1 px-2.5 text-[11px] font-extrabold text-blue-700 pointer-events-auto touch-manipulation"
