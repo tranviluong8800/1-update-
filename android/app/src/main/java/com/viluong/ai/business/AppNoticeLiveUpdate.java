@@ -15,8 +15,8 @@ public final class AppNoticeLiveUpdate {
     private static final String CHANNEL_ID = "vl_app_live_updates";
     private static final int NOTIFICATION_ID = 62026;
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
-    private static final Runnable AUTO_DISMISS = () -> cancelInternal(lastContext);
     private static Context lastContext;
+    private static final Runnable AUTO_DISMISS = () -> cancelInternal(lastContext);
 
     private AppNoticeLiveUpdate() {}
 
