@@ -402,6 +402,32 @@ export default function App() {
   // Render the lightweight Overview first. Restore the previous tab only after
   // Capacitor/WebView has painted and the app has attached its lifecycle listeners.
   const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [assistantNavListening, setAssistantNavListening] = useState(false);
+  const assistantNavHoldTimerRef = useRef<number | null>(null);
+  const assistantNavHoldTriggeredRef = useRef(false);
+  useEffect(() => {
+    const handleState = (event: Event) => setAssistantNavListening(Boolean((event as CustomEvent<{ listening?: boolean }>).detail?.listening));
+    window.addEventListener('vl-assistant-nav-listening-state', handleState);
+    return () => {
+      window.removeEventListener('vl-assistant-nav-listening-state', handleState);
+      if (assistantNavHoldTimerRef.current !== null) window.clearTimeout(assistantNavHoldTimerRef.current);
+    };
+  }, []);
+  const beginAssistantNavHold = () => {
+    assistantNavHoldTriggeredRef.current = false;
+    if (assistantNavHoldTimerRef.current !== null) window.clearTimeout(assistantNavHoldTimerRef.current);
+    assistantNavHoldTimerRef.current = window.setTimeout(() => {
+      assistantNavHoldTimerRef.current = null;
+      assistantNavHoldTriggeredRef.current = true;
+      window.dispatchEvent(new CustomEvent('vl-assistant-nav-hold'));
+    }, 480);
+  };
+  const endAssistantNavHold = () => {
+    if (assistantNavHoldTimerRef.current !== null) {
+      window.clearTimeout(assistantNavHoldTimerRef.current);
+      assistantNavHoldTimerRef.current = null;
+    }
+  };
   const [sessionTabRestored, setSessionTabRestored] = useState(false);
   const [visitedTabs, setVisitedTabs] = useState<TabId[]>(['overview']);
   const [salesSection, setSalesSection] = useState<'create' | 'customers' | 'inventory'>('create');
@@ -7222,17 +7248,31 @@ export default function App() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => handleSelectTab(tab.id)}
-                  aria-label={tab.label}
+                  onPointerDown={beginAssistantNavHold}
+                  onPointerUp={endAssistantNavHold}
+                  onPointerLeave={endAssistantNavHold}
+                  onPointerCancel={endAssistantNavHold}
+                  onContextMenu={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (assistantNavHoldTriggeredRef.current) {
+                      assistantNavHoldTriggeredRef.current = false;
+                      return;
+                    }
+                    handleSelectTab(tab.id);
+                  }}
+                  disabled={!settings.assistantEnabled}
+                  aria-label={assistantNavListening ? 'Trợ lý AI đang nghe' : tab.label}
                   aria-current={active ? 'page' : undefined}
-                  className={`vl-bottom-nav-item vl-bottom-nav-center ${active ? 'is-active' : ''}`}
+                  aria-pressed={assistantNavListening}
+                  className={`vl-bottom-nav-item vl-bottom-nav-center ${active ? 'is-active' : ''} ${assistantNavListening ? 'is-listening' : ''}`}
                 >
                   <span className="vl-bottom-nav-orb-wrap">
                     <span className="vl-bottom-nav-orb">
-                      <VLAssistantLogo className="w-9 h-9" state="idle" />
+                      <VLAssistantLogo className="w-9 h-9" state={assistantNavListening ? 'listening' : 'idle'} />
                     </span>
+                    {assistantNavListening && <span className="vl-nav-listening-ripple" aria-hidden="true" />}
                   </span>
-                  <span className="vl-bottom-nav-label vl-bottom-nav-center-label">Trợ lý AI</span>
+                  <span className="vl-bottom-nav-label vl-bottom-nav-center-label">{assistantNavListening ? 'ĐANG NGHE' : 'Trợ lý AI'}</span>
                 </button>
               );
             }
