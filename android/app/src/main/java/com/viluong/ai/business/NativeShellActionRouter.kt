@@ -2,6 +2,13 @@ package com.viluong.ai.business
 
 import android.content.Context
 import android.content.Intent
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.Looper
+import java.util.Locale
 import androidx.core.content.FileProvider
 import java.io.File
 import android.media.AudioManager
@@ -43,6 +50,7 @@ internal object NativeShellActionRouter {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     )
                 }
+                "vl-native-settings-use-shop-gps" -> captureShopLocation(appContext)
                 "vl-native-settings-drive-action" -> runDriveAction(
                     appContext,
                     detail.optString("action", "").trim(),
@@ -250,6 +258,112 @@ internal object NativeShellActionRouter {
                     .put("message", "Thao tác '$action' chưa được chuyển xong sang Android Native."))
             }
         }
+    }
+
+    private fun captureShopLocation(context: Context) {
+        val fineGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarseGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            NativeSettingsStore.put(context, "vl_native_settings_shop_gps_result",
+                JSONObject().put("updatedAt", java.time.Instant.now().toString())
+                    .put("ok", false).put("message", "Android chưa được cấp quyền vị trí. Hãy cấp quyền vị trí rồi thử lại.").toString())
+            return
+        }
+
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (manager == null) {
+            publishShopLocationFailure(context, "Thiết bị không có dịch vụ định vị Android.")
+            return
+        }
+        val providers = manager.getProviders(true).filter {
+            it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+        }
+        if (providers.isEmpty()) {
+            publishShopLocationFailure(context, "Hãy bật GPS hoặc vị trí trong Cài đặt Android.")
+            return
+        }
+
+        var best: Location? = null
+        for (provider in providers) {
+            try {
+                val candidate = manager.getLastKnownLocation(provider)
+                if (candidate != null && (best == null || candidate.time > best.time)) best = candidate
+            } catch (error: SecurityException) {
+                Log.w(TAG, "Cannot read last known shop location.", error)
+            }
+        }
+        val last = best
+        val isFresh = last != null && System.currentTimeMillis() - last.time < 10 * 60 * 1000L
+        if (isFresh) {
+            persistShopLocation(context, last!!)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                manager.getCurrentLocation(providers.first(), CancellationSignal(), context.mainExecutor) { location ->
+                    if (location != null) persistShopLocation(context, location)
+                    else if (last != null) persistShopLocation(context, last)
+                    else publishShopLocationFailure(context, "Chưa lấy được vị trí hiện tại. Hãy ra nơi thoáng và thử lại.")
+                }
+            } catch (error: Throwable) {
+                Log.w(TAG, "Could not request current shop location.", error)
+                if (last != null) persistShopLocation(context, last)
+                else publishShopLocationFailure(context, error.message ?: "Không lấy được GPS hiện tại.")
+            }
+        } else if (last != null) {
+            persistShopLocation(context, last)
+        } else {
+            publishShopLocationFailure(context, "Thiết bị chưa trả vị trí GPS. Hãy thử lại sau.")
+        }
+    }
+
+    private fun persistShopLocation(context: Context, location: Location) {
+        NativeSalesRepository.sharedExecutor().execute {
+            try {
+                var address = ""
+                try {
+                    if (Geocoder.isPresent()) {
+                        val geocoder = Geocoder(context, Locale("vi", "VN"))
+                        @Suppress("DEPRECATION")
+                        val results = geocoder.getFromLocation(location.latitude, location.longitude, 1)
+                        address = results?.firstOrNull()?.getAddressLine(0).orEmpty()
+                    }
+                } catch (error: Throwable) {
+                    Log.w(TAG, "Native reverse geocoding failed; coordinates will still be saved.", error)
+                }
+                val current = NativeSettingsStore.getJson(context, "vl_settings")
+                val next = JSONObject()
+                    .put("shopLat", location.latitude)
+                    .put("shopLon", location.longitude)
+                if (address.isNotBlank()) next.put("shopAddress", address)
+                NativeSettingsStore.mergeJson(context, "vl_settings", next)
+                val savedAddress = address.ifBlank { current.optString("shopAddress") }
+                NativeSettingsStore.put(context, "vl_native_settings_shop_gps_result",
+                    JSONObject()
+                        .put("updatedAt", java.time.Instant.now().toString())
+                        .put("ok", true)
+                        .put("latitude", location.latitude)
+                        .put("longitude", location.longitude)
+                        .put("address", savedAddress)
+                        .put("message", if (address.isNotBlank()) "Đã lưu GPS và địa chỉ cửa hàng: $address" else "Đã lưu tọa độ GPS cửa hàng; chưa xác định được địa chỉ văn bản.")
+                        .toString())
+            } catch (error: Throwable) {
+                Log.e(TAG, "Could not persist native shop location.", error)
+                publishShopLocationFailure(context, error.message ?: "Không lưu được GPS cửa hàng.")
+            }
+        }
+    }
+
+    private fun publishShopLocationFailure(context: Context, message: String) {
+        try {
+            NativeSettingsStore.put(context, "vl_native_settings_shop_gps_result",
+                JSONObject().put("updatedAt", java.time.Instant.now().toString())
+                    .put("ok", false).put("message", message).toString())
+        } catch (_: Throwable) { }
     }
 
     private fun runDriveAction(context: Context, driveAction: String, fileId: String) {
