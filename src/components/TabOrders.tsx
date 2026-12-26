@@ -2139,6 +2139,12 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             setShippingPayment(detail);
             setShippingStr(formatMoneyInput(detail.amount));
           } else {
+            const previousAmount = editingPaymentTransactionId ? paymentTransactions.find((item) => item.id === editingPaymentTransactionId)?.amount || 0 : 0;
+            const maximumReceivable = remainingAmount + previousAmount;
+            if (detail.amount > maximumReceivable) {
+              showCapsuleNotice({ severity: 'warning', title: 'Số tiền thu vượt công nợ', message: `Đơn chỉ còn nợ ${formatVND(maximumReceivable)}. Không thể ghi nhận khoản thu ${formatVND(detail.amount)}.` });
+              return;
+            }
             const transaction: PaymentTransaction = {
               ...detail,
               id: editingPaymentTransactionId || `payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
