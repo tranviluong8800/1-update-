@@ -247,6 +247,7 @@ export const AssistantMiniBrowser = forwardRef<
   const [showWebSettings, setShowWebSettings] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
+  const [addressBarEditing, setAddressBarEditing] = useState(false);
   const [desktopMode, setDesktopMode] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_desktop_mode_v1') === 'true'; } catch { return false; }
   });
@@ -2021,8 +2022,12 @@ export const AssistantMiniBrowser = forwardRef<
             {activeTab.pageUrl ? <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
             <input
               type="text"
-              value={activeTab.pageUrl ? activeDomainLabel : activeTab.inputValue}
-              onFocus={() => { if (activeTab.pageUrl) updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: currentExternalUrl })); }}
+              value={activeTab.pageUrl && !addressBarEditing ? activeDomainLabel : activeTab.inputValue}
+              onFocus={() => {
+                setAddressBarEditing(true);
+                if (activeTab.pageUrl) updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: currentExternalUrl }));
+              }}
+              onBlur={() => setAddressBarEditing(false)}
               onChange={(e) => updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: e.target.value }))}
               placeholder={activeDomainLabel || "Tìm kiếm hoặc nhập địa chỉ"}
               aria-label="Địa chỉ hoặc tìm kiếm"
