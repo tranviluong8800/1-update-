@@ -254,6 +254,10 @@ public class NotificationReaderService extends NotificationListenerService {
                 )
                 .commit();
 
+        // The notification reader and hourly clock are one shared feature group.
+        // The selected hour list is retained while OFF and alarms resume when ON.
+        HourlyAnnouncementReceiver.onReaderEnabledChanged(appContext, enabled);
+
         // OFF stops only the notification TTS channel; assistant speech and wake
         // settings remain untouched.
         if (!enabled) {
