@@ -43,6 +43,11 @@ public final class HourlyAnnouncementReceiver extends BroadcastReceiver {
             Log.i(TAG, "Hourly announcements disabled: no selected hours");
             return false;
         }
+        if (!NotificationReaderService.isReaderEnabled(app)) {
+            cancel(app);
+            Log.i(TAG, "Hourly announcements saved but paused with the shared reader switch OFF");
+            return false;
+        }
         boolean scheduled = scheduleNext(app);
         Log.i(TAG, "Hourly announcement schedule configured; selectedHours=" + selected.size()
                 + ", scheduled=" + scheduled);
@@ -51,7 +56,23 @@ public final class HourlyAnnouncementReceiver extends BroadcastReceiver {
 
     public static void restoreSchedule(Context context) {
         Context app = context.getApplicationContext();
-        if (!selectedHours(app).isEmpty()) scheduleNext(app);
+        if (NotificationReaderService.isReaderEnabled(app) && !selectedHours(app).isEmpty()) {
+            scheduleNext(app);
+        } else {
+            cancel(app);
+        }
+    }
+
+    /** Keeps the hourly alarm coupled to the shared notification-reader master switch. */
+    public static void onReaderEnabledChanged(Context context, boolean enabled) {
+        if (context == null) return;
+        Context app = context.getApplicationContext();
+        if (enabled && !selectedHours(app).isEmpty()) {
+            scheduleNext(app);
+        } else {
+            cancel(app);
+        }
+        NotificationReaderTileService.requestTileSync(app);
     }
 
     private static Set<String> selectedHours(Context context) {
@@ -69,7 +90,10 @@ public final class HourlyAnnouncementReceiver extends BroadcastReceiver {
     private static boolean scheduleNext(Context context) {
         try {
             Set<String> hours = selectedHours(context);
-            if (hours.isEmpty()) return false;
+            if (hours.isEmpty() || !NotificationReaderService.isReaderEnabled(context)) {
+                cancel(context);
+                return false;
+            }
             ZoneId zone = ZoneId.systemDefault();
             LocalDateTime candidate = LocalDateTime.now(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1);
             for (int i = 0; i < 24 * 8; i++, candidate = candidate.plusHours(1)) {
@@ -107,6 +131,11 @@ public final class HourlyAnnouncementReceiver extends BroadcastReceiver {
         Context app = context.getApplicationContext();
         Set<String> hours = selectedHours(app);
         if (hours.isEmpty()) return;
+        if (!NotificationReaderService.isReaderEnabled(app)) {
+            cancel(app);
+            Log.i(TAG, "Hourly announcement skipped because the shared reader switch is OFF");
+            return;
+        }
 
         // Re-arm first so a TTS initialization failure cannot permanently stop the schedule.
         scheduleNext(app);
