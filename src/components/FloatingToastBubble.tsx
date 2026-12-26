@@ -100,8 +100,13 @@ export const FloatingToastBubble: React.FC = () => {
   // when promotion is permitted. Otherwise retain the in-app toast as fallback.
   useEffect(() => {
     let cancelled = false;
-    setNativeNoticeSuppressed(false);
-    if (!toast || !isNativeAndroid()) return;
+    if (!toast || !isNativeAndroid()) {
+      setNativeNoticeSuppressed(false);
+      return;
+    }
+    // Hide the in-app copy while the native promotion decision is pending;
+    // restore it immediately if Android cannot post the Live Update.
+    setNativeNoticeSuppressed(true);
     void nativeShowAppLiveUpdateNotice({
       title: toast.title || 'VĨ LƯƠNG BUSINESS',
       message: toast.message,
