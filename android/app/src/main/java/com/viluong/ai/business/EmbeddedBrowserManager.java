@@ -748,6 +748,13 @@ public final class EmbeddedBrowserManager {
         wv.setHorizontalScrollBarEnabled(false);
         wv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // Expose website login fields through Android's Autofill Framework.
+        // The selected system provider (for example Google Password Manager) owns
+        // credential suggestions and save prompts; this app never reads or stores passwords.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            wv.setId(View.generateViewId());
+            wv.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        }
         wv.setOnLongClickListener(view -> {
             try {
                 WebView.HitTestResult hit = wv.getHitTestResult();
