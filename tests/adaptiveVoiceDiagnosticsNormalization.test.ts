@@ -29,5 +29,11 @@ assert.ok(adapter.includes('voiceInteractionServiceConnected: raw.voiceInteracti
   'VoiceInteractionService connection status must be normalized.');
 assert.ok(adapter.includes('activeEngineDetail: raw.activeEngineDetail || raw.activeEngineReason'),
   'The diagnostic reason must never be rendered as undefined when the native reason exists.');
+assert.ok(adapter.includes('kwsAvailable: raw.kwsAvailable ?? raw.offlineKwsAvailable ?? false'),
+  'Native offlineKwsAvailable must map to the UI KWS readiness field.');
+assert.ok(adapter.includes('kwsStatusReason: raw.kwsStatusReason || raw.offlineKwsStatusReason || \'\''),
+  'Native offlineKwsStatusReason must map to the UI KWS reason.');
+assert.ok(adapter.includes('kwsEngineDetail: raw.kwsEngineDetail || raw.offlineKwsEngineDetail || \'\''),
+  'Native offlineKwsEngineDetail must map to the UI KWS engine detail.');
 
-console.log('Adaptive voice diagnostics normalization: 11 assertions passed.');
+console.log('Adaptive voice diagnostics normalization: 14 assertions passed.');
