@@ -216,7 +216,14 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const numericPrice = parseMoneyInput(priceDisplay);
-    if (!name.trim() || numericPrice <= 0) return;
+    if (!name.trim()) return;
+    // Zero is a valid starting price for stock entries that have not been priced yet.
+    // Previously this silent guard blocked the save button whenever the default "0" remained.
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      setMediaError('Giá bán không hợp lệ. Anh vui lòng kiểm tra lại.');
+      return;
+    }
+    setMediaError('');
     const payload = {
       name: name.trim(),
       price: numericPrice,
