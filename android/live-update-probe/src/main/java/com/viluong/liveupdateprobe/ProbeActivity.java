@@ -126,21 +126,20 @@ public final class ProbeActivity extends Activity {
     }
 
     private void openPromotionSettings() {
-        if (Build.VERSION.SDK_INT >= 36) {
-            try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_APP_PROMOTED_NOTIFICATIONS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
-            } catch (Exception ignored) {
-                openAppNotificationSettings();
-            }
-        } else {
-            openAppNotificationSettings();
-        }
+        // Android exposes app notification settings consistently. Promoted/Live
+        // Update eligibility is system- and device-controlled; do not rely on
+        // a non-public or unavailable Settings action.
+        openAppNotificationSettings();
     }
 
     private void openAppNotificationSettings() {
-        startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        try {
+            startActivity(intent);
+        } catch (Exception ignored) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
     }
 
     private void endUpdate() {
