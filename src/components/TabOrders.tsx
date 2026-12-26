@@ -761,13 +761,13 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       };
     } else if (
       totalPrice > 0 &&
-      (paymentDeposit || paymentRemaining) &&
-      effectiveDep + effectiveRem !== expectedTotal
+      (paymentDeposit || paymentRemaining || paymentTransactions.length > 0) &&
+      effectiveDep + remainingCollected + effectiveRem !== expectedTotal
     ) {
       issues.paymentSplit = {
         field: 'paymentSplit',
-        message: `Cọc ${formatVND(effectiveDep)} + Còn lại ${formatVND(effectiveRem)} = ${formatVND(effectiveDep + effectiveRem)} ≠ Tổng ${formatVND(expectedTotal)}`,
-        speech: `Anh ơi, cọc ${formatVNMoneySpeech(effectiveDep)} cộng còn lại ${formatVNMoneySpeech(effectiveRem)} bằng ${formatVNMoneySpeech(effectiveDep + effectiveRem)}, không bằng tổng tiền ${formatVNMoneySpeech(expectedTotal)}, anh nhập sai rồi`,
+        message: `Cọc ${formatVND(effectiveDep)} + Đã thu ${formatVND(remainingCollected)} + Còn nợ ${formatVND(effectiveRem)} ≠ Tổng ${formatVND(expectedTotal)}`,
+        speech: `Anh ơi, tiền cọc cộng các lần đã thu và số còn nợ không khớp tổng đơn, anh kiểm tra lại giúp em`,
       };
     }
 
@@ -840,6 +840,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     shippingFee,
     paymentDeposit,
     paymentRemaining,
+    paymentTransactions,
     phone,
     deliveryDate,
     editingOrderId,
@@ -1822,7 +1823,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
           <div className="app-card-muted p-4 flex items-center justify-between">
             <span className="text-sm font-bold">Số tiền khách còn phải thanh toán:</span>
             <span className="text-xl font-extrabold font-mono tabular-nums text-purple-700 dark:text-purple-300">
-              {formatVND(paymentRemaining ? paymentRemaining.amount : remainingAmount)}
+              {formatVND(remainingAmount)}
             </span>
           </div>
 
