@@ -80,3 +80,13 @@ assert.ok(app.includes('setSavedBank({ bankId, bankName, accountNumber, accountO
 assert.ok(app.includes("saveStorageSafe('vl_saved_bank', savedBank)"), 'The shared saved-bank state must persist through the existing storage key.');
 
 console.log('Native order saved-bank parity regression: 64 assertions passed.');
+
+const reactOrder = readFileSync('src/components/TabOrders.tsx', 'utf8');
+const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx', 'utf8');
+assert.equal((reactOrder.match(/setActivePaymentSheet\('(deposit|shipping|remaining)'\)/g) || []).length, 3, 'Deposit, shipping and remaining payment fields must each open the shared payment sheet.');
+assert.ok(paymentSheet.includes('data-no-tab-swipe="true"'), 'Payment sheet must be excluded from the app-level horizontal tab swipe gesture.');
+assert.ok(paymentSheet.includes('role="dialog"') && paymentSheet.includes('aria-modal="true"'), 'Payment sheet must be recognized as a modal by tab navigation guards.');
+for (const eventName of ['onTouchStart', 'onTouchMove', 'onTouchEnd', 'onTouchCancel']) {
+  assert.ok(paymentSheet.includes(eventName + '={(event) => event.stopPropagation()}'), 'Payment sheet must stop ' + eventName + ' from reaching the main tab swipe handler.');
+}
+assert.ok(paymentSheet.includes('z-[95]'), 'Payment sheet must render above the bottom navigation and other ordinary page content.');
