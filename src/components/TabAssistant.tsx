@@ -2057,7 +2057,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         onNavigateTab('web');
         setLoading(true);
         try {
-          const isSearchOnly = Boolean(localIntent.searchOnly);
+          const isSearchOnly = localIntent.kind === 'search_media' ? Boolean(localIntent.searchOnly) : false;
           const [outcome, musicRes] = await Promise.all([
             triggerPlayMusic(localIntent.query, '', 'music', isSearchOnly),
             lookupMusicPublic(localIntent.query, ''),
