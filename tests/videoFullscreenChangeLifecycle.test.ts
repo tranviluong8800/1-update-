@@ -21,8 +21,10 @@ assert.match(tabWeb, /CSS\/native fallback has no fullscreenElement/,
 
 assert.match(tabWeb, /ref=\{videoGestureLayerRef\}[\s\S]*?pointerEvents: videoFullscreen \? 'auto' : 'none'/,
   'Swipe gesture layer must remain fullscreen-only so embedded YouTube controls are not blocked.');
-assert.match(tabWeb, /className=\{videoPopupCollapsed \? 'hidden' : videoFullscreen \? `absolute bottom-0 left-0 right-0 z-30[\s\S]*?aria-label=\{video\.isPlaying \? 'Tạm dừng video' : 'Phát video'\}/,
-  'Fullscreen playback controls must live in the z-30 control layer above the z-20 gesture surface and remain tappable.');
+assert.match(tabWeb, /className=\{videoPopupCollapsed \? 'hidden' : videoFullscreen \? \`absolute bottom-0 left-0 right-0 z-30/,
+  'Fullscreen playback controls must be placed in the z-30 control layer above the z-20 swipe layer.');
+assert.match(tabWeb, /aria-label=\{video\.isPlaying \? 'Tạm dừng video' : 'Phát video'\}[\s\S]*?toggleVideoPlayPause\(true\)/,
+  'The fullscreen Play/Pause control must remain tappable and use the shared playback action.');
 assert.match(tabWeb, /aria-label="Thu nhỏ trình phát video"/,
   'Fullscreen must retain its explicit minimize control.');
 assert.match(tabWeb, /const videoUiOwnsFullscreen = videoFullscreen;/,
