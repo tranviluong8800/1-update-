@@ -414,12 +414,24 @@ export default function App() {
     };
   }, []);
   const beginAssistantNavHold = () => {
+    // The Assistant tab keeps its existing in-tab controls; holding its nav item is a no-op.
+    if (activeTab === 'assistant') return;
     assistantNavHoldTriggeredRef.current = false;
     if (assistantNavHoldTimerRef.current !== null) window.clearTimeout(assistantNavHoldTimerRef.current);
     assistantNavHoldTimerRef.current = window.setTimeout(() => {
       assistantNavHoldTimerRef.current = null;
+      const bridge = getBridge();
+      if (!bridge?.showFloatingBubble) return;
       assistantNavHoldTriggeredRef.current = true;
-      window.dispatchEvent(new CustomEvent('vl-assistant-nav-hold'));
+      void bridge.showFloatingBubble({
+        visible: true,
+        trigger: 'nav_hold',
+        remainder: '',
+      }).then((result) => {
+        if (!result?.shown) assistantNavHoldTriggeredRef.current = false;
+      }).catch(() => {
+        assistantNavHoldTriggeredRef.current = false;
+      });
     }, 480);
   };
   const endAssistantNavHold = () => {
