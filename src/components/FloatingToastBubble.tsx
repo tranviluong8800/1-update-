@@ -218,7 +218,7 @@ export const FloatingToastBubble: React.FC = () => {
       {diagOpen && (
         <div
           data-no-tab-swipe="true"
-          className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/60 p-3 backdrop-blur-md sm:items-center"
+          className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-slate-950/60 px-3 pt-[max(12px,calc(env(safe-area-inset-top)+12px))] pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-md sm:items-center sm:py-5"
           onClick={() => {
             setDiagOpen(false);
             setDetailText(null);
