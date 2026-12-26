@@ -132,12 +132,14 @@ public class QuickAssistantTileService extends TileService {
 
     private void launchMainForTileAction(boolean openVoiceImmediately, String trigger) {
         try {
-            Intent wakeIntent = new Intent(this, MainActivity.class);
-            wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
-            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED, openVoiceImmediately);
-            wakeIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, !openVoiceImmediately);
-            wakeIntent.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER, trigger);
-            wakeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            Intent wakeIntent = NativeWakeRouter.wakeEntryIntent(
+                this,
+                "",
+                false,
+                trigger,
+                0L,
+                openVoiceImmediately
+            );
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 PendingIntent pendingIntent = PendingIntent.getActivity(
