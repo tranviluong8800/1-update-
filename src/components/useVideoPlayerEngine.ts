@@ -200,14 +200,18 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 if (Number.isFinite(duration) && duration > 0) _updateChannelTelemetry('video', { durationSec: duration });
                 const forcePlayAfterRetry = forcePlayOnRetryRef.current;
                 forcePlayOnRetryRef.current = false;
-                if (resumeSnapshot?.trackId === track.id) {
-                  if (resumeSnapshot.currentTimeSec > 0) event.target.seekTo(resumeSnapshot.currentTimeSec, true);
+                if (resumeSnapshot?.trackId === track.id && resumeSnapshot.currentTimeSec > 0) {
+                  event.target.seekTo(resumeSnapshot.currentTimeSec, true);
                   resumeSnapshotRef.current = null;
-                  if (resumeSnapshot.wasPlaying || forcePlayAfterRetry) event.target.playVideo();
-                  else event.target.pauseVideo();
-                } else if (pendingPlaybackCommand === 'pause') event.target.pauseVideo();
-                else event.target.playVideo();
-                if (pendingPlaybackCommand === 'play') event.target.playVideo();
+                }
+                if (pendingPlaybackCommand === 'pause') {
+                  event.target.pauseVideo();
+                } else if (pendingPlaybackCommand === 'play' || resumeSnapshot?.wasPlaying || forcePlayAfterRetry || !resumeSnapshot) {
+                  event.target.playVideo();
+                } else {
+                  event.target.pauseVideo();
+                }
+                if (resumeSnapshot?.trackId === track.id) resumeSnapshotRef.current = null;
               } catch { /* Autoplay may be blocked. */ }
               } catch (error) {
                 reportMediaPlaybackError(error, 'useVideoPlayerEngine.onReady');
