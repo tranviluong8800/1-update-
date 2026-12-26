@@ -112,7 +112,6 @@ import {
   nextTrack,
   openCurrentInExternal,
   pauseMedia,
-  playOrSearchMedia,
   prevTrack,
   resumeMedia,
   setMediaViewMode,
@@ -185,8 +184,8 @@ interface TabAssistantProps {
   activeEmbed: ActiveEmbedState | null;
   onSetActiveEmbed: React.Dispatch<React.SetStateAction<ActiveEmbedState | null>>;
   onSetWebMediaPlayerVisible: (visible: boolean) => void;
-  movieTextOnlyMode: boolean;
-  onSetMovieTextOnlyMode: (active: boolean) => void;
+  assistantMediaSafeMode: boolean;
+  onSetAssistantMediaSafeMode: (active: boolean) => void;
 }
 
 interface BrowserSpeechRecognition {
@@ -222,6 +221,23 @@ function buildMovieTextOnlyReply(movie: Awaited<ReturnType<typeof lookupMoviePub
     'Liên kết tham khảo (mở ngoài ứng dụng):',
     ...links.map((link) => `${link.label}: ${link.url}`),
   ].filter((line) => line !== '').join('\\n');
+}
+
+function buildMusicTextOnlyReply(title: string, artist = ''): string {
+  const cleanTitle = title.trim() || 'nhạc';
+  const cleanArtist = artist.trim();
+  const query = `${cleanTitle}${cleanArtist ? ` ${cleanArtist}` : ''}`;
+  const encoded = encodeURIComponent(query);
+  return [
+    `Đã nhận yêu cầu tìm/phát: ${query}.`,
+    'CHẾ ĐỘ KIỂM TRA AN TOÀN: phát nhạc tự động trong ứng dụng đang tạm ngắt.',
+    'Không gọi player, MediaSession, AudioFocus, Native YouTube resolver hoặc trình duyệt nhúng.',
+    '',
+    `YouTube: https://www.youtube.com/results?search_query=${encoded}`,
+    `YouTube Music: https://music.youtube.com/search?q=${encoded}`,
+    `Zing MP3: https://zingmp3.vn/tim-kiem/tat-ca?q=${encoded}`,
+    `Nhaccuatui: https://www.nhaccuatui.com/tim-kiem?q=${encoded}`,
+  ].join('\\n');
 }
 
 function isShoppingOrSuggestionQuery(rawText: string): boolean {
@@ -357,8 +373,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   activeEmbed,
   onSetActiveEmbed: setActiveEmbed,
   onSetWebMediaPlayerVisible,
-  movieTextOnlyMode,
-  onSetMovieTextOnlyMode,
+  assistantMediaSafeMode,
+  onSetAssistantMediaSafeMode,
 }) => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -967,16 +983,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     onUpdateSettings,
   ]);
 
-  // This helper is intentionally music-only. Movie commands never enter the media player store.
-  const triggerPlayMusic = async (
-    title: string,
-    artist: string,
-    searchOnlyMode = false
-  ) => {
-    const query = `${title} ${artist}`.trim();
-    return playOrSearchMedia(query, 'music', { searchOnlyMode });
-  };
-
   const openMovieInApp = (query: string, url?: string): void => {
     const cleanQuery = query.trim() || 'video';
     setShowMiniBrowser(true);
@@ -989,6 +995,88 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       const result = miniBrowserRef.current?.dispatchAction(action);
       if (!result?.ok) showCapsuleNotice({ severity: 'warning', title: 'Chưa mở được trình duyệt nội bộ', message: 'Anh vào tab Web và mở lại kết quả video giúp em.' });
     }, 120);
+  };
+
+  const runAssistantMediaSafeReply = async (
+    kind: 'music' | 'movie',
+    title: string,
+    artist = '',
+    source: 'local-intent' | 'ai-action' = 'local-intent'
+  ): Promise<void> => {
+    const query = `${String(title || '').trim()}${artist.trim() ? ` ${artist.trim()}` : ''}`.trim();
+    const context = `kind=${kind}; source=${source}; query=${query}`;
+    let stage = 'enter-safe-mode';
+    try {
+      // Isolate both global and Web-tab player trees before any metadata lookup.
+      onSetAssistantMediaSafeMode(true);
+      setShowMiniBrowser(false);
+      onSetWebMediaPlayerVisible(false);
+      setActiveEmbed(null);
+      setLoading(true);
+
+      stage = 'wait-for-player-unmount';
+      await new Promise<void>((resolve) => {
+        try {
+          window.requestAnimationFrame(() => resolve());
+        } catch {
+          resolve();
+        }
+      });
+
+      stage = 'text-only-lookup';
+      let reply = '';
+      let actionSummary = '';
+      if (kind === 'movie') {
+        const movie = await lookupMoviePublic(query, { includeTrailers: false });
+        reply = buildMovieTextOnlyReply(movie);
+        actionSummary = `Kết quả phim dạng chữ: ${movie.title}`;
+      } else {
+        reply = buildMusicTextOnlyReply(title, artist);
+        actionSummary = `Đã cô lập phát nhạc tự động: ${query}`;
+      }
+
+      stage = 'assistant-message-callback';
+      try {
+        onAddMessage({
+          id: `msg-${Date.now()}-media-safe-${kind}`,
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          actionSummary,
+        });
+      } catch (callbackError) {
+        console.error('[VL-MEDIA-SAFE-CALLBACK]', context, callbackError);
+        throw callbackError;
+      }
+
+      // Intentionally do not speak this reply: Native TTS/AudioFocus is part of
+      // the shared audio path being isolated by this diagnostic mode.
+      console.info('[VL-MEDIA-SAFE-RESULT]', context, 'player/native-audio calls=0');
+    } catch (error) {
+      const detail = error instanceof Error
+        ? `${error.name}: ${error.message}\\n${error.stack || ''}`
+        : String(error);
+      console.error('[VL-MEDIA-SAFE-ERROR]', `stage=${stage}`, context, detail);
+      try {
+        onAddMessage({
+          id: `msg-${Date.now()}-media-safe-error-${kind}`,
+          role: 'assistant',
+          text: kind === 'movie'
+            ? 'Không tra cứu được thông tin phim. Chế độ an toàn vẫn giữ nguyên; không gọi player hoặc trình duyệt.'
+            : 'Đã nhận lệnh nhạc nhưng chưa thể tra cứu lúc này. Chế độ an toàn vẫn giữ nguyên; không gọi player hoặc Native audio.',
+          timestamp: new Date().toISOString(),
+          actionSummary: `Lỗi chế độ an toàn media tại bước: ${stage}`,
+        });
+      } catch (callbackError) {
+        console.error('[VL-MEDIA-SAFE-ERROR-CALLBACK]', context, callbackError);
+      }
+    } finally {
+      try {
+        setLoading(false);
+      } catch (stateError) {
+        console.error('[VL-MEDIA-SAFE-LOADING-CLEANUP]', context, stateError);
+      }
+    }
   };
 
   const speakAndGlow = (
@@ -2029,94 +2117,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
       if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media') {
         const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
-
-        if (mediaKind === 'movie') {
-          // Hard isolate movie lookup: unmount TabWeb, AssistantMiniBrowser, LiquidMediaPlayer
-          // and the useVideoPlayerEngine hook before any movie lookup starts.
-          onSetMovieTextOnlyMode(true);
-          setLoading(true);
-          // Yield one frame so App commits the unmount of TabWeb and LiquidMediaPlayer before lookup begins.
-          await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-          try {
-            const movieRes = await lookupMoviePublic(localIntent.query, { includeTrailers: false });
-            const reply = buildMovieTextOnlyReply(movieRes);
-            onAddMessage({
-              id: `msg-${Date.now()}-movie-text-only`,
-              role: 'assistant',
-              text: reply,
-              timestamp: new Date().toISOString(),
-              actionSummary: `Kết quả phim dạng chữ: ${movieRes.title}`,
-            });
-            if (settings.assistantReadAloud) speakAndGlow(movieRes.ttsSummary, false);
-          } catch (error) {
-            const detail = error instanceof Error ? error.message : String(error);
-            console.error('[VL-MOVIE-TEXT-ONLY-LOOKUP]', detail);
-            const reply = 'Chưa tra cứu được thông tin phim lúc này. Không gọi trình phát hoặc trình duyệt nội bộ; anh thử lại sau.';
-            onAddMessage({
-              id: `msg-${Date.now()}-movie-text-only-error`,
-              role: 'assistant',
-              text: reply,
-              timestamp: new Date().toISOString(),
-              actionSummary: 'Tra cứu phim dạng chữ gặp lỗi',
-            });
-            if (settings.assistantReadAloud) speakAndGlow(reply, false);
-          } finally {
-            setLoading(false);
-          }
-          return;
-        }
-
-        // Music keeps its existing in-app/native playback path.
-        onSetMovieTextOnlyMode(false);
-        closeAndStopMedia();
-        setActiveEmbed(null);
-        onSetWebMediaPlayerVisible(true);
-        setShowMiniBrowser(false);
-        onNavigateTab('web');
-        setLoading(true);
-        try {
-          const isSearchOnly = localIntent.kind === 'search_media' ? Boolean(localIntent.searchOnly) : false;
-          const [outcome, musicRes] = await Promise.all([
-            triggerPlayMusic(localIntent.query, '', isSearchOnly),
-            lookupMusicPublic(localIntent.query, ''),
-          ]);
-          const externalOpts = musicRes.externalOptions.map((option) => ({
-            id: option.id,
-            label: option.label,
-            url: option.url,
-          }));
-          onAddMessage({
-            id: `msg-${Date.now()}-media`,
-            role: 'assistant',
-            text: outcome.chatReply,
-            timestamp: new Date().toISOString(),
-            music: outcome.track
-              ? {
-                  title: outcome.track.title,
-                  artist: outcome.track.artist,
-                  videoId: outcome.track.youtubeVideoId,
-                }
-              : undefined,
-            mediaOptions: externalOpts,
-            actionSummary: outcome.status === 'playing_in_app'
-              ? `${outcome.track?.sourceLabel || 'Đang mở'}: ${outcome.track?.title}`
-              : `Mở kết quả tìm kiếm: ${localIntent.query}`,
-          });
-          if (settings.assistantReadAloud) {
-            speakAndGlow(
-              sanitizeTextForTts(
-                outcome.status === 'playing_in_app' ? outcome.spokenReply : musicRes.ttsSummary,
-                320
-              ),
-              false
-            );
-          }
-        } catch (error) {
-          reportMediaPlaybackError(error, 'TabAssistant.voiceMusicPlayback');
-          throw error;
-        } finally {
-          setLoading(false);
-        }
+        await runAssistantMediaSafeReply(mediaKind, localIntent.query, '', 'local-intent');
         return;
       }
 
@@ -2469,54 +2470,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'play_music') {
-        closeAndStopMedia();
-        setActiveEmbed(null);
-        onSetWebMediaPlayerVisible(true);
-        // The dedicated player owns this surface; avoid mounting a second full-screen browser.
-        setShowMiniBrowser(false);
-        onNavigateTab('web');
-        setLoading(true);
-        try {
-          const [outcome, musicRes] = await Promise.all([
-            triggerPlayMusic(localIntent.songTitle, localIntent.artist, false),
-            lookupMusicPublic(localIntent.songTitle, localIntent.artist),
-          ]);
-          const externalOpts = musicRes.externalOptions.map((o) => ({
-            id: o.id,
-            label: o.label,
-            url: o.url,
-          }));
-          onAddMessage({
-            id: `msg-${Date.now()}-a`,
-            role: 'assistant',
-            text:
-              outcome.status === 'playing_in_app'
-                ? `Dạ, em đã mở "${outcome.track?.title || localIntent.songTitle}"${outcome.track?.artist ? ` (${outcome.track.artist})` : ''} cho anh ngay đây ạ.`
-                : outcome.chatReply,
-            timestamp: new Date().toISOString(),
-            music: outcome.track
-              ? {
-                  title: outcome.track.title,
-                  artist: outcome.track.artist,
-                  videoId: outcome.track.youtubeVideoId,
-                }
-              : undefined,
-            mediaOptions: externalOpts,
-            actionSummary:
-              outcome.status === 'playing_in_app'
-                ? `${outcome.track?.sourceLabel || 'Đang mở'}: ${outcome.track?.title}`
-                : `Đang mở kết quả tìm kiếm: ${localIntent.songTitle}`,
-          });
-          if (settings.assistantReadAloud && !outcome.pendingUnlock) {
-            const musicConfirmation =
-              outcome.status === 'playing_in_app'
-                ? `Dạ, bài ${outcome.track?.title || localIntent.songTitle}${outcome.track?.artist ? ` của ${outcome.track.artist}` : ''} đã được mở rồi ạ.`
-                : outcome.spokenReply || musicRes.ttsSummary;
-            speakAndGlow(sanitizeTextForTts(musicConfirmation, 320), false);
-          }
-        } finally {
-          setLoading(false);
-        }
+        await runAssistantMediaSafeReply('music', localIntent.songTitle, localIntent.artist || '', 'local-intent');
         return;
       }
 
@@ -3022,67 +2976,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             action.type === 'search_media' ? action.mediaKind : 'music';
           const title = action.songTitle || action.query || text;
           const artist = action.artist || '';
-
-          if (mediaKind === 'movie') {
-            // Do not ask the media router for a movie track. Keep only metadata + plain URLs.
-            onSetMovieTextOnlyMode(true);
-            setLoading(true);
-            // Wait for React to unmount the player/browser subtree before any movie lookup work.
-            await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
-            try {
-              const movieRes = await lookupMoviePublic(title, { includeTrailers: false });
-              const reply = buildMovieTextOnlyReply(movieRes);
-              onAddMessage({
-                id: `msg-${Date.now()}-movie-text-only-ai`,
-                role: 'assistant',
-                text: reply,
-                timestamp: new Date().toISOString(),
-                actionSummary: `Kết quả phim dạng chữ: ${movieRes.title}`,
-              });
-              if (settings.assistantReadAloud) speakAndGlow(movieRes.ttsSummary, false);
-            } catch (error) {
-              const detail = error instanceof Error ? error.message : String(error);
-              console.error('[VL-MOVIE-TEXT-ONLY-AI]', detail);
-              const reply = 'Chưa tra cứu được thông tin phim lúc này. Không gọi trình phát hoặc trình duyệt nội bộ; anh thử lại sau.';
-              onAddMessage({
-                id: `msg-${Date.now()}-movie-text-only-ai-error`,
-                role: 'assistant',
-                text: reply,
-                timestamp: new Date().toISOString(),
-                actionSummary: 'Tra cứu phim dạng chữ gặp lỗi',
-              });
-              if (settings.assistantReadAloud) speakAndGlow(reply, false);
-            } finally {
-              setLoading(false);
-            }
-            return;
-          }
-
-          // Music is the only action routed through the in-app player.
-          onSetMovieTextOnlyMode(false);
-          closeAndStopMedia();
-          setActiveEmbed(null);
-          onSetWebMediaPlayerVisible(true);
-          setShowMiniBrowser(false);
-          onNavigateTab('web');
-          const outcome = await triggerPlayMusic(title, artist, Boolean(action.searchOnly));
-          musicPlaybackStarted = outcome.status === 'playing_in_app';
-          musicSpokenReply = outcome.spokenReply;
-          aiMediaOptions = outcome.searchResult.externalOptions.slice(0, 4).map((o) => ({
-            id: o.id,
-            label: o.label,
-            url: o.url,
-          }));
-          if (outcome.track) {
-            musicObj = {
-              title: outcome.track.title,
-              artist: outcome.track.artist,
-              videoId: outcome.track.youtubeVideoId,
-            };
-            actionSummary = `${outcome.track.sourceLabel}: ${outcome.track.title}`;
-          } else {
-            actionSummary = `Đang mở kết quả tìm kiếm: ${title}`;
-          }
+          await runAssistantMediaSafeReply(mediaKind, title, artist, 'ai-action');
+          return;
         } else if (action.type === 'shopping') {
           const pq = String(action.productQuery || action.query || text).trim();
           shoppingItems = buildShoppingItemsForProduct(pq);
@@ -4132,7 +4027,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                   </div>
                 )}
 
-                {!movieTextOnlyMode && msg.mediaOptions && msg.mediaOptions.length > 0 && (
+                {!assistantMediaSafeMode && msg.mediaOptions && msg.mediaOptions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {msg.mediaOptions.map((opt) => (
                       <button
@@ -4147,7 +4042,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                   </div>
                 )}
 
-                {!movieTextOnlyMode && msg.movieInfo && (
+                {!assistantMediaSafeMode && msg.movieInfo && (
                   <div className="p-3 rounded-2xl bg-white/65 border border-white/85 text-slate-900 space-y-2">
                     <div className="flex items-start gap-2.5">
                       {msg.movieInfo.thumbnailUrl && (
