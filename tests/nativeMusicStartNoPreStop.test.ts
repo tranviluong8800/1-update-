@@ -11,6 +11,7 @@ const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 const musicPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const bubbleService = readFileSync('android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java', 'utf8');
 
 const stopStart = mediaStore.indexOf('function stopCurrentMediaEngines(): void {');
 const stopEnd = mediaStore.indexOf('\n}', stopStart);
@@ -75,6 +76,13 @@ assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUs
 assert.ok(mediaSearch.includes("if (isNativeAndroid() && kind === 'music')"), 'Android music searches use the native-only direct-stream policy.');
 assert.ok(mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'Legal direct AAC preview remains the Android fallback.');
 assert.ok(service.includes('stopAndClear(true);'), 'Notification Stop is reported as a user stop so the UI clears.');
+const bubbleMusicStart = bubbleService.indexOf('if (isMusicIntent) {');
+const bubbleMusicEnd = bubbleService.indexOf('        return false;', bubbleMusicStart);
+const bubbleMusicBlock = bubbleService.slice(bubbleMusicStart, bubbleMusicEnd);
+assert.ok(bubbleMusicStart >= 0 && bubbleMusicEnd > bubbleMusicStart, 'Floating bubble music command handler exists.');
+assert.ok(bubbleMusicBlock.includes('MainActivity.EXTRA_PENDING_VOICE_COMMAND') && bubbleMusicBlock.includes('MainActivity.authorizeInternalWakeIntent'), 'Floating bubble hands music intent to the authenticated assistant pipeline.');
+assert.ok(bubbleMusicBlock.includes('MainActivity.EXTRA_SKIP_AUTO_LISTEN'), 'Floating bubble music handoff does not start a second microphone session.');
+assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bubble no longer launches a separate external music player directly.');
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
 assert.ok(videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video participates in assistant/media-task pause and stop routing.');

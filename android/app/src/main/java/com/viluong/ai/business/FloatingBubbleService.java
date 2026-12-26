@@ -1309,28 +1309,31 @@ public class FloatingBubbleService extends Service {
             final Context appCtx = getApplicationContext();
 
             ACTION_EXECUTOR.execute(() -> {
-                ViLuongBridgePlugin.MusicLaunchResult res =
-                    ViLuongBridgePlugin.launchMusicPlaybackNative(
-                        appCtx,
-                        trimmed
-                    );
-
-                final String reply = res.opened
-                    ? (
-                        "Đang mở "
-                            + (!res.title.isEmpty()
-                                ? res.title
-                                : "nhạc theo yêu cầu")
-                            + "."
-                    )
-                    : "Chưa mở được trình phát nhạc cho yêu cầu này.";
+                String reply;
+                try {
+                    // Route bubble music requests back through TabAssistant's
+                    // search flow so Android playback has one Media3 session owner.
+                    // Keep the existing wake intent authenticated and prevent a
+                    // second microphone startup: the bubble has already heard the command.
+                    Intent assistantIntent = new Intent(appCtx, MainActivity.class);
+                    assistantIntent.setAction(Intent.ACTION_ASSIST);
+                    assistantIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    assistantIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
+                    assistantIntent.putExtra(MainActivity.EXTRA_PENDING_VOICE_COMMAND, trimmed);
+                    assistantIntent.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER, "floating_bubble_music");
+                    assistantIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, true);
+                    MainActivity.authorizeInternalWakeIntent(assistantIntent);
+                    appCtx.startActivity(assistantIntent);
+                    reply = "Đang chuyển yêu cầu nhạc vào Trợ lý AI Vĩ Lương.";
+                } catch (Throwable error) {
+                    Log.w("VLFloatingBubble", "Could not route music request to the in-app Media3 player", error);
+                    reply = "Chưa mở được Trợ lý AI để phát nhạc.";
+                }
 
                 if (mainHandler != null) {
+                    final String spokenReply = reply;
                     mainHandler.post(() ->
-                        speakNativeBubbleReplyOnMain(
-                            sessionId,
-                            reply
-                        )
+                        speakNativeBubbleReplyOnMain(sessionId, spokenReply)
                     );
                 }
             });

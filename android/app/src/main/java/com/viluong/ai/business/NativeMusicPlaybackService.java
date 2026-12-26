@@ -31,8 +31,9 @@ import java.util.List;
  * The one native Media3 playback owner for direct audio/video streams.
  *
  * Music preview URLs and direct MP4/HLS/DASH video URLs all enter this service.
- * YouTube watch IDs are intentionally not converted to stream URLs: they must
- * remain in YouTube's official IFrame player because an ID is not a playable URI.
+ * YouTube watch IDs are never converted to audio URLs. Android music requests
+ * use authorized direct previews only; YouTube-only results open official links.
+ * The separate video UI may still use YouTube's official IFrame for video playback.
  *
  * No queue is auto-resumed after process death. A stale persisted queue must
  * never resurrect audio behind the user's back ("ghost music").
