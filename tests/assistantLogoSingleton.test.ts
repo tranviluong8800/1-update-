@@ -9,6 +9,8 @@ const native = readFileSync('android/app/src/main/java/com/viluong/ai/business/F
 const nativeAsset = readFileSync('android/app/src/main/assets/vl_assistant_logo.webp.b64', 'utf8');
 
 assert.ok(!app.includes('FloatingAssistantBubble') && !app.includes('nativeBubbleOverlayActive'), 'React must not mount or track a second floating assistant overlay.');
+assert.ok(!app.includes('wakeTestSignal') && !app.includes('wakeTestRemainder'), 'React must not retain the removed floating-bubble wake trigger state.');
+assert.ok(app.includes('bridge.showFloatingBubble({') && app.includes('triggerAssistantWakeSession'), 'Manual wake requests must open the native singleton service directly.');
 assert.ok(!app.includes('/viluong_business_icon.png'), 'The legacy floating assistant image must not be referenced by App.');
 assert.ok(app.includes("import { VLAssistantLogo } from './components/VLAssistantLogo'"), 'Desktop and mobile navigation must use the shared VL logo.');
 assert.ok((app.match(/label: 'Trợ lý AI'/g) || []).length === 1, 'The seven-tab navigation keeps one centered assistant tab.');
