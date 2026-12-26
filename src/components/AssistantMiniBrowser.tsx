@@ -303,6 +303,19 @@ export const AssistantMiniBrowser = forwardRef<
   const [customSources, setCustomSources] = useState<CustomBrowserSource[]>(() =>
     loadCustomBrowserSources()
   );
+  const [enabledBuiltinMarketplaces, setEnabledBuiltinMarketplaces] = useState<string[]>(() => {
+    const available = BUILTIN_SOURCES.filter((source) => source.isEcommerce).map((source) => source.id);
+    try {
+      const raw = localStorage.getItem('vl_web_enabled_builtin_marketplaces_v1');
+      if (!raw) return available;
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? available.filter((id) => parsed.includes(id))
+        : available;
+    } catch {
+      return available;
+    }
+  });
   const [newSourceName, setNewSourceName] = useState('');
   const [newSourceTemplate, setNewSourceTemplate] = useState('');
   const [newSourceError, setNewSourceError] = useState<string | null>(null);
@@ -1841,7 +1854,7 @@ export const AssistantMiniBrowser = forwardRef<
   );
 
   const visiblePlatformShortcuts = useMemo(() => {
-    const core = BUILTIN_SOURCES.filter((s) => s.isEcommerce).map((s) => ({
+    const core = BUILTIN_SOURCES.filter((s) => s.isEcommerce && enabledBuiltinMarketplaces.includes(s.id)).map((s) => ({
       id: s.id as BrowserSourceId,
       name: s.label,
       domain: s.domain || '',
@@ -1856,7 +1869,21 @@ export const AssistantMiniBrowser = forwardRef<
       accentClass: 'from-teal-500 to-cyan-600',
     }));
     return [...core, ...extras];
-  }, [enabledCustomSources]);
+  }, [enabledCustomSources, enabledBuiltinMarketplaces]);
+
+  const handleToggleBuiltinMarketplace = (sourceId: string) => {
+    const enabled = enabledBuiltinMarketplaces.includes(sourceId);
+    const updated = enabled
+      ? enabledBuiltinMarketplaces.filter((id) => id !== sourceId)
+      : [...enabledBuiltinMarketplaces, sourceId];
+    setEnabledBuiltinMarketplaces(updated);
+    try {
+      localStorage.setItem('vl_web_enabled_builtin_marketplaces_v1', JSON.stringify(updated));
+    } catch { /* Keep the in-memory setting if storage is unavailable. */ }
+    if (enabled && activeTabRef.current?.source === sourceId) {
+      handleSelectSource('all');
+    }
+  };
 
   const handleAddCustomSource = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2071,9 +2098,27 @@ export const AssistantMiniBrowser = forwardRef<
                 <p className="text-xs font-extrabold">QUẢN LÝ SÀN & WEBSITE</p>
                 <p className="text-[10px] app-text-muted">Bật/tắt sàn, sửa cấu hình hoặc thêm website HTTPS mới.</p>
               </div>
-              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">{customSources.filter((source) => source.enabled).length} đang bật</span>
+              <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">{customSources.filter((source) => source.enabled).length + enabledBuiltinMarketplaces.length} đang bật</span>
             </div>
             <div className="space-y-1.5">
+              {BUILTIN_SOURCES.filter((source) => source.isEcommerce).map((source) => {
+                const enabled = enabledBuiltinMarketplaces.includes(source.id);
+                return (
+                  <div key={source.id} className="flex items-center gap-2 rounded-xl bg-white/75 dark:bg-slate-800/70 px-2.5 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-extrabold truncate">{source.label}</p>
+                      <p className="text-[10px] app-text-muted truncate">{source.domain}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBuiltinMarketplace(source.id)}
+                      className={`rounded-lg px-2 py-1 text-[10px] font-extrabold ${enabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700'}`}
+                    >
+                      {enabled ? 'Đang bật' : 'Bật'}
+                    </button>
+                  </div>
+                );
+              })}
               {customSources.map((cs) => (
                 <div key={cs.id} className="flex items-center gap-2 rounded-xl bg-white/75 dark:bg-slate-800/70 px-2.5 py-2">
                   <div className="min-w-0 flex-1">
@@ -2150,7 +2195,7 @@ export const AssistantMiniBrowser = forwardRef<
       {/* 4. Platform source category tabs */}
       {!compactChrome && (
         <div className="px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/25 bg-white/20 dark:bg-slate-900/20 shrink-0">
-          {BUILTIN_SOURCES.filter((s) => s.id !== 'more').map((src) => {
+          {BUILTIN_SOURCES.filter((s) => s.id !== 'more' && (!s.isEcommerce || enabledBuiltinMarketplaces.includes(s.id))).map((src) => {
             const active = activeTab.source === src.id;
             return (
               <button
