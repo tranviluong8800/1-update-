@@ -125,6 +125,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoControlsInteracting, setVideoControlsInteracting] = useState(false);
   const [videoControlsActivityVersion, setVideoControlsActivityVersion] = useState(0);
   const [videoQuality, setVideoQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('video'));
+  const [videoDisplayMode, setVideoDisplayMode] = useState<'fit' | 'fill' | 'stretch' | 'original'>(() => {
+    try {
+      const value = window.localStorage.getItem('vl_video_display_mode');
+      return value === 'fill' || value === 'stretch' || value === 'original' ? value : 'fit';
+    } catch { return 'fit'; }
+  });
   const [videoAvailableQualities, setVideoAvailableQualities] = useState<string[]>([]);
   const [videoQualityNote, setVideoQualityNote] = useState('');
   const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
@@ -167,6 +173,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const browserFullscreenOwnedRef = useRef(false);
   const videoFullscreenRef = useRef(videoFullscreen);
   videoFullscreenRef.current = videoFullscreen;
+  const videoControlsVisibleRef = useRef(videoFullscreenControlsVisible);
+  videoControlsVisibleRef.current = videoFullscreenControlsVisible;
   const videoPipPlaceholderRef = useRef<Comment | null>(null);
   const [systemPipActive, setSystemPipActive] = useState(false);
   const [musicHideCountdownSec, setMusicHideCountdownSec] = useState<number | null>(null);
@@ -182,7 +190,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     applyVolume: applyVolumeToVideoEngine,
     retryCurrentVideo: retryVideoYtEngine,
   } = useVideoPlayerEngine({
-    playerState, savedVolume, videoMuted, videoPlaybackRate,
+    playerState, savedVolume, videoMuted, videoPlaybackRate, videoDisplayMode,
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
     enabled: !assistantMediaSafeMode,
   });
@@ -504,6 +512,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }
 
   useEffect(() => {
+    try { window.localStorage.setItem('vl_video_display_mode', videoDisplayMode); } catch { /* Storage may be unavailable in WebView. */ }
+  }, [videoDisplayMode]);
+
+  useEffect(() => {
     const handleBrowserFullscreenChange = () => {
       const surface = videoPopupRef.current;
       const stillOwnedByVideo = Boolean(surface && document.fullscreenElement === surface);
@@ -542,11 +554,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     }
   };
 
-  const endVideoControlsInteraction = () => {
+  const endVideoControlsInteraction = (revealControls = true) => {
     if (!videoControlsInteractingRef.current) return;
     videoControlsInteractingRef.current = false;
     setVideoControlsInteracting(false);
-    revealVideoFullscreenControls();
+    if (revealControls) revealVideoFullscreenControls();
   };
 
   const applyVideoPlaybackRate = (rate: number, reportFailure = false): boolean => {
@@ -766,10 +778,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
       seekVideoTo(next);
     } else if (gesture?.mode === 'brightness') {
       setVideoBrightnessDraft((current) => current);
-    } else if (gesture && !gesture.mode && videoFullscreen) {
-      // A simple tap reveals the fullscreen controls; it must not unexpectedly
-      // toggle playback. Play/pause remains an explicit button action.
-      revealVideoFullscreenControls();
+    }
+    const isFullscreenTap = Boolean(gesture && !gesture.mode && videoFullscreen);
+    const controlsWereVisible = gesture?.controlsWereVisible ?? videoControlsVisibleRef.current;
+    if (isFullscreenTap && controlsWereVisible) {
+      if (videoFullscreenHideTimerRef.current !== null) {
+        window.clearTimeout(videoFullscreenHideTimerRef.current);
+        videoFullscreenHideTimerRef.current = null;
+      }
+      setVideoFullscreenControlsVisible(false);
     }
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
     if (videoGestureFeedbackTimerRef.current !== null) window.clearTimeout(videoGestureFeedbackTimerRef.current);
@@ -781,10 +798,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
       }, 900);
     }
     if (videoFullscreen) {
-      // Every completed touch (tap, swipe or long-press) reveals controls and
-      // restarts the single 5-second hide timer. Never hide synchronously on tap.
-      endVideoControlsInteraction();
-      revealVideoFullscreenControls();
+      endVideoControlsInteraction(false);
+      if (!isFullscreenTap || !controlsWereVisible) revealVideoFullscreenControls();
     }
   };
 
@@ -816,9 +831,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const touch = event.changedTouches[0];
       if (!touch) return;
       if (event.cancelable) event.preventDefault();
+      const controlsWereVisible = videoControlsVisibleRef.current;
       const handlers = videoGestureHandlersRef.current;
       handlers.begin();
       handlers.start(asPointerLike(event, touch));
+      if (videoGestureRef.current) videoGestureRef.current.controlsWereVisible = controlsWereVisible;
     };
     const onMove = (event: TouchEvent) => {
       if (!videoGestureRef.current || event.changedTouches.length !== 1) return;
@@ -1208,6 +1225,22 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     {VIDEO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value} className="text-slate-900">{option.label}</option>)}
                   </select>
                 )}
+                {videoTrack.youtubeVideoId && (
+                  <select
+                    aria-label="Chế độ hiển thị video"
+                    title="Chế độ hiển thị video"
+                    value={videoDisplayMode}
+                    onChange={(event) => setVideoDisplayMode(event.target.value as 'fit' | 'fill' | 'stretch' | 'original')}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
+                    className="h-9 max-w-[112px] rounded-full border border-white/25 bg-slate-900/90 px-2 text-[11px] font-extrabold text-white shadow-lg"
+                  >
+                    <option value="fit" className="text-slate-900">Vừa khung</option>
+                    <option value="fill" className="text-slate-900">Lấp đầy</option>
+                    <option value="stretch" className="text-slate-900">Kéo giãn</option>
+                    <option value="original" className="text-slate-900">Nguyên bản</option>
+                  </select>
+                )}
                 {videoFullscreen ? (
                   <>
                     <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg"><Headphones className="h-4 w-4" /></button>
@@ -1365,7 +1398,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   </button>
                 </div>
               )}
-              <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
+              
               <div className={`flex items-center justify-between gap-2 text-[11px] font-bold tabular-nums ${videoPopupOpen ? 'text-slate-200' : 'text-slate-800'}`}>
                 <span>{formatMediaClock(video.currentTimeSec)} / {formatMediaClock(video.durationSec)}</span>
                 <div className="flex items-center gap-1.5 text-[10px]">
@@ -1404,7 +1437,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
             </div>
 
 
-            <div className="mt-1 flex items-center justify-center gap-3 border-t border-white/60 pt-2">
+            <input type="range" min={0} max={video.durationSec ?? 0} step={0.5} value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0} disabled={!video.durationSec} onPointerDown={(e) => { e.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }} onTouchStart={(e) => e.stopPropagation()} onChange={(e) => { const next = Number(e.target.value); setVideoSeekDraft(next); seekVideoTo(next); }} onPointerUp={(e) => { e.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }} onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }} aria-label="Tua video" className="mt-2 h-2 w-full cursor-pointer accent-fuchsia-500" />
+            <div className="mt-1 flex items-center justify-center gap-3 border-t-0 border-white/60 pt-2">
               <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipBack className="h-5 w-5" /></button>
               <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-blue-400 to-blue-700 text-white shadow-[0_5px_22px_rgba(30,100,240,.5)]">{video.isLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : video.isPlaying ? <Pause className="h-6 w-6" /> : <Play className="ml-1 h-6 w-6 fill-current" />}</button>
               <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/90 bg-white/65 text-blue-950 shadow-lg disabled:opacity-40"><SkipForward className="h-5 w-5" /></button>
