@@ -63,6 +63,7 @@ class NativeLoginActivity : ComponentActivity() {
     private lateinit var firebaseAuth: FirebaseAuth
     private lateinit var googleAuthorizationLauncher: ActivityResultLauncher<IntentSenderRequest>
     private var pendingAuthorizationUid: String = ""
+    private var authorizationOnly: Boolean = false
 
     private var busy by mutableStateOf(false)
     private var status by mutableStateOf("Đăng nhập bằng tài khoản Google để mở VĨ LƯƠNG BUSINESS.")
@@ -71,6 +72,7 @@ class NativeLoginActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         credentialManager = CredentialManager.create(applicationContext)
         firebaseAuth = FirebaseAuth.getInstance()
+        authorizationOnly = intent.getBooleanExtra(EXTRA_AUTH_ONLY, false)
         googleAuthorizationLauncher = registerForActivityResult(
             ActivityResultContracts.StartIntentSenderForResult()
         ) { result ->
@@ -195,7 +197,7 @@ class NativeLoginActivity : ComponentActivity() {
         try {
             val saved = NativeGoogleDriveTokenVault.get(this)
             if (saved.optBoolean("valid", false) && saved.optString("accountUid") == uid) {
-                openNativeShell(uid)
+                completeNativeGoogleConnection(uid)
                 return
             }
         } catch (error: Throwable) {
@@ -261,11 +263,27 @@ class NativeLoginActivity : ComponentActivity() {
             googleEmailFromFirebase()
             busy = false
             status = "Đã kết nối Google Drive và cấp quyền cần thiết."
-            openNativeShell(expectedUid)
+            completeNativeGoogleConnection(expectedUid)
         } catch (error: Throwable) {
             Log.e(TAG, "Could not persist Google API access token", error)
             busy = false
             status = "Không lưu được token Google vào Android Keystore. Không mở ứng dụng khi Drive chưa sẵn sàng."
+        }
+    }
+
+    private fun completeNativeGoogleConnection(uid: String) {
+        if (authorizationOnly) {
+            val email = firebaseAuth.currentUser?.email.orEmpty()
+            NativeSettingsStore.putJson(this, "vl_native_settings_google_auth_result",
+                JSONObject()
+                    .put("updatedAt", java.time.Instant.now().toString())
+                    .put("email", email)
+                    .put("ok", true)
+                    .put("message", "Đã kết nối Google Drive bằng tài khoản ${email.ifBlank { "Google hiện tại" }}.")
+            )
+            finish()
+        } else {
+            openNativeShell(uid)
         }
     }
 
@@ -299,6 +317,7 @@ class NativeLoginActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_AUTH_ONLY = "com.viluong.ai.business.EXTRA_AUTH_ONLY"
         private const val TAG = "ViluongNativeLogin"
     }
 }
