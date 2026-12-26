@@ -168,6 +168,13 @@ public class NativeGoogleDrivePlugin extends Plugin {
 
     @PluginMethod
     public void request(PluginCall call) {
+        // Bind the queued request to the Firebase account active when JS invoked it.
+        // A queued Drive backup must never pick up a later account's token after a switch.
+        final String requestUid = currentFirebaseUid();
+        if (requestUid.isEmpty()) {
+            resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
+            return;
+        }
         final String requestUrl = call.getString("url");
         String methodValue = call.getString("method");
         if (methodValue == null || methodValue.trim().isEmpty()) methodValue = "GET";
@@ -195,8 +202,8 @@ public class NativeGoogleDrivePlugin extends Plugin {
         executorForRequest(requestUrl).execute(() -> {
             HttpURLConnection connection = null;
             try {
-                String token = readValidToken();
-                if (token.isEmpty()) {
+                String token = readValidToken(requestUid);
+                if (token.isEmpty() || !requestUid.equals(currentFirebaseUid())) {
                     resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
                     return;
                 }
@@ -206,6 +213,10 @@ public class NativeGoogleDrivePlugin extends Plugin {
                 connection.setConnectTimeout(20000);
                 connection.setReadTimeout(120000);
                 connection.setInstanceFollowRedirects(false);
+                if (!requestUid.equals(currentFirebaseUid())) {
+                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
+                    return;
+                }
                 connection.setRequestProperty("Authorization", "Bearer " + token);
                 connection.setRequestProperty("Accept", "application/json");
 
@@ -225,12 +236,24 @@ public class NativeGoogleDrivePlugin extends Plugin {
                     }
                     byte[] bytes = requestBody.getBytes(StandardCharsets.UTF_8);
                     connection.setFixedLengthStreamingMode(bytes.length);
+                    if (!requestUid.equals(currentFirebaseUid())) {
+                        resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
+                        return;
+                    }
                     try (OutputStream output = connection.getOutputStream()) {
+                        if (!requestUid.equals(currentFirebaseUid())) {
+                            resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
+                            return;
+                        }
                         output.write(bytes);
                         output.flush();
                     }
                 }
 
+                if (!requestUid.equals(currentFirebaseUid())) {
+                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");
+                    return;
+                }
                 int status = connection.getResponseCode();
                 InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
                 String responseBody = stream == null ? "" : readUtf8(stream, MAX_RESPONSE_BYTES);
@@ -281,10 +304,13 @@ public class NativeGoogleDrivePlugin extends Plugin {
         }
     }
 
-    private String readValidToken() throws Exception {
+    private String readValidToken(String expectedUid) throws Exception {
+        if (expectedUid == null || expectedUid.trim().isEmpty()) return "";
+        String activeUid = currentFirebaseUid();
+        if (!expectedUid.equals(activeUid)) return "";
         SharedPreferences p = prefs();
         String tokenUid = p.getString(KEY_UID, "");
-        if (tokenUid.isEmpty() || !tokenUid.equals(currentFirebaseUid())) return "";
+        if (tokenUid.isEmpty() || !tokenUid.equals(expectedUid) || !tokenUid.equals(activeUid)) return "";
         if (p.getLong(KEY_EXPIRY, 0L) <= System.currentTimeMillis() + 15000L) return "";
         String iv = p.getString(KEY_IV, "");
         String cipherText = p.getString(KEY_CIPHER, "");

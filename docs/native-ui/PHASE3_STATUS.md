@@ -227,3 +227,9 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Customer DAO chuyển sang sắp xếp theo ID vì cột tên đã được làm rỗng; payload đầy đủ vẫn được decrypt để cấp dữ liệu cho UI. Schema vẫn version 2, không destructive migration.
 - Regression mới: `nativeRoomPiiPrivacy.test.ts` và JVM `NativeRoomPiiProjectionTest`; Guard/Release mới phải xanh trước khi chấp nhận source change.
 - Đây là source mitigation. DB backup cũ, raw pre-Room archive và các hàng không thể xác minh do Keystore/ciphertext lỗi vẫn là rủi ro; cần forensic backup/restore và kiểm tra trực tiếp trên Android/HONOR trước khi đóng SEC-PII-DB-01.
+
+
+## Ràng buộc Google API request theo UID lúc bắt đầu — 26-12-2026
+
+- NativeGoogleDrivePlugin chụp UID Firebase khi JavaScript gọi API, trước khi xếp request vào hàng đợi Drive/Calendar/People. Khi thực thi, token phải cùng UID đã chụp và UID Firebase hiện tại; đổi tài khoản trong lúc chờ sẽ trả AUTH_REQUIRED thay vì dùng nhầm token tài khoản mới cho dữ liệu cũ.
+- UID được kiểm tra lại trước gắn Authorization, trước gửi body và trước nhận response. Regression `nativeGoogleDriveTokenVault.test.ts`: 27 assertions. Còn cần test runtime đổi tài khoản khi Drive backup/Calendar/Contacts đang chạy.

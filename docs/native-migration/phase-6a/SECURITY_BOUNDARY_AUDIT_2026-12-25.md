@@ -511,3 +511,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Customer read order is now stable by ID rather than by the intentionally blank name summary. Order chronology remains sorted by `createdAt`.
 - Added a pure JVM PII projection test and source-level regression checks. The cleanup does not rewrite encrypted payloads, create a replacement Keystore key, or log customer values.
 - This does not close forensic gates for older raw `native_records` JSON, pre-Room archives, retained historical backups, or device restore behavior. Confirm on an isolated Android/HONOR test account before closing SEC-PII-DB-01.
+
+
+## Addendum 10 — Bind queued Google API requests to their initiating account (26-12-2026)
+
+- `NativeGoogleDrivePlugin.request()` captures the active native Firebase UID before queueing work on the Drive, Calendar or People executor. The queued operation now reads a token only when the stored token UID, captured request UID and current Firebase UID all match.
+- The account is rechecked before Authorization is attached, before a request body is opened/written, and before response retrieval. If the account changes while a request is queued or running, the plugin returns `AUTH_REQUIRED` rather than sending the previous request payload with a later account's token.
+- Expanded `nativeGoogleDriveTokenVault.test.ts` to 27 source assertions. Runtime account-switch tests with long-running Drive backup and Calendar/Contacts requests remain required.

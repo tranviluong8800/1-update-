@@ -40,4 +40,21 @@ assert.ok(saveMethod.includes('if (cleanUid.isEmpty() || !cleanUid.equals(authen
   'Empty or mismatched account UIDs must be rejected fail-closed.');
 assert.ok(saveMethod.includes('Google token không khớp tài khoản Firebase đang đăng nhập.'),
   'A rejected cross-account token write must return a clear account-mismatch error.');
-console.log('Native Google Drive credential vault: 22 assertions passed.');
+
+const requestStart = source.indexOf('public void request(PluginCall call)');
+const requestEnd = source.indexOf('private void resolveResponse(', requestStart);
+assert.ok(requestStart >= 0 && requestEnd > requestStart, 'Google request bridge must remain available.');
+const requestMethod = source.slice(requestStart, requestEnd);
+const requestUidIndex = requestMethod.indexOf('final String requestUid = currentFirebaseUid()');
+const executorIndex = requestMethod.indexOf('executorForRequest(requestUrl).execute');
+assert.ok(requestUidIndex >= 0 && executorIndex > requestUidIndex,
+  'A queued Google request must capture the active Firebase UID before entering its executor.');
+assert.ok(requestMethod.includes('readValidToken(requestUid)'),
+  'A queued request must read only a token bound to its original account UID.');
+assert.ok((requestMethod.match(/requestUid\.equals\(currentFirebaseUid\(\)\)/g) || []).length >= 4,
+  'The account identity must be revalidated before opening, uploading, and completing a queued request.');
+assert.ok(source.includes('if (!expectedUid.equals(activeUid)) return "";')
+  && source.includes('!tokenUid.equals(expectedUid)'),
+  'Token reads must reject both stale request identity and mismatched stored token identity.');
+
+console.log('Native Google Drive credential vault: 27 assertions passed.');
