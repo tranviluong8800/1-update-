@@ -24,6 +24,33 @@ internal object NativeShellActionRouter {
                 "vl-native-api-key-config-updated" -> {
                     NativeSettingsStore.put(appContext, "vl_api_key_manager_v1", detail.toString())
                 }
+                "vl-native-settings-tts-catalog" -> {
+                    val snapshot = AudioCoordinator.getInstance(appContext).ttsVoiceCatalogSnapshot
+                    snapshot.put("updatedAt", java.time.Instant.now().toString())
+                    NativeSettingsStore.put(appContext, "vl_native_settings_tts_catalog", snapshot.toString())
+                }
+                "vl-native-settings-tts-apply" -> applyTtsSelection(appContext, detail)
+                "vl-native-settings-contact-sync-toggle" -> {
+                    val enabled = detail.optBoolean("enabled", false)
+                    val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                        appContext, android.Manifest.permission.READ_CONTACTS
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        appContext, android.Manifest.permission.WRITE_CONTACTS
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val applied = enabled && hasPermission
+                    val settingsPatch = JSONObject().put("autoSyncCustomersToContacts", applied)
+                    NativeSettingsStore.mergeJson(appContext, "vl_settings", settingsPatch)
+                    val status = JSONObject()
+                        .put("enabled", applied)
+                        .put("updatedAt", java.time.Instant.now().toString())
+                        .put("message", when {
+                            !enabled -> "Đã tắt tự đồng bộ Danh bạ."
+                            hasPermission -> "Đã bật tự đồng bộ Danh bạ. Số điện thoại trùng sẽ không tạo liên hệ mới."
+                            else -> "Chưa được cấp quyền Danh bạ. Hãy cấp quyền trong Cài đặt Android rồi bật lại."
+                        })
+                    NativeSettingsStore.put(appContext, "vl_native_settings_contact_sync_result", status.toString())
+                }
                 "vl-native-monitored-apps-updated" -> {
                     val apps = detail.optJSONArray("apps") ?: org.json.JSONArray()
                     val monitored = LinkedHashSet<String>()
@@ -296,6 +323,36 @@ internal object NativeShellActionRouter {
         return packageName.isNotBlank() && packageName == stored.optString("packageName") &&
             notifId.isNotBlank() && notifId == stored.optString("notifId") &&
             (timestamp.isBlank() || timestamp == stored.optString("timestamp"))
+    }
+
+    private fun applyTtsSelection(context: Context, selection: JSONObject) {
+        val prefs = context.getSharedPreferences(NotificationReaderService.PREFS_NAME, Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean(NotificationReaderService.KEY_TTS_ENABLED, true)
+        val volume = prefs.getInt(NotificationReaderService.KEY_TTS_VOLUME, 90).coerceIn(0, 100)
+        val persona = prefs.getString(NotificationReaderService.KEY_TTS_PERSONA, "gentle_girl") ?: "gentle_girl"
+        val rate = prefs.getFloat(NotificationReaderService.KEY_TTS_SPEECH_RATE, 1.0f).coerceIn(0.6f, 1.6f)
+        val shareRate = prefs.getBoolean(NotificationReaderService.KEY_TTS_SHARE_RATE_NOTIF, true)
+        val readDuringDnd = prefs.getBoolean(NotificationReaderService.KEY_READ_DURING_DND, false)
+        val readMode = prefs.getString(NotificationReaderService.KEY_READ_MODE, "selected") ?: "selected"
+        val pitch = prefs.getFloat(NotificationReaderService.KEY_TTS_CUSTOM_PITCH, 0f)
+        val voice = selection.optString("voiceName", prefs.getString(NotificationReaderService.KEY_TTS_NATIVE_VOICE, "") ?: "")
+        val engine = selection.optString("engine", prefs.getString(NotificationReaderService.KEY_TTS_ENGINE, "") ?: "")
+        NotificationReaderService.saveTtsConfig(
+            context, enabled, volume, persona, rate, shareRate, readDuringDnd, readMode,
+            pitch, voice, engine
+        )
+        AudioCoordinator.getInstance(context).updateLiveTtsConfig(
+            enabled, volume, persona, rate, shareRate, pitch, voice, engine
+        )
+        NativeSettingsStore.mergeJson(context, "vl_settings",
+            JSONObject().put("nativeTtsEngine", engine).put("nativeTtsVoiceName", voice))
+        val result = JSONObject()
+            .put("ok", true)
+            .put("engine", engine)
+            .put("voiceName", voice)
+            .put("updatedAt", java.time.Instant.now().toString())
+            .put("message", "Đã áp dụng engine và giọng đọc Android.")
+        NativeSettingsStore.put(context, "vl_native_settings_tts_result", result.toString())
     }
 
     private fun applyNativeSettings(context: Context, patch: JSONObject) {
