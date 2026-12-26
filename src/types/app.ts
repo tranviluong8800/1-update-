@@ -24,6 +24,12 @@ export interface PaymentDetail {
   accountName?: string;
 }
 
+/** A separately recorded receipt against the outstanding order balance. */
+export interface PaymentTransaction extends PaymentDetail {
+  id: string;
+  paidAt: string;
+}
+
 export type VoicePersonaId =
   | 'gentle_girl'
   | 'northern_standard'
@@ -73,6 +79,8 @@ export interface Order {
   bankAccountOwner?: string;
   paymentDeposit?: PaymentDetail;
   paymentRemaining?: PaymentDetail;
+  /** New partial receipts; optional so existing saved orders remain readable. */
+  paymentTransactions?: PaymentTransaction[];
   warranty?: string;
   notes?: string;
   createdAt: string;
