@@ -1,4 +1,4 @@
-include ':app'
+include ':app', ':live-update-probe'
 apply from: 'capacitor.settings.gradle'
 
 // AGP 9.x removed getDefaultProguardFile('proguard-android.txt'); normalize legacy plugin script before evaluation
