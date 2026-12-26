@@ -315,7 +315,7 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 
 ## Tách Test 10x của Dashboard Native khỏi WebView — 26-12-2026
 
-- Nút Test 10x gọi trực tiếp `NotificationReaderService.replayLastNotificationTenTimes(...)`; service tiếp tục lấy notification cache hiện có và đưa nội dung vào `AudioCoordinator.replayNotificationBatchTenTimes(...)`.
+- Nút Test 10x lấy thông báo gần nhất từ `NotificationReaderService.getStoredRecentNotifications(...)`, dựng fallback theo app/người gửi/nội dung như Web rồi gọi trực tiếp `NotificationReaderService.replayLastNotificationTenTimes(...)`; service tiếp tục đưa nội dung vào `AudioCoordinator.replayNotificationBatchTenTimes(...)`.
 - Không thêm SpeechRecognizer, TTS engine hoặc queue mới; Notification Reader vẫn chỉ đọc thông báo, tách biệt Assistant Work.
 - Regression `nativeOverviewNavigationParity.test.ts` xác nhận đường gọi Native trực tiếp, không phụ thuộc WebView event, và vẫn dùng AudioCoordinator hiện tại.
 - Nút cập nhật thời tiết vẫn gọi forecast pipeline hiện hữu qua WebView event vì native widget chỉ chiếu snapshot đã xác minh; chưa tự tạo weather client/API thứ hai.

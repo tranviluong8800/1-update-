@@ -2288,12 +2288,15 @@ private fun OverviewScreen(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                // Reuse the existing Notification Reader service and shared AudioCoordinator.
-                                // The Native dashboard must not bounce this action through the WebView.
-                                NotificationReaderService.replayLastNotificationTenTimes(
-                                    context,
-                                    "Kiểm tra đọc thông báo Vĩ Lương Business"
-                                )
+                                // Reuse the Notification Reader's existing native history and shared AudioCoordinator.
+                                // Preserve the same latest-notification fallback as the Web dashboard.
+                                val latestNotification = NotificationReaderService
+                                    .getStoredRecentNotifications(context)
+                                    .firstOrNull()
+                                val fallbackText = latestNotification?.let {
+                                    "Thông báo từ ${it.optString("appName", "")}. ${it.optString("sender", "")}: ${it.optString("message", "")}"
+                                } ?: "Kiểm tra đọc thông báo Vĩ Lương Business"
+                                NotificationReaderService.replayLastNotificationTenTimes(context, fallbackText)
                             }.padding(6.dp)
                         )
                     }
