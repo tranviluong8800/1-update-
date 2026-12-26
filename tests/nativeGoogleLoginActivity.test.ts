@@ -53,7 +53,7 @@ assert.ok(gradle.includes("com.google.firebase:firebase-bom:35.3.0")
 assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
   && manifest.includes('android:exported="true"'),
   'NativeLoginActivity must be registered as the internal app launcher.');
-const activityBlocks = manifest.match(/<activity\b[\\s\\S]*?<\\/activity>/g) || [];
+const activityBlocks = manifest.match(/<activity\b[\s\S]*?<\/activity>/g) || [];
 const launcherActivities = activityBlocks.filter(block =>
   block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
 );
@@ -65,7 +65,7 @@ const launcherActivityBlock = activityBlocks.find(block =>
 assert.ok(launcherActivityBlock.includes('android.intent.action.MAIN')
   && launcherActivityBlock.includes('android.intent.category.LAUNCHER'),
   'The app launcher must open Native Google/Firebase login, not the old Capacitor Activity.');
-const legacyActivityBlock = manifest.match(/<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?<\/activity>/)?.[0] || '';
+const legacyActivityBlock = activityBlocks.find(block => block.includes('android:name=".MainActivity"')) || '';
 assert.ok(!legacyActivityBlock.includes('android.intent.category.LAUNCHER'),
   'MainActivity must not remain the app launcher after the native migration.');
 
