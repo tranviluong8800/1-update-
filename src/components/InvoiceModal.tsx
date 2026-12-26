@@ -158,7 +158,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const captureCanvasCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
   const [printModalOpen, setPrintModalOpen] = useState(initialOpenBluetooth);
-  const [showPrintSettings, setShowPrintSettings] = useState(true);
+  const [showPrintSettings, setShowPrintSettings] = useState(false);
   const [filePrintOpen, setFilePrintOpen] = useState(false);
   const [printOptions, setPrintOptions] = useState<PrintOptionsConfig>(() => ({
     paperSize: 'A4',
