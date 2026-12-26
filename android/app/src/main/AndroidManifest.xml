@@ -160,10 +160,6 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
@@ -179,7 +175,14 @@
             android:name=".NativeLoginActivity"
             android:label="VĨ LƯƠNG BUSINESS · Đăng nhập"
             android:theme="@style/AppTheme.NoActionBar"
-            android:exported="false" />
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!-- One-time invisible localStorage-to-Room migration; never used after success. -->
         <activity
@@ -189,7 +192,7 @@
             android:exported="false"
             android:excludeFromRecents="true" />
 
-        <!-- Parallel Compose shell; MainActivity remains the launcher until migration is verified. -->
+        <!-- Standalone Compose shell; the old WebView Activity is no longer the app launcher. -->
         <activity
             android:name=".NativeShellActivity"
             android:label="VĨ LƯƠNG BUSINESS · Native"
