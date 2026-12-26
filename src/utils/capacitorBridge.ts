@@ -2837,7 +2837,7 @@ export async function nativeGetAdaptiveVoiceDiagnostics(): Promise<AdaptiveVoice
   try {
     const [rawValue, backgroundStatus] = await Promise.all([
       ViLuongBridge.getAdaptiveVoiceDiagnostics(),
-      ViLuongBridge.getBackgroundAssistantStatus?.().catch(() => null),
+      ViLuongBridge.getBackgroundAssistantStatus().catch(() => null),
     ]);
     // Native Java uses activeEngineReason/transitionLog, while the UI model
     // uses activeEngineDetail/transitionHistory. Normalize both here so the
