@@ -108,26 +108,14 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
             ? FloatingBubbleService.startWakeSession(context, cleanRem, locked, cleanTrig)
             : 0L;
 
-        Intent wakeIntent = new Intent(context, MainActivity.class);
-        wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
-        wakeIntent.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED, !hasOverlay);
-        wakeIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, hasOverlay);
-        wakeIntent.putExtra(MainActivity.EXTRA_WAKE_SESSION_ID, sessionId);
-        wakeIntent.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER, cleanTrig);
-        if (!cleanRem.isEmpty()) {
-            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_REMAINDER, cleanRem);
-        }
-        wakeIntent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+        NativeWakeRouter.launch(
+            context,
+            cleanRem,
+            locked,
+            cleanTrig,
+            sessionId,
+            !hasOverlay
         );
-
-        try {
-            MainActivity.authorizeInternalWakeIntent(wakeIntent);
-            context.startActivity(wakeIntent);
-        } catch (Exception ignored) {
-        }
         ViLuongBridgePlugin.emitLockScreenWakeEvent(
             locked,
             !hasOverlay,
