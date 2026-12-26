@@ -1,19 +1,40 @@
 package com.viluong.ai.business
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.firebase.auth.FirebaseAuth
+import java.util.function.Consumer
 
-/**
- * Parallel Native UI entry point.
- * MainActivity remains the launcher until every business screen is migrated and verified.
- */
-class NativeShellActivity : ComponentActivity() {
+/** Route in-app intents to the active Compose shell without starting the old WebView app. */
+internal object NativeShellNavigation {
+    @Volatile private var handler: ((String) -> Unit)? = null
+
+    fun setHandler(next: (String) -> Unit) { handler = next }
+    fun clearHandler() { handler = null }
+    fun navigate(tab: String): Boolean {
+        val current = handler ?: return false
+        current(tab)
+        return true
+    }
+}
+
+/** Standalone Android Compose entry. No Capacitor bridge or React WebView is created here. */
+class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
     companion object {
         const val EXTRA_FIREBASE_UID = "com.viluong.ai.business.EXTRA_FIREBASE_UID"
         private const val NAV_PREFS = "vl_native_shell_navigation"
@@ -25,10 +46,8 @@ class NativeShellActivity : ComponentActivity() {
             context.getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(NAV_KEY, tab).commit()
 
-            // The Native Shell now lives over the existing MainActivity. Hide only
-            // the Compose layer and let the already-running Capacitor UI consume the
-            // pending tab request; do not launch a second MainActivity instance.
             if (context is MainActivity) {
+                // Keep the old overlay path only for the compatibility entry point.
                 NativeShellOverlayHost.hide(context)
                 context.runOnUiThread {
                     try {
@@ -36,37 +55,47 @@ class NativeShellActivity : ComponentActivity() {
                             "window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));",
                             null
                         )
-                    } catch (_: Throwable) {
-                    }
+                    } catch (_: Throwable) { }
                 }
                 return
             }
+            if (context is NativeShellActivity && NativeShellNavigation.navigate(tab)) return
 
-            // Compatibility fallback for any older entry point that still uses
-            // the dedicated NativeShellActivity.
-            val intent = Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
+            val uid = try { FirebaseAuth.getInstance().currentUser?.uid.orEmpty() } catch (_: Throwable) { "" }
+            val destination = if (uid.isNotBlank()) NativeShellActivity::class.java else NativeLoginActivity::class.java
+            val intent = Intent(context, destination)
+            if (uid.isNotBlank()) intent.putExtra(EXTRA_FIREBASE_UID, uid)
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }
     }
-    override fun onResume() {
-        super.onResume()
-        // Keep the shared assistant coordinator aware that the native shell is
-        // the foreground UI. Reuse the existing single mic/TTS owner; do not
-        // create or initialize a second audio engine here.
-        ViLuongBridgePlugin.setAppInForeground(true)
-        AudioCoordinator.getExistingInstance()?.setAppInForeground(true)
-    }
 
-    override fun onPause() {
-        ViLuongBridgePlugin.setAppInForeground(false)
-        AudioCoordinator.getExistingInstance()?.setAppInForeground(false)
-        super.onPause()
-    }
+    private lateinit var browserPermissionLauncher: ActivityResultLauncher<Array<String>>
+    private lateinit var browserFileChooserLauncher: ActivityResultLauncher<Intent>
+    private var pendingBrowserPermissionCallback: Consumer<Boolean>? = null
+    private var pendingBrowserFileChooser: ValueCallback<Array<Uri>>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        browserPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { results ->
+            val callback = pendingBrowserPermissionCallback
+            pendingBrowserPermissionCallback = null
+            callback?.accept(results.isNotEmpty() && results.values.all { it })
+        }
+        browserFileChooserLauncher = registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            val callback = pendingBrowserFileChooser
+            pendingBrowserFileChooser = null
+            if (callback != null) {
+                callback.onReceiveValue(
+                    if (result.resultCode == RESULT_OK) parseFileChooserResult(result.data) else null
+                )
+            }
+        }
+
         val firebaseUid = intent.getStringExtra(EXTRA_FIREBASE_UID)?.trim().orEmpty()
         val migrationMessage = intent.getStringExtra(NativeDataMigrationActivity.EXTRA_MIGRATION_MESSAGE).orEmpty()
         if (migrationMessage.startsWith("Không")) {
@@ -74,20 +103,17 @@ class NativeShellActivity : ComponentActivity() {
         }
         if (firebaseUid.isEmpty()) {
             Toast.makeText(this, "Chưa có phiên Firebase đang đăng nhập. Không thể mở Native Shell.", Toast.LENGTH_LONG).show()
-            finish(); return
+            finish()
+            return
         }
-        val authenticatedUid = try {
-            val authClass = Class.forName("com.google.firebase.auth.FirebaseAuth")
-            val auth = authClass.getMethod("getInstance").invoke(null)
-            val user = authClass.getMethod("getCurrentUser").invoke(auth)
-            user?.javaClass?.getMethod("getUid")?.invoke(user) as? String
-        } catch (_: Throwable) { null }?.trim().orEmpty()
+        val authenticatedUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty().trim()
         if (authenticatedUid.isEmpty() || authenticatedUid != firebaseUid) {
             Toast.makeText(this, "Phiên Firebase không hợp lệ hoặc đã thay đổi. Native Shell không ghi dữ liệu.", Toast.LENGTH_LONG).show()
-            finish(); return
+            finish()
+            return
         }
-        // Migrate existing encrypted API/service keys from the previous Capacitor
-        // installation before Native AI or Settings screens read their native vault.
+
+        // Migrate existing encrypted API/service keys before Native AI or Settings reads the native vault.
         try {
             val migration = NativeLegacySecureVaultMigration.migrate(this)
             android.util.Log.i(
@@ -110,5 +136,94 @@ class NativeShellActivity : ComponentActivity() {
                 ViluongNativeShell(firebaseUid)
             }
         }
+    }
+
+    override fun requestEmbeddedBrowserPermissions(permissions: Array<String>, callback: Consumer<Boolean>) {
+        if (isFinishing || isDestroyed || permissions.isEmpty()) {
+            callback.accept(false)
+            return
+        }
+        val allGranted = permissions.all {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (allGranted) {
+            callback.accept(true)
+            return
+        }
+        val previous = pendingBrowserPermissionCallback
+        pendingBrowserPermissionCallback = callback
+        previous?.accept(false)
+        try {
+            browserPermissionLauncher.launch(permissions)
+        } catch (error: Throwable) {
+            pendingBrowserPermissionCallback = null
+            callback.accept(false)
+            android.util.Log.w("ViluongNativeShell", "Could not request embedded browser permission.", error)
+        }
+    }
+
+    override fun launchEmbeddedBrowserFileChooser(
+        callback: ValueCallback<Array<Uri>>,
+        params: WebChromeClient.FileChooserParams?
+    ): Boolean {
+        if (isFinishing || isDestroyed) {
+            callback.onReceiveValue(null)
+            return false
+        }
+        val previous = pendingBrowserFileChooser
+        pendingBrowserFileChooser = callback
+        previous?.onReceiveValue(null)
+        return try {
+            val intent = params?.createIntent()
+                ?: Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+            browserFileChooserLauncher.launch(intent)
+            true
+        } catch (error: Throwable) {
+            pendingBrowserFileChooser = null
+            callback.onReceiveValue(null)
+            android.util.Log.w("ViluongNativeShell", "Could not open native browser file picker.", error)
+            false
+        }
+    }
+
+    override fun setVideoOrientationMode(mode: String) {
+        runOnUiThread {
+            requestedOrientation = if (mode.equals("landscape", true)) {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    private fun parseFileChooserResult(data: Intent?): Array<Uri>? {
+        if (data == null) return null
+        val result = ArrayList<Uri>()
+        val clip: ClipData? = data.clipData
+        if (clip != null) {
+            for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(result::add)
+        }
+        if (result.isEmpty()) data.data?.let(result::add)
+        return result.takeIf { it.isNotEmpty() }?.toTypedArray()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ViLuongBridgePlugin.setAppInForeground(true)
+        AudioCoordinator.getExistingInstance()?.setAppInForeground(true)
+    }
+
+    override fun onPause() {
+        ViLuongBridgePlugin.setAppInForeground(false)
+        AudioCoordinator.getExistingInstance()?.setAppInForeground(false)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        pendingBrowserPermissionCallback?.accept(false)
+        pendingBrowserPermissionCallback = null
+        pendingBrowserFileChooser?.onReceiveValue(null)
+        pendingBrowserFileChooser = null
+        super.onDestroy()
     }
 }
