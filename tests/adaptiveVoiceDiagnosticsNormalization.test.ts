@@ -9,7 +9,7 @@ const adapter = bridge.slice(start, end);
 
 assert.ok(adapter.includes('ViLuongBridge.getAdaptiveVoiceDiagnostics()'),
   'The adapter must read the passive native diagnostic snapshot.');
-assert.ok(adapter.includes('ViLuongBridge.getBackgroundAssistantStatus?.()'),
+assert.ok(adapter.includes('ViLuongBridge.getBackgroundAssistantStatus()'),
   'The adapter must read authoritative foreground-service status separately.');
 assert.ok(adapter.includes('raw.activeEngineReason'),
   'Native activeEngineReason must map to the UI activeEngineDetail field.');
