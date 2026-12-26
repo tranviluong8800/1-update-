@@ -209,7 +209,7 @@ interface BrowserSpeechRecognition {
 function isShoppingOrSuggestionQuery(rawText: string): boolean {
   const norm = stripAccentsLower(rawText);
   if (detectSemanticShoppingOffline(rawText)) return true;
-  return /\b(goi y noi ban|tim noi ban|noi ban|shop nao ban|mua o dau|cho mua|san pham nao|gia bao nhieu)\b/.test(
+  return /\b(goi y tim san pham|goi y noi ban|tim noi ban|noi ban|shop nao ban|mua o dau|cho mua|san pham nao|gia bao nhieu)\b/.test(
     norm
   );
 }
