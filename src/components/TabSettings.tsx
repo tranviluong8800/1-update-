@@ -733,6 +733,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       for (let attempt = 0; attempt < 12; attempt += 1) {
         await new Promise<void>((resolve) => window.setTimeout(resolve, 500));
         const snapshot = await nativeGetAdaptiveVoiceDiagnostics();
+        if (!snapshot) continue;
         latest = snapshot;
         setLocalVoiceDiag(snapshot);
         if (snapshot.audioRecordDisabled || snapshot.audioRecordError) break;
