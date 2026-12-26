@@ -2471,8 +2471,7 @@ public class FloatingBubbleService extends Service {
                 nm.createNotificationChannel(ch);
             }
 
-            Intent wakeIntent = NativeWakeRouter.appIntent(context);
-            NativeWakeRouter.launch(
+            Intent wakeIntent = NativeWakeRouter.wakeEntryIntent(
                 context,
                 remainder,
                 true,
@@ -2484,7 +2483,7 @@ public class FloatingBubbleService extends Service {
             PendingIntent pi = PendingIntent.getActivity(
                 context,
                 4019,
-                NativeWakeRouter.appIntent(context),
+                wakeIntent,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                     ? PendingIntent.FLAG_IMMUTABLE
                         | PendingIntent.FLAG_UPDATE_CURRENT
