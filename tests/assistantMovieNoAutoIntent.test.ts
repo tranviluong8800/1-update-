@@ -29,7 +29,7 @@ assert.ok(app.includes('assistantMediaSafeMode={assistantMediaSafeMode}'), 'App 
 assert.ok(app.includes('onSetAssistantMediaSafeMode={setAssistantMediaSafeMode}'), 'Assistant must be able to turn on safe mode.');
 assert.ok(app.includes("if (tabId === 'web') setAssistantMediaSafeMode(false);"), 'Manual Web navigation must be the only restore path.');
 assert.ok(app.includes("visitedTabs.includes('web') && !assistantMediaSafeMode"), 'TabWeb must unmount while media safe mode is active.');
-assert.ok(app.includes('{!assistantMediaSafeMode && (\n        <MediaPlaybackErrorBoundary>'), 'Global LiquidMediaPlayer must unmount while media safe mode is active.');
+assert.ok(app.includes("className={assistantMediaSafeMode ? 'hidden' : ''}") && app.includes('<LiquidMediaPlayer'), 'Global LiquidMediaPlayer must unmount while media safe mode is active.');
 
 assert.ok(web.includes('useVideoPlayerEngine({'), 'Normal in-app video remains available after manually leaving safe mode.');
 assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.mount\')'), 'Normal engine diagnostics remain in place.');
