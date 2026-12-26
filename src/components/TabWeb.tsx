@@ -1263,7 +1263,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             className={videoFullscreen
               ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupCollapsed
-                ? 'fixed bottom-24 right-3 z-[2147483000] m-0 flex w-[min(48vw,220px)] flex-col overflow-hidden rounded-2xl border border-white/50 bg-black p-1 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)]'
+                ? 'fixed bottom-24 vl-float-above-bottom-nav right-3 z-[2147483000] m-0 flex w-[min(48vw,220px)] flex-col overflow-hidden rounded-2xl border border-white/50 bg-black p-1 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)]'
                 : videoPopupOpen
                   ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(92vw,440px)] max-h-[76dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[24px] border border-sky-200/80 bg-slate-950 p-3 text-white shadow-[0_18px_60px_rgba(0,0,0,.65)]'
                   : "app-card relative w-full overflow-hidden border border-sky-300/60 p-3 text-slate-900"}
