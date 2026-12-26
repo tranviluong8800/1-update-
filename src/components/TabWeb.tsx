@@ -788,9 +788,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
       gesture.mode = Math.abs(dx) >= Math.abs(dy) ? 'seek' : (localStartX < gesture.width / 2 ? 'brightness' : 'volume');
       if (gesture.mode === 'volume') audioTaskManager.beginUserMediaVolumeDrag();
     }
-    if (gesture.mode === 'seek' && gesture.duration > 0) {
-      const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
-      setVideoSeekDraft(next);
+    if (gesture.mode === 'seek') {
+      if (gesture.duration <= 0 && videoYtPlayerRef.current && videoYtReadyRef.current) {
+        try {
+          const liveDuration = videoYtPlayerRef.current.getDuration?.();
+          if (Number.isFinite(liveDuration) && liveDuration > 0) gesture.duration = liveDuration;
+        } catch { /* Wait for the next move or use the store duration. */ }
+      }
+      if (gesture.duration > 0) {
+        const next = Math.max(0, Math.min(gesture.duration, gesture.startTime + (dx / gesture.width) * gesture.duration));
+        setVideoSeekDraft(next);
+      }
     } else if (gesture.mode === 'brightness' && gesture.brightnessReady) {
       const next = Math.max(1, Math.min(100, gesture.startBrightness - (dy / gesture.height) * 100));
       setVideoBrightnessDraft(Math.round(next));
@@ -816,9 +824,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoGestureRef.current = null;
     if (gesture?.mode === 'volume') audioTaskManager.endUserMediaVolumeDrag();
     clearVideoLongPress(true);
-    if (gesture?.mode === 'seek' && gesture.duration > 0) {
+    if (gesture?.mode === 'seek') {
       const dx = event.clientX - gesture.startX;
-      let duration = gesture.duration;
+      let duration = gesture.duration || playerState.video.durationSec || playerState.video.currentTrack?.durationSec || 0;
       const livePlayer = videoYtPlayerRef.current;
       if (livePlayer && videoYtReadyRef.current) {
         try {
@@ -826,12 +834,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
           if (Number.isFinite(liveDuration) && liveDuration > 0) duration = liveDuration;
         } catch { /* Keep duration captured at gesture start. */ }
       }
-      const next = Math.max(0, Math.min(duration, gesture.startTime + (dx / gesture.width) * duration));
       setVideoSeekDraft(null);
-      if (livePlayer && videoYtReadyRef.current) {
-        try { livePlayer.seekTo(next, true); } catch { seekVideoTo(next); }
-      } else {
-        seekVideoTo(next);
+      if (duration > 0) {
+        const next = Math.max(0, Math.min(duration, gesture.startTime + (dx / gesture.width) * duration));
+        if (livePlayer && videoYtReadyRef.current) {
+          try { livePlayer.seekTo(next, true); } catch { seekVideoTo(next); }
+        } else {
+          seekVideoTo(next);
+        }
       }
     } else if (gesture?.mode === 'brightness') {
       setVideoBrightnessDraft((current) => current);
