@@ -1320,6 +1320,7 @@ export async function nativeOpenApp(
   const clean = (appName || '').trim();
   const lower = clean.toLowerCase();
   const pkgMap: Array<{ keywords: string[]; pkg: string; label: string; web: string }> = [
+    { keywords: ['youtube music', 'yt music', 'ytmusic'], pkg: 'com.google.android.apps.youtube.music', label: 'YouTube Music', web: 'https://music.youtube.com' },
     { keywords: ['zalo'], pkg: 'com.zing.zalo', label: 'Zalo', web: 'https://chat.zalo.me' },
     { keywords: ['messenger'], pkg: 'com.facebook.orca', label: 'Messenger', web: 'https://www.messenger.com' },
     { keywords: ['facebook', 'fb'], pkg: 'com.facebook.katana', label: 'Facebook', web: 'https://www.facebook.com' },
