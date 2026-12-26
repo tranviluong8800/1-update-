@@ -31,7 +31,6 @@ assert.match(engine, /forcePlayOnRetryRef\.current = true/,
   'A deliberate retry must restore playback intent after player teardown');
 assert.match(engine, /resumeSnapshot\?\.wasPlaying \|\| forcePlayAfterRetry/,
   'Retry must seek to the previous position and resume instead of remaining paused');
-  'Retry must seek to the previous position and resume instead of remaining paused');
 assert.match(engine, /stopEngine, applyVolume, retryCurrentVideo/,
   'The player hook must expose the retry action');
 
