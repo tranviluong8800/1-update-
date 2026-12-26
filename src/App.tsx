@@ -43,10 +43,7 @@ import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
 import { isMediaPlaybackError, reportMediaPlaybackError } from './services/mediaCrashDiagnostics';
 import { hasOpenBackModal } from './utils/backNavigation';
 import { formatVND, normalizeVNPhone, normalizeVietnameseAddress, normalizeVietnamesePersonName } from './utils/format';
-import {
-  getSafeLockScreenAnswer,
-  isSensitiveBusinessQuery,
-} from './components/FloatingAssistantBubble';
+import { getSafeLockScreenAnswer, isSensitiveBusinessQuery } from './utils/assistantLockScreen';
 import {
   detectLocalIntent,
   fetchDetailedRainForecast,
@@ -201,7 +198,7 @@ import { TabNotifications } from './components/TabNotifications';
 import { TabHistory } from './components/TabHistory';
 import { TabSettings } from './components/TabSettings';
 import { InvoiceModal } from './components/InvoiceModal';
-import { FloatingAssistantBubble } from './components/FloatingAssistantBubble';
+import { VLAssistantLogo } from './components/VLAssistantLogo';
 import { DynamicWeatherIsland } from './components/DynamicWeatherIsland';
 import {
   GoogleLoginRestoreModal,
@@ -934,7 +931,6 @@ export default function App() {
     activeProactiveVoiceSuggestionRef.current = value;
     setActiveProactiveVoiceSuggestionState(value);
   };
-  const [nativeBubbleOverlayActive, setNativeBubbleOverlayActive] = useState(false);
   const proactiveReplyTimerRef = useRef<number | null>(null);
   const proactiveReplyHandlerRef = useRef<((command: string) => boolean) | null>(null);
   useEffect(() => () => { if (proactiveReplyTimerRef.current) window.clearTimeout(proactiveReplyTimerRef.current); }, []);
@@ -2632,10 +2628,7 @@ export default function App() {
             ],
           });
         } else if (st === 'idle') {
-          setNativeBubbleOverlayActive(false);
           setActiveNativeBubbleSession(null);
-        } else if (st !== 'overlay_permission_required') {
-          setNativeBubbleOverlayActive(true);
         }
       })
       .then((h) => {
@@ -6454,11 +6447,11 @@ export default function App() {
                         : 'opacity-65 hover:opacity-95'
                   }`}
                 >
-                  <Icon3D
-                    name={tab.icon}
-                    size={isCenterAssistant ? 36 : 28}
-                    className={isCenterAssistant ? 'w-8 h-8' : 'w-6 h-6'}
-                  />
+                  {isCenterAssistant ? (
+                    <VLAssistantLogo className="w-8 h-8" state="idle" />
+                  ) : (
+                    <Icon3D name={tab.icon} size={28} className="w-6 h-6" />
+                  )}
                   <span>{tab.label}</span>
                 </button>
               );
@@ -7686,64 +7679,6 @@ export default function App() {
           </form>
         </div>
       )}
-
-      {/* 3D Liquid Glass Draggable OK Trợ lý Floating Bubble & Rain Alert */}
-      <FloatingAssistantBubble
-        appReady={appReady}
-        microphoneGranted={Boolean(settings.permissions?.microphone)}
-        assistantEnabled={settings.assistantEnabled}
-        backgroundEnabled={bgAssistantActive}
-        micPaused={micPaused}
-        pocketPaused={pocketPaused}
-        lockScreenEnabled={settings.lockScreenAssistantEnabled !== false}
-        isScreenLocked={isScreenLocked}
-        micSensitivityBoostPercent={settings.micSensitivityBoostPercent ?? 0}
-        noiseFilterMinDb={settings.noiseFilterMinDb ?? 40}
-        shakeAndPowerFallbackEnabled={settings.shakeAndPowerFallbackEnabled !== false}
-        tingSoundEnabled={settings.tingSoundEnabled !== false}
-        antiSelfAudioEnabled={settings.antiSelfAudioEnabled !== false}
-        assistantVolume={settings.assistantVolume}
-        activeTab={activeTab}
-        rainAlertMessage={rainAlertMessage}
-        onDismissRainAlert={() => {
-          if (currentStormSigRef.current) {
-            dismissedStormSigRef.current = currentStormSigRef.current;
-          }
-          setRainAlertMessage(null);
-        }}
-        onCommandDetected={(cmd: string) => {
-          if (proactiveReplyHandlerRef.current?.(cmd)) return;
-          setPendingAssistantCommand(cmd);
-          handleSelectTab('assistant');
-        }}
-        onOpenAssistantTab={() => handleSelectTab('assistant')}
-        onRequestUnlockFromLockScreen={requestUnlockFromLockScreen}
-        onDismissLockScreen={() => {
-          getBridge()?.showLockScreenOverlay?.({ visible: false }).catch(() => {});
-          if (!isNativeAndroid()) {
-            setIsScreenLocked(false);
-          } else {
-            void getBridge()
-              ?.isDeviceLocked?.()
-              .then((res: { locked: boolean } | undefined) => {
-                if (res && !res.locked) setIsScreenLocked(false);
-              })
-              .catch(() => {});
-          }
-        }}
-        onSensitivityChanged={(nextPercent: number, reason: 'false_trigger' | 'miss_boost') => {
-          setSettings((prev: AppSettings) => ({ ...prev, micSensitivityBoostPercent: nextPercent }));
-          if (reason === 'false_trigger') {
-            speakUrgent('Em nghe nhầm nhiều quá, em giảm độ nhạy xuống rồi anh');
-          }
-        }}
-        onSpeakLockMessage={(msg: string) => speakUrgent(msg)}
-        onMicDenied={() => reportAppError('mic_permission')}
-        triggerWakeTestSignal={wakeTestSignal}
-        triggerWakeRemainder={wakeTestRemainder}
-        triggerStopListeningSignal={assistantStopSignal}
-        hideBubbleVisual={isNativeAndroid() && nativeBubbleOverlayActive}
-      />
 
       {/* App-wide capsule is reserved for notifications; media playback never creates a floating pill. */}
       <FloatingToastBubble />
