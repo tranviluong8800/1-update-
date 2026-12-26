@@ -23,8 +23,8 @@ assert.ok(embedded.includes('isShopeeHost(rawUrl)') && embedded.includes('WebSet
 const sslStart = embedded.indexOf('public void onReceivedSslError(');
 const sslEnd = embedded.indexOf('\n            }', sslStart);
 assert.ok(sslStart >= 0 && sslEnd > sslStart, 'The embedded browser SSL error handler must exist.');
-const sslHandler = embedded.slice(sslStart, sslEnd);
-assert.ok(sslHandler.includes('handler.cancel()') && !sslHandler.includes('handler.proceed()'),
+const sslHandler = embedded.slice(sslStart, sslEnd).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+assert.ok(sslHandler.includes('handler.cancel()') && !/handler\\.proceed\\s*\\(/.test(sslHandler),
   'Invalid HTTPS certificates must always be rejected, never bypassed.');
 
-console.log('Native cleartext / embedded-browser security boundary: 8 assertions passed.');
+console.log('Native cleartext / embedded-browser security boundary: 9 assertions passed.');
