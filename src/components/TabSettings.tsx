@@ -618,6 +618,8 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   const [localVoiceDiag, setLocalVoiceDiag] =
     useState<AdaptiveVoiceDiagnosticsSnapshot | null>(null);
   const [refreshingVoiceDiag, setRefreshingVoiceDiag] = useState(false);
+  const [testingMic, setTestingMic] = useState(false);
+  const [micTestStatus, setMicTestStatus] = useState('');
   const [voiceDiagCopyStatus, setVoiceDiagCopyStatus] = useState('');
   const [savingLogcat, setSavingLogcat] = useState(false);
   const [sharingDatabaseBackup, setSharingDatabaseBackup] = useState(false);
@@ -680,6 +682,93 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       setVoiceDiagCopyStatus('Không tải được chẩn đoán; lịch sử lỗi vẫn hoạt động độc lập.');
     } finally {
       setRefreshingVoiceDiag(false);
+    }
+  };
+
+  const handleTestAndRecoverBackgroundMic = async () => {
+    if (testingMic) return;
+    const bridge = getBridge();
+    if (!isNativeAndroid() || !bridge?.setBackgroundAssistantEnabled || !bridge?.getBackgroundAssistantStatus) {
+      setMicTestStatus('Chức năng thử mic chỉ khả dụng trong APK Android.');
+      return;
+    }
+    if (!bgEnabled) {
+      setMicTestStatus('Hãy bật Trợ lý chạy nền trước khi thử mic.');
+      return;
+    }
+
+    setTestingMic(true);
+    setMicTestStatus('Đang dừng an toàn vòng thu cũ...');
+    const previousReadCount = effectiveVoiceDiag?.audioRecordReadSuccessCount ?? 0;
+    try {
+      await bridge.setBackgroundAssistantEnabled({
+        enabled: false,
+        reason: 'user_requested_mic_diagnostic_restart',
+      });
+
+      // Do not open a replacement recorder until the existing capture worker has exited.
+      let workerStopped = false;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        const status = await bridge.getBackgroundAssistantStatus();
+        if (!status.audioMonitorThreadAlive) {
+          workerStopped = true;
+          break;
+        }
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+      }
+      if (!workerStopped) {
+        throw new Error('Luồng AudioRecord cũ chưa dừng sau 4 giây. Không mở mic mới để tránh chạy hai bộ thu đồng thời.');
+      }
+
+      setMicTestStatus('Đang bật lại mic và kiểm tra dữ liệu âm thanh thực tế...');
+      const restarted = await bridge.setBackgroundAssistantEnabled({
+        enabled: true,
+        reason: 'user_requested_mic_diagnostic_test',
+      });
+      if (restarted.ok === false || !restarted.enabled) {
+        throw new Error(restarted.audioRecordError || 'Android chưa khởi động lại được dịch vụ nghe nền.');
+      }
+
+      let latest: AdaptiveVoiceDiagnosticsSnapshot | null = null;
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 500));
+        latest = await nativeGetAdaptiveVoiceDiagnostics();
+        setLocalVoiceDiag(latest);
+        if (latest.audioRecordDisabled || latest.audioRecordError) break;
+        if (
+          latest.audioRecordHealthy &&
+          (latest.audioRecordReadSuccessCount ?? 0) > previousReadCount &&
+          latest.wakeListeningActuallyReady
+        ) break;
+      }
+
+      if (
+        latest?.audioRecordHealthy &&
+        (latest.audioRecordReadSuccessCount ?? 0) > previousReadCount &&
+        latest.wakeListeningActuallyReady
+      ) {
+        setMicTestStatus(
+          `PASS: AudioRecord đã thu được dữ liệu thật · nguồn ${latest.audioRecordActiveSource || 'không rõ'} · Read OK ${latest.audioRecordReadSuccessCount ?? 0}.`
+        );
+        showCapsuleNotice({ severity: 'success', title: 'Thử mic thành công', message: 'Mic nền đã thu được dữ liệu âm thanh thật. Trợ lý tiếp tục ở chế độ chờ từ khóa.' });
+      } else {
+        const reason = latest?.audioRecordError
+          || (latest?.audioRecordDisabled ? 'AudioRecord tiếp tục bị khóa sau lỗi.' : 'Chưa có mẫu âm thanh mới được xác nhận trong 6 giây.');
+        setMicTestStatus(`FAIL: ${reason}`);
+        showCapsuleNotice({ severity: 'error', title: 'Thử mic chưa thành công', message: reason });
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      setMicTestStatus(`Không hoàn tất kiểm tra mic: ${reason}`);
+      showCapsuleNotice({ severity: 'error', title: 'Kiểm tra mic thất bại', message: reason });
+      try {
+        const snapshot = await nativeGetAdaptiveVoiceDiagnostics();
+        setLocalVoiceDiag(snapshot);
+      } catch {
+        // Keep the original test failure visible.
+      }
+    } finally {
+      setTestingMic(false);
     }
   };
 
@@ -3033,7 +3122,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${refreshingVoiceDiag ? 'animate-spin' : ''}`} />
-                  {refreshingVoiceDiag ? 'Đang quét...' : 'Kiểm tra lại phần cứng thoại'}
+                  {refreshingVoiceDiag ? 'Đang tải...' : 'Đọc lại trạng thái (không mở mic)'}
                 </button>
               )}
             </div>
@@ -3095,10 +3184,31 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
 
                 <div className="rounded-xl border border-sky-300/60 bg-sky-500/5 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold">Chẩn đoán thụ động · Không mở micro</p>
+                    <p className="text-xs font-extrabold">Trạng thái hiện tại · Chỉ đọc, không mở micro</p>
                     <button type="button" onClick={() => void handleCopyVoiceDiagnostics()} className="btn-glass-secondary min-h-[32px] px-2.5 text-[10px] font-bold">
                       Sao chép nhật ký
                     </button>
+                  </div>
+                  <div className="rounded-lg border border-violet-300/60 bg-violet-500/5 p-2.5 space-y-2">
+                    <p className="font-extrabold">Thử mic thực tế bằng bộ thu nền hiện có</p>
+                    <p className="app-text-muted">
+                      Thao tác sẽ dừng vòng thu cũ, chờ luồng cũ thoát hẳn rồi bật lại đúng một AudioRecord. Không lưu âm thanh; Trợ lý sẽ tiếp tục nghe nền sau khi thử.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={testingMic || !bgEnabled}
+                      onClick={() => void handleTestAndRecoverBackgroundMic()}
+                      className="btn-glass-3d min-h-[38px] px-3 text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Mic className={`w-3.5 h-3.5 ${testingMic ? 'animate-pulse' : ''}`} />
+                      {testingMic ? 'Đang thử mic...' : 'Khôi phục & thử mic thật'}
+                    </button>
+                    {micTestStatus && (
+                      <p className={`text-[10px] font-bold break-words ${micTestStatus.startsWith('PASS') ? 'text-emerald-700 dark:text-emerald-300' : micTestStatus.startsWith('FAIL') || micTestStatus.startsWith('Không') ? 'text-rose-700 dark:text-rose-300' : 'app-text-muted'}`}>
+                        {micTestStatus}
+                      </p>
+                    )}
+                    {!bgEnabled && <p className="text-[10px] text-amber-700 dark:text-amber-300">Hãy bật công tắc Trợ lý chạy nền trước.</p>}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-lg bg-white/60 dark:bg-slate-900/40 p-2">
