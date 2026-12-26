@@ -669,7 +669,16 @@ export const TabWeb: React.FC<TabWebProps> = ({
       const hold = { timer: 0, activated: false, previousRate: videoPlaybackRate };
       hold.timer = window.setTimeout(() => {
         if (videoGestureRef.current !== gesture || gesture.mode) return;
-        const fastRate = [...availableVideoPlaybackRates].filter((rate) => rate > 1).sort((a, b) => b - a)[0];
+        let liveRates = availableVideoPlaybackRates;
+        try {
+          const advertisedRates = videoYtPlayerRef.current?.getAvailablePlaybackRates?.();
+          if (Array.isArray(advertisedRates) && advertisedRates.length > 0) {
+            liveRates = VIDEO_PLAYBACK_RATES.filter((rate) => advertisedRates.includes(rate));
+            if (liveRates.length === 0) liveRates = [1];
+            setAvailableVideoPlaybackRates(liveRates);
+          }
+        } catch { /* Keep the latest rates already published by the iframe. */ }
+        const fastRate = [...liveRates].filter((rate) => rate > 1).sort((a, b) => b - a)[0];
         if (!fastRate) {
           console.warn('[TabWeb][YouTube] Nguồn không công bố tốc độ phát nhanh.', { availableVideoPlaybackRates });
           showFloatingToast({ severity: 'warning', title: 'Nguồn không hỗ trợ phát nhanh', message: 'Video này chỉ công bố tốc độ 1x. Không thể ép tốc độ 2x bằng điều khiển ứng dụng.' });
