@@ -59,6 +59,22 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "Android SDK Platform 37 verified."
 
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2.2.0
+
+      - name: Install committed JavaScript dependencies
+        run: |
+          set -euo pipefail
+          test -s bun.lock
+          bun install --frozen-lockfile
+          test -d node_modules/@capacitor/splash-screen/android
+          test -d node_modules/@capacitor/android
+
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
