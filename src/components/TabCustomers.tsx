@@ -327,7 +327,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
         if (!granted) {
           message = 'Chưa được cấp quyền Danh bạ. Hãy cho phép Vĩ Lương Business đọc và ghi danh bạ điện thoại.';
         } else {
-          const result = await nativeSyncCustomerToPhoneContacts(customer.name, customer.phone);
+          const result = await nativeSyncCustomerToPhoneContacts(customer.name, customer.phone, customer.address || '');
           ok = Boolean(result.created || result.alreadyExists);
           message = result.message || result.error || (result.alreadyExists
             ? 'Số điện thoại đã có trong Danh bạ điện thoại.'
