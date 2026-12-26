@@ -107,7 +107,7 @@ internal fun readNativeWebStorage(activity: Activity?, key: String, callback: (S
     activity.runOnUiThread {
         try {
             webView.evaluateJavascript(script) { encoded ->
-                val value = try { JSONTokener(encoded ?: "\"\\"\\"").nextValue() as? String ?: "" }
+                val value = try { JSONTokener(encoded ?: "\"\"").nextValue() as? String ?: "" }
                 catch (_: Throwable) { "" }
                 if (value.isNotEmpty()) {
                     try { NativeSettingsStore.put(activity, key, value) }
