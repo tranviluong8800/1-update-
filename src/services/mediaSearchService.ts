@@ -368,7 +368,7 @@ export async function searchLegalMedia(
     // configured backend for an authorized stream first; discard YouTube IDs,
     // because a watch/video ID cannot be passed to NativeMusicPlaybackService.
     items = (await searchBackendMediaEndpoint(query, kind, limit))
-      .filter((item) => Boolean(item.audioPreviewUrl && /^https?:\\/\\//i.test(item.audioPreviewUrl)));
+      .filter((item) => Boolean(item.audioPreviewUrl && (item.audioPreviewUrl.startsWith('https://') || item.audioPreviewUrl.startsWith('http://'))));
 
     // If no authorized backend stream exists, use Apple's explicitly labeled
     // 30-second AAC preview so playback remains inside Vĩ Lương BUSINESS.
