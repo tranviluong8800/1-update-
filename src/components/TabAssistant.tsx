@@ -113,6 +113,7 @@ import {
   nextTrack,
   openCurrentInExternal,
   pauseMedia,
+  playOrSearchMedia,
   prevTrack,
   resumeMedia,
   setMediaViewMode,
@@ -203,41 +204,6 @@ interface BrowserSpeechRecognition {
   onend: () => void;
   start: () => void;
   stop: () => void;
-}
-
-function buildMovieTextOnlyReply(movie: Awaited<ReturnType<typeof lookupMoviePublic>>): string {
-  const links = (movie.links || [])
-    .filter((link, index, all) => Boolean(link.url) && all.findIndex((candidate) => candidate.url === link.url) === index)
-    .slice(0, 5);
-  if (links.length === 0 && movie.fallbackUrl) {
-    links.push({ label: 'Tìm thông tin phim', url: movie.fallbackUrl });
-  }
-  return [
-    `Phim: ${movie.title || movie.query}`,
-    movie.year ? `Năm: ${movie.year}` : '',
-    movie.genre ? `Thể loại: ${movie.genre}` : '',
-    movie.summary || '',
-    '',
-    'Liên kết tham khảo (mở ngoài ứng dụng):',
-    ...links.map((link) => `${link.label}: ${link.url}`),
-  ].filter((line) => line !== '').join('\\n');
-}
-
-function buildMusicTextOnlyReply(title: string, artist = ''): string {
-  const cleanTitle = title.trim() || 'nhạc';
-  const cleanArtist = artist.trim();
-  const query = `${cleanTitle}${cleanArtist ? ` ${cleanArtist}` : ''}`;
-  const encoded = encodeURIComponent(query);
-  return [
-    `Đã nhận yêu cầu tìm/phát: ${query}.`,
-    'CHẾ ĐỘ KIỂM TRA AN TOÀN: phát nhạc tự động trong ứng dụng đang tạm ngắt.',
-    'Không gọi player, MediaSession, AudioFocus, Native YouTube resolver hoặc trình duyệt nhúng.',
-    '',
-    `YouTube: https://www.youtube.com/results?search_query=${encoded}`,
-    `YouTube Music: https://music.youtube.com/search?q=${encoded}`,
-    `Zing MP3: https://zingmp3.vn/tim-kiem/tat-ca?q=${encoded}`,
-    `Nhaccuatui: https://www.nhaccuatui.com/tim-kiem?q=${encoded}`,
-  ].join('\\n');
 }
 
 function isShoppingOrSuggestionQuery(rawText: string): boolean {
@@ -997,7 +963,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     }, 120);
   };
 
-  const runAssistantMediaSafeReply = async (
+  const runAssistantMediaRequest = async (
     kind: 'music' | 'movie',
     title: string,
     artist = '',
@@ -1005,17 +971,28 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   ): Promise<void> => {
     const query = `${String(title || '').trim()}${artist.trim() ? ` ${artist.trim()}` : ''}`.trim();
     const context = `kind=${kind}; source=${source}; query=${query}`;
-    let stage = 'enter-safe-mode';
+    let stage = 'prepare-player-owner';
     try {
-      console.info('[VL-MEDIA-SAFE-START]', context);
-      // Isolate both global and Web-tab player trees before any metadata lookup.
-      onSetAssistantMediaSafeMode(true);
+      console.info('[VL-MEDIA-REQUEST-START]', context);
+
+      // Keep the Native WebView owner mounted. Closing it during an Assistant
+      // request used to run AssistantMiniBrowser's unmount cleanup and race
+      // EmbeddedBrowserManager.close()/about:blank against the media handoff.
+      onSetAssistantMediaSafeMode(false);
       setShowMiniBrowser(false);
       onSetWebMediaPlayerVisible(false);
       setActiveEmbed(null);
+
+      // A movie belongs to TabWeb's YouTube iframe engine; music belongs to the
+      // app-wide LiquidMediaPlayer. Do not create a browser session for music.
+      if (kind === 'movie') {
+        onNavigateTab('web', { assistantMovieSession: true });
+      } else {
+        setMediaViewMode('mini');
+      }
       setLoading(true);
 
-      stage = 'wait-for-player-unmount';
+      stage = 'wait-for-browser-pause';
       await new Promise<void>((resolve) => {
         try {
           window.requestAnimationFrame(() => resolve());
@@ -1024,58 +1001,77 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         }
       });
 
-      stage = 'text-only-lookup';
-      let reply = '';
-      let actionSummary = '';
-      if (kind === 'movie') {
-        const movie = await lookupMoviePublic(query, { includeTrailers: false });
-        reply = buildMovieTextOnlyReply(movie);
-        actionSummary = `Kết quả phim dạng chữ: ${movie.title}`;
-      } else {
-        reply = buildMusicTextOnlyReply(title, artist);
-        actionSummary = `Đã cô lập phát nhạc tự động: ${query}`;
+      stage = 'search-and-start-player';
+      const outcome = await playOrSearchMedia(query, kind, {
+        openSearchAutomatically: false,
+        searchOnlyMode: false,
+        openFull: kind === 'music' ? false : undefined,
+      });
+
+      if (kind === 'music' && outcome.status === 'playing_in_app') {
+        setMediaViewMode('mini');
       }
+
+      const mediaOptions = (outcome.searchResult?.externalOptions || [])
+        .slice(0, 5)
+        .map((option, index) => ({
+          id: `assistant-media-${kind}-${index}`,
+          label: option.label,
+          url: option.url,
+        }));
+      const reply = outcome.status === 'playing_in_app'
+        ? outcome.spokenReply
+        : (outcome.chatReply || outcome.spokenReply);
+      const actionSummary = outcome.track
+        ? `Đang phát ${kind === 'movie' ? 'video' : 'nhạc'}: ${outcome.track.title}`
+        : `Kết quả ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}`;
 
       stage = 'assistant-message-callback';
-      try {
-        onAddMessage({
-          id: `msg-${Date.now()}-media-safe-${kind}`,
-          role: 'assistant',
-          text: reply,
-          timestamp: new Date().toISOString(),
-          actionSummary,
-        });
-      } catch (callbackError) {
-        console.error('[VL-MEDIA-SAFE-CALLBACK]', context, callbackError);
-        throw callbackError;
+      onAddMessage({
+        id: `msg-${Date.now()}-media-${kind}`,
+        role: 'assistant',
+        text: reply,
+        timestamp: new Date().toISOString(),
+        mediaOptions,
+        actionSummary,
+      });
+
+      if (settings.assistantReadAloud && outcome.spokenReply) {
+        try {
+          speakAndGlow(outcome.spokenReply, false);
+        } catch (speechError) {
+          console.warn('[VL-MEDIA-REQUEST-TTS]', context, speechError);
+        }
       }
 
-      // Intentionally do not speak this reply: Native TTS/AudioFocus is part of
-      // the shared audio path being isolated by this diagnostic mode.
-      console.info('[VL-MEDIA-SAFE-RESULT]', context, 'player/native-audio calls=0');
+      console.info('[VL-MEDIA-REQUEST-RESULT]', context, {
+        status: outcome.status,
+        trackId: outcome.track?.id || null,
+        sourceId: outcome.track?.sourceId || null,
+      });
     } catch (error) {
       const detail = error instanceof Error
         ? `${error.name}: ${error.message}\\n${error.stack || ''}`
         : String(error);
-      console.error('[VL-MEDIA-SAFE-ERROR]', `stage=${stage}`, context, detail);
+      console.error('[VL-MEDIA-REQUEST-ERROR]', `stage=${stage}`, context, detail);
       try {
         onAddMessage({
-          id: `msg-${Date.now()}-media-safe-error-${kind}`,
+          id: `msg-${Date.now()}-media-error-${kind}`,
           role: 'assistant',
           text: kind === 'movie'
-            ? 'Không tra cứu được thông tin phim. Chế độ an toàn vẫn giữ nguyên; không gọi player hoặc trình duyệt.'
-            : 'Đã nhận lệnh nhạc nhưng chưa thể tra cứu lúc này. Chế độ an toàn vẫn giữ nguyên; không gọi player hoặc Native audio.',
+            ? 'Không khởi chạy được trình phát video. Anh thử lại; lỗi đã được ghi vào nhật ký để kiểm tra.'
+            : 'Không khởi chạy được trình phát nhạc. Anh thử lại; lỗi đã được ghi vào nhật ký để kiểm tra.',
           timestamp: new Date().toISOString(),
-          actionSummary: `Lỗi chế độ an toàn media tại bước: ${stage}`,
+          actionSummary: `Lỗi yêu cầu media tại bước: ${stage}`,
         });
       } catch (callbackError) {
-        console.error('[VL-MEDIA-SAFE-ERROR-CALLBACK]', context, callbackError);
+        console.error('[VL-MEDIA-REQUEST-ERROR-CALLBACK]', context, callbackError);
       }
     } finally {
       try {
         setLoading(false);
       } catch (stateError) {
-        console.error('[VL-MEDIA-SAFE-LOADING-CLEANUP]', context, stateError);
+        console.error('[VL-MEDIA-REQUEST-LOADING-CLEANUP]', context, stateError);
       }
     }
   };
@@ -2118,7 +2114,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
       if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media') {
         const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
-        await runAssistantMediaSafeReply(mediaKind, localIntent.query, '', 'local-intent');
+        await runAssistantMediaRequest(mediaKind, localIntent.query, '', 'local-intent');
         return;
       }
 
@@ -2471,7 +2467,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'play_music') {
-        await runAssistantMediaSafeReply('music', localIntent.songTitle, localIntent.artist || '', 'local-intent');
+        await runAssistantMediaRequest('music', localIntent.songTitle, localIntent.artist || '', 'local-intent');
         return;
       }
 
@@ -2977,7 +2973,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             action.type === 'play_movie' || action.mediaKind === 'movie' ? 'movie' : 'music';
           const title = action.songTitle || action.query || text;
           const artist = action.artist || '';
-          await runAssistantMediaSafeReply(mediaKind, title, artist, 'ai-action');
+          await runAssistantMediaRequest(mediaKind, title, artist, 'ai-action');
           return;
         } else if (action.type === 'shopping') {
           const pq = String(action.productQuery || action.query || text).trim();
