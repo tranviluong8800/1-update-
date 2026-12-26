@@ -4,11 +4,17 @@ import { resolve } from 'node:path';
 
 const engine = readFileSync(resolve(process.cwd(), 'src/components/useVideoPlayerEngine.ts'), 'utf8');
 const tabWeb = readFileSync(resolve(process.cwd(), 'src/components/TabWeb.tsx'), 'utf8');
+const store = readFileSync(resolve(process.cwd(), 'src/services/mediaPlayerStore.ts'), 'utf8');
+assert.match(store, /engineGeneration: state\.video\.engineGeneration \+ 1/,
+  'Every explicit video play request must advance the engine generation, including a repeated identical video ID.');
+assert.match(store, /engineGeneration: number/,
+  'Video channel state must expose an engine generation independent of the YouTube video ID.');
+
 
 assert.match(engine, /const \[retryVersion, setRetryVersion\] = useState\(0\)/,
   'Video engine must hold a retry generation');
-assert.match(engine, /\[enabled, playerState\.video\.currentTrack\?\.id, playerState\.activeChannel, retryVersion\]/,
-  'Changing suspension state or retry generation must tear down and remount the same current video');
+assert.match(engine, /\[enabled, playerState\.video\.currentTrack\?\.id, playerState\.video\.engineGeneration, playerState\.activeChannel, retryVersion\]/,
+  'Changing suspension state, explicit same-track playback generation or retry generation must remount the video engine');
 assert.match(engine, /if \(!enabled\) \{[\s\S]*?stopEngine\(\);\s*return;/,
   'Disabling the video engine must release the iframe while preserving the mounted TabWeb owner');
 assert.match(engine, /const retryCurrentVideo = \(\) => \{[\s\S]*?isLoading: true,[\s\S]*?errorMessage: null,[\s\S]*?setRetryVersion\(\(version\) => version \+ 1\)/,
