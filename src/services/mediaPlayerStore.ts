@@ -59,7 +59,7 @@ export type MediaPlayerCommand =
   | { target: 'music' | 'video'; type: 'play'; byUser: boolean }
   | { target: 'music' | 'video'; type: 'pause'; byUser: boolean }
   | { target: 'music' | 'video'; type: 'seek'; seconds: number }
-  | { target: 'music' | 'video'; type: 'stop' };
+  | { target: 'music' | 'video'; type: 'stop'; byUser?: boolean };
 
 /**
  * Shared native fullscreen lease. Video popup/fullscreen and the music player
