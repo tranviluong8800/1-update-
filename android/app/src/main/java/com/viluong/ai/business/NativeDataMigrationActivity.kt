@@ -1,42 +1,43 @@
 package com.viluong.ai.business
 
+import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.widget.Toast
 import android.view.WindowManager
-import com.getcapacitor.BridgeActivity
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * One-time, invisible bridge used only to read the old Capacitor WebView
- * localStorage before the app moves to the standalone native Compose shell.
- * The legacy data is copied non-destructively; the old WebView database is
- * never cleared or rewritten by this migration.
+ * One-time, invisible local Android WebView used only to copy the old app's
+ * https://localhost localStorage into encrypted native stores and Room.
+ * It loads a tiny blank document at the old origin; it does not load React,
+ * Capacitor, the app bundle, network resources or any legacy UI.
  */
-class NativeDataMigrationActivity : BridgeActivity() {
+class NativeDataMigrationActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var attempts = 0
     private var finishedMigration = false
     private var firebaseUid = ""
+    private var legacyStorageWebView: WebView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Preserve the existing Room database before Bridge/plugin startup can open it.
-        NativeDatabaseBackupCaptureGuard.captureBeforeRoom(this)
-        // Register the existing bridge plugin before BridgeActivity constructs its WebView.
-        registerPlugin(ViLuongBridgePlugin::class.java)
         super.onCreate(savedInstanceState)
+        // Capture the existing Room file before any migration path opens Room.
+        NativeDatabaseBackupCaptureGuard.captureBeforeRoom(this)
         firebaseUid = intent.getStringExtra(NativeShellActivity.EXTRA_FIREBASE_UID).orEmpty().trim()
+
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         window.decorView.alpha = 0f
-        try { getBridge()?.getWebView()?.alpha = 0f } catch (_: Throwable) { }
 
         if (firebaseUid.isBlank() || firebaseUid != NativeRoomRecordStore.currentUid()) {
             Toast.makeText(this, "Phiên Firebase không hợp lệ. Vui lòng đăng nhập lại.", Toast.LENGTH_LONG).show()
@@ -52,15 +53,43 @@ class NativeDataMigrationActivity : BridgeActivity() {
             return
         }
 
-        handler.postDelayed({ attemptReadLegacyStorage() }, FIRST_ATTEMPT_DELAY_MS)
+        try {
+            val webView = WebView(this)
+            legacyStorageWebView = webView
+            webView.alpha = 0f
+            webView.setBackgroundColor(Color.TRANSPARENT)
+            webView.settings.javaScriptEnabled = true
+            webView.settings.domStorageEnabled = true
+            webView.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+            webView.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (!finishedMigration && !isFinishing && !isDestroyed) {
+                        handler.postDelayed({ attemptReadLegacyStorage() }, 80L)
+                    }
+                }
+            }
+            setContentView(webView)
+            // This base URL gives the minimal document the exact legacy origin.
+            // The old WebView DOM storage is shared by origin across WebView instances.
+            webView.loadDataWithBaseURL(
+                "$LEGACY_ORIGIN/",
+                "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>",
+                "text/html",
+                "UTF-8",
+                null
+            )
+        } catch (error: Throwable) {
+            Log.e(TAG, "Could not open a minimal same-origin storage reader.", error)
+            retryOrFinish(error.message ?: "Không mở được kho dữ liệu cũ.")
+        }
     }
 
     private fun attemptReadLegacyStorage() {
         if (finishedMigration || isFinishing || isDestroyed) return
         attempts++
-        val webView = try { getBridge()?.getWebView() } catch (_: Throwable) { null }
+        val webView = legacyStorageWebView
         if (webView == null) {
-            retryOrFinish("WebView cũ chưa sẵn sàng.")
+            retryOrFinish("WebView đọc dữ liệu cũ chưa sẵn sàng.")
             return
         }
         try {
@@ -98,7 +127,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
                 }
             }
         } catch (error: Throwable) {
-            Log.w(TAG, "Could not read the legacy WebView localStorage.", error)
+            Log.w(TAG, "Could not read legacy localStorage.", error)
             retryOrFinish(error.message ?: "Không mở được kho dữ liệu cũ.")
         }
     }
@@ -108,13 +137,12 @@ class NativeDataMigrationActivity : BridgeActivity() {
             .putString(KEY_LAST_ERROR, message.take(500))
             .putLong(KEY_LAST_ATTEMPT_AT, System.currentTimeMillis())
             .commit()
-        if (attempts < MAX_ATTEMPTS) {
+        if (attempts < MAX_ATTEMPTS && legacyStorageWebView != null) {
             handler.postDelayed({ attemptReadLegacyStorage() }, RETRY_DELAY_MS)
         } else {
-            // Do not strand a user at startup if the old WebView origin is absent.
-            // Existing Room data stays available; the failed migration remains marked
-            // pending and will be retried on the next native app launch.
-            finishToShell("Không đọc được kho dữ liệu cũ. Dữ liệu đã có trong Room vẫn được giữ nguyên.")
+            // Keep the existing Room data and original WebView storage untouched.
+            // A failed migration remains pending and is retried on a later launch.
+            finishToShell("Không đọc được kho dữ liệu cũ. Dữ liệu gốc vẫn được giữ nguyên.")
         }
     }
 
@@ -126,10 +154,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
         val result = JSONObject()
         val repository = NativeSalesRepository(NativeBusinessDatabase.getInstance(this))
 
-        fun arrayValue(key: String): JSONArray? {
-            val value = values.opt(key)
-            return value as? JSONArray
-        }
+        fun arrayValue(key: String): JSONArray? = values.opt(key) as? JSONArray
 
         val oldOrders = arrayValue("vl_orders")
         val oldCustomers = arrayValue("vl_customers")
@@ -169,13 +194,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
             "vl_invoice_media_options_v1",
             "vl_native_settings_contact_sync_result",
             "vl_native_settings_google_auth_result",
-            "vl_native_settings_shop_gps_result",
-            "vl_mini_browser_history_v1",
-            "vl_web_saved_pages_v1",
-            "vl_mini_browser_custom_sources_v1",
-            "vl_web_desktop_mode_v1",
-            "vl_web_ad_block_enabled_v1",
-            "web_auto_translate_vi"
+            "vl_native_settings_shop_gps_result"
         )
         nativeSettingKeys.forEach { key ->
             if (!values.has(key) || values.isNull(key)) return@forEach
@@ -187,8 +206,6 @@ class NativeDataMigrationActivity : BridgeActivity() {
             }
         }
 
-        // Browser history, bookmarks, custom search providers and browser settings
-        // are held in dedicated native SharedPreferences consumed by NativeWebScreen.
         NativeShellOverlayHost.migrateLegacyBrowserData(
             this,
             JSONObject()
@@ -221,8 +238,6 @@ class NativeDataMigrationActivity : BridgeActivity() {
             result.put("notificationLogs", oldLogs.length())
         }
 
-        // Encrypted API and service key vaults are migrated separately using their
-        // original AndroidKeyStore aliases. Plaintext WebView copies are never read.
         result.put("sourceOrigin", payload.optString("origin"))
         result.put("migratedAt", java.time.Instant.now().toString())
         result.put("nativeStorePreserved", true)
@@ -233,9 +248,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
         val keys = incoming.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            if (!target.has(key) || target.isNull(key)) {
-                target.put(key, incoming.get(key))
-            }
+            if (!target.has(key) || target.isNull(key)) target.put(key, incoming.get(key))
         }
     }
 
@@ -266,6 +279,7 @@ class NativeDataMigrationActivity : BridgeActivity() {
         if (finishedMigration) return
         finishedMigration = true
         handler.removeCallbacksAndMessages(null)
+        try { legacyStorageWebView?.stopLoading() } catch (_: Throwable) { }
         val intent = Intent(this, NativeShellActivity::class.java)
             .putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, firebaseUid)
             .putExtra(EXTRA_MIGRATION_MESSAGE, message)
@@ -276,7 +290,11 @@ class NativeDataMigrationActivity : BridgeActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        try { getBridge()?.getWebView()?.stopLoading() } catch (_: Throwable) { }
+        try {
+            legacyStorageWebView?.stopLoading()
+            legacyStorageWebView?.destroy()
+        } catch (_: Throwable) { }
+        legacyStorageWebView = null
         super.onDestroy()
     }
 
@@ -290,7 +308,6 @@ class NativeDataMigrationActivity : BridgeActivity() {
         private const val KEY_LAST_ATTEMPT_AT = "last_attempt_at"
         private const val KEY_RESULT = "result_json"
         private const val LEGACY_ORIGIN = "https://localhost"
-        private const val FIRST_ATTEMPT_DELAY_MS = 900L
         private const val RETRY_DELAY_MS = 750L
         private const val MAX_ATTEMPTS = 24
 
