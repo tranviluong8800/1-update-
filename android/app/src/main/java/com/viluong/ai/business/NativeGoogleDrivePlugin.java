@@ -84,7 +84,9 @@ public class NativeGoogleDrivePlugin extends Plugin {
         }
         try {
             String[] encrypted = encryptToken(token);
-            long expiry = System.currentTimeMillis() + Math.max(60, expiresInSeconds) * 1000L;
+            // Google OAuth access tokens are short-lived; clamp caller input to one hour.
+            final int safeExpiresInSeconds = Math.min(3600, Math.max(60, expiresInSeconds));
+            long expiry = System.currentTimeMillis() + safeExpiresInSeconds * 1000L;
             SharedPreferences preferences = prefs();
             // Stage the new ciphertext first. Do not replace a working token until
             // the values read back from disk decrypt to the exact original token.

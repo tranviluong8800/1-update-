@@ -423,7 +423,8 @@ async function signInNativeAndroid(): Promise<{
     );
   }
 
-  // Request the Drive and Calendar scopes in the same native consent flow.
+  // Request only the scopes required for file-scoped Drive backup, Calendar events,
+  // People API contact lookup/creation, and basic Google account identity.
   // Do not silently retry without scopes: that can authenticate Firebase while leaving
   // Google Drive without an OAuth access token, which looks like a successful login but
   // cannot upload or restore business data.

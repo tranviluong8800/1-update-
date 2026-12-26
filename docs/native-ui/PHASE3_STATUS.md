@@ -304,3 +304,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - **Đã có source mitigation + Guard:** loại bỏ `QUERY_ALL_PACKAGES`, `CALL_PHONE`, `SEND_SMS`; giữ MAIN/LAUNCHER + package query tường minh; gọi qua ACTION_DIAL, SMS qua ACTION_SENDTO; Android backup loại đúng Room DB cùng sidecars vì Keystore key không portable.
 - **Còn OPEN:** backup/restore forensic trên Android/HONOR; dữ liệu cũ trong WebView localStorage/LevelDB/archive; Keystore recovery/re-auth khi chuyển thiết bị; cleartext browser/LAN; OAuth scope/account-switch; QUICKBOOT/foreground limits; toàn bộ nghiệm thu thiết bị và máy in thật.
 - Launcher không đổi: `MainActivity` vẫn là entrypoint. Giai đoạn 3 tiếp tục IN PROGRESS tới khi cổng runtime trên thiết bị thật được nghiệm thu.
+
+
+## Khóa scope OAuth Google theo tính năng và giới hạn tuổi token — 26-12-2026
+
+- Scope Google được khóa thành đúng năm mục: `drive.file` cho file backup do app tạo/chọn, `calendar.events` cho sự kiện, `contacts` cho People API tìm/tạo liên hệ, `userinfo.email` và `userinfo.profile` cho nhận diện tài khoản. Không xin full Drive, full Calendar hoặc Gmail.
+- Native Google token vault giới hạn thời gian lưu token từ 60 giây đến tối đa 3.600 giây, bất kể caller truyền giá trị nào; đọc token vẫn kiểm tra hạn và UID Firebase hiện hành.
+- Regression mới `nativeGoogleOAuthScope.test.ts` — 8 assertions; `nativeGoogleDriveTokenVault.test.ts` tăng lên 40 assertions. Consent, thu hồi, account-switch và People API trên HONOR vẫn cần runtime test.

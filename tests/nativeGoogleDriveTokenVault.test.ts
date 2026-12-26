@@ -79,4 +79,8 @@ assert.ok(plugin.includes('if (!cleanUid.equals(currentFirebaseUid()))'),
   'The token save flow must recheck Firebase identity after encryption and before publication.');
 assert.ok(plugin.includes('if (!requestUid.equals(currentFirebaseUid())) {\n                    resolveResponse(call, 401, "AUTH_REQUIRED", "text/plain");\n                    return;\n                }\n                resolveResponse(call, status, responseBody, responseType);'),
   'A Google API response downloaded under a previous account must not be delivered to the new session.');
-console.log('Native Google Drive credential vault: 38 assertions passed.');
+assert.ok(plugin.includes('final int safeExpiresInSeconds = Math.min(3600, Math.max(60, expiresInSeconds));'),
+  'Persisted Google OAuth token lifetime must be clamped between 60 seconds and one hour.');
+assert.ok(saveMethod.includes('safeExpiresInSeconds * 1000L'),
+  'Google token expiry must use the bounded value rather than caller-provided lifetime.');
+console.log('Native Google Drive credential vault: 40 assertions passed.');

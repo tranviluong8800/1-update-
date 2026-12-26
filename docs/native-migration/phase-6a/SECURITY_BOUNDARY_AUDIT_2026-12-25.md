@@ -589,3 +589,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - Supersedes older statements that still describe `CALL_PHONE`/`SEND_SMS` as present, `SmsManager` as active, `QUERY_ALL_PACKAGES` as required, Room typed PII summaries as unmitigated, or Android OS backup as including the Room ciphertext database.
 - Current source state is documented in Addenda 6–19: broad package visibility removed; direct call/SMS permissions removed and user-confirmation intents retained; Room typed identity summaries and legacy Room payload copies have source migrations; normal Room writes cannot regenerate a missing key when encrypted rows exist; Google requests are bound to initiating Firebase UID; Android backup excludes exact non-portable Room DB/sidecars.
 - The audit remains **OPEN for runtime/data-availability evidence**, not because those source findings remain unchanged. Remaining gates include WebView/localStorage/LevelDB and historic archive forensic, Auto Backup dataset verification, Keystore recovery across reinstall/device transfer, OAuth scopes/account switching, HTTP/LAN/browser separation, HONOR boot/permission/media and physical printer tests.
+
+
+## Addendum 21 — Least-privilege Google scopes and bounded token lifetime (26-12-2026)
+
+- Centralized Google consent requests exactly five scopes: `drive.file`, `calendar.events`, `contacts` (required for People API search/create), `userinfo.email`, and `userinfo.profile`. Full Drive, full Calendar and Gmail scopes are not requested by either native or web sign-in.
+- Native Google token vault clamps persisted access-token lifetime to 60–3,600 seconds, even if a caller supplies an oversized expiry. Existing account UID checks, Keystore encryption/read-back and queued-request identity revalidation remain in place.
+- Added `nativeGoogleOAuthScope.test.ts` with 8 source assertions and expanded `nativeGoogleDriveTokenVault.test.ts` to 40 assertions. Runtime consent screens, token revocation/expiry, account switching and Contacts permission denial remain OPEN.
