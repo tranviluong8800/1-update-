@@ -232,7 +232,7 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
                 }}
                 className="btn-glass-3d min-w-0 min-h-[36px] px-2 py-1 text-[11px] font-extrabold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
               >
-                <Icon3D name="edit" size={22} />
+                <Icon3D name="edit" size={28} />
                 <span>Sửa</span>
               </button>
 
@@ -241,7 +241,7 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
                 onClick={() => setConfirmDelete(true)}
                 className="btn-glass-danger min-w-0 min-h-[36px] px-2 py-1 text-[11px] font-extrabold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
               >
-                <Icon3D name="trash" size={22} />
+                <Icon3D name="trash" size={28} />
                 <span>Xóa</span>
               </button>
               <button type="button" onClick={onClose} className="btn-glass-secondary min-w-0 min-h-[36px] px-2 py-1 text-[11px] font-extrabold">Đóng</button>
