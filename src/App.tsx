@@ -7680,7 +7680,7 @@ export default function App() {
 
       {/* Autoplay-Blocked Global Liquid Glass Bubble */}
       {voiceRuntime.speechBlocked && !speechBlockedDismissed && (
-        <div className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md">
+        <div className="fixed bottom-24 vl-float-above-bottom-nav lg:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md">
           <div className="app-card p-3.5 sm:p-4 bg-amber-400/30 border-2 border-amber-300/95 shadow-2xl backdrop-blur-xl flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <Icon3D name="speaker" size={36} />
