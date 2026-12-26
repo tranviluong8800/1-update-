@@ -354,6 +354,11 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
   };
 
   const handlePrintCustomerProfile = async () => {
+    const customer = customers.find((item) => item.id === selectedCustomerId);
+    if (!customer) {
+      showFloatingToast({ severity: 'error', title: 'In hồ sơ', message: 'Không tìm thấy khách hàng đang mở.' });
+      return;
+    }
     if (isNativeAndroid()) {
       const panel = document.querySelector('.customer-detail-print-panel');
       if (!(panel instanceof HTMLElement)) {
