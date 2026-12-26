@@ -325,8 +325,12 @@ class NativeLoginActivity : ComponentActivity() {
             busy = false
             return
         }
+        val migrationComplete = getSharedPreferences("vl_legacy_data_migration_v1", MODE_PRIVATE)
+            .getBoolean("complete", false)
+        val destination = if (migrationComplete) NativeShellActivity::class.java
+            else NativeDataMigrationActivity::class.java
         startActivity(
-            Intent(this, NativeDataMigrationActivity::class.java)
+            Intent(this, destination)
                 .putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
         )
