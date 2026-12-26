@@ -327,8 +327,8 @@ async function searchItunesMusicPreviews(query: string, limit = 6): Promise<Medi
 
 /**
  * Searches real, legal media sources only. Never fabricates URLs or guesses video IDs.
- * Android music is restricted to authorized direct HTTPS audio streams or Apple's
- * legal 30-second AAC preview. A YouTube ID/watch page is metadata, not an audio stream.
+ * Android music searches open the official YouTube Music destination for full-track playback.
+ * Apple's 30-second iTunes preview is never presented as a full song on Android.
  * YouTube-only results remain official external links and never autoplay in a hidden IFrame.
  */
 export async function searchLegalMedia(
@@ -337,7 +337,11 @@ export async function searchLegalMedia(
   limit = 6
 ): Promise<MediaSearchResult> {
   const query = rawQuery.trim();
-  const externalOptions = buildOfficialExternalOptions(query || (kind === 'movie' ? 'phim mới' : 'nhạc việt'), kind);
+  const resolvedExternalOptions = buildOfficialExternalOptions(query || (kind === 'movie' ? 'phim mới' : 'nhạc việt'), kind);
+  // Android music uses the official YouTube Music destination for full-track playback.
+  const externalOptions = isNativeAndroid() && kind === 'music'
+    ? [...resolvedExternalOptions.filter((option) => option.id === 'youtube_music'), ...resolvedExternalOptions.filter((option) => option.id !== 'youtube_music')]
+    : resolvedExternalOptions;
   const fallbackSearchUrl = externalOptions[0].url;
 
   if (!query) {
@@ -356,15 +360,9 @@ export async function searchLegalMedia(
   let items: MediaTrackItem[] = [];
 
   if (isNativeAndroid() && kind === 'music') {
-    // Only real direct audio streams may be played inside the Android APK.
-    // YouTube IDs are metadata for external official links, never background audio URLs.
-    const backendItems = await searchBackendMediaEndpoint(query, kind, limit);
-    items = backendItems.filter((item) =>
-      Boolean(item.audioPreviewUrl && /^https?:\/\//i.test(item.audioPreviewUrl))
-    );
-    if (items.length === 0) {
-      items = await searchItunesMusicPreviews(query, limit);
-    }
+    // Never use Apple's 30-second preview as a full song on Android.
+    // Delegate full-track playback to the official YouTube Music app/site.
+    items = [];
   } else {
   // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
   items = await searchYouTubeDataApi(query, kind, limit);
@@ -453,7 +451,7 @@ export async function searchLegalMedia(
     fallbackSearchUrl,
     externalOptions,
     note: isNativeAndroid() && kind === 'music'
-      ? `Không có luồng âm thanh trực tiếp được cấp phép cho "${query}". Để tránh nhạc phát ẩn, APK chỉ hiển thị liên kết YouTube/YouTube Music chính thức; không phát YouTube IFrame trong nền.`
+      ? `Đang chuyển "${query}" sang YouTube Music chính thức để phát toàn bộ bài hát. Apple Music preview 30 giây không được dùng làm nguồn phát.`
       : `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Đang mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
   };
 }
