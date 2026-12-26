@@ -31,6 +31,14 @@ assert.match(tabWeb, /aria-label="Tắt tiếng video"|aria-label=\{videoMuted/,
   'Fullscreen must retain the mute/unmute control.');
 assert.match(tabWeb, /aria-label="Tua video"/,
   'Fullscreen must retain the seek slider.');
+assert.match(tabWeb, /const isFullscreenTap = Boolean\(gesture && !gesture\.mode && videoFullscreen\)/,
+  'A fullscreen tap must be distinguished from a seek, brightness or volume gesture.');
+assert.match(tabWeb, /if \(isFullscreenTap && controlsWereVisible\)[\s\S]*?setVideoFullscreenControlsVisible\(false\)/,
+  'Tapping the fullscreen video while controls are visible must hide them.');
+assert.match(tabWeb, /if \(!isFullscreenTap \|\| !controlsWereVisible\) revealVideoFullscreenControls\(\)/,
+  'Tapping again while controls are hidden must reveal them without cancelling swipe gestures.');
+assert.match(tabWeb, /const endVideoControlsInteraction = \(revealControls = true\)/,
+  'Ending a touch gesture must not unconditionally reveal controls after the user hides them.');
 assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
   'Fullscreen must retain the playback speed selector.');
 assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(48vw,220px\)\]/,
