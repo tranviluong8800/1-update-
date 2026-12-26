@@ -17,6 +17,21 @@ assert.doesNotMatch(app, /if \(!settings\.assistantEnabled \|\| settings\.hourly
   'Hourly announcements must not be disabled by the general assistant switch.');
 assert.match(app, /enabled: true,\s*interrupt: false/,
   'Browser fallback must speak independently without interrupting current speech.');
+assert.match(app, /settings\.notificationReadingEnabled === false \|\| settings\.hourlyAnnouncementHours\.length === 0/,
+  'Browser hourly announcements must obey the shared reader master switch.');
+assert.match(app, /quickSettingsFeatureStateChanged/,
+  'Quick Settings changes must be mirrored into persisted app settings.');
+assert.match(app, /notificationReadingEnabled: enabled/,
+  'The app must persist the shared notification + hourly reader state.');
+assert.match(tab, /ĐỌC THÔNG BÁO \+ ĐỌC GIỜ TỰ ĐỘNG/,
+  'The app must expose one master switch for notifications and hourly announcements.');
+assert.match(tab, /nativeSetNotificationReaderEnabled\(enabled\)/,
+  'The in-app master switch must update the native Quick Settings state.');
+assert.match(receiver, /if \(!NotificationReaderService\.isReaderEnabled\(app\)\)/,
+  'The hourly receiver must not speak while the shared reader switch is OFF.');
+assert.match(receiver, /public static void onReaderEnabledChanged\(Context context, boolean enabled\)/,
+  'Turning the shared reader switch ON/OFF must resume or cancel the hourly alarm.');
+
 assert.match(bridge, /setHourlyAnnouncementSchedule\?: \(options: \{ hours: number\[\] \}\)/,
   'The Capacitor bridge must expose the hourly scheduler.');
 assert.match(plugin, /public void setHourlyAnnouncementSchedule\(PluginCall call\)/,
