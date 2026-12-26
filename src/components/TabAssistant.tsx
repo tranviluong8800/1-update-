@@ -129,6 +129,7 @@ import {
   sanitizeTextForTts,
 } from '../services/publicWebLookup';
 import { showCapsuleNotice, triggerOpenDiagnosticsDrawer } from '../services/toastBus';
+import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 import {
   AI_MAX_TRANSIENT_RETRIES,
   AiErrorCategory,
@@ -1997,46 +1998,25 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media') {
-        closeAndStopMedia();
-        setActiveEmbed(null);
-        onSetWebMediaPlayerVisible(true);
-        // The dedicated player owns this surface; avoid mounting a second full-screen browser.
-        setShowMiniBrowser(false);
         const mediaKind = localIntent.kind === 'play_movie' ? 'movie' : localIntent.mediaKind;
-        onNavigateTab('web', { assistantMovieSession: mediaKind === 'movie' });
-        setLoading(true);
-        try {
-          const isSearchOnly =
-            localIntent.kind === 'search_media' ? Boolean(localIntent.searchOnly) : false;
 
-          if (mediaKind === 'movie') {
+        // Assistant voice movie requests deliberately use a safe external-player
+        // handoff. Do not mount TabWeb/AssistantMiniBrowser or start the in-app
+        // YouTube iframe from the voice coroutine until device crash evidence exists.
+        if (mediaKind === 'movie') {
+          setLoading(true);
+          try {
             const [movieRes, outcome] = await Promise.all([
               lookupMoviePublic(localIntent.query),
-              isSearchOnly
-                ? Promise.resolve(null)
-                : triggerPlayMusic(localIntent.query, '', 'movie', false),
+              triggerPlayMusic(localIntent.query, '', 'movie', true),
             ]);
-            const playedInApp = outcome?.status === 'playing_in_app';
-            const movieSummaryMsg = playedInApp
-              ? `${outcome.chatReply}\n\n${movieRes.summary}`
-              : movieRes.ttsSummary;
-            const movieSpeech = sanitizeTextForTts(
-              playedInApp ? outcome.spokenReply : movieRes.ttsSummary,
-              340
-            );
+            const movieSummaryMsg = `${movieRes.ttsSummary}\n\nChạm một liên kết bên dưới để mở video bằng ứng dụng ngoài. Trợ lý không khởi chạy Intent hoặc trình phát nhúng tự động.`;
             onAddMessage({
               id: `msg-${Date.now()}-movie`,
               role: 'assistant',
               text: movieSummaryMsg,
               timestamp: new Date().toISOString(),
-              music: outcome?.track
-                ? {
-                    title: outcome.track.title,
-                    artist: outcome.track.artist,
-                    videoId: outcome.track.youtubeVideoId,
-                  }
-                : undefined,
-              mediaOptions: outcome?.searchResult.externalOptions.map((option) => ({
+              mediaOptions: outcome.searchResult.externalOptions.map((option) => ({
                 id: option.id,
                 label: option.label,
                 url: option.url,
@@ -2049,51 +2029,73 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                 thumbnailUrl: movieRes.thumbnailUrl,
                 links: movieRes.links,
               },
-              actionSummary: playedInApp
-                ? `${outcome?.track?.sourceLabel || 'Đang mở phim'}: ${movieRes.title}`
-                : `Thông tin & lịch chiếu phim: ${movieRes.title}`,
+              actionSummary: `Kết quả video: ${movieRes.title}`,
             });
             if (settings.assistantReadAloud) {
-              speakAndGlow(movieSpeech, false);
+              speakAndGlow(sanitizeTextForTts(movieRes.ttsSummary, 340), false);
             }
-          } else {
-            const [outcome, musicRes] = await Promise.all([
-              triggerPlayMusic(localIntent.query, '', 'music', isSearchOnly),
-              lookupMusicPublic(localIntent.query, ''),
-            ]);
-            const externalOpts = musicRes.externalOptions.map((o) => ({
-              id: o.id,
-              label: o.label,
-              url: o.url,
-            }));
+          } catch (error) {
+            reportMediaPlaybackError(error, 'TabAssistant.voiceMovieSearch');
             onAddMessage({
-              id: `msg-${Date.now()}-media`,
+              id: `msg-${Date.now()}-movie-error`,
               role: 'assistant',
-              text: outcome.chatReply,
+              text: 'Chưa lấy được thông tin hoặc liên kết video. Ứng dụng đã không khởi chạy trình phát nhúng để tránh lỗi làm gián đoạn phiên làm việc.',
               timestamp: new Date().toISOString(),
-              music: outcome.track
-                ? {
-                    title: outcome.track.title,
-                    artist: outcome.track.artist,
-                    videoId: outcome.track.youtubeVideoId,
-                  }
-                : undefined,
-              mediaOptions: externalOpts,
-              actionSummary:
-                outcome.status === 'playing_in_app'
-                  ? `${outcome.track?.sourceLabel || 'Đang mở'}: ${outcome.track?.title}`
-                  : `Mở kết quả tìm kiếm: ${localIntent.query}`,
+              actionSummary: 'Video fallback an toàn',
             });
-            if (settings.assistantReadAloud) {
-              speakAndGlow(
-                sanitizeTextForTts(
-                  outcome.status === 'playing_in_app' ? outcome.spokenReply : musicRes.ttsSummary,
-                  320
-                ),
-                false
-              );
-            }
+          } finally {
+            setLoading(false);
           }
+          return;
+        }
+
+        // Music keeps its existing in-app/native playback path.
+        closeAndStopMedia();
+        setActiveEmbed(null);
+        onSetWebMediaPlayerVisible(true);
+        setShowMiniBrowser(false);
+        onNavigateTab('web');
+        setLoading(true);
+        try {
+          const isSearchOnly = Boolean(localIntent.searchOnly);
+          const [outcome, musicRes] = await Promise.all([
+            triggerPlayMusic(localIntent.query, '', 'music', isSearchOnly),
+            lookupMusicPublic(localIntent.query, ''),
+          ]);
+          const externalOpts = musicRes.externalOptions.map((option) => ({
+            id: option.id,
+            label: option.label,
+            url: option.url,
+          }));
+          onAddMessage({
+            id: `msg-${Date.now()}-media`,
+            role: 'assistant',
+            text: outcome.chatReply,
+            timestamp: new Date().toISOString(),
+            music: outcome.track
+              ? {
+                  title: outcome.track.title,
+                  artist: outcome.track.artist,
+                  videoId: outcome.track.youtubeVideoId,
+                }
+              : undefined,
+            mediaOptions: externalOpts,
+            actionSummary: outcome.status === 'playing_in_app'
+              ? `${outcome.track?.sourceLabel || 'Đang mở'}: ${outcome.track?.title}`
+              : `Mở kết quả tìm kiếm: ${localIntent.query}`,
+          });
+          if (settings.assistantReadAloud) {
+            speakAndGlow(
+              sanitizeTextForTts(
+                outcome.status === 'playing_in_app' ? outcome.spokenReply : musicRes.ttsSummary,
+                320
+              ),
+              false
+            );
+          }
+        } catch (error) {
+          reportMediaPlaybackError(error, 'TabAssistant.voiceMusicPlayback');
+          throw error;
         } finally {
           setLoading(false);
         }
@@ -4080,7 +4082,12 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                       <button
                         key={opt.id + opt.label}
                         type="button"
-                        onClick={() => openDeepLink(opt.url, opt.url)}
+                        onClick={() => {
+                          void (async () => {
+                            try { await openDeepLink(opt.url, opt.url); }
+                            catch (error) { reportMediaPlaybackError(error, 'TabAssistant.mediaLinkIntent'); }
+                          })();
+                        }}
                         className="btn-glass-secondary min-h-[30px] px-2.5 text-[11px] font-bold cursor-pointer"
                       >
                         {opt.label}

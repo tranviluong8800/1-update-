@@ -36,9 +36,11 @@ import {
 } from './types/app';
 import { FloatingToastBubble } from './components/FloatingToastBubble';
 import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
+import { MediaPlaybackErrorBoundary } from './components/MediaPlaybackErrorBoundary';
 import { audioTaskManager } from './services/audioTaskManager';
 import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
 import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
+import { isMediaPlaybackError, reportMediaPlaybackError } from './services/mediaCrashDiagnostics';
 import { hasOpenBackModal } from './utils/backNavigation';
 import { formatVND, normalizeVNPhone, normalizeVietnameseAddress, normalizeVietnamesePersonName } from './utils/format';
 import {
@@ -501,6 +503,26 @@ export default function App() {
   );
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
+
+  useEffect(() => {
+    const onWindowError = (event: ErrorEvent) => {
+      const source = `${event.filename || ''} ${event.error?.stack || ''} ${event.message || ''}`;
+      if (isMediaPlaybackError(source)) {
+        reportMediaPlaybackError(event.error || new Error(event.message || 'Window media error'), 'window.error');
+      }
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (isMediaPlaybackError(event.reason)) {
+        reportMediaPlaybackError(event.reason, 'window.unhandledrejection');
+      }
+    };
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, []);
 
   useEffect(() => {
     const writeContactSyncResult = (payload: Record<string, unknown>) => {
@@ -6978,6 +7000,7 @@ export default function App() {
 
         {visitedTabs.includes('web') && (
           <div className={activeTab === 'web' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'web'}>
+            <MediaPlaybackErrorBoundary>
             <TabWeb
               isTabActive={activeTab === 'web'}
               showMiniBrowser={showMiniBrowser}
@@ -7002,6 +7025,7 @@ export default function App() {
               assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleWebContentScroll}
             />
+            </MediaPlaybackErrorBoundary>
           </div>
         )}
 
@@ -7715,10 +7739,12 @@ export default function App() {
 
       {/* App-wide capsule is reserved for notifications; media playback never creates a floating pill. */}
       <FloatingToastBubble />
-      <LiquidMediaPlayer
-        activeTab={activeTab}
-        onNavigateToTab={handleSelectTab}
-      />
+      <MediaPlaybackErrorBoundary>
+        <LiquidMediaPlayer
+          activeTab={activeTab}
+          onNavigateToTab={handleSelectTab}
+        />
+      </MediaPlaybackErrorBoundary>
     </div>
   );
 }
