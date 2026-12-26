@@ -103,11 +103,15 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
         try {
             db.beginTransaction();
             transactionStarted = true;
-            migrated += migrateLegacyPayloadTable(db, "native_records", new String[] {"uid", "recordKey"});
-            migrated += migrateLegacyPayloadTable(db, "native_staging_records", new String[] {"uid", "recordKey", "chunkIndex"});
-            migrated += migrateLegacyPayloadTable(db, "native_orders", new String[] {"uid", "id"});
-            migrated += migrateLegacyPayloadTable(db, "native_customers", new String[] {"uid", "id"});
-            migrated += migrateLegacyPayloadTable(db, "native_inventory", new String[] {"uid", "id"});
+            // Creating the Room alias is safe only when no existing ciphertext in any
+            // Room payload table can depend on it. If any ciphertext exists, use the
+            // existing-only path and preserve legacy plaintext when the alias is absent.
+            boolean allowKeyInitialization = !hasAnyEncryptedPayload(db);
+            migrated += migrateLegacyPayloadTable(db, "native_records", new String[] {"uid", "recordKey"}, allowKeyInitialization);
+            migrated += migrateLegacyPayloadTable(db, "native_staging_records", new String[] {"uid", "recordKey", "chunkIndex"}, allowKeyInitialization);
+            migrated += migrateLegacyPayloadTable(db, "native_orders", new String[] {"uid", "id"}, allowKeyInitialization);
+            migrated += migrateLegacyPayloadTable(db, "native_customers", new String[] {"uid", "id"}, allowKeyInitialization);
+            migrated += migrateLegacyPayloadTable(db, "native_inventory", new String[] {"uid", "id"}, allowKeyInitialization);
             db.setTransactionSuccessful();
         } catch (Throwable error) {
             Log.w(TAG, "Unable to encrypt verified legacy Room payload copies; original values were retained.", error);
@@ -125,8 +129,21 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
         }
     }
 
+    private static boolean hasAnyEncryptedPayload(SupportSQLiteDatabase db) {
+        for (String table : new String[] {
+            "native_records", "native_staging_records", "native_orders", "native_customers", "native_inventory"
+        }) {
+            String sql = "SELECT 1 FROM " + table
+                + " WHERE IFNULL(payloadIv, '') <> '' OR IFNULL(payloadCiphertext, '') <> '' LIMIT 1";
+            try (Cursor cursor = db.query(sql)) {
+                if (cursor.moveToFirst()) return true;
+            }
+        }
+        return false;
+    }
+
     private static int migrateLegacyPayloadTable(
-        SupportSQLiteDatabase db, String table, String[] keyColumns
+        SupportSQLiteDatabase db, String table, String[] keyColumns, boolean allowKeyInitialization
     ) throws Exception {
         StringBuilder selectColumns = new StringBuilder();
         for (String column : keyColumns) {
@@ -153,7 +170,9 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
                 String nextCiphertext = oldCiphertext;
                 try {
                     if (oldIv.isEmpty() && oldCiphertext.isEmpty()) {
-                        String[] encrypted = NativePayloadCipher.encryptWithExistingKey(legacyJson);
+                        String[] encrypted = allowKeyInitialization
+                            ? NativePayloadCipher.encrypt(legacyJson)
+                            : NativePayloadCipher.encryptWithExistingKey(legacyJson);
                         if (encrypted.length != 2
                             || !legacyJson.equals(NativePayloadCipher.decrypt(encrypted[0], encrypted[1]))) {
                             continue;

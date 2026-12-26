@@ -546,3 +546,10 @@ Source commit with passing Guard #352: `7cfee1b5300e1c67844e1fcc2750c8e65cf6e0ba
 - The migration never creates or rotates the Room alias. Missing aliases, partial IV/ciphertext metadata, oversized payloads, corrupt ciphertext or mismatched mirrors are preserved untouched. Each update compares the original payload and crypto metadata to avoid overwriting a changed row.
 - The full pass runs transactionally before verified PII summary redaction. No schema bump or business payload rewrite is introduced.
 - `nativeRoomPiiPrivacy.test.ts` now locks the five-table coverage, existing-key-only behavior, exact read-back and rollback-safe update conditions. This is source mitigation only; historical Android backups, pre-Room archive files and physical SQLite/WAL remnants still require device forensic inspection.
+
+
+## Addendum 15 — Safe Room key initialization during legacy payload migration (26-12-2026)
+
+- Legacy payload migration first scans all five Room payload tables. It may initialize the Room AES-GCM alias only if no row in any table has an IV or ciphertext; in that all-plaintext case, there is no ciphertext that could become unreadable due to alias replacement.
+- If any ciphertext exists, migration uses `encryptWithExistingKey()` only. A missing alias, partial crypto metadata, decrypt failure or mismatch preserves plaintext rather than generating a replacement key.
+- Regression `nativeRoomPiiPrivacy.test.ts` now verifies the conditional key-creation gate. Runtime restore/alias-loss behavior remains an Android forensic gate.

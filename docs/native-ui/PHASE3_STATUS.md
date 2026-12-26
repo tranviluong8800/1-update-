@@ -260,3 +260,10 @@ Dựng giao diện Android Native bằng Kotlin + Jetpack Compose theo Liquid Gl
 - Chỉ xóa bản plaintext sau khi mã hóa bằng alias Room Keystore hiện có và decrypt/read-back khớp chính xác; nếu hàng đã có ciphertext thì chỉ xóa mirror khi decrypt hiện tại khớp chính xác. Cặp IV/ciphertext thiếu một nửa, key không tồn tại, dữ liệu quá lớn hoặc mismatch đều giữ nguyên nguồn cũ.
 - Migration không tạo lại Keystore alias, không đổi Room schema, không rewrite payload nghiệp vụ, và giữ nguyên ID/UID/chunk/order/inventory. Cùng transaction với điều kiện cập nhật đối chiếu lại giá trị cũ.
 - Regression `nativeRoomPiiPrivacy.test.ts` tăng lên 42 assertions; chờ Guard/Release mới.
+
+
+## Chỉ khởi tạo Room key khi DB chưa có ciphertext nào — 26-12-2026
+
+- Bổ sung kiểm tra trước khi migrate: chỉ được phép tạo Room Keystore alias mới khi cả năm bảng payload đều chưa có IV hoặc ciphertext. Nếu phát hiện bất kỳ ciphertext nào, mọi payload plaintext cũ chỉ được mã hóa bằng alias đang tồn tại; thiếu/mất alias sẽ giữ nguyên bản gốc và không tạo key thay thế.
+- Cách này vẫn nâng cấp được database đời cũ hoàn toàn plaintext, đồng thời không làm ciphertext hiện có mất khả năng giải mã sau restore hoặc mất Keystore.
+- Regression `nativeRoomPiiPrivacy.test.ts`: 45 assertions.

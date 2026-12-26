@@ -98,8 +98,14 @@ for (const table of [
 }
 assert.ok(database.includes('encryptLegacyPayloadCopies(database);'),
   'Room open must run legacy payload encryption before clearing PII summaries.');
+assert.ok(payloadMigration.includes('boolean allowKeyInitialization = !hasAnyEncryptedPayload(db)'),
+  'A new Room key may be initialized only when every Room payload table has no ciphertext.');
+assert.ok(payloadMigration.includes('private static boolean hasAnyEncryptedPayload(SupportSQLiteDatabase db)'),
+  'Legacy migration must inspect all Room payload tables before deciding whether key creation is safe.');
 assert.ok(payloadMigration.includes('NativePayloadCipher.encryptWithExistingKey(legacyJson)'),
-  'Legacy plaintext must be encrypted only with the existing Room Keystore key.');
+  'When any ciphertext already exists, legacy plaintext must use only the existing Room Keystore key.');
+assert.ok(payloadMigration.includes('allowKeyInitialization\n                            ? NativePayloadCipher.encrypt(legacyJson)'),
+  'A new Room key may be created only for an entirely plaintext-only Room database.');
 assert.ok(payloadMigration.includes('legacyJson.equals(NativePayloadCipher.decrypt(encrypted[0], encrypted[1]))'),
   'New ciphertext must be decrypted and compared byte-for-byte before plaintext removal.');
 assert.ok(payloadMigration.includes('legacyJson.equals(NativePayloadCipher.decrypt(oldIv, oldCiphertext))'),
@@ -122,4 +128,4 @@ assert.ok(cipher.includes('public static String[] encryptWithExistingKey(String 
 assert.ok(cipher.includes('cipher.init(Cipher.ENCRYPT_MODE, getExistingKey())'),
   'Legacy migration encryption must never create a replacement Keystore key.');
 
-console.log('Native Room PII summary privacy: 42 assertions passed.');
+console.log('Native Room PII summary privacy: 45 assertions passed.');
