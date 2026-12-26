@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const login = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeLoginActivity.kt',
+  'utf8',
+);
+const gradle = readFileSync('android/app/build.gradle', 'utf8');
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+
+assert.ok(login.includes('CredentialManager.create(applicationContext)'),
+  'Native sign-in must initialize Android Credential Manager.');
+assert.ok(login.includes('GetGoogleIdOption.Builder()'),
+  'Native sign-in must request a Google ID credential.');
+assert.ok(login.includes('.setServerClientId(getString(R.string.default_web_client_id))'),
+  'Google sign-in must use the OAuth Web client ID generated from google-services.json.');
+assert.ok(login.includes('.setFilterByAuthorizedAccounts(false)'),
+  'Native sign-in must allow the user to choose a Google account not previously used on this device.');
+assert.ok(login.includes('GoogleIdTokenCredential.createFrom(credential.data)'),
+  'Native sign-in must validate and extract the Google ID token credential.');
+assert.ok(login.includes('FirebaseAuth.getInstance()') && login.includes('GoogleAuthProvider.getCredential'),
+  'The Google ID token must be exchanged for a Firebase credential.');
+assert.ok(login.includes('firebaseAuth.signInWithCredential(firebaseCredential)'),
+  'Firebase Authentication must own the signed-in session.');
+assert.ok(login.includes('NativeShellActivity.EXTRA_FIREBASE_UID'),
+  'A successful native login must open Native Shell with the active Firebase UID.');
+assert.doesNotMatch(login, /com\.getcapacitor|android\.webkit\.WebView/,
+  'Native sign-in must not depend on Capacitor or an app WebView.');
+assert.ok(gradle.includes("com.google.firebase:firebase-bom:35.3.0")
+  && gradle.includes("com.google.firebase:firebase-auth")
+  && gradle.includes("androidx.credentials:credentials:1.6.0")
+  && gradle.includes("androidx.credentials:credentials-play-services-auth:1.6.0")
+  && gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1"),
+  'The native Firebase and Credential Manager dependencies must be present.');
+assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
+  && manifest.includes('android:exported="false"'),
+  'NativeLoginActivity must be registered as a non-exported internal activity.');
+
+console.log('Native Google/Firebase sign-in source contract: 11 assertions passed.');
