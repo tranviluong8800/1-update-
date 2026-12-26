@@ -73,6 +73,13 @@ dependencies {
     implementation 'androidx.compose.material:material-icons-extended'
     debugImplementation 'androidx.compose.ui:ui-tooling'
 
+    // Native Google account sign-in without a Capacitor/WebView authentication screen.
+    implementation platform('com.google.firebase:firebase-bom:35.3.0')
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'androidx.credentials:credentials:1.6.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+
     implementation "androidx.room:room-runtime:2.8.5"
     annotationProcessor "androidx.room:room-compiler:2.8.5"
     implementation project(':capacitor-android')
