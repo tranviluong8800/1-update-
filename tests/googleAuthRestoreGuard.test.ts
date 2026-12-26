@@ -25,4 +25,10 @@ assert.ok(confirmation.includes('.catch(() => {') && confirmation.includes('not 
 assert.ok(auth.includes('cancelPendingSignOut();'), 'A subsequent signed-in event must cancel a pending sign-out cleanup.');
 assert.ok(auth.includes('cancelPendingSignOut();\n    if (listenerHandle)'), 'Auth listener cleanup must cancel pending timers.');
 
-console.log('Google auth session restore guard: 11 assertions passed.');
+assert.ok(auth.includes('function isUserCancelledGoogleSignIn('), 'User cancellation must be classified by a dedicated strict helper.');
+assert.ok(auth.includes("normalizedCode === '12501'"), 'Google status 12501 must remain a recognized user-cancel result.');
+assert.ok(auth.includes('user (?:has )?(?:cancelled|canceled|aborted)'), 'Free-text cancellation must explicitly identify the user as the actor.');
+assert.ok(!auth.includes("lower.includes('cancel')"), 'Generic cancellation wording must not be reported as a user-initiated cancel.');
+assert.ok(auth.includes('if (isUserCancelledGoogleSignIn(code, raw))'), 'The user-cancel message must only be shown after strict cancellation classification.');
+
+console.log('Google auth session restore guard: 16 assertions passed.');
