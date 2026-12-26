@@ -34,10 +34,11 @@ assert.ok(login.includes('CredentialManager.create(applicationContext)')
 assert.ok(login.includes('NativeDataMigrationActivity::class.java')
   && login.includes('NativeShellActivity::class.java'),
   'Native login must choose the one-time data migration or the native shell without launching MainActivity.');
-assert.ok(migration.includes('class NativeDataMigrationActivity : BridgeActivity()')
+assert.ok(migration.includes('class NativeDataMigrationActivity : Activity()')
   && migration.includes('LEGACY_ORIGIN = "https://localhost"')
+  && migration.includes('loadDataWithBaseURL')
   && migration.includes('KEY_COMPLETE'),
-  'Capacitor BridgeActivity may only remain as a one-time, origin-checked legacy data migration.');
+  'Legacy data migration must use a minimal same-origin Android WebView, not Capacitor or the old React UI.');
 assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
   && manifest.includes('android:name=".NativeShellActivity"')
   && manifest.includes('android:name=".NativeDataMigrationActivity"'),
