@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import android.view.WindowManager
 import com.getcapacitor.BridgeActivity
 import org.json.JSONArray
@@ -34,7 +35,10 @@ class NativeDataMigrationActivity : BridgeActivity() {
         try { getBridge()?.getWebView()?.alpha = 0f } catch (_: Throwable) { }
 
         if (firebaseUid.isBlank() || firebaseUid != NativeRoomRecordStore.currentUid()) {
-            finishToShell("UID Firebase không hợp lệ; không nhập dữ liệu cũ.")
+            Toast.makeText(this, "Phiên Firebase không hợp lệ. Vui lòng đăng nhập lại.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, NativeLoginActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
             return
         }
 
