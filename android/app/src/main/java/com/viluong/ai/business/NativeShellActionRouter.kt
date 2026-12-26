@@ -95,7 +95,6 @@ internal object NativeShellActionRouter {
                     .put("requestId", payload.optString("requestId", ""))
                     .put("message", "Chưa có phiên ủy quyền Google Calendar trong Native Shell. Không tạo sự kiện trùng hoặc ghi lịch khi chưa xác thực."))
             }
-            "settings:saveWifiPrinter", "settings:saveInvoiceTemplate" -> Unit
             else -> {
                 publishActionResult(context, action, JSONObject()
                     .put("ok", false)
