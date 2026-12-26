@@ -66,7 +66,7 @@ internal fun NativeHistoryScreen(
     onCreateOrderFromSuggestion: (JSONObject) -> Unit
 ) {
     val context = LocalContext.current
-    val activity = context as? MainActivity
+    val activity = context as? Activity
     val executor = remember { NativeSalesRepository.sharedExecutor() }
     val main = remember { Handler(Looper.getMainLooper()) }
     var logs by remember { mutableStateOf(emptyList<NativeHistoryRow>()) }
