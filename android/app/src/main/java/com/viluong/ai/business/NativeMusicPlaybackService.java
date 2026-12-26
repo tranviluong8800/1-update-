@@ -159,7 +159,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 onCustomCommand(MediaSession session, MediaSession.ControllerInfo controller,
                                 androidx.media3.session.SessionCommand command, android.os.Bundle args) {
                     if ("vl.media.STOP".equals(command.customAction)) {
-                        stopAndClear(false);
+                        stopAndClear(true);
                         return com.google.common.util.concurrent.Futures.immediateFuture(
                             new androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS));
                     }

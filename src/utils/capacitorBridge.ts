@@ -2547,7 +2547,7 @@ export async function nativeStartMusicPlayback(options: {
     }
     try {
       // A_START atomically replaces the service queue and prepareCurrent()
-      // releases the previous MediaPlayer. Sending a separate STOP first used
+      // clears and releases the previous Media3 media source. Sending a separate STOP first used
       // to start a foreground service with an empty queue, then immediately
       // race a second foreground-service start for the new queue.
       const res = await ViLuongBridge.startNativeMusicPlayback({

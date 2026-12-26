@@ -225,11 +225,13 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     };
   }, [playerState.musicViewMode]);
 
-  const stopMusicEngines = () => {
+  const stopMusicEngines = (forceNativeStop = false) => {
     musicPauseRequestedByInterruptRef.current = false;
     const nativeSessionMayExist = nativeMusicReadyRef.current || nativeMusicStartPendingCountRef.current > 0;
     nativeMusicReadyRef.current = false;
-    if (nativeSessionMayExist) void nativeControlMusicPlayback('stop');
+    if (isNativeAndroid() && (forceNativeStop || nativeSessionMayExist)) {
+      void nativeControlMusicPlayback('stop', { byUser: forceNativeStop });
+    }
     const audio = audioRef.current;
     if (audio) {
       try {
@@ -265,7 +267,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     if (isNativeAndroid() && activeTrack?.audioPreviewUrl) {
       if (!nativeMusicReadyRef.current) return;
       // User volume remains owned exclusively by STREAM_MUSIC. Apply only the
-      // temporary speech duck inside MediaPlayer, independently of Audio Focus.
+      // temporary speech duck inside the Media3 service, independently of Audio Focus.
       void nativeControlMusicPlayback(audioTaskManager.isDucked() ? 'duck' : 'unduck');
       return;
     }
@@ -373,6 +375,28 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           isPlaying: false, isLoading: false,
           errorMessage: 'Trình duyệt chặn tự phát. Vui lòng chạm nút Phát.',
         });
+      });
+    } else if (track.youtubeVideoId && isNativeAndroid()) {
+      // A YouTube video ID is not an authorized direct audio stream. Never
+      // autoplay it inside a hidden WebView/IFrame on Android: that bypasses
+      // NativeMusicPlaybackService and cannot be stopped by its MediaSession.
+      _updateChannelTelemetry('music', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'Nguồn YouTube không có luồng âm thanh trực tiếp để phát qua Media3. Hãy mở YouTube Music bằng liên kết chính thức.',
+      });
+      audioTaskManager.notifyMediaPlaybackState(false, false);
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Nguồn nhạc không hỗ trợ phát nền',
+        message: 'Ứng dụng không tự phát YouTube ẩn trên Android. Hãy mở YouTube Music để nghe bằng trình phát chính thức.',
+        actions: [
+          {
+            label: 'Mở YouTube Music',
+            primary: true,
+            onClick: () => { void openChannelInExternal('music', 'youtube_music'); },
+          },
+        ],
       });
     } else if (track.youtubeVideoId) {
       const videoId = track.youtubeVideoId;
@@ -545,7 +569,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       if (cmd.target !== 'music') return;
       const track = activeMusicTrackRef.current;
       if (cmd.type === 'stop') {
-        stopMusicEngines();
+        // An explicit Android Stop must reach Media3 even if JS lost its readiness flag.
+        stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());
         return;
       }
       if (!track) return;
@@ -609,7 +634,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
   return (
     <>
-      {/* Headless real <audio> element for Music AAC previews */}
+      {/* Web-only fallback <audio>; Android previews are owned by Media3. */}
       <audio
         ref={audioRef}
         preload="metadata"
@@ -651,7 +676,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         }}
       />
 
-      {/* Off-screen Music YouTube engine host so music continues across all 9 tabs */}
+      {/* Web-only YouTube music engine host; Android never starts this hidden IFrame. */}
       <div className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[2px] w-[2px] overflow-hidden opacity-0">
         <div ref={ytHostRef} className="h-full w-full" />
       </div>

@@ -77,7 +77,7 @@ import {
   matchCustomersByName,
   updateCustomerInquiryStatus,
 } from '../utils/customerInquiryStore';
-import { Globe, X } from 'lucide-react';
+import { Globe, Square, X } from 'lucide-react';
 import { AssistantMiniBrowserHandle } from './AssistantMiniBrowser';
 import { ActiveEmbedState } from './TabWeb';
 import {
@@ -117,6 +117,7 @@ import {
   prevTrack,
   resumeMedia,
   setMediaViewMode,
+  stopMusic,
   subscribeMediaPlayerState,
 } from '../services/mediaPlayerStore';
 import {
@@ -4482,8 +4483,18 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           <div ref={chatEndRef} />
         </div>
 
-        {!listening && (
-          <div className="flex justify-center py-1">
+        <div className="flex items-center justify-center gap-3 py-1">
+          <button
+            type="button"
+            onClick={() => stopMusic(true, true)}
+            aria-label="Dừng nhạc"
+            title="Dừng nhạc, không tắt Micro hoặc TTS đọc thông báo"
+            className="btn-glass-secondary inline-flex min-h-[40px] items-center gap-2 rounded-xl px-3 text-xs font-extrabold cursor-pointer"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+            Dừng nhạc
+          </button>
+          {!listening && (
             <button
               type="button"
               onClick={() => startListeningWithAnimation()}
@@ -4493,8 +4504,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             >
               <Icon3D name="mic" size={36} />
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
         <form
           onSubmit={(e) => {

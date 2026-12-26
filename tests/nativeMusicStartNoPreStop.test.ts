@@ -9,6 +9,8 @@ const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business
 const gradle = readFileSync('android/app/build.gradle', 'utf8');
 const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+const musicPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 
 const stopStart = mediaStore.indexOf('function stopCurrentMediaEngines(): void {');
 const stopEnd = mediaStore.indexOf('\n}', stopStart);
@@ -60,7 +62,20 @@ assert.ok(activity.includes('MP4 một luồng'), 'The UI explains the single-st
 assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct video streams use Media3 PlayerView.');
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
+assert.ok(musicPlayer.includes('else if (track.youtubeVideoId && isNativeAndroid())'), 'Android YouTube-only music is blocked from the hidden IFrame path.');
+const nativeYoutubeGuard = musicPlayer.indexOf('else if (track.youtubeVideoId && isNativeAndroid())');
+const webYoutubeBranch = musicPlayer.indexOf('else if (track.youtubeVideoId)', nativeYoutubeGuard + 1);
+assert.ok(nativeYoutubeGuard >= 0 && webYoutubeBranch > nativeYoutubeGuard, 'Native Android guard runs before the Web YouTube player.');
+assert.ok(!musicPlayer.slice(nativeYoutubeGuard, webYoutubeBranch).includes('new YT.Player'), 'Android YouTube-only music cannot create an IFrame player.');
+assert.ok(musicPlayer.includes('stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());'), 'User Stop always reaches the native service on Android.');
+assert.ok(musicPlayer.includes('(forceNativeStop || nativeSessionMayExist)'), 'Explicit Stop does not depend on a stale JS readiness flag.');
+assert.ok(assistant.includes('onClick={() => stopMusic(true, true)}') && assistant.includes('Dừng nhạc'), 'Assistant has a separate music-only Stop button.');
+assert.ok(mediaStore.includes('stopMusic(clearTrack = false, byUser = false)'), 'Music stop can distinguish explicit user Stop from automatic source replacement.');
+assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUser });"), 'Explicit user Stop is carried through the single music controller.');
+assert.ok(mediaSearch.includes("if (isNativeAndroid() && kind === 'music')"), 'Android music searches use the native-only direct-stream policy.');
+assert.ok(mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'Legal direct AAC preview remains the Android fallback.');
+assert.ok(service.includes('stopAndClear(true);'), 'Notification Stop is reported as a user stop so the UI clears.');
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
 assert.ok(videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video participates in assistant/media-task pause and stop routing.');
-console.log('Media3 single-owner, ghost-audio stop, direct video, gestures, fullscreen and quality regression: 33 assertions passed.');
+console.log('Media3 single-owner, hidden IFrame bypass, deterministic Stop, Android direct-stream policy, direct video, gestures and fullscreen regression passed.');

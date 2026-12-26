@@ -55,7 +55,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       : 0;
     // STREAM_MUSIC remains the only user-volume control on Android. Apply only
     // the temporary speech duck as YouTube's internal gain, just like the
-    // Native MediaPlayer path; use the manager's live duck state rather than
+    // native Media3 player path; use the manager's live duck state rather than
     // React's possibly one-render-old saved-volume snapshot.
     const androidTransientGain = audioTaskManager.isDucked() ? 20 : 100;
     try {

@@ -400,9 +400,9 @@ function firstSourceNotice(track: MediaTrackItem): string | null {
  * Stop Music immediately (without wiping Video) — called before starting Video or WebView video (e.g. TikTok).
  * Pass clearTrack = true to completely hide the Music Player (e.g. after 10s idle post-playback).
  */
-export function stopMusic(clearTrack = false): void {
+export function stopMusic(clearTrack = false, byUser = false): void {
   beginMediaRequest();
-  emitCommand({ target: 'music', type: 'stop' });
+  emitCommand({ target: 'music', type: 'stop', byUser });
   const pausedMusic: MediaChannelState = clearTrack
     ? emptyChannel()
     : {

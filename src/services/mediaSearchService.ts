@@ -327,11 +327,9 @@ async function searchItunesMusicPreviews(query: string, limit = 6): Promise<Medi
 
 /**
  * Searches real, legal media sources only. Never fabricates URLs or guesses video IDs.
- * Priority:
- * 1. User's official YouTube Data API v3 key (works on both Android APK & Web)
- * 2. Server-side /api/media/search (when on Web Preview or VITE_API_BASE_URL is configured)
- * 3. For music: Apple iTunes Search API legal 30s audio preview (CORS-safe, works directly on Android APK too)
- * 4. Honest search-only result linking directly to official YouTube / YouTube Music / Browser
+ * Android music is restricted to authorized direct HTTPS audio streams or Apple's
+ * legal 30-second AAC preview. A YouTube ID/watch page is metadata, not an audio stream.
+ * YouTube-only results remain official external links and never autoplay in a hidden IFrame.
  */
 export async function searchLegalMedia(
   rawQuery: string,
@@ -357,6 +355,17 @@ export async function searchLegalMedia(
 
   let items: MediaTrackItem[] = [];
 
+  if (isNativeAndroid() && kind === 'music') {
+    // Only real direct audio streams may be played inside the Android APK.
+    // YouTube IDs are metadata for external official links, never background audio URLs.
+    const backendItems = await searchBackendMediaEndpoint(query, kind, limit);
+    items = backendItems.filter((item) =>
+      Boolean(item.audioPreviewUrl && /^https?:\/\//i.test(item.audioPreviewUrl))
+    );
+    if (items.length === 0) {
+      items = await searchItunesMusicPreviews(query, limit);
+    }
+  } else {
   // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
   items = await searchYouTubeDataApi(query, kind, limit);
 
@@ -398,12 +407,16 @@ export async function searchLegalMedia(
     items = await searchItunesMusicPreviews(query, limit);
   }
 
+  }
+
   const playableItems = items.filter((i) => i.playableInApp);
   if (playableItems.length > 0) {
     const first = playableItems[0];
     const sourceNote =
       first.sourceId === 'itunes_preview'
-        ? `Tìm thấy ${playableItems.length} bản nghe thử hợp lệ (30 giây) từ Apple Music cho "${query}". Để phát bản đầy đủ trong app, thêm YouTube API Key trong Cài đặt hoặc bấm "Mở bằng YouTube".`
+        ? isNativeAndroid()
+          ? `Tìm thấy ${playableItems.length} bản nghe thử hợp lệ (30 giây) từ Apple Music. Nhạc đang phát qua Media3 và có điều khiển Play/Pause/Stop trong thông báo.`
+          : `Tìm thấy ${playableItems.length} bản nghe thử hợp lệ (30 giây) từ Apple Music cho "${query}". Để phát bản đầy đủ trong app, bấm "Mở bằng YouTube".`
         : `Tìm thấy ${playableItems.length} kết quả ${kind === 'movie' ? 'video/phim' : 'nhạc'} từ ${first.sourceLabel} cho "${query}".`;
     return {
       ok: true,
@@ -439,6 +452,8 @@ export async function searchLegalMedia(
     playableItems: [],
     fallbackSearchUrl,
     externalOptions,
-    note: `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Đang mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
+    note: isNativeAndroid() && kind === 'music'
+      ? `Không có luồng âm thanh trực tiếp được cấp phép cho "${query}". Để tránh nhạc phát ẩn, APK chỉ hiển thị liên kết YouTube/YouTube Music chính thức; không phát YouTube IFrame trong nền.`
+      : `Chưa lấy được nguồn phát trực tiếp trong app cho "${query}". Đang mở kết quả tìm kiếm trên YouTube / trình duyệt chính thức.`,
   };
 }
