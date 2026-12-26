@@ -15,8 +15,10 @@ const login = readFileSync(
 );
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
 
-assert.ok(migration.includes('class NativeDataMigrationActivity : BridgeActivity()'),
-  'The one-time migration must read the same Capacitor origin used by the previous app.');
+assert.ok(migration.includes('class NativeDataMigrationActivity : Activity()')
+  && migration.includes('WebView(this)')
+  && migration.includes('loadDataWithBaseURL(\n                "\$LEGACY_ORIGIN/"'),
+  'The one-time migration must use a minimal same-origin Android WebView, without loading the old React/Capacitor UI.');
 assert.ok(migration.includes('LEGACY_ORIGIN = "https://localhost"')
   && migration.includes("origin !== 'https://localhost'"),
   'The migration must only read the trusted legacy app origin.');
