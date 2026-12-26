@@ -183,7 +183,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               const error = new Error('YouTube IFrame playback error code ' + String(event.data));
               reportMediaPlaybackError(error, 'useVideoPlayerEngine.onError');
               audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Video này không phát được trong khung nhúng. Anh thử tìm video khác trong tab Web hoặc tự chọn mở ngoài.' });
+              _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, errorMessage: 'Video này không phát được trong trình phát nội bộ. Anh thử tìm video khác trong tab Web nhé.' });
             },
           },
         });
