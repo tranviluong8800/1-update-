@@ -115,6 +115,10 @@ export async function openMediaExternalOptionWithStatus(
   option: MediaExternalOption
 ): Promise<{ opened: boolean; pendingUnlock: boolean }> {
   if (!option?.url) return { opened: false, pendingUnlock: false };
+  if (isNativeAndroid() && option.id === 'youtube_music') {
+    const appResult = await nativeOpenApp('youtube music');
+    if (appResult.opened) return { opened: true, pendingUnlock: false };
+  }
   if (isNativeAndroid() && option.id === 'youtube') {
     const vidMatch = option.url.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
     const qMatch = option.url.match(/[?&](?:search_query|q)=([^&]+)/);
