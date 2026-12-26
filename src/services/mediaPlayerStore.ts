@@ -707,7 +707,7 @@ export async function playOrSearchMedia(
   const isAndroidFullTrackHandoff = isNativeAndroid() && kind === 'music';
   const honestMsg = isAndroidFullTrackHandoff
     ? externalOpened
-      ? `Đã mở YouTube Music chính thức để phát bản đầy đủ của "${trimmed}". Nhạc được phát bằng ứng dụng YouTube Music, không phải luồng giả trong trình phát nội bộ.`
+      ? `Đã mở liên kết YouTube Music chính thức cho "${trimmed}" để phát bản đầy đủ. Nguồn phát do YouTube Music xử lý; ứng dụng không giả lập luồng âm thanh.`
       : options?.openSearchAutomatically === false
         ? `Chưa lấy được luồng phát trực tiếp hợp lệ trong app cho "${trimmed}". Anh bấm YouTube Music bên dưới để phát bản đầy đủ.`
         : `Chưa mở được YouTube Music cho "${trimmed}". Anh kiểm tra ứng dụng đã cài đặt hoặc bấm liên kết YouTube Music bên dưới.`
