@@ -2067,15 +2067,40 @@ export const AssistantMiniBrowser = forwardRef<
             <button type="button" onClick={async () => { const result = await nativeOpenWebDownloads(); if (!result.opened) onStatusToast?.(result.error || 'Không mở được trình quản lý tải xuống.'); }} className="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quản lý tải xuống</button>
             <button type="button" onClick={async () => { const url = await nativeGetCurrentEmbeddedVideoUrl(); if (url) setPendingDownloadUrl(url); else onStatusToast?.('Không tìm thấy URL video trực tiếp. Nguồn có thể dùng iframe, blob hoặc luồng streaming.'); }} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Tìm video đang phát</button>
           </div>
-          <div className="rounded-xl border border-sky-300/50 bg-sky-50/70 dark:bg-sky-950/25 p-2.5 space-y-2">
+          <div className="rounded-xl border border-sky-300/50 bg-sky-50/70 dark:bg-sky-950/25 p-2.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-extrabold">QUẢN LÝ SÀN & WEBSITE</p>
-                <p className="text-[10px] app-text-muted">Bật/tắt, sửa hoặc thêm sàn mới. Thứ tự danh sách được giữ sau khi lưu.</p>
+                <p className="text-[10px] app-text-muted">Bật/tắt sàn, sửa cấu hình hoặc thêm website HTTPS mới.</p>
               </div>
               <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">{customSources.filter((source) => source.enabled).length} đang bật</span>
             </div>
-            <button type="button" onClick={() => { saveCustomBrowserSources(customSources); showFloatingToast({ severity: 'success', title: 'Đã lưu cấu hình sàn', message: 'Cấu hình các sàn đã được lưu trên thiết bị.' }); }} className="w-full rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white">
+            <div className="space-y-1.5">
+              {customSources.map((cs) => (
+                <div key={cs.id} className="flex items-center gap-2 rounded-xl bg-white/75 dark:bg-slate-800/70 px-2.5 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold truncate">{cs.name}</p>
+                    <p className="text-[10px] app-text-muted truncate">{cs.domain}</p>
+                  </div>
+                  {!cs.builtin && <button type="button" onClick={() => { setEditingSourceId(cs.id); setNewSourceName(cs.name); setNewSourceTemplate(cs.searchUrlTemplate); setNewSourceError(null); }} className="rounded-lg px-2 py-1 text-[10px] font-bold bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-200">Sửa</button>}
+                  <button type="button" onClick={() => { const updated = customSources.map((source) => source.id === cs.id ? { ...source, enabled: !source.enabled } : source); setCustomSources(updated); saveCustomBrowserSources(updated); }} className={`rounded-lg px-2 py-1 text-[10px] font-extrabold ${cs.enabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700'}`}>
+                    {cs.enabled ? 'Đang bật' : 'Bật'}
+                  </button>
+                  {!cs.builtin && <button type="button" onClick={() => { const updated = customSources.filter((source) => source.id !== cs.id); setCustomSources(updated); saveCustomBrowserSources(updated); if (editingSourceId === cs.id) { setEditingSourceId(null); setNewSourceName(''); setNewSourceTemplate(''); } }} aria-label={`Xóa ${cs.name}`} className="rounded-lg p-1 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>}
+                </div>
+              ))}
+            </div>
+            <form onSubmit={handleAddCustomSource} className="rounded-xl bg-white/75 dark:bg-slate-800/70 p-2.5 space-y-2">
+              <p className="text-[11px] font-extrabold">{editingSourceId ? 'Cập nhật sàn đang chọn' : 'Thêm sàn / website mới'}</p>
+              <input type="text" value={newSourceName} onChange={(e) => setNewSourceName(e.target.value)} placeholder="Tên sàn (vd: Alibaba, 1688)" className="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs outline-none" />
+              <input type="text" value={newSourceTemplate} onChange={(e) => setNewSourceTemplate(e.target.value)} placeholder="https://example.com/search?q={query}" className="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs outline-none" />
+              {newSourceError && <p className="text-[10px] font-bold text-rose-600">{newSourceError}</p>}
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" className="rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white">{editingSourceId ? 'Lưu cập nhật' : 'Thêm sàn'}</button>
+                {editingSourceId && <button type="button" onClick={() => { setEditingSourceId(null); setNewSourceName(''); setNewSourceTemplate(''); setNewSourceError(null); }} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-bold">Hủy sửa</button>}
+              </div>
+            </form>
+            <button type="button" onClick={() => { saveCustomBrowserSources(customSources); showFloatingToast({ severity: 'success', title: 'Đã lưu cấu hình sàn', message: 'Cấu hình sàn đã được lưu trên thiết bị.' }); }} className="w-full rounded-xl bg-sky-600 px-3 py-2 text-[11px] font-extrabold text-white">
               Lưu / cập nhật cấu hình sàn
             </button>
           </div>
