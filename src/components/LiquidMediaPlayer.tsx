@@ -102,31 +102,48 @@ export function loadYouTubeIframeApi(): Promise<YTGlobal | null> {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (ytApiPromise) return ytApiPromise;
 
-  ytApiPromise = new Promise((resolve) => {
-    const timeout = window.setTimeout(() => resolve(window.YT?.Player ? window.YT : null), 9000);
+  const pending = new Promise<YTGlobal | null>((resolve) => {
+    let settled = false;
+    let timeout = 0;
+    const finish = (api: YTGlobal | null) => {
+      if (settled) return;
+      settled = true;
+      if (timeout) window.clearTimeout(timeout);
+      if (!api && ytApiPromise === pending) ytApiPromise = null;
+      resolve(api);
+    };
+
+    timeout = window.setTimeout(
+      () => finish(window.YT?.Player ? window.YT : null),
+      9000
+    );
     const prevReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timeout);
       try {
         prevReady?.();
       } catch {
-        // Ignore
+        // Ignore another owner's callback failure.
       }
-      resolve(window.YT?.Player ? window.YT : null);
+      finish(window.YT?.Player ? window.YT : null);
     };
-    const existing = document.querySelector('script[src*="youtube.com/iframe_api"]');
+
+    const existing = document.querySelector<HTMLScriptElement>('script[src*="youtube.com/iframe_api"]');
     if (!existing) {
       const script = document.createElement('script');
       script.src = 'https://www.youtube.com/iframe_api';
       script.async = true;
       script.onerror = () => {
-        window.clearTimeout(timeout);
-        resolve(null);
+        script.remove();
+        finish(null);
       };
       document.head.appendChild(script);
+    } else {
+      existing.addEventListener('error', () => finish(null), { once: true });
     }
   });
-  return ytApiPromise;
+
+  ytApiPromise = pending;
+  return pending;
 }
 
 let nativeMusicControllerTrackId: string | null = null;
