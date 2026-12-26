@@ -13,8 +13,8 @@ import android.service.quicksettings.TileService;
 import android.util.Log;
 
 /**
- * Independent Quick Settings control for the notification reader.
- * It never toggles the voice assistant or Assistant Work.
+ * Shared Quick Settings control for notification reading and hourly announcements.
+ * It never toggles the independent voice assistant or Assistant Work.
  */
 @TargetApi(Build.VERSION_CODES.N)
 public class NotificationReaderTileService extends TileService {
@@ -57,26 +57,27 @@ public class NotificationReaderTileService extends TileService {
             boolean readerEnabled =
                     NotificationReaderService.isReaderEnabled(this);
 
-            tile.setLabel("Đọc thông báo");
+            tile.setLabel("Đọc tin + giờ");
             tile.setIcon(Icon.createWithResource(
                     this,
                     R.drawable.ic_tile_notification
             ));
 
-            boolean active =
-                    permissionGranted && listenerConnected && readerEnabled;
+            // The shared switch also controls the hourly clock, which does not
+            // require Notification Access or a connected NotificationListener.
+            boolean active = readerEnabled;
 
             tile.setState(active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 if (!permissionGranted) {
-                    tile.setSubtitle("Chạm để cấp quyền Notification Access");
+                    tile.setSubtitle("Bật giờ tự động · chạm để cấp quyền đọc thông báo");
                 } else if (!listenerConnected) {
-                    tile.setSubtitle("Đang chờ kết nối dịch vụ");
+                    tile.setSubtitle("Đọc giờ đang bật · chờ kết nối thông báo");
                 } else if (!readerEnabled) {
-                    tile.setSubtitle("Đang tắt đọc thông báo");
+                    tile.setSubtitle("Đang tắt đọc thông báo và đọc giờ");
                 } else {
-                    tile.setSubtitle("Đang đọc thông báo");
+                    tile.setSubtitle("Đang bật đọc thông báo và đọc giờ");
                 }
             }
 
@@ -114,11 +115,27 @@ public class NotificationReaderTileService extends TileService {
     public void onClick() {
         super.onClick();
 
+        boolean nextEnabled =
+                !NotificationReaderService.isReaderEnabled(this);
+
+        // OFF must always be available, even if Notification Access was revoked.
+        if (!nextEnabled) {
+            NotificationReaderService.setReaderEnabled(
+                    this,
+                    false,
+                    REASON_TILE
+            );
+            Log.i(TAG, "Shared notification + hourly reader changed: OFF");
+            syncTileState();
+            return;
+        }
+
         boolean permissionGranted =
                 NotificationReaderService.isNotificationAccessGranted(this);
 
         if (!permissionGranted) {
-            // Preserve the user's intent to enable the reader after permission grant.
+            // Preserve the user's intent: hourly announcements turn ON now;
+            // Notification Access is requested separately for incoming messages.
             NotificationReaderService.setReaderEnabled(
                     this,
                     true,
@@ -128,9 +145,6 @@ public class NotificationReaderTileService extends TileService {
             syncTileState();
             return;
         }
-
-        boolean nextEnabled =
-                !NotificationReaderService.isReaderEnabled(this);
 
         NotificationReaderService.setReaderEnabled(
                 this,
@@ -142,7 +156,7 @@ public class NotificationReaderTileService extends TileService {
             NotificationReaderService.ensureRebindIfPermitted(this);
         }
 
-        Log.i(TAG, "Notification reader changed: "
+        Log.i(TAG, "Shared notification + hourly reader changed: "
                 + (nextEnabled ? "ON" : "OFF"));
 
         syncTileState();
