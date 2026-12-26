@@ -647,17 +647,22 @@ export function loadCustomBrowserSources(): CustomBrowserSource[] {
     const raw = window.localStorage.getItem(CUSTOM_SOURCES_STORAGE_KEY);
     if (!raw) return DEFAULT_CUSTOM_SOURCES;
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_CUSTOM_SOURCES;
-    const valid = parsed.filter(
-      (s): s is CustomBrowserSource =>
-        s &&
-        typeof s.id === 'string' &&
-        s.id.startsWith('custom:') &&
-        typeof s.name === 'string' &&
-        typeof s.searchUrlTemplate === 'string' &&
-        s.searchUrlTemplate.startsWith('https://')
+    if (!Array.isArray(parsed)) return DEFAULT_CUSTOM_SOURCES;
+    // An intentionally empty list is valid: users may remove every optional source.
+    return parsed.filter(
+      (source): source is CustomBrowserSource =>
+        Boolean(
+          source &&
+          typeof source.id === 'string' &&
+          source.id.startsWith('custom:') &&
+          typeof source.name === 'string' &&
+          source.name.trim().length >= 2 &&
+          typeof source.domain === 'string' &&
+          typeof source.searchUrlTemplate === 'string' &&
+          source.searchUrlTemplate.startsWith('https://') &&
+          typeof source.enabled === 'boolean'
+        )
     );
-    return valid.length > 0 ? valid : DEFAULT_CUSTOM_SOURCES;
   } catch {
     return DEFAULT_CUSTOM_SOURCES;
   }
