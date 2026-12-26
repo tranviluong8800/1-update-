@@ -207,17 +207,23 @@ export const TabNotifications: React.FC<TabNotificationsProps> = ({
     if (!bridge) return;
     let active = true;
     let listener: { remove: () => Promise<void> } | null = null;
-    void bridge.getQuickSettingsFeatureStates?.().then((state) => {
-      if (active && state) setReaderTileEnabled(Boolean(state.notificationReaderEnabled));
-    }).catch(() => {});
-    void bridge.addListener?.('quickSettingsFeatureStateChanged', (state: any) => {
+    const stateRequest = bridge.getQuickSettingsFeatureStates?.();
+    if (stateRequest) {
+      void stateRequest.then((state) => {
+        if (active && state) setReaderTileEnabled(Boolean(state.notificationReaderEnabled));
+      }).catch(() => {});
+    }
+    const listenerRequest = bridge.addListener?.('quickSettingsFeatureStateChanged', (state: any) => {
       if (active && state && typeof state.notificationReaderEnabled === 'boolean') {
         setReaderTileEnabled(state.notificationReaderEnabled);
       }
-    }).then((handle) => {
-      if (!active) void handle.remove().catch(() => {});
-      else listener = handle;
-    }).catch(() => {});
+    });
+    if (listenerRequest) {
+      void listenerRequest.then((handle) => {
+        if (!active) void handle.remove().catch(() => {});
+        else listener = handle;
+      }).catch(() => {});
+    }
     return () => {
       active = false;
       void listener?.remove().catch(() => {});
