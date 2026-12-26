@@ -266,6 +266,215 @@ export const DEFAULT_CUSTOM_SOURCES: CustomBrowserSource[] = [
     enabled: false,
     builtin: true,
   },
+,
+  {
+    id: 'custom:facebook-marketplace',
+    name: 'Facebook Marketplace',
+    domain: 'www.facebook.com',
+    searchUrlTemplate: 'https://www.facebook.com/marketplace/search/?query={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:zalo',
+    name: 'Zalo',
+    domain: 'zalo.me',
+    searchUrlTemplate: 'https://www.google.com/search?q=site%3Azalo.me+{query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:amazon',
+    name: 'Amazon',
+    domain: 'www.amazon.com',
+    searchUrlTemplate: 'https://www.amazon.com/s?k={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:ebay',
+    name: 'eBay',
+    domain: 'www.ebay.com',
+    searchUrlTemplate: 'https://www.ebay.com/sch/i.html?_nkw={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:aliexpress',
+    name: 'AliExpress',
+    domain: 'www.aliexpress.com',
+    searchUrlTemplate: 'https://www.aliexpress.com/wholesale?SearchText={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:temu',
+    name: 'Temu',
+    domain: 'www.temu.com',
+    searchUrlTemplate: 'https://www.temu.com/search_result.html?search_key={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:etsy',
+    name: 'Etsy',
+    domain: 'www.etsy.com',
+    searchUrlTemplate: 'https://www.etsy.com/search?q={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:walmart',
+    name: 'Walmart',
+    domain: 'www.walmart.com',
+    searchUrlTemplate: 'https://www.walmart.com/search?q={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:rakuten',
+    name: 'Rakuten',
+    domain: 'www.rakuten.com',
+    searchUrlTemplate: 'https://www.rakuten.com/search?query={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:mercari',
+    name: 'Mercari',
+    domain: 'www.mercari.com',
+    searchUrlTemplate: 'https://www.mercari.com/search/?keyword={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:alibaba',
+    name: 'Alibaba',
+    domain: 'www.alibaba.com',
+    searchUrlTemplate: 'https://www.alibaba.com/trade/search?SearchText={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:1688',
+    name: '1688',
+    domain: 'www.1688.com',
+    searchUrlTemplate: 'https://s.1688.com/selloffer/offer_search.htm?keywords={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:made-in-china',
+    name: 'Made-in-China',
+    domain: 'www.made-in-china.com',
+    searchUrlTemplate: 'https://www.made-in-china.com/products-search/hot-china-products/{query}.html',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:global-sources',
+    name: 'Global Sources',
+    domain: 'www.globalsources.com',
+    searchUrlTemplate: 'https://www.globalsources.com/searchList?query={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:dhgate',
+    name: 'DHgate',
+    domain: 'www.dhgate.com',
+    searchUrlTemplate: 'https://www.dhgate.com/wholesale/search.do?searchkey={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:indiamart',
+    name: 'IndiaMART',
+    domain: 'www.indiamart.com',
+    searchUrlTemplate: 'https://dir.indiamart.com/search.mp?ss={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:tradeindia',
+    name: 'TradeIndia',
+    domain: 'www.tradeindia.com',
+    searchUrlTemplate: 'https://www.tradeindia.com/search.html?keyword={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:taiwantrade',
+    name: 'Taiwantrade',
+    domain: 'www.taiwantrade.com',
+    searchUrlTemplate: 'https://www.taiwantrade.com/search.html?keyword={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:ec21',
+    name: 'EC21',
+    domain: 'www.ec21.com',
+    searchUrlTemplate: 'https://www.ec21.com/search.html?kw={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:europages',
+    name: 'Europages',
+    domain: 'www.europages.com',
+    searchUrlTemplate: 'https://www.europages.com/companies/{query}.html',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:hktdc',
+    name: 'HKTDC Sourcing',
+    domain: 'sourcing.hktdc.com',
+    searchUrlTemplate: 'https://sourcing.hktdc.com/en/Search?query={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:tradekey',
+    name: 'TradeKey',
+    domain: 'www.tradekey.com',
+    searchUrlTemplate: 'https://www.tradekey.com/search.html?keyword={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:bing',
+    name: 'Bing',
+    domain: 'www.bing.com',
+    searchUrlTemplate: 'https://www.bing.com/search?q={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:pinterest',
+    name: 'Pinterest',
+    domain: 'www.pinterest.com',
+    searchUrlTemplate: 'https://www.pinterest.com/search/pins/?q={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:linkedin',
+    name: 'LinkedIn',
+    domain: 'www.linkedin.com',
+    searchUrlTemplate: 'https://www.linkedin.com/search/results/all/?keywords={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
+    id: 'custom:instagram',
+    name: 'Instagram',
+    domain: 'www.instagram.com',
+    searchUrlTemplate: 'https://www.google.com/search?q=site%3Ainstagram.com+{query}',
+    enabled: false,
+    builtin: true,
+  }
 ];
 
 export const SUGGESTED_SEARCH_QUERIES: string[] = [
@@ -648,8 +857,7 @@ export function loadCustomBrowserSources(): CustomBrowserSource[] {
     if (!raw) return DEFAULT_CUSTOM_SOURCES;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_CUSTOM_SOURCES;
-    // An intentionally empty list is valid: users may remove every optional source.
-    return parsed.filter(
+    const saved = parsed.filter(
       (source): source is CustomBrowserSource =>
         Boolean(
           source &&
@@ -663,6 +871,12 @@ export function loadCustomBrowserSources(): CustomBrowserSource[] {
           typeof source.enabled === 'boolean'
         )
     );
+    // Add newly bundled stores to existing installations without overwriting
+    // the user's enabled state or edits to entries already present.
+    const savedById = new Map(saved.map((source) => [source.id, source]));
+    const merged = DEFAULT_CUSTOM_SOURCES.map((source) => savedById.get(source.id) || source);
+    const bundledIds = new Set(DEFAULT_CUSTOM_SOURCES.map((source) => source.id));
+    return [...merged, ...saved.filter((source) => !bundledIds.has(source.id))];
   } catch {
     return DEFAULT_CUSTOM_SOURCES;
   }
