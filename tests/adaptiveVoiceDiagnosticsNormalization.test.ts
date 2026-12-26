@@ -15,7 +15,7 @@ assert.ok(adapter.includes('raw.activeEngineReason'),
   'Native activeEngineReason must map to the UI activeEngineDetail field.');
 assert.ok(adapter.includes('raw.transitionLog'),
   'Native transitionLog must be read instead of silently discarded.');
-assert.ok(adapter.includes('timestamp: number; fromMode?: string; toMode?: string; reason?: string'),
+assert.ok(adapter.includes('timestamp?: number; fromMode?: string; toMode?: string; reason?: string'),
   'The native transition log schema must be declared.');
 assert.ok(adapter.includes('ts: Number(entry.timestamp || 0)'),
   'Native transition timestamps must map to UI transition timestamps.');
