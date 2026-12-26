@@ -73,4 +73,4 @@ assert.ok(app.includes("window.addEventListener('vl-native-overview-refresh-weat
 assert.ok(app.includes('const handleReplayLastNotificationTenTimes = async () =>'), 'React/Web Overview must retain its existing notification replay behavior.');
 assert.ok(app.includes("window.addEventListener('vl-native-overview-replay-notification'"), 'The legacy replay event listener remains available for compatibility.');
 
-console.log('Native Overview navigation, dashboard, weather, native notification replay, Zalo, invoice, long-press and delete parity: 46 assertions passed.');
+console.log('Native Overview navigation, dashboard, weather, native notification replay, Zalo, invoice, long-press and delete parity: 49 assertions passed.');
