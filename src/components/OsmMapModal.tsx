@@ -1,3 +1,4 @@
+import { App } from '@capacitor/app';
 import { Geolocation } from '@capacitor/geolocation';
 import { GoogleMap, Polyline } from '@capacitor/google-maps';
 import L from 'leaflet';
@@ -179,6 +180,7 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const lastSpokenRouteSigRef = useRef<string>('');
   const gpsWatchIdRef = useRef<string | number | null>(null);
+  const gpsResumeTimerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
 
   const [queryAddress, setQueryAddress] = useState(destinationAddress);
   const [originMode, setOriginMode] = useState<'shop' | 'gps'>('gps');
@@ -327,7 +329,7 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
   const detectCurrentGps = useCallback(
     async (opts?: { silentFallback?: boolean }) => {
       setGpsLoading(true);
-      setStatusNote('Đang bắt tín hiệu GPS định vị của anh...');
+      setStatusNote(opts?.silentFallback ? '' : 'Đang bắt tín hiệu GPS định vị của anh...');
 
       const applyGpsCoords = async (lat: number, lon: number, accuracy?: number) => {
         setGpsDisabled(false);
@@ -339,9 +341,11 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
         setOriginPoint({ lat, lon, label: quickLabel });
         setGpsLoading(false);
         setStatusNote(
-          accuracy
-            ? `Đã bắt được vị trí của anh (độ chính xác ~${Math.round(accuracy)} m).`
-            : 'Đã bắt được vị trí GPS hiện tại của anh.'
+          opts?.silentFallback
+            ? ''
+            : accuracy
+              ? `Đã bắt được vị trí của anh (độ chính xác ~${Math.round(accuracy)} m).`
+              : 'Đã bắt được vị trí GPS hiện tại của anh.'
         );
         const fullLabel = await reverseLabelForCoords(lat, lon, quickLabel);
         setOriginPoint((prev) =>
@@ -372,6 +376,7 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
         }
         if (nativeRes?.permissionDenied) {
           setGpsLoading(false);
+          setGpsDisabled(false);
           setOriginMode('shop');
           const pt = await geocodeAddress(shopAddress);
           setOriginPoint(pt ? { ...pt, label: `Cửa hàng (${shopAddress})` } : DEFAULT_SHOP_COORDS);
@@ -597,6 +602,57 @@ export const OsmMapModal: React.FC<OsmMapModalProps> = ({
       }
     };
   }, [isOpen, tileMode, originPoint, destPoint, originMode, destinationLabel, route]);
+
+  // Re-check GPS after returning from Android Location Settings.
+  // The disabled banner is stateful; merely opening Settings does not update React state.
+  useEffect(() => {
+    if (!isOpen || !gpsDisabled) return;
+
+    let disposed = false;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+
+    const scheduleGpsRecheck = () => {
+      if (gpsResumeTimerRef.current !== null) {
+        window.clearTimeout(gpsResumeTimerRef.current);
+      }
+      gpsResumeTimerRef.current = window.setTimeout(() => {
+        gpsResumeTimerRef.current = null;
+        if (!disposed && document.visibilityState !== 'hidden') {
+          void detectCurrentGps({ silentFallback: true });
+        }
+      }, 450);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') scheduleGpsRecheck();
+    };
+
+    void App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) scheduleGpsRecheck();
+    }).then((handle) => {
+      if (disposed) {
+        void handle.remove();
+      } else {
+        appStateHandle = handle;
+      }
+    }).catch(() => {
+      // Window focus and visibility events below remain as a WebView fallback.
+    });
+
+    window.addEventListener('focus', scheduleGpsRecheck);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      disposed = true;
+      window.removeEventListener('focus', scheduleGpsRecheck);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (gpsResumeTimerRef.current !== null) {
+        window.clearTimeout(gpsResumeTimerRef.current);
+        gpsResumeTimerRef.current = null;
+      }
+      if (appStateHandle) void appStateHandle.remove();
+    };
+  }, [isOpen, gpsDisabled, detectCurrentGps]);
 
   // Auto-resolve destination & automatically lock user's GPS on modal open
   useEffect(() => {
