@@ -355,7 +355,7 @@ function isUserCancelledGoogleSignIn(code: string, message: string): boolean {
   const normalizedMessage = String(message || '').trim().toLowerCase();
 
   // Google Play Services status 12501 is the documented user-cancel result.
-  if (normalizedCode === '12501' || /(?:^|[\\s:])12501(?:$|[\\s:])/.test(normalizedMessage)) {
+  if (normalizedCode === '12501' || /(?:^|[\s:])12501(?:$|[\s:])/.test(normalizedMessage)) {
     return true;
   }
 
@@ -372,8 +372,8 @@ function isUserCancelledGoogleSignIn(code: string, message: string): boolean {
   }
 
   // Do not classify generic "cancel/cancelled" wording as a user action.
-  return /\\b(?:the )?user (?:has )?(?:cancelled|canceled|aborted) (?:the )?(?:google )?(?:sign[ -]?in|account chooser|account selection)(?: flow)?\\b/.test(normalizedMessage)
-    || /\\b(?:popup|account chooser|account selection) (?:was )?(?:closed|cancelled|canceled) by (?:the )?user\\b/.test(normalizedMessage);
+  return /\b(?:the )?user (?:has )?(?:cancelled|canceled|aborted) (?:the )?(?:google )?(?:sign[ -]?in|account chooser|account selection)(?: flow)?\b/.test(normalizedMessage)
+    || /\b(?:popup|account chooser|account selection) (?:was )?(?:closed|cancelled|canceled) by (?:the )?user\b/.test(normalizedMessage);
 }
 
 function formatGoogleSignInError(err: unknown): Error {
@@ -406,7 +406,7 @@ function formatGoogleSignInError(err: unknown): Error {
   if (lower.includes('api_not_connected') || lower.includes('api not connected')) {
     return new Error('Google Sign-In không kết nối được Google API (API_NOT_CONNECTED). Hãy kiểm tra Google Play services, mạng và tài khoản Google trên thiết bị.');
   }
-  if (/(^|\\b)16(\\b|:)/i.test(lower) || lower.includes('account reauth failed')) {
+  if (/(^|\b)16(\b|:)/i.test(lower) || lower.includes('account reauth failed')) {
     return new Error('Google Sign-In trả mã 16 / Account reauth failed. Đây không phải mã API_NOT_CONNECTED. Cần đối chiếu SHA-1/SHA-256 của chứng thư ký APK với Firebase Android OAuth, đồng thời kiểm tra tài khoản Google và Google Play services.');
   }
   if (lower.includes('10:') || lower.includes('code: 10') || lower.includes('developer_error')) {
@@ -510,7 +510,7 @@ async function signInNativeAndroid(): Promise<{
       lower.includes('not implemented') ||
       lower.includes('api_not_connected') ||
       lower.includes('api not connected') ||
-      /(^|\\b)16(\\b|:)/.test(lower)
+      /(^|\b)16(\b|:)/.test(lower)
     ) {
       const diagHint = await buildNativeFirebaseDiagHint();
       throw new Error(`${rawMsg}${diagHint}`);
