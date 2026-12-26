@@ -381,6 +381,9 @@ jobs:
           bun run tests/inventoryStock.test.ts
           bun run tests/backupSnapshotFields.test.ts
           bun run tests/habitRestore.test.ts
+          bun run tests/assistantVideoCrashContainment.test.ts
+          bun run tests/assistantMediaMiniBrowserOwnership.test.ts
+          bun run tests/assistantMovieNoAutoIntent.test.ts
 
       - name: Prepare fixed Android signing keystore
         env:
@@ -478,6 +481,20 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Capture filtered AndroidRuntime/libc logcat when a device is attached
+        if: always()
+        shell: bash
+        run: bash .github/scripts/capture-android-crash-logcat.sh "$RUNNER_TEMP/android-crash-logcat"
+
+      - name: Upload filtered Android crash diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-crash-logcat
+          path: ${{ runner.temp }}/android-crash-logcat/
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Clean temporary signing material
         if: always()
