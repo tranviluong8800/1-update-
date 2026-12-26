@@ -1313,6 +1313,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public void enqueueNotificationSpeech(String text, boolean interruptReplayBatch, Runnable onFinished) {
+        if (!NotificationReaderService.isReaderEnabled(appContext)) return;
         if (text == null || text.trim().isEmpty()) {
             if (onFinished != null) mainHandler.post(onFinished);
             return;
@@ -1340,6 +1341,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public void replayNotificationBatchTenTimes(String text) {
+        if (!NotificationReaderService.isReaderEnabled(appContext)) return;
         if (text == null || text.trim().isEmpty()) return;
         final String cleanText = text.trim();
         final String effectiveToken = "ntts_replay_" + utteranceCounter.incrementAndGet();
