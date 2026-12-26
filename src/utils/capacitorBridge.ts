@@ -2537,14 +2537,14 @@ export async function nativeStartMusicPlayback(options: {
   volume: number;
 }): Promise<{ ok: boolean; error?: string }> {
   return runNativeMusicOperation(async () => {
-    if (!isNativeAndroid() || !ViLuongBridge?.startNativeMusicPlayback || !ViLuongBridge?.controlNativeMusicPlayback) {
+    if (!isNativeAndroid() || !ViLuongBridge?.startNativeMusicPlayback) {
       return { ok: false, error: 'Native player chỉ có trên Android.' };
     }
     try {
-      const stopped = await ViLuongBridge.controlNativeMusicPlayback({ action: 'stop' });
-      if (!stopped?.ok) {
-        return { ok: false, error: stopped?.error || 'Không giải phóng được phiên phát nhạc trước.' };
-      }
+      // A_START atomically replaces the service queue and prepareCurrent()
+      // releases the previous MediaPlayer. Sending a separate STOP first used
+      // to start a foreground service with an empty queue, then immediately
+      // race a second foreground-service start for the new queue.
       const res = await ViLuongBridge.startNativeMusicPlayback({
         tracksJson: JSON.stringify(options.tracks),
         startIndex: options.startIndex,
