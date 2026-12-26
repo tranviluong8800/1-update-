@@ -892,7 +892,7 @@ public final class EmbeddedBrowserManager {
                 Activity act = activityRef.get();
                 try {
                     Uri origin = request.getOrigin();
-                    if (!(act instanceof MainActivity) || origin == null
+                    if (!(act instanceof NativeEmbeddedBrowserHost) || origin == null
                         || !"https".equalsIgnoreCase(origin.getScheme()) || origin.getHost() == null) {
                         request.deny();
                         return;
@@ -917,7 +917,7 @@ public final class EmbeddedBrowserManager {
                     }
                     String[] permissionArray = androidPermissions.stream().distinct().toArray(String[]::new);
                     String[] resourceArray = webResources.toArray(new String[0]);
-                    act.runOnUiThread(() -> ((MainActivity) act).requestEmbeddedBrowserPermissions(
+                    act.runOnUiThread(() -> ((NativeEmbeddedBrowserHost) act).requestEmbeddedBrowserPermissions(
                         permissionArray,
                         granted -> {
                             try {
@@ -938,8 +938,8 @@ public final class EmbeddedBrowserManager {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
                                              FileChooserParams fileChooserParams) {
                 Activity act = activityRef.get();
-                if (act instanceof MainActivity) {
-                    return ((MainActivity) act).launchEmbeddedBrowserFileChooser(filePathCallback, fileChooserParams);
+                if (act instanceof NativeEmbeddedBrowserHost) {
+                    return ((NativeEmbeddedBrowserHost) act).launchEmbeddedBrowserFileChooser(filePathCallback, fileChooserParams);
                 }
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 return false;
@@ -1286,7 +1286,7 @@ public final class EmbeddedBrowserManager {
                 window.setStatusBarColor(Color.BLACK);
                 window.setNavigationBarColor(Color.BLACK);
                 if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
-                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("landscape");
+                if (act instanceof NativeEmbeddedBrowserHost) ((NativeEmbeddedBrowserHost) act).setVideoOrientationMode("landscape");
             } else {
                 if (!unifiedFullscreenStateSaved) return;
                 Window window = unifiedFullscreenWindow;
@@ -1301,7 +1301,7 @@ public final class EmbeddedBrowserManager {
                     if (previousContentBackground != null) previousContentRoot.setBackground(previousContentBackground);
                     else previousContentRoot.setBackgroundColor(Color.TRANSPARENT);
                 }
-                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("auto");
+                if (act instanceof NativeEmbeddedBrowserHost) ((NativeEmbeddedBrowserHost) act).setVideoOrientationMode("auto");
                 unifiedFullscreenWindow = null;
                 previousDecorBackground = null;
                 previousContentBackground = null;
