@@ -23,4 +23,4 @@ assert.ok(app.includes("window.addEventListener('unhandledrejection', onUnhandle
 assert.ok(boundary.includes('componentDidCatch'), 'Render/lifecycle errors must be caught.');
 assert.ok(diagnostics.includes('File/line gần nhất') && diagnostics.includes('Stacktrace:'), 'Diagnostics must retain exception, nearest file/line and stack.');
 
-console.log('Assistant video crash containment guard: 10 assertions passed.');
+console.log('Assistant video crash containment guard: 12 assertions passed.');
