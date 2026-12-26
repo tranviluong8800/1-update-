@@ -97,7 +97,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         }
 
         @Override public void onPlayerError(PlaybackException error) {
-            lastError = error.errorCodeName + ": " + String.valueOf(error.getMessage());
+            lastError = "Playback error: " + String.valueOf(error.getMessage());
             userPaused = true;
             Log.e(TAG, "Media3 playback failed: " + lastError, error);
             publish(false);
@@ -131,7 +131,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             new androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_STOP)
                 .setDisplayName("Dừng")
                 .setSessionCommand(stopCommand)
-                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_OVERFLOW })
+                .setSlots(new int[] { androidx.media3.session.CommandButton.SLOT_BACK })
                 .build();
         mediaSession = new MediaSession.Builder(this, player)
             .setCallback(new MediaSession.Callback() {
@@ -321,6 +321,12 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         player.setPlayWhenReady(false);
         player.stop();
         player.clearMediaItems();
+        AudioAttributes sourceAttributes = new AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType("video".equals(newChannel)
+                ? C.AUDIO_CONTENT_TYPE_MOVIE : C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build();
+        player.setAudioAttributes(sourceAttributes, true);
         player.setVolume(1f);
         player.setMediaItems(mediaItems, startIndex, 0L);
         player.prepare();

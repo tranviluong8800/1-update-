@@ -45,6 +45,8 @@ assert.ok(activity.includes('setPlaybackSpeed(1f)'), 'Release restores 1x.');
 assert.ok(activity.includes('setWindowBrightness(value)'), 'Left-side swipe adjusts per-window brightness.');
 assert.ok(activity.includes('setStreamVolume(AudioManager.STREAM_MUSIC'), 'Right-side swipe adjusts system media volume.');
 assert.ok(activity.includes('controller.seekTo(previewPositionMs)'), 'Horizontal swipe commits a seek.');
+assert.ok(activity.includes('new SessionCommand("vl.media.STOP", Bundle.EMPTY)'), 'Video Activity sends Stop to the shared MediaSession on exit.');
+assert.ok(activity.includes('if (controlsVisible && !scrubbing)'), 'Controls auto-hide while paused as well as while playing.');
 assert.ok(activity.includes('CONTROLS_HIDE_MS = 3500L'), 'Controls auto-hide after 3.5 seconds.');
 assert.ok(activity.includes('WindowInsetsControllerCompat'), 'Fullscreen uses WindowInsetsControllerCompat.');
 assert.ok(activity.includes('TrackSelectionOverride'), 'Quality selection uses Media3 track overrides.');

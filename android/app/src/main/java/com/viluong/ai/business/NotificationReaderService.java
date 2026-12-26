@@ -310,7 +310,7 @@ public class NotificationReaderService extends NotificationListenerService {
                     context.getPackageManager().getServiceInfo(component, 0);
 
             if (!component.getPackageName().equals(serviceInfo.packageName)
-                    || !android.permission.BIND_NOTIFICATION_LISTENER_SERVICE.equals(serviceInfo.permission)) {
+                    || !"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE".equals(serviceInfo.permission)) {
                 Log.e(TAG, "NotificationListener manifest permission/package mismatch");
                 return false;
             }

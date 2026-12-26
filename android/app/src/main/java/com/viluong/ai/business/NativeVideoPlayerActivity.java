@@ -75,6 +75,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     private boolean immersive = true;
     private boolean zoomMode = false;
     private boolean longPressActive = false;
+    private boolean stopRequested = false;
     private int gestureMode = 0; // 0 tap, 1 horizontal seek, 2 brightness, 3 volume, 4 long press
     private float downX;
     private float downY;
