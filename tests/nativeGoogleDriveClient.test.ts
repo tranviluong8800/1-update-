@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const client = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeGoogleDriveClient.kt',
+  'utf8',
+);
+const vault = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeGoogleDriveTokenVault.kt',
+  'utf8',
+);
+const router = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeShellActionRouter.kt',
+  'utf8',
+);
+const login = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeLoginActivity.kt',
+  'utf8',
+);
+
+for (const operation of ['listBackups', 'uploadBackup', 'downloadBackup', 'deleteBackup']) {
+  assert.ok(client.includes(`fun ${operation}(`), `Native Drive must implement ${operation}.`);
+}
+assert.ok(client.includes('ViLuongBUSINESS/Backup'),
+  'Native Drive must preserve the established ViLuongBUSINESS/Backup folder path.');
+assert.ok(client.includes('VĨ LƯƠNG BUSINESS Backups'),
+  'Native Drive must continue to inspect the legacy backup folder when the main folder is empty.');
+assert.ok(client.includes('Authorization" to "Bearer $token"'),
+  'Drive requests must use the access token in the Authorization header.');
+assert.ok(client.includes('"www.googleapis.com".equals(uri.host, true)')
+  && client.includes('"https".equals(uri.scheme, true)'),
+  'Google access tokens must only be sent to the HTTPS Google API host.');
+assert.ok(client.includes('MAX_JSON_BYTES = 24 * 1024 * 1024'),
+  'Native backup downloads and uploads must enforce a size ceiling.');
+assert.ok(client.includes('JSONObject(jsonContent)'),
+  'Native Drive upload must parse and validate its backup JSON before overwriting a file.');
+
+assert.ok(vault.includes('AndroidKeyStore')
+  && vault.includes('AES/GCM/NoPadding')
+  && vault.includes('viluong_google_drive_token_v1'),
+  'Google Drive OAuth tokens must use the existing Android Keystore AES-GCM key.');
+assert.ok(vault.includes('uid == currentUid()')
+  && vault.includes('tokenUid') === false,
+  'The token vault must reject tokens that do not match the active Firebase UID.');
+
+assert.ok(router.includes('"vl-native-settings-google-connect"')
+  && router.includes('NativeLoginActivity.EXTRA_AUTH_ONLY'),
+  'Native Settings must be able to refresh Google authorization without leaving its screen.');
+assert.ok(router.includes('"vl-native-settings-drive-action"')
+  && router.includes('runDriveAction'),
+  'Native Settings Drive list/restore/delete actions must route to the native client.');
+assert.ok(router.includes('"settings:smartBackup"')
+  && router.includes('NativeGoogleDriveClient.uploadBackup'),
+  'Smart backup must upload a Native Room snapshot to Google Drive.');
+assert.ok(router.includes('"settings:restoreBackup"')
+  && router.includes('restoreNativeSnapshot'),
+  'JSON and Drive restores must both enter the native Room restore path.');
+assert.ok(router.includes('sanitizeBackupSettings')
+  && router.includes('normalized.contains("apikey")')
+  && router.includes('normalized.endsWith("token")'),
+  'Backup settings must exclude API keys and OAuth tokens.');
+
+assert.ok(login.includes('NativeGoogleDriveTokenVault.save')
+  && login.includes('NativeGoogleDriveTokenVault.get'),
+  'Native login must verify and store the account-bound token before opening Native Shell.');
+
+console.log('Native Google Drive client and secure token vault contracts passed.');
