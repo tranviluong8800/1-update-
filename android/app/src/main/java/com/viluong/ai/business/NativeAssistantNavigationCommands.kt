@@ -39,12 +39,25 @@ internal object NativeAssistantNavigationCommands {
         phrases.any { phrase -> command.contains(phrase) }
 
     private fun normalize(value: String): String {
-        val decomposed = java.text.Normalizer.normalize(value.lowercase(java.util.Locale("vi", "VN")), java.text.Normalizer.Form.NFD)
-        return decomposed
-            .replace("\u0111", "d")
-            .replace(Regex("\\p{M}+"), "")
-            .replace(Regex("[^a-z0-9\\s]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        val decomposed = java.text.Normalizer.normalize(
+            value.lowercase(java.util.Locale.ROOT),
+            java.text.Normalizer.Form.NFD
+        )
+        val output = StringBuilder()
+        var pendingSpace = false
+        for (character in decomposed) {
+            val current = if (character == 'đ') 'd' else character
+            if (Character.getType(current) == Character.NON_SPACING_MARK.toInt()) continue
+            when {
+                current.isLetterOrDigit() -> {
+                    if (pendingSpace && output.isNotEmpty()) output.append(' ')
+                    output.append(current)
+                    pendingSpace = false
+                }
+                current.isWhitespace() -> pendingSpace = output.isNotEmpty()
+                else -> pendingSpace = output.isNotEmpty()
+            }
+        }
+        return output.toString().trim()
     }
 }
