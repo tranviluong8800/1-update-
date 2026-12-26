@@ -22,12 +22,12 @@ export function formatShortVND(amount: number): string {
 
 /**
  * Formats an integer amount into Vietnamese currency, e.g.:
- * 500000 -> "500.000 ₫"
- * 5000000 -> "5.000.000 ₫"
+ * 500000 -> "500.000₫"
+ * 5000000 -> "5.000.000₫"
  */
 export function formatVND(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
-  return `${safe.toLocaleString('vi-VN')} ₫`;
+  return `${safe.toLocaleString('vi-VN')}₫`;
 }
 
 /**

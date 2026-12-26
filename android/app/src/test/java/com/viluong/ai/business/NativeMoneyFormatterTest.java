@@ -11,8 +11,8 @@ public final class NativeMoneyFormatterTest {
     }
 
     public static void main(String[] args) {
-        expect(NativeMoneyFormatter.formatVnd(500000), "500.000 ₫", "Full VND format");
-        expect(NativeMoneyFormatter.formatVnd(7500000), "7.500.000 ₫", "Full million format");
+        expect(NativeMoneyFormatter.formatVnd(500000), "500.000₫", "Full VND format");
+        expect(NativeMoneyFormatter.formatVnd(7500000), "7.500.000₫", "Full million format");
         expect(NativeMoneyFormatter.formatShortVnd(7500000), "7tr5", "Compact 7.5 million");
         expect(NativeMoneyFormatter.formatShortVnd(500000), "500k", "Compact 500 thousand");
         expect(NativeMoneyFormatter.formatShortVnd(1000000), "1tr", "Exact million");

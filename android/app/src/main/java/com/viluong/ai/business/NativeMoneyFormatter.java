@@ -11,7 +11,7 @@ public final class NativeMoneyFormatter {
 
     public static String formatVnd(double amount) {
         long safe = Double.isFinite(amount) ? Math.round(amount) : 0L;
-        return NumberFormat.getNumberInstance(VI_VN).format(safe) + " ₫";
+        return NumberFormat.getNumberInstance(VI_VN).format(safe) + "₫";
     }
 
     /** Compact labels for dense two- or three-column cards, matching the Web formatter. */
