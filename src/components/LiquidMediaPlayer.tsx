@@ -190,7 +190,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       return;
     }
     const nativeMedia3OwnsSession = channel === 'music'
-      ? Boolean(track.audioPreviewUrl && (track.audioPreviewUrl.startsWith('https://') || track.audioPreviewUrl.startsWith('http://')))
+      ? Boolean(track.fullTrackAudioUrl && (track.fullTrackAudioUrl.startsWith('https://') || track.fullTrackAudioUrl.startsWith('http://')))
       : Boolean(track.directPlaybackUrl && (track.directPlaybackUrl.startsWith('https://') || track.directPlaybackUrl.startsWith('http://')));
     if (nativeMedia3OwnsSession) {
       nativeClearMediaSession();
@@ -357,20 +357,20 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
     let cancelled = false;
     const reuseExistingNativeTrack = Boolean(
-      isNativeAndroid() && track.audioPreviewUrl && nativeMusicTrackIdRef.current === track.id
+      isNativeAndroid() && track.fullTrackAudioUrl && nativeMusicTrackIdRef.current === track.id
     );
     stopMusicEngines(false, reuseExistingNativeTrack);
 
     // Android direct audio streams are played by a dedicated native Foreground Service.
     // YouTube iframe tracks remain on the existing embedded path (subject to YouTube background policy).
-    if (isNativeAndroid() && track.audioPreviewUrl) {
+    if (isNativeAndroid() && track.fullTrackAudioUrl) {
       const nativeQueue = playerState.music.queue
-        .filter((item) => Boolean(item.audioPreviewUrl && item.audioPreviewUrl.startsWith('https://')))
+        .filter((item) => Boolean(item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl) && Number(item.durationSec) >= 60))
         .map((item) => ({
           id: item.id,
           title: item.title,
           artist: item.artist,
-          audioPreviewUrl: item.audioPreviewUrl as string,
+          fullTrackAudioUrl: item.fullTrackAudioUrl as string,
           durationSec: item.durationSec,
         }));
       const nativeIndex = Math.max(0, nativeQueue.findIndex((item) => item.id === track.id));
@@ -460,7 +460,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       kind: 'music',
       isPlaying: () => isMusicPlayingRef.current,
       pauseForInterrupt: () => {
-        if (track.audioPreviewUrl && audioRef.current) {
+        if (!isNativeAndroid() && track.audioPreviewUrl && audioRef.current) {
           audioRef.current.pause();
         } else if (ytPlayerRef.current && ytReadyRef.current) {
           try {
@@ -681,7 +681,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         return;
       }
       if (!track) return;
-      if (nativeMusicTrackIdRef.current === track.id && track.audioPreviewUrl) {
+      if (nativeMusicTrackIdRef.current === track.id && track.fullTrackAudioUrl) {
         if (cmd.type === 'play' || cmd.type === 'pause') {
           audioTaskManager.notifyMediaPlaybackState(cmd.type === 'play', cmd.byUser);
           void nativeControlMusicPlayback(cmd.type, { byUser: cmd.byUser });
