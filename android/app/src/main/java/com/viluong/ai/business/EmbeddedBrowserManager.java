@@ -705,19 +705,18 @@ public final class EmbeddedBrowserManager {
                     final float edgeGuard = 24f * density;
                     if (Math.abs(dx) >= 64f * density && Math.abs(dx) > Math.abs(dy) * 1.25f
                         && tabSwipeStartX > edgeGuard && tabSwipeStartX < width - edgeGuard) {
-                        tabSwipeDispatched = true;
-                        if (isSearchResultsPage()) {
-                            // Google/YouTube result pages contain horizontal filter chips and
-                            // carousels across most of the viewport. Do not let those generic
-                            // page containers block the app's left/right tab navigation.
-                            dispatchAppTabSwipe(dx);
-                        } else {
-                            // For ordinary websites, preserve a real horizontal carousel when
-                            // it can still scroll in the gesture direction. Fail open if the page
-                            // hook is absent or throws, so a page script cannot trap app navigation.
+                        // Google/YouTube search results use horizontal filter chips and
+                        // carousels (e.g. AI Mode, All, Shopping, Images, Videos). Keep every
+                        // horizontal gesture on these pages inside the webpage; app navigation
+                        // remains available through the fixed bottom navigation bar.
+                        if (!isSearchResultsPage()) {
+                            // On ordinary websites, only switch app tabs when the touched
+                            // element and its horizontal ancestors cannot scroll this way.
+                            // Fail open if the page hook is absent or throws.
                             final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
                             evaluateJavascript(canSwitchExpression, value -> {
                                 if (Boolean.TRUE.toString().equals(value)) {
+                                    tabSwipeDispatched = true;
                                     dispatchAppTabSwipe(dx);
                                 }
                             });
