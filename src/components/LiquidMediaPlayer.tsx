@@ -26,7 +26,6 @@ import {
   prevMusicTrack,
   seekMusicTo,
   setMediaViewMode,
-  handleNativeMediaSessionAction,
   stopMusic,
   stopVideo,
   subscribeMediaPlayerCommands,
@@ -225,33 +224,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     playerState.video.currentIndex,
     playerState.video.queue.length,
   ]);
-
-  // Route Android lock-screen/notification transport controls back to the active in-app player.
-  useEffect(() => {
-    if (!isNativeAndroid()) return;
-    const bridge = getBridge();
-    if (!bridge?.addListener) return;
-    let disposed = false;
-    let handle: { remove: () => Promise<void> } | null = null;
-    bridge.addListener('mediaSessionAction', (payload: any) => {
-      if (disposed) return;
-      const action = payload?.action;
-      if (action === 'play' || action === 'pause' || action === 'next' || action === 'prev' || action === 'close' || action === 'seek') {
-        handleNativeMediaSessionAction(
-          action === 'prev' ? 'previous' : action === 'close' ? 'stop' : action,
-          Number.isFinite(Number(payload?.positionMs)) ? Number(payload.positionMs) : undefined,
-          payload?.channel === 'video' ? 'video' : 'music',
-        );
-      }
-    }).then((listener) => {
-      if (disposed) void listener.remove();
-      else handle = listener;
-    }).catch(() => {});
-    return () => {
-      disposed = true;
-      if (handle) void handle.remove();
-    };
-  }, []);
 
   useEffect(() => {
     const unsubState = subscribeMediaPlayerState(setPlayerState);
