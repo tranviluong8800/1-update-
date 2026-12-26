@@ -244,7 +244,9 @@ export const AssistantMiniBrowser = forwardRef<
   const [expanded, setExpanded] = useState(true);
   const [compactChrome, setCompactChrome] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [showWebSettings, setShowWebSettings] = useState(false);\n  const [menuOpen, setMenuOpen] = useState(false);\n  const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
+  const [showWebSettings, setShowWebSettings] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
   const [desktopMode, setDesktopMode] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_desktop_mode_v1') === 'true'; } catch { return false; }
   });
