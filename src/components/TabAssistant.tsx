@@ -3847,7 +3847,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       {/* Listening uses the same VL logo and waveform as the native singleton bubble. */}
       {listening && (
         <div className="app-card p-6 text-center space-y-4 overflow-hidden relative">
-          <div className="relative mx-auto w-44 h-44 flex items-center justify-center">
+          <div className="relative mx-auto mb-1 w-44 h-44 flex items-center justify-center">
             <VLAssistantLogo className="w-36 h-36" state="listening" />
             <button
               type="button"
@@ -3855,10 +3855,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               aria-label="Dừng nghe"
               className="absolute inset-0 z-20 rounded-full bg-transparent cursor-pointer"
             />
-            <span className="absolute -bottom-1 z-30 rounded-full border border-white/70 bg-slate-900/80 px-3 py-1 text-[10px] font-extrabold text-white pointer-events-none">
-              Chạm để xong
-            </span>
           </div>
+          <span className="mx-auto inline-flex w-fit rounded-full border border-white/70 bg-slate-900/80 px-3 py-1 text-[10px] font-extrabold text-white pointer-events-none">
+            Chạm để xong
+          </span>
           <div className="space-y-1.5">
             <p className="text-xs font-extrabold uppercase tracking-wider text-purple-700 dark:text-purple-300">
               Đang nghe lệnh tiếng Việt...
