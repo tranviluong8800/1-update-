@@ -7137,7 +7137,12 @@ export default function App() {
               onTriggerRainAlert={() => {
                 void runAutoStormCheck(true, true);
               }}
-              onSpeakText={(t: string) => speak(t)}
+              onSpeakText={(t: string) => speakVietnamese(t, {
+                volume: settings.assistantVolume,
+                persona: settings.voicePersona,
+                enabled: settings.notificationReadingEnabled !== false,
+                interrupt: false,
+              })}
               onReportAppError={reportAppError}
               onOpenAssistantTab={() => handleSelectTab('assistant')}
               onMarkAsRead={handleMarkNotificationRead}
