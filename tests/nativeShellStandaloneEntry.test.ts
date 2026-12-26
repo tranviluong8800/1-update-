@@ -52,6 +52,8 @@ assert.ok(launchers[0].includes('android:name=".NativeLoginActivity"'),
 const mainActivity = activityBlocks.find(block => block.includes('android:name=".MainActivity"')) || '';
 assert.ok(!mainActivity.includes('android.intent.category.LAUNCHER'),
   'Legacy MainActivity must not appear in the launcher.');
+assert.ok(mainActivity.includes('android:exported="false"'),
+  'Legacy Capacitor MainActivity must not be callable as an exported external entry point.');
 const migrationActivity = activityBlocks.find(block => block.includes('android:name=".NativeDataMigrationActivity"')) || '';
 assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
