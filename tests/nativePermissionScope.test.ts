@@ -22,7 +22,9 @@ assert.ok(!status.includes('Manifest.permission.CALL_PHONE') && !status.includes
 const callStart = bridge.indexOf('public static boolean dialPhoneNumberInternal(Context ctx, String phone)');
 const callEnd = bridge.indexOf('public ', callStart + 15);
 const directCall = bridge.slice(callStart, callEnd);
-assert.ok(directCall.includes('Manifest.permission.CALL_PHONE'), 'Any direct ACTION_CALL path must still check CALL_PHONE at point of use.');
+assert.ok(directCall.includes('new Intent(Intent.ACTION_DIAL'), 'Phone helper must always open the system dialer.');
+assert.ok(!directCall.includes('Intent.ACTION_CALL'), 'Phone helper must never place calls directly, regardless of CALL_PHONE grant.');
+assert.ok(!directCall.includes('Manifest.permission.CALL_PHONE'), 'CALL_PHONE grant must not bypass dialer confirmation.');
 const smsStart = bridge.indexOf('public void sendSms(PluginCall call)');
 const smsEnd = bridge.indexOf('@PluginMethod', smsStart);
 const directSms = bridge.slice(smsStart, smsEnd);
