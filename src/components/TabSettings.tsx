@@ -1975,6 +1975,21 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </div>
           </div>
 
+          <div className="app-card-muted p-4 space-y-2 border border-sky-300/50">
+            <div className="flex items-center gap-3">
+              <Icon3D name="calendar" size={32} />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-extrabold">Đồng bộ lịch giao máy & bảo hành lên Google Calendar</p>
+                <p className="text-[11px] app-text-muted">Tự tạo/cập nhật sự kiện ngày giao máy và ngày hết hạn bảo hành theo từng đơn hàng.</p>
+              </div>
+              <LiquidToggle
+                checked={settings.calendarWarrantySync}
+                onChange={() => onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })}
+                ariaLabel="Bật hoặc tắt đồng bộ lịch giao máy và bảo hành lên Google Calendar"
+              />
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
@@ -2403,18 +2418,6 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   });
                 }}
                 ariaLabel="Bật hoặc tắt cảnh báo mưa bão"
-              />
-            </div>
-
-            <div className="app-card-muted px-4 py-2.5 flex items-center gap-3">
-              <Icon3D name="calendar" size={28} />
-              <span className="text-xs font-bold">Đồng bộ bảo hành lên Google Lịch</span>
-              <LiquidToggle
-                checked={settings.calendarWarrantySync}
-                onChange={() =>
-                  onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })
-                }
-                ariaLabel="Bật hoặc tắt đồng bộ bảo hành lên Google Lịch"
               />
             </div>
 
