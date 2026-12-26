@@ -494,6 +494,17 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
         }
       });
+    } else if (track.youtubeVideoId && isNativeAndroid()) {
+      // Android must not mount a hidden YouTube IFrame as a second playback engine.
+      // YouTube-only results are search/open candidates; native playback requires a verified direct stream.
+      setMusicAvailableQualities([]);
+      setMusicQualityNote('Nguồn YouTube không có luồng âm thanh trực tiếp đã xác minh để phát native.');
+      _updateChannelTelemetry('music', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'Nguồn YouTube này chưa có luồng âm thanh trực tiếp. Hãy chọn nguồn nhạc hỗ trợ phát trong ứng dụng.',
+      });
+      audioTaskManager.notifyMediaPlaybackState(false, false);
     } else if (track.youtubeVideoId) {
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
