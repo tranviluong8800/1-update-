@@ -26,6 +26,7 @@ internal object NativeWakeRouter {
     private const val HMAC_ALIAS = "ViLuongNativeWakeHmacV1"
     private const val HMAC_TTL_MS = 24L * 60L * 60L * 1000L
 
+    @JvmStatic
     fun launch(
         context: Context,
         remainder: String?,
@@ -67,6 +68,7 @@ internal object NativeWakeRouter {
         }
     }
 
+    @JvmStatic
     fun wakeEntryIntent(
         context: Context,
         remainder: String?,
@@ -82,6 +84,7 @@ internal object NativeWakeRouter {
         .putExtra(NativeWakeEntryActivity.EXTRA_SHOULD_LISTEN, shouldListen)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
+    @JvmStatic
     fun appIntent(context: Context): Intent {
         val uid = try { FirebaseAuth.getInstance().currentUser?.uid.orEmpty().trim() }
             catch (error: Throwable) {
