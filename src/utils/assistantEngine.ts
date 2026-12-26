@@ -1161,7 +1161,7 @@ export function detectLocalIntent(
   }
 
   const isShoppingSuggestion =
-    /\b(goi y\s+(?:noi ban|cho ban|shop|mua)|noi ban|cho nao ban|mua o dau|tim mua|tim san pham|tra gia|muon mua|can mua|so sanh gia)\b/.test(
+    /\b(goi y\s+(?:tim san pham|noi ban|cho ban|shop|mua)|noi ban|cho nao ban|mua o dau|tim mua|tim san pham|tra gia|muon mua|can mua|so sanh gia)\b/.test(
       lower
     );
 
@@ -1212,7 +1212,7 @@ export function detectLocalIntent(
     const cleanProd =
       text
         .replace(
-          /^(?:hãy\s+)?(?:gợi\s*ý\s*(?:nơi\s*bán|chỗ\s*bán|shop|mua)?|nơi\s*bán|chỗ\s*nào\s*bán|tìm\s*kiếm\s*sản\s*phẩm|tìm\s*sản\s*phẩm|tìm\s*mua|tra\s*giá|muốn\s*mua|cần\s*mua|mua\s*ở\s*đâu)\s+/i,
+          /^(?:hãy\s+)?(?:gợi\s*ý\s*(?:tìm\s*sản\s*phẩm|nơi\s*bán|chỗ\s*bán|shop|mua)?|nơi\s*bán|chỗ\s*nào\s*bán|tìm\s*kiếm\s*sản\s*phẩm|tìm\s*sản\s*phẩm|tìm\s*mua|tra\s*giá|muốn\s*mua|cần\s*mua|mua\s*ở\s*đâu)\s+/i,
           ''
         )
         .replace(/[?？]+$/, '')
@@ -2162,7 +2162,7 @@ export function detectSemanticShoppingOffline(rawText: string): string | null {
   return (
     rawText
       .replace(
-        /^(?:gợi\s*ý\s*(?:nơi\s*bán|chỗ\s*bán|shop|mua)?|nơi\s*bán|tìm mua|muốn mua|cần mua|chỗ nào bán|mua|tìm)\s*/i,
+        /^(?:gợi\s*ý\s*(?:tìm\s*sản\s*phẩm|nơi\s*bán|chỗ\s*bán|shop|mua)?|nơi\s*bán|tìm mua|muốn mua|cần mua|chỗ nào bán|mua|tìm)\s*/i,
         ''
       )
       .replace(/[?？]+$/, '')
