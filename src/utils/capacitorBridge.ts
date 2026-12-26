@@ -395,7 +395,7 @@ export interface ViLuongBridgePlugin {
     hasPermission: boolean;
   }>;
   requestWriteContactsPermission?: () => Promise<{ granted: boolean }>;
-  syncCustomerToPhoneContacts?: (options: { name: string; phone: string }) => Promise<{
+  syncCustomerToPhoneContacts?: (options: { name: string; phone: string; address?: string }) => Promise<{
     created: boolean;
     alreadyExists?: boolean;
     contactName?: string;
@@ -1177,12 +1177,12 @@ export async function nativeRequestWriteContactsPermission(): Promise<boolean> {
   }
 }
 
-export async function nativeSyncCustomerToPhoneContacts(name: string, phone: string) {
+export async function nativeSyncCustomerToPhoneContacts(name: string, phone: string, address = '') {
   if (!isNativeAndroid() || !ViLuongBridge?.syncCustomerToPhoneContacts) {
     return { created: false, error: 'Tính năng chỉ hỗ trợ trên ứng dụng Android.' };
   }
   try {
-    return await ViLuongBridge.syncCustomerToPhoneContacts({ name, phone });
+    return await ViLuongBridge.syncCustomerToPhoneContacts({ name, phone, address });
   } catch (error) {
     return { created: false, error: error instanceof Error ? error.message : 'Không thể đồng bộ danh bạ.' };
   }
