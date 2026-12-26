@@ -494,18 +494,10 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
         }
       });
-    } else if (track.youtubeVideoId && isNativeAndroid()) {
-      // Android must not mount a hidden YouTube IFrame as a second playback engine.
-      // YouTube-only results are search/open candidates; native playback requires a verified direct stream.
-      setMusicAvailableQualities([]);
-      setMusicQualityNote('Nguồn YouTube không có luồng âm thanh trực tiếp đã xác minh để phát native.');
-      _updateChannelTelemetry('music', {
-        isPlaying: false,
-        isLoading: false,
-        errorMessage: 'Nguồn YouTube này chưa có luồng âm thanh trực tiếp. Hãy chọn nguồn nhạc hỗ trợ phát trong ứng dụng.',
-      });
-      audioTaskManager.notifyMediaPlaybackState(false, false);
     } else if (track.youtubeVideoId) {
+      // YouTube-only music uses the official, visible IFrame surface below on
+      // Android and Web. It is never extracted into a native Media3 stream.
+      // Background playback remains subject to YouTube's own playback policy.
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
       ytStartupTimer = window.setTimeout(() => {
@@ -805,11 +797,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         }}
       />
 
-      {/* Off-screen Music YouTube engine host so music continues across all 9 tabs */}
-      <div className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[2px] w-[2px] overflow-hidden opacity-0">
-        <div ref={ytHostRef} className="h-full w-full" />
-      </div>
-
       {/* System MediaSession is the only playback popup; no in-app media capsule. */}
       {/* Optional Full Music Modal if triggered when navigating isn't wired */}
       {musicTrack && playerState.musicViewMode === 'full' && (
@@ -843,8 +830,14 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
               </button>
             </div>
 
-            <div className="mx-auto my-2 aspect-square w-44 overflow-hidden rounded-3xl border border-white/25 bg-gradient-to-br from-sky-500/35 to-indigo-700/45 shadow-2xl">
-              {musicTrack.thumbnailUrl ? (
+            <div className="mx-auto my-2 aspect-video w-full max-w-[420px] overflow-hidden rounded-2xl border border-white/25 bg-black shadow-2xl">
+              {musicTrack.youtubeVideoId ? (
+                <div
+                  ref={ytHostRef}
+                  className="h-full w-full"
+                  aria-label="Trình phát YouTube chính thức"
+                />
+              ) : musicTrack.thumbnailUrl ? (
                 <img src={musicTrack.thumbnailUrl} alt={musicTrack.title} className="h-full w-full object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center">
