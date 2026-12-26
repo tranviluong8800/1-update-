@@ -51,7 +51,7 @@ private fun nativeNotificationItemForJs(item: JSONObject): JSONObject {
 @Composable
 internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     val context = LocalContext.current
-    val activity = context as? MainActivity
+    val activity = context as? Activity
     val lifecycle = (context as? ComponentActivity)?.lifecycle
     var accessGranted by remember { mutableStateOf(NotificationReaderService.isNotificationAccessGranted(context)) }
     var readerEnabled by remember { mutableStateOf(NotificationReaderService.isReaderEnabled(context)) }
