@@ -1,5 +1,6 @@
 package com.viluong.ai.business
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -1180,11 +1181,37 @@ internal fun NativeCustomersScreen(
     var activeGoogleCalendarRequestId by remember{mutableStateOf("")}
     var googleCalendarProgressTick by remember{mutableStateOf(0)}
     var lastGoogleCalendarResultUpdatedAt by remember{mutableStateOf("")}
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        googleContactsStatus = if (grants.values.all { it }) {
+            "Đã cấp quyền Danh bạ. Bấm lại Google Contacts để đồng bộ."
+        } else {
+            "Chưa được cấp đủ quyền đọc và ghi Danh bạ."
+        }
+    }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        googleCalendarStatus = if (grants.values.all { it }) {
+            "Đã cấp quyền Lịch. Bấm lại Google Lịch để đồng bộ."
+        } else {
+            "Chưa được cấp đủ quyền đọc và ghi Lịch."
+        }
+    }
 
     fun syncCustomerToGoogleContacts(customer: JSONObject) {
         if(googleContactsBusy || googleCalendarBusy) return
         if(customer.string("phone").isBlank()) {
             googleContactsStatus = "Khách hàng chưa có số điện thoại."
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23 &&
+            (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED ||
+             context.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+        ) {
+            googleContactsStatus = "Đang yêu cầu quyền Danh bạ Android..."
+            contactsPermissionLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS))
             return
         }
         if(activity == null || activity.isFinishing || activity.isDestroyed) {
@@ -1212,6 +1239,14 @@ internal fun NativeCustomersScreen(
         if(customerOrders.isEmpty()) {
             googleCalendarStatus = "Khách hàng chưa có đơn để đồng bộ lịch."
             googleCalendarNeedsConfirmCount = 0
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23 &&
+            (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED ||
+             context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED)
+        ) {
+            googleCalendarStatus = "Đang yêu cầu quyền Lịch Android..."
+            calendarPermissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
             return
         }
         if(activity==null || activity.isFinishing || activity.isDestroyed) {
