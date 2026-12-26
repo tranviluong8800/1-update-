@@ -5,6 +5,8 @@ const main = readFileSync('android/app/src/main/java/com/viluong/ai/business/Mai
 const voice = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongVoiceInteractionService.java', 'utf8');
 const foreground = readFileSync('android/app/src/main/java/com/viluong/ai/business/AiForegroundService.java', 'utf8');
 const bubble = readFileSync('android/app/src/main/java/com/viluong/ai/business/FloatingBubbleService.java', 'utf8');
+const nativeWake = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeWakeRouter.kt', 'utf8');
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
 
 assert.ok(main.includes('public static void authorizeInternalWakeIntent(Intent intent)'), 'Internal wake authorization entry point must exist.');
 assert.ok(main.includes('HmacSHA256'), 'Internal wake intents must be signed with HMAC-SHA256.');
@@ -24,8 +26,23 @@ assert.ok(main.includes('isDefaultAssistantForSystemIntent()'), 'External system
 assert.ok(main.includes('roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)'), 'Android 10+ default assistant role must be verified.');
 
 for (const [file, source] of [['VoiceInteractionService', voice], ['AiForegroundService', foreground], ['FloatingBubbleService', bubble]] as const) {
-  assert.ok(source.includes('MainActivity.authorizeInternalWakeIntent('), `${file} must sign its internal wake intents.`);
+  assert.ok(source.includes('NativeWakeRouter.launch(') || source.includes('NativeWakeRouter.wakeEntryIntent('),
+    `${file} must route internal wake requests to the native assistant queue.`);
 }
+assert.ok(nativeWake.includes('Mac.getInstance("HmacSHA256")')
+  && nativeWake.includes('ViLuongNativeWakeHmacV1')
+  && nativeWake.includes('MessageDigest.isEqual(expected, supplied)'),
+  'Native wake requests must be authenticated with constant-time Android Keystore HMAC verification.');
+assert.ok(nativeWake.includes('age > HMAC_TTL_MS')
+  && nativeWake.includes('signature.isBlank() || !verify(item, signature)'),
+  'Native wake payloads must expire and reject unsigned or modified commands.');
+assert.ok(nativeWake.includes('KEY_ALGORITHM_HMAC_SHA256')
+  && nativeWake.includes('KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY'),
+  'Native wake HMAC keys must be hardware-backed Android Keystore signing keys.');
+assert.ok(manifest.includes('android:name=".NativeWakeEntryActivity"')
+  && /android:name=".NativeWakeEntryActivity"[\\s\\S]*?android:exported="false"/.test(manifest),
+  'The wake notification trampoline must remain non-exported.');
+
 
 const materialStart = main.indexOf('private static String buildInternalWakeMaterial(Intent intent, long timestamp)');
 const materialEnd = main.indexOf('private static void appendWakeAuthField', materialStart);
@@ -44,4 +61,4 @@ for (const field of [
   assert.ok(material.includes(field), `Internal wake HMAC must cover ${field}.`);
 }
 
-console.log('Native assistant intent authentication: 28 assertions passed.');
+console.log('Native assistant intent authentication: 32 assertions passed.');
