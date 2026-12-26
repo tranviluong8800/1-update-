@@ -122,7 +122,6 @@ import {
   lookupNewsRss,
   lookupOpenKnowledge,
   lookupMoviePublic,
-  lookupMusicPublic,
   lookupPlacesPublic,
   lookupProductsPublic,
   sanitizeTextForTts,
