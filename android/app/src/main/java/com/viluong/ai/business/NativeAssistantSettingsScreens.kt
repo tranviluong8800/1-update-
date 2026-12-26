@@ -1,6 +1,7 @@
 package com.viluong.ai.business
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -84,22 +85,43 @@ private val nativeApiProviders = linkedMapOf(
     "custom" to ("Tùy chỉnh" to "gpt-4o-mini")
 )
 
-internal fun readNativeWebStorage(activity: MainActivity?, key: String, callback: (String) -> Unit) {
+internal fun readNativeWebStorage(activity: Activity?, key: String, callback: (String) -> Unit) {
     if (activity == null || activity.isFinishing || activity.isDestroyed) { callback(""); return }
+
+    // Standalone NativeShellActivity reads the migrated Android store directly.
+    if (activity !is MainActivity) {
+        val value = try { NativeSettingsStore.get(activity, key) } catch (error: Throwable) {
+            android.util.Log.w("ViluongNativeSettings", "Could not read native setting '$key'.", error)
+            ""
+        }
+        callback(value)
+        return
+    }
+
     val webView = activity.getBridge()?.getWebView()
-    if (webView == null) { callback(""); return }
+    if (webView == null) {
+        callback(try { NativeSettingsStore.get(activity, key) } catch (_: Throwable) { "" })
+        return
+    }
     val script = "(function(){try{return localStorage.getItem(" + JSONObject.quote(key) + ")||'';}catch(e){return '';}})()"
     activity.runOnUiThread {
         try {
             webView.evaluateJavascript(script) { encoded ->
-                val value = try { JSONTokener(encoded ?: "\"\"").nextValue() as? String ?: "" }
+                val value = try { JSONTokener(encoded ?: "\"\\"\\"").nextValue() as? String ?: "" }
                 catch (_: Throwable) { "" }
+                if (value.isNotEmpty()) {
+                    try { NativeSettingsStore.put(activity, key, value) }
+                    catch (error: Throwable) {
+                        android.util.Log.w("ViluongNativeSettings", "Could not cache migrated setting '$key'.", error)
+                    }
+                }
                 callback(value)
             }
-        } catch (_: Throwable) { callback("") }
+        } catch (_: Throwable) {
+            callback(try { NativeSettingsStore.get(activity, key) } catch (_: Throwable) { "" })
+        }
     }
 }
-
 internal fun dispatchNativeWebEvent(activity: MainActivity?, eventName: String, detail: JSONObject) {
     if (activity == null || activity.isFinishing || activity.isDestroyed) return
     val webView = activity.getBridge()?.getWebView() ?: return
