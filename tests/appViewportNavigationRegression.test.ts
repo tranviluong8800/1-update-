@@ -10,6 +10,7 @@ const inventory = readFileSync('src/components/TabInventory.tsx', 'utf8');
 const lockModal = readFileSync('src/components/LockScreenPermissionsModal.tsx', 'utf8');
 const customerModal = readFileSync('src/components/TabCustomers.tsx', 'utf8');
 const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx', 'utf8');
+const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
@@ -29,6 +30,8 @@ assert.ok(css.includes('position: fixed !important') && css.includes('bottom: 0 
   'The nav positioning must be immune to conflicting normal-flow styles.');
 assert.ok(css.includes('max-height: 100dvh !important'),
   'Web video fullscreen must reclaim the viewport height reserved for the hidden nav.');
+assert.ok(css.includes('bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;'),
+  'Floating controls must be positioned above the full navigation and safe-area height.');
 
 assert.ok(orders.includes('saved-orders-grid') && orders.includes('overflow-y-auto'),
   'Orders saved-list scrolling must remain enabled inside the shared viewport.');
@@ -41,6 +44,10 @@ assert.ok(diagnostics.includes('fixed inset-0 z-[90] flex items-start justify-ce
   'The global diagnostics panel must open at the safe top edge instead of covering bottom controls.');
 assert.ok(app.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5'),
   'Global bottom-aligned confirmation sheets must clear the Android bottom safe area.');
+assert.ok(app.includes('vl-float-above-bottom-nav'),
+  'The global speech-unlock bubble must remain above the bottom navigation.');
+assert.ok(tabWeb.includes('vl-float-above-bottom-nav'),
+  'The minimized Web video player must remain above the bottom navigation.');
 assert.ok(lockModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5'),
   'The lock-screen permissions sheet must clear the Android bottom safe area.');
 assert.ok(customerModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5'),
@@ -48,4 +55,4 @@ assert.ok(customerModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:
 assert.ok(paymentSheet.includes('pt-[max(env(safe-area-inset-top),5vh)] pb-[max(env(safe-area-inset-bottom),12px)]'),
   'The payment sheet must clear both Android safe-area edges.');
 
-console.log('Global mobile viewport, all-tab bottom-nav clearance and overlay safe-area regression: 16 assertions passed.');
+console.log('Global mobile viewport, all-tab bottom-nav clearance and overlay safe-area regression: 19 assertions passed.');
