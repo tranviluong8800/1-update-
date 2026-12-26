@@ -1,6 +1,9 @@
 package com.viluong.ai.business
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
 import android.media.AudioManager
 import android.util.Log
 import org.json.JSONArray
@@ -31,6 +34,20 @@ internal object NativeShellActionRouter {
                     NativeSettingsStore.put(appContext, "vl_native_settings_tts_catalog", snapshot.toString())
                 }
                 "vl-native-settings-tts-apply" -> applyTtsSelection(appContext, detail)
+                "vl-native-settings-google-connect" -> {
+                    val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                        ?: throw IllegalStateException("Chưa đăng nhập Firebase. Hãy đăng nhập lại.")
+                    appContext.startActivity(
+                        Intent(appContext, NativeLoginActivity::class.java)
+                            .putExtra(NativeLoginActivity.EXTRA_AUTH_ONLY, true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    )
+                }
+                "vl-native-settings-drive-action" -> runDriveAction(
+                    appContext,
+                    detail.optString("action", "").trim(),
+                    detail.optString("fileId", "").trim()
+                )
                 "vl-native-settings-contact-sync-toggle" -> {
                     val enabled = detail.optBoolean("enabled", false)
                     val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
@@ -129,40 +146,35 @@ internal object NativeShellActionRouter {
                 publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã lưu trường in trên Android."))
             }
             "settings:restoreBackup" -> runHistoryAction(context, action) {
-                val uid = NativeRoomRecordStore.currentUid()
-                if (uid.isBlank()) throw IllegalStateException("Không có phiên Firebase hợp lệ để khôi phục.")
-                val repository = NativeSalesRepository(NativeBusinessDatabase.getInstance(context))
-                repository.restoreSnapshot(
-                    uid,
-                    payload.optJSONArray("orders"),
-                    payload.optJSONArray("customers"),
-                    payload.optJSONArray("inventory")
-                )
-                val safeSettings = payload.optJSONObject("settings")
-                if (safeSettings != null) NativeSettingsStore.putJson(context, "vl_settings", safeSettings)
-                val safeKeys = arrayOf(
-                    "savedBank" to "vl_saved_bank",
-                    "monitoredApps" to "vl_monitored_apps",
-                    "notifications" to "vl_notifications",
-                    "notificationLogs" to "vl_notification_logs",
-                    "proactiveSuggestions" to "vl_proactive_notifs_v1",
-                    "chatMessages" to "vl_chat_messages",
-                    "learnedHabits" to "vl_learned_habits",
-                    "clearedHabitKeys" to "vl_cleared_habit_keys",
-                    "calendarReminders" to "vl_calendar_reminders",
-                    "classification" to "vl_classification_config"
-                )
-                for ((jsonKey, storeKey) in safeKeys) {
-                    if (payload.has(jsonKey) && !payload.isNull(jsonKey)) {
-                        NativeSettingsStore.put(context, storeKey, payload.get(jsonKey).toString())
-                    }
-                }
+                restoreNativeSnapshot(context, payload)
+            }
+            "settings:smartBackup" -> runHistoryAction(context, action) {
+                val snapshot = buildNativeBackupSnapshot(context)
+                val uploaded = NativeGoogleDriveClient.uploadBackup(context, snapshot.toString())
+                val files = NativeGoogleDriveClient.listBackups(context).optJSONArray("files") ?: JSONArray()
+                NativeSettingsStore.put(context, "vl_native_settings_drive_files", files.toString())
                 JSONObject()
                     .put("ok", true)
-                    .put("message", "Đã khôi phục dữ liệu được chọn vào Room Native và kho Android. API Key được giữ nguyên, không nhập từ tệp JSON.")
-                    .put("orderCount", payload.optJSONArray("orders")?.length() ?: repository.orders(uid).size)
-                    .put("customerCount", payload.optJSONArray("customers")?.length() ?: repository.customers(uid).size)
-                    .put("inventoryCount", payload.optJSONArray("inventory")?.length() ?: repository.inventory(uid).size)
+                    .put("message", "Đã sao lưu ${snapshot.optJSONArray("orders")?.length() ?: 0} đơn hàng, ${snapshot.optJSONArray("customers")?.length() ?: 0} khách hàng và ${snapshot.optJSONArray("inventory")?.length() ?: 0} mặt hàng lên Google Drive.")
+                    .put("fileName", uploaded.optJSONObject("file")?.optString("name").orEmpty())
+            }
+            "settings:shareNativeDbBackup" -> {
+                try {
+                    val snapshot = buildNativeBackupSnapshot(context)
+                    val file = File(context.cacheDir, "viluong-native-backup-${System.currentTimeMillis()}.json")
+                    file.writeText(snapshot.toString(), Charsets.UTF_8)
+                    val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                    val share = Intent(Intent.ACTION_SEND)
+                        .setType("application/json")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .putExtra(Intent.EXTRA_SUBJECT, "VĨ LƯƠNG BUSINESS · Native DB Backup")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(Intent.createChooser(share, "Chia sẻ bản sao dữ liệu VĨ LƯƠNG"))
+                    publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã tạo và mở chia sẻ bản sao Native DB."))
+                } catch (error: Throwable) {
+                    publishActionResult(context, action, JSONObject().put("ok", false)
+                        .put("message", error.message ?: "Không tạo được bản sao Native DB."))
+                }
             }
             "history:clearAll" -> runHistoryAction(context, action) {
                 NativeRoomRecordStore.clearHistory(context, false)
@@ -238,6 +250,145 @@ internal object NativeShellActionRouter {
                     .put("message", "Thao tác '$action' chưa được chuyển xong sang Android Native."))
             }
         }
+    }
+
+    private fun runDriveAction(context: Context, driveAction: String, fileId: String) {
+        NativeSalesRepository.sharedExecutor().execute {
+            val result = try {
+                when (driveAction) {
+                    "list" -> {
+                        val listing = NativeGoogleDriveClient.listBackups(context)
+                        val files = listing.optJSONArray("files") ?: JSONArray()
+                        NativeSettingsStore.put(context, "vl_native_settings_drive_files", files.toString())
+                        JSONObject().put("ok", true)
+                            .put("message", "Đã tải ${files.length()} bản sao Google Drive.")
+                            .put("folderName", listing.optString("folderName"))
+                    }
+                    "delete" -> {
+                        NativeGoogleDriveClient.deleteBackup(context, fileId)
+                        val listing = NativeGoogleDriveClient.listBackups(context)
+                        val files = listing.optJSONArray("files") ?: JSONArray()
+                        NativeSettingsStore.put(context, "vl_native_settings_drive_files", files.toString())
+                        JSONObject().put("ok", true).put("message", "Đã xóa bản sao khỏi Google Drive.")
+                    }
+                    "restore" -> {
+                        val snapshotText = NativeGoogleDriveClient.downloadBackup(context, fileId)
+                        val snapshot = JSONObject(snapshotText)
+                        val restored = restoreNativeSnapshot(context, snapshot)
+                        val listing = NativeGoogleDriveClient.listBackups(context)
+                        NativeSettingsStore.put(context, "vl_native_settings_drive_files",
+                            (listing.optJSONArray("files") ?: JSONArray()).toString())
+                        JSONObject().put("ok", true)
+                            .put("message", "Đã khôi phục bản sao Google Drive vào Room Native. ${restored.optString("message")}")
+                    }
+                    else -> JSONObject().put("ok", false).put("message", "Thao tác Google Drive không hợp lệ.")
+                }
+            } catch (error: Throwable) {
+                Log.e(TAG, "Native Google Drive action failed: $driveAction", error)
+                JSONObject().put("ok", false)
+                    .put("message", error.message ?: "Không thực hiện được thao tác Google Drive.")
+            }
+            NativeSettingsStore.put(context, "vl_native_settings_drive_result",
+                result.put("updatedAt", java.time.Instant.now().toString()).toString())
+        }
+    }
+
+    private fun restoreNativeSnapshot(context: Context, snapshot: JSONObject): JSONObject {
+        val uid = NativeRoomRecordStore.currentUid()
+        if (uid.isBlank()) throw IllegalStateException("Không có phiên Firebase hợp lệ để khôi phục.")
+        require(snapshot.has("orders") || snapshot.has("customers") || snapshot.has("inventory")) {
+            "Tệp sao lưu không có dữ liệu kinh doanh."
+        }
+        val repository = NativeSalesRepository(NativeBusinessDatabase.getInstance(context))
+        repository.restoreSnapshot(
+            uid,
+            snapshot.optJSONArray("orders"),
+            snapshot.optJSONArray("customers"),
+            snapshot.optJSONArray("inventory")
+        )
+        val safeSettings = snapshot.optJSONObject("settings")
+        if (safeSettings != null) {
+            NativeSettingsStore.putJson(context, "vl_settings", sanitizeBackupSettings(safeSettings))
+        }
+        val safeKeys = arrayOf(
+            "savedBank" to "vl_saved_bank",
+            "monitoredApps" to "vl_monitored_apps",
+            "notifications" to "vl_notifications",
+            "notificationLogs" to "vl_notification_logs",
+            "proactiveSuggestions" to "vl_proactive_notifs_v1",
+            "chatMessages" to "vl_chat_messages",
+            "learnedHabits" to "vl_learned_habits",
+            "clearedHabitKeys" to "vl_cleared_habit_keys",
+            "calendarReminders" to "vl_calendar_reminders",
+            "classification" to "vl_classification_config"
+        )
+        for ((jsonKey, storeKey) in safeKeys) {
+            if (snapshot.has(jsonKey) && !snapshot.isNull(jsonKey)) {
+                NativeSettingsStore.put(context, storeKey, snapshot.get(jsonKey).toString())
+            }
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("message", "Khôi phục dữ liệu Room đã hoàn tất. API Key và token đăng nhập được giữ nguyên, không nhập từ tệp.")
+            .put("orderCount", snapshot.optJSONArray("orders")?.length() ?: repository.orders(uid).size)
+            .put("customerCount", snapshot.optJSONArray("customers")?.length() ?: repository.customers(uid).size)
+            .put("inventoryCount", snapshot.optJSONArray("inventory")?.length() ?: repository.inventory(uid).size)
+    }
+
+    private fun buildNativeBackupSnapshot(context: Context): JSONObject {
+        val uid = NativeRoomRecordStore.currentUid()
+        if (uid.isBlank()) throw IllegalStateException("Không có phiên Firebase hợp lệ để sao lưu.")
+        val repository = NativeSalesRepository(NativeBusinessDatabase.getInstance(context))
+        fun rowsToArray(rows: List<JSONObject>): JSONArray {
+            val array = JSONArray()
+            rows.forEach { array.put(JSONObject(it.toString())) }
+            return array
+        }
+        fun storedJson(key: String, fallback: String): Any {
+            val raw = NativeSettingsStore.get(context, key)
+            if (raw.isBlank()) return JSONObjectOrArray(fallback)
+            return try { org.json.JSONTokener(raw).nextValue() ?: JSONObjectOrArray(fallback) }
+                catch (_: Throwable) { JSONObjectOrArray(fallback) }
+        }
+        val settings = try { sanitizeBackupSettings(NativeSettingsStore.getJson(context, "vl_settings")) }
+            catch (_: Throwable) { JSONObject() }
+        return JSONObject()
+            .put("app", "VĨ LƯƠNG BUSINESS")
+            .put("version", "1.0.0")
+            .put("exportedAt", java.time.Instant.now().toString())
+            .put("orders", rowsToArray(repository.orders(uid)))
+            .put("customers", rowsToArray(repository.customers(uid)))
+            .put("inventory", rowsToArray(repository.inventory(uid)))
+            .put("settings", settings)
+            .put("savedBank", storedJson("vl_saved_bank", "{}"))
+            .put("monitoredApps", storedJson("vl_monitored_apps", "[]"))
+            .put("notifications", storedJson("vl_notifications", "[]"))
+            .put("notificationLogs", storedJson("vl_notification_logs", "[]"))
+            .put("proactiveSuggestions", storedJson("vl_proactive_notifs_v1", "[]"))
+            .put("chatMessages", storedJson("vl_chat_messages", "[]"))
+            .put("learnedHabits", storedJson("vl_learned_habits", "{}"))
+            .put("clearedHabitKeys", storedJson("vl_cleared_habit_keys", "[]"))
+            .put("calendarReminders", storedJson("vl_calendar_reminders", "[]"))
+            .put("classification", storedJson("vl_classification_config", "{}"))
+    }
+
+    private fun JSONObjectOrArray(raw: String): Any = try {
+        org.json.JSONTokener(raw).nextValue() ?: JSONObject()
+    } catch (_: Throwable) { JSONObject() }
+
+    private fun sanitizeBackupSettings(input: JSONObject): JSONObject {
+        val output = JSONObject()
+        val keys = input.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val normalized = key.replace(Regex("[^a-z0-9]"), "").lowercase()
+            val sensitive = normalized.contains("apikey") ||
+                normalized.endsWith("token") || normalized.endsWith("secret") ||
+                normalized.endsWith("password") || normalized == "credential" ||
+                normalized == "credentials" || normalized == "privatekey"
+            if (!sensitive) output.put(key, input.get(key))
+        }
+        return output
     }
 
     private fun runHistoryAction(
