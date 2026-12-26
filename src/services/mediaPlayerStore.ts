@@ -645,7 +645,7 @@ export async function playOrSearchMedia(
     const msg = options.openSearchAutomatically === false
       ? `Đã tìm thấy liên kết ${kind === 'movie' ? 'video/phim' : 'nhạc'} "${trimmed}" trên ${firstOpt?.label || 'YouTube'}. Anh bấm liên kết bên dưới nếu muốn mở ứng dụng ngoài.`
       : `Đang mở kết quả tìm kiếm ${kind === 'movie' ? 'phim' : 'nhạc'} "${trimmed}" trên ${firstOpt?.label || 'YouTube'}.`;
-    showFloatingToast({ severity: 'info', title: 'Mở kết quả tìm kiếm', message: msg });
+    showFloatingToast({ severity: 'info', title: isNativeAndroid() && kind === 'music' ? 'YouTube Music' : 'Mở kết quả tìm kiếm', message: msg });
     return {
       status: 'opened_external_search',
       spokenReply: msg,
