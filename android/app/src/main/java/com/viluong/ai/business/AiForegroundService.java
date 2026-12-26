@@ -167,6 +167,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
         return svc != null && svc.monitoringAudio;
     }
 
+    /** True while the single capture worker is still exiting or actively running. */
+    public static boolean isAudioMonitorThreadAlive() {
+        AiForegroundService svc = activeService;
+        Thread worker = svc != null ? svc.audioMonitorThread : null;
+        return worker != null && worker.isAlive();
+    }
+
     public static boolean isWakeAudioRecordActive() {
         AiForegroundService svc = activeService;
         return svc != null && svc.activeWakeRecorder.get() != null;
@@ -783,6 +790,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             obj.put("audioRecordOpenCount", audioRecordOpenCount);
             obj.put("audioRecordActiveSource", audioRecordActiveSource);
             obj.put("wakeLoopMonitoring", isMonitoringAudioActive());
+            obj.put("audioMonitorThreadAlive", isAudioMonitorThreadAlive());
             obj.put("offlineKwsDiagnostics", kwsSnapshot);
             obj.put("waitingForWakeWord", waitingActually);
             obj.put("activeEngineMode", micGranted ? AdaptiveVoiceDiagnosticProbe.getCurrentMode() : AdaptiveVoiceDiagnosticProbe.MODE_PERMISSION_MISSING);
