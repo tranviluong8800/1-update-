@@ -414,8 +414,6 @@ export default function App() {
     };
   }, []);
   const beginAssistantNavHold = () => {
-    // The Assistant tab keeps its existing in-tab controls; holding its nav item is a no-op.
-    if (activeTab === 'assistant') return;
     assistantNavHoldTriggeredRef.current = false;
     if (assistantNavHoldTimerRef.current !== null) window.clearTimeout(assistantNavHoldTimerRef.current);
     assistantNavHoldTimerRef.current = window.setTimeout(() => {
