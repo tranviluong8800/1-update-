@@ -96,7 +96,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       const YT = await loadYouTubeIframeApi();
       if (cancelled || hostRef.current !== host) return;
       if (!YT?.Player) {
-        _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát YouTube trong ứng dụng. Bấm "Mở trên YouTube" để xem ngay.' });
+        _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'Không tải được trình phát video nội bộ. Anh có thể mở kết quả khác trong tab Web.' });
         return;
       }
       const mountEl = document.createElement('div');
