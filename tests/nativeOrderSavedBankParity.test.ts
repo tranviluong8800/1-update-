@@ -86,6 +86,14 @@ assert.ok(webOrders.includes('setShowOrderMapModal(true)'), 'Saved order Maps mu
 assert.ok(webOrders.includes('destinationAddress={mapOrderOverride?.address || address || settings.shopAddress'), 'The map must geocode the saved order address, not the currently edited draft address.');
 assert.ok(webOrders.includes('destinationLabel={mapOrderOverride?.name || customerName.trim()'), 'The map must label the selected saved-order destination.');
 assert.ok(!webOrders.includes("window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(order.address || order.customerName)"), 'Saved-order detail Maps must not rely on window.open inside Android WebView.');
+
+const osmMap = readFileSync('src/components/OsmMapModal.tsx', 'utf8');
+assert.ok(osmMap.includes('enableHighAccuracy: true'), 'Map origin must request high-accuracy device GPS first.');
+assert.ok(osmMap.includes('nativeGetCurrentGps()'), 'Map must use the native Android GPS bridge before browser geolocation.');
+assert.ok(osmMap.includes('setDestPoint(null);') && osmMap.includes('setRoute(null);'), 'Opening a map for another saved order must clear stale destination pins and routes.');
+assert.ok(osmMap.includes('targetPt.approximate'), 'Map must disclose when the saved address resolves only to an approximate location.');
+assert.ok(osmMap.includes('Chưa xác định được tọa độ địa chỉ này'), 'Map must clearly report an unresolved destination instead of pretending the pin is exact.');
+
 console.log('Native order saved-bank parity regression: 64 assertions passed.');
 
 const reactOrder = readFileSync('src/components/TabOrders.tsx', 'utf8');
