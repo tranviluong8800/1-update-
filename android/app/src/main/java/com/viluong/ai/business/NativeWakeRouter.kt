@@ -1,7 +1,10 @@
 package com.viluong.ai.business
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONObject
@@ -46,6 +49,21 @@ internal object NativeWakeRouter {
             false
         }
     }
+
+    fun wakeEntryIntent(
+        context: Context,
+        remainder: String?,
+        locked: Boolean,
+        trigger: String,
+        sessionId: Long,
+        shouldListen: Boolean
+    ): Intent = Intent(context, NativeWakeEntryActivity::class.java)
+        .putExtra(NativeWakeEntryActivity.EXTRA_COMMAND, remainder.orEmpty())
+        .putExtra(NativeWakeEntryActivity.EXTRA_LOCKED, locked)
+        .putExtra(NativeWakeEntryActivity.EXTRA_TRIGGER, trigger)
+        .putExtra(NativeWakeEntryActivity.EXTRA_SESSION_ID, sessionId)
+        .putExtra(NativeWakeEntryActivity.EXTRA_SHOULD_LISTEN, shouldListen)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     fun appIntent(context: Context): Intent {
         val uid = try { FirebaseAuth.getInstance().currentUser?.uid.orEmpty().trim() }
@@ -120,5 +138,33 @@ internal object NativeAssistantWakeBus {
         val current = handler
         if (current == null) pending = JSONObject(payload.toString())
         else current(JSONObject(payload.toString()))
+    }
+}
+
+
+/** Trampoline for notification taps: queue the voice command only when the user taps. */
+class NativeWakeEntryActivity : Activity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.decorView.alpha = 0f
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        NativeWakeRouter.launch(
+            this,
+            intent.getStringExtra(EXTRA_COMMAND),
+            intent.getBooleanExtra(EXTRA_LOCKED, false),
+            intent.getStringExtra(EXTRA_TRIGGER).orEmpty(),
+            intent.getLongExtra(EXTRA_SESSION_ID, 0L),
+            intent.getBooleanExtra(EXTRA_SHOULD_LISTEN, false)
+        )
+        finish()
+    }
+
+    companion object {
+        const val EXTRA_COMMAND = "com.viluong.ai.business.EXTRA_WAKE_COMMAND"
+        const val EXTRA_LOCKED = "com.viluong.ai.business.EXTRA_WAKE_LOCKED"
+        const val EXTRA_TRIGGER = "com.viluong.ai.business.EXTRA_WAKE_TRIGGER"
+        const val EXTRA_SESSION_ID = "com.viluong.ai.business.EXTRA_WAKE_SESSION_ID"
+        const val EXTRA_SHOULD_LISTEN = "com.viluong.ai.business.EXTRA_WAKE_SHOULD_LISTEN"
     }
 }
