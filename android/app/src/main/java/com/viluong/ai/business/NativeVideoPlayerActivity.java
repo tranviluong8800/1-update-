@@ -397,7 +397,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         List<TrackChoice> choices = new ArrayList<>();
         for (Tracks.Group group : controller.getCurrentTracks().getGroups()) {
             if (group.getType() != C.TRACK_TYPE_VIDEO) continue;
-            for (int i = 0; i < group.length(); i++) {
+            for (int i = 0; i < group.length; i) {
                 if (!group.isTrackSupported(i)) continue;
                 Format format = group.getTrackFormat(i);
                 String resolution = format.height > 0 ? format.height + "p"
