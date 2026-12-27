@@ -19,9 +19,9 @@ describe('Native assistant turn prompt builder', () => {
   });
 
   test('keeps the business summary read-only and clamps negative aggregate values', () => {
-    expect(nativeBuilder).toContain('optLong("totalRevenueToday", 0).coerceAtLeast(0)');
-    expect(nativeBuilder).toContain('optLong("totalDebt", 0).coerceAtLeast(0)');
-    expect(nativeBuilder).toContain('optLong("stockCount", 0).coerceAtLeast(0)');
+    expect(nativeBuilder).toContain('optLong("totalRevenueToday", 0L).coerceAtLeast(0L)');
+    expect(nativeBuilder).toContain('optLong("totalDebt", 0L).coerceAtLeast(0L)');
+    expect(nativeBuilder).toContain('optLong("stockCount", 0L).coerceAtLeast(0L)');
     expect(nativeBuilder).not.toMatch(/RoomDatabase|insert\(|update\(|delete\(/);
   });
 
