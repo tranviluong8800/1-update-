@@ -15,8 +15,18 @@ const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8')
 
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
-assert.ok(app.includes('app-main-scroll-region-nav-hidden'),
-  'The shared viewport must reclaim the nav strip while the nav is hidden.');
+assert.ok(
+  !app.includes('bottomNavAutoHidden') && !app.includes('handleBottomNavContentScroll') && !app.includes('app-main-scroll-region-nav-hidden'),
+  'The seven-tab navigation must not auto-hide or collapse during content scrolling.'
+);
+assert.ok(
+  app.includes('className="vl-bottom-nav lg:hidden z-40"') && app.includes("visibility: 'visible'") && app.includes("pointerEvents: 'auto'"),
+  'The mobile seven-tab bar must remain visible and interactive.'
+);
+assert.ok(
+  app.includes("canvas.style.setProperty('--vl-bottom-nav-height', `${nav.getBoundingClientRect().height}px`)") && !app.includes('height: keyboardOffset > 100'),
+  'The measured navigation height must remain stable and must never be collapsed to zero.'
+);
 assert.ok(
   app.includes("position: 'fixed'") && app.includes('left: 0') && app.includes('right: 0') && app.includes('bottom: 0'),
   'The mobile bottom bar must be anchored to the viewport bottom.');
@@ -25,8 +35,8 @@ assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset
   'The mobile navigation height must include the Android safe-area inset.');
 assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height))'),
   'The shared main viewport must end above the bottom navigation strip.');
-assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px))'),
-  'The shared main viewport must expand when the bottom navigation is hidden.');
+assert.ok(css.includes('height: var(--vl-bottom-nav-height)') && css.includes('min-height: var(--vl-bottom-nav-height)'),
+  'The fixed navigation must retain its full measured height on mobile.');
 assert.ok(css.includes('position: fixed !important') && css.includes('bottom: 0 !important'),
   'The nav positioning must be immune to conflicting normal-flow styles.');
 assert.ok(css.includes('max-height: 100dvh !important'),
