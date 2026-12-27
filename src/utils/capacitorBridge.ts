@@ -704,6 +704,14 @@ export interface ViLuongBridgePlugin {
     width: number;
     height: number;
   }) => Promise<{ opened: boolean }>;
+  switchEmbeddedBrowserTab?: (options: {
+    tabId: string;
+    url: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) => Promise<{ switched: boolean }>;
   setEmbeddedBrowserBounds?: (options: {
     x: number;
     y: number;
@@ -2435,6 +2443,23 @@ export async function nativeOpenEmbeddedBrowser(options: {
   try {
     const res = await ViLuongBridge.openEmbeddedBrowser(options);
     return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function nativeSwitchEmbeddedBrowserTab(options: {
+  tabId: string;
+  url: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): Promise<boolean> {
+  if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.switchEmbeddedBrowserTab) return false;
+  try {
+    const res = await ViLuongBridge.switchEmbeddedBrowserTab(options);
+    return Boolean(res?.switched);
   } catch {
     return false;
   }
