@@ -6815,6 +6815,10 @@ export default function App() {
                             orders={normalizeOrderRecords(orders)}
                             onAddItem={async (item) => {
                               const uid = String(googleProfile?.uid || '').trim();
+                              if (isNativeAndroid() && uid && !businessHydrationReady) {
+                                showCapsuleNotice({ severity: 'warning', title: 'Kho đang đồng bộ', message: 'Dữ liệu bán hàng chưa xác minh xong trong Room. Chưa thực hiện thay đổi để tránh ghi đè dữ liệu.' });
+                                return false;
+                              }
                               const createdItem: InventoryItem = {
                                 ...item,
                                 id: createBusinessRecordId('inv'),
