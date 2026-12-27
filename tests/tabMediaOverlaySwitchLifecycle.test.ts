@@ -25,6 +25,14 @@ assert.match(app, /document\.documentElement\.classList\.remove\('vl-video-fulls
   'Fullscreen exit must hard-clear stale DOM fullscreen/hidden classes and force the seven-tab nav visible before repaint.');
 assert.match(app, /if \(videoNavForceVisibleRef\.current\) setBottomNavAutoHidden\(false\)/,
   'Any subsequent touch must force the seven-tab navigation visible.');
+const css = readFileSync('src/index.css', 'utf8');
+assert.match(css, /\.app-canvas > main\.app-main-scroll-region \{[\s\S]*?flex: 1 1 0%;[\s\S]*?min-height: 0;[\s\S]*?height: auto;/,
+  'The mobile content region must flex inside the app canvas instead of using a fragile viewport-height subtraction.');
+assert.match(css, /\.app-canvas > nav\.vl-bottom-nav \{[\s\S]*?position: relative !important;[\s\S]*?flex: 0 0 auto !important;/,
+  'The seven-tab navigation must remain in normal layout flow and reserve its actual rendered height.');
+assert.doesNotMatch(app, /position: 'absolute',[\s\S]{0,100}flexShrink: 0,/,
+  'The seven-tab navigation must not be absolutely positioned over the content region.');
+
 assert.match(app, /keyboardOffset <= 100 && !videoNavForceVisibleRef\.current/,
   'Upward swipes must not hide navigation after video fullscreen has been used.');
 
