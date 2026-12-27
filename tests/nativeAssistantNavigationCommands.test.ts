@@ -38,3 +38,19 @@ assert.ok(!assistant.includes('NativeWakeRouter.launch('),
   'Opening a sales screen from chat must not create or activate a second microphone session.');
 
 console.log('Native assistant local navigation command contracts passed.');
+
+const nativePlugin = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeAssistantPlugin.java',
+  'utf8',
+);
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const tabAssistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+assert.ok(nativePlugin.includes('matchNavigationCommand')
+  && nativePlugin.includes('NativeAssistantNavigationCommands.INSTANCE.match(command)'),
+  'Capacitor must delegate navigation intent matching to Kotlin.');
+assert.ok(bridge.includes('nativeMatchAssistantNavigation')
+  && bridge.includes('NativeAssistant.matchNavigationCommand'),
+  'React must call the native intent router through the typed Bridge.');
+assert.ok(tabAssistant.includes('await nativeMatchAssistantNavigation(text)')
+  && tabAssistant.includes('onNavigateTab(nativeRoute.tab as TabId)'),
+  'Assistant tab navigation must use the Native result and preserve the React UI.');
