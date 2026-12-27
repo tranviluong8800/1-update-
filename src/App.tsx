@@ -7706,12 +7706,8 @@ export default function App() {
         ref={bottomNavRef}
         className={`vl-bottom-nav lg:hidden z-40 ${bottomNavAutoHidden ? "is-auto-hidden" : ""}`}
         style={{
-          // Anchor the navigation to the 100dvh app shell so Android WebView/system-bar
-          // viewport differences cannot push it below the visible app area.
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
+          // Keep the navigation in normal flex flow so the main viewport
+          // can never extend underneath it after rotation or Safe Area changes.
           width: '100%',
           flexShrink: 0,
           opacity: 1,
