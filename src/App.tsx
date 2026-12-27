@@ -69,6 +69,8 @@ import {
   nativeConsumePendingNativeShellTab,
   nativeReadBusinessRecordsFromRoom,
   nativeSyncBusinessRecordsToRoom,
+  nativeSaveInventoryItem,
+  nativeDeleteInventoryItem,
   nativeGetCurrentGps,
   nativeGetNativeTtsVoices,
   nativeSetNativeTtsVoiceConfig,
@@ -272,6 +274,19 @@ function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, u
     return true;
   } catch (error) {
     console.warn('[VĨ LƯƠNG] Không lưu được dấu xóa dữ liệu cục bộ:', error);
+    return false;
+  }
+}
+
+function removeBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, uid?: string): boolean {
+  const normalizedId = String(id || '').trim();
+  if (!normalizedId) return false;
+  try {
+    const markers = readBusinessDeletionMarkers(uid);
+    markers[kind] = markers[kind].filter((value) => value !== normalizedId);
+    localStorage.setItem(businessDeletionMarkersStorageKey(uid), JSON.stringify(markers));
+    return true;
+  } catch {
     return false;
   }
 }
@@ -6811,31 +6826,81 @@ export default function App() {
               <TabInventory
                             inventory={normalizeInventoryRecords(inventory)}
                             orders={normalizeOrderRecords(orders)}
-                            onAddItem={(item) => {
-                              setInventory((prev) => [
-                                { ...item, id: createBusinessRecordId('inv'), createdAt: new Date().toISOString() },
-                                ...safeArray<InventoryItem>(prev),
-                              ]);
+                            onAddItem={async (item) => {
+                              const uid = String(googleProfile?.uid || '').trim();
+                              const createdItem: InventoryItem = {
+                                ...item,
+                                id: createBusinessRecordId('inv'),
+                                createdAt: new Date().toISOString(),
+                              };
+                              if (isNativeAndroid() && uid) {
+                                try {
+                                  const saved = await nativeSaveInventoryItem(uid, createdItem);
+                                  if (!saved) throw new Error('Native Room không xác nhận đã lưu máy.');
+                                } catch (error) {
+                                  showCapsuleNotice({ severity: 'error', title: 'Chưa lưu máy', message: error instanceof Error ? error.message : 'Không thể lưu máy vào Room Native.' });
+                                  return false;
+                                }
+                              }
+                              const nextInventory = [createdItem, ...safeArray<InventoryItem>(inventoryRef.current)];
+                              inventoryRef.current = nextInventory;
+                              setInventory(nextInventory);
                               dispatchActionTtsEvent('save', {
                                 entity: 'kho máy',
                                 label: item.name,
                                 message: `Đã lưu máy ${item.name} vào kho`,
                               });
+                              return true;
                             }}
-                            onUpdateItem={(id, item) => {
-                              setInventory((prev) => safeArray<InventoryItem>(prev).map((entry) => entry.id === id ? { ...entry, ...item } : entry));
+                            onUpdateItem={async (id, item) => {
+                              const currentInventory = safeArray<InventoryItem>(inventoryRef.current);
+                              const existing = currentInventory.find((entry) => entry.id === id);
+                              if (!existing) return false;
+                              const updatedItem: InventoryItem = { ...existing, ...item, id: existing.id, createdAt: existing.createdAt };
+                              const uid = String(googleProfile?.uid || '').trim();
+                              if (isNativeAndroid() && uid) {
+                                try {
+                                  const saved = await nativeSaveInventoryItem(uid, updatedItem);
+                                  if (!saved) throw new Error('Native Room không xác nhận đã cập nhật máy.');
+                                } catch (error) {
+                                  showCapsuleNotice({ severity: 'error', title: 'Chưa cập nhật máy', message: error instanceof Error ? error.message : 'Không thể cập nhật máy trong Room Native.' });
+                                  return false;
+                                }
+                              }
+                              const nextInventory = currentInventory.map((entry) => entry.id === id ? updatedItem : entry);
+                              inventoryRef.current = nextInventory;
+                              setInventory(nextInventory);
                               dispatchActionTtsEvent('save', {
                                 entity: 'kho máy',
                                 label: item.name,
                                 message: `Đã cập nhật thông tin máy ${item.name} trong kho`,
                               });
+                              return true;
                             }}
-                            onDeleteItem={(id) => {
+                            onDeleteItem={async (id) => {
                               const currentInventory = safeArray<InventoryItem>(inventoryRef.current);
                               const targetItem = currentInventory.find((item) => item.id === id);
                               if (!targetItem) return false;
-                              if (!persistBusinessDeletionMarker('inventory', id, googleProfile?.uid)) {
-                                showCapsuleNotice({ severity: 'error', title: 'Chưa xóa máy', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+                              const uid = String(googleProfile?.uid || '').trim();
+                              if (isNativeAndroid() && uid) {
+                                try {
+                                  const deleted = await nativeDeleteInventoryItem(uid, id);
+                                  if (!deleted) return false;
+                                } catch (error) {
+                                  showCapsuleNotice({ severity: 'error', title: 'Chưa xóa máy', message: error instanceof Error ? error.message : 'Không thể xóa máy khỏi Room Native. Máy đang được giữ nguyên.' });
+                                  return false;
+                                }
+                              }
+                              if (!persistBusinessDeletionMarker('inventory', id, uid || undefined)) {
+                                if (isNativeAndroid() && uid) {
+                                  try {
+                                    await nativeSaveInventoryItem(uid, targetItem);
+                                  } catch (rollbackError) {
+                                    showCapsuleNotice({ severity: 'error', title: 'Cần kiểm tra dữ liệu kho', message: 'Đã xóa máy khỏi Room nhưng không lưu được dấu xóa; thao tác phục hồi tự động cũng thất bại. Dữ liệu React hiện tại vẫn được giữ.' });
+                                    return false;
+                                  }
+                                }
+                                showCapsuleNotice({ severity: 'error', title: 'Chưa xóa máy', message: 'Không lưu được dấu an toàn trước khi xóa. Máy đã được phục hồi vào Room nếu dùng Android.' });
                                 return false;
                               }
                               const nextInventory = currentInventory.filter((item) => item.id !== id);
