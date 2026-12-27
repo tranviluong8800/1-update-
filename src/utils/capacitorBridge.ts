@@ -187,10 +187,11 @@ export type NativeAssistantLocalIntent =
   | { kind: 'stop_notification_reading' }
   | { kind: 'media_control'; action: NativeAssistantLocalAction }
   | { kind: 'system_screen'; screen: string; label: string }
-  | { kind: 'device_control'; action: NativeAssistantLocalAction };
+  | { kind: 'device_control'; action: NativeAssistantLocalAction }
+  | { kind: 'open_app'; appName: string };
 
 export interface NativeAssistantPlugin {
-  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string }>;
+  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string; appName?: string }>;
   parseAssistantResponse(options: { raw: string }): Promise<{
     reply: string;
     action: {
@@ -849,6 +850,9 @@ export async function nativeMatchAssistantLocalCommand(command: string): Promise
     }
     if (result.kind === 'device_control' && result.action) {
       return { kind: 'device_control', action: result.action as 'flashlight_on' | 'flashlight_off' | 'ringer_normal' | 'ringer_vibrate' | 'ringer_silent' | 'wifi_panel' | 'bluetooth_on' | 'bluetooth_settings' };
+    }
+    if (result.kind === 'open_app' && result.appName) {
+      return { kind: 'open_app', appName: result.appName };
     }
     return null;
   } catch {
