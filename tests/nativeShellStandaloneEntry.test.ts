@@ -25,6 +25,19 @@ const browserManager = readFileSync(
 
 assert.ok(shell.includes('class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost'),
   'The production UI Activity must be a standalone Android ComponentActivity.');
+
+const shellOnCreateAt = shell.indexOf('override fun onCreate(savedInstanceState: Bundle?)');
+const shellStartAt = shell.indexOf('private fun startNativeShell(', shellOnCreateAt);
+const shellOnCreate = shell.slice(shellOnCreateAt, shellStartAt);
+const startNativeShell = shell.slice(shellStartAt, shell.indexOf('private fun dispatchPendingAssistantWake()', shellStartAt));
+assert.ok(shellOnCreate.includes('NativeSalesRepository.sharedExecutor().execute')
+  && shellOnCreate.includes('NativeDatabaseBackupPlugin.captureBeforeRoomOpen(appContext)')
+  && shellOnCreate.includes('NativeLegacySecureVaultMigration.migrate(appContext)')
+  && shellOnCreate.includes('runOnUiThread'),
+  'Native Shell must finish pre-Room snapshot and secure-vault migration off the UI thread before opening Room.');
+assert.ok(startNativeShell.includes('setContent {')
+  && !shellOnCreate.includes('setContent {'),
+  'Compose screens must not open Room until background startup preparation has completed.');
 assert.ok(!shell.includes('BridgeActivity') && !shell.includes('getBridge()')
   && !shell.includes('evaluateJavascript'),
   'NativeShellActivity must not instantiate or call a Capacitor WebView bridge.');
