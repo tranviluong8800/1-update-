@@ -130,6 +130,9 @@ assert.ok(nativeDeleteHandler.includes('removeOrderCalendarReminders'), 'Order d
 assert.ok(app.includes('onSaveOrder={handleSaveOrderFromTab}'), 'TabOrders must use Native-first save.');
 assert.ok(app.includes('onUpdateOrder={handleUpdateOrderFromTab}'), 'TabOrders must use Native-first update.');
 assert.ok(app.includes('onDeleteOrder={handleDeleteOrderFromTab}'), 'TabOrders must use Native-first delete.');
+assert.ok(app.includes('edited = await handleUpdateOrderFromTab('), 'Voice-driven order edits must also commit through Native Room.');
+assert.ok(app.includes('const updated = await handleUpdateOrderFromTab('), 'Bank-transfer deposit matching must also commit through Native Room.');
+assert.ok(app.includes('const handleApplyDepositToExistingOrder = async ('), 'Transfer matching must wait for a confirmed Native save before clearing the alert.');
 
 // Existing React screens remain in place: only callback timing changes. This
 // protects the draft invoice preview that another change added to TabOrders.
