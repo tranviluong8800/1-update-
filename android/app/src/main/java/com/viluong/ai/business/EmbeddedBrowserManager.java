@@ -116,6 +116,10 @@ public final class EmbeddedBrowserManager {
     private WebView webView;
     private volatile NativeShellBrowserListener nativeShellBrowserListener;
     private final Map<String, Bundle> nativeShellTabStates = new HashMap<>();
+    // Independent state store for the legacy React browser; never shares Native Shell tab IDs.
+    private final Map<String, Bundle> legacyReactTabStates = new HashMap<>();
+    private String legacyReactActiveTabId = "";
+    private static final int MAX_LEGACY_REACT_TABS = 12;
     private final ExecutorService nativeShellTranslationExecutor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "vl-native-web-translation");
         thread.setDaemon(true);
@@ -2016,6 +2020,90 @@ public final class EmbeddedBrowserManager {
                 }
             } catch (Throwable t) {
                 emitEvent("error", safeUrl, currentTitle, 100, -1, "Không thể mở trình duyệt nội bộ trên thiết bị này.", inferPackageHint(safeUrl));
+            }
+        });
+        return true;
+    }
+
+    /**
+     * Switch the single legacy WebView between React-owned logical tabs while preserving
+     * each tab's independent WebView back/forward stack and page state.
+     */
+    public boolean switchLegacyReactTab(Activity activity, String tabId, String rawUrl,
+                                        int x, int y, int width, int height) {
+        String safeTabId = tabId == null ? "" : tabId.trim();
+        String safeUrl = normalizeSafeWebUrl(rawUrl);
+        if (activity == null || activity.isFinishing() || safeTabId.isEmpty() || safeTabId.length() > 128
+            || safeUrl == null || nativeShellBrowserActive) return false;
+        mainHandler.post(() -> {
+            try {
+                if (activity.isFinishing() || activity.isDestroyed() || nativeShellBrowserActive) return;
+                WebView wv = ensureWebView(activity);
+                applyBoundsInternal(x, y, width, height);
+                setVisibilityInternal(true);
+                if (safeTabId.equals(legacyReactActiveTabId)) {
+                    if (!safeUrl.equals(currentUrl)) {
+                        currentUrl = safeUrl;
+                        currentTitle = "";
+                        applySiteWebSettings(wv, safeUrl);
+                        wv.loadUrl(safeUrl);
+                    } else {
+                        emitEvent("shown", currentUrl, currentTitle, wv.getProgress(), 0, null, null);
+                    }
+                    return;
+                }
+                nativeShellPageGeneration++;
+                pauseMediaInWebViewInternal();
+                if (!legacyReactActiveTabId.isEmpty()) {
+                    Bundle previous = new Bundle();
+                    try {
+                        if (wv.saveState(previous) != null) {
+                            legacyReactTabStates.put(legacyReactActiveTabId, previous);
+                        }
+                    } catch (Throwable saveError) {
+                        android.util.Log.w("ViLuongWebView", "Could not save React browser tab state", saveError);
+                    }
+                }
+                legacyReactActiveTabId = safeTabId;
+                Bundle target = legacyReactTabStates.get(safeTabId);
+                wv.stopLoading();
+                boolean restored = false;
+                if (target != null) {
+                    try {
+                        Bundle restore = new Bundle(target);
+                        restore.setClassLoader(EmbeddedBrowserManager.class.getClassLoader());
+                        WebBackForwardList list = wv.restoreState(restore);
+                        restored = list != null && list.getCurrentItem() != null
+                            && safeUrl.equals(list.getCurrentItem().getUrl());
+                        if (restored) {
+                            currentUrl = list.getCurrentItem().getUrl();
+                            currentTitle = list.getCurrentItem().getTitle();
+                            applySiteWebSettings(wv, currentUrl);
+                        } else {
+                            legacyReactTabStates.remove(safeTabId);
+                        }
+                    } catch (Throwable restoreError) {
+                        legacyReactTabStates.remove(safeTabId);
+                        android.util.Log.w("ViLuongWebView", "Could not restore React browser tab state", restoreError);
+                    }
+                }
+                if (!restored) {
+                    currentUrl = safeUrl;
+                    currentTitle = "";
+                    applySiteWebSettings(wv, safeUrl);
+                    wv.loadUrl(safeUrl);
+                } else {
+                    emitEvent("shown", currentUrl, currentTitle, wv.getProgress(), 0, null, null);
+                }
+                while (legacyReactTabStates.size() > MAX_LEGACY_REACT_TABS) {
+                    String eldest = legacyReactTabStates.keySet().iterator().next();
+                    if (eldest.equals(legacyReactActiveTabId)) break;
+                    legacyReactTabStates.remove(eldest);
+                }
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongWebView", "Could not switch React browser tab", error);
+                emitEvent("error", safeUrl, currentTitle, 100, -1,
+                    "Không thể chuyển tab trình duyệt nội bộ.", inferPackageHint(safeUrl));
             }
         });
         return true;
