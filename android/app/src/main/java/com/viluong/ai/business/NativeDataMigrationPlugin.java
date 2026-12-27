@@ -186,6 +186,75 @@ public class NativeDataMigrationPlugin extends Plugin {
         });
     }
 
+    /** Save an order and its stock/customer projections as one Room transaction. */
+    @PluginMethod
+    public void saveOrderItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject value = call.getObject("record");
+        if (uid == null || value == null) {
+            call.reject("Thiếu phiên Firebase hợp lệ hoặc đơn hàng cần lưu.");
+            return;
+        }
+        boolean updateCustomerContact = Boolean.TRUE.equals(call.getBoolean("updateCustomerContact", false));
+        runDatabaseTask(call, () -> {
+            JSONObject record = new JSONObject(value.toString());
+            String id = requiredId(record, 0, "đơn hàng");
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            repository.saveOrderForReact(uid, record, updateCustomerContact);
+            JSONObject savedOrder = findRecordById(readTypedRows(uid, "orders"), id);
+            if (savedOrder == null) throw new IllegalStateException("Không đọc lại được đơn hàng vừa lưu trong Room.");
+            JSObject response = salesSnapshot(uid);
+            response.put("saved", true);
+            response.put("id", id);
+            response.put("order", savedOrder);
+            call.resolve(response);
+        });
+    }
+
+    /** Delete an order in Room; stock restoration and customer aggregate recalculation stay atomic. */
+    @PluginMethod
+    public void deleteOrderItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        String id = call.getString("id");
+        if (uid == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu phiên Firebase hợp lệ hoặc mã đơn hàng cần xóa.");
+            return;
+        }
+        String safeId = id.trim();
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            boolean exists = false;
+            for (JSONObject row : repository.orders(uid)) {
+                if (safeId.equals(row.optString("id", "").trim())) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (exists) repository.deleteOrder(uid, safeId);
+            JSObject response = salesSnapshot(uid);
+            response.put("deleted", exists);
+            response.put("id", safeId);
+            call.resolve(response);
+        });
+    }
+
+    private JSONObject findRecordById(JSONArray rows, String id) throws JSONException {
+        for (int index = 0; index < rows.length(); index++) {
+            JSONObject row = rows.optJSONObject(index);
+            if (row != null && id.equals(row.optString("id", "").trim())) return row;
+        }
+        return null;
+    }
+
+    /** Read all order/customer/inventory rows on the same serialized executor task as the mutation. */
+    private JSObject salesSnapshot(String uid) throws Exception {
+        JSObject response = new JSObject();
+        response.put("orders", readTypedRows(uid, "orders"));
+        response.put("customers", readTypedRows(uid, "customers"));
+        response.put("inventory", readTypedRows(uid, "inventory"));
+        return response;
+    }
+
     /** Save a customer through the canonical Room sales repository and return its recalculated snapshot. */
     @PluginMethod
     public void saveCustomerItem(PluginCall call) {
