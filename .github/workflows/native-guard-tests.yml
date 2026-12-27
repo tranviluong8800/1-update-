@@ -48,6 +48,7 @@ jobs:
           mkdir -p "$OUT"
 
           javac -encoding UTF-8 -d "$OUT" \
+            android/app/src/main/java/com/viluong/ai/business/NativeDirectVideoSource.java \
             android/app/src/main/java/com/viluong/ai/business/NativeBusinessRecordGuard.java \
             android/app/src/main/java/com/viluong/ai/business/NativeSnapshotImportGuard.java \
             android/app/src/main/java/com/viluong/ai/business/NativeDatabaseBackupCaptureGuard.java \
@@ -56,6 +57,7 @@ jobs:
             android/app/src/main/java/com/viluong/ai/business/NativeInventoryNameMatcher.java \
             android/app/src/main/java/com/viluong/ai/business/NativeRoomPiiProjection.java \
             android/app/src/main/java/com/viluong/ai/business/NativeMoneyFormatter.java \
+            android/app/src/test/java/com/viluong/ai/business/NativeDirectVideoSourceTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeBusinessRecordGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeSnapshotImportGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeDatabaseBackupCaptureGuardTest.java \
@@ -74,6 +76,7 @@ jobs:
           OUT="$RUNNER_TEMP/native-guard-tests"
           PACKAGE="com.viluong.ai.business"
 
+          java -cp "$OUT" "$PACKAGE.NativeDirectVideoSourceTest"
           java -cp "$OUT" "$PACKAGE.NativeBusinessRecordGuardTest"
           java -cp "$OUT" "$PACKAGE.NativeSnapshotImportGuardTest"
           java -cp "$OUT" "$PACKAGE.NativeDatabaseBackupCaptureGuardTest"
