@@ -41,6 +41,24 @@ public final class NativeAssistantPlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** Parse and normalize model action JSON in Native Android before it reaches React. */
+    @PluginMethod
+    public void parseAssistantResponse(PluginCall call) {
+        String raw = call.getString("raw", "");
+        try {
+            JSONObject parsed = NativeAssistantResponseParser.parse(raw);
+            call.resolve(new JSObject(parsed.toString()));
+        } catch (Throwable error) {
+            JSObject fallback = new JSObject();
+            fallback.put("reply", raw == null ? "" : raw.substring(0, Math.min(raw.length(), 4000)));
+            JSObject action = new JSObject();
+            action.put("type", "chat");
+            fallback.put("action", action);
+            fallback.put("parsed", false);
+            call.resolve(fallback);
+        }
+    }
+
     @PluginMethod
     public void executeGeminiFallback(PluginCall call) {
         final JSONObject request;
