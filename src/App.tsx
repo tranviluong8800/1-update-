@@ -1316,8 +1316,34 @@ export default function App() {
     // Exiting fullscreen video must restore the bottom navigation even when
     // the last vertical swipe left its independent auto-hide state enabled.
     const onVideoFullscreenExited = () => {
+      // Hard-clear fullscreen presentation state before React's next paint.
+      // Some Android WebViews can retain the body/html fullscreen class or the
+      // translated nav class after native orientation changes.
+      document.documentElement.classList.remove('vl-video-fullscreen-active');
+      document.body.classList.remove('vl-video-fullscreen-active');
+      const nav = bottomNavRef.current;
+      nav?.classList.remove('is-auto-hidden');
+      if (nav) {
+        nav.style.removeProperty('display');
+        nav.style.removeProperty('transform');
+        nav.style.visibility = 'visible';
+        nav.style.opacity = '1';
+        nav.style.pointerEvents = 'auto';
+      }
+      const main = mainScrollRef.current;
+      main?.classList.remove('app-main-scroll-region-nav-hidden');
       videoNavForceVisibleRef.current = true;
       setBottomNavAutoHidden(false);
+      // Re-measure after the orientation/viewport restoration and React paint.
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const canvas = nav?.closest('.app-canvas') as HTMLElement | null;
+          if (nav && canvas) {
+            canvas.style.setProperty('--vl-bottom-nav-height', `${nav.getBoundingClientRect().height}px`);
+          }
+          window.dispatchEvent(new Event('resize'));
+        });
+      });
     };
     window.addEventListener('vl-video-fullscreen-exited', onVideoFullscreenExited);
     return () => window.removeEventListener('vl-video-fullscreen-exited', onVideoFullscreenExited);
