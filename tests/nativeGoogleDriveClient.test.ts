@@ -17,6 +17,10 @@ const login = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeLoginActivity.kt',
   'utf8',
 );
+const credentialGuard = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeCredentialFieldGuard.java',
+  'utf8',
+);
 
 for (const operation of ['listBackups', 'uploadBackup', 'downloadBackup', 'deleteBackup']) {
   assert.ok(client.includes(`fun ${operation}(`), `Native Drive must implement ${operation}.`);
@@ -56,9 +60,10 @@ assert.ok(router.includes('"settings:restoreBackup"')
   && router.includes('restoreNativeSnapshot'),
   'JSON and Drive restores must both enter the native Room restore path.');
 assert.ok(router.includes('sanitizeBackupSettings')
-  && router.includes('normalized.contains("apikey")')
-  && router.includes('normalized.endsWith("token")'),
-  'Backup settings must exclude API keys and OAuth tokens.');
+  && router.includes('NativeCredentialFieldGuard.isSensitiveKey(key)')
+  && credentialGuard.includes('normalized.contains("apikey")')
+  && credentialGuard.includes('normalized.endsWith("token")'),
+  'Backup settings must use the shared case-normalized API key and OAuth token guard.');
 
 assert.ok(login.includes('NativeGoogleDriveTokenVault.save')
   && login.includes('NativeGoogleDriveTokenVault.get'),
