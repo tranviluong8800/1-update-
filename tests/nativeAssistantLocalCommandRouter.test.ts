@@ -22,6 +22,14 @@ assert.ok(router.includes('JSONObject().put("kind", "stop_notification_reading")
 assert.ok(router.includes('.put("kind", "media_control")')
   && router.includes('.put("action", mediaAction)'),
   'Media commands must return a typed action without taking over React media presentation.');
+assert.ok(router.includes('flashlight_on') && router.includes('flashlight_off')
+  && router.includes('ringer_silent') && router.includes('bluetooth_settings'),
+  'Native router must classify supported flashlight, ringer and Bluetooth commands.');
+assert.ok(router.includes('.put("kind", "device_control")')
+  && router.includes('.put("kind", "system_screen")'),
+  'Device controls and Android settings navigation must remain distinct Native intent types.');
+assert.ok(router.includes('command == "mo cai dat" || command == "vao cai dat"'),
+  'Generic Settings must not swallow specific Wi-Fi, Bluetooth or device settings commands.');
 assert.ok(plugin.includes('public void matchLocalCommand(PluginCall call)')
   && plugin.includes('NativeAssistantLocalCommandRouter.match('),
   'The existing NativeAssistant Capacitor plugin must expose the local command router.');
