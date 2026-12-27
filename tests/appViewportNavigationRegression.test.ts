@@ -54,11 +54,11 @@ assert.ok(
   'The mobile shell must size its main region and measured seven-tab footer as one flex column.'
 );
 
-const navRule = css.match(/\\.vl-bottom-nav\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+const navRule = css.match(/\.vl-bottom-nav\s*\{([^}]*)\}/)?.[1] ?? '';
 assert.ok(
   navRule.includes('min-height: 98px') &&
   navRule.includes('env(safe-area-inset-bottom') &&
-  !/position\\s*:\\s*(absolute|fixed)/.test(navRule),
+  !/position\s*:\s*(absolute|fixed)/.test(navRule),
   'The seven-tab footer must retain its minimum height, include the bottom safe area, and stay in normal flow.'
 );
 assert.ok(
