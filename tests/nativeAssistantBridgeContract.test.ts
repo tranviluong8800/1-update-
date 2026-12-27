@@ -16,6 +16,8 @@ for (const value of ['vl_secure_api_vault', 'api_slots_enc', 'ViLuongApiVaultAes
 }
 assert.ok(vault.includes('getExisting') === false, 'Read-only vault access must not create or rotate Keystore keys.');
 assert.ok(vault.includes('KeyStore.getInstance("AndroidKeyStore")'));
+assert.ok(vault.includes('import java.security.KeyStoreException;'));
+assert.ok(!vault.includes('import android.security.keystore.KeyStoreException;'));
 assert.ok(vault.includes('Cipher.DECRYPT_MODE'));
 assert.ok(!vault.includes('.edit()') && !vault.includes('putString(') && !vault.includes('remove('),
   'Native API vault reader must never mutate or clear saved credentials.');

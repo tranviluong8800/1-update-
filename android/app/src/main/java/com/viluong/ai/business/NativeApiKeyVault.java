@@ -2,7 +2,7 @@ package com.viluong.ai.business;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.security.keystore.KeyStoreException;
+import java.security.KeyStoreException;
 import android.util.Base64;
 
 import org.json.JSONArray;
