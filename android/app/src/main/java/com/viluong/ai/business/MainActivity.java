@@ -989,6 +989,7 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
         // Keep this registration lightweight; Firebase and persisted service configuration are deferred.
         try {
             registerPlugin(ViLuongBridgePlugin.class);
+            registerPlugin(NativeAssistantPlugin.class);
             registerPlugin(NativeDataMigrationPlugin.class);
             registerPlugin(NativeDatabaseBackupPlugin.class);
             registerPlugin(NativeGoogleDrivePlugin.class);

@@ -177,6 +177,30 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   error?: string;
 }
 
+export interface NativeAssistantPlugin {
+  executeProvider(options: {
+    slotId: string;
+    systemPrompt: string;
+    userPrompt: string;
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+    imageBase64?: string;
+    mimeType?: string;
+    expectJson?: boolean;
+    temperature?: number;
+    timeoutMs?: number;
+  }): Promise<{
+    ok: boolean;
+    text?: string;
+    provider?: string;
+    slotId?: string;
+    slotIndex?: number;
+    model?: string;
+    statusCode?: number;
+    errorCode?: string;
+    message?: string;
+  }>;
+}
+
 export interface NativeGoogleDrivePlugin {
   saveAccessToken(options: { token: string; expiresInSeconds: number; accountUid: string }): Promise<{ saved: boolean; expiresAt?: number; accountUid?: string }>;
   getAccessToken(): Promise<{ token: string; valid: boolean; expiresAt: number; accountUid: string }>;
@@ -725,10 +749,40 @@ const NativeGoogleDrive = Capacitor.isNativePlatform()
   ? registerPlugin<NativeGoogleDrivePlugin>('NativeGoogleDrive')
   : null;
 
+const NativeAssistant = Capacitor.isNativePlatform()
+  ? registerPlugin<NativeAssistantPlugin>('NativeAssistant')
+  : null;
+
 const NativeDataMigration = Capacitor.isNativePlatform() ? registerPlugin<NativeDataMigrationPlugin>('NativeDataMigration') : null;
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+/** Calls Android AI transport by vault slot ID; API Key material never leaves Android. */
+export async function nativeExecuteAssistantProvider(options: {
+  slotId: string;
+  systemPrompt: string;
+  userPrompt: string;
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+  imageBase64?: string;
+  mimeType?: string;
+  expectJson?: boolean;
+  temperature?: number;
+  timeoutMs?: number;
+}): Promise<{
+  ok: boolean;
+  text?: string;
+  provider?: string;
+  slotId?: string;
+  slotIndex?: number;
+  model?: string;
+  statusCode?: number;
+  errorCode?: string;
+  message?: string;
+} | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  return NativeAssistant.executeProvider(options);
 }
 
 export async function nativeShowAppLiveUpdateNotice(options: { title?: string; message: string; severity?: string; durationMs?: number }): Promise<boolean> {

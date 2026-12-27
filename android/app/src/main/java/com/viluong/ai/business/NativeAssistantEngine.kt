@@ -33,6 +33,212 @@ internal object NativeAssistantEngine {
 
     data class ChatMessage(val role: String, val text: String)
 
+    private class NativeAssistantHttpException(val statusCode: Int, message: String) : IllegalStateException(message)
+
+    /** One-slot transport using the existing encrypted API vault. React never sends API Key material. */
+    @JvmStatic
+    fun completeConfiguredSlot(context: Context, request: JSONObject): JSONObject {
+        return try {
+            val slotId = request.optString("slotId").trim()
+            require(slotId.isNotEmpty()) { "Thiếu ID khe API Key." }
+            val config = NativeApiKeyVault.readConfig(context)
+            val slots = config.optJSONArray("slots") ?: JSONArray()
+            var selected: JSONObject? = null
+            for (index in 0 until slots.length()) {
+                val candidate = slots.optJSONObject(index) ?: continue
+                if (candidate.optString("id") == slotId) { selected = candidate; break }
+            }
+            val slot = selected ?: throw IllegalStateException("Không tìm thấy khe API Key trong Android Keystore.")
+            if (!slot.optBoolean("enabled", true) || slot.optString("status") == "disabled") {
+                throw IllegalStateException("Khe API Key này đang bị tắt.")
+            }
+            val apiKey = slot.optString("apiKey").trim()
+            require(apiKey.length > 5) { "Khe API Key chưa có khóa hợp lệ." }
+            val systemPrompt = request.optString("systemPrompt")
+            val userPrompt = request.optString("userPrompt")
+            require(systemPrompt.isNotBlank() && userPrompt.isNotBlank()) { "Thiếu nội dung yêu cầu AI." }
+
+            val provider = slot.optString("provider", "gemini").lowercase()
+            val rawModel = slot.optString("model").trim().ifBlank { defaultModel(provider) }
+            val model = if (provider == "gemini") {
+                val normalized = rawModel.trimStart('/')
+                    .replace(Regex("^models/", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex(":generateContent$", RegexOption.IGNORE_CASE), "")
+                if (normalized.matches(Regex("^(gemini-pro|gemini-pro-vision|gemini-1\\.0-.*|gemini-1\\.5-.*|gemini-2\\.0-.*|gemini-4-hydrogen)$", RegexOption.IGNORE_CASE))) {
+                    "gemini-2.5-flash"
+                } else normalized.ifBlank { "gemini-2.5-flash" }
+            } else rawModel
+
+            val history = JSONArray()
+            val inputHistory = request.optJSONArray("history") ?: JSONArray()
+            for (index in 0 until inputHistory.length()) {
+                val item = inputHistory.optJSONObject(index) ?: continue
+                val itemText = item.optString("text")
+                if (itemText.isBlank()) continue
+                history.put(JSONObject()
+                    .put("role", if (item.optString("role") == "assistant") "assistant" else "user")
+                    .put("text", itemText))
+            }
+            val timeoutMs = request.optInt("timeoutMs", CONNECT_TIMEOUT_MS).coerceIn(5_000, 120_000)
+            val temperature = request.optDouble("temperature", 0.4).coerceIn(0.0, 2.0)
+            val imageBase64 = request.optString("imageBase64").trim()
+            val mimeType = request.optString("mimeType").trim().ifBlank { "image/jpeg" }
+            val answer = requestConfiguredProvider(
+                slot, provider, apiKey, model, systemPrompt, userPrompt, history,
+                request.optBoolean("expectJson", false), temperature, timeoutMs, imageBase64, mimeType
+            )
+            if (answer.isBlank()) throw IllegalStateException("Nhà cung cấp AI trả về nội dung rỗng.")
+            JSONObject()
+                .put("ok", true).put("text", answer).put("provider", provider)
+                .put("slotId", slotId).put("slotIndex", slot.optInt("slotIndex", 1)).put("model", model)
+        } catch (error: Throwable) {
+            val statusCode = (error as? NativeAssistantHttpException)?.statusCode ?: 0
+            JSONObject()
+                .put("ok", false)
+                .put("statusCode", statusCode)
+                .put("errorCode", if (statusCode == 401 || statusCode == 403) "AUTH_INVALID" else if (statusCode == 402 || statusCode == 429) "QUOTA_EXHAUSTED" else "NATIVE_AI_ERROR")
+                .put("message", error.message?.take(700).orEmpty().ifBlank { "Không thể gọi AI bằng Native Android." })
+        }
+    }
+
+    private fun requestConfiguredProvider(
+        slot: JSONObject, provider: String, apiKey: String, model: String,
+        systemPrompt: String, userPrompt: String, history: JSONArray,
+        expectJson: Boolean, temperature: Double, timeoutMs: Int,
+        imageBase64: String, mimeType: String
+    ): String = when (provider) {
+        "gemini" -> requestConfiguredGemini(apiKey, model, systemPrompt, userPrompt, history,
+            expectJson, temperature, timeoutMs, imageBase64, mimeType)
+        "anthropic" -> requestConfiguredAnthropic(apiKey, model, systemPrompt, userPrompt, history,
+            timeoutMs, imageBase64, mimeType)
+        "openai", "openrouter", "groq", "deepseek", "custom" ->
+            requestConfiguredOpenAiCompatible(slot, provider, apiKey, model, systemPrompt, userPrompt,
+                history, expectJson, temperature, timeoutMs, imageBase64, mimeType)
+        else -> throw IllegalArgumentException("Nhà cung cấp AI '$provider' chưa được hỗ trợ trong Android.")
+    }
+
+    private fun requestConfiguredGemini(
+        apiKey: String, model: String, systemPrompt: String, userPrompt: String,
+        history: JSONArray, expectJson: Boolean, temperature: Double, timeoutMs: Int,
+        imageBase64: String, mimeType: String
+    ): String {
+        val parts = JSONArray()
+        if (imageBase64.isNotBlank()) {
+            parts.put(JSONObject().put("inlineData", JSONObject()
+                .put("mimeType", mimeType)
+                .put("data", imageBase64.replace(Regex("^data:[^;]+;base64,"), ""))))
+        }
+        val historyBlock = buildString {
+            for (index in (history.length() - 6).coerceAtLeast(0) until history.length()) {
+                val item = history.optJSONObject(index) ?: continue
+                if (isNotEmpty()) append('\n')
+                append(if (item.optString("role") == "assistant") "Trợ lý" else "Người dùng")
+                    .append(": ").append(item.optString("text"))
+            }
+        }
+        parts.put(JSONObject().put("text", if (historyBlock.isBlank()) userPrompt else "$historyBlock\n\n$userPrompt"))
+        val generation = JSONObject().put("temperature", temperature).put("maxOutputTokens", 2048)
+        if (expectJson) generation.put("responseMimeType", "application/json")
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", generation)
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
+            URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8")
+        val result = postJson(endpoint, body, emptyMap(), timeoutMs, timeoutMs)
+        val candidates = result.optJSONArray("candidates") ?: JSONArray()
+        val candidate = candidates.optJSONObject(0) ?: throw providerError(result)
+        val responseParts = candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+        return buildString {
+            for (index in 0 until responseParts.length()) {
+                append(responseParts.optJSONObject(index)?.optString("text").orEmpty())
+            }
+        }.trim().also { if (it.isBlank()) throw IllegalStateException("Gemini không trả về nội dung văn bản.") }
+    }
+
+    private fun requestConfiguredOpenAiCompatible(
+        slot: JSONObject, provider: String, apiKey: String, model: String,
+        systemPrompt: String, userPrompt: String, history: JSONArray,
+        expectJson: Boolean, temperature: Double, timeoutMs: Int,
+        imageBase64: String, mimeType: String
+    ): String {
+        val base = when (provider) {
+            "openai" -> "https://api.openai.com/v1"
+            "openrouter" -> "https://openrouter.ai/api/v1"
+            "groq" -> "https://api.groq.com/openai/v1"
+            "deepseek" -> "https://api.deepseek.com/chat/completions"
+            else -> slot.optString("baseUrl").trim().ifBlank { "https://api.together.xyz/v1/chat/completions" }
+        }
+        val endpoint = normalizeChatEndpoint(base)
+        require(endpoint.startsWith("https://", true)) { "API Base URL phải dùng HTTPS để bảo vệ API Key." }
+        val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
+        for (index in (history.length() - 6).coerceAtLeast(0) until history.length()) {
+            val item = history.optJSONObject(index) ?: continue
+            messages.put(JSONObject()
+                .put("role", if (item.optString("role") == "assistant") "assistant" else "user")
+                .put("content", item.optString("text")))
+        }
+        val userContent: Any = if (imageBase64.isNotBlank()) {
+            val encoded = if (imageBase64.startsWith("data:")) imageBase64 else "data:$mimeType;base64,$imageBase64"
+            JSONArray()
+                .put(JSONObject().put("type", "text").put("text", userPrompt))
+                .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", encoded)))
+        } else userPrompt
+        messages.put(JSONObject().put("role", "user").put("content", userContent))
+        val payload = JSONObject().put("model", model).put("messages", messages)
+            .put("temperature", temperature).put("max_tokens", 2048)
+        if (expectJson && provider in setOf("openai", "groq", "deepseek")) {
+            payload.put("response_format", JSONObject().put("type", "json_object"))
+        }
+        val headers = LinkedHashMap<String, String>()
+        headers["Authorization"] = "Bearer $apiKey"
+        if (provider == "openrouter") {
+            headers["HTTP-Referer"] = "https://viluong.business"
+            headers["X-Title"] = "Vi Luong Business"
+        }
+        val result = postJson(endpoint, payload, headers, timeoutMs, timeoutMs)
+        val choices = result.optJSONArray("choices") ?: JSONArray()
+        val first = choices.optJSONObject(0) ?: throw providerError(result)
+        return first.optJSONObject("message")?.optString("content").orEmpty().trim()
+            .also { if (it.isBlank()) throw IllegalStateException("$provider không trả về nội dung văn bản.") }
+    }
+
+    private fun requestConfiguredAnthropic(
+        apiKey: String, model: String, systemPrompt: String, userPrompt: String,
+        history: JSONArray, timeoutMs: Int, imageBase64: String, mimeType: String
+    ): String {
+        val messages = JSONArray()
+        for (index in (history.length() - 6).coerceAtLeast(0) until history.length()) {
+            val item = history.optJSONObject(index) ?: continue
+            messages.put(JSONObject()
+                .put("role", if (item.optString("role") == "assistant") "assistant" else "user")
+                .put("content", item.optString("text")))
+        }
+        val content = JSONArray()
+        if (imageBase64.isNotBlank()) {
+            content.put(JSONObject().put("type", "image")
+                .put("source", JSONObject().put("type", "base64").put("media_type", mimeType)
+                    .put("data", imageBase64.replace(Regex("^data:[^;]+;base64,"), ""))))
+        }
+        content.put(JSONObject().put("type", "text").put("text", userPrompt))
+        messages.put(JSONObject().put("role", "user").put("content", content))
+        val body = JSONObject().put("model", model).put("system", systemPrompt)
+            .put("max_tokens", 2048).put("messages", messages)
+        val result = postJson(
+            "https://api.anthropic.com/v1/messages", body,
+            mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01"),
+            timeoutMs, timeoutMs
+        )
+        val responseParts = result.optJSONArray("content") ?: JSONArray()
+        return buildString {
+            for (index in 0 until responseParts.length()) {
+                val part = responseParts.optJSONObject(index) ?: continue
+                if (part.optString("type") == "text") append(part.optString("text"))
+            }
+        }.trim().also { if (it.isBlank()) throw IllegalStateException("Anthropic không trả về nội dung văn bản.") }
+    }
+
+
     fun reply(context: Context, history: List<ChatMessage>): String {
         val config = try {
             NativeSettingsStore.getJson(context, "vl_api_key_manager_v1")
@@ -191,14 +397,16 @@ internal object NativeAssistantEngine {
     private fun postJson(
         endpoint: String,
         body: JSONObject,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS
     ): JSONObject {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
                 doOutput = true
                 useCaches = false
                 // API credentials are sent in headers or query parameters. Never
@@ -214,7 +422,7 @@ internal object NativeAssistantEngine {
             }
             val status = connection.responseCode
             if (status in 300..399) {
-                throw IllegalStateException("Máy chủ API chuyển hướng yêu cầu; đã chặn để bảo vệ API Key.")
+                throw NativeAssistantHttpException(302, "Máy chủ API chuyển hướng yêu cầu; đã chặn để bảo vệ API Key.")
             }
             val stream: InputStream? = if (status in 200..299) connection.inputStream else connection.errorStream
             val responseText = stream?.use(::readLimited).orEmpty()
@@ -222,7 +430,7 @@ internal object NativeAssistantEngine {
             if (status !in 200..299) {
                 val details = parsed.optJSONObject("error")?.optString("message")
                     ?: parsed.optString("message").ifBlank { responseText.take(360) }
-                throw IllegalStateException("HTTP $status: ${details.ifBlank { "Nhà cung cấp từ chối yêu cầu." }}")
+                throw NativeAssistantHttpException(status, "HTTP $status: ${details.ifBlank { "Nhà cung cấp từ chối yêu cầu." }}")
             }
             return parsed
         } finally {

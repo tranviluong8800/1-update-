@@ -7,7 +7,12 @@ import {
   ApiRoutingMode,
   Customer,
 } from '../types/app';
-import { getBridge, isNativeAndroid, nativeGetInternetConnectivity } from '../utils/capacitorBridge';
+import {
+  getBridge,
+  isNativeAndroid,
+  nativeExecuteAssistantProvider,
+  nativeGetInternetConnectivity,
+} from '../utils/capacitorBridge';
 import {
   AI_MAX_TRANSIENT_RETRIES,
   AiErrorCategory,
@@ -825,6 +830,35 @@ async function callProviderDirectHttps(
   slot: ApiKeySlot,
   req: UnifiedAiRequest
 ): Promise<string> {
+  // Android resolves credentials from Keystore by slot ID; React never forwards the API Key.
+  if (isNativeAndroid() && !getApiBaseUrl()) {
+    await flushNativeApiKeyVaultWrites();
+    const nativeResult = await nativeExecuteAssistantProvider({
+      slotId: slot.id,
+      systemPrompt: req.systemPrompt,
+      userPrompt: req.userPrompt,
+      history: req.history,
+      imageBase64: req.imageBase64,
+      mimeType: req.mimeType,
+      expectJson: req.expectJson,
+      temperature: req.temperature,
+      timeoutMs: req.timeoutMs ?? ONLINE_AI_TIMEOUT_MS,
+    });
+    if (!nativeResult) {
+      throw new ProviderCallError('Native Assistant Bridge chưa được nạp; yêu cầu không được gửi qua WebView.', 503, 'transient');
+    }
+    if (!nativeResult.ok) {
+      throw classifyError(
+        Number(nativeResult.statusCode || 0),
+        nativeResult.message || 'Native Android không gọi được nhà cung cấp AI.',
+        { rawCode: nativeResult.errorCode, endpoint: AI_PROVIDER_PRESETS[slot.provider].defaultBaseUrl }
+      );
+    }
+    const nativeText = String(nativeResult.text || '').trim();
+    if (!nativeText) throw new ProviderCallError('Native Android nhận được phản hồi AI rỗng.', 502, 'transient');
+    return nativeText;
+  }
+
   const timeoutMs = req.timeoutMs ?? ONLINE_AI_TIMEOUT_MS;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
