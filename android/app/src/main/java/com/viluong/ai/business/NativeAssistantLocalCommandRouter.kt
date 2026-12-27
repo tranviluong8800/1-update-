@@ -128,7 +128,7 @@ internal object NativeAssistantLocalCommandRouter {
             (command.contains("am luong") || command.contains("to len") || command.contains("nho lai"))
         ) {
             val setMatch = Regex(
-                """(?:dat|chinh|de)\\s+am\\s+luong\\s+(?:chuong|thong bao|bao thuc|cuoc goi|dam thoai)\\s*(?:ve|muc)?\\s*(\\d{1,3})\\s*%?"""
+                """(?:dat|chinh|de)\s+am\s+luong\s+(?:chuong|thong bao|bao thuc|cuoc goi|dam thoai)\s*(?:ve|muc)?\s*(\d{1,3})\s*%?"""
             ).find(command)
             val operation = when {
                 setMatch != null -> "set"
@@ -151,7 +151,7 @@ internal object NativeAssistantLocalCommandRouter {
         }
 
         val mediaVolumeSet = Regex(
-            """(?:dat|chinh|de)\\s+am\\s+luong\\s*(?:nhac|phim|media)?\\s*(?:len|xuong|ve|thanh)?\\s*(\\d{1,3})\\s*%?"""
+            """(?:dat|chinh|de)\s+am\s+luong\s*(?:nhac|phim|media)?\s*(?:len|xuong|ve|thanh)?\s*(\d{1,3})\s*%?"""
         ).find(command)
         if (mediaVolumeSet != null) {
             return JSONObject()
