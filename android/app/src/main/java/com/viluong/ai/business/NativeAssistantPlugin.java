@@ -21,6 +21,26 @@ public final class NativeAssistantPlugin extends Plugin {
     });
 
 
+
+    /** Deterministic navigation intent recognition runs in Native Android, not in the WebView. */
+    @PluginMethod
+    public void matchNavigationCommand(PluginCall call) {
+        String command = call.getString("command", "");
+        NativeAssistantNavigationCommands.Route route = NativeAssistantNavigationCommands.INSTANCE.match(command);
+        JSObject result = new JSObject();
+        if (route == null) {
+            result.put("matched", false);
+        } else {
+            result.put("matched", true);
+            result.put("destination", route.getDestination());
+            result.put("spokenReply", route.getSpokenReply());
+            String destination = route.getDestination();
+            String tab = destination.startsWith("sales_") ? "sales" : destination;
+            result.put("tab", tab);
+        }
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void executeGeminiFallback(PluginCall call) {
         final JSONObject request;
