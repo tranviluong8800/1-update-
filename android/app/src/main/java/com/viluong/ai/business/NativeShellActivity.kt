@@ -82,7 +82,7 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Protect any pre-existing Room file before native Compose screens open it.
-        NativeDatabaseBackupCaptureGuard.captureBeforeRoom(this)
+        NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this)
         browserPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
         ) { results ->
