@@ -60,12 +60,15 @@ const inventoryRoute = section(app, "{salesSection === 'inventory' && (", "{sale
 const addHandler = section(inventoryRoute, 'onAddItem={async (item) => {', 'onUpdateItem={async (id, item) => {');
 assert.ok(addHandler.includes('await nativeSaveInventoryItem(uid, createdItem)'), 'New inventory rows must be saved to Room before publishing React state.');
 assert.ok(addHandler.indexOf('await nativeSaveInventoryItem') < addHandler.indexOf('setInventory('), 'React must not show a saved row before the Room write succeeds.');
+assert.ok(addHandler.includes('!businessHydrationReady') && addHandler.indexOf('!businessHydrationReady') < addHandler.indexOf('await nativeSaveInventoryItem'), 'Inventory creation must be blocked until the full Room snapshot is hydrated.');
 const updateHandler = section(inventoryRoute, 'onUpdateItem={async (id, item) => {', 'onDeleteItem={async (id) => {');
 assert.ok(updateHandler.includes('await nativeSaveInventoryItem(uid, updatedItem)'), 'Inventory edits must be saved to Room before React state changes.');
 assert.ok(updateHandler.indexOf('await nativeSaveInventoryItem') < updateHandler.indexOf('setInventory('), 'React must not publish an inventory edit before Room confirms it.');
+assert.ok(updateHandler.includes('!businessHydrationReady') && updateHandler.indexOf('!businessHydrationReady') < updateHandler.indexOf('await nativeSaveInventoryItem'), 'Inventory edits must be blocked until the full Room snapshot is hydrated.');
 const deleteHandler = section(inventoryRoute, 'onDeleteItem={async (id) => {', 'onQuickCreateOrder=');
 assert.ok(deleteHandler.includes('await nativeDeleteInventoryItem(uid, id)'), 'Android deletion must be executed through Native Room.');
 assert.ok(deleteHandler.indexOf('await nativeDeleteInventoryItem') < deleteHandler.indexOf('persistBusinessDeletionMarker'), 'The local deletion marker is written only after Native Room accepts the delete.');
+assert.ok(deleteHandler.includes('!businessHydrationReady') && deleteHandler.indexOf('!businessHydrationReady') < deleteHandler.indexOf('await nativeDeleteInventoryItem'), 'Inventory deletion must be blocked until the full Room snapshot is hydrated.');
 assert.ok(deleteHandler.includes('await nativeSaveInventoryItem(uid, targetItem)'), 'Failed local tombstone persistence must restore the just-deleted Room row.');
 assert.ok(deleteHandler.includes("title: 'Chưa xóa máy'") && deleteHandler.includes('return false;'), 'Rejected or rolled-back deletion must not close the React confirmation as a success.');
 
