@@ -110,6 +110,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
     @Override public void onCreate() {
         super.onCreate();
+        // Media3 is the exclusive system MediaSession owner for native direct streams.
+        AiForegroundService.setMedia3SessionOwner(this, true);
         trackSelector = new DefaultTrackSelector(this);
         player = new ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
@@ -560,6 +562,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 .putBoolean(KEY_IS_PLAYING, false)
                 .apply();
         } catch (Throwable ignored) {}
+        // Release exclusive ownership so browser/YouTube playback may publish its legacy session.
+        AiForegroundService.setMedia3SessionOwner(this, false);
         super.onDestroy();
     }
 
