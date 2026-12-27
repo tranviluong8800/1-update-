@@ -69,6 +69,20 @@ public final class NativeAssistantPlugin extends Plugin {
         call.resolve(matched);
     }
 
+    /** Build bounded business context and assistant prompts in Native Android. */
+    @PluginMethod
+    public void buildAssistantTurnPrompt(PluginCall call) {
+        try {
+            JSONObject request = new JSONObject(call.getData().toString());
+            JSONObject result = NativeAssistantTurnPromptBuilder.build(request);
+            call.resolve(new JSObject(result.toString()));
+        } catch (Throwable error) {
+            call.reject(error.getMessage() == null
+                ? "Không thể dựng ngữ cảnh Trợ lý AI Native."
+                : error.getMessage());
+        }
+    }
+
     /** Parse and normalize model action JSON in Native Android before it reaches React. */
     @PluginMethod
     public void parseAssistantResponse(PluginCall call) {
