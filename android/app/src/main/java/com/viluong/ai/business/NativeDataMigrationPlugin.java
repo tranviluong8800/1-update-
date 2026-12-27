@@ -186,6 +186,63 @@ public class NativeDataMigrationPlugin extends Plugin {
         });
     }
 
+    /** Save a customer through the canonical Room sales repository and return its recalculated snapshot. */
+    @PluginMethod
+    public void saveCustomerItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject value = call.getObject("record");
+        if (uid == null || value == null) {
+            call.reject("Thiếu phiên Firebase hợp lệ hoặc hồ sơ khách hàng cần lưu.");
+            return;
+        }
+        runDatabaseTask(call, () -> {
+            JSONObject record = new JSONObject(value.toString());
+            String id = requiredId(record, 0, "khách hàng");
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            repository.saveCustomer(uid, record);
+            JSONObject saved = null;
+            for (JSONObject row : repository.customers(uid)) {
+                if (id.equals(row.optString("id", "").trim())) {
+                    saved = row;
+                    break;
+                }
+            }
+            if (saved == null) throw new IllegalStateException("Không đọc lại được hồ sơ khách hàng vừa lưu trong Room.");
+            JSObject response = new JSObject();
+            response.put("saved", true);
+            response.put("id", id);
+            response.put("record", saved);
+            call.resolve(response);
+        });
+    }
+
+    /** Delete a customer only when the Room repository confirms no linked order history would be orphaned. */
+    @PluginMethod
+    public void deleteCustomerItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        String id = call.getString("id");
+        if (uid == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu phiên Firebase hợp lệ hoặc mã khách hàng cần xóa.");
+            return;
+        }
+        String safeId = id.trim();
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            boolean exists = false;
+            for (JSONObject row : repository.customers(uid)) {
+                if (safeId.equals(row.optString("id", "").trim())) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (exists) repository.deleteCustomer(uid, safeId);
+            JSObject response = new JSObject();
+            response.put("deleted", exists);
+            response.put("id", safeId);
+            call.resolve(response);
+        });
+    }
+
     /** Save one inventory row through the same transactional Room repository used by Native Sales. */
     @PluginMethod
     public void saveInventoryItem(PluginCall call) {
