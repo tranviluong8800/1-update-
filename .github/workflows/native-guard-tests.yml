@@ -84,3 +84,10 @@ jobs:
           java -cp "$OUT" "$PACKAGE.NativeMoneyFormatterTest"
 
           echo "All isolated Native data integrity guard tests passed."
+
+  build-apk:
+    name: Build Android APK after Native Guard success
+    needs: native-data-guards
+    if: ${{ success() }}
+    uses: ./.github/workflows/build-apk.yml
+    secrets: inherit
