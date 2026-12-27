@@ -1337,14 +1337,14 @@ export async function nativeCallPhone(phone: string, contactName = ''): Promise<
 }
 
 export async function nativeOpenZaloProfile(phone: string): Promise<boolean> {
-  const normalized = normalizeVNPhone(phone || '').replace(/[^\\d]/g, '');
+  const normalized = normalizeVNPhone(phone || '').replace(/[^\d]/g, '');
   if (!normalized || normalized.length < 9) return false;
 
   // Zalo profile links use the international number without the leading "+".
   const zaloNumber = normalized.startsWith('0')
     ? `84${normalized.slice(1)}`
     : normalized;
-  if (!/^84\\d{9,10}$/.test(zaloNumber)) return false;
+  if (!/^84\d{9,10}$/.test(zaloNumber)) return false;
 
   return nativeOpenExternalUrl(`https://zalo.me/${zaloNumber}`);
 }
