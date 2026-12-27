@@ -500,6 +500,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       setVideoFullscreenControlsVisible(true);
       window.requestAnimationFrame(() => revealVideoFullscreenControls());
     } else {
+      window.dispatchEvent(new Event('vl-video-fullscreen-exited'));
       videoControlsInteractingRef.current = false;
       setVideoControlsInteracting(false);
       setVideoFullscreenControlsVisible(true);
