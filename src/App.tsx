@@ -69,6 +69,8 @@ import {
   nativeConsumePendingNativeShellTab,
   nativeReadBusinessRecordsFromRoom,
   nativeSyncBusinessRecordsToRoom,
+  nativeSaveCustomerItem,
+  nativeDeleteCustomerItem,
   nativeSaveInventoryItem,
   nativeDeleteInventoryItem,
   nativeGetCurrentGps,
@@ -6949,12 +6951,35 @@ export default function App() {
                           }}
                           onEditOrder={(ord) => handleEditOrderFromList(ord)}
                           onDeleteOrder={handleDeleteOrder}
-                          onDeleteCustomer={(customer) => {
+                          onDeleteCustomer={async (customer) => {
                             const currentCustomers = safeArray<Customer>(customersRef.current);
                             const targetCustomer = currentCustomers.find((item) => item.id === customer.id);
                             if (!targetCustomer) return false;
-                            if (!persistBusinessDeletionMarker('customers', targetCustomer.id, googleProfile?.uid)) {
-                              showCapsuleNotice({ severity: 'error', title: 'Chưa xóa khách hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Kiểm tra dung lượng bộ nhớ ứng dụng rồi thử lại.' });
+                            const uid = String(googleProfile?.uid || '').trim();
+                            if (isNativeAndroid() && uid && !businessHydrationReady) {
+                              showCapsuleNotice({ severity: 'warning', title: 'Khách hàng đang đồng bộ', message: 'Dữ liệu bán hàng chưa xác minh xong trong Room. Chưa xóa hồ sơ để tránh ghi đè dữ liệu.' });
+                              return false;
+                            }
+                            if (isNativeAndroid() && uid) {
+                              try {
+                                const deleted = await nativeDeleteCustomerItem(uid, targetCustomer.id);
+                                if (!deleted) return false;
+                              } catch (error) {
+                                showCapsuleNotice({ severity: 'error', title: 'Chưa xóa khách hàng', message: error instanceof Error ? error.message : 'Native Room từ chối xóa hồ sơ khách hàng.' });
+                                return false;
+                              }
+                            }
+                            if (!persistBusinessDeletionMarker('customers', targetCustomer.id, uid || undefined)) {
+                              if (isNativeAndroid() && uid) {
+                                try {
+                                  const restored = await nativeSaveCustomerItem(uid, targetCustomer);
+                                  if (!restored) throw new Error('Native Room không xác nhận phục hồi hồ sơ khách hàng.');
+                                } catch {
+                                  showCapsuleNotice({ severity: 'error', title: 'Cần kiểm tra dữ liệu khách hàng', message: 'Không lưu được dấu xóa và phục hồi hồ sơ trong Room cũng thất bại. Hồ sơ React hiện tại vẫn được giữ.' });
+                                  return false;
+                                }
+                              }
+                              showCapsuleNotice({ severity: 'error', title: 'Chưa xóa khách hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Hồ sơ đã được phục hồi vào Room nếu dùng Android.' });
                               return false;
                             }
                             const nextCustomers = currentCustomers.filter((item) => item.id !== targetCustomer.id);
@@ -6963,7 +6988,7 @@ export default function App() {
                             speakAction('Đã xóa hồ sơ khách hàng ' + targetCustomer.name + '. Lịch sử đơn hàng vẫn được giữ nguyên.');
                             return true;
                           }}
-                          onUpdateCustomer={(customerId, updates) => {
+                          onUpdateCustomer={async (customerId, updates) => {
                             const currentCustomers = safeArray<Customer>(customersRef.current);
                             const targetCustomer = currentCustomers.find((item) => item.id === customerId);
                             if (!targetCustomer) return false;
@@ -6974,9 +6999,30 @@ export default function App() {
                               && !phoneAliases.some((phoneValue) => normalizeVNPhone(phoneValue) === normalizeVNPhone(oldPhone))) {
                               phoneAliases.push(oldPhone);
                             }
-                            const nextCustomers = currentCustomers.map((item) => item.id === customerId
-                              ? { ...item, name: updates.name.trim(), phone: nextPhone, address: updates.address.trim(), phoneAliases }
-                              : item);
+                            const updatedCustomer: Customer = {
+                              ...targetCustomer,
+                              name: updates.name.trim(),
+                              phone: nextPhone,
+                              address: updates.address.trim(),
+                              phoneAliases,
+                            };
+                            const uid = String(googleProfile?.uid || '').trim();
+                            if (isNativeAndroid() && uid && !businessHydrationReady) {
+                              showCapsuleNotice({ severity: 'warning', title: 'Khách hàng đang đồng bộ', message: 'Dữ liệu bán hàng chưa xác minh xong trong Room. Chưa cập nhật hồ sơ để tránh ghi đè dữ liệu.' });
+                              return false;
+                            }
+                            let committedCustomer = updatedCustomer;
+                            if (isNativeAndroid() && uid) {
+                              try {
+                                const saved = await nativeSaveCustomerItem(uid, updatedCustomer);
+                                if (!saved) throw new Error('Native Room không trả lại hồ sơ khách hàng đã lưu.');
+                                committedCustomer = normalizeCustomerRecords([saved as unknown as Customer])[0] || updatedCustomer;
+                              } catch (error) {
+                                showCapsuleNotice({ severity: 'error', title: 'Chưa cập nhật khách hàng', message: error instanceof Error ? error.message : 'Không thể cập nhật hồ sơ khách hàng trong Room Native.' });
+                                return false;
+                              }
+                            }
+                            const nextCustomers = currentCustomers.map((item) => item.id === customerId ? committedCustomer : item);
                             customersRef.current = nextCustomers;
                             setCustomers(nextCustomers);
                             speakAction('Đã cập nhật thông tin khách hàng ' + updates.name.trim() + '.');
