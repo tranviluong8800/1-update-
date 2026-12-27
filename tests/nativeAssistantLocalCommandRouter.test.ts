@@ -55,6 +55,13 @@ assert.ok(router.includes('val volumeStream = when')
 assert.ok(bridge.includes("{ kind: 'device_volume'; stream:")
   && bridge.includes("kind: 'media_control',\n        action: result.action,\n        volumeValue:"),
   'Native volume command details must survive the typed Capacitor bridge.');
+assert.ok(router.includes('if (messageMatch != null) {')
+  && !router.includes('if (messageMatch != null || command.startsWith("nhan tin")')
+  && !router.includes('ifBlank { "Anh Sơn" }')
+  && !router.includes('ifBlank { "Chào bạn, nhắn từ Vĩ Lương Business" }'),
+  'Native message routing must never invent a recipient or message body when the user did not provide one.');
+assert.ok(router.includes('nh[ắa]n') && router.includes('so[ạa]n'),
+  'Native message routing must recognize both accented and unaccented Vietnamese commands.');
 assert.ok(router.includes('.put("kind", "send_message")')
   && router.includes('.put("kind", "call_contact")')
   && router.includes('.put("messageText", body.take(1000))'),
@@ -69,4 +76,4 @@ assert.ok(assistant.includes("localIntent?.kind === 'send_message'")
   'Existing Android contact lookup and user confirmation flows must remain the action executors.');
 
 
-console.log('Native assistant deterministic command routing contract: 18 assertions passed.');
+console.log('Native assistant deterministic command routing contract: 20 assertions passed.');
