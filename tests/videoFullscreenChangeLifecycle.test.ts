@@ -83,9 +83,11 @@ const transitionCleanup = surface.match(/return \(\) => \{[\s\S]*?removeViewport
 assert.ok(transitionCleanup, 'Fullscreen viewport listeners must always be cleaned up on a state transition.');
 assert.doesNotMatch(transitionCleanup[1], /nativeSetImmersiveVideoMode\(false\)|nativeSetVideoOrientation\('auto'\)|nativeSetVideoScreenBrightness\(-1\)/,
   'React dependency cleanup must not issue a second native restore while the explicit fullscreen-exit effect is running.');
-assert.match(surface, /if \(previousFullscreenRef\.current\) \{[\s\S]*?nativeSetImmersiveVideoMode\(false\)[\s\S]*?nativeSetVideoOrientation\('auto'\)[\s\S]*?nativeSetVideoScreenBrightness\(-1\)[\s\S]*?\}, \[portalHost\]\)/,
+assert.match(surface, /if \(previousFullscreenRef\.current\) \{[\s\S]*?nativeExitVideoFullscreen\(\)[\s\S]*?\}, \[portalHost\]\)/,
   'Native fullscreen state must still be restored if the player surface unmounts while fullscreen.');
-assert.match(surface, /\} else \{\s*if \(previousFullscreenRef\.current\) \{\s*void nativeSetImmersiveVideoMode\(false\);\s*void nativeSetVideoOrientation\('auto'\);\s*void nativeSetVideoScreenBrightness\(-1\);/,
-  'A normal fullscreen exit must restore system bars and orientation from the single explicit exit branch.');
+assert.match(surface, /\} else \{\s*if \(previousFullscreenRef\.current\) \{[\s\S]*?nativeExitVideoFullscreen\(\)\.finally\(/,
+  'A normal fullscreen exit must await the coordinated native orientation and system-bar restoration.');
+assert.match(surface, /window\.dispatchEvent\(new Event\('resize'\)\)/,
+  'The WebView viewport must be recalculated after native fullscreen restoration.');
 
 console.log('Browser fullscreen exit lifecycle and controls regression passed.');
