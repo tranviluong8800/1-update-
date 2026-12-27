@@ -19,6 +19,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +56,52 @@ private fun nativeNotificationItemForJs(item: JSONObject): JSONObject {
         .put("message", item.optString("message", item.optString("logLine", "")))
         .put("timestamp", Instant.ofEpochMilli(timestamp).toString())
         .put("readAloud", item.optBoolean("readAloud", item.optBoolean("read", false)))
+}
+
+
+@Composable
+private fun NotificationGlassPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier.shadow(10.dp, shape).clip(shape)
+            .background(Color.White.copy(alpha = 0.18f))
+            .border(
+                BorderStroke(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.82f),
+                            Color(0xFF6CCBEA).copy(alpha = 0.48f),
+                            Color(0xFF8E9EF0).copy(alpha = 0.38f)
+                        )
+                    )
+                ),
+                shape
+            )
+            .padding(10.dp)
+    ) {
+        Box(
+            Modifier.matchParentSize().clip(shape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xA6F8FDFF),
+                            Color(0x72DDF3FC),
+                            Color(0x66D6E3FA),
+                            Color(0x88FFFFFF)
+                        )
+                    )
+                )
+                .blur(12.dp)
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -201,20 +255,20 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Đọc thông báo", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Đọc thông báo", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = { refresh() }) { Icon(Icons.Rounded.Refresh, "Làm mới", tint = TextPrimary) }
         }
 
-        GlassPanel {
+        NotificationGlassPanel {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.NotificationsActive, null, tint = GlassCyan, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.NotificationsActive, null, tint = GlassCyan, modifier = Modifier.size(21.dp))
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Quyền đọc thông báo", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Quyền đọc thông báo", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (accessGranted) "Đã cấp quyền hệ thống" else "Chưa cấp quyền Notification Listener",
                         color = if (accessGranted) Color(0xFF16834A) else Color(0xFFB3261E),
@@ -222,18 +276,23 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                     )
                 }
                 if (!accessGranted) {
-                    Button(onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    }) { Text("Cấp quyền") }
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp)
+                    ) {
+                        Text("Cấp quyền", fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             HorizontalDivider(color = Color.White.copy(alpha = .65f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Đọc thông báo bằng giọng nói", color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Text("Công tắc độc lập với Trợ lý giọng nói", color = TextMuted, fontSize = 11.sp)
+                    Text("Đọc thông báo bằng giọng nói", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Công tắc độc lập với Trợ lý giọng nói", color = TextMuted, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 Switch(
                     checked = readerEnabled,
@@ -244,7 +303,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                 )
             }
             HorizontalDivider(color = Color.White.copy(alpha = .65f))
-            Text("Chế độ đọc thông báo", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text("Chế độ đọc thông báo", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             val readModes = listOf(
                 Triple("all", "Tất cả", "Đọc mọi thông báo"),
                 Triple("selected", "App đã chọn", "Theo danh sách app"),
@@ -259,7 +318,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                             Button(
                                 onClick = { updateReadMode(option.first) },
                                 modifier = Modifier.weight(1f)
-                            ) { Text(option.second, fontSize = 11.sp) }
+                            ) { Text(option.second, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         } else {
                             OutlinedButton(
                                 onClick = { updateReadMode(option.first) },
@@ -271,19 +330,19 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Đọc khi bật Không làm phiền", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Chỉ đọc khi Android/MagicOS cho phép nhận thông báo.", color = TextMuted, fontSize = 10.sp)
+                    Text("Đọc khi bật Không làm phiền", color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Chỉ đọc khi Android/MagicOS cho phép nhận thông báo.", color = TextMuted, fontSize = 9.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 Switch(checked = readDuringDnd, onCheckedChange = ::updateReadDuringDnd)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val selectedCount = monitoredApps.count { it.optBoolean("installed", false) && it.optBoolean("selected", false) }
                 Column(Modifier.weight(1f)) {
-                    Text("Ứng dụng được theo dõi ($selectedCount)", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Danh sách dùng chung với tab Thông báo.", color = TextMuted, fontSize = 10.sp)
+                    Text("Ứng dụng được theo dõi ($selectedCount)", color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Danh sách dùng chung với tab Thông báo.", color = TextMuted, fontSize = 9.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton(onClick = { monitoredAppsExpanded = !monitoredAppsExpanded }) {
-                    Text(if (monitoredAppsExpanded) "Thu gọn" else "Quản lý")
+                TextButton(onClick = { monitoredAppsExpanded = !monitoredAppsExpanded }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 4.dp)) {
+                    Text(if (monitoredAppsExpanded) "Thu gọn" else "Quản lý", fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (monitoredAppsExpanded) {
@@ -298,8 +357,8 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                         val installed = app.optBoolean("installed", false)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(app.optString("name", app.optString("packageName", "Ứng dụng")), color = TextPrimary, fontSize = 11.sp)
-                                Text(app.optString("packageName"), color = TextMuted, fontSize = 9.sp)
+                                Text(app.optString("name", app.optString("packageName", "Ứng dụng")), color = TextPrimary, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                Text(app.optString("packageName"), color = TextMuted, fontSize = 8.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             Switch(
                                 checked = installed && app.optBoolean("selected", false),
@@ -316,18 +375,22 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = { markAllSelectedNotificationsRead() },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Đánh dấu tất cả đã đọc") }
+                    modifier = Modifier.weight(1f).heightIn(min = 36.dp),
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp)
+                ) {
+                    Text("Đánh dấu tất cả đã đọc", fontSize = 9.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
                 OutlinedButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).heightIn(min = 36.dp),
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Rounded.Settings, null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Cài đặt")
+                    Icon(Icons.Rounded.Settings, null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("Cài đặt", fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -335,15 +398,16 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Tìm ứng dụng, người gửi, nội dung...") },
-            singleLine = true
+            label = { Text("Tìm ứng dụng, người gửi, nội dung...", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Chưa đọc từ app đã chọn (${unreadSelectedNotifications.size})", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${filtered.size} kết quả", color = TextMuted, fontSize = 10.sp)
+            Text("Chưa đọc từ app đã chọn (${unreadSelectedNotifications.size})", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("${filtered.size} kết quả", color = TextMuted, fontSize = 9.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         if (filtered.isEmpty()) {
-            GlassPanel {
+            NotificationGlassPanel {
                 Text(
                     if (notifications.isEmpty()) "Chưa có thông báo được lưu trên thiết bị."
                     else if (selectedPackages.isEmpty()) "Chưa chọn ứng dụng nào để theo dõi."
@@ -359,17 +423,21 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                         ?: "notif-" + item.optString("notifId") + "-" + item.optLong("timestamp")
                     base + "-" + index
                 }) { _, item ->
-                    GlassPanel {
-                        Text(item.optString("appName", item.optString("packageName", "Ứng dụng")), color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(item.optString("sender", "").ifBlank { "Thông báo" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text(item.optString("message", item.optString("logLine", "")), color = TextMuted, fontSize = 12.sp)
+                    NotificationGlassPanel {
+                        Text(item.optString("appName", item.optString("packageName", "Ứng dụng")), color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(item.optString("sender", "").ifBlank { "Thông báo" }, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(item.optString("message", item.optString("logLine", "")), color = TextMuted, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", item.optLong("timestamp")).toString(),
                                 color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = { sendNotificationAction("notification:read", item) }) { Text("Đọc lại") }
-                            TextButton(onClick = { sendNotificationAction("notification:markRead", item) }) { Text("Đã đọc") }
+                            TextButton(onClick = { sendNotificationAction("notification:read", item) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+                                Text("Đọc lại", fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            }
+                            TextButton(onClick = { sendNotificationAction("notification:markRead", item) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+                                Text("Đã đọc", fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
