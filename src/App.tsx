@@ -1006,7 +1006,33 @@ export default function App() {
   const mainScrollRef = useRef<HTMLElement>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
+  const bottomNavRef = useRef<HTMLElement | null>(null);
   const bottomNavIdleTimerRef = useRef<number | null>(null);
+
+  // Measure the real rendered navigation height (including safe-area padding)
+  // and reserve exactly that space in the shared viewport used by all seven tabs.
+  useEffect(() => {
+    const nav = bottomNavRef.current;
+    const canvas = nav?.closest('.app-canvas') as HTMLElement | null;
+    if (!nav || !canvas) return;
+
+    const updateReservedHeight = () => {
+      canvas.style.setProperty('--vl-bottom-nav-height', `${nav.getBoundingClientRect().height}px`);
+    };
+
+    updateReservedHeight();
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(updateReservedHeight)
+      : null;
+    observer?.observe(nav);
+    window.addEventListener('resize', updateReservedHeight, { passive: true });
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateReservedHeight);
+      canvas.style.removeProperty('--vl-bottom-nav-height');
+    };
+  }, []);
 
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
@@ -7668,6 +7694,7 @@ export default function App() {
 
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
+        ref={bottomNavRef}
         className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           // The mobile bar is fixed to the viewport; app-main-scroll-region reserves
