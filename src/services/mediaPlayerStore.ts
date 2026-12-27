@@ -324,16 +324,20 @@ export function _applyNativeMusicState(payload: {
           if (existing) return existing;
           const title = String(item.title || 'Đang phát nhạc');
           const artist = String(item.artist || 'Nghệ sĩ');
+          const fullTrackAudioUrl = String(item.fullTrackAudioUrl || '');
+          const audioPreviewUrl = String(item.audioPreviewUrl || '');
+          const isPreview = Boolean(audioPreviewUrl && !fullTrackAudioUrl);
           return {
             id: String(item.id || `native-${title}`),
             kind: 'music' as const,
             title,
             artist,
-            sourceId: 'itunes_preview' as const,
-            sourceLabel: 'Apple Music · Nghe thử 30s',
+            sourceId: isPreview ? 'itunes_preview' as const : 'external_search' as const,
+            sourceLabel: isPreview ? 'Bản nghe thử' : 'Âm thanh trực tiếp',
             playableInApp: true,
             isSearchOnly: false,
-            audioPreviewUrl: String(item.audioPreviewUrl || ''),
+            ...(fullTrackAudioUrl ? { fullTrackAudioUrl } : {}),
+            ...(audioPreviewUrl ? { audioPreviewUrl } : {}),
             durationSec: typeof item.durationSec === 'number' ? item.durationSec : undefined,
             externalUrl: `https://music.youtube.com/search?q=${encodeURIComponent(`${title} ${artist}`)}`,
             externalOptions: buildOfficialExternalOptions(`${title} ${artist}`, 'music'),
@@ -373,8 +377,9 @@ export function _clearNativeMusicState(): void {
   const currentMusic = state.music.currentTrack;
   // Ignore a late native-stop event if the user has already switched to a different
   // non-native track or an in-app video channel.
-  if (currentMusic && !currentMusic.audioPreviewUrl) return;
-  if (currentMusic?.audioPreviewUrl) {
+  const currentTrackIsNativeMedia = Boolean(currentMusic?.audioPreviewUrl || currentMusic?.fullTrackAudioUrl);
+  if (currentMusic && !currentTrackIsNativeMedia) return;
+  if (currentTrackIsNativeMedia) {
     state = withProjection(emptyChannel(), state.video, state.video.currentTrack ? 'video' : null, 'closed', state.videoExpanded);
     setGlobalSelfAudioState({ isMusicPlaying: false, songTitle: '', songArtist: '' });
     emitState();
