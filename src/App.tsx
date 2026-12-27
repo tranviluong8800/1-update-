@@ -6845,6 +6845,10 @@ export default function App() {
                               if (!existing) return false;
                               const updatedItem: InventoryItem = { ...existing, ...item, id: existing.id, createdAt: existing.createdAt };
                               const uid = String(googleProfile?.uid || '').trim();
+                              if (isNativeAndroid() && uid && !businessHydrationReady) {
+                                showCapsuleNotice({ severity: 'warning', title: 'Kho đang đồng bộ', message: 'Dữ liệu bán hàng chưa xác minh xong trong Room. Chưa thực hiện thay đổi để tránh ghi đè dữ liệu.' });
+                                return false;
+                              }
                               if (isNativeAndroid() && uid) {
                                 try {
                                   const saved = await nativeSaveInventoryItem(uid, updatedItem);
@@ -6869,6 +6873,10 @@ export default function App() {
                               const targetItem = currentInventory.find((item) => item.id === id);
                               if (!targetItem) return false;
                               const uid = String(googleProfile?.uid || '').trim();
+                              if (isNativeAndroid() && uid && !businessHydrationReady) {
+                                showCapsuleNotice({ severity: 'warning', title: 'Kho đang đồng bộ', message: 'Dữ liệu bán hàng chưa xác minh xong trong Room. Chưa thực hiện thay đổi để tránh ghi đè dữ liệu.' });
+                                return false;
+                              }
                               if (isNativeAndroid() && uid) {
                                 try {
                                   const deleted = await nativeDeleteInventoryItem(uid, id);
