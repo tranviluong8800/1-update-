@@ -11,6 +11,7 @@ import {
   getBridge,
   isNativeAndroid,
   nativeExecuteAssistantProvider,
+  nativeParseAssistantResponse,
   nativeGetInternetConnectivity,
 } from '../utils/capacitorBridge';
 import {
@@ -1557,10 +1558,31 @@ CHỈ trả về 1 JSON object hợp lệ (không markdown) với các khóa:
   });
 
   let parsed: Record<string, unknown> = {};
-  try {
-    parsed = extractJsonObjectSafe(res.text);
-  } catch {
-    parsed = { reply: res.text, actionType: 'chat' };
+  const nativeParsed = await nativeParseAssistantResponse(res.text);
+  if (nativeParsed) {
+    parsed = {
+      reply: nativeParsed.reply,
+      actionType: nativeParsed.action.type,
+      productQuery: nativeParsed.action.productQuery,
+      songTitle: nativeParsed.action.songTitle,
+      artist: nativeParsed.action.artist,
+      mediaKind: nativeParsed.action.mediaKind,
+      searchOnly: nativeParsed.action.searchOnly,
+      contactName: nativeParsed.action.contactName,
+      phone: nativeParsed.action.phone,
+      messageText: nativeParsed.action.messageText,
+      appName: nativeParsed.action.appName,
+      searchQuery: nativeParsed.action.query,
+      cityName: nativeParsed.action.cityName,
+      askTonight: nativeParsed.action.askTonight,
+    };
+  } else {
+    // Browser Preview keeps its existing parser; Android parsing is Native-owned.
+    try {
+      parsed = extractJsonObjectSafe(res.text);
+    } catch {
+      parsed = { reply: res.text, actionType: 'chat' };
+    }
   }
 
   const reply = String(parsed.reply || res.text || '').trim();
