@@ -37,8 +37,8 @@ assert.match(videoSurface, /document\.documentElement\.classList\.toggle\('vl-vi
   'Fullscreen CSS state must follow the active video surface.');
 assert.match(videoSurface, /document\.body\.classList\.remove\('vl-video-fullscreen-active'\)/,
   'Unmount/cleanup must remove the document-level fullscreen class.');
-assert.match(videoSurface, /nativeExitVideoFullscreen\(\)\.finally\([\s\S]*?dispatchEvent\(new Event\('resize'\)\)/,
-  'Leaving fullscreen must wait for native restoration before recalculating the WebView viewport.');
+assert.match(videoSurface, /function dispatchVideoFullscreenExitedAfterRestore\(\)[\s\S]*?dispatchEvent\(new Event\('resize'\)\)[\s\S]*?window\.dispatchEvent\(new Event\('vl-video-fullscreen-exited'\)\)[\s\S]*?nativeExitVideoFullscreen\(\)\.finally\(\(\) => \{\s*dispatchVideoFullscreenExitedAfterRestore\(\);/,
+  'Leaving fullscreen must wait for native restoration, resize the WebView viewport, and notify App.tsx to restore the seven-tab navigation.');
 assert.match(bridge, /exitVideoFullscreen\?: \(\) => Promise/,
   'Capacitor bridge must expose the acknowledged native fullscreen-exit operation.');
 assert.match(nativeBridge, /public void exitVideoFullscreen\(PluginCall call\)[\s\S]*?call\.resolve\(ret\)/,
