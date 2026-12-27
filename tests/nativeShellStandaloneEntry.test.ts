@@ -47,7 +47,7 @@ assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
   && manifest.includes('android:name=".NativeShellActivity"')
   && manifest.includes('android:name=".NativeDataMigrationActivity"'),
   'Manifest must register the native launcher, shell and one-time migration Activities.');
-const activityBlocks = manifest.match(/<activity\b[\s\S]*?<\/activity>/g) || [];
+const activityBlocks = manifest.match(/<activity\b[^>]*(?:\/>|>[\s\S]*?<\/activity>)/g) || [];
 const launchers = activityBlocks.filter(block =>
   block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
 );
