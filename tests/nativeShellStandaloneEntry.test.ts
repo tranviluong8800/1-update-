@@ -76,13 +76,21 @@ const launchers = activityBlocks.filter(block =>
   block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
 );
 assert.equal(launchers.length, 1, 'Only one Activity may be an Android launcher.');
-assert.ok(launchers[0].includes('android:name=".NativeLoginActivity"'),
-  'NativeLoginActivity must be the only app launcher.');
+assert.ok(launchers[0].includes('android:name=".MainActivity"'),
+  'The original React/Capacitor MainActivity must remain the only app launcher.');
 const mainActivity = activityBlocks.find(block => block.includes('android:name=".MainActivity"')) || '';
-assert.ok(!mainActivity.includes('android.intent.category.LAUNCHER'),
-  'Legacy MainActivity must not appear in the launcher.');
-assert.ok(mainActivity.includes('android:exported="false"'),
-  'Legacy Capacitor MainActivity must not be callable as an exported external entry point.');
+assert.ok(mainActivity.includes('android:exported="true"'),
+  'The original React/Capacitor Activity must be Android-launchable.');
+const nativeLoginActivity = activityBlocks.find(block => block.includes('android:name=".NativeLoginActivity"')) || '';
+assert.ok(!nativeLoginActivity.includes('android.intent.category.LAUNCHER')
+  && nativeLoginActivity.includes('android:exported="false"'),
+  'The parallel Compose login screen must not replace the original React login/onboarding entry point.');
+const openTabAt = shell.indexOf('fun openMainAppTab(');
+const openTabEnd = shell.indexOf('\n    }', openTabAt);
+const openTab = shell.slice(openTabAt, openTabEnd);
+assert.ok(openTab.includes('else MainActivity::class.java')
+  && !openTab.includes('else NativeLoginActivity::class.java'),
+  'Unauthenticated notification/deep-link entry must open React login/onboarding instead of the parallel Compose login UI.');
 const migrationActivity = activityBlocks.find(block => block.includes('android:name=".NativeDataMigrationActivity"')) || '';
 assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
