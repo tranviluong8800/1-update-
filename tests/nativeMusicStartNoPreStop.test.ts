@@ -52,7 +52,8 @@ assert.ok(service.includes('NativeDirectVideoSource.isAllowedHttpUrl(url)')
 assert.ok(directVideoSource.includes('case "application/vnd.apple.mpegurl":')
   && directVideoSource.includes('case "application/dash+xml":')
   && directVideoSource.includes('String inferred = mimeTypeForUrl(rawUrl);')
-  && directVideoSource.includes('default:\\n                return "";'),
+  && directVideoSource.includes('if (!inferred.isEmpty()) return inferred;')
+  && directVideoSource.includes('return "";'),
   'Native MIME policy allows known Media3 video formats and falls back to URL sniffing.');
 
 assert.ok(plugin.includes('emitNativeMediaState(JSONObject payload)'), 'Service state is bridged to JS.');
