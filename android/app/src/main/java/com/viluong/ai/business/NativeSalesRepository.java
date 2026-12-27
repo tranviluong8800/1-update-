@@ -89,6 +89,15 @@ public final class NativeSalesRepository {
     }
 
     public synchronized void saveOrder(String uid, JSONObject order) throws Exception {
+        saveOrderInternal(uid, order, false, false);
+    }
+
+    /** React order-form parity: persist the order, stock and customer projection atomically. */
+    public synchronized void saveOrderForReact(String uid, JSONObject order, boolean updateCustomerContact) throws Exception {
+        saveOrderInternal(uid, order, true, updateCustomerContact);
+    }
+
+    private void saveOrderInternal(String uid, JSONObject order, boolean syncCustomerContact, boolean updateCustomerPhone) throws Exception {
         String id = required(order, "id");
         List<JSONObject> orders = orders(uid);
         List<JSONObject> customers = customers(uid);
@@ -148,7 +157,37 @@ public final class NativeSalesRepository {
         replace(orders, order);
         if (previous != null) recalculateCustomer(customers, orders, previous, false);
         recalculateCustomer(customers, orders, order, true);
+        if (syncCustomerContact) syncCustomerContactFromOrder(customers, order, updateCustomerPhone);
         persist(uid, orders, customers, inventory);
+    }
+
+    private void syncCustomerContactFromOrder(List<JSONObject> customers, JSONObject order,
+                                              boolean updatePhone) throws Exception {
+        String customerId = order.optString("customerId", "").trim();
+        JSONObject customer = find(customers, customerId);
+        if (customer == null) return;
+
+        String nextName = order.optString("customerName", "").trim();
+        String nextAddress = order.optString("address", "").trim();
+        if (!nextName.isEmpty()) customer.put("name", nextName);
+        if (!nextAddress.isEmpty()) customer.put("address", nextAddress);
+        if (!updatePhone) return;
+
+        String nextPhone = order.optString("phone", "").trim();
+        String previousPhone = customer.optString("phone", "").trim();
+        if (!nextPhone.isEmpty() && !nextPhone.equals(previousPhone)) {
+            if (hasRealCustomerPhone(nextPhone)) {
+                for (JSONObject other : customers) {
+                    if (other != customer && matchesCustomerPhone(other, nextPhone)) {
+                        throw new IllegalStateException("Số điện thoại này đã thuộc về khách hàng khác.");
+                    }
+                }
+            }
+            if (!previousPhone.isEmpty()) addCustomerPhoneAlias(customer, previousPhone);
+            customer.put("phone", nextPhone);
+        } else if (nextPhone.isEmpty() && previousPhone.isEmpty()) {
+            customer.put("phone", "0900000000");
+        }
     }
 
     public synchronized void deleteOrder(String uid, String id) throws Exception {
