@@ -2757,18 +2757,21 @@ public class ViLuongBridgePlugin extends Plugin {
         zaloIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
         try {
-            // Ưu tiên mở liên kết hồ sơ ngay trong ứng dụng Zalo đã cài.
-            if (zaloIntent.resolveActivity(getContext().getPackageManager()) != null) {
+            // Launch the explicit Zalo target directly. resolveActivity() can
+            // return null on Android builds with package-visibility filtering,
+            // even when the installed Zalo app can handle this verified link.
+            try {
                 getContext().startActivity(zaloIntent);
                 JSObject ret = new JSObject();
                 ret.put("opened", true);
                 ret.put("target", "zalo");
                 call.resolve(ret);
                 return;
+            } catch (ActivityNotFoundException noZaloHandler) {
+                // Zalo is missing or this version does not handle the profile URL.
             }
 
-            // Nếu máy chưa cài Zalo hoặc bản Zalo không nhận liên kết hồ sơ,
-            // chuyển liên kết ra trình duyệt hệ thống thay vì làm treo bridge.
+            // Safe fallback: open the profile URL in the system browser.
             Intent browserIntent = new Intent(Intent.ACTION_VIEW, profileUri);
             browserIntent.addCategory(Intent.CATEGORY_BROWSABLE);
             browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
