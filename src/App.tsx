@@ -1164,7 +1164,13 @@ export default function App() {
   };
 
   const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (videoNavForceVisibleRef.current) setBottomNavAutoHidden(false);
+    // The fullscreen-exit guard is only for restoring the bar on the first
+    // touch after rotation. Clear it immediately so normal swipe auto-hide
+    // resumes instead of being disabled for the rest of the app session.
+    if (videoNavForceVisibleRef.current) {
+      videoNavForceVisibleRef.current = false;
+      setBottomNavAutoHidden(false);
+    }
     if (e.touches.length !== 1 || isScreenLocked || hasOpenBackModal()) {
       resetSwipeGesture();
       return;
