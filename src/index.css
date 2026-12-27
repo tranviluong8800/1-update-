@@ -1628,10 +1628,12 @@ body.vl-video-fullscreen-active .app-canvas::before {
   .vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after { animation: none !important; }
 }
 
-/* Global mobile viewport contract:
-   the 7-tab bar owns a measured bottom strip and the shared tab viewport ends
-   above it. This protects every tab and every nested scroll region, not only
-   the Orders screen. */
+/* Mobile viewport contract:
+   Keep the 7-tab navigation in normal flex flow. The app canvas already
+   reserves its top Safe Area through padding-top; the main region flexes only
+   into the remaining space above the real, measured navigation height.
+   This removes fragile viewport-height subtraction and prevents content from
+   painting or scrolling underneath the bottom navigation after rotation. */
 @media (max-width: 1023px) {
   .app-canvas {
     --vl-bottom-nav-height: calc(110px + env(safe-area-inset-bottom, 0px));
@@ -1640,30 +1642,28 @@ body.vl-video-fullscreen-active .app-canvas::before {
     min-height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .app-canvas > main.app-main-scroll-region {
     box-sizing: border-box;
     flex: 1 1 0%;
     min-height: 0;
-    max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height));
-  }
-
-  .app-canvas > main.app-main-scroll-region.app-main-scroll-region-nav-hidden {
-    max-height: calc(100dvh - var(--content-safe-top, 44px));
+    max-height: none;
+    height: auto;
+    overflow-y: auto;
   }
 
   .app-canvas > nav.vl-bottom-nav {
-    position: absolute !important;
-    top: auto !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
+    position: relative !important;
+    inset: auto !important;
+    box-sizing: border-box !important;
     width: 100% !important;
-    height: var(--vl-bottom-nav-height);
+    height: auto !important;
     min-height: var(--vl-bottom-nav-height);
-    max-height: var(--vl-bottom-nav-height);
-    flex: 0 0 var(--vl-bottom-nav-height);
+    max-height: none;
+    flex: 0 0 auto !important;
     z-index: 40;
   }
 }
@@ -1674,12 +1674,8 @@ body.vl-video-fullscreen-active .app-canvas::before {
   }
 }
 
-/* Fullscreen Web video hides the bottom bar, so reclaim its reserved strip. */
-html.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region,
-body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
-  max-height: 100dvh !important;
-}
-
+/* Fullscreen video hides the in-flow bottom bar; flex layout gives that space
+   back to the main viewport automatically. */
 
 /* Floating controls must never occupy the 7-tab navigation hit area. */
 @media (max-width: 1023px) {
@@ -1731,20 +1727,4 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
 }
 
 
-/* Android WebView: anchor the seven-tab footer to the app's measured 100dvh shell,
-   not the WebView layout viewport used by position:fixed. */
-@media (max-width: 1023px) {
-  .app-canvas {
-    position: relative;
-  }
-
-  .app-canvas > nav.vl-bottom-nav {
-    position: absolute !important;
-    top: auto !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    box-sizing: border-box !important;
-    margin: 0 !important;
-  }
-}
+/* Bottom navigation stays in the app canvas flex flow on mobile. */
