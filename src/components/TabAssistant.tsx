@@ -44,6 +44,7 @@ import {
   isNativeAndroid,
   nativeGetCurrentGps,
   nativeExecuteGeminiServiceFallback,
+  nativeMatchAssistantNavigation,
   nativeLookupContactPhone,
   nativeOpenApp,
   nativeOpenZalo,
@@ -1392,6 +1393,24 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       onAddMessage(userMsg);
 
       const lowerClean = stripAccentsLower(extractAfterWakeWord(text) || text);
+
+      // Native Android owns deterministic navigation recognition. React remains the
+      // presentation layer and receives only the resolved tab/action to render.
+      if (isNativeAndroid()) {
+        const nativeRoute = await nativeMatchAssistantNavigation(text);
+        if (nativeRoute) {
+          onNavigateTab(nativeRoute.tab as TabId);
+          onAddMessage({
+            id: `msg-${Date.now()}-native-route`,
+            role: 'assistant',
+            text: nativeRoute.spokenReply,
+            timestamp: new Date().toISOString(),
+            actionSummary: `Native: ${nativeRoute.destination}`,
+          });
+          if (settings.assistantReadAloud) speakAndGlow(nativeRoute.spokenReply, false);
+          return;
+        }
+      }
 
       if (isGoodbyeTranscript(text)) {
         stopListening({ manual: true });
