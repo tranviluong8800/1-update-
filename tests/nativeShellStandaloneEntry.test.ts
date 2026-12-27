@@ -24,7 +24,7 @@ const browserManager = readFileSync(
 );
 
 assert.ok(shell.includes('class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost'),
-  'The production UI Activity must be a standalone Android ComponentActivity.');
+  'The native migration/navigation trampoline must remain a standalone Android ComponentActivity.');
 
 const shellOnCreateAt = shell.indexOf('override fun onCreate(savedInstanceState: Bundle?)');
 const shellStartAt = shell.indexOf('private fun startNativeShell(', shellOnCreateAt);
@@ -35,9 +35,12 @@ assert.ok(shellOnCreate.includes('NativeSalesRepository.sharedExecutor().execute
   && shellOnCreate.includes('NativeLegacySecureVaultMigration.migrate(appContext)')
   && shellOnCreate.includes('runOnUiThread'),
   'Native Shell must finish pre-Room snapshot and secure-vault migration off the UI thread before opening Room.');
-assert.ok(startNativeShell.includes('setContent {')
+assert.ok(startNativeShell.includes('Intent(this, MainActivity::class.java)')
+  && startNativeShell.includes('startActivity(launch)')
+  && startNativeShell.includes('finish()')
+  && !startNativeShell.includes('setContent {')
   && !shellOnCreate.includes('setContent {'),
-  'Compose screens must not open Room until background startup preparation has completed.');
+  'After off-main-thread Room backup/import, the native trampoline must launch the original React/Capacitor MainActivity instead of rendering a parallel Compose UI.');
 assert.ok(!shell.includes('BridgeActivity') && !shell.includes('getBridge()')
   && !shell.includes('evaluateJavascript'),
   'NativeShellActivity must not instantiate or call a Capacitor WebView bridge.');
@@ -46,7 +49,7 @@ assert.ok(login.includes('CredentialManager.create(applicationContext)')
   'Native launcher sign-in must use Android Credential Manager and Firebase Authentication.');
 assert.ok(login.includes('NativeDataMigrationActivity::class.java')
   && login.includes('NativeShellActivity::class.java'),
-  'Native login must choose the one-time data migration or the native shell without launching MainActivity.');
+  'Native login must choose the one-time data migration or the trampoline that opens the original React UI.');
 assert.ok(migration.includes('class NativeDataMigrationActivity : Activity()')
   && migration.includes('LEGACY_ORIGIN = "https://localhost"')
   && migration.includes('loadDataWithBaseURL')
