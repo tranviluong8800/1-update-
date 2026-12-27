@@ -77,4 +77,15 @@ assert.match(tabWeb, /onClick=\{\(\) => toggleVideoPlayPause\(true\)\}/,
   'The video play/pause button must route to the shared playback controller.');
 
 
+
+const surface = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
+const transitionCleanup = surface.match(/return \(\) => \{[\s\S]*?removeViewportSync\(\);[\s\S]*?document\.body\.classList\.remove\('vl-video-fullscreen-active'\);([\s\S]*?)\n      \};\n    \}, \[fullscreen, portalHost\]\);/);
+assert.ok(transitionCleanup, 'Fullscreen viewport listeners must always be cleaned up on a state transition.');
+assert.doesNotMatch(transitionCleanup[1], /nativeSetImmersiveVideoMode\(false\)|nativeSetVideoOrientation\('auto'\)|nativeSetVideoScreenBrightness\(-1\)/,
+  'React dependency cleanup must not issue a second native restore while the explicit fullscreen-exit effect is running.');
+assert.match(surface, /if \(previousFullscreenRef\.current\) \{[\s\S]*?nativeSetImmersiveVideoMode\(false\)[\s\S]*?nativeSetVideoOrientation\('auto'\)[\s\S]*?nativeSetVideoScreenBrightness\(-1\)[\s\S]*?\}, \[portalHost\]\)/,
+  'Native fullscreen state must still be restored if the player surface unmounts while fullscreen.');
+assert.match(surface, /if \(previousFullscreenRef\.current\) \{[\s\S]*?nativeSetImmersiveVideoMode\(false\)[\s\S]*?\} else \{[\s\S]*?nativeSetImmersiveVideoMode\(false\)/,
+  'A normal fullscreen exit must restore system bars and orientation from the single explicit exit branch.');
+
 console.log('Browser fullscreen exit lifecycle and controls regression passed.');
