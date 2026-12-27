@@ -34,8 +34,8 @@ interface TabCustomersProps {
   onOrderForCustomer: (customer: Customer) => void;
   onEditOrder?: (order: Order) => void;
   onDeleteOrder?: (orderId: string) => boolean | void;
-  onDeleteCustomer?: (customer: Customer) => boolean | void;
-  onUpdateCustomer?: (customerId: string, updates: { name: string; phone: string; address: string }) => boolean | void;
+  onDeleteCustomer?: (customer: Customer) => boolean | void | Promise<boolean | void>;
+  onUpdateCustomer?: (customerId: string, updates: { name: string; phone: string; address: string }) => boolean | void | Promise<boolean | void>;
   onSpeakAction: (text: string) => void;
   onSyncCustomerCalendar: (
     customer: Customer,
@@ -212,16 +212,17 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
     setCustomerEditDraft({ name: customer.name || '', phone: customer.phone || '', address: customer.address || '' });
   };
 
-  const saveCustomerEdit = (customerId: string) => {
+  const saveCustomerEdit = async (customerId: string): Promise<boolean> => {
     const name = customerEditDraft.name.trim();
-    if (!name || !onUpdateCustomer) return;
-    const updated = onUpdateCustomer(customerId, {
+    if (!name || !onUpdateCustomer) return false;
+    const updated = await onUpdateCustomer(customerId, {
       name,
       phone: customerEditDraft.phone.trim(),
       address: customerEditDraft.address.trim(),
     });
-    if (updated === false) return;
+    if (updated === false) return false;
     setEditingCustomerId(null);
+    return true;
   };
 
   useEffect(() => {
@@ -618,7 +619,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
               </header>
               <div className="vl-customer-detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
               {editingCustomerId === customer.id && (
-                <form onSubmit={(event) => { event.preventDefault(); saveCustomerEdit(customer.id); }} className="mb-3 space-y-2 rounded-2xl border border-violet-300/70 bg-white/85 p-3 text-slate-900 shadow-sm">
+                <form onSubmit={async (event) => { event.preventDefault(); await saveCustomerEdit(customer.id); }} className="mb-3 space-y-2 rounded-2xl border border-violet-300/70 bg-white/85 p-3 text-slate-900 shadow-sm">
                   <h3 className="text-sm font-extrabold">Sửa thông tin khách hàng</h3>
                   <label className="block text-[11px] font-bold">Tên khách hàng<input value={customerEditDraft.name} onChange={(event) => setCustomerEditDraft((prev) => ({ ...prev, name: event.target.value }))} className="app-input mt-1 min-h-[38px] w-full rounded-lg px-2 text-sm" required /></label>
                   <label className="block text-[11px] font-bold">Số điện thoại<input type="tel" value={customerEditDraft.phone} onChange={(event) => setCustomerEditDraft((prev) => ({ ...prev, phone: event.target.value }))} className="app-input mt-1 min-h-[38px] w-full rounded-lg px-2 text-sm" /></label>
@@ -696,7 +697,7 @@ export const TabCustomers: React.FC<TabCustomersProps> = ({
               <p className="mt-3 text-xs text-red-700">Hồ sơ khách sẽ bị xóa. Lịch sử các đơn hàng đã tạo vẫn được giữ nguyên.</p>
               <div className="mt-4 flex justify-end gap-2">
                 <button type="button" onClick={() => setConfirmDeleteCustomerId(null)} className="btn-glass-secondary min-h-[36px] rounded-lg px-3 text-[11px] font-bold">Hủy</button>
-                <button type="button" onClick={() => { const deleted = onDeleteCustomer?.(targetCustomer); if (deleted === false) return; if (selectedCustomerId === targetCustomer.id) setSelectedCustomerId(null); setEditingCustomerId(null); setHeldCustomerId(null); setConfirmDeleteCustomerId(null); }} className="btn-glass-danger min-h-[36px] rounded-lg px-3 text-[11px] font-black">Xác nhận xóa</button>
+                <button type="button" onClick={async () => { const deleted = await onDeleteCustomer?.(targetCustomer); if (deleted === false) return; if (selectedCustomerId === targetCustomer.id) setSelectedCustomerId(null); setEditingCustomerId(null); setHeldCustomerId(null); setConfirmDeleteCustomerId(null); }} className="btn-glass-danger min-h-[36px] rounded-lg px-3 text-[11px] font-black">Xác nhận xóa</button>
               </div>
             </section>
           </div>,
