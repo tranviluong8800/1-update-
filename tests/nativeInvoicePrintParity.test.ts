@@ -59,4 +59,14 @@ assert.ok(invoiceModal.includes('max-w-3xl mx-auto grid grid-cols-3 gap-2'), 'Pr
 assert.ok(bluetoothModal.includes('z-[120] bg-slate-950 flex items-stretch'), 'Printer selection must open as a separate opaque full-screen screen, not a translucent bottom sheet over the invoice.');
 assert.ok(bluetoothModal.includes('h-[calc(100dvh-var(--content-safe-top,44px)-env(safe-area-inset-bottom,0px))]') && bluetoothModal.includes('max-h-[calc(100dvh-var(--content-safe-top,44px)-env(safe-area-inset-bottom,0px))]') && bluetoothModal.includes('rounded-none'), 'Printer selection screen must use the full device height while respecting the safe areas.');
 assert.ok(bluetoothModal.includes('data-no-tab-swipe="true"'), 'Printer screen must be excluded from app tab swipe gestures.');
-console.log('Native invoice full-screen preview and dedicated printer screen: 33 assertions passed.');
+
+assert.ok(app.includes("configuredSignatureSource || defaultSignatureImage"),
+  'Android Print Manager must fall back to the untouched bundled original Vĩ Lương signature image.');
+assert.ok(app.includes('lines.filter((_, index) => index !== signatureNameLineIndex)'),
+  'The owner name must be removed from the invoice body before being placed under the signature image.');
+assert.ok(app.includes('<span>\u0024{escapeHtml(ownerSignatureName)}</span>'),
+  'The owner name must remain visible below the original signature image.');
+assert.ok(app.includes('.signature span{display:block;margin-top:18px'),
+  'The owner name must be positioned lower than the signature image.');
+
+console.log('Native invoice full-screen preview and dedicated printer screen: 37 assertions passed.');

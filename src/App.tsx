@@ -1,4 +1,5 @@
 import { App as CapacitorApp } from '@capacitor/app';
+import defaultSignatureImage from './assets/images/vl_business_signature_default.webp';
 import { Geolocation } from '@capacitor/geolocation';
 import { Network } from '@capacitor/network';
 import { SplashScreen } from '@capacitor/splash-screen';
@@ -5846,9 +5847,32 @@ export default function App() {
             ? safeInvoiceImageSource(order.productImage)
             : '';
           const businessLogoSource = safeInvoiceImageSource(settings.businessLogoUrl);
+          const configuredSignatureSource = safeInvoiceImageSource(settings.signatureImageUrl);
           const signatureSource = options.includeSignature
-            ? safeInvoiceImageSource(settings.signatureImageUrl)
+            ? (configuredSignatureSource || defaultSignatureImage)
             : '';
+          const ownerSignatureName = String(settings.ownerName || 'Trần Vĩ Lương').trim();
+          const signatureNameKey = ownerSignatureName.normalize('NFD')
+            .replace(/[\\u0300-\\u036f]/g, '')
+            .replace(/đ/g, 'd')
+            .replace(/Đ/g, 'D')
+            .trim()
+            .toLowerCase();
+          let signatureNameLineIndex = -1;
+          if (options.includeSignature) {
+            for (let index = lines.length - 1; index >= 0; index -= 1) {
+              const lineKey = String(lines[index] || '').normalize('NFD')
+                .replace(/[\\u0300-\\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'D')
+                .trim()
+                .toLowerCase();
+              if (lineKey === signatureNameKey) {
+                signatureNameLineIndex = index;
+                break;
+              }
+            }
+          }
           const paymentDetails = [
             { label: 'Tiền cọc', detail: order.paymentDeposit },
             { label: 'Tiền còn lại', detail: order.paymentRemaining },
@@ -5881,7 +5905,7 @@ export default function App() {
               <pre>${invoiceText}</pre>
               ${options.includeSignature ? `<footer class="signature">
                 ${imageTag(signatureSource, 'Chữ ký', 'signature-image')}
-                <span>${signatureSource ? '' : escapeHtml(settings.ownerName || 'Trần Vĩ Lương')}</span>
+                <span>${escapeHtml(ownerSignatureName)}</span>
               </footer>` : ''}
               ${index === 0 && options.copies === 2 ? '<div class="copy-note">LIÊN 1</div>' : ''}
               ${index === 1 ? '<div class="copy-note">LIÊN 2</div>' : ''}
@@ -5916,8 +5940,8 @@ export default function App() {
               .product-image{display:block;max-width:120px;max-height:145px;object-fit:contain;margin:8px auto}
               .bank-logos{display:flex;gap:8px;align-items:center;margin:10px 0}.bank-logo{width:28px;height:28px;object-fit:contain}
               pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11pt/1.45 monospace;margin:8px 0}
-              .signature{display:flex;min-height:72px;align-items:flex-end;justify-content:flex-end;gap:12px;border-top:1px solid #cbd5e1;padding-top:8px;font-weight:bold}
-              .signature-image{max-width:160px;max-height:70px;object-fit:contain}
+              .signature{display:flex;min-height:92px;flex-direction:column;align-items:flex-end;justify-content:flex-end;gap:0;border-top:1px solid #cbd5e1;padding-top:8px;font-weight:bold}\n              .signature span{display:block;margin-top:18px;min-height:1.25em;text-align:right}
+              .signature-image{max-width:160px;max-height:70px;object-fit:contain;margin:8px 0 0 auto}
               .copy-note{font-size:9px;color:#64748b;text-align:right;margin-top:10px}
               @media print{img{break-inside:avoid}}
             </style></head><body class="${templateClass}">${copiesHtml}</body></html>`;
