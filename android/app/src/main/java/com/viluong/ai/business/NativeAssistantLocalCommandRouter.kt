@@ -195,7 +195,7 @@ internal object NativeAssistantLocalCommandRouter {
         }
 
         val messagePattern = Regex(
-            """(?:nhắn\\s*(?:tin)?(?:\\s*(?:zalo|messenger|sms))?\\s*(?:cho|tới|đến)\\s+|soạn\\s*(?:tin nhắn|sms)\\s*(?:cho|tới|đến)\\s+)([^:,\\n]+?)(?:\\s+(?:là|rằng|nội dung|:)\\s+(.+))?$""",
+            """(?:nhắn\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến)\s+|soạn\s*(?:tin nhắn|sms)\s*(?:cho|tới|đến)\s+)([^:,\n]+?)(?:\s+(?:là|rằng|nội dung|:)\s+(.+))?$""",
             RegexOption.IGNORE_CASE
         )
         val messageMatch = messagePattern.find(rawCommand.trim())
@@ -219,13 +219,13 @@ internal object NativeAssistantLocalCommandRouter {
         }
 
         val callPattern = Regex(
-            """(?:gọi\\s*(?:điện(?:\\s*thoại)?|ngay)?\\s*(?:cho|tới|đến|số)\\s+)(.+)$""",
+            """(?:gọi\s*(?:điện(?:\s*thoại)?|ngay)?\s*(?:cho|tới|đến|số)\s+)(.+)$""",
             RegexOption.IGNORE_CASE
         )
         val callMatch = callPattern.find(rawCommand.trim())
         if (callMatch != null) {
             val target = callMatch.groupValues[1]
-                .replace(Regex("""\\b(?:giúp\\s+tôi|cho\\s+tôi|nhé|nha|đi)\\b""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\b(?:giúp\s+tôi|cho\s+tôi|nhé|nha|đi)\b""", RegexOption.IGNORE_CASE), "")
                 .trim()
             if (target.isNotBlank() && !target.contains("trợ lý", ignoreCase = true) &&
                 !target.contains("vĩ lương", ignoreCase = true)
