@@ -178,6 +178,25 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
 }
 
 export interface NativeAssistantPlugin {
+  parseAssistantResponse(options: { raw: string }): Promise<{
+    reply: string;
+    action: {
+      type: string;
+      mediaKind?: 'music' | 'movie';
+      searchOnly?: boolean;
+      productQuery?: string;
+      songTitle?: string;
+      artist?: string;
+      contactName?: string;
+      phone?: string;
+      messageText?: string;
+      appName?: string;
+      query?: string;
+      cityName?: string;
+      askTonight?: boolean;
+    };
+    parsed: boolean;
+  }>;
   matchNavigationCommand(options: { command: string }): Promise<{ matched: boolean; destination?: string; tab?: string; spokenReply?: string }>;
   executeGeminiFallback(options: {
     systemPrompt: string;
@@ -798,6 +817,30 @@ export async function nativeMatchAssistantNavigation(command: string): Promise<{
   } catch {
     return null;
   }
+}
+
+/** Normalize model-generated action JSON in Native Android before React dispatches UI actions. */
+export async function nativeParseAssistantResponse(raw: string): Promise<{
+  reply: string;
+  action: {
+    type: string;
+    mediaKind?: 'music' | 'movie';
+    searchOnly?: boolean;
+    productQuery?: string;
+    songTitle?: string;
+    artist?: string;
+    contactName?: string;
+    phone?: string;
+    messageText?: string;
+    appName?: string;
+    query?: string;
+    cityName?: string;
+    askTonight?: boolean;
+  };
+  parsed: boolean;
+} | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  return NativeAssistant.parseAssistantResponse({ raw });
 }
 
 /** Calls Gemini fallback through the service-key vault on Android; API Key never enters JavaScript. */
