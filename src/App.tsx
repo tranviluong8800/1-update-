@@ -1005,9 +1005,7 @@ export default function App() {
   settingsRef.current = settings;
   const mainScrollRef = useRef<HTMLElement>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
-  const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
   const bottomNavRef = useRef<HTMLElement | null>(null);
-  const bottomNavIdleTimerRef = useRef<number | null>(null);
 
   // Measure the real rendered navigation height (including safe-area padding)
   // and reserve exactly that space in the shared viewport used by all seven tabs.
@@ -1294,50 +1292,9 @@ export default function App() {
     window.setTimeout(() => setTabSlideDir(null), 240);
   };
 
-  const handleBottomNavContentScroll = () => {
-    setBottomNavAutoHidden(true);
-    if (bottomNavIdleTimerRef.current !== null) {
-      window.clearTimeout(bottomNavIdleTimerRef.current);
-    }
-    bottomNavIdleTimerRef.current = window.setTimeout(() => {
-      setBottomNavAutoHidden(false);
-      bottomNavIdleTimerRef.current = null;
-    }, 800);
-  };
-
-  // Hide the fixed 7-tab bar during finger/trackpad movement and scrolling
-  // in every tab, including nested panels that do not dispatch a normal window scroll.
-  // Restore it shortly after movement stops; keyboard handling stays independent.
-  useEffect(() => {
-    setBottomNavAutoHidden(false);
-    if (bottomNavIdleTimerRef.current !== null) {
-      window.clearTimeout(bottomNavIdleTimerRef.current);
-      bottomNavIdleTimerRef.current = null;
-    }
-
-    const onContentMovement = () => handleBottomNavContentScroll();
-    const onTouchMove = () => onContentMovement();
-    const onWheel = () => onContentMovement();
-    const onScroll = () => onContentMovement();
-
-    window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
-    window.addEventListener('wheel', onWheel, { capture: true, passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('touchmove', onTouchMove, true);
-      window.removeEventListener('wheel', onWheel, true);
-      if (bottomNavIdleTimerRef.current !== null) {
-        window.clearTimeout(bottomNavIdleTimerRef.current);
-        bottomNavIdleTimerRef.current = null;
-      }
-    };
-  }, [activeTab]);
-
-  useEffect(() => () => {
-    if (bottomNavIdleTimerRef.current !== null) window.clearTimeout(bottomNavIdleTimerRef.current);
-  }, []);
+  // Keep the seven-tab navigation permanently available on mobile.
+  // The previous auto-hide path collapsed the nav to height 0; ResizeObserver
+  // then stored that zero in --vl-bottom-nav-height, leaving only a thin strip.
 
   useEffect(() => {
     const onNativeWebTabSwipe = (event: Event) => {
@@ -6945,7 +6902,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region flex-1 min-h-0 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'app-main-scroll-region-nav-hidden' : ''} ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`app-main-scroll-region flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
@@ -7537,9 +7494,8 @@ export default function App() {
               activeEmbed={activeEmbed}
               onSetActiveEmbed={setActiveEmbed}
               showMediaPlayer={showWebMediaPlayer}
-              bottomNavHidden={bottomNavAutoHidden}
+              bottomNavHidden={false}
               assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
-              onUserScroll={handleBottomNavContentScroll}
             />
             </MediaPlaybackErrorBoundary>
           </div>
@@ -7695,32 +7651,21 @@ export default function App() {
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
         ref={bottomNavRef}
-        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
+        className="vl-bottom-nav lg:hidden z-40"
         style={{
-          // The mobile bar is fixed to the viewport; app-main-scroll-region reserves
-          // its exact safe-area-aware height so no tab content or buttons sit underneath it.
+          // Keep the navigation fixed and fully measurable on every mobile tab.
+          // Its measured height is reserved by the shared main viewport.
           position: 'fixed',
           left: 0,
           right: 0,
           bottom: 0,
           width: '100%',
           flexShrink: 0,
-          height: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          minHeight: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          padding: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          borderWidth: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          overflow: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
-          transform: keyboardOffset > 100 || bottomNavAutoHidden
-            ? 'translate3d(0, 100%, 0)'
-            : 'translate3d(0, 0, 0)',
-          opacity: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
-          visibility: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
-          transition: 'height 180ms ease-out, min-height 180ms ease-out, padding 180ms ease-out, transform 180ms ease-out, opacity 120ms ease-out',
-          willChange: 'height, transform, opacity',
-          pointerEvents: keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
+          transform: 'translate3d(0, 0, 0)',
+          opacity: 1,
+          visibility: 'visible',
+          pointerEvents: 'auto',
         }}
-        aria-hidden={keyboardOffset > 100 || bottomNavAutoHidden || undefined}
-      >
         <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
