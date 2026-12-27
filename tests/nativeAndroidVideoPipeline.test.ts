@@ -19,8 +19,8 @@ assert.match(bridge, /export async function nativeOpenVideoPlayer[\s\S]*?ViLuong
   'React must launch native video through the typed Capacitor bridge.');
 assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?startForegroundService\(serviceIntent\)[\s\S]*?NativeVideoPlayerActivity\.class/,
   'The bridge must start the native Media3 service and native video surface.');
-assert.match(launcher, /NativeMusicPlaybackService\.class[\s\S]*?ACTION_START_VIDEO[\s\S]*?NativeVideoPlayerActivity\.class/,
-  'Native shell launch must share the same native video service and Activity.');
+assert.match(launcher, /NativeMusicPlaybackService::class\.java[\s\S]*?action = ACTION_START_VIDEO[\s\S]*?NativeVideoPlayerActivity::class\.java/,
+  'Native shell launch must share the same native video service and Activity.';
 assert.match(service, /private void startDirectVideo\(Intent intent\)[\s\S]*?replaceQueue\(singleQueue, items, 0, "video", true\)/,
   'Direct video must be prepared and played by the shared Media3 service.');
 assert.match(service, /new ExoPlayer\.Builder\(this\)[\s\S]*?new MediaSession\.Builder\(this, player\)/,
