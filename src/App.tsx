@@ -1309,6 +1309,14 @@ export default function App() {
   // then stored that zero in --vl-bottom-nav-height, leaving only a thin strip.
 
   useEffect(() => {
+    // Exiting fullscreen video must restore the bottom navigation even when
+    // the last vertical swipe left its independent auto-hide state enabled.
+    const onVideoFullscreenExited = () => setBottomNavAutoHidden(false);
+    window.addEventListener('vl-video-fullscreen-exited', onVideoFullscreenExited);
+    return () => window.removeEventListener('vl-video-fullscreen-exited', onVideoFullscreenExited);
+  }, []);
+
+  useEffect(() => {
     const onNativeWebTabSwipe = (event: Event) => {
       const detail = (event as CustomEvent<{ direction?: 'next' | 'previous' }>).detail;
       if (activeTabRef.current !== 'web' || (detail?.direction !== 'next' && detail?.direction !== 'previous')) return;
