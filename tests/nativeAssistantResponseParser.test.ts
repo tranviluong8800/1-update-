@@ -30,7 +30,7 @@ assert.ok(bridge.includes('parseAssistantResponse(options: { raw: string })')
   && bridge.includes('nativeParseAssistantResponse(raw: string)'),
   'The TypeScript bridge must use the typed Native parser contract.');
 assert.ok(assistant.includes('await nativeParseAssistantResponse(directOutput)')
-  && assistant.includes('Native action parsing is owned by NativeAssistant'),
+  && assistant.includes('Android action parsing is owned by NativeAssistant'),
   'Android assistant output must be parsed in Native before React dispatches existing UI actions.');
 
 console.log('Native assistant response parser contract: 24 assertions passed.');
