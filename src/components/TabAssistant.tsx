@@ -44,6 +44,7 @@ import {
   isNativeAndroid,
   nativeGetCurrentGps,
   nativeExecuteGeminiServiceFallback,
+  nativeParseAssistantResponse,
   nativeMatchAssistantNavigation,
   nativeLookupContactPhone,
   nativeOpenApp,
@@ -2781,19 +2782,40 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                 throw new Error(nativeFallback.message || ('Gemini HTTP ' + String(nativeFallback.statusCode || 0)));
               }
               const directOutput = nativeFallback.text.trim();
+              const nativeParsed = await nativeParseAssistantResponse(directOutput);
               let directParsed: Record<string, unknown> = {};
-              try {
-                const codeFence = String.fromCharCode(96).repeat(3);
-                let cleaned = directOutput.trim();
-                if (cleaned.startsWith(codeFence + 'json')) {
-                  cleaned = cleaned.slice((codeFence + 'json').length).trimStart();
+              if (nativeParsed) {
+                directParsed = {
+                  reply: nativeParsed.reply,
+                  actionType: nativeParsed.action.type,
+                  mediaKind: nativeParsed.action.mediaKind,
+                  searchOnly: nativeParsed.action.searchOnly,
+                  productQuery: nativeParsed.action.productQuery,
+                  songTitle: nativeParsed.action.songTitle,
+                  artist: nativeParsed.action.artist,
+                  contactName: nativeParsed.action.contactName,
+                  phone: nativeParsed.action.phone,
+                  messageText: nativeParsed.action.messageText,
+                  appName: nativeParsed.action.appName,
+                  searchQuery: nativeParsed.action.query,
+                  cityName: nativeParsed.action.cityName,
+                  askTonight: nativeParsed.action.askTonight,
+                };
+              } else {
+                // Non-Android fallback only; Android action parsing is owned by NativeAssistant.
+                try {
+                  const codeFence = String.fromCharCode(96).repeat(3);
+                  let cleaned = directOutput.trim();
+                  if (cleaned.startsWith(codeFence + 'json')) {
+                    cleaned = cleaned.slice((codeFence + 'json').length).trimStart();
+                  }
+                  if (cleaned.endsWith(codeFence)) {
+                    cleaned = cleaned.slice(0, -codeFence.length).trimEnd();
+                  }
+                  directParsed = JSON.parse(cleaned) as Record<string, unknown>;
+                } catch {
+                  directParsed = { reply: directOutput, actionType: 'chat' };
                 }
-                if (cleaned.endsWith(codeFence)) {
-                  cleaned = cleaned.slice(0, -codeFence.length).trimEnd();
-                }
-                directParsed = JSON.parse(cleaned) as Record<string, unknown>;
-              } catch {
-                directParsed = { reply: directOutput, actionType: 'chat' };
               }
               const directReply = String(directParsed.reply || directOutput).trim();
               const directActionType = String(directParsed.actionType || 'chat');
