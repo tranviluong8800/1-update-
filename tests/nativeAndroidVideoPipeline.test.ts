@@ -46,6 +46,6 @@ assert.match(activity, /@Override protected void onStart\(\)[\\s\\S]*?playerView
 assert.match(activity, /@Override protected void onStop\(\)[\\s\\S]*?if \(!isChangingConfigurations\(\) && !isInPictureInPictureMode\(\)\)[\\s\\S]*?playerView\.setPlayer\(null\)/,
   'Rotation must not detach the native video surface as if playback were being closed.');
 assert.match(activity, /@Override protected void onDestroy\(\)[\\s\\S]*?params\.screenBrightness = initialScreenBrightness/,
-  'Destroying the native video Activity must restore the user's previous screen brightness.');
+  "Destroying the native video Activity must restore the user's previous screen brightness.");
 
 console.log('Native Android video pipeline and rotation lifecycle contract: 17 assertions passed.');
