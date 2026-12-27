@@ -220,10 +220,7 @@ internal object NativeAssistantEngine {
             "deepseek" -> "https://api.deepseek.com/chat/completions"
             else -> slot.optString("baseUrl").trim().ifBlank { "https://api.together.xyz/v1/chat/completions" }
         }
-        val endpoint = normalizeChatEndpoint(base)
-        require(endpoint.startsWith("https://", true) || endpoint.startsWith("http://localhost", true)) {
-            "API Base URL phải dùng HTTPS (hoặc localhost khi chạy máy chủ phát triển)."
-        }
+        val endpoint = NativeAssistantEndpointGuard.requireAllowed(normalizeChatEndpoint(base))
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
         for (index in (history.length() - 6).coerceAtLeast(0) until history.length()) {
             val item = history.optJSONObject(index) ?: continue
