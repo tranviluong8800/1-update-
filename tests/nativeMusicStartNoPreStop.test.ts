@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const service = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+const directVideoSource = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeDirectVideoSource.java', 'utf8');
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 const gradle = readFileSync('android/app/build.gradle', 'utf8');
@@ -42,6 +43,17 @@ assert.ok(manifest.includes('.NativeVideoPlayerActivity'), 'Native PlayerView Ac
 assert.ok(gradle.includes('media3-exoplayer:') && gradle.includes('media3-session:') && gradle.includes('media3-ui:'), 'Media3 dependencies are added.');
 
 assert.ok(plugin.includes('openNativeVideoPlayer(PluginCall call)'), 'Bridge opens the native video Activity.');
+assert.ok(plugin.includes('NativeDirectVideoSource.isAllowedHttpUrl(url)')
+  && plugin.includes('NativeDirectVideoSource.resolveMimeType(url, requestedMimeType)'),
+  'The JavaScript bridge rejects malformed/credential URLs and resolves only supported video MIME types.');
+assert.ok(service.includes('NativeDirectVideoSource.isAllowedHttpUrl(url)')
+  && service.includes('NativeDirectVideoSource.resolveMimeType(url, intent.getStringExtra("mimeType"))'),
+  'The Media3 service repeats URL and MIME validation even when the bridge is bypassed.');
+assert.ok(directVideoSource.includes('case "application/vnd.apple.mpegurl":')
+  && directVideoSource.includes('case "application/dash+xml":')
+  && directVideoSource.includes('default:\\n                return mimeTypeForUrl(rawUrl);'),
+  'Native MIME policy allows known Media3 video formats and falls back to URL sniffing.');
+
 assert.ok(plugin.includes('emitNativeMediaState(JSONObject payload)'), 'Service state is bridged to JS.');
 assert.ok(bridge.includes('nativeOpenVideoPlayer('), 'TypeScript exposes native video playback.');
 assert.ok(bridge.includes("'nativeMediaState'"), 'TypeScript registers the shared media state event.');

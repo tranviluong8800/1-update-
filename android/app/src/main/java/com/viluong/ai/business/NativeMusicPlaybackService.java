@@ -272,12 +272,12 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
     private void startDirectVideo(Intent intent) throws Exception {
         String url = intent.getStringExtra("url");
-        if (!isHttpUrl(url)) {
-            throw new IllegalArgumentException("Video cần URL HTTP/HTTPS trực tiếp (MP4, HLS hoặc DASH).");
+        if (!NativeDirectVideoSource.isAllowedHttpUrl(url)) {
+            throw new IllegalArgumentException("Video cần URL HTTP/HTTPS trực tiếp hợp lệ (MP4, HLS hoặc DASH).");
         }
         String title = intent.getStringExtra("title");
         String artist = intent.getStringExtra("artist");
-        String mimeType = intent.getStringExtra("mimeType");
+        String mimeType = NativeDirectVideoSource.resolveMimeType(url, intent.getStringExtra("mimeType"));
 
         JSONObject item = new JSONObject();
         item.put("id", "direct-video-" + android.os.SystemClock.elapsedRealtime());
@@ -439,10 +439,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     private static boolean isHttpUrl(String url) {
-        if (url == null || url.trim().isEmpty()) return false;
-        Uri uri = Uri.parse(url.trim());
-        String scheme = uri.getScheme();
-        return "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
+        return NativeDirectVideoSource.isAllowedHttpUrl(url);
     }
 
     private void syncQueueIndex() {

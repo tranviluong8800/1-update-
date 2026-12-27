@@ -27,6 +27,14 @@ public final class NativeDirectVideoSourceTest {
         check("".equals(
             NativeDirectVideoSource.mimeTypeForUrl("https://cdn.example.com/stream?id=1")), "Unknown MIME must use sniffing");
         check("".equals(NativeDirectVideoSource.mimeTypeForUrl("javascript:alert(1)")), "Invalid URL MIME must be empty");
+        check("video/mp4".equals(NativeDirectVideoSource.resolveMimeType(
+            "https://cdn.example.com/clip.mp4", "text/html")), "Untrusted MIME falls back to URL type");
+        check("application/x-mpegurl".equals(NativeDirectVideoSource.resolveMimeType(
+            "https://cdn.example.com/live", "Application/X-MpegURL; charset=utf-8")), "Known HLS MIME is normalized");
+        check("application/dash+xml".equals(NativeDirectVideoSource.resolveMimeType(
+            "https://cdn.example.com/live.mpd", "audio/mpeg")), "Mismatched audio MIME cannot override DASH URL");
+        check("".equals(NativeDirectVideoSource.resolveMimeType(
+            "javascript:alert(1)", "video/mp4")), "Invalid URL cannot be rescued by a MIME value");
         System.out.println("Native direct video source tests passed.");
     }
 }

@@ -46,4 +46,28 @@ public final class NativeDirectVideoSource {
             return "";
         }
     }
+    /**
+     * Accept only Media3 video MIME types. Unknown or misleading caller MIME
+     * values fall back to the URL extension, then to Media3 content sniffing.
+     */
+    public static String resolveMimeType(String rawUrl, String requestedMimeType) {
+        if (!isAllowedHttpUrl(rawUrl)) return "";
+        String candidate = requestedMimeType == null
+            ? "" : requestedMimeType.trim().toLowerCase(Locale.ROOT);
+        int parameters = candidate.indexOf(';');
+        if (parameters >= 0) candidate = candidate.substring(0, parameters).trim();
+        switch (candidate) {
+            case "application/vnd.apple.mpegurl":
+            case "application/x-mpegurl":
+            case "application/dash+xml":
+            case "video/mp4":
+            case "video/webm":
+            case "video/quicktime":
+            case "video/x-matroska":
+                return candidate;
+            default:
+                return mimeTypeForUrl(rawUrl);
+        }
+    }
+
 }

@@ -1171,17 +1171,17 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @PluginMethod
     public void openNativeVideoPlayer(PluginCall call) {
-        String url = call.getString("url", "").trim();
+        String rawUrl = call.getString("url", "");
+        String url = rawUrl == null ? "" : rawUrl.trim();
         String title = call.getString("title", "Video");
         String artist = call.getString("artist", "Vĩ Lương Business");
-        String mimeType = call.getString("mimeType", "");
+        String requestedMimeType = call.getString("mimeType", "");
         try {
-            Uri uri = Uri.parse(url);
-            String scheme = uri.getScheme();
-            if (url.isEmpty() || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
-                call.reject("Video phải có URL HTTP/HTTPS trực tiếp (MP4, HLS hoặc DASH).");
+            if (!NativeDirectVideoSource.isAllowedHttpUrl(url)) {
+                call.reject("Video cần URL HTTP/HTTPS trực tiếp hợp lệ (MP4, HLS hoặc DASH).");
                 return;
             }
+            String mimeType = NativeDirectVideoSource.resolveMimeType(url, requestedMimeType);
             Context context = getContext();
             Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
             serviceIntent.setAction("vl.media.START_VIDEO");
