@@ -4891,22 +4891,28 @@ export default function App() {
               0,
               nextPrice + (targetOrder.shippingFee || 0) - nextDeposit
             );
-            const edited = handleUpdateOrder(
-              targetOrder.id,
-              {
-                ...targetOrder,
-                totalPrice: nextPrice,
-                depositAmount: nextDeposit,
-                remainingAmount: nextRemaining,
-                paymentDeposit: targetOrder.paymentDeposit
-                  ? { ...targetOrder.paymentDeposit, amount: nextDeposit }
-                  : undefined,
-                paymentRemaining: targetOrder.paymentRemaining
-                  ? { ...targetOrder.paymentRemaining, amount: nextRemaining }
-                  : undefined,
-              },
-              { skipActionTts: true }
-            );
+            let edited: Order | null = null;
+            try {
+              edited = await handleUpdateOrderFromTab(
+                targetOrder.id,
+                {
+                  ...targetOrder,
+                  totalPrice: nextPrice,
+                  depositAmount: nextDeposit,
+                  remainingAmount: nextRemaining,
+                  paymentDeposit: targetOrder.paymentDeposit
+                    ? { ...targetOrder.paymentDeposit, amount: nextDeposit }
+                    : undefined,
+                  paymentRemaining: targetOrder.paymentRemaining
+                    ? { ...targetOrder.paymentRemaining, amount: nextRemaining }
+                    : undefined,
+                },
+                { skipActionTts: true }
+              );
+            } catch (error) {
+              showCapsuleNotice({ severity: 'error', title: 'Chưa sửa được đơn', message: error instanceof Error ? error.message : 'Không thể cập nhật đơn qua Native Room.' });
+              return;
+            }
             if (edited) {
               setPostSaveReview({
                 order: edited,
@@ -5011,11 +5017,11 @@ export default function App() {
     });
   };
 
-  const handleApplyDepositToExistingOrder = (
+  const handleApplyDepositToExistingOrder = async (
     orderId: string,
     alert: ParsedTransferAlert
-  ) => {
-    const target = orders.find((o) => o.id === orderId);
+  ): Promise<void> => {
+    const target = safeArray<Order>(ordersRef.current).find((order) => order.id === orderId);
     if (!target) return;
 
     const newDeposit = target.depositAmount + alert.amount;
@@ -5027,30 +5033,39 @@ export default function App() {
           stripAccentsLower(b.shortName).includes(stripAccentsLower(alert.bankName))
       ) || VIETNAMESE_BANKS[0];
 
-    handleUpdateOrder(
-      target.id,
-      {
-        ...target,
-        depositAmount: newDeposit,
-        depositMethod: alert.source === 'bank' ? 'transfer' : target.depositMethod,
-        remainingAmount: newRemaining,
-        bankId: alert.source === 'bank' ? matchedBank.id : target.bankId,
-        bankName: alert.source === 'bank' ? matchedBank.shortName : target.bankName,
-        paymentDeposit:
-          alert.source === 'bank'
-            ? {
-                method: 'transfer',
-                amount: newDeposit,
-                bankName: matchedBank.shortName,
-                bankCode: matchedBank.code,
-                bankLogo: matchedBank.logo,
-                accountNumber: savedBank.accountNumber,
-                accountName: savedBank.accountOwner,
-              }
-            : { method: 'cash', amount: newDeposit },
-      },
-      { skipActionTts: true }
-    );
+    try {
+      const updated = await handleUpdateOrderFromTab(
+        target.id,
+        {
+          ...target,
+          depositAmount: newDeposit,
+          depositMethod: alert.source === 'bank' ? 'transfer' : target.depositMethod,
+          remainingAmount: newRemaining,
+          bankId: alert.source === 'bank' ? matchedBank.id : target.bankId,
+          bankName: alert.source === 'bank' ? matchedBank.shortName : target.bankName,
+          paymentDeposit:
+            alert.source === 'bank'
+              ? {
+                  method: 'transfer',
+                  amount: newDeposit,
+                  bankName: matchedBank.shortName,
+                  bankCode: matchedBank.code,
+                  bankLogo: matchedBank.logo,
+                  accountNumber: savedBank.accountNumber,
+                  accountName: savedBank.accountOwner,
+                }
+              : { method: 'cash', amount: newDeposit },
+        },
+        { skipActionTts: true }
+      );
+      if (!updated) {
+        showCapsuleNotice({ severity: 'warning', title: 'Chưa ghi nhận tiền cọc', message: 'Đơn hàng không còn tồn tại hoặc dữ liệu đã thay đổi. Vui lòng tải lại danh sách.' });
+        return;
+      }
+    } catch (error) {
+      showCapsuleNotice({ severity: 'error', title: 'Chưa ghi nhận tiền cọc', message: error instanceof Error ? error.message : 'Không thể cập nhật đơn qua Native Room.' });
+      return;
+    }
 
     setIncomingTransferAlert(null);
     setShowExistingOrderPicker(false);
@@ -7862,9 +7877,9 @@ export default function App() {
                   <button
                     key={ord.id}
                     type="button"
-                    onClick={() =>
-                      handleApplyDepositToExistingOrder(ord.id, incomingTransferAlert)
-                    }
+                    onClick={() => {
+                      void handleApplyDepositToExistingOrder(ord.id, incomingTransferAlert);
+                    }}
                     className="w-full app-card-muted p-2.5 text-left text-xs flex items-center justify-between gap-2 hover:bg-white/45 cursor-pointer"
                   >
                     <div className="min-w-0">
