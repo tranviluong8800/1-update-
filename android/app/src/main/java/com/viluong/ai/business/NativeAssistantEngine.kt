@@ -10,6 +10,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.LinkedHashMap
 import java.nio.charset.StandardCharsets
 
 /**
@@ -145,7 +146,14 @@ internal object NativeAssistantEngine {
             .put("generationConfig", generation)
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
             URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8")
-        val result = postJson(endpoint, body, emptyMap(), timeoutMs, timeoutMs)
+        val result = try {
+            postJson(endpoint, body, emptyMap(), timeoutMs, timeoutMs)
+        } catch (error: NativeAssistantHttpException) {
+            if (error.statusCode != 404 || model == "gemini-2.5-flash") throw error
+            val fallbackEndpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
+                URLEncoder.encode(apiKey, "UTF-8")
+            postJson(fallbackEndpoint, body, emptyMap(), timeoutMs, timeoutMs)
+        }
         val candidates = result.optJSONArray("candidates") ?: JSONArray()
         val candidate = candidates.optJSONObject(0) ?: throw providerError(result)
         val responseParts = candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
@@ -170,7 +178,9 @@ internal object NativeAssistantEngine {
             else -> slot.optString("baseUrl").trim().ifBlank { "https://api.together.xyz/v1/chat/completions" }
         }
         val endpoint = normalizeChatEndpoint(base)
-        require(endpoint.startsWith("https://", true)) { "API Base URL phải dùng HTTPS để bảo vệ API Key." }
+        require(endpoint.startsWith("https://", true) || endpoint.startsWith("http://localhost", true)) {
+            "API Base URL phải dùng HTTPS (hoặc localhost khi chạy máy chủ phát triển)."
+        }
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt))
         for (index in (history.length() - 6).coerceAtLeast(0) until history.length()) {
             val item = history.optJSONObject(index) ?: continue

@@ -35,6 +35,11 @@ assert.ok(engine.includes('NativeAssistantHttpException(status'));
 assert.ok(engine.includes('responseMimeType'), 'Gemini JSON response mode must be preserved.');
 assert.ok(engine.includes('inlineData') && engine.includes('image_url'),
   'Native transport must preserve Gemini and OpenAI-compatible image payloads.');
+assert.ok(engine.includes('import java.util.LinkedHashMap'));
+assert.ok(engine.includes('fallbackEndpoint') && engine.includes('gemini-2.5-flash'),
+  'Native Gemini transport must retain the configured-model 404 fallback.');
+assert.ok(engine.includes('http://localhost'),
+  'Custom development endpoints must keep the existing localhost allowance.');
 
 const directStart = apiManager.indexOf('async function callProviderDirectHttps(');
 const nativeStart = apiManager.indexOf('nativeExecuteAssistantProvider({', directStart);
