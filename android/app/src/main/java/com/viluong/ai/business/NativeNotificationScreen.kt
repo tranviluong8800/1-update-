@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -82,7 +83,7 @@ private fun NotificationGlassPanel(
                 ),
                 shape
             )
-            .padding(10.dp)
+            .padding(8.dp)
     ) {
         Box(
             Modifier.matchParentSize().clip(shape)
@@ -99,7 +100,7 @@ private fun NotificationGlassPanel(
                 .blur(12.dp)
         )
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             content = content
         )
     }
@@ -256,12 +257,12 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Đọc thông báo", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(onClick = { refresh() }) { Icon(Icons.Rounded.Refresh, "Làm mới", tint = TextPrimary) }
+            IconButton(onClick = { refresh() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Refresh, "Làm mới", tint = TextPrimary, modifier = Modifier.size(19.dp)) }
         }
 
         NotificationGlassPanel {
@@ -298,6 +299,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                 }
                 Switch(
                     checked = readerEnabled,
+                    modifier = Modifier.scale(0.86f),
                     onCheckedChange = { enabled ->
                         NotificationReaderService.setReaderEnabled(context, enabled, "native_screen")
                         readerEnabled = NotificationReaderService.isReaderEnabled(context)
@@ -312,32 +314,30 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                 Triple("important", "Quan trọng", "Ngân hàng, cuộc gọi"),
                 Triple("off", "Tắt đọc", "Chỉ lưu lịch sử")
             )
-            readModes.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    row.forEach { option ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    readModes.forEach { option ->
                         val active = readMode == option.first
                         if (active) {
                             Button(
                                 onClick = { updateReadMode(option.first) },
-                                modifier = Modifier.weight(1f).heightIn(min = 34.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp)
+                                modifier = Modifier.weight(1f).heightIn(min = 32.dp),
+                                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp)
                             ) { Text(option.second, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         } else {
                             OutlinedButton(
                                 onClick = { updateReadMode(option.first) },
-                                modifier = Modifier.weight(1f).heightIn(min = 34.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp)
+                                modifier = Modifier.weight(1f).heightIn(min = 32.dp),
+                                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 4.dp)
                             ) { Text(option.second, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         }
                     }
-                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Đọc khi bật Không làm phiền", color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     Text("Chỉ đọc khi Android/MagicOS cho phép nhận thông báo.", color = TextMuted, fontSize = 9.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
-                Switch(checked = readDuringDnd, onCheckedChange = ::updateReadDuringDnd)
+                Switch(checked = readDuringDnd, onCheckedChange = ::updateReadDuringDnd, modifier = Modifier.scale(0.86f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val selectedCount = monitoredApps.count { it.optBoolean("installed", false) && it.optBoolean("selected", false) }
@@ -369,6 +369,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                             Switch(
                                 checked = installed && app.optBoolean("selected", false),
                                 enabled = installed,
+                                modifier = Modifier.scale(0.86f),
                                 onCheckedChange = { selected ->
                                     val updated = monitoredApps.mapIndexed { appIndex, current ->
                                         if (appIndex == index) JSONObject(current.toString()).put("selected", selected)
@@ -403,7 +404,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
 
         OutlinedTextField(
             value = query, onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
             label = { Text("Tìm ứng dụng, người gửi, nội dung...", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodySmall
