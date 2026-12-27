@@ -101,6 +101,20 @@ public final class NativeAssistantPlugin extends Plugin {
         }
     }
 
+    /** Build the existing order extraction prompt in Native Android. */
+    @PluginMethod
+    public void buildOrderExtractionPrompt(PluginCall call) {
+        try {
+            JSONObject request = new JSONObject(call.getData().toString());
+            JSONObject result = NativeAssistantOrderPromptBuilder.build(request);
+            call.resolve(new JSObject(result.toString()));
+        } catch (Throwable error) {
+            call.reject(error.getMessage() == null
+                ? "Không thể dựng yêu cầu trích xuất đơn hàng Native."
+                : error.getMessage());
+        }
+    }
+
     /** Parse AI order extraction JSON in Native Android before React creates the draft. */
     @PluginMethod
     public void parseOrderExtraction(PluginCall call) {
