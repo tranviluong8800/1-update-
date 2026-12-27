@@ -71,6 +71,9 @@ import {
   nativeSyncBusinessRecordsToRoom,
   nativeSaveCustomerItem,
   nativeDeleteCustomerItem,
+  nativeSaveOrderItem,
+  nativeDeleteOrderItem,
+  NativeSalesSnapshot,
   nativeSaveInventoryItem,
   nativeDeleteInventoryItem,
   nativeGetCurrentGps,
@@ -4548,6 +4551,221 @@ export default function App() {
     return true;
   };
 
+  const applyNativeSalesSnapshot = (snapshot: NativeSalesSnapshot) => {
+    const nextOrders = normalizeOrderRecords(safeArray<Order>(snapshot.orders as unknown as Order[]));
+    const nextCustomers = normalizeCustomerRecords(safeArray<Customer>(snapshot.customers as unknown as Customer[]));
+    const nextInventory = normalizeInventoryRecords(safeArray<InventoryItem>(snapshot.inventory as unknown as InventoryItem[]));
+    ordersRef.current = nextOrders;
+    customersRef.current = nextCustomers;
+    inventoryRef.current = nextInventory;
+    setOrders(nextOrders);
+    setCustomers(nextCustomers);
+    setInventory(nextInventory);
+    return { orders: nextOrders, customers: nextCustomers, inventory: nextInventory };
+  };
+
+  const handleSaveOrderFromTab = async (
+    payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
+    opts?: { skipActionTts?: boolean }
+  ): Promise<Order> => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!isNativeAndroid() || !uid) return handleSaveOrder(payload, opts);
+    if (!businessHydrationReady) {
+      throw new Error('Dữ liệu bán hàng đang đồng bộ vào Room. Chưa thể lưu đơn để tránh ghi đè dữ liệu.');
+    }
+
+    const normalizedPayload = {
+      ...payload,
+      customerName: normalizeVietnamesePersonName(payload.customerName),
+      address: normalizeVietnameseAddress(payload.address),
+    };
+    const currentInventory = safeArray<InventoryItem>(inventoryRef.current);
+    const quantity = getOrderQuantity(normalizedPayload);
+    const inventoryCandidate = findInventoryItemForOrder(normalizedPayload, currentInventory);
+    if (normalizedPayload.inventoryId && !inventoryCandidate) {
+      throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi lưu đơn.');
+    }
+    if (inventoryCandidate && Number(inventoryCandidate.stock || 0) < quantity) {
+      throw new Error(`Máy ${inventoryCandidate.name} không đủ tồn kho. Còn ${Math.max(0, Number(inventoryCandidate.stock || 0))} chiếc.`);
+    }
+
+    const currentCustomers = safeArray<Customer>(customersRef.current);
+    const matchedCustomer = findCustomerForOrder(normalizedPayload, currentCustomers);
+    const canCreateCustomer = Boolean(matchedCustomer)
+      || canCreateCustomerForOrderIdentity(normalizedPayload, currentCustomers);
+    const customerId = matchedCustomer?.id || (canCreateCustomer ? createBusinessRecordId('cus') : undefined);
+    const order: Order = {
+      ...normalizedPayload,
+      customerId,
+      inventoryId: inventoryCandidate?.id,
+      quantity,
+      stockDeducted: Boolean(inventoryCandidate),
+      id: createBusinessRecordId('ord'),
+      orderCode: `DH${String(Date.now()).slice(-6)}`,
+      createdAt: new Date().toISOString(),
+      status: normalizedPayload.remainingAmount === 0
+        ? 'paid'
+        : normalizedPayload.depositAmount > 0 ? 'partial' : 'pending',
+    };
+
+    const committed = await nativeSaveOrderItem(uid, order, false);
+    if (!committed) throw new Error('Native Room không xác nhận đã lưu đơn hàng.');
+    const snapshot = applyNativeSalesSnapshot(committed.snapshot);
+    const savedOrder = snapshot.orders.find((item) => item.id === order.id);
+    if (!savedOrder) throw new Error('Đơn đã gửi vào Room nhưng không đọc lại được từ snapshot.');
+
+    if (networkStatus !== 'online') {
+      setPendingSyncOrders((prev) => prev.includes(savedOrder.id) ? prev : [...prev, savedOrder.id]);
+    }
+    void syncWarrantyIfConfigured(savedOrder);
+    if (!opts?.skipActionTts) {
+      dispatchActionTtsEvent('save', {
+        entity: 'đơn hàng',
+        label: savedOrder.orderCode,
+        message: `Đã lưu đơn ${savedOrder.orderCode} của ${savedOrder.customerName}`,
+      });
+    }
+    return savedOrder;
+  };
+
+  const handleUpdateOrderFromTab = async (
+    orderId: string,
+    payload: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
+    opts?: { skipActionTts?: boolean }
+  ): Promise<Order | null> => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!isNativeAndroid() || !uid) return handleUpdateOrder(orderId, payload, opts);
+    if (!businessHydrationReady) {
+      throw new Error('Dữ liệu bán hàng đang đồng bộ vào Room. Chưa thể cập nhật đơn để tránh ghi đè dữ liệu.');
+    }
+
+    const currentOrders = safeArray<Order>(ordersRef.current);
+    const existing = currentOrders.find((item) => item.id === orderId);
+    if (!existing) return null;
+    const normalizedPayload = {
+      ...payload,
+      customerName: normalizeVietnamesePersonName(payload.customerName),
+      address: normalizeVietnameseAddress(payload.address),
+    };
+    const currentCustomers = safeArray<Customer>(customersRef.current);
+    const previousCustomer = findCustomerForOrder(existing, currentCustomers);
+    const matchedTargetCustomer = findCustomerForOrder(normalizedPayload, currentCustomers);
+    const updatePhone = normalizeVNPhone(String(normalizedPayload.phone || ''));
+    const placeholderPhone = normalizeVNPhone('0900000000');
+    const previousPhones = previousCustomer
+      ? [previousCustomer.phone, ...(previousCustomer.phoneAliases || [])]
+        .map((phone) => normalizeVNPhone(String(phone || '')))
+        .filter(Boolean)
+      : [];
+    const phoneStillMatchesPrevious = !updatePhone
+      || updatePhone === placeholderPhone
+      || previousPhones.includes(updatePhone);
+    const sameCustomerName = previousCustomer
+      && phoneStillMatchesPrevious
+      && stripAccentsLower(previousCustomer.name || '') === stripAccentsLower(normalizedPayload.customerName || '');
+    const targetCustomer = matchedTargetCustomer || (sameCustomerName ? previousCustomer : undefined);
+    const canCreateTargetCustomer = Boolean(targetCustomer)
+      || canCreateCustomerForOrderIdentity(normalizedPayload, currentCustomers);
+    const targetCustomerId = targetCustomer?.id
+      || (canCreateTargetCustomer ? createBusinessRecordId('cus') : undefined);
+
+    const currentInventory = safeArray<InventoryItem>(inventoryRef.current);
+    const sameProductAsExisting = stripAccentsLower(normalizedPayload.productName || '')
+      === stripAccentsLower(existing.productName || '');
+    const oldInventoryCandidate = findInventoryItemForOrder(existing, currentInventory);
+    const oldQuantity = oldInventoryCandidate
+      ? getReturnedOrderStockQuantity(existing, oldInventoryCandidate, currentInventory)
+      : 0;
+    const oldInventory = oldQuantity > 0 ? oldInventoryCandidate : undefined;
+    const newQuantity = getOrderQuantity({ ...existing, ...normalizedPayload });
+    const requestedInventory = findInventoryItemForOrder({
+      ...normalizedPayload,
+      inventoryId: normalizedPayload.inventoryId
+        || (sameProductAsExisting ? existing.inventoryId || oldInventory?.id : undefined),
+    }, currentInventory);
+    if (normalizedPayload.inventoryId && !requestedInventory) {
+      throw new Error('Máy đã chọn không còn trong kho. Vui lòng chọn lại máy trước khi cập nhật đơn.');
+    }
+    const availableForRequestedInventory = requestedInventory
+      ? Number(requestedInventory.stock || 0) + (oldInventory?.id === requestedInventory.id ? oldQuantity : 0)
+      : 0;
+    if (requestedInventory && availableForRequestedInventory < newQuantity) {
+      throw new Error(`Máy ${requestedInventory.name} không đủ tồn kho để cập nhật đơn. Có thể dùng ${Math.max(0, availableForRequestedInventory)} chiếc.`);
+    }
+
+    const updatedOrder: Order = {
+      ...existing,
+      ...normalizedPayload,
+      customerId: targetCustomerId,
+      inventoryId: requestedInventory?.id,
+      quantity: newQuantity,
+      stockDeducted: Boolean(requestedInventory),
+      status: payload.remainingAmount === 0
+        ? 'paid'
+        : payload.depositAmount > 0 ? 'partial' : 'pending',
+    };
+    const committed = await nativeSaveOrderItem(uid, updatedOrder, true);
+    if (!committed) throw new Error('Native Room không xác nhận đã cập nhật đơn hàng.');
+    const snapshot = applyNativeSalesSnapshot(committed.snapshot);
+    const savedOrder = snapshot.orders.find((item) => item.id === orderId);
+    if (!savedOrder) throw new Error('Đơn đã cập nhật trong Room nhưng không đọc lại được từ snapshot.');
+
+    if (networkStatus !== 'online') {
+      setPendingSyncOrders((prev) => prev.includes(savedOrder.id) ? prev : [...prev, savedOrder.id]);
+    }
+    void syncWarrantyIfConfigured(savedOrder, true);
+    if (!opts?.skipActionTts) {
+      dispatchActionTtsEvent('update', {
+        entity: 'đơn hàng',
+        label: savedOrder.orderCode,
+        message: `Đã cập nhật đơn ${savedOrder.orderCode} của ${savedOrder.customerName}`,
+      });
+    }
+    return savedOrder;
+  };
+
+  const handleDeleteOrderFromTab = async (orderId: string): Promise<boolean> => {
+    const uid = String(googleProfile?.uid || '').trim();
+    if (!isNativeAndroid() || !uid) return handleDeleteOrder(orderId);
+    if (!businessHydrationReady) {
+      showCapsuleNotice({ severity: 'warning', title: 'Đơn hàng đang đồng bộ', message: 'Dữ liệu bán hàng chưa xác minh xong trong Room. Chưa xóa đơn để tránh ghi đè dữ liệu.' });
+      return false;
+    }
+    const targetOrder = safeArray<Order>(ordersRef.current).find((item) => item.id === orderId);
+    if (!targetOrder) return false;
+    let committed: Awaited<ReturnType<typeof nativeDeleteOrderItem>>;
+    try {
+      committed = await nativeDeleteOrderItem(uid, orderId);
+      if (!committed?.deleted) return false;
+    } catch (error) {
+      showCapsuleNotice({ severity: 'error', title: 'Chưa xóa đơn hàng', message: error instanceof Error ? error.message : 'Native Room không thể xóa đơn hàng.' });
+      return false;
+    }
+    if (!persistBusinessDeletionMarker('orders', orderId, uid)) {
+      try {
+        const restored = await nativeSaveOrderItem(uid, targetOrder, false);
+        if (!restored) throw new Error('Room không xác nhận phục hồi đơn hàng.');
+      } catch {
+        showCapsuleNotice({ severity: 'error', title: 'Cần kiểm tra dữ liệu đơn hàng', message: 'Room đã xóa đơn nhưng không lưu được dấu xóa; phục hồi đơn vào Room cũng thất bại. Dữ liệu React hiện tại vẫn được giữ.' });
+        return false;
+      }
+      showCapsuleNotice({ severity: 'error', title: 'Chưa xóa đơn hàng', message: 'Không lưu được dấu an toàn trước khi xóa. Đơn đã được phục hồi vào Room.' });
+      return false;
+    }
+
+    applyNativeSalesSnapshot(committed.snapshot);
+    setPendingSyncOrders((prev) => prev.filter((id) => id !== orderId));
+    const nextReminders = removeOrderCalendarReminders(orderId, calendarRemindersRef.current);
+    calendarRemindersRef.current = nextReminders;
+    setCalendarReminders(nextReminders);
+    dispatchActionTtsEvent('delete', {
+      entity: 'đơn hàng',
+      label: targetOrder.orderCode,
+      message: `Đã xóa đơn ${targetOrder.orderCode} của ${targetOrder.customerName}`,
+    });
+    return true;
+  };
+
   const handleEditOrderFromList = (targetOrder: Order) => {
     setOrderPrefill({
       editingOrderId: targetOrder.id,
@@ -6796,9 +7014,9 @@ export default function App() {
                             isActive={activeTab === 'orders' && salesSection === 'create'}
                             prefill={orderPrefill}
                             onClearPrefill={() => setOrderPrefill(null)}
-                            onSaveOrder={handleSaveOrder}
-                            onUpdateOrder={handleUpdateOrder}
-                            onDeleteOrder={handleDeleteOrder}
+                            onSaveOrder={handleSaveOrderFromTab}
+                            onUpdateOrder={handleUpdateOrderFromTab}
+                            onDeleteOrder={handleDeleteOrderFromTab}
                             onSaveBankAccount={setSavedBank}
                             onPreviewOrder={(ord) => {
                               setPreviewOpts({});
