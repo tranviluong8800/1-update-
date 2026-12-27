@@ -9,6 +9,8 @@ import android.os.Build
  * The existing Capacitor bridge and native Compose shell share the same service.
  */
 internal object NativeMediaLauncher {
+    private const val ACTION_START_VIDEO = "vl.media.START_VIDEO"
+
     fun openDirectVideo(context: Context, rawUrl: String, title: String): String? {
         val url = rawUrl.trim()
         if (!NativeDirectVideoSource.isAllowedHttpUrl(url)) {
@@ -17,7 +19,7 @@ internal object NativeMediaLauncher {
 
         val mimeType = NativeDirectVideoSource.mimeTypeForUrl(url)
         val serviceIntent = Intent(context, NativeMusicPlaybackService::class.java).apply {
-            action = "vl.media.START_VIDEO"
+            action = ACTION_START_VIDEO
             putExtra("url", url)
             putExtra("title", title.trim().ifBlank { "Video" })
             putExtra("artist", "Vĩ Lương Business")
