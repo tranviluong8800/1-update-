@@ -30,7 +30,8 @@ assert.ok(
 assert.ok(
   app.includes('keyboardOffset <= 100'),
   'Automatic navigation hiding must be suspended while the Android keyboard is open.'
-);\nassert.ok(
+);
+assert.ok(
   !css.endsWith('    transform: none !important;\n  }\n}\n'),
   'No trailing Android WebView rule may override the swipe-controlled navigation transform.'
 );
