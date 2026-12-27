@@ -22,4 +22,11 @@ assert.match(player, /nativeMusicTrackIdRef\.current === track\.id && \(track\.f
 assert.match(player, /hasValidFullTrack = Boolean\([\s\S]*?Number\(item\.durationSec\) >= 60[\s\S]*?\{ fullTrackAudioUrl: item\.fullTrackAudioUrl \}/,
   'An invalid full-track URL must not override a valid preview URL in the native queue.');
 
-console.log('Native Media3 preview/full-track separation contract: 11 assertions passed.');
+const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
+assert.match(mediaStore, /const fullTrackAudioUrl = String\(item\.fullTrackAudioUrl \|\| ''\)/);
+assert.match(mediaStore, /\.\.\.\(fullTrackAudioUrl \? \{ fullTrackAudioUrl \} : \{\}\)/);
+assert.match(mediaStore, /\.\.\.\(audioPreviewUrl \? \{ audioPreviewUrl \} : \{\}\)/);
+assert.match(mediaStore, /currentTrackIsNativeMedia = Boolean\(currentMusic\?\.audioPreviewUrl \|\| currentMusic\?\.fullTrackAudioUrl\)/,
+  'Native stop events must clear restored full-track and preview state, but not unrelated YouTube tracks.');
+
+console.log('Native Media3 preview/full-track separation and state restoration contract: 15 assertions passed.');
