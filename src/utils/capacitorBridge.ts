@@ -867,6 +867,8 @@ export async function nativeSharePreMigrationDatabaseBackup() {
 }
 
 export interface NativeDataMigrationPlugin {
+  saveInventoryItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; id: string; record: Record<string, unknown> }>;
+  deleteInventoryItem: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
   syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string }; replaceExisting?: boolean }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
   syncRoomToLocalStorage: (options: { uid: string }) => Promise<{
     records: { vl_orders: Array<Record<string, unknown>>; vl_customers: Array<Record<string, unknown>>; vl_inventory: Array<Record<string, unknown>> };
@@ -902,6 +904,32 @@ export async function nativeReadBusinessRecordsFromRoom(uid: string) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
   return NativeDataMigration.syncRoomToLocalStorage({ uid: normalizedUid });
+}
+
+/** Commit a React inventory form to UID-scoped encrypted Room before publishing UI state. */
+export async function nativeSaveInventoryItem(uid: string, record: object): Promise<boolean> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid) return false;
+  if (!NativeDataMigration?.saveInventoryItem) {
+    throw new Error('Native Room chưa hỗ trợ lưu máy trực tiếp.');
+  }
+  const result = await NativeDataMigration.saveInventoryItem({
+    uid: normalizedUid,
+    record: record as Record<string, unknown>,
+  });
+  return Boolean(result?.saved);
+}
+
+/** Delete through NativeSalesRepository so linked orders and inventory history stay protected. */
+export async function nativeDeleteInventoryItem(uid: string, id: string): Promise<boolean> {
+  const normalizedUid = String(uid || '').trim();
+  const normalizedId = String(id || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !normalizedId) return false;
+  if (!NativeDataMigration?.deleteInventoryItem) {
+    throw new Error('Native Room chưa hỗ trợ xóa máy trực tiếp.');
+  }
+  const result = await NativeDataMigration.deleteInventoryItem({ uid: normalizedUid, id: normalizedId });
+  return Boolean(result?.deleted);
 }
 
 export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
