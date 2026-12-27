@@ -2072,7 +2072,16 @@ private fun NativeTopBar() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("ⓘ", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Gợi ý th...", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
+            Text(
+                "Gợi ý thông minh",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 7.dp)
+            )
             Spacer(Modifier.width(11.dp))
             Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF64E7FF)).border(1.dp, Color.White.copy(alpha = 0.70f), CircleShape))
         }
