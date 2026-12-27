@@ -15,6 +15,14 @@ assert.match(app, /activeTab === 'web'[^\n]*'block' : 'hidden'/, 'Web tab wrappe
 assert.match(app, /activeTab === 'assistant'[^\n]*'block h-full min-h-0' : 'hidden'/, 'Assistant tab wrapper must hide map/search content when leaving Assistant.');
 assert.match(app, /activeTab === 'orders' \? 'block' : 'hidden'/, 'Sales tab wrapper must not overlap Web or Assistant.');
 
+// After video fullscreen is exited, navigation is fail-safe visible on every tab.
+assert.match(app, /videoNavForceVisibleRef\.current = true;[\s\S]*?setBottomNavAutoHidden\(false\)/,
+  'Exiting video fullscreen must latch the seven-tab navigation into visible recovery mode.');
+assert.match(app, /if \(videoNavForceVisibleRef\.current\) setBottomNavAutoHidden\(false\)/,
+  'Any subsequent touch must force the seven-tab navigation visible.');
+assert.match(app, /keyboardOffset <= 100 && !videoNavForceVisibleRef\.current/,
+  'Upward swipes must not hide navigation after video fullscreen has been used.');
+
 // Video fullscreen and popup must relinquish their document/native window ownership on tab exit.
 assert.match(web, /if \(!isTabActive \|\| !playerState\.video\.currentTrack\) \{\s*setUnifiedVideoFullscreen\(false\);/,
   'Leaving Web must synchronously request video fullscreen exit.');
