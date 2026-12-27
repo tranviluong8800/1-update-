@@ -41,8 +41,12 @@ assert.ok(engine.includes('inlineData') && engine.includes('image_url'),
 assert.ok(engine.includes('import java.util.LinkedHashMap'));
 assert.ok(engine.includes('fallbackEndpoint') && engine.includes('gemini-2.5-flash'),
   'Native Gemini transport must retain the configured-model 404 fallback.');
-assert.ok(engine.includes('http://localhost'),
-  'Custom development endpoints must keep the existing localhost allowance.');
+const endpointGuard = readFileSync(root + 'NativeAssistantEndpointGuard.java', 'utf8');
+assert.ok(engine.includes('NativeAssistantEndpointGuard.requireAllowed(normalizeChatEndpoint(base))'),
+  'Native provider endpoints must pass through the strict Native allowlist before API credentials are attached.');
+assert.ok(endpointGuard.includes('"http".equals(normalizedScheme) && isLoopbackHost(host)')
+  && endpointGuard.includes('"localhost".equals(normalized)'),
+  'Custom development HTTP is allowed only for exact loopback hosts.');
 
 const directStart = apiManager.indexOf('async function callProviderDirectHttps(');
 const nativeStart = apiManager.indexOf('nativeExecuteAssistantProvider({', directStart);
