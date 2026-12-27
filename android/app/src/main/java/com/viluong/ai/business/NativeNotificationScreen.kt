@@ -273,7 +273,8 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                     Text(
                         if (accessGranted) "Đã cấp quyền hệ thống" else "Chưa cấp quyền Notification Listener",
                         color = if (accessGranted) Color(0xFF16834A) else Color(0xFFB3261E),
-                        fontSize = 11.sp
+                        fontSize = 10.sp,
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (!accessGranted) {
@@ -318,13 +319,15 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                         if (active) {
                             Button(
                                 onClick = { updateReadMode(option.first) },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).heightIn(min = 34.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp)
                             ) { Text(option.second, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         } else {
                             OutlinedButton(
                                 onClick = { updateReadMode(option.first) },
-                                modifier = Modifier.weight(1f)
-                            ) { Text(option.second, fontSize = 11.sp) }
+                                modifier = Modifier.weight(1f).heightIn(min = 34.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp)
+                            ) { Text(option.second, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         }
                     }
                 }
@@ -351,7 +354,9 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                     Text(
                         "Chưa có ứng dụng trong danh sách. Thêm ứng dụng từ tab Thông báo trong giao diện Web.",
                         color = TextMuted,
-                        fontSize = 10.sp
+                        fontSize = 9.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 } else {
                     monitoredApps.forEachIndexed { index, app ->
