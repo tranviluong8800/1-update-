@@ -52,7 +52,9 @@ public final class NativeAssistantPlugin extends Plugin {
             call.resolve(unmatched);
             return;
         }
-        JSObject matched = new JSObject(result.toString());
+        JSObject matched = new JSObject();
+        matched.put("kind", result.optString("kind"));
+        if (result.has("action")) matched.put("action", result.optString("action"));
         matched.put("matched", true);
         call.resolve(matched);
     }
