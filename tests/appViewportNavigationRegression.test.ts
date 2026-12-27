@@ -36,7 +36,7 @@ assert.ok(
   'No trailing Android WebView rule may override the swipe-controlled navigation transform.'
 );
 assert.ok(
-  app.includes('className="vl-bottom-nav lg:hidden z-40"') && app.includes("visibility: 'visible'") && app.includes("pointerEvents: 'auto'"),
+  app.includes('className={`vl-bottom-nav lg:hidden z-40 ${bottomNavAutoHidden ? "is-auto-hidden" : ""}`}') && app.includes("visibility: 'visible'") && app.includes("pointerEvents: 'auto'"),
   'The mobile seven-tab bar must remain visible and interactive.'
 );
 assert.ok(
