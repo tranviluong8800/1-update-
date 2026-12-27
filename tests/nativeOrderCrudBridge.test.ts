@@ -131,6 +131,7 @@ assert.ok(app.includes('onSaveOrder={handleSaveOrderFromTab}'), 'TabOrders must 
 assert.ok(app.includes('onUpdateOrder={handleUpdateOrderFromTab}'), 'TabOrders must use Native-first update.');
 assert.ok(app.includes('onDeleteOrder={handleDeleteOrderFromTab}'), 'TabOrders must use Native-first delete.');
 assert.ok(app.includes('edited = await handleUpdateOrderFromTab('), 'Voice-driven order edits must also commit through Native Room.');
+assert.ok(app.includes('rec.onresult = async (event) => {'), 'Voice-driven order edit callback must be async before awaiting Native Room.');
 assert.ok(app.includes('const updated = await handleUpdateOrderFromTab('), 'Bank-transfer deposit matching must also commit through Native Room.');
 assert.ok(app.includes('const handleApplyDepositToExistingOrder = async ('), 'Transfer matching must wait for a confirmed Native save before clearing the alert.');
 
