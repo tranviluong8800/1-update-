@@ -58,6 +58,17 @@ assert.ok(returnToUiAt > migrationCompleteCommitAt,
   'Native shell navigation must return to the Android main thread after durable import completion.');
 assert.ok(migration.includes('migrationExecutor.shutdown()'),
   'The migration executor must be shut down cleanly without interrupting an already-running import.');
+
+const onCreateAt = migration.indexOf('override fun onCreate(savedInstanceState: Bundle?)');
+const captureExecutorAt = migration.indexOf('migrationExecutor.execute {', onCreateAt);
+const preRoomCaptureAt = migration.indexOf('NativeDatabaseBackupPlugin.captureBeforeRoomOpen(applicationContext)', captureExecutorAt);
+const captureUiPostAt = migration.indexOf('handler.post {', preRoomCaptureAt);
+const legacyReaderAt = migration.indexOf('private fun startLegacyStorageWebView()', onCreateAt);
+assert.ok(onCreateAt >= 0 && captureExecutorAt > onCreateAt
+  && preRoomCaptureAt > captureExecutorAt && captureUiPostAt > preRoomCaptureAt,
+  'Pre-Room database capture must run in the background and return to the UI only after capture.');
+assert.ok(legacyReaderAt > captureUiPostAt,
+  'The legacy storage reader must not be opened before the pre-Room database snapshot completes.');
 assert.ok(migration.includes('NativeRoomRecordStore.writeArray')
   && migration.includes('NativeSettingsStore.put'),
   'History, notifications and settings must be copied into native storage.');
