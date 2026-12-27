@@ -6,7 +6,6 @@ import {
   nativeSetImmersiveVideoMode,
   nativeExitVideoFullscreen,
   nativeSetVideoOrientation,
-  nativeSetVideoScreenBrightness,
 } from '../utils/capacitorBridge';
 
 type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
