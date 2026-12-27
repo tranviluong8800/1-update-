@@ -177,7 +177,13 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   error?: string;
 }
 
+export type NativeAssistantLocalIntent =
+  | { kind: 'read_today_notifications' }
+  | { kind: 'stop_notification_reading' }
+  | { kind: 'media_control'; action: 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' };
+
 export interface NativeAssistantPlugin {
+  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' }>;
   parseAssistantResponse(options: { raw: string }): Promise<{
     reply: string;
     action: {
@@ -814,6 +820,24 @@ export async function nativeMatchAssistantNavigation(command: string): Promise<{
     const result = await NativeAssistant.matchNavigationCommand({ command });
     if (!result?.matched || !result.destination || !result.tab || !result.spokenReply) return null;
     return { destination: result.destination, tab: result.tab, spokenReply: result.spokenReply };
+  } catch {
+    return null;
+  }
+}
+
+/** Native-first deterministic command classification; unsupported commands fall through to the existing React parser. */
+export async function nativeMatchAssistantLocalCommand(command: string): Promise<NativeAssistantLocalIntent | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  try {
+    const result = await NativeAssistant.matchLocalCommand({ command });
+    if (!result?.matched || !result.kind) return null;
+    if (result.kind === 'read_today_notifications' || result.kind === 'stop_notification_reading') {
+      return { kind: result.kind };
+    }
+    if (result.kind === 'media_control' && result.action) {
+      return { kind: 'media_control', action: result.action };
+    }
+    return null;
   } catch {
     return null;
   }
