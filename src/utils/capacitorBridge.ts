@@ -190,10 +190,12 @@ export type NativeAssistantLocalIntent =
   | { kind: 'system_screen'; screen: string; label: string }
   | { kind: 'device_control'; action: NativeAssistantLocalAction }
   | { kind: 'device_volume'; stream: 'ring' | 'notification' | 'alarm' | 'call'; operation: 'up' | 'down' | 'set' | 'read'; value?: number; label: string }
-  | { kind: 'open_app'; appName: string };
+  | { kind: 'open_app'; appName: string }
+  | { kind: 'call_contact'; contactName: string; phone: string }
+  | { kind: 'send_message'; contactName: string; phone?: string; channel: 'zalo' | 'messenger' | 'sms'; messageText: string };
 
 export interface NativeAssistantPlugin {
-  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string; appName?: string; stream?: 'ring' | 'notification' | 'alarm' | 'call'; operation?: 'up' | 'down' | 'set' | 'read'; value?: number; volumeValue?: number }>;
+  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string; appName?: string; contactName?: string; channel?: 'zalo' | 'messenger' | 'sms'; messageText?: string; stream?: 'ring' | 'notification' | 'alarm' | 'call'; operation?: 'up' | 'down' | 'set' | 'read'; value?: number; volumeValue?: number }>;
   parseAssistantResponse(options: { raw: string }): Promise<{
     reply: string;
     action: {
@@ -859,6 +861,17 @@ export async function nativeMatchAssistantLocalCommand(command: string): Promise
     }
     if (result.kind === 'open_app' && result.appName) {
       return { kind: 'open_app', appName: result.appName };
+    }
+    if (result.kind === 'call_contact' && result.contactName) {
+      return { kind: 'call_contact', contactName: result.contactName, phone: '' };
+    }
+    if (result.kind === 'send_message' && result.contactName && result.channel && result.messageText) {
+      return {
+        kind: 'send_message',
+        contactName: result.contactName,
+        channel: result.channel,
+        messageText: result.messageText,
+      };
     }
     if (result.kind === 'device_volume' && result.stream && result.operation && result.label) {
       return {
