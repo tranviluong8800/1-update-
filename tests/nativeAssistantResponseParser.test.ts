@@ -6,6 +6,7 @@ const parser = readFileSync(root + 'NativeAssistantResponseParser.kt', 'utf8');
 const plugin = readFileSync(root + 'NativeAssistantPlugin.java', 'utf8');
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const apiManager = readFileSync('src/services/apiKeyManager.ts', 'utf8');
 
 assert.ok(parser.includes('private val allowedActions = setOf('),
   'Native Android must own the structured action allowlist.');
@@ -32,5 +33,8 @@ assert.ok(bridge.includes('parseAssistantResponse(options: { raw: string })')
 assert.ok(assistant.includes('await nativeParseAssistantResponse(directOutput)')
   && assistant.includes('Android action parsing is owned by NativeAssistant'),
   'Android assistant output must be parsed in Native before React dispatches existing UI actions.');
+assert.ok(apiManager.includes('const nativeParsed = await nativeParseAssistantResponse(res.text)')
+  && apiManager.includes('Browser Preview keeps its existing parser; Android parsing is Native-owned.'),
+  'The primary unified AI request path must also parse Android action output in Native.');
 
 console.log('Native assistant response parser contract: 24 assertions passed.');
