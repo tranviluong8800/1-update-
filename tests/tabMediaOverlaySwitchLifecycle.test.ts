@@ -26,7 +26,7 @@ assert.match(videoSurface, /document\.documentElement\.classList\.toggle\('vl-vi
   'Fullscreen CSS state must follow the active video surface.');
 assert.match(videoSurface, /document\.body\.classList\.remove\('vl-video-fullscreen-active'\)/,
   'Unmount/cleanup must remove the document-level fullscreen class.');
-assert.match(videoSurface, /if \(fullscreen\) \{\s*void nativeSetImmersiveVideoMode\(false\);[\s\S]*?void nativeSetVideoOrientation\('auto'\);/,
+assert.match(videoSurface, /if \(!previousFullscreenRef\.current\) return;[\s\S]*?nativeSetImmersiveVideoMode\(false\);[\s\S]*?nativeSetVideoOrientation\('auto'\);[\s\S]*?nativeSetVideoScreenBrightness\(-1\)/,
   'Unmounting a fullscreen video must release native immersive/orientation state.');
 
 // Browser WebView must be hidden and paused while Web is inactive; scrolling must resync its bounds.
