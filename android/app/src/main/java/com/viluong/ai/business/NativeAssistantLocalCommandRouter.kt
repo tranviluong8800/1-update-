@@ -117,6 +117,70 @@ internal object NativeAssistantLocalCommandRouter {
                 .put("action", deviceAction)
         }
 
+        val volumeStream = when {
+            command.contains("chuong") -> "ring"
+            command.contains("thong bao") -> "notification"
+            command.contains("bao thuc") -> "alarm"
+            command.contains("cuoc goi") || command.contains("dam thoai") -> "call"
+            else -> null
+        }
+        if (volumeStream != null &&
+            (command.contains("am luong") || command.contains("to len") || command.contains("nho lai"))
+        ) {
+            val setMatch = Regex(
+                """(?:dat|chinh|de)\\s+am\\s+luong\\s+(?:chuong|thong bao|bao thuc|cuoc goi|dam thoai)\\s*(?:ve|muc)?\\s*(\\d{1,3})\\s*%?"""
+            ).find(command)
+            val operation = when {
+                setMatch != null -> "set"
+                command.contains("tang") || command.contains("to len") -> "up"
+                command.contains("giam") || command.contains("nho lai") -> "down"
+                else -> "read"
+            }
+            val label = when (volumeStream) {
+                "ring" -> "chuông"
+                "notification" -> "thông báo"
+                "alarm" -> "báo thức"
+                else -> "cuộc gọi"
+            }
+            return JSONObject()
+                .put("kind", "device_volume")
+                .put("stream", volumeStream)
+                .put("operation", operation)
+                .put("value", setMatch?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100))
+                .put("label", label)
+        }
+
+        val mediaVolumeSet = Regex(
+            """(?:dat|chinh|de)\\s+am\\s+luong\\s*(?:nhac|phim|media)?\\s*(?:len|xuong|ve|thanh)?\\s*(\\d{1,3})\\s*%?"""
+        ).find(command)
+        if (mediaVolumeSet != null) {
+            return JSONObject()
+                .put("kind", "media_control")
+                .put("action", "volume_set")
+                .put("volumeValue", mediaVolumeSet.groupValues[1].toIntOrNull()?.coerceIn(0, 100) ?: 50)
+        }
+        if (
+            command.contains("tang am luong nhac") ||
+            command.contains("tang am luong phim") ||
+            command.contains("mo nhac to len") ||
+            command.contains("nhac to len") ||
+            command == "to len" ||
+            command == "tang am luong"
+        ) {
+            return JSONObject().put("kind", "media_control").put("action", "volume_up")
+        }
+        if (
+            command.contains("giam am luong nhac") ||
+            command.contains("giam am luong phim") ||
+            command.contains("mo nhac nho lai") ||
+            command.contains("nhac nho lai") ||
+            command.contains("nho nhac lai") ||
+            command == "nho lai" ||
+            command == "giam am luong"
+        ) {
+            return JSONObject().put("kind", "media_control").put("action", "volume_down")
+        }
+
         val isMediaLaunch = command.startsWith("mo nhac") ||
             command.startsWith("mo bai") || command.startsWith("mo ca khuc") ||
             command.startsWith("mo phim") || command.startsWith("mo video") ||
