@@ -67,6 +67,55 @@ internal object NativeAssistantLocalCommandRouter {
                 .put("kind", "media_control")
                 .put("action", mediaAction)
         }
+
+        val systemScreen = when {
+            command == "ve man hinh chinh" || command == "tro ve man hinh chinh" ->
+                "home" to "màn hình chính"
+            command.startsWith("mo cai dat") || command.startsWith("vao cai dat") ->
+                "general" to "Cài đặt"
+            command.contains("cai dat wifi") -> "wifi" to "Wi-Fi"
+            command.contains("cai dat bluetooth") -> "bluetooth" to "Bluetooth"
+            command.contains("cai dat mang") || command.contains("du lieu di dong") ->
+                "mobile_data" to "mạng di động"
+            command.contains("cai dat vi tri") || command.contains("bat dinh vi") ->
+                "location" to "Vị trí"
+            command.contains("cai dat pin") -> "battery" to "Pin"
+            command.contains("cai dat man hinh") || command.contains("do sang") ->
+                "display" to "Màn hình"
+            command.contains("cai dat am thanh") -> "sound" to "Âm thanh"
+            else -> null
+        }
+        if (systemScreen != null) {
+            return JSONObject()
+                .put("kind", "system_screen")
+                .put("screen", systemScreen.first)
+                .put("label", systemScreen.second)
+        }
+
+        val deviceAction = when {
+            command == "bat den pin" || command == "mo den pin" ||
+                command.contains("bat den flash") -> "flashlight_on"
+            command == "tat den pin" || command == "ngung den pin" ||
+                command.contains("tat den flash") -> "flashlight_off"
+            command.endsWith("tat chuong") || command.endsWith("im lang") ||
+                command.endsWith("che do im lang") || command.endsWith("khong lam phien") ->
+                "ringer_silent"
+            command.contains("bat rung") || command.contains("che do rung") ||
+                command.contains("chuyen sang rung") -> "ringer_vibrate"
+            command.contains("bat chuong") || command.contains("mo chuong") ||
+                command.contains("che do binh thuong") -> "ringer_normal"
+            command.contains("bat wifi") || command.contains("tat wifi") ||
+                command.contains("mo cai dat wifi") || command == "mo wifi" -> "wifi_panel"
+            command.contains("bat bluetooth") || command == "mo bluetooth" -> "bluetooth_on"
+            command.contains("tat bluetooth") || command.contains("cai dat bluetooth") ->
+                "bluetooth_settings"
+            else -> null
+        }
+        if (deviceAction != null) {
+            return JSONObject()
+                .put("kind", "device_control")
+                .put("action", deviceAction)
+        }
         return null
     }
 
