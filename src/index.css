@@ -1687,3 +1687,27 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
     bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;
   }
 }
+
+
+/* Final measured layout guard: the fixed navigation's padding must be included
+   in its declared height, otherwise its painted glass surface extends above
+   the strip reserved by the shared scroll viewport on every mobile tab. */
+@media (max-width: 1023px) {
+  .app-canvas > nav.vl-bottom-nav {
+    box-sizing: border-box !important;
+  }
+
+  .app-canvas > main.app-main-scroll-region {
+    box-sizing: border-box;
+    height: calc(100dvh - var(--vl-bottom-nav-height));
+    max-height: calc(100dvh - var(--vl-bottom-nav-height));
+    min-height: 0;
+    flex: 0 1 auto;
+  }
+
+  .app-canvas > main.app-main-scroll-region.app-main-scroll-region-nav-hidden {
+    height: 100dvh;
+    max-height: 100dvh;
+    flex: 1 1 auto;
+  }
+}
