@@ -264,9 +264,9 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                             selectedTab = VlMainTab.SALES
                         },
                         onOpenInvoice = { order ->
-                            selectedInvoiceOrderId = order.optString("id")
-                            selectedSalesSection = VlSalesSection.INVOICE
-                            selectedTab = VlMainTab.SALES
+                            dispatchNativeWebEvent(context as? Activity, "vl-native-shell-action", JSONObject()
+                                .put("action", "invoice:openReact")
+                                .put("payload", JSONObject().put("orderId", order.optString("id"))))
                         }
                     )
                     VlMainTab.SALES -> SalesScreen(
@@ -277,7 +277,10 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                         onSelect = { selectedSalesSection = it },
                         onSellMore = { orderInventoryPrefill = null; orderEditPrefill = null; orderPrefill = it; selectedSalesSection = VlSalesSection.CREATE },
                         onEditOrder = { order -> orderInventoryPrefill = null; orderPrefill = null; orderEditPrefill = JSONObject(order.toString()); selectedSalesSection = VlSalesSection.CREATE },
-                        onOpenInvoice = { selectedSalesSection = VlSalesSection.INVOICE },
+                        onOpenInvoice = {
+                            dispatchNativeWebEvent(context as? Activity, "vl-native-shell-action", JSONObject()
+                                .put("action", "invoice:openReact").put("payload", JSONObject()))
+                        },
                         onQuickCreateOrder = { item ->
                             orderPrefill = null
                             orderEditPrefill = null

@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.text.NumberFormat
@@ -484,6 +485,11 @@ internal fun NativeCreateOrderScreen(
     var bankPickerOpen by remember { mutableStateOf(false) }
     var bankAccountNumber by remember { mutableStateOf("") }
     var bankAccountOwner by remember { mutableStateOf("") }
+    var paymentTransactions by remember { mutableStateOf(listOf<JSONObject>()) }
+    var transactionAmount by remember { mutableStateOf("") }
+    var transactionMethod by remember { mutableStateOf("cash") }
+    var editingTransactionId by remember { mutableStateOf("") }
+    var transactionError by remember { mutableStateOf("") }
     var savedBankAccount by remember { mutableStateOf<JSONObject?>(null) }
     var warranty by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -536,6 +542,7 @@ internal fun NativeCreateOrderScreen(
             bankAccountOwner=saved.optString("accountOwner","").uppercase(Locale.ROOT)
         }
         warranty=""; notes=""
+        paymentTransactions = emptyList(); transactionAmount = ""; transactionMethod = "cash"; editingTransactionId = ""; transactionError = ""
     }
     fun applySavedBankAccount() {
         val saved = savedBankAccount ?: return
@@ -581,6 +588,10 @@ internal fun NativeCreateOrderScreen(
         bankAccountNumber=depositDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountNumber")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountNumber")
         bankAccountOwner=depositDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: remainingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: shippingDetail?.optString("accountName")?.takeIf{it.isNotBlank()} ?: order.string("bankAccountOwner")
         warranty=order.string("warranty");notes=order.string("notes")
+        paymentTransactions = order.optJSONArray("paymentTransactions")?.let { rows ->
+            (0 until rows.length()).mapNotNull { index -> rows.optJSONObject(index)?.let { JSONObject(it.toString()) } }
+        }.orEmpty()
+        transactionAmount = ""; transactionMethod = "cash"; editingTransactionId = ""; transactionError = ""
     }
     LaunchedEffect(uid) {
         load()
@@ -678,6 +689,9 @@ internal fun NativeCreateOrderScreen(
             OutlinedTextField(customerName,{customerName=it},label={Text("Khách hàng")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             OutlinedTextField(phone,{phone=it},label={Text("Số điện thoại")},modifier=Modifier.fillMaxWidth(),singleLine=true)
             OutlinedTextField(address,{address=it},label={Text("Địa chỉ giao hàng")},modifier=Modifier.fillMaxWidth(),minLines=2)
+            OutlinedButton(onClick = { openNativeCustomerMap(context, address) }, enabled = address.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("Mở địa chỉ giao hàng trên Maps")
+            }
             if(customers.isNotEmpty()) {
                 OutlinedTextField(customerSearch,{customerSearch=it},label={Text("Tìm khách cũ theo tên / SĐT")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 val search=customerSearch.trim()
@@ -761,8 +775,49 @@ internal fun NativeCreateOrderScreen(
                     FilterChip(selected=shippingPaymentMethod=="transfer",onClick={shippingPaymentMethod="transfer"},label={Text("Chuyển khoản")})
                 }
             }
-            val remaining=(total+(if(shippingPaidBy=="customer") ship else 0.0)-dep).coerceAtLeast(0.0)
-            Text("Thanh toán còn lại: ${moneyText(remaining)}",color=GlassCyan,fontWeight=FontWeight.Bold,fontSize=14.sp)
+            val expectedTotal = total + (if (shippingPaidBy == "customer") ship else 0.0)
+            val collectedFromHistory = paymentTransactions.sumOf { it.optDouble("amount", 0.0).coerceAtLeast(0.0) }
+            val remaining = (expectedTotal - dep - collectedFromHistory).coerceAtLeast(0.0)
+            Text("Đã thu thêm: ${moneyText(collectedFromHistory)} · Còn nợ: ${moneyText(remaining)}",color=GlassCyan,fontWeight=FontWeight.Bold,fontSize=14.sp)
+            Text("Lịch sử thu tiền", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(transactionAmount, { transactionAmount = it; transactionError = "" }, label = { Text("Số tiền thu") }, modifier = Modifier.weight(1f), singleLine = true)
+                FilterChip(selected = transactionMethod == "cash", onClick = { transactionMethod = "cash" }, label = { Text("Tiền mặt") })
+                FilterChip(selected = transactionMethod == "transfer", onClick = { transactionMethod = "transfer" }, label = { Text("Chuyển khoản") })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val amount = moneyValue(transactionAmount)
+                    val editingEntry = paymentTransactions.firstOrNull { it.optString("id") == editingTransactionId }
+                    val replacedAmount = editingEntry?.optDouble("amount", 0.0)?.coerceAtLeast(0.0) ?: 0.0
+                    val available = (expectedTotal - dep - (collectedFromHistory - replacedAmount)).coerceAtLeast(0.0)
+                    if (amount <= 0.0) transactionError = "Nhập số tiền thu lớn hơn 0."
+                    else if (amount > available) transactionError = "Số tiền thu vượt quá khoản còn nợ ${moneyText(available)}."
+                    else {
+                        val entry = JSONObject(editingEntry?.toString() ?: "{}")
+                            .put("id", editingTransactionId.ifBlank { "pay-" + UUID.randomUUID().toString() })
+                            .put("amount", amount)
+                            .put("method", transactionMethod)
+                            .put("date", editingEntry?.optString("date").orEmpty().ifBlank { java.time.Instant.now().toString() })
+                        paymentTransactions = if (editingTransactionId.isBlank()) paymentTransactions + entry
+                            else paymentTransactions.map { if (it.optString("id") == editingTransactionId) entry else it }
+                        transactionAmount = ""; editingTransactionId = ""; transactionError = ""
+                    }
+                }) { Text(if (editingTransactionId.isBlank()) "Ghi nhận thu" else "Lưu lần thu") }
+                if (editingTransactionId.isNotBlank()) TextButton(onClick = { editingTransactionId = ""; transactionAmount = ""; transactionError = "" }) { Text("Hủy sửa") }
+            }
+            if (transactionError.isNotBlank()) Text(transactionError, color = Color(0xFFB3261E), fontSize = 10.sp)
+            if (paymentTransactions.isEmpty()) Text("Chưa có lần thu thêm.", color = TextMuted, fontSize = 10.sp)
+            paymentTransactions.forEach { entry ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(moneyText(entry.optDouble("amount", 0.0)), color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text((if (entry.optString("method") == "transfer") "Chuyển khoản" else "Tiền mặt") + " · " + entry.optString("date").take(16).replace("T", " "), color = TextMuted, fontSize = 9.sp)
+                    }
+                    TextButton(onClick = { editingTransactionId = entry.optString("id"); transactionAmount = entry.optDouble("amount", 0.0).toLong().toString(); transactionMethod = entry.optString("method", "cash") }) { Text("Sửa") }
+                    TextButton(onClick = { paymentTransactions = paymentTransactions.filterNot { it.optString("id") == entry.optString("id") }; if (editingTransactionId == entry.optString("id")) { editingTransactionId = ""; transactionAmount = "" } }) { Text("Xóa", color = Color(0xFFB3261E)) }
+                }
+            }
             if (remaining > 0) {
                 Text("Hình thức thu khoản còn lại",color=TextMuted,fontSize=11.sp)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -849,6 +904,7 @@ internal fun NativeCreateOrderScreen(
                     order.put("inventoryId",inventoryId);order.put("quantity",(quantity.toIntOrNull()?:1).coerceAtLeast(1))
                     order.put("totalPrice",total);order.put("depositAmount",dep);order.put("shippingFee",ship)
                     order.put("shippingPaidBy",shippingPaidBy);order.put("remainingAmount",remaining);order.put("warranty",warranty)
+                    order.put("paymentTransactions", JSONArray().apply { paymentTransactions.forEach { put(JSONObject(it.toString())) } })
                     order.put("deliveryDate",deliveryDate);order.put("notes",notes)
                     if (depositMethod.isBlank()) order.remove("depositMethod") else order.put("depositMethod",depositMethod)
                     if (remainingMethod.isBlank()) order.remove("remainingMethod") else order.put("remainingMethod",remainingMethod)
@@ -1115,6 +1171,14 @@ internal fun NativeCreateOrderScreen(
                     Text("Tổng tiền: " + moneyText(detail.number("totalPrice")), color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text("Tiền cọc: " + moneyText(detail.number("depositAmount")), color = TextMuted, fontSize = 11.sp)
                     Text("Còn lại: " + moneyText(detail.number("remainingAmount")), color = Color(0xFFB3261E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    val collectionHistory = detail.optJSONArray("paymentTransactions")
+                    if (collectionHistory != null && collectionHistory.length() > 0) {
+                        Text("Lịch sử thu tiền", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        for (index in 0 until collectionHistory.length()) {
+                            val payment = collectionHistory.optJSONObject(index) ?: continue
+                            Text(moneyText(payment.optDouble("amount", 0.0)) + " · " + (if (payment.optString("method") == "transfer") "Chuyển khoản" else "Tiền mặt") + " · " + payment.optString("date").take(16).replace("T", " "), color = TextMuted, fontSize = 10.sp)
+                        }
+                    }
                     if (detail.number("shippingFee") > 0.0) {
                         Text("Phí vận chuyển: " + moneyText(detail.number("shippingFee")), color = TextMuted, fontSize = 11.sp)
                         Text("Người trả phí: " + if (detail.optString("shippingPaidBy") == "shop") "Cửa hàng" else "Khách hàng", color = TextMuted, fontSize = 11.sp)
@@ -1424,7 +1488,7 @@ internal fun NativeCustomersScreen(
             (1..3).forEach { columns ->
                 val selected=customerColumns==columns
                 TextButton(onClick={customerColumns=columns;heldCustomerId=""},contentPadding=PaddingValues(horizontal=9.dp,vertical=3.dp)) {
-                    Text("$columns cột",color=if(selected) GlassViolet else TextMuted,fontSize=11.sp,fontWeight=if(selected) FontWeight.Bold else FontWeight.Medium,maxLines=1,softWrap=false)
+                    Text("$columns cột",color=if(selected) Color(0xFF8E9EF0) else TextMuted,fontSize=11.sp,fontWeight=if(selected) FontWeight.Bold else FontWeight.Medium,maxLines=1,softWrap=false)
                 }
             }
         }
@@ -1458,7 +1522,7 @@ internal fun NativeCustomersScreen(
                             verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("THAO TÁC",color=GlassViolet,fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f),maxLines=1)
+                            Text("THAO TÁC",color=Color(0xFF8E9EF0),fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f),maxLines=1)
                             TextButton(onClick={pendingDeleteCustomerId=customer.string("id");heldCustomerId=""},contentPadding=PaddingValues(horizontal=5.dp,vertical=1.dp)) {
                                 Text("Xóa",color=Color(0xFFB3261E),fontSize=10.sp,maxLines=1)
                             }

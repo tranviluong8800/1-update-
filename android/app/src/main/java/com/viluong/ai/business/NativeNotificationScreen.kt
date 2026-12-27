@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -122,6 +124,10 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var readMode by remember { mutableStateOf("selected") }
     var readDuringDnd by remember { mutableStateOf(false) }
+    var hourlyAnnouncementHours by remember { mutableStateOf((0..23).toList()) }
+    var weatherAlertEnabled by remember { mutableStateOf(true) }
+    var weatherRepeatMinutes by remember { mutableStateOf(30) }
+    var weatherSnapshot by remember { mutableStateOf<JSONObject?>(null) }
 
     fun loadSharedNotificationSettings() {
         readNativeWebStorage(activity, "vl_settings") { raw ->
@@ -130,7 +136,30 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                 it in setOf("all", "selected", "important", "off")
             } ?: "selected"
             readDuringDnd = saved.optBoolean("readNotificationsDuringDnd", false)
+            hourlyAnnouncementHours = saved.optJSONArray("hourlyAnnouncementHours")?.let { array ->
+                (0 until array.length()).map { array.optInt(it, -1) }.filter { it in 0..23 }.distinct().sorted()
+            } ?: (0..23).toList()
+            weatherAlertEnabled = saved.optBoolean("weatherAlertEnabled", true)
+            weatherRepeatMinutes = saved.optInt("weatherRepeatMinutes", 30).takeIf { it == 15 || it == 30 } ?: 30
         }
+    }
+
+    fun loadWeatherSnapshot() {
+        readNativeWebStorage(activity, "vl_weather_snapshot") { raw ->
+            weatherSnapshot = runCatching { JSONObject(raw.ifBlank { "{}" }) }.getOrNull()
+        }
+    }
+
+    fun updateHourlyHours(hour: Int) {
+        val next = if (hour in hourlyAnnouncementHours) hourlyAnnouncementHours - hour else (hourlyAnnouncementHours + hour).sorted()
+        hourlyAnnouncementHours = next
+        dispatchNativeWebEvent(activity, "vl-native-settings-updated", JSONObject().put("hourlyAnnouncementHours", JSONArray(next)))
+    }
+
+    fun updateWeatherSettings(enabled: Boolean = weatherAlertEnabled, repeat: Int = weatherRepeatMinutes) {
+        weatherAlertEnabled = enabled
+        weatherRepeatMinutes = if (repeat == 15) 15 else 30
+        dispatchNativeWebEvent(activity, "vl-native-settings-updated", JSONObject().put("weatherAlertEnabled", weatherAlertEnabled).put("weatherRepeatMinutes", weatherRepeatMinutes).put("stormAlertEnabled", weatherAlertEnabled))
     }
 
     fun loadNotificationReadStatuses() {
@@ -222,6 +251,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
         loadSharedNotificationSettings()
         loadMonitoredApps()
         loadNotificationReadStatuses()
+        loadWeatherSnapshot()
     }
 
     DisposableEffect(lifecycle) {
@@ -234,6 +264,7 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
                     loadSharedNotificationSettings()
                     loadMonitoredApps()
                     loadNotificationReadStatuses()
+                    loadWeatherSnapshot()
                 }
             }
             lifecycle.addObserver(observer)
@@ -404,6 +435,44 @@ internal fun NativeNotificationScreen(onOpenSettings: () -> Unit) {
             }
         }
 
+        NotificationGlassPanel {
+            Text("Đọc giờ 24h tự động", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Chọn từng mốc giờ cần đọc; bộ hẹn giờ Native tiếp tục chạy khi ứng dụng ở nền.", color = TextMuted, fontSize = 10.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                (0..23).forEach { hour ->
+                    val selected = hour in hourlyAnnouncementHours
+                    FilterChip(selected = selected, onClick = { updateHourlyHours(hour) }, label = { Text(hour.toString().padStart(2, '0') + "h", fontSize = 10.sp) })
+                }
+            }
+            Text("Đang bật ${hourlyAnnouncementHours.size}/24 mốc giờ", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        }
+        NotificationGlassPanel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Cảnh báo thời tiết / mưa bão", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(if (weatherAlertEnabled) "Đang bật cảnh báo" else "Đang tắt cảnh báo", color = if (weatherAlertEnabled) GlassCyan else TextMuted, fontSize = 10.sp)
+                }
+                Switch(checked = weatherAlertEnabled, onCheckedChange = { updateWeatherSettings(enabled = it) })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = weatherRepeatMinutes == 15, onClick = { updateWeatherSettings(repeat = 15) }, label = { Text("Lặp 15 phút") })
+                FilterChip(selected = weatherRepeatMinutes == 30, onClick = { updateWeatherSettings(repeat = 30) }, label = { Text("Lặp 30 phút") })
+                TextButton(onClick = { dispatchNativeWebEvent(activity, "vl-native-overview-refresh-weather", JSONObject()); loadWeatherSnapshot() }) { Text("Cập nhật") }
+            }
+            val snapshot = weatherSnapshot
+            Text(if (snapshot == null || snapshot.optString("checkedAt").isBlank()) "Chưa có trạng thái thời tiết. Bấm Cập nhật để lấy dữ liệu."
+                else "${snapshot.optString("city")} · ${snapshot.optString("tempC")}°C · ${snapshot.optString("condition")} · ${snapshot.optString("checkedAt")}", color = TextMuted, fontSize = 10.sp)
+            if (snapshot?.optString("summary").orEmpty().isNotBlank()) Text(snapshot?.optString("summary").orEmpty(), color = TextMuted, fontSize = 10.sp)
+        }
+        NotificationGlassPanel {
+            Text("Hướng dẫn quyền ROM Trung Quốc (HONOR / MagicOS / Xiaomi / OPPO)", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("1. Bật quyền Truy cập thông báo cho Vĩ Lương Business.\n2. Cho phép Tự khởi chạy / Khởi động cùng hệ thống.\n3. Cho phép chạy nền và không giới hạn pin.\n4. Cho phép hiển thị thông báo, âm thanh và hoạt động khi khóa màn hình.\n5. Nếu ROM có mục Khóa ứng dụng trong đa nhiệm, hãy khóa Vĩ Lương Business.", color = TextMuted, fontSize = 10.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }, modifier = Modifier.weight(1f)) { Text("Quyền thông báo") }
+                OutlinedButton(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }, modifier = Modifier.weight(1f)) { Text("Quyền pin") }
+            }
+            OutlinedButton(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }, modifier = Modifier.fillMaxWidth()) { Text("Mở cài đặt ứng dụng") }
+        }
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().height(52.dp),

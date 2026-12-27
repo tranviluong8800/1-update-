@@ -62,8 +62,12 @@ assert.ok(bluetoothModal.includes('data-no-tab-swipe="true"'), 'Printer screen m
 
 assert.ok(app.includes("configuredSignatureSource || defaultSignatureImage"),
   'Android Print Manager must fall back to the untouched bundled original Vĩ Lương signature image.');
+assert.ok(app.includes('const invoiceBodyLines = options.includeSignature && signatureNameLineIndex >= 0'),
+  'The original invoice body must be preserved unless the signature name line is explicitly found.');
 assert.ok(app.includes('lines.filter((_, index) => index !== signatureNameLineIndex)'),
   'The owner name must be removed from the invoice body before being placed under the signature image.');
+assert.ok(app.includes('invoiceBodyLines.map(escapeHtml).join'),
+  'The filtered invoice body must be the content rendered in the original template.');
 assert.ok(app.includes('<span>\u0024{escapeHtml(ownerSignatureName)}</span>'),
   'The owner name must remain visible below the original signature image.');
 assert.ok(app.includes('.signature span{display:block;margin-top:18px'),

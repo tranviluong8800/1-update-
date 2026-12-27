@@ -5245,6 +5245,19 @@ export default function App() {
       if (payload && typeof payload === 'object') handleMarkNotificationRead(payload as NotificationItem);
     },
     'notification:markAllRead': () => handleMarkAllNotificationsRead(),
+    'invoice:openReact': (payload) => {
+      const orderId = payload && typeof payload === 'object'
+        ? String((payload as { orderId?: unknown }).orderId || '')
+        : '';
+      const target = (orderId ? orders.find((order) => order.id === orderId) : undefined)
+        || [...orders].sort((left, right) => String(right.createdAt || '').localeCompare(String(left.createdAt || '')))[0];
+      if (!target) {
+        showCapsuleNotice({ severity: 'warning', title: 'Phiếu bán hàng', message: 'Chưa có đơn hàng để mở phiếu.' });
+        return;
+      }
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: false });
+      setPreviewOrder(target);
+    },
     'orders:saveBankAccount': (payload) => {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
       const item = payload as Partial<BankAccountSaved>;
@@ -5891,7 +5904,10 @@ export default function App() {
           const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5'
             ? options.paperSize
             : `${options.paperSize === '58mm' ? 58 : 80}mm auto`;
-          const invoiceText = lines.map(escapeHtml).join('\n');
+          const invoiceBodyLines = options.includeSignature && signatureNameLineIndex >= 0
+            ? lines.filter((_, index) => index !== signatureNameLineIndex)
+            : lines;
+          const invoiceText = invoiceBodyLines.map(escapeHtml).join('\n');
           const copiesHtml = Array.from({ length: options.copies === 2 ? 2 : 1 }, (_, index) => `
             <main class="invoice-copy">
               <header class="invoice-header">
