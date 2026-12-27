@@ -41,8 +41,10 @@ const nativeStart = apiManager.indexOf('nativeExecuteAssistantProvider({', direc
 const browserFetch = apiManager.indexOf('const resp = await fetch(url', directStart);
 assert.ok(directStart >= 0 && nativeStart > directStart && browserFetch > nativeStart);
 const nativeCall = apiManager.slice(nativeStart, browserFetch);
+const providerBlockEnd = apiManager.indexOf('\nasync function callProviderViaProxyOrDirect', directStart);
+const providerBlock = apiManager.slice(directStart, providerBlockEnd > directStart ? providerBlockEnd : browserFetch);
 assert.ok(nativeCall.includes('slotId: slot.id'));
-assert.ok(nativeCall.includes('flushNativeApiKeyVaultWrites()'));
+assert.ok(providerBlock.indexOf('flushNativeApiKeyVaultWrites()') < providerBlock.indexOf('nativeExecuteAssistantProvider({'));
 assert.ok(!nativeCall.includes('apiKey:'), 'The React layer must not forward the API Key to NativeAssistant.');
 
 console.log('Native Assistant Bridge contract: API vault isolation, registration, JSON/image transport and React routing assertions passed.');
