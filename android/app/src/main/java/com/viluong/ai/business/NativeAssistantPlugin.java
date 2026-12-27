@@ -55,6 +55,8 @@ public final class NativeAssistantPlugin extends Plugin {
         JSObject matched = new JSObject();
         matched.put("kind", result.optString("kind"));
         if (result.has("action")) matched.put("action", result.optString("action"));
+        if (result.has("screen")) matched.put("screen", result.optString("screen"));
+        if (result.has("label")) matched.put("label", result.optString("label"));
         matched.put("matched", true);
         call.resolve(matched);
     }
