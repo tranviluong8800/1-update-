@@ -183,8 +183,10 @@ public final class NativeSalesRepository {
                     }
                 }
             }
-            if (!previousPhone.isEmpty()) addCustomerPhoneAlias(customer, previousPhone);
+            // Change the primary value first; alias insertion rejects values that
+            // still match the current primary phone number.
             customer.put("phone", nextPhone);
+            if (!previousPhone.isEmpty()) addCustomerPhoneAlias(customer, previousPhone);
         } else if (nextPhone.isEmpty() && previousPhone.isEmpty()) {
             customer.put("phone", "0900000000");
         }
