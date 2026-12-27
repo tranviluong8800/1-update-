@@ -15,6 +15,7 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.concurrent.Executors
 
 /**
  * One-time, invisible local Android WebView used only to copy the old app's
@@ -24,8 +25,12 @@ import org.json.JSONTokener
  */
 class NativeDataMigrationActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
+    private val migrationExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "vl-legacy-data-migration")
+    }
     private var attempts = 0
-    private var finishedMigration = false
+    @Volatile private var finishedMigration = false
+    @Volatile private var migrationInProgress = false
     private var firebaseUid = ""
     private var legacyStorageWebView: WebView? = null
 
@@ -109,21 +114,44 @@ class NativeDataMigrationActivity : Activity() {
                     return@evaluateJavascript
                 }
 
+                if (migrationInProgress) return@evaluateJavascript
+                migrationInProgress = true
                 try {
-                    val result = importLegacyPayload(payload)
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putBoolean(KEY_COMPLETE, true)
-                        .putString(KEY_COMPLETED_AT, java.time.Instant.now().toString())
-                        .putString(KEY_RESULT, result.toString())
-                        .remove(KEY_LAST_ERROR)
-                        .commit()
-                    finishToShell(
-                        "Đã chuyển dữ liệu cũ: ${result.optInt("orders")} đơn, " +
-                            "${result.optInt("customers")} khách, ${result.optInt("inventory")} mặt hàng."
-                    )
+                    migrationExecutor.execute {
+                        try {
+                            // Room DAO reads/writes and the complete import must never run
+                            // from WebView's main-thread JavaScript callback.
+                            val result = importLegacyPayload(payload)
+                            val committed = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putBoolean(KEY_COMPLETE, true)
+                                .putString(KEY_COMPLETED_AT, java.time.Instant.now().toString())
+                                .putString(KEY_RESULT, result.toString())
+                                .remove(KEY_LAST_ERROR)
+                                .commit()
+                            check(committed) { "Không ghi được trạng thái hoàn tất chuyển dữ liệu." }
+                            handler.post {
+                                migrationInProgress = false
+                                if (!finishedMigration && !isFinishing && !isDestroyed) {
+                                    finishToShell(
+                                        "Đã chuyển dữ liệu cũ: ${result.optInt("orders")} đơn, " +
+                                            "${result.optInt("customers")} khách, ${result.optInt("inventory")} mặt hàng."
+                                    )
+                                }
+                            }
+                        } catch (error: Throwable) {
+                            Log.e(TAG, "Legacy WebView data migration failed; source storage remains intact.", error)
+                            handler.post {
+                                migrationInProgress = false
+                                if (!finishedMigration && !isFinishing && !isDestroyed) {
+                                    retryOrFinish(error.message ?: "Không chuyển được dữ liệu cũ.")
+                                }
+                            }
+                        }
+                    }
                 } catch (error: Throwable) {
-                    Log.e(TAG, "Legacy WebView data migration failed; source storage remains intact.", error)
-                    retryOrFinish(error.message ?: "Không chuyển được dữ liệu cũ.")
+                    migrationInProgress = false
+                    Log.e(TAG, "Could not schedule legacy data migration.", error)
+                    retryOrFinish(error.message ?: "Không thể khởi chạy chuyển dữ liệu cũ.")
                 }
             }
         } catch (error: Throwable) {
@@ -295,6 +323,8 @@ class NativeDataMigrationActivity : Activity() {
             legacyStorageWebView?.destroy()
         } catch (_: Throwable) { }
         legacyStorageWebView = null
+        // shutdown() lets an already-running durable import finish without interrupting Room.
+        migrationExecutor.shutdown()
         super.onDestroy()
     }
 
