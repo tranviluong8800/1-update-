@@ -59,6 +59,8 @@ assert.ok(router.includes('.put("kind", "send_message")')
   && router.includes('.put("kind", "call_contact")')
   && router.includes('.put("messageText", body.take(1000))'),
   'Native router must parse call and message intents with bounded message content.');
+assert.ok(router.indexOf('val messagePattern = Regex(') < router.indexOf('val isMediaLaunch ='),
+  'Explicit call/message intents must take priority over generic app-launch commands.');
 assert.ok(bridge.includes("{ kind: 'call_contact'; contactName: string; phone: string }")
   && bridge.includes("{ kind: 'send_message'; contactName: string; phone?: string; channel:"),
   'Native call and message commands must retain their typed targets and channels.');
