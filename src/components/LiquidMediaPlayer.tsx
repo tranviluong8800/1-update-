@@ -208,7 +208,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       return;
     }
     const nativeMedia3OwnsSession = channel === 'music'
-      ? Boolean(track.fullTrackAudioUrl && (track.fullTrackAudioUrl.startsWith('https://') || track.fullTrackAudioUrl.startsWith('http://')))
+      ? Boolean((track.fullTrackAudioUrl || track.audioPreviewUrl) && /^https?:\/\//i.test(track.fullTrackAudioUrl || track.audioPreviewUrl || ''))
       : Boolean(track.directPlaybackUrl && (track.directPlaybackUrl.startsWith('https://') || track.directPlaybackUrl.startsWith('http://')));
     if (nativeMedia3OwnsSession) {
       nativeClearMediaSession();
@@ -374,28 +374,36 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     }
 
     let cancelled = false;
+    const hasNativeAudioSource = Boolean(track.fullTrackAudioUrl || track.audioPreviewUrl);
     const reuseExistingNativeTrack = Boolean(
-      isNativeAndroid() && track.fullTrackAudioUrl && nativeMusicTrackIdRef.current === track.id
+      isNativeAndroid() && hasNativeAudioSource && nativeMusicTrackIdRef.current === track.id
     );
     stopMusicEngines(false, reuseExistingNativeTrack);
 
-    // Android direct audio streams are played by a dedicated native Foreground Service.
-    // YouTube iframe tracks remain on the existing embedded path (subject to YouTube background policy).
-    if (isNativeAndroid() && track.fullTrackAudioUrl) {
+    // Android direct audio streams and explicitly labelled previews use Media3.
+    // YouTube iframe tracks remain on the existing embedded path.
+    if (isNativeAndroid() && hasNativeAudioSource) {
       const nativeQueue = playerState.music.queue
-        .filter((item) => Boolean(item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl) && Number(item.durationSec) >= 60))
+        .filter((item) => Boolean(
+          (item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl) && Number(item.durationSec) >= 60) ||
+          (item.audioPreviewUrl && /^https?:\/\//i.test(item.audioPreviewUrl))
+        ))
         .map((item) => ({
           id: item.id,
           title: item.title,
           artist: item.artist,
-          fullTrackAudioUrl: item.fullTrackAudioUrl as string,
+          ...(item.fullTrackAudioUrl && Number(item.durationSec) >= 60
+            ? { fullTrackAudioUrl: item.fullTrackAudioUrl }
+            : { audioPreviewUrl: item.audioPreviewUrl }),
           durationSec: Number(item.durationSec),
         }));
       const nativeIndex = Math.max(0, nativeQueue.findIndex((item) => item.id === track.id));
       nativeMusicTrackIdRef.current = track.id;
       nativeMusicControllerTrackId = track.id;
       setMusicAvailableQualities([]);
-      setMusicQualityNote('Đang phát bằng Native Music Player · Media3 Foreground Service · Android MediaSession (hỗ trợ phát nền).');
+      setMusicQualityNote(track.fullTrackAudioUrl
+        ? 'Đang phát bằng Native Music Player · Media3 Foreground Service · Android MediaSession.'
+        : 'Đang phát bản nghe thử bằng Media3 Native · thời lượng theo nguồn preview.');
 
       const nativeController: MediaPlaybackController = {
         kind: 'music',
@@ -446,22 +454,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       return () => {
         cancelled = true;
         // Deliberately do not stop/release the native player on React component cleanup.
-      };
-    } else if (isNativeAndroid() && track.audioPreviewUrl) {
-      // Apple/iTunes and other preview URLs are never accepted as full-song Android playback.
-      _updateChannelTelemetry('music', {
-        isPlaying: false,
-        isLoading: false,
-        errorMessage: 'Đây chỉ là bản nghe thử, không phải luồng nhạc đầy đủ. Android đã chặn phát để tránh dừng sau 30 giây.',
-      });
-      audioTaskManager.notifyMediaPlaybackState(false, false);
-      showFloatingToast({
-        severity: 'warning',
-        title: 'Nguồn nhạc chỉ có bản nghe thử',
-        message: 'Ứng dụng không phát bản preview 30 giây như một bài hát đầy đủ.',
-      });
-      return () => {
-        cancelled = true;
       };
     }
 
