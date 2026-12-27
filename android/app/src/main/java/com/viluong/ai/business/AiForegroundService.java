@@ -1358,6 +1358,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private synchronized void syncMediaSessionOnMain() {
+        if (media3SessionOwner) {
+            clearMediaSessionOnMain();
+            return;
+        }
         if (!mediaActive) {
             clearMediaSessionOnMain();
             return;
