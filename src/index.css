@@ -1709,12 +1709,24 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
     scroll-padding-bottom: 12px;
   }
 
-  /* When the nav is hidden, its measured height becomes zero; do not retain a
-     phantom footer gap. The shared viewport expands back to the full screen. */
+  /* Hidden navigation slides below the viewport while the shared content
+     viewport reclaims exactly the navigation strip on every tab. */
   .app-canvas > main.app-main-scroll-region.app-main-scroll-region-nav-hidden {
-    height: 100dvh;
-    max-height: 100dvh;
-    flex: 1 1 auto;
+    height: calc(100dvh - var(--content-safe-top, 44px));
+    max-height: calc(100dvh - var(--content-safe-top, 44px));
+    flex: 1 1 0%;
+  }
+
+  .app-canvas > nav.vl-bottom-nav.is-auto-hidden {
+    transform: translate3d(0, 100%, 0) !important;
+    pointer-events: none !important;
+    transition: transform 220ms cubic-bezier(0.22, 0.72, 0.18, 1) !important;
+  }
+
+  .app-canvas > nav.vl-bottom-nav:not(.is-auto-hidden) {
+    transform: translate3d(0, 0, 0);
+    pointer-events: auto;
+    transition: transform 220ms cubic-bezier(0.22, 0.72, 0.18, 1);
   }
 }
 
