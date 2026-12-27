@@ -22,6 +22,11 @@ internal object NativeAssistantEngine {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 55_000
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+    private const val MAX_SYSTEM_PROMPT_CHARS = 32_000
+    private const val MAX_USER_PROMPT_CHARS = 48_000
+    private const val MAX_HISTORY_MESSAGES = 12
+    private const val MAX_HISTORY_MESSAGE_CHARS = 8_000
+    private const val MAX_IMAGE_BASE64_CHARS = 12 * 1024 * 1024
     private val SYSTEM_PROMPT = """
         Bạn là Trợ lý AI Vĩ Lương Business, hỗ trợ điều hành hoạt động kinh doanh và bán máy móc
         ngành sản xuất giày dép, da, ba lô và túi xách tại Việt Nam.
@@ -55,9 +60,9 @@ internal object NativeAssistantEngine {
             }
             val apiKey = slot.optString("apiKey").trim()
             require(apiKey.length > 5) { "Khe API Key chưa có khóa hợp lệ." }
-            val systemPrompt = request.optString("systemPrompt")
-            val userPrompt = request.optString("userPrompt")
-            require(systemPrompt.isNotBlank() && userPrompt.isNotBlank()) { "Thiếu nội dung yêu cầu AI." }
+            val systemPrompt = request.optString("systemPrompt").trim()
+            val userPrompt = request.optString("userPrompt").trim()
+            validateRequestText(systemPrompt, userPrompt)
 
             val provider = slot.optString("provider", "gemini").lowercase()
             val rawModel = slot.optString("model").trim().ifBlank { defaultModel(provider) }
@@ -70,19 +75,11 @@ internal object NativeAssistantEngine {
                 } else normalized.ifBlank { "gemini-2.5-flash" }
             } else rawModel
 
-            val history = JSONArray()
-            val inputHistory = request.optJSONArray("history") ?: JSONArray()
-            for (index in 0 until inputHistory.length()) {
-                val item = inputHistory.optJSONObject(index) ?: continue
-                val itemText = item.optString("text")
-                if (itemText.isBlank()) continue
-                history.put(JSONObject()
-                    .put("role", if (item.optString("role") == "assistant") "assistant" else "user")
-                    .put("text", itemText))
-            }
+            val history = boundedHistory(request.optJSONArray("history"))
             val timeoutMs = request.optInt("timeoutMs", CONNECT_TIMEOUT_MS).coerceIn(5_000, 120_000)
             val temperature = request.optDouble("temperature", 0.4).coerceIn(0.0, 2.0)
             val imageBase64 = request.optString("imageBase64").trim()
+            require(imageBase64.length <= MAX_IMAGE_BASE64_CHARS) { "Ảnh gửi AI vượt giới hạn an toàn 12 MB." }
             val mimeType = request.optString("mimeType").trim().ifBlank { "image/jpeg" }
             val answer = requestConfiguredProvider(
                 slot, provider, apiKey, model, systemPrompt, userPrompt, history,
@@ -110,20 +107,11 @@ internal object NativeAssistantEngine {
             val config = NativeApiKeyVault.readServiceConfig(context)
             val apiKey = config.optString("gemini").trim()
             require(apiKey.length > 5) { "Chưa có Gemini service key trong Android Keystore." }
-            val systemPrompt = request.optString("systemPrompt")
-            val userPrompt = request.optString("userPrompt")
-            require(systemPrompt.isNotBlank() && userPrompt.isNotBlank()) { "Thiếu nội dung yêu cầu Gemini." }
+            val systemPrompt = request.optString("systemPrompt").trim()
+            val userPrompt = request.optString("userPrompt").trim()
+            validateRequestText(systemPrompt, userPrompt)
 
-            val history = JSONArray()
-            val inputHistory = request.optJSONArray("history") ?: JSONArray()
-            for (index in 0 until inputHistory.length()) {
-                val item = inputHistory.optJSONObject(index) ?: continue
-                val itemText = item.optString("text")
-                if (itemText.isBlank()) continue
-                history.put(JSONObject()
-                    .put("role", if (item.optString("role") == "assistant") "assistant" else "user")
-                    .put("text", itemText))
-            }
+            val history = boundedHistory(request.optJSONArray("history"))
             val timeoutMs = request.optInt("timeoutMs", CONNECT_TIMEOUT_MS).coerceIn(5_000, 120_000)
             val temperature = request.optDouble("temperature", 0.4).coerceIn(0.0, 2.0)
             val answer = requestConfiguredGemini(
@@ -143,6 +131,29 @@ internal object NativeAssistantEngine {
                 .put("errorCode", if (statusCode == 401 || statusCode == 403) "AUTH_INVALID" else if (statusCode == 402 || statusCode == 429) "QUOTA_EXHAUSTED" else "NATIVE_AI_ERROR")
                 .put("message", error.message?.take(700).orEmpty().ifBlank { "Không thể gọi Gemini dự phòng bằng Native Android." })
         }
+    }
+
+    /** Reject oversized prompt/image payloads before allocating a network request. */
+    private fun validateRequestText(systemPrompt: String, userPrompt: String) {
+        require(systemPrompt.isNotBlank() && userPrompt.isNotBlank()) { "Thiếu nội dung yêu cầu AI." }
+        require(systemPrompt.length <= MAX_SYSTEM_PROMPT_CHARS) { "System prompt vượt giới hạn an toàn 32.000 ký tự." }
+        require(userPrompt.length <= MAX_USER_PROMPT_CHARS) { "Nội dung gửi AI vượt giới hạn an toàn 48.000 ký tự." }
+    }
+
+    /** Keep only the newest bounded context; malformed or blank history entries are ignored. */
+    private fun boundedHistory(input: JSONArray?): JSONArray {
+        val source = input ?: JSONArray()
+        val first = (source.length() - MAX_HISTORY_MESSAGES).coerceAtLeast(0)
+        val result = JSONArray()
+        for (index in first until source.length()) {
+            val item = source.optJSONObject(index) ?: continue
+            val text = item.optString("text").trim()
+            if (text.isBlank()) continue
+            result.put(JSONObject()
+                .put("role", if (item.optString("role") == "assistant") "assistant" else "user")
+                .put("text", text.take(MAX_HISTORY_MESSAGE_CHARS)))
+        }
+        return result
     }
 
     private fun requestConfiguredProvider(
