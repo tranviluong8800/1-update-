@@ -180,10 +180,12 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
 export type NativeAssistantLocalIntent =
   | { kind: 'read_today_notifications' }
   | { kind: 'stop_notification_reading' }
-  | { kind: 'media_control'; action: 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' };
+  | { kind: 'media_control'; action: 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' }
+  | { kind: 'system_screen'; screen: string; label: string }
+  | { kind: 'device_control'; action: 'flashlight_on' | 'flashlight_off' | 'ringer_normal' | 'ringer_vibrate' | 'ringer_silent' | 'wifi_panel' | 'bluetooth_on' | 'bluetooth_settings' };
 
 export interface NativeAssistantPlugin {
-  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' }>;
+  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalIntent extends { action: infer A } ? A : never; screen?: string; label?: string }>;
   parseAssistantResponse(options: { raw: string }): Promise<{
     reply: string;
     action: {
@@ -835,7 +837,13 @@ export async function nativeMatchAssistantLocalCommand(command: string): Promise
       return { kind: result.kind };
     }
     if (result.kind === 'media_control' && result.action) {
-      return { kind: 'media_control', action: result.action };
+      return { kind: 'media_control', action: result.action as 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' };
+    }
+    if (result.kind === 'system_screen' && result.screen && result.label) {
+      return { kind: 'system_screen', screen: result.screen, label: result.label };
+    }
+    if (result.kind === 'device_control' && result.action) {
+      return { kind: 'device_control', action: result.action as 'flashlight_on' | 'flashlight_off' | 'ringer_normal' | 'ringer_vibrate' | 'ringer_silent' | 'wifi_panel' | 'bluetooth_on' | 'bluetooth_settings' };
     }
     return null;
   } catch {
