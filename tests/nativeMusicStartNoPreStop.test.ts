@@ -109,7 +109,7 @@ assert.ok(bubbleMusicBlock.includes('NativeWakeRouter.launch(') && bubbleMusicBl
 assert.ok(!bubbleMusicBlock.includes('MainActivity.class'), 'Floating bubble music must not reopen the legacy WebView Activity.');
 assert.match(
   bubbleMusicBlock,
-  /NativeWakeRouter\\.launch\\([\\s\\S]*?"floating_bubble_music"[\\s\\S]*?sessionId,\\s*false/,
+  /NativeWakeRouter\.launch\([\s\S]*?"floating_bubble_music"[\s\S]*?sessionId,\s*false/,
   'Floating bubble music handoff must suppress a second microphone session.'
 );
 assert.ok(!bubbleMusicBlock.includes('beginRecognition(') && !bubbleMusicBlock.includes('startWakeListening'),
