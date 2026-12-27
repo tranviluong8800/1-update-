@@ -1430,13 +1430,24 @@ export async function nativeOpenZaloProfile(phone: string): Promise<boolean> {
   const normalized = normalizeVNPhone(phone || '').replace(/[^\d]/g, '');
   if (!normalized || normalized.length < 9) return false;
 
-  // Zalo profile links use the international number without the leading "+".
-  const zaloNumber = normalized.startsWith('0')
-    ? `84${normalized.slice(1)}`
-    : normalized;
-  if (!/^84\d{9,10}$/.test(zaloNumber)) return false;
+  // On Android, hand the profile URL to Zalo first. Do not open it in a
+  // browser Custom Tab: zalo.me can remain on a blank/loading page there.
+  if (isNativeAndroid() && ViLuongBridge?.openZaloChat) {
+    try {
+      const result = await ViLuongBridge.openZaloChat({ phone: normalized });
+      if (result?.opened && result?.target === 'zalo') return true;
+      // A browser fallback from the native bridge is still a valid fallback.
+      if (result?.opened) return true;
+    } catch {
+      // Fall through to the regular external URL handler.
+    }
+  }
 
-  return nativeOpenExternalUrl(`https://zalo.me/${zaloNumber}`);
+  const localPhone = normalized.startsWith('84')
+    ? `0${normalized.slice(2)}`
+    : normalized;
+  if (!/^0\d{9}$/.test(localPhone)) return false;
+  return nativeOpenExternalUrl(`https://zalo.me/${localPhone}`);
 }
 
 export async function nativeOpenZalo(phone: string): Promise<boolean> {
