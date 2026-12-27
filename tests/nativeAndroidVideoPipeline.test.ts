@@ -38,4 +38,14 @@ assert.match(manifest, /android:name="\.NativeMusicPlaybackService"[\s\S]*?foreg
 assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"[\s\S]*?supportsPictureInPicture="true"/,
   'The native video Activity must remain registered with PiP support.');
 
-console.log('Native Android video pipeline contract: 13 assertions passed.');
+
+assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"[\\s\\S]*?android:configChanges="[^"]*orientation[^"]*screenSize[^"]*"/,
+  'Native direct-video rotation must be handled as a configuration change instead of destroying the playback surface.');
+assert.match(activity, /@Override protected void onStart\(\)[\\s\\S]*?playerView\.setPlayer\(controller\)/,
+  'Returning from rotation/background must reattach the Media3 controller to the existing PlayerView.');
+assert.match(activity, /@Override protected void onStop\(\)[\\s\\S]*?if \(!isChangingConfigurations\(\) && !isInPictureInPictureMode\(\)\)[\\s\\S]*?playerView\.setPlayer\(null\)/,
+  'Rotation must not detach the native video surface as if playback were being closed.');
+assert.match(activity, /@Override protected void onDestroy\(\)[\\s\\S]*?params\.screenBrightness = initialScreenBrightness/,
+  'Destroying the native video Activity must restore the user's previous screen brightness.');
+
+console.log('Native Android video pipeline and rotation lifecycle contract: 17 assertions passed.');
