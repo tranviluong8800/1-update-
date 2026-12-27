@@ -116,6 +116,19 @@ internal object NativeAssistantLocalCommandRouter {
                 .put("kind", "device_control")
                 .put("action", deviceAction)
         }
+
+        val isMediaLaunch = command.startsWith("mo nhac") ||
+            command.startsWith("mo bai") || command.startsWith("mo ca khuc") ||
+            command.startsWith("mo phim") || command.startsWith("mo video") ||
+            command.startsWith("bat nhac") || command.startsWith("bat bai")
+        if (!isMediaLaunch && (command.startsWith("mo ") || command.startsWith("bat "))) {
+            val appName = command.substringAfter(' ').trim()
+            if (appName.isNotBlank()) {
+                return JSONObject()
+                    .put("kind", "open_app")
+                    .put("appName", appName.take(120))
+            }
+        }
         return null
     }
 
