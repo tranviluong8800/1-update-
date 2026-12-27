@@ -7666,6 +7666,7 @@ export default function App() {
           visibility: 'visible',
           pointerEvents: 'auto',
         }}
+      >
         <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
