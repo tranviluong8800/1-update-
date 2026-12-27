@@ -29,4 +29,9 @@ assert.ok(engine.indexOf('require(imageBase64.length <= MAX_IMAGE_BASE64_CHARS)'
   engine.indexOf('requestConfiguredProvider('),
   'Oversized image payloads must be rejected before the provider request is created.');
 
-console.log('Native Assistant request bounds: 9 assertions passed.');
+assert.ok(engine.includes('Never log the exception object'),
+  'Native provider failures must explicitly avoid logging exception objects that can contain credential-bearing URLs.');
+assert.ok(!engine.includes('trying next configured key.", error)'),
+  'Native provider logs must not attach raw exceptions or request URLs.');
+
+console.log('Native Assistant request bounds and credential-safe logging: 11 assertions passed.');
