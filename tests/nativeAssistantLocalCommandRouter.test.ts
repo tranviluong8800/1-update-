@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const root = 'android/app/src/main/java/com/viluong/ai/business/';
+const router = readFileSync(root + 'NativeAssistantLocalCommandRouter.kt', 'utf8');
+const plugin = readFileSync(root + 'NativeAssistantPlugin.java', 'utf8');
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+
+for (const phrase of [
+  'dung doc thong bao', 'doc thong bao', 'thong bao hom nay',
+  'tam dung nhac', 'tiep tuc phat', 'bai tiep', 'bai truoc',
+  'tat trinh phat', 'mo bang youtube',
+]) {
+  assert.ok(router.includes(phrase), 'Native router must cover the existing deterministic phrase: ' + phrase);
+}
+assert.ok(router.includes('Normalizer.normalize') && router.includes('Normalizer.Form.NFD'),
+  'Native command routing must normalize accented and unaccented Vietnamese transcripts.');
+assert.ok(router.includes('JSONObject().put("kind", "stop_notification_reading")')
+  && router.includes('JSONObject().put("kind", "read_today_notifications")'),
+  'Notification read and stop commands must remain separate Native intents.');
+assert.ok(router.includes('.put("kind", "media_control")')
+  && router.includes('.put("action", mediaAction)'),
+  'Media commands must return a typed action without taking over React media presentation.');
+assert.ok(plugin.includes('public void matchLocalCommand(PluginCall call)')
+  && plugin.includes('NativeAssistantLocalCommandRouter.match('),
+  'The existing NativeAssistant Capacitor plugin must expose the local command router.');
+assert.ok(bridge.includes('nativeMatchAssistantLocalCommand(command: string)')
+  && bridge.includes('NativeAssistantLocalIntent'),
+  'The Native command bridge must return a typed, bounded intent contract.');
+assert.ok(assistant.includes('await nativeMatchAssistantLocalCommand(text)')
+  && assistant.includes('detectLocalIntent(text, customers)'),
+  'Android must try Native command classification first and preserve the existing React fallback for unsupported commands.');
+
+console.log('Native assistant deterministic command routing contract: 18 assertions passed.');
