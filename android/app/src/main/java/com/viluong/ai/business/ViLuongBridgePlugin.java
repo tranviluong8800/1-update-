@@ -6540,6 +6540,21 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void switchEmbeddedBrowserTab(PluginCall call) {
+        String tabId = call.getString("tabId", "");
+        String url = call.getString("url", "");
+        int x = call.getInt("x", 0);
+        int y = call.getInt("y", 0);
+        int width = call.getInt("width", 0);
+        int height = call.getInt("height", 0);
+        boolean switched = EmbeddedBrowserManager.getInstance()
+            .switchLegacyReactTab(getActivity(), tabId, url, x, y, width, height);
+        JSObject ret = new JSObject();
+        ret.put("switched", switched);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void setEmbeddedBrowserBounds(PluginCall call) {
         int x = call.getInt("x", 0);
         int y = call.getInt("y", 0);
