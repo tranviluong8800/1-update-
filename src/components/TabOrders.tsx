@@ -193,13 +193,13 @@ interface TabOrdersProps {
   onSaveOrder: (
     order: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
     opts?: { skipActionTts?: boolean }
-  ) => Order;
+  ) => Order | Promise<Order>;
   onUpdateOrder?: (
     id: string,
     order: Omit<Order, 'id' | 'orderCode' | 'createdAt' | 'status'>,
     opts?: { skipActionTts?: boolean }
-  ) => Order | null;
-  onDeleteOrder?: (orderId: string) => boolean | void;
+  ) => Order | null | Promise<Order | null>;
+  onDeleteOrder?: (orderId: string) => boolean | void | Promise<boolean | void>;
   onSaveBankAccount: (bank: BankAccountSaved) => void;
   onPreviewOrder: (order: Order) => void;
   onSpeakAction: (text: string) => void;
@@ -1269,7 +1269,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     onPreviewOrder(draftOrder);
   };
 
-  const executeOrderSave = () => {
+  const executeOrderSave = async (): Promise<void> => {
     const selectedName = stripAccentsLower(productName.trim());
     const exactInventoryMatches = inventory.filter((item) =>
       stripAccentsLower(item.name) === selectedName
@@ -1366,8 +1366,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     let saved: Order | null = null;
     try {
       saved = wasEdit && editingOrderId && onUpdateOrder
-        ? onUpdateOrder(editingOrderId, orderPayload, { skipActionTts: true })
-        : onSaveOrder(orderPayload, { skipActionTts: true });
+        ? await onUpdateOrder(editingOrderId, orderPayload, { skipActionTts: true })
+        : await onSaveOrder(orderPayload, { skipActionTts: true });
     } catch (error) {
       showCapsuleNotice({
         severity: 'warning',
@@ -1403,7 +1403,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const issues = collectSubmitIssues();
     const issueList = Object.values(issues).filter((x): x is FieldValidationIssue => Boolean(x));
@@ -1429,7 +1429,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             onClick: () => {
               setBypassedValidation(true);
               setFieldIssues({});
-              executeOrderSave();
+              void executeOrderSave();
             },
           },
         ],
@@ -1438,7 +1438,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       return;
     }
 
-    executeOrderSave();
+    await executeOrderSave();
   };
 
   const renderFieldErrorBubble = (_field: ValidationField) => null;
@@ -2196,8 +2196,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
         theme={settings.theme}
         onClose={closeBubble}
         onEdit={startEditingOrder}
-        onDelete={(ord) => {
-          const deleted = onDeleteOrder?.(ord.id);
+        onDelete={async (ord) => {
+          const deleted = await onDeleteOrder?.(ord.id);
           if (deleted === false) return false;
           if (editingOrderId === ord.id) {
             setEditingOrderId(null);
