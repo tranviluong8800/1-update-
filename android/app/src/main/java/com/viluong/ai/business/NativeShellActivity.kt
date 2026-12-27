@@ -81,8 +81,6 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Protect any pre-existing Room file before native Compose screens open it.
-        NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this)
         browserPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
         ) { results ->
@@ -104,9 +102,6 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
 
         val firebaseUid = intent.getStringExtra(EXTRA_FIREBASE_UID)?.trim().orEmpty()
         val migrationMessage = intent.getStringExtra(NativeDataMigrationActivity.EXTRA_MIGRATION_MESSAGE).orEmpty()
-        if (migrationMessage.startsWith("Không")) {
-            Toast.makeText(this, migrationMessage, Toast.LENGTH_LONG).show()
-        }
         if (firebaseUid.isEmpty()) {
             Toast.makeText(this, "Chưa có phiên Firebase đang đăng nhập. Không thể mở Native Shell.", Toast.LENGTH_LONG).show()
             finish()
@@ -119,20 +114,39 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
             return
         }
 
-        // Bring a voice-wake request into the native assistant. The queue survives
-        // the one-time legacy-data migration Activity and is consumed only here.
-        dispatchPendingAssistantWake()
-
-        // Migrate existing encrypted API/service keys before Native AI or Settings reads the native vault.
-        try {
-            val migration = NativeLegacySecureVaultMigration.migrate(this)
-            android.util.Log.i(
-                "ViluongNativeShell",
-                "Legacy secure vault migration: migrated=${migration.optInt("migratedCount")}, preserved=${migration.optInt("preservedCount")}"
-            )
-        } catch (error: Throwable) {
-            android.util.Log.e("ViluongNativeShell", "Legacy secure vault migration failed; source vaults remain untouched.", error)
+        // Snapshot capture and encrypted legacy-vault migration can touch large
+        // files/Keystore. Complete both off the UI thread before Compose opens Room.
+        val appContext = applicationContext
+        NativeSalesRepository.sharedExecutor().execute {
+            try {
+                NativeDatabaseBackupPlugin.captureBeforeRoomOpen(appContext)
+            } catch (error: Throwable) {
+                android.util.Log.e("ViluongNativeShell", "Pre-Room database capture failed.", error)
+            }
+            try {
+                val migration = NativeLegacySecureVaultMigration.migrate(appContext)
+                android.util.Log.i(
+                    "ViluongNativeShell",
+                    "Legacy secure vault migration: migrated=${migration.optInt("migratedCount")}, preserved=${migration.optInt("preservedCount")}"
+                )
+            } catch (error: Throwable) {
+                android.util.Log.e("ViluongNativeShell", "Legacy secure vault migration failed; source vaults remain untouched.", error)
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    startNativeShell(firebaseUid, migrationMessage)
+                }
+            }
         }
+    }
+
+    private fun startNativeShell(firebaseUid: String, migrationMessage: String) {
+        if (migrationMessage.startsWith("Không")) {
+            Toast.makeText(this, migrationMessage, Toast.LENGTH_LONG).show()
+        }
+        // Bring a voice-wake request into the native assistant after capture/migration,
+        // before Compose first reads the account-scoped Room repositories.
+        dispatchPendingAssistantWake()
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
