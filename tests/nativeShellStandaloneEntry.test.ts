@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+const mainJava = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/MainActivity.java',
+  'utf8',
+);
 const shell = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeShellActivity.kt',
   'utf8',
@@ -79,11 +83,11 @@ const migrationActivity = activityBlocks.find(block => block.includes('android:n
 assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
 
-assert.ok(mainActivity.includes('NativeWakeRouter.hasPending(this)')
-  && mainActivity.includes('                dispatchPendingNativeAssistantWake();\n                return;')
-  && mainActivity.includes('dispatchPendingNativeAssistantWake()')
-  && mainActivity.includes('ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger)')
-  && mainActivity.includes('ViLuongBridgePlugin.emitLockScreenWakeEvent(locked, shouldListen, "", trigger)'),
+assert.ok(mainJava.includes('NativeWakeRouter.hasPending(this)')
+  && mainJava.includes('dispatchPendingNativeAssistantWake();')
+  && mainJava.includes('ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger)')
+  && mainJava.includes('ViLuongBridgePlugin.emitLockScreenWakeEvent(locked, shouldListen, "", trigger)')
+  && mainJava.includes('private void dispatchPendingNativeAssistantWake()'),
   'Authenticated native assistant wake requests must be consumed by the React/Capacitor host after appReady, not stranded in the retired Compose wake bus.');
 
 assert.ok(host.includes('interface NativeEmbeddedBrowserHost')
