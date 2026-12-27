@@ -36,8 +36,6 @@ class NativeDataMigrationActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Capture the existing Room file before any migration path opens Room.
-        NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this)
         firebaseUid = intent.getStringExtra(NativeShellActivity.EXTRA_FIREBASE_UID).orEmpty().trim()
 
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -52,12 +50,29 @@ class NativeDataMigrationActivity : Activity() {
             return
         }
 
-        val state = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (state.getBoolean(KEY_COMPLETE, false)) {
-            finishToShell("Dữ liệu cũ đã được chuyển trước đó.")
-            return
+        // The original database snapshot can require multi-megabyte copies and
+        // SHA-256 passes. Keep that work off the UI thread, but finish it before
+        // either the legacy import or the Native Shell is allowed to open Room.
+        migrationExecutor.execute {
+            try {
+                NativeDatabaseBackupPlugin.captureBeforeRoomOpen(applicationContext)
+            } catch (error: Throwable) {
+                Log.e(TAG, "Pre-Room database capture failed; source database was not modified.", error)
+            }
+            handler.post {
+                if (finishedMigration || isFinishing || isDestroyed) return@post
+                val state = getSharedPreferences(PREFS, MODE_PRIVATE)
+                if (state.getBoolean(KEY_COMPLETE, false)) {
+                    finishToShell("Dữ liệu cũ đã được chuyển trước đó.")
+                } else {
+                    startLegacyStorageWebView()
+                }
+            }
         }
+    }
 
+    private fun startLegacyStorageWebView() {
+        if (finishedMigration || isFinishing || isDestroyed) return
         try {
             val webView = WebView(this)
             legacyStorageWebView = webView
