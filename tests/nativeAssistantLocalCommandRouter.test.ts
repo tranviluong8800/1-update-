@@ -62,6 +62,8 @@ assert.ok(router.includes('if (messageMatch != null) {')
   'Native message routing must never invent a recipient or message body when the user did not provide one.');
 assert.ok(router.includes('nh[ắa]n') && router.includes('so[ạa]n'),
   'Native message routing must recognize both accented and unaccented Vietnamese commands.');
+assert.ok(router.includes('if (body.isBlank()) return null'),
+  'A recipient without an explicit message body must fall back to conversation instead of opening an empty composer.');
 assert.ok(router.includes('.put("kind", "send_message")')
   && router.includes('.put("kind", "call_contact")')
   && router.includes('.put("messageText", body.take(1000))'),
