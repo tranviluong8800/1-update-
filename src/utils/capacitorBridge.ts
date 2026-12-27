@@ -178,6 +178,7 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
 }
 
 export interface NativeAssistantPlugin {
+  matchNavigationCommand(options: { command: string }): Promise<{ matched: boolean; destination?: string; tab?: string; spokenReply?: string }>;
   executeGeminiFallback(options: {
     systemPrompt: string;
     userPrompt: string;
@@ -772,6 +773,22 @@ const NativeDataMigration = Capacitor.isNativePlatform() ? registerPlugin<Native
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+/** Native deterministic assistant routing; returns null when a command needs the full assistant pipeline. */
+export async function nativeMatchAssistantNavigation(command: string): Promise<{
+  destination: string;
+  tab: string;
+  spokenReply: string;
+} | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  try {
+    const result = await NativeAssistant.matchNavigationCommand({ command });
+    if (!result?.matched || !result.destination || !result.tab || !result.spokenReply) return null;
+    return { destination: result.destination, tab: result.tab, spokenReply: result.spokenReply };
+  } catch {
+    return null;
+  }
 }
 
 /** Calls Gemini fallback through the service-key vault on Android; API Key never enters JavaScript. */
