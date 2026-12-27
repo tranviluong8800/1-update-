@@ -36,13 +36,14 @@ import {
   setGlobalSelfAudioState,
   stripAccentsLower,
 } from '../utils/assistantEngine';
-import { getEffectiveGeminiKey } from '../services/serviceKeys';
+
 import {
   BackgroundAssistantStatusSnapshot,
   createUnifiedSpeechRecCtor,
   getBrowserSpeechRecCtor,
   isNativeAndroid,
   nativeGetCurrentGps,
+  nativeExecuteGeminiServiceFallback,
   nativeLookupContactPhone,
   nativeOpenApp,
   nativeOpenZalo,
@@ -2736,79 +2737,62 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               classifiedError: offlineErr,
             };
           } else if (isNativeAndroid() && !getApiBaseUrl()) {
-            const directGeminiKey = getEffectiveGeminiKey();
-            if (directGeminiKey) {
-              try {
-                const directHistory = messages.slice(-10).map((m) => ({
-                  role: m.role === 'assistant' ? 'model' : 'user',
-                  parts: [{ text: m.text }],
-                }));
-                const directSystemPrompt = `Bạn là Trợ lý VĨ LƯƠNG BUSINESS, trợ lý tiếng Việt cho anh Trần Vĩ Lương. Lĩnh vực chính: máy móc và thiết bị sản xuất giày da, ba lô, túi xách; mua bán máy và phụ tùng. Xưng em, gọi người dùng là anh Lương.\n\nDỮ LIỆU HIỆN TẠI: doanh thu hôm nay ${totalRevenueToday} đồng; công nợ ${totalDebt} đồng; tồn kho ${stockCount} máy; danh sách khách hàng: ${customers.slice(0, 30).map((c) => `${c.name} (${c.phone})`).join(', ') || 'chưa có'}.\n\nLỊCH SỬ HỘI THOẠI được cung cấp ở các lượt trước; phải dùng đúng ngữ cảnh gần nhất, không tự bịa dữ liệu. Trả lời ngắn gọn, đúng trọng tâm. Nếu không đủ dữ liệu hoặc không thực hiện được, nói rõ.\n\nChỉ trả về một JSON hợp lệ, không Markdown, gồm reply và actionType. actionType phải là một trong: weather_query, shopping, play_music, call_contact, send_message, open_app, read_notifications, create_order, search_web, chat. Khi cần có thể thêm songTitle, artist, mediaKind (music/movie), searchOnly, productQuery, contactName, phone, messageText, appName, searchQuery, cityName, askTonight.`;
-                const directRes = await fetch(
-                  `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(directGeminiKey)}`,
-                  {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      systemInstruction: { parts: [{ text: directSystemPrompt }] },
-                      contents: [
-                        ...directHistory,
-                        { role: 'user', parts: [{ text: `Yêu cầu mới của anh Lương: ${text}` }] },
-                      ],
-                      generationConfig: { responseMimeType: 'application/json', temperature: 0.4 },
-                    }),
-                  }
-                );
-                const directJson = (await directRes.json().catch(() => ({}))) as {
-                  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-                  error?: { message?: string };
-                };
-                const directOutput = directJson.candidates?.[0]?.content?.parts
-                  ?.map((p) => p.text || '').join('').trim() || '';
-                if (directRes.ok && directOutput) {
-                  let directParsed: Record<string, unknown> = {};
-                  try {
-                    const cleaned = directOutput.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-                    directParsed = JSON.parse(cleaned) as Record<string, unknown>;
-                  } catch {
-                    directParsed = { reply: directOutput, actionType: 'chat' };
-                  }
-                  const directReply = String(directParsed.reply || directOutput).trim();
-                  const directActionType = String(directParsed.actionType || 'chat');
-                  setAiStatus((prev) => ({
-                    ...prev,
-                    checking: false,
-                    connected: true,
-                    ok: true,
-                    mode: 'online',
-                    quotaExhausted: false,
-                    httpStatus: 200,
-                    message: 'Đã kết nối Gemini dự phòng trên APK (đã gửi lịch sử và dữ liệu nghiệp vụ)',
-                  }));
-                  data = {
-                    ok: true,
-                    connected: true,
-                    reply: directReply,
-                    action: {
-                      type: directActionType,
-                      mediaKind: directParsed.mediaKind === 'movie' ? 'movie' : directParsed.mediaKind === 'music' ? 'music' : undefined,
-                      searchOnly: typeof directParsed.searchOnly === 'boolean' ? directParsed.searchOnly : undefined,
-                      productQuery: directParsed.productQuery ? String(directParsed.productQuery) : undefined,
-                      songTitle: directParsed.songTitle ? String(directParsed.songTitle) : undefined,
-                      artist: directParsed.artist ? String(directParsed.artist) : undefined,
-                      contactName: directParsed.contactName ? String(directParsed.contactName) : undefined,
-                      phone: directParsed.phone ? String(directParsed.phone) : undefined,
-                      messageText: directParsed.messageText ? String(directParsed.messageText) : undefined,
-                      appName: directParsed.appName ? String(directParsed.appName) : undefined,
-                      query: directParsed.searchQuery ? String(directParsed.searchQuery) : undefined,
-                    },
-                  };
-                } else if (!directRes.ok) {
-                  throw new Error(directJson.error?.message || `Gemini HTTP ${directRes.status}`);
-                }
-              } catch {
-                // Fall through
+            try {
+              const directSystemPrompt = \`Bạn là Trợ lý VĨ LƯƠNG BUSINESS, trợ lý tiếng Việt cho anh Trần Vĩ Lương. Lĩnh vực chính: máy móc và thiết bị sản xuất giày da, ba lô, túi xách; mua bán máy và phụ tùng. Xưng em, gọi người dùng là anh Lương.\n\nDỮ LIỆU HIỆN TẠI: doanh thu hôm nay \${totalRevenueToday} đồng; công nợ \${totalDebt} đồng; tồn kho \${stockCount} máy; danh sách khách hàng: \${customers.slice(0, 30).map((c) => \`\${c.name} (\${c.phone})\`).join(', ') || 'chưa có'}.\n\nLỊCH SỬ HỘI THOẠI được cung cấp ở các lượt trước; phải dùng đúng ngữ cảnh gần nhất, không tự bịa dữ liệu. Trả lời ngắn gọn, đúng trọng tâm. Nếu không đủ dữ liệu hoặc không thực hiện được, nói rõ.\n\nChỉ trả về một JSON hợp lệ, không Markdown, gồm reply và actionType. actionType phải là một trong: weather_query, shopping, play_music, call_contact, send_message, open_app, read_notifications, create_order, search_web, chat. Khi cần có thể thêm songTitle, artist, mediaKind (music/movie), searchOnly, productQuery, contactName, phone, messageText, appName, searchQuery, cityName, askTonight.\`;
+              const nativeFallback = await nativeExecuteGeminiServiceFallback({
+                systemPrompt: directSystemPrompt,
+                userPrompt: \`Yêu cầu mới của anh Lương: \${text}\`,
+                history: messages.slice(-10).map((m) => ({
+                  role: m.role === 'assistant' ? 'assistant' : 'user',
+                  text: m.text,
+                })),
+                temperature: 0.4,
+                timeoutMs: ONLINE_AI_TIMEOUT_MS,
+              });
+              if (!nativeFallback) throw new Error('Native Gemini fallback bridge chưa được nạp.');
+              if (!nativeFallback.ok || !nativeFallback.text?.trim()) {
+                throw new Error(nativeFallback.message || \`Gemini HTTP \${nativeFallback.statusCode || 0}\`);
               }
+              const directOutput = nativeFallback.text.trim();
+              let directParsed: Record<string, unknown> = {};
+              try {
+                const cleaned = directOutput.replace(/^\`\`\`json\s*/i, '').replace(/\`\`\`$/i, '').trim();
+                directParsed = JSON.parse(cleaned) as Record<string, unknown>;
+              } catch {
+                directParsed = { reply: directOutput, actionType: 'chat' };
+              }
+              const directReply = String(directParsed.reply || directOutput).trim();
+              const directActionType = String(directParsed.actionType || 'chat');
+              setAiStatus((prev) => ({
+                ...prev,
+                checking: false,
+                connected: true,
+                ok: true,
+                mode: 'online',
+                quotaExhausted: false,
+                httpStatus: 200,
+                message: 'Đã kết nối Gemini dự phòng qua Native Android (API Key nằm trong Keystore)',
+              }));
+              data = {
+                ok: true,
+                connected: true,
+                reply: directReply,
+                action: {
+                  type: directActionType,
+                  mediaKind: directParsed.mediaKind === 'movie' ? 'movie' : directParsed.mediaKind === 'music' ? 'music' : undefined,
+                  searchOnly: typeof directParsed.searchOnly === 'boolean' ? directParsed.searchOnly : undefined,
+                  productQuery: directParsed.productQuery ? String(directParsed.productQuery) : undefined,
+                  songTitle: directParsed.songTitle ? String(directParsed.songTitle) : undefined,
+                  artist: directParsed.artist ? String(directParsed.artist) : undefined,
+                  contactName: directParsed.contactName ? String(directParsed.contactName) : undefined,
+                  phone: directParsed.phone ? String(directParsed.phone) : undefined,
+                  messageText: directParsed.messageText ? String(directParsed.messageText) : undefined,
+                  appName: directParsed.appName ? String(directParsed.appName) : undefined,
+                  query: directParsed.searchQuery ? String(directParsed.searchQuery) : undefined,
+                },
+              };
+            } catch {
+              // Keep the existing missing-key/error path; never fall back to a JavaScript Gemini request.
             }
             if (!data) {
               const apkMissingKey = classifyAiError({

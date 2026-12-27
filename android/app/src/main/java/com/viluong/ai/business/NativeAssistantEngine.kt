@@ -102,6 +102,49 @@ internal object NativeAssistantEngine {
         }
     }
 
+
+    /** Native-only fallback using the legacy Gemini service key in its own Keystore vault. */
+    @JvmStatic
+    fun completeGeminiServiceFallback(context: Context, request: JSONObject): JSONObject {
+        return try {
+            val config = NativeApiKeyVault.readServiceConfig(context)
+            val apiKey = config.optString("gemini").trim()
+            require(apiKey.length > 5) { "Chưa có Gemini service key trong Android Keystore." }
+            val systemPrompt = request.optString("systemPrompt")
+            val userPrompt = request.optString("userPrompt")
+            require(systemPrompt.isNotBlank() && userPrompt.isNotBlank()) { "Thiếu nội dung yêu cầu Gemini." }
+
+            val history = JSONArray()
+            val inputHistory = request.optJSONArray("history") ?: JSONArray()
+            for (index in 0 until inputHistory.length()) {
+                val item = inputHistory.optJSONObject(index) ?: continue
+                val itemText = item.optString("text")
+                if (itemText.isBlank()) continue
+                history.put(JSONObject()
+                    .put("role", if (item.optString("role") == "assistant") "assistant" else "user")
+                    .put("text", itemText))
+            }
+            val timeoutMs = request.optInt("timeoutMs", CONNECT_TIMEOUT_MS).coerceIn(5_000, 120_000)
+            val temperature = request.optDouble("temperature", 0.4).coerceIn(0.0, 2.0)
+            val answer = requestConfiguredGemini(
+                apiKey, "gemini-2.5-flash", systemPrompt, userPrompt, history,
+                true, temperature, timeoutMs, "", "image/jpeg"
+            )
+            JSONObject()
+                .put("ok", true)
+                .put("text", answer)
+                .put("provider", "gemini-service-fallback")
+                .put("model", "gemini-2.5-flash")
+        } catch (error: Throwable) {
+            val statusCode = (error as? NativeAssistantHttpException)?.statusCode ?: 0
+            JSONObject()
+                .put("ok", false)
+                .put("statusCode", statusCode)
+                .put("errorCode", if (statusCode == 401 || statusCode == 403) "AUTH_INVALID" else if (statusCode == 402 || statusCode == 429) "QUOTA_EXHAUSTED" else "NATIVE_AI_ERROR")
+                .put("message", error.message?.take(700).orEmpty().ifBlank { "Không thể gọi Gemini dự phòng bằng Native Android." })
+        }
+    }
+
     private fun requestConfiguredProvider(
         slot: JSONObject, provider: String, apiKey: String, model: String,
         systemPrompt: String, userPrompt: String, history: JSONArray,

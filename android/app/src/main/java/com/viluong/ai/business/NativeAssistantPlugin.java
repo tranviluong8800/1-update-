@@ -20,6 +20,38 @@ public final class NativeAssistantPlugin extends Plugin {
         return thread;
     });
 
+
+    @PluginMethod
+    public void executeGeminiFallback(PluginCall call) {
+        final JSONObject request;
+        try {
+            request = new JSONObject(call.getData().toString());
+        } catch (Exception error) {
+            call.reject("Yêu cầu Gemini dự phòng không đúng định dạng.");
+            return;
+        }
+        if (request.optString("systemPrompt").trim().isEmpty()
+            || request.optString("userPrompt").trim().isEmpty()) {
+            call.reject("Thiếu system prompt hoặc nội dung Gemini dự phòng.");
+            return;
+        }
+        IO_EXECUTOR.execute(() -> {
+            try {
+                JSONObject result = NativeAssistantEngine.completeGeminiServiceFallback(getContext(), request);
+                call.resolve(new JSObject(result.toString()));
+            } catch (Throwable error) {
+                JSObject result = new JSObject();
+                result.put("ok", false);
+                result.put("statusCode", 0);
+                result.put("errorCode", "NATIVE_AI_ERROR");
+                result.put("message", error.getMessage() == null
+                    ? "Không thể gọi Gemini dự phòng bằng Native Android."
+                    : error.getMessage());
+                call.resolve(result);
+            }
+        });
+    }
+
     @PluginMethod
     public void executeProvider(PluginCall call) {
         final JSONObject request;

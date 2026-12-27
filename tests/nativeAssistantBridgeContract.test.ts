@@ -9,6 +9,7 @@ const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const apiManager = readFileSync('src/services/apiKeyManager.ts', 'utf8');
 const mainActivity = readFileSync(root + 'MainActivity.java', 'utf8');
 const legacyBridge = readFileSync(root + 'ViLuongBridgePlugin.java', 'utf8');
+const tabAssistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 
 for (const value of ['vl_secure_api_vault', 'api_slots_enc', 'ViLuongApiVaultAesKey']) {
   assert.ok(vault.includes(value), 'Native transport must read the existing encrypted API vault: ' + value);
@@ -53,5 +54,19 @@ const providerBlock = apiManager.slice(directStart, providerBlockEnd > directSta
 assert.ok(nativeCall.includes('slotId: slot.id'));
 assert.ok(providerBlock.indexOf('flushNativeApiKeyVaultWrites()') < providerBlock.indexOf('nativeExecuteAssistantProvider({'));
 assert.ok(!nativeCall.includes('apiKey:'), 'The React layer must not forward the API Key to NativeAssistant.');
+
+assert.ok(vault.includes('vl_secure_service_api_vault'));
+assert.ok(vault.includes('service_keys_enc'));
+assert.ok(vault.includes('ViLuongServiceApiVaultAesKey'));
+assert.ok(engine.includes('NativeApiKeyVault.readServiceConfig(context)'));
+assert.ok(engine.includes('completeGeminiServiceFallback'));
+assert.ok(plugin.includes('executeGeminiFallback'));
+assert.ok(bridge.includes('nativeExecuteGeminiServiceFallback'));
+assert.ok(tabAssistant.includes('nativeExecuteGeminiServiceFallback({'));
+assert.ok(!tabAssistant.includes('getEffectiveGeminiKey'));
+assert.ok(!tabAssistant.includes('generativelanguage.googleapis.com'),
+  'TabAssistant must not send Gemini API requests directly from WebView.');
+assert.ok(!tabAssistant.includes('encodeURIComponent(directGeminiKey)'),
+  'The Android Gemini service key must never be serialized into a WebView URL.');
 
 console.log('Native Assistant Bridge contract: API vault isolation, registration, JSON/image transport and React routing assertions passed.');

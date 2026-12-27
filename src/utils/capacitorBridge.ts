@@ -178,6 +178,21 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
 }
 
 export interface NativeAssistantPlugin {
+  executeGeminiFallback(options: {
+    systemPrompt: string;
+    userPrompt: string;
+    history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+    temperature?: number;
+    timeoutMs?: number;
+  }): Promise<{
+    ok: boolean;
+    text?: string;
+    provider?: string;
+    model?: string;
+    statusCode?: number;
+    errorCode?: string;
+    message?: string;
+  }>;
   executeProvider(options: {
     slotId: string;
     systemPrompt: string;
@@ -757,6 +772,26 @@ const NativeDataMigration = Capacitor.isNativePlatform() ? registerPlugin<Native
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+}
+
+/** Calls Gemini fallback through the service-key vault on Android; API Key never enters JavaScript. */
+export async function nativeExecuteGeminiServiceFallback(options: {
+  systemPrompt: string;
+  userPrompt: string;
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+  temperature?: number;
+  timeoutMs?: number;
+}): Promise<{
+  ok: boolean;
+  text?: string;
+  provider?: string;
+  model?: string;
+  statusCode?: number;
+  errorCode?: string;
+  message?: string;
+} | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  return NativeAssistant.executeGeminiFallback(options);
 }
 
 /** Calls Android AI transport by vault slot ID; API Key material never leaves Android. */
