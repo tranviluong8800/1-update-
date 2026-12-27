@@ -845,7 +845,11 @@ export async function nativeMatchAssistantLocalCommand(command: string): Promise
       return { kind: result.kind };
     }
     if (result.kind === 'media_control' && result.action) {
-      return { kind: 'media_control', action: result.action as 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' };
+      return {
+        kind: 'media_control',
+        action: result.action,
+        volumeValue: typeof result.volumeValue === 'number' ? result.volumeValue : undefined,
+      };
     }
     if (result.kind === 'system_screen' && result.screen && result.label) {
       return { kind: 'system_screen', screen: result.screen, label: result.label };
@@ -864,9 +868,6 @@ export async function nativeMatchAssistantLocalCommand(command: string): Promise
         value: typeof result.value === 'number' ? result.value : undefined,
         label: result.label,
       };
-    }
-    if (result.kind === 'media_control' && result.action === 'volume_set') {
-      return { kind: 'media_control', action: 'volume_set', volumeValue: result.volumeValue };
     }
     return null;
   } catch {
