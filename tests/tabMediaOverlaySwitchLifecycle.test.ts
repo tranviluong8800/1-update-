@@ -21,6 +21,8 @@ assert.match(app, /activeTab === 'orders' \? 'block' : 'hidden'/, 'Sales tab wra
 // After video fullscreen is exited, navigation is fail-safe visible on every tab.
 assert.match(app, /videoNavForceVisibleRef\.current = true;[\s\S]*?setBottomNavAutoHidden\(false\)/,
   'Exiting video fullscreen must latch the seven-tab navigation into visible recovery mode.');
+assert.match(app, /document\.documentElement\.classList\.remove\('vl-video-fullscreen-active'\)[\s\S]*?document\.body\.classList\.remove\('vl-video-fullscreen-active'\)[\s\S]*?nav\?\.classList\.remove\('is-auto-hidden'\)[\s\S]*?nav\.style\.visibility = 'visible'[\s\S]*?setBottomNavAutoHidden\(false\)/,
+  'Fullscreen exit must hard-clear stale DOM fullscreen/hidden classes and force the seven-tab nav visible before repaint.');
 assert.match(app, /if \(videoNavForceVisibleRef\.current\) setBottomNavAutoHidden\(false\)/,
   'Any subsequent touch must force the seven-tab navigation visible.');
 assert.match(app, /keyboardOffset <= 100 && !videoNavForceVisibleRef\.current/,
