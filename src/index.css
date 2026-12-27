@@ -1746,6 +1746,5 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
     left: 0 !important;
     box-sizing: border-box !important;
     margin: 0 !important;
-    transform: none !important;
   }
 }
