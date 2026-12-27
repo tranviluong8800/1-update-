@@ -32,7 +32,7 @@ import {
   parseMoneyInput,
 } from '../utils/format';
 import { formatVNMoneySpeech } from '../utils/tts';
-import { createUnifiedSpeechRecCtor, isNativeAndroid, nativeCallPhone, nativeOpenZalo, nativePickDeviceContact } from '../utils/capacitorBridge';
+import { createUnifiedSpeechRecCtor, isNativeAndroid, nativeCallPhone, nativeOpenZaloProfile, nativePickDeviceContact } from '../utils/capacitorBridge';
 import {
   matchCustomerDetails,
   parseVoiceOrderDraft,
@@ -1932,7 +1932,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 };
                 const callOrder = () => void nativeCallPhone(order.phone, order.customerName);
                 const zaloOrder = async () => {
-                  const opened = await nativeOpenZalo(order.phone);
+                  const opened = await nativeOpenZaloProfile(order.phone);
                   if (!opened) {
                     showCapsuleNotice({
                       severity: 'warning',
@@ -2121,7 +2121,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
 
               <footer className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/80 bg-white/75 p-2.5">
                 <button type="button" onClick={() => void nativeCallPhone(order.phone, order.customerName)} className="btn-glass-secondary min-h-[42px] rounded-xl">Gọi</button>
-                <button type="button" onClick={() => void nativeOpenZalo(order.phone)} className="btn-glass-secondary min-h-[42px] rounded-xl">Zalo</button>
+                <button type="button" onClick={() => void nativeOpenZaloProfile(order.phone)} className="btn-glass-secondary min-h-[42px] rounded-xl">Zalo</button>
                 <button type="button" onClick={() => openSavedOrderMap(order)} className="btn-glass-secondary min-h-[42px] rounded-xl flex items-center justify-center gap-1.5"><Icon3D name="map" size={28}/>Maps</button>
                 <button type="button" onClick={() => onPreviewOrder(order)} className="btn-glass-secondary min-h-[42px] rounded-xl">In</button>
                 <button type="button" onClick={() => { setSelectedOrderId(null); startEditingOrder(order); }} className="btn-glass-secondary min-h-[42px] rounded-xl">Sửa</button>
