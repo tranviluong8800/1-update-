@@ -30,6 +30,8 @@ assert.ok(plugin.includes('public void parseAssistantResponse(PluginCall call)')
 assert.ok(bridge.includes('parseAssistantResponse(options: { raw: string })')
   && bridge.includes('nativeParseAssistantResponse(raw: string)'),
   'The TypeScript bridge must use the typed Native parser contract.');
+assert.ok(content.includes('return await NativeAssistant.parseAssistantResponse({ raw })') && content.includes('catch {\n    return null;\n  }'),
+  'A Native parser bridge error must fall back safely without aborting the assistant turn.');
 assert.ok(assistant.includes('await nativeParseAssistantResponse(directOutput)')
   && assistant.includes('Android action parsing is owned by NativeAssistant'),
   'Android assistant output must be parsed in Native before React dispatches existing UI actions.');
