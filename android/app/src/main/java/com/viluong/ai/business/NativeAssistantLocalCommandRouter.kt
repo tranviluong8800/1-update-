@@ -181,19 +181,6 @@ internal object NativeAssistantLocalCommandRouter {
             return JSONObject().put("kind", "media_control").put("action", "volume_down")
         }
 
-        val isMediaLaunch = command.startsWith("mo nhac") ||
-            command.startsWith("mo bai") || command.startsWith("mo ca khuc") ||
-            command.startsWith("mo phim") || command.startsWith("mo video") ||
-            command.startsWith("bat nhac") || command.startsWith("bat bai")
-        if (!isMediaLaunch && (command.startsWith("mo ") || command.startsWith("bat "))) {
-            val appName = command.substringAfter(' ').trim()
-            if (appName.isNotBlank()) {
-                return JSONObject()
-                    .put("kind", "open_app")
-                    .put("appName", appName.take(120))
-            }
-        }
-
         val messagePattern = Regex(
             """(?:nhắn\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến)\s+|soạn\s*(?:tin nhắn|sms)\s*(?:cho|tới|đến)\s+)([^:,\n]+?)(?:\s+(?:là|rằng|nội dung|:)\s+(.+))?$""",
             RegexOption.IGNORE_CASE
@@ -233,6 +220,18 @@ internal object NativeAssistantLocalCommandRouter {
                 return JSONObject()
                     .put("kind", "call_contact")
                     .put("contactName", target.take(160))
+            }
+        }
+        val isMediaLaunch = command.startsWith("mo nhac") ||
+            command.startsWith("mo bai") || command.startsWith("mo ca khuc") ||
+            command.startsWith("mo phim") || command.startsWith("mo video") ||
+            command.startsWith("bat nhac") || command.startsWith("bat bai")
+        if (!isMediaLaunch && (command.startsWith("mo ") || command.startsWith("bat "))) {
+            val appName = command.substringAfter(' ').trim()
+            if (appName.isNotBlank()) {
+                return JSONObject()
+                    .put("kind", "open_app")
+                    .put("appName", appName.take(120))
             }
         }
         return null
