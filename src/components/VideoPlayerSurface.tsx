@@ -8,6 +8,22 @@ import {
   nativeSetVideoOrientation,
 } from '../utils/capacitorBridge';
 
+/**
+ * Notify the app shell only after Android has completed its fullscreen exit and
+ * the WebView has had two frames to recalculate the restored portrait viewport.
+ * App.tsx listens for this event to force the seven-tab navigation back on.
+ */
+function dispatchVideoFullscreenExitedAfterRestore(): void {
+  if (typeof window === 'undefined') return;
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+      window.visualViewport?.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('vl-video-fullscreen-exited'));
+    });
+  });
+}
+
 type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
   fullscreen: boolean;
   children: ReactNode;
@@ -181,12 +197,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
           // Wait for Android orientation + fresh WindowInsets before React
           // recalculates the portrait viewport and bottom navigation geometry.
           void nativeExitVideoFullscreen().finally(() => {
-            window.requestAnimationFrame(() => {
-              window.requestAnimationFrame(() => {
-                window.dispatchEvent(new Event('resize'));
-                window.visualViewport?.dispatchEvent(new Event('resize'));
-              });
-            });
+            dispatchVideoFullscreenExitedAfterRestore();
           });
         }
         portalHost.style.right = 'auto';
@@ -213,7 +224,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       return () => {
         if (!previousFullscreenRef.current) return;
         previousFullscreenRef.current = false;
-        void nativeExitVideoFullscreen();
+        void nativeExitVideoFullscreen().finally(dispatchVideoFullscreenExitedAfterRestore);
       };
     }, [portalHost]);
 
