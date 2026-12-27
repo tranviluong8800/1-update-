@@ -900,6 +900,22 @@ export async function nativeMatchAssistantLocalCommand(command: string): Promise
   }
 }
 
+/** Build the unified assistant turn prompt in Native Android; browser preview keeps its TypeScript builder. */
+export async function nativeBuildAssistantTurnPrompt(options: {
+  message: string;
+  totalRevenueToday: number;
+  totalDebt: number;
+  stockCount: number;
+  customers: Array<{ name: string; phone: string }>;
+}): Promise<{ systemPrompt: string; userPrompt: string } | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  try {
+    return await NativeAssistant.buildAssistantTurnPrompt(options);
+  } catch {
+    return null;
+  }
+}
+
 /** Normalize model-generated action JSON in Native Android before React dispatches UI actions. */
 export async function nativeParseAssistantResponse(raw: string): Promise<{
   reply: string;
