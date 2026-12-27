@@ -31,6 +31,8 @@ assert.match(app, /keyboardOffset <= 100 && !videoNavForceVisibleRef\.current/,
 // Video fullscreen and popup must relinquish their document/native window ownership on tab exit.
 assert.match(web, /if \(!isTabActive \|\| !playerState\.video\.currentTrack\) \{\s*setUnifiedVideoFullscreen\(false\);/,
   'Leaving Web must synchronously request video fullscreen exit.');
+assert.doesNotMatch(web, /function setUnifiedVideoFullscreen\(active: boolean\): void \{[\s\S]*?window\.dispatchEvent\(new Event\('vl-video-fullscreen-exited'\)\)/,
+  'TabWeb must not signal fullscreen restoration before the native viewport and safe-area geometry have settled.');
 assert.match(web, /if \(assistantMovieSessionActive \|\| isTabActive\) return;[\s\S]*?setVideoPopupOpen\(false\);[\s\S]*?setUnifiedVideoFullscreen\(false\);/,
   'Leaving Web after an Assistant movie session must remove the floating and fullscreen video layers.');
 assert.match(web, /setMediaFullscreenOwner\('video-ui', videoUiOwnsFullscreen\)/,
