@@ -48,5 +48,13 @@ assert.ok(bridge.includes('nativeMatchAssistantLocalCommand(command: string)')
 assert.ok(assistant.includes('await nativeMatchAssistantLocalCommand(text)')
   && assistant.includes('detectLocalIntent(text, customers)'),
   'Android must try Native command classification first and preserve the existing React fallback for unsupported commands.');
+assert.ok(router.includes('val volumeStream = when')
+  && router.includes('.put("kind", "device_volume")')
+  && router.includes('.put("volumeValue",'),
+  'Native router must classify ring/notification/alarm/call and media volume commands with bounded values.');
+assert.ok(bridge.includes("{ kind: 'device_volume'; stream:")
+  && bridge.includes("kind: 'media_control',\n        action: result.action,\n        volumeValue:"),
+  'Native volume command details must survive the typed Capacitor bridge.');
+
 
 console.log('Native assistant deterministic command routing contract: 18 assertions passed.');
