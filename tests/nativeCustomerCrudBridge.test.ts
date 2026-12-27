@@ -61,7 +61,7 @@ assert.ok(deleteWrapper.includes('throw new Error'), 'Missing native customer de
 
 // App uses native Room before publishing changes to React, and only after all
 // three business collections have completed the UID-scoped hydration.
-const customerRoute = section(app, '<TabCustomers', "{salesSection === 'inventory' && (");
+const customerRoute = section(app, '<TabCustomers', 'onSyncCustomerCalendar={async (customer, options) => {');
 const deleteHandler = section(customerRoute, 'onDeleteCustomer={async (customer) => {', 'onUpdateCustomer={async (customerId, updates) => {');
 assert.ok(deleteHandler.includes('!businessHydrationReady'), 'Customer delete must wait for the complete Room snapshot.');
 assert.ok(deleteHandler.includes('await nativeDeleteCustomerItem(uid, targetCustomer.id)'), 'Customer delete must pass through Room first on Android.');
