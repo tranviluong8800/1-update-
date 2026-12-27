@@ -108,9 +108,7 @@ class NativeLoginActivity : ComponentActivity() {
 
         val currentUser = firebaseAuth.currentUser
         if (currentUser != null && currentUser.uid.isNotBlank()) {
-            busy = true
-            status = "Đang kiểm tra quyền Google Drive cho tài khoản đã đăng nhập…"
-            ensureGoogleApiScopes(currentUser.uid)
+            continueAfterFirebaseSignIn(currentUser.uid)
         }
     }
 
@@ -177,9 +175,7 @@ class NativeLoginActivity : ComponentActivity() {
                 if (task.isSuccessful) {
                     val uid = firebaseAuth.currentUser?.uid.orEmpty()
                     if (uid.isNotBlank()) {
-                        busy = true
-                        status = "Đang xin quyền Drive, Lịch và Danh bạ Google…"
-                        ensureGoogleApiScopes(uid)
+                        continueAfterFirebaseSignIn(uid)
                     } else {
                         status = "Firebase đăng nhập thành công nhưng không trả về UID."
                     }
@@ -188,6 +184,27 @@ class NativeLoginActivity : ComponentActivity() {
                     status = "Firebase từ chối đăng nhập. Kiểm tra Google provider, SHA-1/SHA-256 và google-services.json."
                 }
             }
+    }
+
+    /**
+     * Firebase is the only requirement for opening the offline-first Native app.
+     * Drive/Calendar/Contacts OAuth is an optional integration and can be connected
+     * later from Native Settings. The settings-only authorization flow still asks
+     * for those scopes and reports its result to the open Native shell.
+     */
+    private fun continueAfterFirebaseSignIn(uid: String) {
+        if (uid.isBlank() || uid != firebaseAuth.currentUser?.uid) {
+            busy = false
+            status = "Phiên Firebase đã thay đổi. Hãy đăng nhập lại."
+            return
+        }
+        if (authorizationOnly) {
+            busy = true
+            status = "Đang kết nối Google Drive, Lịch và Danh bạ…"
+            ensureGoogleApiScopes(uid)
+        } else {
+            openNativeShell(uid)
+        }
     }
 
     private fun ensureGoogleApiScopes(uid: String) {
