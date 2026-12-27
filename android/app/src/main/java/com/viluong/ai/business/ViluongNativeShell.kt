@@ -334,7 +334,8 @@ internal fun ViluongNativeShell(firebaseUid: String) {
 
 @Composable
 private fun NativeWebScreen() {
-    val activity = LocalContext.current as? Activity
+    val context = LocalContext.current
+    val activity = context as? Activity
     val browser = remember { EmbeddedBrowserManager.getInstance() }
     var browserHostFrame by remember(activity) { mutableStateOf<FrameLayout?>(null) }
     var address by rememberSaveable { mutableStateOf("https://www.google.com/") }
@@ -1763,6 +1764,27 @@ private fun NativeWebScreen() {
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "Phát",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF168A86))
+                        .clickable {
+                            val launchError = NativeMediaLauncher.openDirectVideo(
+                                context,
+                                pendingVideoUrl,
+                                pageTitle.ifBlank { "Video" }
+                            )
+                            if (launchError == null) {
+                                pendingVideoUrl = ""
+                                browserNotice = "Đang mở trình phát video native Media3."
+                            } else {
+                                browserNotice = launchError
+                            }
+                        }.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
                 Text(
                     "Tải xuống",
