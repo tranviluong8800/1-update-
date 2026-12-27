@@ -159,10 +159,8 @@ function renderGlyph(name: Icon3DName) {
     case 'zalo':
       return (
         <>
-          <path d="M9.5 15.2c0-4 3-6.7 7-6.7h15c4 0 7 2.7 7 6.7v13.1c0 4-3 6.7-7 6.7H21l-7.2 4.6 1.8-4.8c-3.6-.4-6.1-3-6.1-6.5Z" fill="white" />
-          <path d="M15.2 15.4h17.5" stroke="#dbeafe" strokeWidth="1.4" strokeLinecap="round" />
-          <path d="M18 18.5h11.5L18 29.2h11.8" stroke="#0068ff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-          <circle cx="33.2" cy="31.5" r="2" fill="#bfdbfe" />
+          <rect x="8.5" y="8.5" width="31" height="31" rx="9" fill="#0068ff" />
+          <path d="M15.5 16.5h17L19.5 31h13" fill="none" stroke="white" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
         </>
       );
     case 'print':
