@@ -1,10 +1,12 @@
 
 name: Build Android APK
 
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
-  push:
-    branches:
-      - '**'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
