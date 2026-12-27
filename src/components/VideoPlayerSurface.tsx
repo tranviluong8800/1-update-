@@ -4,6 +4,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { computeVideoViewportInsets } from '../utils/videoFullscreenViewport';
 import {
   nativeSetImmersiveVideoMode,
+  nativeExitVideoFullscreen,
   nativeSetVideoOrientation,
   nativeSetVideoScreenBrightness,
 } from '../utils/capacitorBridge';
@@ -178,9 +179,16 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         void nativeSetVideoOrientation('landscape').then(scheduleViewportSync);
       } else {
         if (previousFullscreenRef.current) {
-          void nativeSetImmersiveVideoMode(false);
-          void nativeSetVideoOrientation('auto');
-          void nativeSetVideoScreenBrightness(-1);
+          // Wait for Android orientation + fresh WindowInsets before React
+          // recalculates the portrait viewport and bottom navigation geometry.
+          void nativeExitVideoFullscreen().finally(() => {
+            window.requestAnimationFrame(() => {
+              window.requestAnimationFrame(() => {
+                window.dispatchEvent(new Event('resize'));
+                window.visualViewport?.dispatchEvent(new Event('resize'));
+              });
+            });
+          });
         }
         portalHost.style.right = 'auto';
         portalHost.style.bottom = 'auto';
@@ -206,9 +214,7 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       return () => {
         if (!previousFullscreenRef.current) return;
         previousFullscreenRef.current = false;
-        void nativeSetImmersiveVideoMode(false);
-        void nativeSetVideoOrientation('auto');
-        void nativeSetVideoScreenBrightness(-1);
+        void nativeExitVideoFullscreen();
       };
     }, [portalHost]);
 
