@@ -4847,7 +4847,7 @@ export default function App() {
         );
       }, 10000);
 
-      rec.onresult = (event) => {
+      rec.onresult = async (event) => {
         const spoken = (event.results?.[0]?.[0]?.transcript || '').trim();
         stopPostSaveListener();
         const lower = stripAccentsLower(spoken);
