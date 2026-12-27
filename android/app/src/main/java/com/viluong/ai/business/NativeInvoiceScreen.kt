@@ -44,8 +44,7 @@ private val nativeInvoiceTemplateOptions = listOf(
     NativeInvoiceTemplateOption("bilingual_en_vi", "Mẫu 20 · Song ngữ Việt - Anh")
 )
 
-private fun nativeInvoiceMoney(value: Double): String =
-    java.text.NumberFormat.getNumberInstance(java.util.Locale("vi", "VN")).format(value) + " đ"
+private fun nativeInvoiceMoney(value: Double): String = NativeMoneyFormatter.formatVnd(value)
 
 @Composable
 internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {

@@ -77,7 +77,8 @@ private fun NotificationGlassPanel(
                         listOf(
                             Color.White.copy(alpha = 0.82f),
                             Color(0xFF6CCBEA).copy(alpha = 0.48f),
-                            Color(0xFF8E9EF0).copy(alpha = 0.38f)
+                            Color(0xFF8E9EF0).copy(alpha = 0.38f),
+                            Color(0xFFE56B83).copy(alpha = 0.22f)
                         )
                     )
                 ),
@@ -93,6 +94,7 @@ private fun NotificationGlassPanel(
                             Color(0xA6F8FDFF),
                             Color(0x72DDF3FC),
                             Color(0x66D6E3FA),
+                            Color(0x22F28B9D),
                             Color(0x88FFFFFF)
                         )
                     )

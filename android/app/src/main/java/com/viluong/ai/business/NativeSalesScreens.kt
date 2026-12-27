@@ -28,7 +28,9 @@ import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -1149,6 +1154,7 @@ internal fun NativeCreateOrderScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NativeCustomersScreen(
     uid: String,
@@ -1169,6 +1175,8 @@ internal fun NativeCustomersScreen(
     var address by remember{mutableStateOf("")}
     var selectedCustomerId by remember{mutableStateOf("")}
     var pendingDeleteCustomerId by remember{mutableStateOf("")}
+    var heldCustomerId by remember{mutableStateOf("")}
+    var customerColumns by remember{mutableStateOf(1)}
     var mapCustomer by remember{mutableStateOf<JSONObject?>(null)}
     var shopAddress by remember{mutableStateOf("")}
     var shopLatitude by remember{mutableStateOf<Double?>(null)}
@@ -1411,35 +1419,82 @@ internal fun NativeCustomersScreen(
                 Icon(Icons.Rounded.Add,null);Text("Thêm khách hàng")
             }
         }
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(9.dp),modifier=Modifier.weight(1f)) {
-            itemsIndexed(filtered,key={index,customer ->
-                (customer.string("id").takeIf { it.isNotBlank() } ?: "customer") + "-" + index
-            }) { _, customer ->
-                GlassPanel {
-                    Text(customer.string("name"),color=TextPrimary,fontSize=15.sp,fontWeight=FontWeight.Bold)
-                    Text(customer.string("phone"),color=TextMuted,fontSize=12.sp)
-                    Text("Tổng mua ${moneyText(customer.number("totalSpent"))}",color=TextPrimary,fontSize=12.sp)
-                    Text("Còn nợ ${moneyText(customer.number("totalDebt"))}",color=Color(0xFFB3261E),fontSize=13.sp,fontWeight=FontWeight.Bold)
-                    Text("${customer.optInt("orderCount",0)} đơn hàng · Máy gần nhất: ${customer.string("lastProduct")}",color=TextMuted,fontSize=11.sp)
-                    Text(customer.string("address"),color=TextMuted,fontSize=11.sp)
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Button(onClick={onSellMore(NativeCustomerPrefill(customer.string("name"),customer.string("phone"),customer.string("address")))}) { Text("Bán thêm") }
-                        OutlinedButton(onClick={editing=customer;name=customer.string("name");phone=customer.string("phone");address=customer.string("address");error=""}) { Text("Sửa") }
-                        TextButton(onClick={
-                            selectedCustomerId=customer.string("id");printStatus=""
-                            googleContactsStatus="";googleCalendarStatus="";googleCalendarNeedsConfirmCount=0
-                        }) { Text("Chi tiết") }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
+            Text("Bố cục:",color=TextMuted,fontSize=11.sp)
+            (1..3).forEach { columns ->
+                val selected=customerColumns==columns
+                TextButton(onClick={customerColumns=columns;heldCustomerId=""},contentPadding=PaddingValues(horizontal=9.dp,vertical=3.dp)) {
+                    Text("$columns cột",color=if(selected) GlassViolet else TextMuted,fontSize=11.sp,fontWeight=if(selected) FontWeight.Bold else FontWeight.Medium,maxLines=1,softWrap=false)
+                }
+            }
+        }
+        LazyVerticalGrid(
+            columns=GridCells.Fixed(customerColumns),
+            verticalArrangement=Arrangement.spacedBy(9.dp),
+            horizontalArrangement=Arrangement.spacedBy(9.dp),
+            modifier=Modifier.weight(1f),
+            contentPadding=PaddingValues(bottom=12.dp)
+        ) {
+            gridItems(filtered,key={customer -> customer.string("id").ifBlank { "customer-${filtered.indexOf(customer)}" }}) { customer ->
+                val compact=customerColumns>1
+                val valueText=if(compact) NativeMoneyFormatter.formatShortVnd(customer.number("totalSpent")) else moneyText(customer.number("totalSpent"))
+                val debtText=if(compact) NativeMoneyFormatter.formatShortVnd(customer.number("totalDebt")) else moneyText(customer.number("totalDebt"))
+                GlassPanel(
+                    Modifier.combinedClickable(
+                        onClick={
+                            heldCustomerId=""
+                            selectedCustomerId=customer.string("id")
+                            printStatus=""
+                            googleContactsStatus=""
+                            googleCalendarStatus=""
+                            googleCalendarNeedsConfirmCount=0
+                        },
+                        onLongClick={heldCustomerId=customer.string("id")}
+                    )
+                ) {
+                    if(heldCustomerId==customer.string("id")) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0x1A8B5CF6)).padding(horizontal=5.dp,vertical=3.dp),
+                            verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("THAO TÁC",color=GlassViolet,fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f),maxLines=1)
+                            TextButton(onClick={pendingDeleteCustomerId=customer.string("id");heldCustomerId=""},contentPadding=PaddingValues(horizontal=5.dp,vertical=1.dp)) {
+                                Text("Xóa",color=Color(0xFFB3261E),fontSize=10.sp,maxLines=1)
+                            }
+                            TextButton(onClick={heldCustomerId=""},contentPadding=PaddingValues(horizontal=4.dp,vertical=1.dp)) {
+                                Text("Đóng",fontSize=10.sp,maxLines=1)
+                            }
+                        }
                     }
-                    Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                        TextButton(onClick={openNativeCustomerDialer(context,customer.string("phone"))}) { Text("Gọi") }
-                        TextButton(onClick={openNativeCustomerZalo(context,customer.string("phone"))}) { Text("Zalo") }
-                        TextButton(onClick={mapCustomer=customer},enabled=customer.string("address").isNotBlank()) { Text("Bản đồ") }
-                        TextButton(onClick={
-                            openNativeContactEditor(context,customer.string("name"),customer.string("phone"),customer.string("address"))
-                        }) { Text("Lưu danh bạ") }
-                    }
-                    TextButton(onClick={pendingDeleteCustomerId=customer.string("id")}) {
-                        Text("Xóa khách hàng",color=Color(0xFFB3261E),fontSize=11.sp)
+                    Text(customer.string("name"),color=TextPrimary,fontSize=if(customerColumns==1) 15.sp else if(customerColumns==2) 12.sp else 10.sp,fontWeight=FontWeight.Bold,maxLines=if(customerColumns==3) 2 else 1,overflow=TextOverflow.Ellipsis)
+                    Text(customer.string("phone"),color=TextMuted,fontSize=if(compact) 9.sp else 12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text("Tổng mua $valueText",color=TextPrimary,fontSize=if(compact) 10.sp else 12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text("Còn nợ $debtText",color=Color(0xFFB3261E),fontSize=if(compact) 10.sp else 13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text("${customer.optInt("orderCount",0)} đơn · ${customer.string("lastProduct")}",color=TextMuted,fontSize=if(compact) 9.sp else 11.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    if(customer.string("address").isNotBlank()) Text(customer.string("address"),color=TextMuted,fontSize=9.sp,maxLines=if(compact) 2 else 3,overflow=TextOverflow.Ellipsis)
+                    if(!compact) {
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Button(onClick={onSellMore(NativeCustomerPrefill(customer.string("name"),customer.string("phone"),customer.string("address")))}) { Text("Bán thêm") }
+                            OutlinedButton(onClick={editing=customer;name=customer.string("name");phone=customer.string("phone");address=customer.string("address");error=""}) { Text("Sửa") }
+                            TextButton(onClick={selectedCustomerId=customer.string("id");printStatus="";googleContactsStatus="";googleCalendarStatus="";googleCalendarNeedsConfirmCount=0}) { Text("Chi tiết") }
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                            TextButton(onClick={openNativeCustomerDialer(context,customer.string("phone"))}) { Text("Gọi") }
+                            TextButton(onClick={openNativeCustomerZalo(context,customer.string("phone"))}) { Text("Zalo") }
+                            TextButton(onClick={mapCustomer=customer},enabled=customer.string("address").isNotBlank()) { Text("Bản đồ") }
+                            TextButton(onClick={openNativeContactEditor(context,customer.string("name"),customer.string("phone"),customer.string("address"))}) { Text("Lưu danh bạ") }
+                        }
+                        TextButton(onClick={pendingDeleteCustomerId=customer.string("id")}) { Text("Xóa khách hàng",color=Color(0xFFB3261E),fontSize=11.sp) }
+                    } else {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(onClick={selectedCustomerId=customer.string("id");printStatus="";googleContactsStatus="";googleCalendarStatus="";googleCalendarNeedsConfirmCount=0},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=3.dp)) {
+                                Text("Chi tiết",fontSize=9.sp,maxLines=1,softWrap=false)
+                            }
+                            OutlinedButton(onClick={onSellMore(NativeCustomerPrefill(customer.string("name"),customer.string("phone"),customer.string("address")))},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=3.dp)) {
+                                Text("Bán thêm",fontSize=9.sp,maxLines=1,softWrap=false)
+                            }
+                        }
                     }
                 }
             }
