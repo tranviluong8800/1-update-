@@ -1006,6 +1006,9 @@ export default function App() {
   const mainScrollRef = useRef<HTMLElement>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
+  // Once video fullscreen has been used, keep the seven-tab bar fail-safe visible.
+  // Video overlays can swallow the normal touch recovery path on some Android WebViews.
+  const videoNavForceVisibleRef = useRef(false);
   const bottomNavRef = useRef<HTMLElement | null>(null);
 
   // Measure the real rendered navigation height (including safe-area padding)
@@ -1161,6 +1164,7 @@ export default function App() {
   };
 
   const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (videoNavForceVisibleRef.current) setBottomNavAutoHidden(false);
     if (e.touches.length !== 1 || isScreenLocked || hasOpenBackModal()) {
       resetSwipeGesture();
       return;
@@ -1243,7 +1247,7 @@ export default function App() {
         s.locked = 'y';
         // One shared vertical gesture controller applies to all seven tabs and
         // nested scroll surfaces. Ignore it while the Android keyboard is open.
-        if (keyboardOffset <= 100) {
+        if (keyboardOffset <= 100 && !videoNavForceVisibleRef.current) {
           setBottomNavAutoHidden(dy < 0);
         }
         s.active = false;
@@ -1311,7 +1315,10 @@ export default function App() {
   useEffect(() => {
     // Exiting fullscreen video must restore the bottom navigation even when
     // the last vertical swipe left its independent auto-hide state enabled.
-    const onVideoFullscreenExited = () => setBottomNavAutoHidden(false);
+    const onVideoFullscreenExited = () => {
+      videoNavForceVisibleRef.current = true;
+      setBottomNavAutoHidden(false);
+    };
     window.addEventListener('vl-video-fullscreen-exited', onVideoFullscreenExited);
     return () => window.removeEventListener('vl-video-fullscreen-exited', onVideoFullscreenExited);
   }, []);
