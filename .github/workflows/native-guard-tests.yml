@@ -47,6 +47,7 @@ jobs:
             android/app/src/main/java/com/viluong/ai/business/NativeBusinessRecordGuard.java \
             android/app/src/main/java/com/viluong/ai/business/NativeSnapshotImportGuard.java \
             android/app/src/main/java/com/viluong/ai/business/NativeDatabaseBackupCaptureGuard.java \
+            android/app/src/main/java/com/viluong/ai/business/NativeCredentialFieldGuard.java \
             android/app/src/main/java/com/viluong/ai/business/NativeCustomerPhoneMatcher.java \
             android/app/src/main/java/com/viluong/ai/business/NativeInventoryNameMatcher.java \
             android/app/src/main/java/com/viluong/ai/business/NativeRoomPiiProjection.java \
@@ -54,6 +55,7 @@ jobs:
             android/app/src/test/java/com/viluong/ai/business/NativeBusinessRecordGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeSnapshotImportGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeDatabaseBackupCaptureGuardTest.java \
+            android/app/src/test/java/com/viluong/ai/business/NativeCredentialFieldGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeCustomerPhoneMatcherTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeInventoryNameMatcherTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeRoomPiiProjectionTest.java \
@@ -71,6 +73,7 @@ jobs:
           java -cp "$OUT" "$PACKAGE.NativeBusinessRecordGuardTest"
           java -cp "$OUT" "$PACKAGE.NativeSnapshotImportGuardTest"
           java -cp "$OUT" "$PACKAGE.NativeDatabaseBackupCaptureGuardTest"
+          java -cp "$OUT" "$PACKAGE.NativeCredentialFieldGuardTest"
           java -cp "$OUT" "$PACKAGE.NativeCustomerPhoneMatcherTest"
           java -cp "$OUT" "$PACKAGE.NativeInventoryNameMatcherTest"
           java -cp "$OUT" "$PACKAGE.NativeRoomPiiProjectionTest"
