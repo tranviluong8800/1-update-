@@ -90,6 +90,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private static volatile boolean micWasEnabledBeforePocket = false;
     private static volatile AiForegroundService activeService;
 
+    // Exactly one system media-session owner is allowed at a time. Media3 owns the
+    // session for native direct streams; this legacy session is reserved for Web/YouTube.
+    private static volatile boolean media3SessionOwner = false;
     private static volatile boolean mediaActive = false;
     private static volatile boolean mediaPlaying = false;
     private static volatile boolean mediaBuffering = false;
@@ -965,6 +968,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean hasNext,
         boolean hasPrevious
     ) {
+        // Never publish a second legacy MediaSession while Media3 is active.
+        if (media3SessionOwner) return;
         mediaActive = active && title != null && !title.trim().isEmpty();
         mediaPlaying = mediaActive && playing;
         mediaBuffering = mediaActive && buffering;
@@ -1003,6 +1008,41 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
+    /**
+     * Gives the system media notification/session exclusively to Media3 while
+     * native direct music or video is active. The legacy Android MediaSession
+     * remains available for browser and official YouTube IFrame playback only.
+     */
+    public static void setMedia3SessionOwner(Context context, boolean ownsSession) {
+        media3SessionOwner = ownsSession;
+        AiForegroundService svc = activeService;
+        if (ownsSession) {
+            mediaActive = false;
+            mediaPlaying = false;
+            mediaBuffering = false;
+            mediaVideo = false;
+            mediaTitle = "";
+            mediaArtist = "";
+            mediaPositionMs = 0L;
+            mediaDurationMs = 0L;
+            mediaHasNext = false;
+            mediaHasPrevious = false;
+            if (svc != null && svc.mainHandler != null) svc.mainHandler.post(svc::clearMediaSessionOnMain);
+            else if (context != null) {
+                try {
+                    NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(MEDIA_NOTIF_ID);
+                } catch (Throwable ignored) { }
+            }
+        } else {
+            clearMediaSessionState(context);
+        }
+    }
+
+    public static boolean isMedia3SessionOwner() {
+        return media3SessionOwner;
+    }
+
     /** True only while an in-app video is actively playing and may enter system PiP. */
     public static void setVideoPictureInPictureEligible(boolean eligible) {
         videoPipEligible = eligible;
@@ -1022,6 +1062,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     public static void clearMediaSessionState(Context context) {
+        // React cleanup for a Web/YouTube surface must not tear down Media3's session.
+        if (media3SessionOwner) return;
         mediaActive = false;
         mediaPlaying = false;
         mediaBuffering = false;
