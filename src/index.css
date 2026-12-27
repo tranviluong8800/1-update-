@@ -524,6 +524,10 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
 }
 
 .vl-video-fullscreen-shell > .vl-video-fullscreen-stage {
+  /* Establish the actual safe viewport as the sizing reference for the iframe.
+     100vw/100dvh refer to the WebView layout viewport and can exceed this
+     stage after Android applies fullscreen WindowInsets. */
+  container-type: size;
   position: absolute !important;
   inset: 0 !important;
   width: 100% !important;
@@ -561,8 +565,8 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   inset: auto !important;
   left: 50% !important;
   top: 50% !important;
-  width: min(100vw, 177.7778dvh) !important;
-  height: min(56.25vw, 100dvh) !important;
+  width: min(100cqw, 177.7778cqh) !important;
+  height: min(56.25cqw, 100cqh) !important;
   min-width: 0 !important;
   min-height: 0 !important;
   aspect-ratio: 16 / 9 !important;
@@ -573,8 +577,8 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   inset: auto !important;
   left: 50% !important;
   top: 50% !important;
-  width: max(100vw, 177.7778dvh) !important;
-  height: max(56.25vw, 100dvh) !important;
+  width: max(100cqw, 177.7778cqh) !important;
+  height: max(56.25cqw, 100cqh) !important;
   min-width: 0 !important;
   min-height: 0 !important;
   aspect-ratio: 16 / 9 !important;
@@ -595,8 +599,8 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   inset: auto !important;
   left: 50% !important;
   top: 50% !important;
-  width: min(1280px, 100vw, 177.7778dvh) !important;
-  height: min(720px, 56.25vw, 100dvh) !important;
+  width: min(1280px, 100cqw, 177.7778cqh) !important;
+  height: min(720px, 56.25cqw, 100cqh) !important;
   min-width: 0 !important;
   min-height: 0 !important;
   aspect-ratio: 16 / 9 !important;
