@@ -14,6 +14,10 @@ const login = readFileSync(
   'utf8',
 );
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+const browserMigration = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeShellOverlayHost.kt',
+  'utf8',
+);
 
 assert.ok(migration.includes('class NativeDataMigrationActivity : Activity()')
   && migration.includes('WebView(this)')
@@ -57,6 +61,30 @@ assert.ok(migration.includes('window.location.origin')
   'The migration must verify the local app origin and wait for a ready document.');
 assert.ok(migration.includes('NativeDataMigrationActivity.EXTRA_MIGRATION_MESSAGE') === false,
   'The migration must not depend on a UI return channel to save business data.');
+
+const browserMigrationStart = browserMigration.indexOf(
+  'fun migrateLegacyBrowserData(context: android.content.Context, payload: JSONObject)',
+);
+const browserMigrationEnd = browserMigration.indexOf(
+  'private fun parseLegacyBoolean(',
+  browserMigrationStart,
+);
+assert.ok(browserMigrationStart >= 0 && browserMigrationEnd > browserMigrationStart,
+  'Native browser data migration must expose its standalone Context overload.');
+const browserMigrationBody = browserMigration.slice(browserMigrationStart, browserMigrationEnd);
+for (const [preference, label] of [
+  ['historyPrefs', 'browser history'],
+  ['bookmarkPrefs', 'browser bookmarks'],
+  ['customPrefs', 'custom search sources'],
+]) {
+  assert.ok(browserMigrationBody.includes('check(' + preference + '.edit().putString(')
+    && browserMigrationBody.includes(').commit())'),
+    'One-time migration must verify durable writes for ' + label + '.');
+}
+assert.ok(browserMigrationBody.includes('check(editor.commit())'),
+  'Legacy browser settings must be durably written before migration completion.');
+assert.ok(!browserMigrationBody.includes('catch ('),
+  'Browser migration storage failures must propagate so the migration remains retryable.');
 
 assert.ok(vaultMigration.includes('vl_secure_api_vault')
   && vaultMigration.includes('ViLuongApiVaultAesKey')
