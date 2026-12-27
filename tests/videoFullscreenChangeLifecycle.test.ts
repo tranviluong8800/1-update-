@@ -90,4 +90,11 @@ assert.match(surface, /\} else \{\s*if \(previousFullscreenRef\.current\) \{[\s\
 assert.match(surface, /window\.dispatchEvent\(new Event\('resize'\)\)/,
   'The WebView viewport must be recalculated after native fullscreen restoration.');
 
+assert.match(surface, /function dispatchVideoFullscreenExitedAfterRestore\(\)[\s\S]*?window\.dispatchEvent\(new Event\('resize'\)\)[\s\S]*?window\.visualViewport\?\.dispatchEvent\(new Event\('resize'\)\)[\s\S]*?window\.dispatchEvent\(new Event\('vl-video-fullscreen-exited'\)\)/,
+  'The app shell must receive its fullscreen-exited signal after viewport resize so the seven-tab navigation is restored.');
+assert.match(surface, /nativeExitVideoFullscreen\(\)\.finally\(\(\) => \{\s*dispatchVideoFullscreenExitedAfterRestore\(\);/,
+  'A normal fullscreen exit must notify App.tsx only after native fullscreen restoration completes.');
+assert.match(surface, /nativeExitVideoFullscreen\(\)\.finally\(dispatchVideoFullscreenExitedAfterRestore\)/,
+  'Unmounting the player while fullscreen must also restore the app shell navigation.');
+
 console.log('Browser fullscreen exit lifecycle and controls regression passed.');
