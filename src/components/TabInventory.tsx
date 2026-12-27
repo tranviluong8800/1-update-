@@ -12,9 +12,9 @@ import { parseInventoryStockInput } from '../utils/inventoryStock';
 interface TabInventoryProps {
   inventory: InventoryItem[];
   orders: Order[];
-  onAddItem: (item: Omit<InventoryItem, 'id' | 'createdAt'>) => void;
-  onUpdateItem: (id: string, item: Omit<InventoryItem, 'id' | 'createdAt'>) => void;
-  onDeleteItem: (id: string) => boolean | void;
+  onAddItem: (item: Omit<InventoryItem, 'id' | 'createdAt'>) => void | boolean | Promise<void | boolean>;
+  onUpdateItem: (id: string, item: Omit<InventoryItem, 'id' | 'createdAt'>) => void | boolean | Promise<void | boolean>;
+  onDeleteItem: (id: string) => boolean | void | Promise<boolean | void>;
   onQuickCreateOrder: (item: InventoryItem) => void;
   onSpeakAction: (text: string) => void;
 }
@@ -213,7 +213,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
     setMediaError('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericPrice = parseMoneyInput(priceDisplay);
     if (!name.trim()) return;
@@ -235,12 +235,11 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
       warranty: warranty.trim() || undefined,
       condition: condition.trim() || undefined,
     };
-    if (editingItemId) {
-      onUpdateItem(editingItemId, payload);
-      onSpeakAction(`Đã cập nhật máy ${payload.name}`);
-    } else {
-      onAddItem(payload);
-    }
+    const saveResult = editingItemId
+      ? await onUpdateItem(editingItemId, payload)
+      : await onAddItem(payload);
+    if (saveResult === false) return;
+    if (editingItemId) onSpeakAction(`Đã cập nhật máy ${payload.name}`);
     resetInventoryForm();
   };
 
@@ -471,7 +470,7 @@ export const TabInventory: React.FC<TabInventoryProps> = ({
               <p className="mt-3 text-xs text-red-700">Máy sẽ bị xóa khỏi kho. Thao tác này không thể tự hoàn tác.</p>
               <div className="mt-4 flex justify-end gap-2">
                 <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setConfirmDeleteItemId(null); }} className="btn-glass-secondary min-h-[36px] rounded-lg px-3 text-[11px] font-bold">Hủy</button>
-                <button type="button" onClick={(event) => { event.preventDefault(); event.stopPropagation(); const deleted = onDeleteItem(target.id); if (deleted === false) return; setConfirmDeleteItemId(null); setQuickActionsItemId(null); }} className="btn-glass-danger min-h-[36px] rounded-lg px-3 text-[11px] font-black">Xác nhận xóa</button>
+                <button type="button" onClick={async (event) => { event.preventDefault(); event.stopPropagation(); const deleted = await onDeleteItem(target.id); if (deleted === false) return; setConfirmDeleteItemId(null); setQuickActionsItemId(null); }} className="btn-glass-danger min-h-[36px] rounded-lg px-3 text-[11px] font-black">Xác nhận xóa</button>
               </div>
             </section>
           </div>,
