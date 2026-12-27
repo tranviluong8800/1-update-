@@ -30,6 +30,22 @@ assert.ok(migration.includes('repository.restoreSnapshot(')
   && migration.includes('if (currentCustomers.isEmpty()) oldCustomers else null')
   && migration.includes('if (currentInventory.isEmpty()) oldInventory else null'),
   'Legacy business data must only fill empty Room tables and never overwrite existing native records.');
+
+const webViewCallbackAt = migration.indexOf('webView.evaluateJavascript(LEGACY_STORAGE_EXPORT_SCRIPT)');
+const executorAt = migration.indexOf('migrationExecutor.execute {', webViewCallbackAt);
+const roomImportAt = migration.indexOf('val result = importLegacyPayload(payload)', executorAt);
+const migrationCompleteCommitAt = migration.indexOf('.putBoolean(KEY_COMPLETE, true)', roomImportAt);
+const returnToUiAt = migration.indexOf('handler.post {', migrationCompleteCommitAt);
+assert.ok(migration.includes('Executors.newSingleThreadExecutor'),
+  'Legacy Room import must use a dedicated background executor.');
+assert.ok(webViewCallbackAt >= 0 && executorAt > webViewCallbackAt && roomImportAt > executorAt,
+  'WebView JavaScript callback must dispatch the Room migration instead of running DAO operations on the main thread.');
+assert.ok(migrationCompleteCommitAt > roomImportAt && migration.includes('check(committed)'),
+  'Migration completion must be persisted and checked only after the Room import succeeds.');
+assert.ok(returnToUiAt > migrationCompleteCommitAt,
+  'Native shell navigation must return to the Android main thread after durable import completion.');
+assert.ok(migration.includes('migrationExecutor.shutdown()'),
+  'The migration executor must be shut down cleanly without interrupting an already-running import.');
 assert.ok(migration.includes('NativeRoomRecordStore.writeArray')
   && migration.includes('NativeSettingsStore.put'),
   'History, notifications and settings must be copied into native storage.');
