@@ -14,6 +14,7 @@ import {
   nativeParseAssistantResponse,
   nativeBuildAssistantTurnPrompt,
   nativeParseOrderExtraction,
+  nativeBuildOrderExtractionPrompt,
   nativeGetInternetConnectivity,
 } from '../utils/capacitorBridge';
 import {
@@ -1637,12 +1638,17 @@ export async function executeUnifiedOrderParse(params: {
   slotIndex: number;
   order: Record<string, unknown>;
 }> {
-  const systemPrompt =
+  const nativePrompt = await nativeBuildOrderExtractionPrompt({
+    text: params.text,
+    hasImage: Boolean(params.imageBase64),
+  });
+
+  const systemPrompt = nativePrompt?.systemPrompt ??
     'Bạn là API trích xuất đơn hàng cho VĨ LƯƠNG BUSINESS. Quy đổi giá tiền sang số nguyên VNĐ (ví dụ 5tr = 5000000). CHỈ trả về 1 JSON object hợp lệ (không markdown) với các khóa: customerName, phone, address, productName, totalPrice (number), depositAmount (number), shippingFee (number), paymentType ("cash" hoặc "transfer"), bankName, warranty, notes.';
 
-  const userPrompt = params.text?.trim()
+  const userPrompt = nativePrompt?.userPrompt ?? (params.text?.trim()
     ? `Phân tích đơn hàng sau thành JSON:\n${params.text}`
-    : 'Trích xuất thông tin đơn hàng từ hình ảnh đính kèm thành JSON.';
+    : 'Trích xuất thông tin đơn hàng từ hình ảnh đính kèm thành JSON.');
 
   const res = await executeWithKeyRotation({
     systemPrompt,
