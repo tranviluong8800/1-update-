@@ -188,17 +188,29 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
       previousFullscreenRef.current = fullscreen;
 
       return () => {
+        // This cleanup also runs when fullscreen changes from true to false.
+        // Do not restore native state here: the next effect pass owns the
+        // single ordered exit transition. Restoring in both places races
+        // WindowInsets/orientation updates on Android and can leave the WebView
+        // with stale viewport dimensions after rotating back to portrait.
         removeViewportSync();
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
-        if (fullscreen) {
-          void nativeSetImmersiveVideoMode(false);
-          void nativeSetVideoOrientation('auto');
-          void nativeSetVideoScreenBrightness(-1);
-          previousFullscreenRef.current = false;
-        }
       };
     }, [fullscreen, portalHost]);
+
+    // Restore native window state if the component is actually unmounted while
+    // fullscreen. This is deliberately separate from the dependency cleanup
+    // above, which runs on every fullscreen transition.
+    useEffect(() => {
+      return () => {
+        if (!previousFullscreenRef.current) return;
+        previousFullscreenRef.current = false;
+        void nativeSetImmersiveVideoMode(false);
+        void nativeSetVideoOrientation('auto');
+        void nativeSetVideoScreenBrightness(-1);
+      };
+    }, [portalHost]);
 
     if (!portalHost) return <section ref={setRef} {...sectionProps} style={style}>{children}</section>;
 
