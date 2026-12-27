@@ -588,11 +588,7 @@ internal object NativeShellActionRouter {
         val keys = input.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            val normalized = key.replace(Regex("[^a-z0-9]"), "").lowercase()
-            val sensitive = normalized.contains("apikey") ||
-                normalized.endsWith("token") || normalized.endsWith("secret") ||
-                normalized.endsWith("password") || normalized == "credential" ||
-                normalized == "credentials" || normalized == "privatekey"
+            val sensitive = NativeCredentialFieldGuard.isSensitiveKey(key)
             if (!sensitive) output.put(key, input.get(key))
         }
         return output
