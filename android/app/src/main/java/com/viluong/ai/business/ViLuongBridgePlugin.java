@@ -6486,6 +6486,23 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void exitVideoFullscreen(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity instanceof MainActivity) {
+            ((MainActivity) activity).exitVideoFullscreen(() -> {
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                call.resolve(ret);
+            });
+        } else {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("error", "MainActivity không khả dụng.");
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
     public void setVideoOrientation(PluginCall call) {
         String mode = call.getString("mode", "auto");
         Activity activity = getActivity();
