@@ -272,6 +272,11 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         return nativeTtsSpeaking;
     }
 
+    /** True only while the shared native TTS engine is reading a notification. */
+    public boolean isNotificationTtsSpeaking() {
+        return nativeTtsSpeaking && activeTtsChannel == TtsChannel.NOTIFICATION;
+    }
+
     public boolean isJsTtsSpeaking() {
         return jsTtsSpeaking;
     }
