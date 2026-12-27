@@ -73,56 +73,55 @@ object NativeShellOverlayHost {
 
     @JvmStatic
     fun migrateLegacyBrowserData(context: android.content.Context, payload: JSONObject) {
-        try {
-            val historyPrefs = context.getSharedPreferences("vl_native_web_history", android.content.Context.MODE_PRIVATE)
-            val existingHistory = JSONArray(historyPrefs.getString("entries", "[]") ?: "[]")
-            val importedHistory = payload.optJSONArray("history") ?: JSONArray()
-            val importedCustomSources = payload.optJSONArray("customSources") ?: JSONArray()
-            historyPrefs.edit().putString(
-                "entries",
-                mergeEntries(existingHistory, importedHistory, 40, importedCustomSources).toString()
-            ).commit()
+        // Each preference write is checked. The one-time legacy migration must not
+        // mark itself complete after silently losing browser history or bookmarks.
+        val historyPrefs = context.getSharedPreferences("vl_native_web_history", android.content.Context.MODE_PRIVATE)
+        val existingHistory = JSONArray(historyPrefs.getString("entries", "[]") ?: "[]")
+        val importedHistory = payload.optJSONArray("history") ?: JSONArray()
+        check(historyPrefs.edit().putString(
+            "entries",
+            mergeEntries(existingHistory, importedHistory, 40, payload.optJSONArray("customSources") ?: JSONArray()).toString()
+        ).commit()) { "Không lưu được lịch sử trình duyệt cũ." }
 
-            val bookmarkPrefs = context.getSharedPreferences("vl_native_web_bookmarks", android.content.Context.MODE_PRIVATE)
-            val existingBookmarks = JSONArray(bookmarkPrefs.getString("entries", "[]") ?: "[]")
-            val importedBookmarks = payload.optJSONArray("bookmarks") ?: JSONArray()
-            bookmarkPrefs.edit().putString(
-                "entries",
-                mergeEntries(existingBookmarks, importedBookmarks, 100, JSONArray()).toString()
-            ).commit()
+        val bookmarkPrefs = context.getSharedPreferences("vl_native_web_bookmarks", android.content.Context.MODE_PRIVATE)
+        val existingBookmarks = JSONArray(bookmarkPrefs.getString("entries", "[]") ?: "[]")
+        val importedBookmarks = payload.optJSONArray("bookmarks") ?: JSONArray()
+        check(bookmarkPrefs.edit().putString(
+            "entries",
+            mergeEntries(existingBookmarks, importedBookmarks, 100, JSONArray()).toString()
+        ).commit()) { "Không lưu được dấu trang trình duyệt cũ." }
 
-            val customPrefs = context.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
-            val existingCustom = JSONArray(customPrefs.getString("entries", "[]") ?: "[]")
-            val importedCustom = payload.optJSONArray("customSources") ?: JSONArray()
-            customPrefs.edit().putString(
-                "entries",
-                mergeCustomSources(existingCustom, importedCustom, 40).toString()
-            ).commit()
+        val customPrefs = context.getSharedPreferences("vl_native_web_custom_sources", android.content.Context.MODE_PRIVATE)
+        val existingCustom = JSONArray(customPrefs.getString("entries", "[]") ?: "[]")
+        val importedCustom = payload.optJSONArray("customSources") ?: JSONArray()
+        check(customPrefs.edit().putString(
+            "entries",
+            mergeCustomSources(existingCustom, importedCustom, 40).toString()
+        ).commit()) { "Không lưu được nguồn tìm kiếm tùy chỉnh cũ." }
 
-            val settings = context.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
-            val editor = settings.edit()
-            var changed = false
-            if (!settings.contains("desktop_mode")) {
-                parseLegacyBoolean(payload.optString("desktopMode", ""))?.let {
-                    editor.putBoolean("desktop_mode", it)
-                    changed = true
-                }
+        val settings = context.getSharedPreferences("vl_web_settings", android.content.Context.MODE_PRIVATE)
+        val editor = settings.edit()
+        var changed = false
+        if (!settings.contains("desktop_mode")) {
+            parseLegacyBoolean(payload.optString("desktopMode", ""))?.let {
+                editor.putBoolean("desktop_mode", it)
+                changed = true
             }
-            if (!settings.contains("ad_block_enabled")) {
-                parseLegacyBoolean(payload.optString("adBlockEnabled", ""))?.let {
-                    editor.putBoolean("ad_block_enabled", it)
-                    changed = true
-                }
+        }
+        if (!settings.contains("ad_block_enabled")) {
+            parseLegacyBoolean(payload.optString("adBlockEnabled", ""))?.let {
+                editor.putBoolean("ad_block_enabled", it)
+                changed = true
             }
-            if (!settings.contains("auto_translate_vi")) {
-                parseLegacyBoolean(payload.optString("autoTranslate", ""))?.let {
-                    editor.putBoolean("auto_translate_vi", it)
-                    changed = true
-                }
+        }
+        if (!settings.contains("auto_translate_vi")) {
+            parseLegacyBoolean(payload.optString("autoTranslate", ""))?.let {
+                editor.putBoolean("auto_translate_vi", it)
+                changed = true
             }
-            if (changed) editor.commit()
-        } catch (error: Throwable) {
-            android.util.Log.w("ViluongBrowserMigration", "Could not migrate native browser preferences.", error)
+        }
+        if (changed) {
+            check(editor.commit()) { "Không lưu được cài đặt trình duyệt cũ." }
         }
     }
 
