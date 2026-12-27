@@ -87,6 +87,14 @@ const migrationActivity = activityBlocks.find(block => block.includes('android:n
 assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
 
+const shellNewIntentAt = shell.indexOf('override fun onNewIntent(intent: Intent)');
+const shellPermissionAt = shell.indexOf('override fun requestEmbeddedBrowserPermissions', shellNewIntentAt);
+const shellNewIntent = shell.slice(shellNewIntentAt, shellPermissionAt);
+assert.ok(shellNewIntent.includes('setIntent(intent)')
+  && !shellNewIntent.includes('dispatchPendingAssistantWake()')
+  && !shellNewIntent.includes('NativeWakeRouter.consume(this)'),
+  'The migration trampoline must not consume assistant wake payloads; React MainActivity owns delivery after appReady.');
+
 assert.ok(wakeRouter.includes('@JvmStatic\n    fun consume(context: Context)')
   && wakeRouter.includes('@JvmStatic\n    fun hasPending(context: Context)'),
   'Native wake queue methods called from Java must expose stable static JVM entry points.');

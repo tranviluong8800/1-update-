@@ -17,7 +17,7 @@ import javax.crypto.SecretKey
 import com.google.firebase.auth.FirebaseAuth
 import org.json.JSONObject
 
-/** Delivers lock-screen and system voice-assistant requests to the standalone Compose shell. */
+/** Queues authenticated lock-screen and system voice-assistant requests for the React/Capacitor host. */
 internal object NativeWakeRouter {
     private const val TAG = "ViluongNativeWake"
     private const val PREFS = "vl_native_wake_queue_v1"

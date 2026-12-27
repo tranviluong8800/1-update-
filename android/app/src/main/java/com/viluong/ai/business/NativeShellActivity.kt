@@ -46,7 +46,7 @@ internal object NativeShellNavigation {
     }
 }
 
-/** Standalone Android Compose entry. No Capacitor bridge or React WebView is created here. */
+/** Native authentication/migration trampoline. MainActivity hosts the production React/Capacitor UI. */
 class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
     companion object {
         const val EXTRA_FIREBASE_UID = "com.viluong.ai.business.EXTRA_FIREBASE_UID"
@@ -181,9 +181,8 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_WAKE_FROM_ASSISTANT, false) || NativeWakeRouter.hasPending(this)) {
-            dispatchPendingAssistantWake()
-        }
+        // Keep the authenticated wake payload in NativeWakeRouter's durable queue.
+        // MainActivity consumes it only after the React/Capacitor bridge reports appReady.
     }
 
     override fun requestEmbeddedBrowserPermissions(permissions: Array<String>, callback: Consumer<Boolean>) {
