@@ -1435,8 +1435,6 @@ export async function nativeOpenZaloProfile(phone: string): Promise<boolean> {
   if (isNativeAndroid() && ViLuongBridge?.openZaloChat) {
     try {
       const result = await ViLuongBridge.openZaloChat({ phone: normalized });
-      if (result?.opened && result?.target === 'zalo') return true;
-      // A browser fallback from the native bridge is still a valid fallback.
       if (result?.opened) return true;
     } catch {
       // Fall through to the regular external URL handler.
