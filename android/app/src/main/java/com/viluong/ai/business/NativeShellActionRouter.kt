@@ -588,10 +588,21 @@ internal object NativeShellActionRouter {
         val keys = input.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            val sensitive = NativeCredentialFieldGuard.isSensitiveKey(key)
-            if (!sensitive) output.put(key, input.get(key))
+            if (!NativeCredentialFieldGuard.isSensitiveKey(key)) {
+                output.put(key, sanitizeBackupValue(input.get(key)))
+            }
         }
         return output
+    }
+
+    private fun sanitizeBackupValue(value: Any?): Any? = when (value) {
+        is JSONObject -> sanitizeBackupSettings(value)
+        is JSONArray -> JSONArray().also { output ->
+            for (index in 0 until value.length()) {
+                output.put(sanitizeBackupValue(value.opt(index)))
+            }
+        }
+        else -> value
     }
 
     private fun runHistoryAction(
