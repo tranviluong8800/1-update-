@@ -255,14 +255,6 @@ export function getCustomWakeWordRuntime(): string {
   return runtimeCustomWakeWord;
 }
 
-const EXTRA_SAVED_CONTACTS: Array<{ name: string; phone: string }> = [
-  { name: 'Mẹ', phone: '0908112233' },
-  { name: 'Ba', phone: '0908223344' },
-  { name: 'Vợ', phone: '0909556677' },
-  { name: 'Anh Sơn', phone: '0909123456' },
-  { name: 'Chị Lan', phone: '0912345678' },
-];
-
 export function stripAccentsLower(str: string): string {
   return str
     .normalize('NFD')
@@ -280,18 +272,10 @@ export function matchCustomerOrContact(
   const q = stripAccentsLower(query).replace(/^(anh|chi|chu|bac|em|co)\s+/i, '');
   if (!q) return null;
 
-  for (const c of customers) {
-    const cNorm = stripAccentsLower(c.name);
-    if (cNorm.includes(q) || q.includes(cNorm) || cNorm.split(' ').some((w) => w === q)) {
-      return { name: c.name, phone: c.phone };
-    }
-  }
-  for (const c of EXTRA_SAVED_CONTACTS) {
-    const cNorm = stripAccentsLower(c.name);
-    if (cNorm.includes(q) || q.includes(cNorm) || cNorm.split(' ').some((w) => w === q)) {
-      return c;
-    }
-  }
+  const matches = customers.filter((customer) => stripAccentsLower(customer.name) === q);
+  return matches.length === 1
+    ? { name: matches[0].name, phone: matches[0].phone }
+    : null;
   return null;
 }
 
@@ -836,11 +820,11 @@ export function detectLocalIntent(
   }
 
   const msgMatch = text.match(
-    /(?:nhắn\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến)\s+|soạn\s*(?:tin nhắn|sms)\s*(?:cho|tới|đến)\s+)([^:,\n]+?)(?:\s+(?:là|rằng|nội dung|:)\s+(.+))?$/i
+    /(?:nhắn\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến)\s+|soạn\s*(?:tin nhắn|sms)\s*(?:cho|tới|đến)\s+)([^:,\n]+?)\s+(?:là|rằng|nội dung|:)\s+(.+)$/i
   );
-  if (msgMatch || lower.startsWith('nhan tin') || lower.startsWith('nhan zalo') || lower.startsWith('soan tin nhan')) {
-    const rawTarget = msgMatch?.[1]?.trim() || 'Anh Sơn';
-    const content = msgMatch?.[2]?.trim() || 'Chào bạn, nhắn từ Vĩ Lương Business';
+  if (msgMatch?.[1]?.trim() && msgMatch?.[2]?.trim()) {
+    const rawTarget = msgMatch[1].trim();
+    const content = msgMatch[2].trim();
     const channel: 'zalo' | 'messenger' | 'sms' = lower.includes('messenger')
       ? 'messenger'
       : (lower.includes('sms') || lower.includes('soan tin nhan') || lower.includes('soan sms'))
