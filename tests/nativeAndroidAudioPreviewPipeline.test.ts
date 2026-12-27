@@ -17,4 +17,9 @@ assert.match(player, /\? \{ fullTrackAudioUrl: item\.fullTrackAudioUrl \}/);
 assert.match(player, /: \{ audioPreviewUrl: item\.audioPreviewUrl \}/);
 assert.match(service, /payload\.put\("audioPreviewUrl", active \? \(item\.optString\("fullTrackAudioUrl"/);
 
-console.log('Native Media3 preview/full-track separation contract: 9 assertions passed.');
+assert.match(player, /nativeMusicTrackIdRef\.current === track\.id && \(track\.fullTrackAudioUrl \|\| track\.audioPreviewUrl\)/,
+  'Play, Pause and Seek commands must use the Native Media3 service for preview tracks too.');
+assert.match(player, /hasValidFullTrack = Boolean\([\s\S]*?Number\(item\.durationSec\) >= 60[\s\S]*?\{ fullTrackAudioUrl: item\.fullTrackAudioUrl \}/,
+  'An invalid full-track URL must not override a valid preview URL in the native queue.');
+
+console.log('Native Media3 preview/full-track separation contract: 11 assertions passed.');
