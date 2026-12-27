@@ -186,6 +186,54 @@ public class NativeDataMigrationPlugin extends Plugin {
         });
     }
 
+    /** Save one inventory row through the same transactional Room repository used by Native Sales. */
+    @PluginMethod
+    public void saveInventoryItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject value = call.getObject("record");
+        if (uid == null || value == null) {
+            call.reject("Thiếu phiên Firebase hợp lệ hoặc thông tin máy cần lưu.");
+            return;
+        }
+        runDatabaseTask(call, () -> {
+            JSONObject record = new JSONObject(value.toString());
+            String id = requiredId(record, 0, "máy trong kho");
+            new NativeSalesRepository(database()).saveInventory(uid, record);
+            JSObject response = new JSObject();
+            response.put("saved", true);
+            response.put("id", id);
+            response.put("record", record);
+            call.resolve(response);
+        });
+    }
+
+    /** Delete one inventory row only when no order still references that machine. */
+    @PluginMethod
+    public void deleteInventoryItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        String id = call.getString("id");
+        if (uid == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu phiên Firebase hợp lệ hoặc mã máy cần xóa.");
+            return;
+        }
+        String safeId = id.trim();
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            boolean exists = false;
+            for (JSONObject row : repository.inventory(uid)) {
+                if (safeId.equals(row.optString("id", "").trim())) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (exists) repository.deleteInventory(uid, safeId);
+            JSObject response = new JSObject();
+            response.put("deleted", exists);
+            response.put("id", safeId);
+            call.resolve(response);
+        });
+    }
+
     /**
      * JS passes the complete current localStorage arrays for this UID. When
      * replaceExisting is true, replace only these three UID-scoped datasets so
