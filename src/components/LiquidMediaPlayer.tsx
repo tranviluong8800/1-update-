@@ -388,15 +388,22 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           (item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl) && Number(item.durationSec) >= 60) ||
           (item.audioPreviewUrl && /^https?:\/\//i.test(item.audioPreviewUrl))
         ))
-        .map((item) => ({
-          id: item.id,
-          title: item.title,
-          artist: item.artist,
-          ...(item.fullTrackAudioUrl && Number(item.durationSec) >= 60
-            ? { fullTrackAudioUrl: item.fullTrackAudioUrl }
-            : { audioPreviewUrl: item.audioPreviewUrl }),
-          durationSec: Number(item.durationSec),
-        }));
+        .map((item) => {
+          const hasValidFullTrack = Boolean(
+            item.fullTrackAudioUrl &&
+            /^https?:\/\//i.test(item.fullTrackAudioUrl) &&
+            Number(item.durationSec) >= 60
+          );
+          return {
+            id: item.id,
+            title: item.title,
+            artist: item.artist,
+            ...(hasValidFullTrack
+              ? { fullTrackAudioUrl: item.fullTrackAudioUrl }
+              : { audioPreviewUrl: item.audioPreviewUrl }),
+            durationSec: Number(item.durationSec),
+          };
+        });
       const nativeIndex = Math.max(0, nativeQueue.findIndex((item) => item.id === track.id));
       nativeMusicTrackIdRef.current = track.id;
       nativeMusicControllerTrackId = track.id;
@@ -676,7 +683,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
         return;
       }
       if (!track) return;
-      if (nativeMusicTrackIdRef.current === track.id && track.fullTrackAudioUrl) {
+      if (nativeMusicTrackIdRef.current === track.id && (track.fullTrackAudioUrl || track.audioPreviewUrl)) {
         if (cmd.type === 'play' || cmd.type === 'pause') {
           audioTaskManager.notifyMediaPlaybackState(cmd.type === 'play', cmd.byUser);
           void nativeControlMusicPlayback(cmd.type, { byUser: cmd.byUser });
