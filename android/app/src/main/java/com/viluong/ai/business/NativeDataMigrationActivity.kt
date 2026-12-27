@@ -32,7 +32,7 @@ class NativeDataMigrationActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Capture the existing Room file before any migration path opens Room.
-        NativeDatabaseBackupCaptureGuard.captureBeforeRoom(this)
+        NativeDatabaseBackupPlugin.captureBeforeRoomOpen(this)
         firebaseUid = intent.getStringExtra(NativeShellActivity.EXTRA_FIREBASE_UID).orEmpty().trim()
 
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
