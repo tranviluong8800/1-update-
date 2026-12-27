@@ -43,6 +43,12 @@ assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset
   'The mobile navigation height must include the Android safe-area inset.');
 assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height))'),
   'The shared main viewport must end above the bottom navigation strip.');
+assert.ok(
+  css.includes('height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))))') &&
+  css.includes('flex: 1 1 0%;'),
+  'The shared viewport must subtract both the occupied top/header strip and the 7-tab footer on every mobile tab.'
+);
+
 assert.ok(css.includes('height: var(--vl-bottom-nav-height)') && css.includes('min-height: var(--vl-bottom-nav-height)'),
   'The fixed navigation must retain its full measured height on mobile.');
 assert.ok(css.includes('position: absolute !important') && css.includes('bottom: 0 !important'),
