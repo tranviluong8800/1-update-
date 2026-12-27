@@ -840,7 +840,11 @@ export async function nativeParseAssistantResponse(raw: string): Promise<{
   parsed: boolean;
 } | null> {
   if (!isNativeAndroid() || !NativeAssistant) return null;
-  return NativeAssistant.parseAssistantResponse({ raw });
+  try {
+    return await NativeAssistant.parseAssistantResponse({ raw });
+  } catch {
+    return null;
+  }
 }
 
 /** Calls Gemini fallback through the service-key vault on Android; API Key never enters JavaScript. */
