@@ -43,36 +43,44 @@ assert.ok(
   app.includes("canvas.style.setProperty('--vl-bottom-nav-height', `${nav.getBoundingClientRect().height}px`)") && !app.includes('height: keyboardOffset > 100'),
   'The measured navigation height must remain stable and must never be collapsed to zero.'
 );
+// The mobile shell uses a measured flex column: main content flexes, the tab bar
+// remains a non-shrinking normal-flow footer, and safe-area padding is part of
+// the footer's measured height. Do not regress to absolute positioning.
 assert.ok(
-  app.includes("position: 'absolute'") && app.includes('left: 0') && app.includes('right: 0') && app.includes('bottom: 0'),
-  'The mobile bottom bar must be anchored to the viewport bottom.');
-
-
-assert.ok(css.includes('.app-canvas {\n    position: relative;'),
-  'The app shell must establish the containing block for the absolute bottom navigation.');
-assert.ok(css.includes("Android WebView: anchor the seven-tab footer to the app's measured 100dvh shell"),
-  'The Android WebView bottom navigation must use the app-shell anchored layout guard.');
-assert.ok(!app.includes("transform: 'translate3d(0, 0, 0)'"),
-  'The bottom navigation must not force an unnecessary composited transform layer.');
-
-assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset-bottom, 0px))'),
-  'The mobile navigation height must include the Android safe-area inset.');
-assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height))'),
-  'The shared main viewport must end above the bottom navigation strip.');
-assert.ok(
-  css.includes('height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))))') &&
-  css.includes('flex: 1 1 0%;'),
-  'The shared viewport must subtract both the occupied top/header strip and the 7-tab footer on every mobile tab.'
+  app.includes('h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden') &&
+  app.includes('app-main-scroll-region flex-1 min-h-0') &&
+  app.includes('flexShrink: 0') &&
+  app.includes("canvas.style.setProperty('--vl-bottom-nav-height', `${nav.getBoundingClientRect().height}px`)"),
+  'The mobile shell must size its main region and measured seven-tab footer as one flex column.'
 );
 
-assert.ok(css.includes('height: var(--vl-bottom-nav-height)') && css.includes('min-height: var(--vl-bottom-nav-height)'),
-  'The fixed navigation must retain its full measured height on mobile.');
-assert.ok(css.includes('position: absolute !important') && css.includes('bottom: 0 !important'),
-  'The nav must be anchored to the 100dvh app shell and immune to normal-flow styles.');
-assert.ok(css.includes('max-height: 100dvh !important'),
-  'Web video fullscreen must reclaim the viewport height reserved for the hidden nav.');
-assert.ok(css.includes('bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;'),
-  'Floating controls must be positioned above the full navigation and safe-area height.');
+const navRule = css.match(/\\.vl-bottom-nav\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+assert.ok(
+  navRule.includes('min-height: 98px') &&
+  navRule.includes('env(safe-area-inset-bottom') &&
+  !/position\\s*:\\s*(absolute|fixed)/.test(navRule),
+  'The seven-tab footer must retain its minimum height, include the bottom safe area, and stay in normal flow.'
+);
+assert.ok(
+  app.includes('new ResizeObserver(updateReservedHeight)') &&
+  app.includes('observer?.observe(nav)') &&
+  app.includes("window.addEventListener('resize', updateReservedHeight"),
+  'The reserved footer height must be remeasured when the real navigation size or viewport changes.'
+);
+assert.ok(
+  css.includes('html.vl-video-fullscreen-active .vl-bottom-nav') &&
+  css.includes('display: none !important;'),
+  'Only actual video fullscreen may remove the bottom navigation from view.'
+);
+assert.ok(
+  app.includes("nav?.classList.remove('is-auto-hidden')") &&
+  app.includes("nav.style.visibility = 'visible'") &&
+  app.includes("nav.style.pointerEvents = 'auto'") &&
+  app.includes('setBottomNavAutoHidden(false)') &&
+  app.includes("window.dispatchEvent(new Event('resize'))"),
+  'Exiting video fullscreen must force the seven-tab navigation visible and remeasure the restored viewport.'
+);
+
 
 assert.ok(orders.includes('saved-orders-grid') && orders.includes('overflow-y-auto'),
   'Orders saved-list scrolling must remain enabled inside the shared viewport.');
