@@ -44,6 +44,7 @@ internal object NativeAssistantEngine {
     /** One-slot transport using the existing encrypted API vault. React never sends API Key material. */
     @JvmStatic
     fun completeConfiguredSlot(context: Context, request: JSONObject): JSONObject {
+        var credentialForRedaction = ""
         return try {
             val slotId = request.optString("slotId").trim()
             require(slotId.isNotEmpty()) { "Thiếu ID khe API Key." }
@@ -59,6 +60,7 @@ internal object NativeAssistantEngine {
                 throw IllegalStateException("Khe API Key này đang bị tắt.")
             }
             val apiKey = slot.optString("apiKey").trim()
+            credentialForRedaction = apiKey
             require(apiKey.length > 5) { "Khe API Key chưa có khóa hợp lệ." }
             val systemPrompt = request.optString("systemPrompt").trim()
             val userPrompt = request.optString("userPrompt").trim()
@@ -95,7 +97,8 @@ internal object NativeAssistantEngine {
                 .put("ok", false)
                 .put("statusCode", statusCode)
                 .put("errorCode", if (statusCode == 401 || statusCode == 403) "AUTH_INVALID" else if (statusCode == 402 || statusCode == 429) "QUOTA_EXHAUSTED" else "NATIVE_AI_ERROR")
-                .put("message", error.message?.take(700).orEmpty().ifBlank { "Không thể gọi AI bằng Native Android." })
+                .put("message", redactCredential(error.message.orEmpty(), credentialForRedaction)
+                    .ifBlank { "Không thể gọi AI bằng Native Android." })
         }
     }
 
@@ -103,9 +106,11 @@ internal object NativeAssistantEngine {
     /** Native-only fallback using the legacy Gemini service key in its own Keystore vault. */
     @JvmStatic
     fun completeGeminiServiceFallback(context: Context, request: JSONObject): JSONObject {
+        var credentialForRedaction = ""
         return try {
             val config = NativeApiKeyVault.readServiceConfig(context)
             val apiKey = config.optString("gemini").trim()
+            credentialForRedaction = apiKey
             require(apiKey.length > 5) { "Chưa có Gemini service key trong Android Keystore." }
             val systemPrompt = request.optString("systemPrompt").trim()
             val userPrompt = request.optString("userPrompt").trim()
@@ -129,8 +134,21 @@ internal object NativeAssistantEngine {
                 .put("ok", false)
                 .put("statusCode", statusCode)
                 .put("errorCode", if (statusCode == 401 || statusCode == 403) "AUTH_INVALID" else if (statusCode == 402 || statusCode == 429) "QUOTA_EXHAUSTED" else "NATIVE_AI_ERROR")
-                .put("message", error.message?.take(700).orEmpty().ifBlank { "Không thể gọi Gemini dự phòng bằng Native Android." })
+                .put("message", redactCredential(error.message.orEmpty(), credentialForRedaction)
+                    .ifBlank { "Không thể gọi Gemini dự phòng bằng Native Android." })
         }
+    }
+
+    /** Remove raw and URL-encoded API credentials from provider error text before it crosses the bridge. */
+    private fun redactCredential(message: String, apiKey: String): String {
+        var safe = message
+        val credential = apiKey.trim()
+        if (credential.isNotEmpty()) {
+            safe = safe.replace(credential, "[REDACTED]")
+            val encoded = URLEncoder.encode(credential, "UTF-8")
+            if (encoded != credential) safe = safe.replace(encoded, "[REDACTED]")
+        }
+        return safe.take(700)
     }
 
     /** Reject oversized prompt/image payloads before allocating a network request. */
@@ -326,7 +344,9 @@ internal object NativeAssistantEngine {
                 failures.add("${slot.optString("label", slot.optString("provider"))}: phản hồi rỗng")
             } catch (error: Throwable) {
                 val label = slot.optString("label", slot.optString("provider", "AI"))
-                val message = error.message?.take(220).orEmpty().ifBlank { "lỗi kết nối" }
+                val message = redactCredential(
+                    error.message.orEmpty(), slot.optString("apiKey")
+                ).take(220).ifBlank { "lỗi kết nối" }
                 failures.add("$label: $message")
                 // Never log the exception object: provider URLs may contain API credentials.
                 Log.w(TAG, "AI provider ${slot.optString("provider")} failed (${error.javaClass.simpleName}); trying next configured key.")
