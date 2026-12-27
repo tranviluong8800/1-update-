@@ -67,7 +67,7 @@ const deleteHandler = section(inventoryRoute, 'onDeleteItem={async (id) => {', '
 assert.ok(deleteHandler.includes('await nativeDeleteInventoryItem(uid, id)'), 'Android deletion must be executed through Native Room.');
 assert.ok(deleteHandler.indexOf('await nativeDeleteInventoryItem') < deleteHandler.indexOf('persistBusinessDeletionMarker'), 'The local deletion marker is written only after Native Room accepts the delete.');
 assert.ok(deleteHandler.includes('await nativeSaveInventoryItem(uid, targetItem)'), 'Failed local tombstone persistence must restore the just-deleted Room row.');
-assert.ok(deleteHandler.includes('Máy đã') === false, 'User-facing delete failure is returned from Native repository; no success is fabricated.');
+assert.ok(deleteHandler.includes("title: 'Chưa xóa máy'") && deleteHandler.includes('return false;'), 'Rejected or rolled-back deletion must not close the React confirmation as a success.');
 
 assert.ok(inventoryUi.includes('Promise<void | boolean>'), 'Inventory React callbacks must support Native asynchronous completion.');
 const submit = section(inventoryUi, 'const handleSubmit = async (e: React.FormEvent) => {', 'const filtered = inventory.filter(');
@@ -87,4 +87,4 @@ for (const marker of [
   assert.ok(inventoryUi.includes(marker), 'Original React inventory UI marker must remain: ' + marker);
 }
 
-console.log('Native-first React inventory CRUD bridge: 28 assertions passed.');
+console.log('Native-first React inventory CRUD bridge: all assertions passed.');
