@@ -1005,6 +1005,7 @@ export default function App() {
   settingsRef.current = settings;
   const mainScrollRef = useRef<HTMLElement>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
   const bottomNavRef = useRef<HTMLElement | null>(null);
 
   // Measure the real rendered navigation height (including safe-area padding)
@@ -1165,6 +1166,12 @@ export default function App() {
       return;
     }
     const touch = e.touches[0];
+    // A tap near the lower screen edge is the recovery gesture while the nav is hidden.
+    if (bottomNavAutoHidden && touch.clientY >= window.innerHeight - 30) {
+      setBottomNavAutoHidden(false);
+      resetSwipeGesture();
+      return;
+    }
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
     // Leave left/right system gesture edges untouched to avoid colliding with Android Back gesture
     if (
@@ -1234,6 +1241,11 @@ export default function App() {
         }
       } else {
         s.locked = 'y';
+        // One shared vertical gesture controller applies to all seven tabs and
+        // nested scroll surfaces. Ignore it while the Android keyboard is open.
+        if (keyboardOffset <= 100) {
+          setBottomNavAutoHidden(dy < 0);
+        }
         s.active = false;
         return;
       }
@@ -6902,7 +6914,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`app-main-scroll-region flex-1 min-h-0 ${bottomNavAutoHidden ? 'app-main-scroll-region-nav-hidden' : ''} ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
@@ -7651,7 +7663,7 @@ export default function App() {
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
         ref={bottomNavRef}
-        className="vl-bottom-nav lg:hidden z-40"
+        className={`vl-bottom-nav lg:hidden z-40 ${bottomNavAutoHidden ? "is-auto-hidden" : ""}`}
         style={{
           // Anchor the navigation to the 100dvh app shell so Android WebView/system-bar
           // viewport differences cannot push it below the visible app area.
