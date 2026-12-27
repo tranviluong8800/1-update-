@@ -71,7 +71,7 @@ internal object NativeAssistantLocalCommandRouter {
         val systemScreen = when {
             command == "ve man hinh chinh" || command == "tro ve man hinh chinh" ->
                 "home" to "màn hình chính"
-            command.startsWith("mo cai dat") || command.startsWith("vao cai dat") ->
+            command == "mo cai dat" || command == "vao cai dat" ->
                 "general" to "Cài đặt"
             command.contains("cai dat wifi") -> "wifi" to "Wi-Fi"
             command.contains("cai dat bluetooth") -> "bluetooth" to "Bluetooth"
