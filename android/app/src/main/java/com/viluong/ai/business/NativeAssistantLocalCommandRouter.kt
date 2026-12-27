@@ -193,6 +193,48 @@ internal object NativeAssistantLocalCommandRouter {
                     .put("appName", appName.take(120))
             }
         }
+
+        val messagePattern = Regex(
+            """(?:nhắn\\s*(?:tin)?(?:\\s*(?:zalo|messenger|sms))?\\s*(?:cho|tới|đến)\\s+|soạn\\s*(?:tin nhắn|sms)\\s*(?:cho|tới|đến)\\s+)([^:,\\n]+?)(?:\\s+(?:là|rằng|nội dung|:)\\s+(.+))?$""",
+            RegexOption.IGNORE_CASE
+        )
+        val messageMatch = messagePattern.find(rawCommand.trim())
+        if (messageMatch != null || command.startsWith("nhan tin") ||
+            command.startsWith("nhan zalo") || command.startsWith("soan tin nhan")
+        ) {
+            val target = messageMatch?.groupValues?.getOrNull(1)?.trim().orEmpty().ifBlank { "Anh Sơn" }
+            val body = messageMatch?.groupValues?.getOrNull(2)?.trim().orEmpty()
+                .ifBlank { "Chào bạn, nhắn từ Vĩ Lương Business" }
+            val channel = when {
+                command.contains("messenger") -> "messenger"
+                command.contains("sms") || command.startsWith("soan tin nhan") ||
+                    command.startsWith("soan sms") -> "sms"
+                else -> "zalo"
+            }
+            return JSONObject()
+                .put("kind", "send_message")
+                .put("contactName", target.take(160))
+                .put("channel", channel)
+                .put("messageText", body.take(1000))
+        }
+
+        val callPattern = Regex(
+            """(?:gọi\\s*(?:điện(?:\\s*thoại)?|ngay)?\\s*(?:cho|tới|đến|số)\\s+)(.+)$""",
+            RegexOption.IGNORE_CASE
+        )
+        val callMatch = callPattern.find(rawCommand.trim())
+        if (callMatch != null) {
+            val target = callMatch.groupValues[1]
+                .replace(Regex("""\\b(?:giúp\\s+tôi|cho\\s+tôi|nhé|nha|đi)\\b""", RegexOption.IGNORE_CASE), "")
+                .trim()
+            if (target.isNotBlank() && !target.contains("trợ lý", ignoreCase = true) &&
+                !target.contains("vĩ lương", ignoreCase = true)
+            ) {
+                return JSONObject()
+                    .put("kind", "call_contact")
+                    .put("contactName", target.take(160))
+            }
+        }
         return null
     }
 
