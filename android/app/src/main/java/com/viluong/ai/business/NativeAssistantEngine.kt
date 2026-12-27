@@ -328,7 +328,8 @@ internal object NativeAssistantEngine {
                 val label = slot.optString("label", slot.optString("provider", "AI"))
                 val message = error.message?.take(220).orEmpty().ifBlank { "lỗi kết nối" }
                 failures.add("$label: $message")
-                Log.w(TAG, "AI provider ${slot.optString("provider")} failed; trying next configured key.", error)
+                // Never log the exception object: provider URLs may contain API credentials.
+                Log.w(TAG, "AI provider ${slot.optString("provider")} failed (${error.javaClass.simpleName}); trying next configured key.")
             }
         }
         throw IllegalStateException(
