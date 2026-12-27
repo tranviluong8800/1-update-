@@ -144,22 +144,16 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
         if (migrationMessage.startsWith("Không")) {
             Toast.makeText(this, migrationMessage, Toast.LENGTH_LONG).show()
         }
-        // Bring a voice-wake request into the native assistant after capture/migration,
-        // before Compose first reads the account-scoped Room repositories.
-        dispatchPendingAssistantWake()
 
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+        // The account-scoped Room backup/import is complete. The production UI
+        // must now be the original React/Capacitor application, not the parallel
+        // Compose replacement. MainActivity hosts the original 7-tab React UI
+        // and its existing native background-service bridge.
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
-        setContent {
-            ViluongNativeTheme {
-                ViluongNativeShell(firebaseUid)
-            }
-        }
+        startActivity(launch)
+        finish()
     }
 
     private fun dispatchPendingAssistantWake() {
