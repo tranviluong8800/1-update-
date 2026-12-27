@@ -36,6 +36,7 @@ import {
   setGlobalSelfAudioState,
   stripAccentsLower,
 } from '../utils/assistantEngine';
+import type { AssistantIntentResult } from '../utils/assistantEngine';
 
 import {
   BackgroundAssistantStatusSnapshot,
@@ -45,6 +46,7 @@ import {
   nativeGetCurrentGps,
   nativeExecuteGeminiServiceFallback,
   nativeParseAssistantResponse,
+  nativeMatchAssistantLocalCommand,
   nativeMatchAssistantNavigation,
   nativeLookupContactPhone,
   nativeOpenApp,
@@ -1568,7 +1570,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         return;
       }
 
-      const localIntent = detectLocalIntent(text, customers);
+      const nativeLocalIntent = isNativeAndroid()
+        ? await nativeMatchAssistantLocalCommand(text)
+        : null;
+      const localIntent: AssistantIntentResult =
+        (nativeLocalIntent as AssistantIntentResult | null) || detectLocalIntent(text, customers);
 
       if (localIntent?.kind === 'news_query') {
         setLoading(true);
