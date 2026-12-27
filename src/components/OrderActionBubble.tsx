@@ -125,7 +125,7 @@ interface OrderActionBubbleProps {
   theme?: ThemeId;
   onClose: () => void;
   onEdit: (order: Order) => void;
-  onDelete: (order: Order) => boolean | void;
+  onDelete: (order: Order) => boolean | void | Promise<boolean | void>;
 }
 
 export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
@@ -261,8 +261,8 @@ export const OrderActionBubble: React.FC<OrderActionBubbleProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    const deleted = onDelete(order);
+                  onClick={async () => {
+                    const deleted = await onDelete(order);
                     if (deleted !== false) onClose();
                   }}
                   className="btn-glass-danger flex-1 min-h-[36px] px-2 text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
