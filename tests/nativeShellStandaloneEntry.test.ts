@@ -7,11 +7,11 @@ const mainJava = readFileSync(
   'utf8',
 );
 const shell = readFileSync(
-const wakeRouter = readFileSync(
-  'android/app/src/main/java/com/viluong/ai/business/NativeWakeRouter.kt',
+  'android/app/src/main/java/com/viluong/ai/business/NativeShellActivity.kt',
   'utf8',
 );
-  'android/app/src/main/java/com/viluong/ai/business/NativeShellActivity.kt',
+const wakeRouter = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeWakeRouter.kt',
   'utf8',
 );
 const login = readFileSync(
