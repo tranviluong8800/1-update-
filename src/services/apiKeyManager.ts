@@ -12,6 +12,7 @@ import {
   isNativeAndroid,
   nativeExecuteAssistantProvider,
   nativeParseAssistantResponse,
+  nativeBuildAssistantTurnPrompt,
   nativeParseOrderExtraction,
   nativeGetInternetConnectivity,
 } from '../utils/capacitorBridge';
@@ -1531,12 +1532,23 @@ export async function executeUnifiedAssistantTurn(params: {
     askTonight?: boolean;
   };
 }> {
+  const nativePrompt = await nativeBuildAssistantTurnPrompt({
+    message: params.message,
+    totalRevenueToday: params.totalRevenueToday,
+    totalDebt: params.totalDebt,
+    stockCount: params.stockCount,
+    customers: params.customers.slice(0, 30).map((customer) => ({
+      name: customer.name,
+      phone: customer.phone,
+    })),
+  });
+
   const customerList = params.customers
     .slice(0, 30)
     .map((c) => `${c.name} (${c.phone})`)
     .join(', ');
 
-  const systemPrompt = `Bạn là Trợ lý Vĩ Lương — trợ lý giọng nói tiếng Việt tự nhiên, thông minh cho anh Trần Vĩ Lương (chủ shop VĨ LƯƠNG BUSINESS — máy làm giày da, dây nịt, ba lô, máy chặt, máy dập, máy in nhiệt & thiết bị điện tử).
+  const systemPrompt = nativePrompt?.systemPrompt ?? `Bạn là Trợ lý Vĩ Lương — trợ lý giọng nói tiếng Việt tự nhiên, thông minh cho anh Trần Vĩ Lương (chủ shop VĨ LƯƠNG BUSINESS — máy làm giày da, dây nịt, ba lô, máy chặt, máy dập, máy in nhiệt & thiết bị điện tử).
 Dữ liệu hiện tại: Doanh thu hôm nay ${params.totalRevenueToday} đ, Công nợ ${params.totalDebt} đ, Kho ${params.stockCount} máy, Khách: ${customerList || 'Chưa có'}.
 
 Nguyên tắc trả lời:
@@ -1549,9 +1561,10 @@ CHỈ trả về 1 JSON object hợp lệ (không markdown) với các khóa:
 - "actionType": một trong "weather_query" | "shopping" | "play_music" | "call_contact" | "send_message" | "open_app" | "read_notifications" | "create_order" | "search_web" | "chat".
 - Các khóa tùy chọn khi cần: cityName, askTonight, productQuery, songTitle, artist, mediaKind ("music" hoặc "movie"), searchOnly (true/false), contactName, phone, messageText, appName, searchQuery.`;
 
+  const userPrompt = nativePrompt?.userPrompt ?? ('Câu hỏi mới của anh Trần Vĩ Lương: "' + params.message + '"');
   const res = await executeWithKeyRotation({
     systemPrompt,
-    userPrompt: `Câu hỏi mới của anh Trần Vĩ Lương: "${params.message}"`,
+    userPrompt,
     history: params.history,
     expectJson: true,
     temperature: 0.4,
