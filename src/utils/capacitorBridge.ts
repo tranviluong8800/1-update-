@@ -2973,7 +2973,7 @@ function runNativeMusicOperation<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 export async function nativeStartMusicPlayback(options: {
-  tracks: Array<{ id: string; title: string; artist: string; fullTrackAudioUrl: string; durationSec: number }>;
+  tracks: Array<{ id: string; title: string; artist: string; fullTrackAudioUrl?: string; audioPreviewUrl?: string; durationSec: number }>;
   startIndex: number;
   volume: number;
 }): Promise<{ ok: boolean; error?: string }> {
