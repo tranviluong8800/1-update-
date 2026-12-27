@@ -79,6 +79,12 @@ const migrationActivity = activityBlocks.find(block => block.includes('android:n
 assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
 
+assert.ok(mainActivity.includes('NativeWakeRouter.hasPending(this)')
+  && mainActivity.includes('dispatchPendingNativeAssistantWake()')
+  && mainActivity.includes('ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger)')
+  && mainActivity.includes('ViLuongBridgePlugin.emitLockScreenWakeEvent(locked, shouldListen, "", trigger)'),
+  'Authenticated native assistant wake requests must be consumed by the React/Capacitor host after appReady, not stranded in the retired Compose wake bus.');
+
 assert.ok(host.includes('interface NativeEmbeddedBrowserHost')
   && browserManager.includes('act instanceof NativeEmbeddedBrowserHost')
   && !browserManager.includes('((MainActivity) act).requestEmbeddedBrowserPermissions'),

@@ -686,8 +686,46 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
         return false;
     }
 
+    /**
+     * Consume the authenticated native wake queue after React has reported appReady.
+     * NativeShellActivity is only a migration trampoline now, so wake delivery must
+     * converge on the original Capacitor bridge instead of the retired Compose bus.
+     */
+    private void dispatchPendingNativeAssistantWake() {
+        try {
+            org.json.JSONObject wake = NativeWakeRouter.consume(this);
+            if (wake == null) return;
+
+            boolean locked = wake.optBoolean("locked", false) || isKeyguardCurrentlyLocked();
+            String command = wake.optString("command", "").trim();
+            String trigger = wake.optString("trigger", "system_assist");
+            long sessionId = wake.optLong("sessionId", 0L);
+
+            if (!command.isEmpty()) {
+                ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger);
+                return;
+            }
+
+            boolean shouldListen = wake.optBoolean("shouldListen", false);
+            if (locked && (!AiForegroundService.assistantMasterEnabled
+                    || !AiForegroundService.lockScreenAssistantEnabled)) {
+                setLockScreenOverlayActive(false);
+                ViLuongBridgePlugin.emitLockScreenWakeEvent(true, false, "", trigger);
+                return;
+            }
+
+            setLockScreenOverlayActive(locked && shouldListen);
+            ViLuongBridgePlugin.emitLockScreenWakeEvent(locked, shouldListen, "", trigger);
+        } catch (Throwable error) {
+            android.util.Log.e("ViLuongMainActivity", "Could not dispatch authenticated native assistant wake.", error);
+        }
+    }
+
     private void handleWakeIntent(Intent intent) {
         try {
+            if (NativeWakeRouter.hasPending(this)) {
+                dispatchPendingNativeAssistantWake();
+            }
             String action = intent != null ? intent.getAction() : null;
             boolean isSystemAssistAction = Intent.ACTION_ASSIST.equals(action)
                 || Intent.ACTION_VOICE_COMMAND.equals(action);
