@@ -7,6 +7,10 @@ const mainJava = readFileSync(
   'utf8',
 );
 const shell = readFileSync(
+const wakeRouter = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeWakeRouter.kt',
+  'utf8',
+);
   'android/app/src/main/java/com/viluong/ai/business/NativeShellActivity.kt',
   'utf8',
 );
@@ -83,6 +87,9 @@ const migrationActivity = activityBlocks.find(block => block.includes('android:n
 assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
 
+assert.ok(wakeRouter.includes('@JvmStatic\n    fun consume(context: Context)')
+  && wakeRouter.includes('@JvmStatic\n    fun hasPending(context: Context)'),
+  'Native wake queue methods called from Java must expose stable static JVM entry points.');
 assert.ok(mainJava.includes('NativeWakeRouter.hasPending(this)')
   && mainJava.includes('dispatchPendingNativeAssistantWake();')
   && mainJava.includes('ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger)')

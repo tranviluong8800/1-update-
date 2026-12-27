@@ -105,6 +105,7 @@ internal object NativeWakeRouter {
         }
     }
 
+    @JvmStatic
     fun consume(context: Context): JSONObject? {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_PENDING, null) ?: return null
@@ -185,6 +186,7 @@ internal object NativeWakeRouter {
         return generator.generateKey()
     }
 
+    @JvmStatic
     fun hasPending(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PENDING, null)?.isNotBlank() == true
