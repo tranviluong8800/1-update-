@@ -1279,17 +1279,34 @@ export default function App() {
     }, 800);
   };
 
-  // Capture scrolls from the main page and nested scroll containers on every tab.
-  // The fixed navigation reappears after scrolling settles; keyboard handling remains independent.
+  // Hide the fixed 7-tab bar during finger/trackpad movement and scrolling
+  // in every tab, including nested panels that do not dispatch a normal window scroll.
+  // Restore it shortly after movement stops; keyboard handling stays independent.
   useEffect(() => {
     setBottomNavAutoHidden(false);
     if (bottomNavIdleTimerRef.current !== null) {
       window.clearTimeout(bottomNavIdleTimerRef.current);
       bottomNavIdleTimerRef.current = null;
     }
-    const onScroll = () => handleBottomNavContentScroll();
+
+    const onContentMovement = () => handleBottomNavContentScroll();
+    const onTouchMove = () => onContentMovement();
+    const onWheel = () => onContentMovement();
+    const onScroll = () => onContentMovement();
+
     window.addEventListener('scroll', onScroll, true);
-    return () => window.removeEventListener('scroll', onScroll, true);
+    window.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
+    window.addEventListener('wheel', onWheel, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('touchmove', onTouchMove, true);
+      window.removeEventListener('wheel', onWheel, true);
+      if (bottomNavIdleTimerRef.current !== null) {
+        window.clearTimeout(bottomNavIdleTimerRef.current);
+        bottomNavIdleTimerRef.current = null;
+      }
+    };
   }, [activeTab]);
 
   useEffect(() => () => {
