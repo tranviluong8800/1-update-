@@ -18,6 +18,14 @@ const browserMigration = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeShellOverlayHost.kt',
   'utf8',
 );
+const router = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeShellActionRouter.kt',
+  'utf8',
+);
+const credentialGuard = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeCredentialFieldGuard.java',
+  'utf8',
+);
 
 assert.ok(migration.includes('class NativeDataMigrationActivity : Activity()')
   && migration.includes('WebView(this)')
@@ -85,6 +93,18 @@ assert.ok(browserMigrationBody.includes('check(editor.commit())'),
   'Legacy browser settings must be durably written before migration completion.');
 assert.ok(!browserMigrationBody.includes('catch ('),
   'Browser migration storage failures must propagate so the migration remains retryable.');
+
+assert.ok(migration.includes('NativeCredentialFieldGuard.isSensitiveKey(key)'),
+  'Legacy setting migration must use the shared credential field guard.');
+assert.ok(router.includes('NativeCredentialFieldGuard.isSensitiveKey(key)'),
+  'Native JSON restore must use the same credential field guard.');
+assert.ok(credentialGuard.includes('key.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "")'),
+  'Credential names must be lowercased before punctuation is stripped, preserving camelCase letters.');
+assert.ok(credentialGuard.includes('normalized.contains("apikey")')
+  && credentialGuard.includes('normalized.endsWith("token")')
+  && credentialGuard.includes('normalized.endsWith("secret")')
+  && credentialGuard.includes('normalized.endsWith("password")'),
+  'The shared credential guard must reject API keys, tokens, secrets and passwords.');
 
 assert.ok(vaultMigration.includes('vl_secure_api_vault')
   && vaultMigration.includes('ViLuongApiVaultAesKey')
