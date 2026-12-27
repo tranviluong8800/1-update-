@@ -2092,19 +2092,39 @@ private fun GlassIcon(icon: ImageVector, description: String) {
 
 @Composable
 private fun NativeBottomBar(modifier: Modifier, selected: VlMainTab, onSelect: (VlMainTab) -> Unit) {
-    Row(
-        modifier.fillMaxWidth().shadow(24.dp, RoundedCornerShape(27.dp)).clip(RoundedCornerShape(27.dp))
-            .background(Brush.linearGradient(listOf(Color(0xE8274B77), Color(0xE8172B50), Color(0xE92B315F))))
-            .border(
-                BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.48f), GlassCyan.copy(alpha = 0.38f), GlassViolet.copy(alpha = 0.35f)))),
-                RoundedCornerShape(27.dp)
-            ).padding(horizontal = 3.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        VlMainTab.values().forEach { tab ->
-            if (tab == VlMainTab.ASSISTANT) AssistantNavItem(selected == tab) { onSelect(tab) }
-            else StandardNavItem(tab, selected == tab) { onSelect(tab) }
+    val shape = RoundedCornerShape(27.dp)
+    val glassGradient = Brush.linearGradient(
+        listOf(Color(0xC4274B77), Color(0xC4172B50), Color(0xC92B315F))
+    )
+    Box(modifier.fillMaxWidth()) {
+        Box(
+            Modifier.matchParentSize().clip(shape)
+                .background(glassGradient)
+                .blur(16.dp)
+        )
+        Row(
+            Modifier.fillMaxWidth().shadow(24.dp, shape).clip(shape)
+                .background(glassGradient)
+                .border(
+                    BorderStroke(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.62f),
+                                GlassCyan.copy(alpha = 0.46f),
+                                GlassViolet.copy(alpha = 0.42f)
+                            )
+                        )
+                    ),
+                    shape
+                ).padding(horizontal = 3.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            VlMainTab.values().forEach { tab ->
+                if (tab == VlMainTab.ASSISTANT) AssistantNavItem(selected == tab) { onSelect(tab) }
+                else StandardNavItem(tab, selected == tab) { onSelect(tab) }
+            }
         }
     }
 }
