@@ -1,5 +1,9 @@
 name: Native Data Guard Tests
 
+concurrency:
+  group: native-guard-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
