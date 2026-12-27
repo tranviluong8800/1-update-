@@ -1,7 +1,7 @@
 package com.viluong.ai.business
 
 /** Deterministic, read-only navigation commands for the standalone native assistant. */
-internal object NativeAssistantNavigationCommands {
+object NativeAssistantNavigationCommands {
     data class Route(val destination: String, val spokenReply: String)
 
     fun match(rawCommand: String): Route? {
