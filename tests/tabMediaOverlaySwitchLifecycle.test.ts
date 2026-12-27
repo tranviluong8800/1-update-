@@ -5,6 +5,9 @@ const app = readFileSync('src/App.tsx', 'utf8');
 const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const mini = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const videoSurface = readFileSync('src/components/VideoPlayerSurface.tsx', 'utf8');
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const nativeBridge = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 
 // Visited tabs stay mounted for state preservation, but only the active tab is visible.
@@ -34,8 +37,16 @@ assert.match(videoSurface, /document\.documentElement\.classList\.toggle\('vl-vi
   'Fullscreen CSS state must follow the active video surface.');
 assert.match(videoSurface, /document\.body\.classList\.remove\('vl-video-fullscreen-active'\)/,
   'Unmount/cleanup must remove the document-level fullscreen class.');
-assert.match(videoSurface, /if \(!previousFullscreenRef\.current\) return;[\s\S]*?nativeSetImmersiveVideoMode\(false\);[\s\S]*?nativeSetVideoOrientation\('auto'\);[\s\S]*?nativeSetVideoScreenBrightness\(-1\)/,
-  'Unmounting a fullscreen video must release native immersive/orientation state.');
+assert.match(videoSurface, /nativeExitVideoFullscreen\(\)\.finally\([\s\S]*?dispatchEvent\(new Event\('resize'\)\)/,
+  'Leaving fullscreen must wait for native restoration before recalculating the WebView viewport.');
+assert.match(bridge, /exitVideoFullscreen\?: \(\) => Promise/,
+  'Capacitor bridge must expose the acknowledged native fullscreen-exit operation.');
+assert.match(nativeBridge, /public void exitVideoFullscreen\(PluginCall call\)[\s\S]*?call\.resolve\(ret\)/,
+  'Native plugin must resolve the fullscreen-exit call from the native completion callback.');
+assert.match(mainActivity, /lastWindowInsets = null;[\s\S]*?setRequestedOrientation\(ActivityInfo\.SCREEN_ORIENTATION_UNSPECIFIED\)[\s\S]*?setImmersiveVideoMode\(false\)[\s\S]*?lastWindowInsets != null/,
+  'MainActivity must wait for portrait orientation and newly delivered WindowInsets before acknowledging exit.');
+assert.match(videoSurface, /if \(!previousFullscreenRef\.current\) return;[\s\S]*?nativeExitVideoFullscreen\(\)/,
+  'Unmounting a fullscreen video must release native immersive/orientation state through the coordinated exit.');
 
 // Browser WebView must be hidden and paused while Web is inactive; scrolling must resync its bounds.
 assert.match(mini, /open &&\s*isTabActive &&\s*useNativeWv/,
