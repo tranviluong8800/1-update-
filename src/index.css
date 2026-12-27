@@ -1699,12 +1699,16 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
 
   .app-canvas > main.app-main-scroll-region {
     box-sizing: border-box;
-    height: calc(100dvh - var(--vl-bottom-nav-height));
-    max-height: calc(100dvh - var(--vl-bottom-nav-height));
+    height: calc(100dvh - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))));
+    max-height: calc(100dvh - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))));
     min-height: 0;
     flex: 0 1 auto;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    scroll-padding-bottom: 12px;
   }
 
+  /* When the nav is hidden, its measured height becomes zero; do not retain a
+     phantom footer gap. The shared viewport expands back to the full screen. */
   .app-canvas > main.app-main-scroll-region.app-main-scroll-region-nav-hidden {
     height: 100dvh;
     max-height: 100dvh;
