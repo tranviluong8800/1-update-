@@ -57,6 +57,8 @@ jobs:
             android/app/src/main/java/com/viluong/ai/business/NativeInventoryNameMatcher.java \
             android/app/src/main/java/com/viluong/ai/business/NativeRoomPiiProjection.java \
             android/app/src/main/java/com/viluong/ai/business/NativeMoneyFormatter.java \
+            android/app/src/main/java/com/viluong/ai/business/NativeAssistantEndpointGuard.java \
+            android/app/src/test/java/com/viluong/ai/business/NativeAssistantEndpointGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeDirectVideoSourceTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeBusinessRecordGuardTest.java \
             android/app/src/test/java/com/viluong/ai/business/NativeSnapshotImportGuardTest.java \
@@ -85,6 +87,7 @@ jobs:
           java -cp "$OUT" "$PACKAGE.NativeInventoryNameMatcherTest"
           java -cp "$OUT" "$PACKAGE.NativeRoomPiiProjectionTest"
           java -cp "$OUT" "$PACKAGE.NativeMoneyFormatterTest"
+          java -cp "$OUT" "$PACKAGE.NativeAssistantEndpointGuardTest"
 
           echo "All isolated Native data integrity guard tests passed."
 
