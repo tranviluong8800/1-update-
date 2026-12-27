@@ -2767,7 +2767,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 ret.put("target", "zalo");
                 call.resolve(ret);
                 return;
-            } catch (ActivityNotFoundException noZaloHandler) {
+            } catch (Exception noZaloHandler) {
                 // Zalo is missing or this version does not handle the profile URL.
             }
 
