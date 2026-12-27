@@ -203,6 +203,10 @@ export interface NativeAssistantPlugin {
     stockCount: number;
     customers: Array<{ name: string; phone: string }>;
   }): Promise<{ systemPrompt: string; userPrompt: string }>;
+  buildOrderExtractionPrompt(options: { text?: string; hasImage: boolean }): Promise<{
+    systemPrompt: string;
+    userPrompt: string;
+  }>;
   parseOrderExtraction(options: { raw: string }): Promise<{
     parsed: boolean;
     order?: Record<string, unknown>;
@@ -939,6 +943,19 @@ export async function nativeParseAssistantResponse(raw: string): Promise<{
   if (!isNativeAndroid() || !NativeAssistant) return null;
   try {
     return await NativeAssistant.parseAssistantResponse({ raw });
+  } catch {
+    return null;
+  }
+}
+
+/** Build the order extraction prompt in Native Android; browser preview retains its TypeScript prompt. */
+export async function nativeBuildOrderExtractionPrompt(options: {
+  text?: string;
+  hasImage: boolean;
+}): Promise<{ systemPrompt: string; userPrompt: string } | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  try {
+    return await NativeAssistant.buildOrderExtractionPrompt(options);
   } catch {
     return null;
   }
