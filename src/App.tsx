@@ -7653,15 +7653,14 @@ export default function App() {
         ref={bottomNavRef}
         className="vl-bottom-nav lg:hidden z-40"
         style={{
-          // Keep the navigation fixed and fully measurable on every mobile tab.
-          // Its measured height is reserved by the shared main viewport.
-          position: 'fixed',
+          // Anchor the navigation to the 100dvh app shell so Android WebView/system-bar
+          // viewport differences cannot push it below the visible app area.
+          position: 'absolute',
           left: 0,
           right: 0,
           bottom: 0,
           width: '100%',
           flexShrink: 0,
-          transform: 'translate3d(0, 0, 0)',
           opacity: 1,
           visibility: 'visible',
           pointerEvents: 'auto',
