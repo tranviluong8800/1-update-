@@ -278,19 +278,6 @@ function persistBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, u
   }
 }
 
-function removeBusinessDeletionMarker(kind: BusinessDeletionKind, id: string, uid?: string): boolean {
-  const normalizedId = String(id || '').trim();
-  if (!normalizedId) return false;
-  try {
-    const markers = readBusinessDeletionMarkers(uid);
-    markers[kind] = markers[kind].filter((value) => value !== normalizedId);
-    localStorage.setItem(businessDeletionMarkersStorageKey(uid), JSON.stringify(markers));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function clearBusinessDeletionMarkers(uid?: string): boolean {
   try {
     localStorage.removeItem(businessDeletionMarkersStorageKey(uid));
