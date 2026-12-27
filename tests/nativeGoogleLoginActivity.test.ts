@@ -50,7 +50,13 @@ assert.ok(gradle.includes("com.google.firebase:firebase-bom:35.3.0")
   && gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1")
   && gradle.includes("com.google.android.gms:play-services-auth:22.0.0"),
   'The native Firebase and Credential Manager dependencies must be present.');
-const activityBlocks = manifest.match(/<activity\b[^>]*(?:\/>|>[\s\S]*?<\/activity>)/g) || [];
+const activityBlocks = manifest.split('<activity').slice(1).map(raw => {
+  const closingTag = raw.indexOf('</activity>');
+  const selfClosingTag = raw.indexOf('/>');
+  const end = closingTag >= 0 ? closingTag + '</activity>'.length
+    : selfClosingTag >= 0 ? selfClosingTag + 2 : raw.length;
+  return '<activity' + raw.slice(0, end);
+});
 const launcherActivities = activityBlocks.filter(block =>
   block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
 );
