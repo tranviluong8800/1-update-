@@ -87,6 +87,15 @@ assert.match(surface, /if \(previousFullscreenRef\.current\) \{[\s\S]*?nativeExi
   'Native fullscreen state must still be restored if the player surface unmounts while fullscreen.');
 assert.match(surface, /\} else \{\s*if \(previousFullscreenRef\.current\) \{[\s\S]*?nativeExitVideoFullscreen\(\)\.finally\(/,
   'A normal fullscreen exit must await the coordinated native orientation and system-bar restoration.');
+const fullscreenCss = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+assert.match(fullscreenCss, /\.vl-video-fullscreen-shell > \.vl-video-fullscreen-stage \{[\s\S]*?container-type: size;/,
+  'The fullscreen stage must define the actual native-safe viewport as the container sizing reference.');
+assert.match(fullscreenCss, /data-video-display="fit"[\s\S]*?width: min\(100cqw, 177\.7778cqh\)[\s\S]*?height: min\(56\.25cqw, 100cqh\)/,
+  'Fit mode must size the video against the measured fullscreen stage, not the stale WebView 100vw/100dvh viewport.');
+assert.match(fullscreenCss, /data-video-display="fill"[\s\S]*?width: max\(100cqw, 177\.7778cqh\)[\s\S]*?height: max\(56\.25cqw, 100cqh\)/,
+  'Fill mode must cover the measured fullscreen stage without using stale layout viewport dimensions.');
+assert.match(fullscreenCss, /data-video-display="original"[\s\S]*?width: min\(1280px, 100cqw, 177\.7778cqh\)[\s\S]*?height: min\(720px, 56\.25cqw, 100cqh\)/,
+  'Original mode must also remain bounded by the measured fullscreen stage.');
 assert.match(surface, /window\.dispatchEvent\(new Event\('resize'\)\)/,
   'The WebView viewport must be recalculated after native fullscreen restoration.');
 
