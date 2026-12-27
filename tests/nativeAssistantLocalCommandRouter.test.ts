@@ -30,6 +30,15 @@ assert.ok(router.includes('.put("kind", "device_control")')
   'Device controls and Android settings navigation must remain distinct Native intent types.');
 assert.ok(router.includes('command == "mo cai dat" || command == "vao cai dat"'),
   'Generic Settings must not swallow specific Wi-Fi, Bluetooth or device settings commands.');
+assert.ok(router.includes('.put("kind", "open_app")')
+  && router.includes('.put("appName", appName.take(120))'),
+  'Native router must extract bounded app-launch targets for the existing Android app opener.');
+assert.ok(router.includes('val isMediaLaunch = command.startsWith("mo nhac")')
+  && router.includes('command.startsWith("mo phim")'),
+  'Native app-launch routing must not steal music or movie playback commands.');
+assert.ok(bridge.includes("{ kind: 'open_app'; appName: string }")
+  && bridge.includes("return { kind: 'open_app', appName: result.appName };"),
+  'The app-launch intent must retain its typed target through the Native Bridge.');
 assert.ok(plugin.includes('public void matchLocalCommand(PluginCall call)')
   && plugin.includes('NativeAssistantLocalCommandRouter.match('),
   'The existing NativeAssistant Capacitor plugin must expose the local command router.');
