@@ -33,5 +33,13 @@ assert.ok(engine.includes('Never log the exception object'),
   'Native provider failures must explicitly avoid logging exception objects that can contain credential-bearing URLs.');
 assert.ok(!engine.includes('trying next configured key.", error)'),
   'Native provider logs must not attach raw exceptions or request URLs.');
+assert.ok(engine.includes('private fun redactCredential(message: String, apiKey: String): String'),
+  'Native AI must redact raw API credentials from provider errors before returning them to React.');
+assert.ok(engine.includes('URLEncoder.encode(credential, "UTF-8")'),
+  'Native AI must also redact URL-encoded API credentials from provider errors.');
+assert.ok(engine.includes('redactCredential(error.message.orEmpty(), credentialForRedaction)'),
+  'Configured provider and Gemini fallback failures must sanitize error messages before bridge serialization.');
+assert.ok(engine.includes('error.message.orEmpty(), slot.optString("apiKey")'),
+  'Legacy provider failover summaries must not echo configured API credentials.');
 
-console.log('Native Assistant request bounds and credential-safe logging: 11 assertions passed.');
+console.log('Native Assistant request bounds and credential-safe logging: 15 assertions passed.');
