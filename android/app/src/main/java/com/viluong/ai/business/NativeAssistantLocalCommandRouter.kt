@@ -62,7 +62,7 @@ internal object NativeAssistantLocalCommandRouter {
                 command == "dung lai" -> "pause"
             else -> null
         }
-        if (mediaAction in mediaActions) {
+        if (mediaAction != null && mediaAction in mediaActions) {
             return JSONObject()
                 .put("kind", "media_control")
                 .put("action", mediaAction)
