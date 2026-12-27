@@ -91,6 +91,7 @@ import {
   nativeGoBackEmbeddedBrowser,
   nativeGoForwardEmbeddedBrowser,
   nativeOpenEmbeddedBrowser,
+  nativeSwitchEmbeddedBrowserTab,
   nativeOpenExternalUrl,
   nativeOpenOfficialAppOrWeb,
   nativePauseEmbeddedBrowserMedia,
@@ -1626,7 +1627,17 @@ export const AssistantMiniBrowser = forwardRef<
       if (needOpen) {
         lastOpenedUrlKeyRef.current = reloadKey;
         lastSyncedBoundsRef.current = boundsKey;
-        void nativeOpenEmbeddedBrowser({ url: pageUrl, x, y, width, height });
+        void nativeSwitchEmbeddedBrowserTab({
+          tabId: activeTab.id,
+          url: pageUrl,
+          x,
+          y,
+          width,
+          height,
+        }).then((switched) => {
+          // Keep compatibility with older native builds that do not expose tab isolation yet.
+          if (!switched) void nativeOpenEmbeddedBrowser({ url: pageUrl, x, y, width, height });
+        });
       } else if (lastSyncedBoundsRef.current !== boundsKey) {
         lastSyncedBoundsRef.current = boundsKey;
         nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true });
