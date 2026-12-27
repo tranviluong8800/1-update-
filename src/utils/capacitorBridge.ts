@@ -867,6 +867,8 @@ export async function nativeSharePreMigrationDatabaseBackup() {
 }
 
 export interface NativeDataMigrationPlugin {
+  saveCustomerItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; id: string; record: Record<string, unknown> }>;
+  deleteCustomerItem: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
   saveInventoryItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; id: string; record: Record<string, unknown> }>;
   deleteInventoryItem: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
   syncLocalStorageToRoom: (options: { uid: string; records: { vl_orders: string; vl_customers: string; vl_inventory: string }; replaceExisting?: boolean }) => Promise<{ synced: boolean; orderCount: number; customerCount: number; inventoryCount: number }>;
@@ -904,6 +906,33 @@ export async function nativeReadBusinessRecordsFromRoom(uid: string) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
   return NativeDataMigration.syncRoomToLocalStorage({ uid: normalizedUid });
+}
+
+/** Save and return the authoritative Room customer row, including recalculated aggregates and phone aliases. */
+export async function nativeSaveCustomerItem(uid: string, record: object): Promise<Record<string, unknown> | null> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid) return null;
+  if (!NativeDataMigration?.saveCustomerItem) {
+    throw new Error('Native Room chưa hỗ trợ lưu hồ sơ khách hàng trực tiếp.');
+  }
+  const result = await NativeDataMigration.saveCustomerItem({
+    uid: normalizedUid,
+    record: record as Record<string, unknown>,
+  });
+  if (!result?.saved || !result.record) throw new Error('Native Room không trả lại hồ sơ khách hàng đã lưu.');
+  return result.record;
+}
+
+/** Delete through NativeSalesRepository so customer/order references are never silently orphaned. */
+export async function nativeDeleteCustomerItem(uid: string, id: string): Promise<boolean> {
+  const normalizedUid = String(uid || '').trim();
+  const normalizedId = String(id || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !normalizedId) return false;
+  if (!NativeDataMigration?.deleteCustomerItem) {
+    throw new Error('Native Room chưa hỗ trợ xóa hồ sơ khách hàng trực tiếp.');
+  }
+  const result = await NativeDataMigration.deleteCustomerItem({ uid: normalizedUid, id: normalizedId });
+  return Boolean(result?.deleted);
 }
 
 /** Commit a React inventory form to UID-scoped encrypted Room before publishing UI state. */
