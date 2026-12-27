@@ -1699,10 +1699,13 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
 
   .app-canvas > main.app-main-scroll-region {
     box-sizing: border-box;
-    height: calc(100dvh - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))));
-    max-height: calc(100dvh - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))));
+    /* The main region starts below the app header/safe-top. Subtract both
+       that occupied top strip and the 7-tab footer so every tab's content
+       viewport ends above the navigation surface. */
+    height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))));
+    max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height, calc(110px + env(safe-area-inset-bottom, 0px))));
     min-height: 0;
-    flex: 0 1 auto;
+    flex: 1 1 0%;
     scroll-padding-bottom: 12px;
   }
 
