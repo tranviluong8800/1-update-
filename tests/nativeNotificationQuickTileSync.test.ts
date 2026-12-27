@@ -51,12 +51,16 @@ const removedStart = listener.indexOf('public void onNotificationRemoved(StatusB
 const posted = listener.slice(postedStart, removedStart > postedStart ? removedStart : undefined);
 assert.ok(!posted.includes('listenerConnected = true'), 'A notification callback must not fake the listener-connected state');
 
-assert.ok(queue.includes('private var engine: TextToSpeech?'));
-assert.ok(queue.includes('private val pending = ArrayDeque<String>()'));
-assert.ok(queue.includes('manager.requestAudioFocus(request)'));
-assert.ok(queue.includes('manager.abandonAudioFocusRequest(it)'));
-assert.ok(queue.includes('manager.abandonAudioFocus(focusChangeListener)'));
-assert.ok(queue.includes('NotificationReaderService.isListenerConnected()'));
+const audioCoordinator = read('android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java');
+assert.ok(queue.includes('AudioCoordinator.getInstance(context.applicationContext)'));
+assert.ok(queue.includes('.enqueueNotificationSpeech(clean, interruptReplayBatch)'));
+assert.ok(queue.includes('stopNotificationTtsOnly()'));
+assert.ok(!queue.includes('TextToSpeech(') && !queue.includes('requestAudioFocus'),
+  'Notification Reader must not create a second TTS engine or an independent audio-focus owner.');
+assert.ok(audioCoordinator.includes('private final Queue<SpeechItem> assistantQueue')
+  && audioCoordinator.includes('private final Queue<SpeechItem> notificationQueue')
+  && audioCoordinator.includes('public boolean isNotificationTtsSpeaking()'),
+  'The shared native TTS owner must keep assistant and notification speech in separate queues/channels.');
 assert.ok(!/AssistantWork|createOrder|OrderRepository|analyzeNotificationForProactivePrompt/i.test(queue));
 
 assert.ok(activity.includes('NotificationReaderTileService.requestTileSync(getApplicationContext())'));
