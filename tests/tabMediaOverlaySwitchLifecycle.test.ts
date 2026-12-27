@@ -23,8 +23,8 @@ assert.match(app, /videoNavForceVisibleRef\.current = true;[\s\S]*?setBottomNavA
   'Exiting video fullscreen must latch the seven-tab navigation into visible recovery mode.');
 assert.match(app, /document\.documentElement\.classList\.remove\('vl-video-fullscreen-active'\)[\s\S]*?document\.body\.classList\.remove\('vl-video-fullscreen-active'\)[\s\S]*?nav\?\.classList\.remove\('is-auto-hidden'\)[\s\S]*?nav\.style\.visibility = 'visible'[\s\S]*?setBottomNavAutoHidden\(false\)/,
   'Fullscreen exit must hard-clear stale DOM fullscreen/hidden classes and force the seven-tab nav visible before repaint.');
-assert.match(app, /if \(videoNavForceVisibleRef\.current\) setBottomNavAutoHidden\(false\)/,
-  'Any subsequent touch must force the seven-tab navigation visible.');
+assert.match(app, /if \(videoNavForceVisibleRef\.current\) \{[\s\S]*?videoNavForceVisibleRef\.current = false;[\s\S]*?setBottomNavAutoHidden\(false\)/,
+  'The first touch after fullscreen exit must clear the one-shot visibility guard, then restore normal swipe auto-hide.');
 const css = readFileSync('src/index.css', 'utf8');
 assert.match(css, /\.app-canvas > main\.app-main-scroll-region \{[\s\S]*?flex: 1 1 0%;[\s\S]*?min-height: 0;[\s\S]*?height: auto;/,
   'The mobile content region must flex inside the app canvas instead of using a fragile viewport-height subtraction.');
