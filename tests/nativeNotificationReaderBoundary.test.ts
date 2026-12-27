@@ -44,19 +44,23 @@ const audioCoordinator = readFileSync(
   'utf8',
 );
 const audioManager = readFileSync(resolve(process.cwd(), 'src/services/audioTaskManager.ts'), 'utf8');
-assert.ok(notificationTts.includes('AudioAttributes.USAGE_MEDIA')
-  && notificationTts.includes('AudioAttributes.CONTENT_TYPE_SPEECH')
-  && !notificationTts.includes('AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY'),
-  'Notification TTS must use the same Android media usage as assistant TTS, not a separately routed accessibility usage.');
-assert.ok(notificationTts.includes('TextToSpeech.Engine.KEY_PARAM_STREAM')
-  && notificationTts.includes('AudioManager.STREAM_MUSIC'),
-  'Notification TTS must explicitly use STREAM_MUSIC like the shared assistant TTS engine.');
-assert.ok(notificationTts.includes('TextToSpeech.Engine.KEY_PARAM_VOLUME')
-  && notificationTts.includes('volumePercent / 100f'),
-  'Notification TTS must apply only the configured TTS volume percentage.');
+assert.ok(notificationTts.includes('AudioCoordinator.getInstance(context.applicationContext)')
+  && notificationTts.includes('.enqueueNotificationSpeech(clean, interruptReplayBatch)'),
+  'Notification Reader must submit speech to the shared native coordinator rather than create a second TTS engine.');
+assert.ok(!notificationTts.includes('TextToSpeech(')
+  && !notificationTts.includes('AudioFocusRequest')
+  && !notificationTts.includes('requestAudioFocus'),
+  'Notification Reader must not instantiate a competing TextToSpeech engine or request independent audio focus.');
+assert.ok(notificationTts.includes('stopNotificationTtsOnly()')
+  && notificationTts.includes('isNotificationTtsSpeaking()'),
+  'Notification Reader must stop and inspect only its own channel in the shared TTS coordinator.');
 assert.ok(audioCoordinator.includes('params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)')
   && audioCoordinator.includes('params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, liveVol01)'),
-  'Assistant and legacy notification TTS must share the same explicit Android output stream and configured gain.');
+  'Assistant and notification speech must use the single shared native TTS engine, stream and configured gain.');
+assert.ok(audioCoordinator.includes('notificationQueue')
+  && audioCoordinator.includes('assistantQueue')
+  && audioCoordinator.includes('public boolean isNotificationTtsSpeaking()'),
+  'Shared native TTS must preserve independent assistant/notification queues and channel state.');
 assert.ok(audioManager.includes('const DUCK_MULTIPLIER = 0.2')
   && audioManager.includes('getEffectiveMediaVolume()')
   && audioManager.includes('controller?.applyEffectiveVolume(this.getEffectiveMediaVolume())'),
