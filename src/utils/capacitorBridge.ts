@@ -403,6 +403,7 @@ export interface ViLuongBridgePlugin {
   enterVideoPictureInPicture?: () => Promise<{ entered: boolean; error?: string }>;
   setVideoPictureInPictureEligible?: (options: { eligible: boolean }) => Promise<{ ok: boolean }>;
   setImmersiveVideoMode: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled?: boolean; error?: string }>;
+  exitVideoFullscreen?: () => Promise<{ ok: boolean; error?: string }>;
   setVideoOrientation: (options: { mode: 'landscape' | 'auto' }) => Promise<{ ok: boolean; mode?: string; error?: string }> ;
   setMediaFullscreenActive: (options: { active: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
   getVideoScreenBrightness: () => Promise<{ ok: boolean; value?: number }>;
@@ -3053,6 +3054,16 @@ export async function nativeSetVideoScreenBrightness(value: number): Promise<voi
 export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<void> {
   if (!isNativeAndroid() || !ViLuongBridge?.setImmersiveVideoMode) return;
   try { await ViLuongBridge.setImmersiveVideoMode({ enabled }); } catch { /* browser fullscreen still works */ }
+}
+
+export async function nativeExitVideoFullscreen(): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.exitVideoFullscreen) return false;
+  try {
+    const result = await ViLuongBridge.exitVideoFullscreen();
+    return result.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 export async function nativeSetVideoOrientation(mode: 'landscape' | 'auto'): Promise<void> {
