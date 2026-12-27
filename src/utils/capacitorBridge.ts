@@ -179,19 +179,21 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
 
 export type NativeAssistantLocalAction =
   | 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube'
+  | 'volume_up' | 'volume_down' | 'volume_set'
   | 'flashlight_on' | 'flashlight_off' | 'ringer_normal' | 'ringer_vibrate'
   | 'ringer_silent' | 'wifi_panel' | 'bluetooth_on' | 'bluetooth_settings';
 
 export type NativeAssistantLocalIntent =
   | { kind: 'read_today_notifications' }
   | { kind: 'stop_notification_reading' }
-  | { kind: 'media_control'; action: NativeAssistantLocalAction }
+  | { kind: 'media_control'; action: NativeAssistantLocalAction; volumeValue?: number }
   | { kind: 'system_screen'; screen: string; label: string }
   | { kind: 'device_control'; action: NativeAssistantLocalAction }
+  | { kind: 'device_volume'; stream: 'ring' | 'notification' | 'alarm' | 'call'; operation: 'up' | 'down' | 'set' | 'read'; value?: number; label: string }
   | { kind: 'open_app'; appName: string };
 
 export interface NativeAssistantPlugin {
-  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string; appName?: string }>;
+  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string; appName?: string; stream?: 'ring' | 'notification' | 'alarm' | 'call'; operation?: 'up' | 'down' | 'set' | 'read'; value?: number; volumeValue?: number }>;
   parseAssistantResponse(options: { raw: string }): Promise<{
     reply: string;
     action: {
@@ -853,6 +855,18 @@ export async function nativeMatchAssistantLocalCommand(command: string): Promise
     }
     if (result.kind === 'open_app' && result.appName) {
       return { kind: 'open_app', appName: result.appName };
+    }
+    if (result.kind === 'device_volume' && result.stream && result.operation && result.label) {
+      return {
+        kind: 'device_volume',
+        stream: result.stream,
+        operation: result.operation,
+        value: typeof result.value === 'number' ? result.value : undefined,
+        label: result.label,
+      };
+    }
+    if (result.kind === 'media_control' && result.action === 'volume_set') {
+      return { kind: 'media_control', action: 'volume_set', volumeValue: result.volumeValue };
     }
     return null;
   } catch {
