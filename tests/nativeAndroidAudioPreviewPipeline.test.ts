@@ -12,7 +12,7 @@ assert.match(service, /boolean isFullTrack = isHttpUrl\(fullTrackUrl\) && durati
 assert.match(service, /boolean isPreview = !isFullTrack && isHttpUrl\(previewUrl\)/);
 assert.match(service, /if \(isPreview\) metadataBuilder\.setSubtitle\("Bản nghe thử"\)/);
 assert.match(bridge, /fullTrackAudioUrl\?: string; audioPreviewUrl\?: string/);
-assert.match(player, /\(item\.audioPreviewUrl && \^https\?:/);
+assert.match(player, /\(item\.audioPreviewUrl && \/\^https\?:/);
 assert.match(player, /\? \{ fullTrackAudioUrl: item\.fullTrackAudioUrl \}/);
 assert.match(player, /: \{ audioPreviewUrl: item\.audioPreviewUrl \}/);
 assert.match(service, /payload\.put\("audioPreviewUrl", active \? \(item\.optString\("fullTrackAudioUrl"/);
