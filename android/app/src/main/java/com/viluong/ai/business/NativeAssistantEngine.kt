@@ -201,6 +201,9 @@ internal object NativeAssistantEngine {
                 readTimeout = READ_TIMEOUT_MS
                 doOutput = true
                 useCaches = false
+                // API credentials are sent in headers or query parameters. Never
+                // follow an untrusted 3xx target with those credentials attached.
+                instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 headers.forEach { (key, value) -> setRequestProperty(key, value) }
@@ -210,6 +213,9 @@ internal object NativeAssistantEngine {
                 output.flush()
             }
             val status = connection.responseCode
+            if (status in 300..399) {
+                throw IllegalStateException("Máy chủ API chuyển hướng yêu cầu; đã chặn để bảo vệ API Key.")
+            }
             val stream: InputStream? = if (status in 200..299) connection.inputStream else connection.errorStream
             val responseText = stream?.use(::readLimited).orEmpty()
             val parsed = try { JSONObject(responseText) } catch (_: Throwable) { JSONObject() }
