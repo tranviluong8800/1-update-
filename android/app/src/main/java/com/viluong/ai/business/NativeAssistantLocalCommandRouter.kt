@@ -190,6 +190,9 @@ internal object NativeAssistantLocalCommandRouter {
             val target = messageMatch.groupValues.getOrNull(1)?.trim().orEmpty()
             if (target.isBlank()) return null
             val body = messageMatch.groupValues.getOrNull(2)?.trim().orEmpty()
+            // A recipient alone is not authorization to open a blank message composer.
+            // Let the conversational assistant ask what the user wants to say.
+            if (body.isBlank()) return null
             val channel = when {
                 command.contains("messenger") -> "messenger"
                 command.contains("sms") || command.startsWith("soan sms") -> "sms"
