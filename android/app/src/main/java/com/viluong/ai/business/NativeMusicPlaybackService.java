@@ -236,20 +236,25 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         for (int i = 0; i < incoming.length(); i++) {
             JSONObject item = incoming.optJSONObject(i);
             if (item == null) continue;
-            String url = item.optString("fullTrackAudioUrl", "").trim();
+            String fullTrackUrl = item.optString("fullTrackAudioUrl", "").trim();
+            String previewUrl = item.optString("audioPreviewUrl", "").trim();
             long durationSec = item.optLong("durationSec", 0L);
-            // Never accept a preview URL as a requested full song. Require the
-            // explicit full-track field and a plausible duration before Media3 starts.
-            if (!isHttpUrl(url) || durationSec < 60L) continue;
+            // Full tracks require the explicit full-track field and plausible duration.
+            // Preview URLs are accepted only as previews and are never promoted to full tracks.
+            boolean isFullTrack = isHttpUrl(fullTrackUrl) && durationSec >= 60L;
+            boolean isPreview = !isFullTrack && isHttpUrl(previewUrl);
+            if (!isFullTrack && !isPreview) continue;
+            String url = isFullTrack ? fullTrackUrl : previewUrl;
 
             String id = item.optString("id", "track-" + i);
             String title = item.optString("title", "Âm thanh");
             String artist = item.optString("artist", "Vĩ Lương Business");
-            MediaMetadata metadata = new MediaMetadata.Builder()
+            MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
-                .setAlbumTitle("Vĩ Lương Business")
-                .build();
+                .setAlbumTitle("Vĩ Lương Business");
+            if (isPreview) metadataBuilder.setSubtitle("Bản nghe thử");
+            MediaMetadata metadata = metadataBuilder.build();
 
             mediaItems.add(new MediaItem.Builder()
                 .setMediaId(id)
@@ -472,7 +477,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             payload.put("trackId", active ? item.optString("id", "") : "");
             payload.put("title", active ? item.optString("title", "") : "");
             payload.put("artist", active ? item.optString("artist", "") : "");
-            payload.put("audioPreviewUrl", active ? item.optString("fullTrackAudioUrl", "") : "");
+            payload.put("audioPreviewUrl", active ? (item.optString("fullTrackAudioUrl", "").isEmpty() ? item.optString("audioPreviewUrl", "") : item.optString("fullTrackAudioUrl", "")) : "");
             payload.put("playing", active && player.isPlaying());
             payload.put("loading", active && player.getPlaybackState() == Player.STATE_BUFFERING);
             payload.put("wantsPlay", active && player.getPlayWhenReady());
