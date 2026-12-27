@@ -58,6 +58,11 @@ public final class NativeAssistantPlugin extends Plugin {
         if (result.has("screen")) matched.put("screen", result.optString("screen"));
         if (result.has("label")) matched.put("label", result.optString("label"));
         if (result.has("appName")) matched.put("appName", result.optString("appName"));
+        if (result.has("stream")) matched.put("stream", result.optString("stream"));
+        if (result.has("operation")) matched.put("operation", result.optString("operation"));
+        if (result.has("label")) matched.put("label", result.optString("label"));
+        if (result.has("value") && !result.isNull("value")) matched.put("value", result.optInt("value"));
+        if (result.has("volumeValue") && !result.isNull("volumeValue")) matched.put("volumeValue", result.optInt("volumeValue"));
         matched.put("matched", true);
         call.resolve(matched);
     }
