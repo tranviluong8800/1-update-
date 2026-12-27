@@ -50,22 +50,24 @@ assert.ok(gradle.includes("com.google.firebase:firebase-bom:35.3.0")
   && gradle.includes("com.google.android.libraries.identity.googleid:googleid:1.1.1")
   && gradle.includes("com.google.android.gms:play-services-auth:22.0.0"),
   'The native Firebase and Credential Manager dependencies must be present.');
-assert.ok(manifest.includes('android:name=".NativeLoginActivity"')
-  && manifest.includes('android:exported="false"'),
-  'The native login helper must remain internal and must not replace the original React launcher.');
-const activityBlocks = manifest.match(/<activity\b[\s\S]*?<\/activity>/g) || [];
+const activityBlocks = manifest.match(/<activity\\b[^>]*(?:\\/>|>[\\s\\S]*?<\\/activity>)/g) || [];
 const launcherActivities = activityBlocks.filter(block =>
   block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
 );
 assert.equal(launcherActivities.length, 1,
   'The APK must expose exactly one MAIN/LAUNCHER Activity (ignoring <queries> intent visibility declarations).');
-const reactActivityBlock = activityBlocks.find(block => block.includes('android:name=".MainActivity"')) || '';
-assert.ok(reactActivityBlock.includes('android.intent.action.MAIN')
-  && reactActivityBlock.includes('android.intent.category.LAUNCHER')
-  && reactActivityBlock.includes('android:exported="true"'),
-  'The original React/Capacitor MainActivity must remain the only Android launcher.');
-const nativeLoginBlock = activityBlocks.find(block => block.includes('android:name=".NativeLoginActivity"')) || '';
-assert.ok(!nativeLoginBlock.includes('android.intent.category.LAUNCHER'),
-  'NativeLoginActivity must not replace the original React login/onboarding UI.');
+const launcherActivityBlock = activityBlocks.find(block =>
+  block.includes('android:name=".MainActivity"')
+) || '';
+assert.ok(launcherActivityBlock.includes('android.intent.action.MAIN')
+  && launcherActivityBlock.includes('android.intent.category.LAUNCHER')
+  && launcherActivityBlock.includes('android:exported="true"'),
+  'The app launcher must open the original React/Capacitor MainActivity.');
+const nativeLoginActivityBlock = activityBlocks.find(block =>
+  block.includes('android:name=".NativeLoginActivity"')
+) || '';
+assert.ok(nativeLoginActivityBlock.includes('android:exported="false"')
+  && !nativeLoginActivityBlock.includes('android.intent.category.LAUNCHER'),
+  'Native Google/Firebase login remains an internal optional flow and must not replace the original React login/onboarding UI.');
 
 console.log('Native Google/Firebase sign-in source contract: 19 assertions passed.');
