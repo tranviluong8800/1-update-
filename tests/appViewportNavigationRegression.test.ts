@@ -16,8 +16,20 @@ const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8')
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
 assert.ok(
-  !app.includes('bottomNavAutoHidden') && !app.includes('handleBottomNavContentScroll') && !app.includes('app-main-scroll-region-nav-hidden'),
-  'The seven-tab navigation must not auto-hide or collapse during content scrolling.'
+  app.includes('bottomNavAutoHidden') &&
+  app.includes('setBottomNavAutoHidden(dy < 0)') &&
+  app.includes('touch.clientY >= window.innerHeight - 30'),
+  'A shared vertical swipe must hide on upward gestures, reveal on downward gestures, and allow bottom-edge recovery on every tab.'
+);
+assert.ok(
+  app.includes("bottomNavAutoHidden ? 'app-main-scroll-region-nav-hidden' : ''") &&
+  app.includes('bottomNavAutoHidden ? "is-auto-hidden" : ""') &&
+  css.includes('transform: translate3d(0, 100%, 0) !important'),
+  'Hiding the navigation must reclaim its reserved viewport strip without changing tab content or layout.'
+);
+assert.ok(
+  app.includes('keyboardOffset <= 100'),
+  'Automatic navigation hiding must be suspended while the Android keyboard is open.'
 );
 assert.ok(
   app.includes('className="vl-bottom-nav lg:hidden z-40"') && app.includes("visibility: 'visible'") && app.includes("pointerEvents: 'auto'"),
