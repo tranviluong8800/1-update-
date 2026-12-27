@@ -203,6 +203,46 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
         });
     }
 
+    /**
+     * Restore the native window and orientation as one acknowledged transition.
+     * The bridge callback is delayed until Android has delivered fresh insets and
+     * the Activity has completed its return to portrait (with a bounded timeout).
+     */
+    public void exitVideoFullscreen(Runnable onRestored) {
+        runOnUiThread(() -> {
+            lastWindowInsets = null;
+            try {
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            } catch (Throwable ignored) {
+            }
+            // These methods enqueue their UI work after the orientation request.
+            setImmersiveVideoMode(false);
+            restoreVideoScreenBrightness();
+
+            final View content = findViewById(android.R.id.content);
+            final int[] attempts = {0};
+            final Runnable[] waiter = new Runnable[1];
+            waiter[0] = () -> {
+                attempts[0]++;
+                if (content != null && attempts[0] % 2 == 0) {
+                    ViewCompat.requestApplyInsets(content);
+                }
+                boolean portraitReady =
+                    getResources().getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE
+                    && content != null
+                    && content.getWidth() > 0
+                    && content.getHeight() > 0
+                    && lastWindowInsets != null;
+                if (portraitReady || attempts[0] >= 60) {
+                    if (onRestored != null) onRestored.run();
+                } else {
+                    uiHandler.postDelayed(waiter[0], 50L);
+                }
+            };
+            uiHandler.postDelayed(waiter[0], 50L);
+        });
+    }
+
     public int getVideoScreenBrightnessPercent() {
         try {
             Window window = getWindow();
