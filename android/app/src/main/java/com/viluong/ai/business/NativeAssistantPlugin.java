@@ -41,6 +41,22 @@ public final class NativeAssistantPlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** Classify supported deterministic voice commands in Native Android. */
+    @PluginMethod
+    public void matchLocalCommand(PluginCall call) {
+        String command = call.getString("command", "");
+        JSONObject result = NativeAssistantLocalCommandRouter.match(command == null ? "" : command);
+        if (result == null) {
+            JSObject unmatched = new JSObject();
+            unmatched.put("matched", false);
+            call.resolve(unmatched);
+            return;
+        }
+        JSObject matched = new JSObject(result.toString());
+        matched.put("matched", true);
+        call.resolve(matched);
+    }
+
     /** Parse and normalize model action JSON in Native Android before it reaches React. */
     @PluginMethod
     public void parseAssistantResponse(PluginCall call) {
