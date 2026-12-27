@@ -867,6 +867,14 @@ export async function nativeSharePreMigrationDatabaseBackup() {
 }
 
 export interface NativeDataMigrationPlugin {
+  saveOrderItem: (options: { uid: string; record: Record<string, unknown>; updateCustomerContact?: boolean }) => Promise<{
+    saved: boolean; id: string; order: Record<string, unknown>;
+    orders: Array<Record<string, unknown>>; customers: Array<Record<string, unknown>>; inventory: Array<Record<string, unknown>>;
+  }>;
+  deleteOrderItem: (options: { uid: string; id: string }) => Promise<{
+    deleted: boolean; id: string;
+    orders: Array<Record<string, unknown>>; customers: Array<Record<string, unknown>>; inventory: Array<Record<string, unknown>>;
+  }>;
   saveCustomerItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; id: string; record: Record<string, unknown> }>;
   deleteCustomerItem: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
   saveInventoryItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; id: string; record: Record<string, unknown> }>;
@@ -906,6 +914,59 @@ export async function nativeReadBusinessRecordsFromRoom(uid: string) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
   return NativeDataMigration.syncRoomToLocalStorage({ uid: normalizedUid });
+}
+
+export interface NativeSalesSnapshot {
+  orders: Array<Record<string, unknown>>;
+  customers: Array<Record<string, unknown>>;
+  inventory: Array<Record<string, unknown>>;
+}
+
+/** Commit a React order form to NativeSalesRepository and return the full atomic Room snapshot. */
+export async function nativeSaveOrderItem(
+  uid: string,
+  record: object,
+  updateCustomerContact = false,
+): Promise<{ order: Record<string, unknown>; snapshot: NativeSalesSnapshot } | null> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid) return null;
+  if (!NativeDataMigration?.saveOrderItem) {
+    throw new Error('Native Room chưa hỗ trợ lưu đơn hàng trực tiếp.');
+  }
+  const result = await NativeDataMigration.saveOrderItem({
+    uid: normalizedUid,
+    record: record as Record<string, unknown>,
+    updateCustomerContact,
+  });
+  if (!result?.saved || !result.order || !Array.isArray(result.orders)
+    || !Array.isArray(result.customers) || !Array.isArray(result.inventory)) {
+    throw new Error('Native Room không trả về đầy đủ dữ liệu sau khi lưu đơn.');
+  }
+  return {
+    order: result.order,
+    snapshot: { orders: result.orders, customers: result.customers, inventory: result.inventory },
+  };
+}
+
+/** Delete an order through NativeSalesRepository; stock and customer totals are returned together. */
+export async function nativeDeleteOrderItem(
+  uid: string,
+  id: string,
+): Promise<{ deleted: boolean; snapshot: NativeSalesSnapshot } | null> {
+  const normalizedUid = String(uid || '').trim();
+  const normalizedId = String(id || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !normalizedId) return null;
+  if (!NativeDataMigration?.deleteOrderItem) {
+    throw new Error('Native Room chưa hỗ trợ xóa đơn hàng trực tiếp.');
+  }
+  const result = await NativeDataMigration.deleteOrderItem({ uid: normalizedUid, id: normalizedId });
+  if (!result || !Array.isArray(result.orders) || !Array.isArray(result.customers) || !Array.isArray(result.inventory)) {
+    throw new Error('Native Room không trả về đầy đủ dữ liệu sau khi xóa đơn.');
+  }
+  return {
+    deleted: Boolean(result.deleted),
+    snapshot: { orders: result.orders, customers: result.customers, inventory: result.inventory },
+  };
 }
 
 /** Save and return the authoritative Room customer row, including recalculated aggregates and phone aliases. */
