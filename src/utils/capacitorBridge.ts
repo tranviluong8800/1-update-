@@ -196,6 +196,13 @@ export type NativeAssistantLocalIntent =
 
 export interface NativeAssistantPlugin {
   matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string; appName?: string; contactName?: string; channel?: 'zalo' | 'messenger' | 'sms'; messageText?: string; stream?: 'ring' | 'notification' | 'alarm' | 'call'; operation?: 'up' | 'down' | 'set' | 'read'; value?: number; volumeValue?: number }>;
+  buildAssistantTurnPrompt(options: {
+    message: string;
+    totalRevenueToday: number;
+    totalDebt: number;
+    stockCount: number;
+    customers: Array<{ name: string; phone: string }>;
+  }): Promise<{ systemPrompt: string; userPrompt: string }>;
   parseOrderExtraction(options: { raw: string }): Promise<{
     parsed: boolean;
     order?: Record<string, unknown>;
