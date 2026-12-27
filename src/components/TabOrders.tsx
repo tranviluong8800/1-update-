@@ -1221,6 +1221,54 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     return issues;
   };
 
+  // Build a non-persistent order snapshot for invoice preview. This must never call save/update handlers.
+  const handlePreviewDraftOrder = () => {
+    const finalDepositMethod = paymentDeposit?.method || depositMethod;
+    const finalDepositAmount = paymentDeposit ? paymentDeposit.amount : depositAmount;
+    const finalRemainingMethod = paymentRemaining?.method || remainingMethod;
+    const finalShippingPayment = shippingPayment ? { ...shippingPayment, amount: shippingFee } : undefined;
+    const transferDetail =
+      paymentDeposit?.method === 'transfer'
+        ? paymentDeposit
+        : [...paymentTransactions].reverse().find((item) => item.method === 'transfer') ||
+          (paymentRemaining?.method === 'transfer' ? paymentRemaining : shippingPayment?.method === 'transfer' ? shippingPayment : undefined);
+
+    const draftOrder: Order = {
+      id: editingOrderId || 'draft-preview',
+      orderCode: editingOrderCode || 'BẢN NHÁP',
+      customerName: customerName.trim() || 'Khách lẻ',
+      phone: phone.trim() || '0900000000',
+      address: address.trim(),
+      productName: productName.trim() || 'Máy chưa đặt tên',
+      inventoryId: inventory.some((item) =>
+        item.id === selectedInventoryId
+          && stripAccentsLower(item.name) === stripAccentsLower(productName.trim())
+      ) ? selectedInventoryId : undefined,
+      productImage: productImage || undefined,
+      totalPrice,
+      depositAmount: finalDepositAmount,
+      depositMethod: finalDepositMethod,
+      shippingFee,
+      shippingPaidBy,
+      shippingPayment: finalShippingPayment,
+      remainingAmount,
+      remainingMethod: finalRemainingMethod,
+      deliveryDate,
+      bankId: transferDetail ? (transferDetail.bankCode || selectedBank?.id || undefined)?.toLowerCase() : undefined,
+      bankName: transferDetail?.bankName || selectedBank?.shortName || undefined,
+      bankAccountNumber: transferDetail?.accountNumber?.trim() || undefined,
+      bankAccountOwner: transferDetail?.accountName?.trim() || undefined,
+      paymentDeposit,
+      paymentRemaining,
+      paymentTransactions,
+      warranty: warranty.trim() || undefined,
+      notes: notes.trim() || undefined,
+      createdAt: new Date().toISOString(),
+      status: remainingAmount <= 0 ? 'paid' : finalDepositAmount > 0 || remainingCollected > 0 ? 'partial' : 'pending',
+    };
+    onPreviewOrder(draftOrder);
+  };
+
   const executeOrderSave = () => {
     const selectedName = stripAccentsLower(productName.trim());
     const exactInventoryMatches = inventory.filter((item) =>
@@ -1878,13 +1926,23 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
             </div>
           </details>
 
-          <button
-            type="submit"
-            className="btn-glass-3d w-full min-h-[50px] px-5 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Icon3D name="save" size={28} />
-            <span>{editingOrderId ? 'Cập nhật đơn hàng' : 'Lưu đơn & Đọc lại đơn'}</span>
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2">
+            <button
+              type="button"
+              onClick={handlePreviewDraftOrder}
+              className="btn-glass-secondary w-full min-h-[50px] px-4 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Icon3D name="print" size={28} />
+              <span>Xem trước / In đơn</span>
+            </button>
+            <button
+              type="submit"
+              className="btn-glass-3d w-full min-h-[50px] px-5 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Icon3D name="save" size={28} />
+              <span>{editingOrderId ? 'Cập nhật đơn hàng' : 'Lưu đơn & Đọc lại đơn'}</span>
+            </button>
+          </div>
           </div>
         </form>
         </>
