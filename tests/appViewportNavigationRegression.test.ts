@@ -32,6 +32,12 @@ assert.ok(
   'Automatic navigation hiding must be suspended while the Android keyboard is open.'
 );
 assert.ok(
+  app.includes('if (videoNavForceVisibleRef.current) {') &&
+  app.includes('videoNavForceVisibleRef.current = false;') &&
+  app.includes('if (keyboardOffset <= 100 && !videoNavForceVisibleRef.current)'),
+  'The post-fullscreen navigation visibility guard must clear on the first touch so normal swipe auto-hide resumes.'
+);
+assert.ok(
   !css.endsWith('    transform: none !important;\n  }\n}\n'),
   'No trailing Android WebView rule may override the swipe-controlled navigation transform.'
 );
