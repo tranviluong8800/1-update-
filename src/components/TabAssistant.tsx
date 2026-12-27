@@ -2749,7 +2749,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
                 'Chỉ trả về một JSON hợp lệ, không Markdown, gồm reply và actionType. actionType phải là một trong: weather_query, shopping, play_music, call_contact, send_message, open_app, read_notifications, create_order, search_web, chat. Khi cần có thể thêm songTitle, artist, mediaKind (music/movie), searchOnly, productQuery, contactName, phone, messageText, appName, searchQuery, cityName, askTonight.';
               const nativeFallback = await nativeExecuteGeminiServiceFallback({
                 systemPrompt: directSystemPrompt,
-                userPrompt: \`Yêu cầu mới của anh Lương: \${text}\`,
+                userPrompt: 'Yêu cầu mới của anh Lương: ' + text,
                 history: messages.slice(-10).map((m) => ({
                   role: m.role === 'assistant' ? 'assistant' : 'user',
                   text: m.text,
