@@ -55,6 +55,16 @@ assert.ok(router.includes('val volumeStream = when')
 assert.ok(bridge.includes("{ kind: 'device_volume'; stream:")
   && bridge.includes("kind: 'media_control',\n        action: result.action,\n        volumeValue:"),
   'Native volume command details must survive the typed Capacitor bridge.');
+assert.ok(router.includes('.put("kind", "send_message")')
+  && router.includes('.put("kind", "call_contact")')
+  && router.includes('.put("messageText", body.take(1000))'),
+  'Native router must parse call and message intents with bounded message content.');
+assert.ok(bridge.includes("{ kind: 'call_contact'; contactName: string; phone: string }")
+  && bridge.includes("{ kind: 'send_message'; contactName: string; phone?: string; channel:"),
+  'Native call and message commands must retain their typed targets and channels.');
+assert.ok(assistant.includes("localIntent?.kind === 'send_message'")
+  && assistant.includes("localIntent?.kind === 'call_contact'"),
+  'Existing Android contact lookup and user confirmation flows must remain the action executors.');
 
 
 console.log('Native assistant deterministic command routing contract: 18 assertions passed.');
