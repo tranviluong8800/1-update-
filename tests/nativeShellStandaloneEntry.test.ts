@@ -80,6 +80,7 @@ assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
 
 assert.ok(mainActivity.includes('NativeWakeRouter.hasPending(this)')
+  && mainActivity.includes('                dispatchPendingNativeAssistantWake();\n                return;')
   && mainActivity.includes('dispatchPendingNativeAssistantWake()')
   && mainActivity.includes('ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger)')
   && mainActivity.includes('ViLuongBridgePlugin.emitLockScreenWakeEvent(locked, shouldListen, "", trigger)'),

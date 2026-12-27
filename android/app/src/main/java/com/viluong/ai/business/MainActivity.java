@@ -701,12 +701,6 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
             String trigger = wake.optString("trigger", "system_assist");
             long sessionId = wake.optLong("sessionId", 0L);
 
-            if (!command.isEmpty()) {
-                ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger);
-                return;
-            }
-
-            boolean shouldListen = wake.optBoolean("shouldListen", false);
             if (locked && (!AiForegroundService.assistantMasterEnabled
                     || !AiForegroundService.lockScreenAssistantEnabled)) {
                 setLockScreenOverlayActive(false);
@@ -714,6 +708,14 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
                 return;
             }
 
+            if (!command.isEmpty()) {
+                setLockScreenOverlayActive(locked);
+                ViLuongBridgePlugin.emitDeviceLockStateChanged(locked);
+                ViLuongBridgePlugin.emitNativeVoiceCommand(sessionId, command, locked, trigger);
+                return;
+            }
+
+            boolean shouldListen = wake.optBoolean("shouldListen", false);
             setLockScreenOverlayActive(locked && shouldListen);
             ViLuongBridgePlugin.emitLockScreenWakeEvent(locked, shouldListen, "", trigger);
         } catch (Throwable error) {
@@ -725,6 +727,7 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
         try {
             if (NativeWakeRouter.hasPending(this)) {
                 dispatchPendingNativeAssistantWake();
+                return;
             }
             String action = intent != null ? intent.getAction() : null;
             boolean isSystemAssistAction = Intent.ACTION_ASSIST.equals(action)
