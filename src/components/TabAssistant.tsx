@@ -2738,7 +2738,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             };
           } else if (isNativeAndroid() && !getApiBaseUrl()) {
             try {
-              const directSystemPrompt = \`Bạn là Trợ lý VĨ LƯƠNG BUSINESS, trợ lý tiếng Việt cho anh Trần Vĩ Lương. Lĩnh vực chính: máy móc và thiết bị sản xuất giày da, ba lô, túi xách; mua bán máy và phụ tùng. Xưng em, gọi người dùng là anh Lương.\n\nDỮ LIỆU HIỆN TẠI: doanh thu hôm nay \${totalRevenueToday} đồng; công nợ \${totalDebt} đồng; tồn kho \${stockCount} máy; danh sách khách hàng: \${customers.slice(0, 30).map((c) => \`\${c.name} (\${c.phone})\`).join(', ') || 'chưa có'}.\n\nLỊCH SỬ HỘI THOẠI được cung cấp ở các lượt trước; phải dùng đúng ngữ cảnh gần nhất, không tự bịa dữ liệu. Trả lời ngắn gọn, đúng trọng tâm. Nếu không đủ dữ liệu hoặc không thực hiện được, nói rõ.\n\nChỉ trả về một JSON hợp lệ, không Markdown, gồm reply và actionType. actionType phải là một trong: weather_query, shopping, play_music, call_contact, send_message, open_app, read_notifications, create_order, search_web, chat. Khi cần có thể thêm songTitle, artist, mediaKind (music/movie), searchOnly, productQuery, contactName, phone, messageText, appName, searchQuery, cityName, askTonight.\`;
+              const customerContext = customers.slice(0, 30)
+                .map((customer) => customer.name + ' (' + customer.phone + ')')
+                .join(', ') || 'chưa có';
+              const directSystemPrompt =
+                'Bạn là Trợ lý VĨ LƯƠNG BUSINESS, trợ lý tiếng Việt cho anh Trần Vĩ Lương. Lĩnh vực chính: máy móc và thiết bị sản xuất giày da, ba lô, túi xách; mua bán máy và phụ tùng. Xưng em, gọi người dùng là anh Lương.\n\n' +
+                'DỮ LIỆU HIỆN TẠI: doanh thu hôm nay ' + totalRevenueToday + ' đồng; công nợ ' + totalDebt +
+                ' đồng; tồn kho ' + stockCount + ' máy; danh sách khách hàng: ' + customerContext + '.\n\n' +
+                'LỊCH SỬ HỘI THOẠI được cung cấp ở các lượt trước; phải dùng đúng ngữ cảnh gần nhất, không tự bịa dữ liệu. Trả lời ngắn gọn, đúng trọng tâm. Nếu không đủ dữ liệu hoặc không thực hiện được, nói rõ.\n\n' +
+                'Chỉ trả về một JSON hợp lệ, không Markdown, gồm reply và actionType. actionType phải là một trong: weather_query, shopping, play_music, call_contact, send_message, open_app, read_notifications, create_order, search_web, chat. Khi cần có thể thêm songTitle, artist, mediaKind (music/movie), searchOnly, productQuery, contactName, phone, messageText, appName, searchQuery, cityName, askTonight.';
               const nativeFallback = await nativeExecuteGeminiServiceFallback({
                 systemPrompt: directSystemPrompt,
                 userPrompt: \`Yêu cầu mới của anh Lương: \${text}\`,
@@ -2751,12 +2759,19 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               });
               if (!nativeFallback) throw new Error('Native Gemini fallback bridge chưa được nạp.');
               if (!nativeFallback.ok || !nativeFallback.text?.trim()) {
-                throw new Error(nativeFallback.message || \`Gemini HTTP \${nativeFallback.statusCode || 0}\`);
+                throw new Error(nativeFallback.message || ('Gemini HTTP ' + String(nativeFallback.statusCode || 0)));
               }
               const directOutput = nativeFallback.text.trim();
               let directParsed: Record<string, unknown> = {};
               try {
-                const cleaned = directOutput.replace(/^\`\`\`json\s*/i, '').replace(/\`\`\`$/i, '').trim();
+                const codeFence = String.fromCharCode(96).repeat(3);
+                let cleaned = directOutput.trim();
+                if (cleaned.startsWith(codeFence + 'json')) {
+                  cleaned = cleaned.slice((codeFence + 'json').length).trimStart();
+                }
+                if (cleaned.endsWith(codeFence)) {
+                  cleaned = cleaned.slice(0, -codeFence.length).trimEnd();
+                }
                 directParsed = JSON.parse(cleaned) as Record<string, unknown>;
               } catch {
                 directParsed = { reply: directOutput, actionType: 'chat' };
