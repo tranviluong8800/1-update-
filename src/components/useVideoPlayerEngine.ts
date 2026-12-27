@@ -87,7 +87,13 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         isPlaying: () => getMediaPlayerState().video.isPlaying,
         pauseForInterrupt: () => { void nativeControlMusicPlayback('pause', { byUser: false }); },
         resumeFromInterrupt: () => { void nativeControlMusicPlayback('play', { byUser: false }); },
-        applyEffectiveVolume: () => { /* Android STREAM_MUSIC owns output volume. */ },
+        applyEffectiveVolume: () => {
+          // Keep STREAM_MUSIC as the user's volume control; apply only speech ducking in ExoPlayer.
+          void nativeControlMusicPlayback('volume', {
+            volume: audioTaskManager.isDucked() ? 20 : 100,
+            byUser: false,
+          });
+        },
         stopAndRelease: () => { void nativeControlMusicPlayback('stop', { byUser: false }); },
       };
       audioTaskManager.registerMediaController(nativeController);
@@ -104,6 +110,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
           isPlaying: Boolean(result.ok),
           errorMessage: result.ok ? null : (result.error || 'Không mở được video Media3.'),
         });
+        if (!result.ok && directNativeVideoRef.current) {
+          directNativeVideoRef.current = false;
+          audioTaskManager.unregisterMediaController(nativeController);
+          void nativeControlMusicPlayback('stop', { byUser: false });
+        }
       });
       return () => {
         cancelled = true;
@@ -340,6 +351,21 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       return;
     }
     if (!track) return;
+    if (directNativeVideoRef.current) {
+      if (command.type === 'play' || command.type === 'pause') {
+        pendingPlaybackCommandRef.current = command.type;
+        audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
+        void nativeControlMusicPlayback(command.type, { byUser: Boolean(command.byUser) })
+          .then(() => { pendingPlaybackCommandRef.current = null; });
+      } else if (command.type === 'seek') {
+        void nativeControlMusicPlayback('seek', {
+          positionMs: Math.max(0, Math.round(command.seconds * 1000)),
+          byUser: false,
+        });
+        _updateChannelTelemetry('video', { currentTimeSec: command.seconds });
+      }
+      return;
+    }
     if (command.type === 'play' || command.type === 'pause') {
       pendingPlaybackCommandRef.current = command.type;
       audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));

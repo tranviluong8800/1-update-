@@ -133,4 +133,10 @@ assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bub
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
 assert.ok(videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video participates in assistant/media-task pause and stop routing.');
+assert.ok(videoEngine.includes("nativeControlMusicPlayback(command.type, { byUser: Boolean(command.byUser) })")
+  && videoEngine.includes("nativeControlMusicPlayback('seek', {")
+  && videoEngine.includes('positionMs: Math.max(0, Math.round(command.seconds * 1000))'),
+  'Play, Pause and Seek commands from the React media controls must reach the native Media3 service for direct video.');
+assert.ok(videoEngine.includes("volume: audioTaskManager.isDucked() ? 20 : 100"),
+  'Native video ducks ExoPlayer gain for assistant speech while STREAM_MUSIC remains the user volume control.');
 console.log('Media3 single-owner, visible official YouTube IFrame, deterministic Stop, Android direct-stream policy, direct video, gestures and fullscreen regression passed.');
