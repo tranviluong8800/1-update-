@@ -58,6 +58,7 @@ assert.ok(contactProjection.includes('customer.put("address", nextAddress)'), 'O
 assert.ok(contactProjection.includes('if (!updatePhone) return;'), 'Creating an order must not overwrite an existing customer phone number.');
 assert.ok(contactProjection.includes('matchesCustomerPhone(other, nextPhone)'), 'Order edits must reject a real phone number already owned by another customer.');
 assert.ok(contactProjection.includes('addCustomerPhoneAlias(customer, previousPhone)'), 'Changing a customer phone through order edit must preserve the previous phone as an alias.');
+assert.ok(contactProjection.indexOf('customer.put("phone", nextPhone)') < contactProjection.indexOf('addCustomerPhoneAlias(customer, previousPhone)'), 'The new primary phone must be stored before appending the previous phone alias.');
 
 const deleteOrder = section(
   repository,
