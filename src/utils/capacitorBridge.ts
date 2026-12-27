@@ -177,15 +177,20 @@ export interface AdaptiveVoiceDiagnosticsSnapshot {
   error?: string;
 }
 
+export type NativeAssistantLocalAction =
+  | 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube'
+  | 'flashlight_on' | 'flashlight_off' | 'ringer_normal' | 'ringer_vibrate'
+  | 'ringer_silent' | 'wifi_panel' | 'bluetooth_on' | 'bluetooth_settings';
+
 export type NativeAssistantLocalIntent =
   | { kind: 'read_today_notifications' }
   | { kind: 'stop_notification_reading' }
-  | { kind: 'media_control'; action: 'pause' | 'resume' | 'next' | 'prev' | 'stop' | 'open_youtube' }
+  | { kind: 'media_control'; action: NativeAssistantLocalAction }
   | { kind: 'system_screen'; screen: string; label: string }
-  | { kind: 'device_control'; action: 'flashlight_on' | 'flashlight_off' | 'ringer_normal' | 'ringer_vibrate' | 'ringer_silent' | 'wifi_panel' | 'bluetooth_on' | 'bluetooth_settings' };
+  | { kind: 'device_control'; action: NativeAssistantLocalAction };
 
 export interface NativeAssistantPlugin {
-  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalIntent extends { action: infer A } ? A : never; screen?: string; label?: string }>;
+  matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string }>;
   parseAssistantResponse(options: { raw: string }): Promise<{
     reply: string;
     action: {
