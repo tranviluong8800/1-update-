@@ -87,6 +87,22 @@ public final class NativeAssistantPlugin extends Plugin {
         }
     }
 
+    /** Parse AI order extraction JSON in Native Android before React creates the draft. */
+    @PluginMethod
+    public void parseOrderExtraction(PluginCall call) {
+        String raw = call.getString("raw", "");
+        JSObject result = new JSObject();
+        try {
+            JSONObject order = NativeAssistantOrderParser.parse(raw == null ? "" : raw);
+            result.put("parsed", true);
+            result.put("order", new JSObject(order.toString()));
+        } catch (Throwable error) {
+            result.put("parsed", false);
+            result.put("error", error.getMessage() == null ? "Dữ liệu đơn hàng AI không hợp lệ." : error.getMessage());
+        }
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void executeGeminiFallback(PluginCall call) {
         final JSONObject request;

@@ -12,6 +12,7 @@ import {
   isNativeAndroid,
   nativeExecuteAssistantProvider,
   nativeParseAssistantResponse,
+  nativeParseOrderExtraction,
   nativeGetInternetConnectivity,
 } from '../utils/capacitorBridge';
 import {
@@ -1640,7 +1641,9 @@ export async function executeUnifiedOrderParse(params: {
     timeoutMs: ONLINE_AI_TIMEOUT_MS,
   });
 
-  const order = extractJsonObjectSafe(res.text);
+  const nativeOrder = await nativeParseOrderExtraction(res.text);
+  // Android parses the extraction result in Kotlin; browser preview retains the existing parser.
+  const order = nativeOrder || extractJsonObjectSafe(res.text);
   return {
     ok: true,
     provider: res.provider,

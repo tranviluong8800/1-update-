@@ -196,6 +196,11 @@ export type NativeAssistantLocalIntent =
 
 export interface NativeAssistantPlugin {
   matchLocalCommand(options: { command: string }): Promise<{ matched: boolean; kind?: NativeAssistantLocalIntent['kind']; action?: NativeAssistantLocalAction; screen?: string; label?: string; appName?: string; contactName?: string; channel?: 'zalo' | 'messenger' | 'sms'; messageText?: string; stream?: 'ring' | 'notification' | 'alarm' | 'call'; operation?: 'up' | 'down' | 'set' | 'read'; value?: number; volumeValue?: number }>;
+  parseOrderExtraction(options: { raw: string }): Promise<{
+    parsed: boolean;
+    order?: Record<string, unknown>;
+    error?: string;
+  }>;
   parseAssistantResponse(options: { raw: string }): Promise<{
     reply: string;
     action: {
@@ -911,6 +916,21 @@ export async function nativeParseAssistantResponse(raw: string): Promise<{
   if (!isNativeAndroid() || !NativeAssistant) return null;
   try {
     return await NativeAssistant.parseAssistantResponse({ raw });
+  } catch {
+    return null;
+  }
+}
+
+/** Parse voice/image order extraction output in Native Android; browser preview keeps its JS parser. */
+export async function nativeParseOrderExtraction(
+  raw: string
+): Promise<Record<string, unknown> | null> {
+  if (!isNativeAndroid() || !NativeAssistant) return null;
+  try {
+    const result = await NativeAssistant.parseOrderExtraction({ raw });
+    return result?.parsed && result.order && typeof result.order === 'object'
+      ? result.order
+      : null;
   } catch {
     return null;
   }
