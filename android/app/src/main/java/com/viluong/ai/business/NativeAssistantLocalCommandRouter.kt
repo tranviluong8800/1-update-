@@ -182,20 +182,17 @@ internal object NativeAssistantLocalCommandRouter {
         }
 
         val messagePattern = Regex(
-            """(?:nhắn\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến)\s+|soạn\s*(?:tin nhắn|sms)\s*(?:cho|tới|đến)\s+)([^:,\n]+?)(?:\s+(?:là|rằng|nội dung|:)\s+(.+))?$""",
+            """(?:nh[ắa]n\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến|toi|den)\s+|so[ạa]n\s*(?:tin nh[ắa]n|sms)\s*(?:cho|tới|đến|toi|den)\s+)([^:,\n]+?)(?:\s+(?:là|la|rằng|rang|nội dung|noi dung|:)\s+(.+))?$""",
             RegexOption.IGNORE_CASE
         )
         val messageMatch = messagePattern.find(rawCommand.trim())
-        if (messageMatch != null || command.startsWith("nhan tin") ||
-            command.startsWith("nhan zalo") || command.startsWith("soan tin nhan")
-        ) {
-            val target = messageMatch?.groupValues?.getOrNull(1)?.trim().orEmpty().ifBlank { "Anh Sơn" }
-            val body = messageMatch?.groupValues?.getOrNull(2)?.trim().orEmpty()
-                .ifBlank { "Chào bạn, nhắn từ Vĩ Lương Business" }
+        if (messageMatch != null) {
+            val target = messageMatch.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (target.isBlank()) return null
+            val body = messageMatch.groupValues.getOrNull(2)?.trim().orEmpty()
             val channel = when {
                 command.contains("messenger") -> "messenger"
-                command.contains("sms") || command.startsWith("soan tin nhan") ||
-                    command.startsWith("soan sms") -> "sms"
+                command.contains("sms") || command.startsWith("soan sms") -> "sms"
                 else -> "zalo"
             }
             return JSONObject()
@@ -204,7 +201,6 @@ internal object NativeAssistantLocalCommandRouter {
                 .put("channel", channel)
                 .put("messageText", body.take(1000))
         }
-
         val callPattern = Regex(
             """(?:gọi\s*(?:điện(?:\s*thoại)?|ngay)?\s*(?:cho|tới|đến|số)\s+)(.+)$""",
             RegexOption.IGNORE_CASE
