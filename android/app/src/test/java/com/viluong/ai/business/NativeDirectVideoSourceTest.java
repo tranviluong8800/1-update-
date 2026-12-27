@@ -29,6 +29,8 @@ public final class NativeDirectVideoSourceTest {
         check("".equals(NativeDirectVideoSource.mimeTypeForUrl("javascript:alert(1)")), "Invalid URL MIME must be empty");
         check("video/mp4".equals(NativeDirectVideoSource.resolveMimeType(
             "https://cdn.example.com/clip.mp4", "text/html")), "Untrusted MIME falls back to URL type");
+        check("video/mp4".equals(NativeDirectVideoSource.resolveMimeType(
+            "https://cdn.example.com/clip.mp4", "video/webm")), "Conflicting MIME cannot override a known URL extension");
         check("application/x-mpegurl".equals(NativeDirectVideoSource.resolveMimeType(
             "https://cdn.example.com/live", "Application/X-MpegURL; charset=utf-8")), "Known HLS MIME is normalized");
         check("application/dash+xml".equals(NativeDirectVideoSource.resolveMimeType(

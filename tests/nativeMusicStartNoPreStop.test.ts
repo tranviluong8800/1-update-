@@ -51,7 +51,8 @@ assert.ok(service.includes('NativeDirectVideoSource.isAllowedHttpUrl(url)')
   'The Media3 service repeats URL and MIME validation even when the bridge is bypassed.');
 assert.ok(directVideoSource.includes('case "application/vnd.apple.mpegurl":')
   && directVideoSource.includes('case "application/dash+xml":')
-  && directVideoSource.includes('default:\\n                return mimeTypeForUrl(rawUrl);'),
+  && directVideoSource.includes('String inferred = mimeTypeForUrl(rawUrl);')
+  && directVideoSource.includes('default:\\n                return "";'),
   'Native MIME policy allows known Media3 video formats and falls back to URL sniffing.');
 
 assert.ok(plugin.includes('emitNativeMediaState(JSONObject payload)'), 'Service state is bridged to JS.');

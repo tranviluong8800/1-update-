@@ -56,6 +56,11 @@ public final class NativeDirectVideoSource {
             ? "" : requestedMimeType.trim().toLowerCase(Locale.ROOT);
         int parameters = candidate.indexOf(';');
         if (parameters >= 0) candidate = candidate.substring(0, parameters).trim();
+        // A recognizable URL extension wins over a conflicting MIME supplied
+        // by a web page or backend. For signed extension-less URLs, accept only
+        // the explicit Media3 formats listed below.
+        String inferred = mimeTypeForUrl(rawUrl);
+        if (!inferred.isEmpty()) return inferred;
         switch (candidate) {
             case "application/vnd.apple.mpegurl":
             case "application/x-mpegurl":
@@ -66,7 +71,7 @@ public final class NativeDirectVideoSource {
             case "video/x-matroska":
                 return candidate;
             default:
-                return mimeTypeForUrl(rawUrl);
+                return "";
         }
     }
 
