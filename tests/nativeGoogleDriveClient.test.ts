@@ -65,6 +65,17 @@ assert.ok(router.includes('sanitizeBackupSettings')
   && credentialGuard.includes('normalized.endsWith("token")'),
   'Backup settings must use the shared case-normalized API key and OAuth token guard.');
 
+const sanitizeStart = router.indexOf('private fun sanitizeBackupSettings(input: JSONObject)');
+const sanitizeEnd = router.indexOf('private fun runHistoryAction(', sanitizeStart);
+assert.ok(sanitizeStart >= 0 && sanitizeEnd > sanitizeStart,
+  'Native Drive backup must retain a bounded settings sanitizer.');
+const sanitizer = router.slice(sanitizeStart, sanitizeEnd);
+assert.ok(sanitizer.includes('sanitizeBackupValue(input.get(key))')
+  && sanitizer.includes('is JSONObject -> sanitizeBackupSettings(value)')
+  && sanitizer.includes('is JSONArray -> JSONArray()')
+  && sanitizer.includes('sanitizeBackupValue(value.opt(index))'),
+  'Native Drive backup credential removal must recursively inspect nested objects and arrays.');
+
 assert.ok(login.includes('NativeGoogleDriveTokenVault.save')
   && login.includes('NativeGoogleDriveTokenVault.get'),
   'Native login must verify and store the account-bound token before opening Native Shell.');
