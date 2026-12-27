@@ -2770,16 +2770,20 @@ public class ViLuongBridgePlugin extends Plugin {
             } catch (Exception noZaloHandler) {
                 // This Zalo build may not register profile links. Open the app
                 // itself rather than leaving the user on a blank zalo.me page.
-                Intent launchZalo = getContext().getPackageManager()
-                    .getLaunchIntentForPackage("com.zing.zalo");
-                if (launchZalo != null) {
-                    launchZalo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    getContext().startActivity(launchZalo);
-                    JSObject ret = new JSObject();
-                    ret.put("opened", true);
-                    ret.put("target", "zalo_app");
-                    call.resolve(ret);
-                    return;
+                try {
+                    Intent launchZalo = getContext().getPackageManager()
+                        .getLaunchIntentForPackage("com.zing.zalo");
+                    if (launchZalo != null) {
+                        launchZalo.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(launchZalo);
+                        JSObject ret = new JSObject();
+                        ret.put("opened", true);
+                        ret.put("target", "zalo_app");
+                        call.resolve(ret);
+                        return;
+                    }
+                } catch (Exception launchError) {
+                    // Continue to the browser fallback if app launch is blocked.
                 }
             }
 
