@@ -57,6 +57,7 @@ public final class NativeAssistantPlugin extends Plugin {
         if (result.has("action")) matched.put("action", result.optString("action"));
         if (result.has("screen")) matched.put("screen", result.optString("screen"));
         if (result.has("label")) matched.put("label", result.optString("label"));
+        if (result.has("appName")) matched.put("appName", result.optString("appName"));
         matched.put("matched", true);
         call.resolve(matched);
     }
