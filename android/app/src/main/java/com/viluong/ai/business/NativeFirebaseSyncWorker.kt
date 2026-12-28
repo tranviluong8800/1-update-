@@ -40,7 +40,13 @@ internal class NativeFirebaseSyncWorker(
             Result.success()
         } catch (error: Throwable) {
             Log.w(TAG, "Native Firebase sync will retry.", error)
-            publishStatus(uid, false, "Đồng bộ Firebase chưa thành công: ${error.message ?: "Lỗi kết nối"}.")
+            if (uid.isNotBlank()) {
+                try {
+                    publishStatus(uid, false, "Đồng bộ Firebase chưa thành công: ${error.message ?: "Lỗi kết nối"}.")
+                } catch (statusError: Throwable) {
+                    Log.w(TAG, "Could not persist native sync error status.", statusError)
+                }
+            }
             // Keep retrying with WorkManager backoff. Temporary outages must not
             // permanently strand a user's pending business changes after five attempts.
             Result.retry()
