@@ -2195,6 +2195,24 @@ internal fun NativeSettingsScreen(uid: String) {
                     catch (_: Throwable) { voiceStatus = "Mở Cài đặt Android để chọn trợ lý mặc định" }
                 }, modifier = Modifier.fillMaxWidth()
             ) { Icon(Icons.Rounded.Lock, null); Text("Ứng dụng trợ lý mặc định") }
+            Text(
+                "Quyền bong bóng nổi: ${if (FloatingBubbleService.canDrawOverlaySafely(context)) "Đã cấp" else "Chưa cấp"}",
+                color = if (FloatingBubbleService.canDrawOverlaySafely(context)) GlassCyan else Color(0xFFB3261E),
+                fontSize = 11.sp
+            )
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Throwable) {
+                        voiceStatus = "Không mở được cài đặt bong bóng nổi. Hãy vào Quyền đặc biệt của ứng dụng."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Icon(Icons.Rounded.Layers, null); Text("Cấp quyền hiển thị trên ứng dụng khác") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.BatteryChargingFull, null, tint = GlassCyan)
                 Text("HONOR / MagicOS: cho phép tự khởi chạy và chạy nền trong Quản lý pin.", color = TextMuted, fontSize = 11.sp)
