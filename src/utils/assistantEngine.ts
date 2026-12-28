@@ -857,11 +857,11 @@ export function detectLocalIntent(
   }
 
   const msgMatch = text.match(
-    /(?:gửi\s*(?:tin nhắn|tin)\s*(?:zalo|messenger|sms)?\s*(?:cho|tới|đến)\s+|nhắn\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến)\s+|soạn\s*(?:tin nhắn|sms)\s*(?:cho|tới|đến)\s+)([^:,\n]+?)(?:\s+(?:là|rằng|nội dung|:)\s+(.+))?$/i
+    /(?:(?:gửi|gui)\s*(?:tin nhắn|tin nhan|tin)\s*(?:zalo|messenger|sms)?\s*(?:cho|tới|đến|toi|den)\s+|(?:nhắn|nhan)\s*(?:tin)?(?:\s*(?:zalo|messenger|sms))?\s*(?:cho|tới|đến|toi|den)\s+|(?:soạn|soan)\s*(?:tin nhắn|tin nhan|sms)\s*(?:cho|tới|đến|toi|den)\s+)([^:,\n]+?)\s+(?:là|la|rằng|rang|nội dung|noi dung|:)\s+(.+)$/i
   );
-  if (msgMatch || lower.startsWith('nhan tin') || lower.startsWith('nhan zalo') || lower.startsWith('soan tin nhan') || lower.startsWith('gui tin nhan')) {
-    const rawTarget = msgMatch?.[1]?.trim() || 'Anh Sơn';
-    const content = msgMatch?.[2]?.trim() || 'Chào bạn, nhắn từ Vĩ Lương Business';
+  if (msgMatch?.[1]?.trim() && msgMatch?.[2]?.trim()) {
+    const rawTarget = msgMatch[1].trim();
+    const content = msgMatch[2].trim();
     const channel: 'zalo' | 'messenger' | 'sms' = lower.includes('messenger')
       ? 'messenger'
       : (lower.includes('sms') || lower.includes('soan tin nhan') || lower.includes('soan sms'))
