@@ -38,9 +38,13 @@ object NativeShellOverlayHost {
     """
 
     @JvmStatic
-    fun show(activity: MainActivity, firebaseUid: String) {
+    fun show(activity: MainActivity, firebaseUid: String, targetTab: String? = null) {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed || firebaseUid.isBlank()) return@runOnUiThread
+            val requestedTab = targetTab?.trim()?.takeIf {
+                it in setOf("web", "assistant", "orders", "notifications", "history", "settings")
+            }
+            if (requestedTab != null) NativeShellNavigation.navigate(requestedTab)
             val appWebView = activity.getBridge()?.getWebView()
             if (appWebView == null) {
                 showOverlayNow(activity, firebaseUid)
