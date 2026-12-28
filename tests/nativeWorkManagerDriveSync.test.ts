@@ -112,8 +112,11 @@ assert.ok(proactiveSnapshot.includes('if (hasCanonicalProactiveSuggestions) {')
   && proactiveSnapshot.includes('} else if (hasLegacyProactiveSuggestions) {')
   && proactiveSnapshot.includes('root.put("proactiveSuggestions", legacyProactiveSuggestions);'),
   'Canonical Native History data must take precedence over the legacy alias in backup snapshots.');
-assert.ok(!proactiveSnapshot.includes('root.put(field, safeValue)'),
-  'Proactive History aliases must not overwrite each other through unordered generic field mapping.');
+const canonicalPublish = proactiveSnapshot.indexOf('if (hasCanonicalProactiveSuggestions) {');
+const legacyPublish = proactiveSnapshot.indexOf('} else if (hasLegacyProactiveSuggestions) {');
+assert.ok(canonicalPublish > proactiveSnapshot.indexOf('for (NativeRecordEntity row : records) {')
+  && legacyPublish > canonicalPublish,
+  'Proactive History aliases must be resolved after collecting both records, with canonical data taking precedence.');
 
 assert.ok(worker.includes('existingSize > bytes.length')
   && worker.includes('new snapshot is smaller than the existing same-day Drive backup'),
