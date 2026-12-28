@@ -695,6 +695,8 @@ export interface ViLuongBridgePlugin {
   filterBrowserResults?: (options: { resultsJson: string; filtersJson: string }) => Promise<{ ok: boolean; resultsJson?: string; count?: number; error?: string }>;
   getBrowserDownloadHistory?: () => Promise<{ ok: boolean; itemsJson?: string; error?: string }>;
   syncBrowserTabs?: (options: { activeTabId: string; tabsJson: string }) => Promise<{ ok: boolean; activeTabId?: string; tabCount?: number; error?: string }>;
+  syncBrowserBookmarks?: (options: { bookmarksJson: string }) => Promise<{ ok: boolean; count?: number; error?: string }>;
+  syncBrowserCustomSources?: (options: { sourcesJson: string }) => Promise<{ ok: boolean; count?: number; error?: string }>;
   resolveAssistantBrowserCommand?: (options: { rawText: string; browserOpen: boolean; currentQuery: string; currentSource: string; customSourcesJson: string }) => Promise<{ handled: boolean; actionJson?: string; error?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
@@ -2376,6 +2378,24 @@ export async function nativeResolveAssistantBrowserCommand(
   } catch {
     return null;
   }
+}
+
+export async function nativeSyncBrowserBookmarks(bookmarks: unknown[]): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncBrowserBookmarks || !Array.isArray(bookmarks)) return false;
+  try {
+    const bookmarksJson = JSON.stringify(bookmarks);
+    if (!bookmarksJson || bookmarksJson.length > 512 * 1024) return false;
+    return Boolean((await ViLuongBridge.syncBrowserBookmarks({ bookmarksJson }))?.ok);
+  } catch { return false; }
+}
+
+export async function nativeSyncBrowserCustomSources(sources: unknown[]): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncBrowserCustomSources || !Array.isArray(sources)) return false;
+  try {
+    const sourcesJson = JSON.stringify(sources);
+    if (!sourcesJson || sourcesJson.length > 512 * 1024) return false;
+    return Boolean((await ViLuongBridge.syncBrowserCustomSources({ sourcesJson }))?.ok);
+  } catch { return false; }
 }
 
 export async function nativeSyncBrowserTabs(activeTabId: string, tabs: unknown[]): Promise<boolean> {
