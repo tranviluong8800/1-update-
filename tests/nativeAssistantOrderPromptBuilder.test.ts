@@ -16,6 +16,7 @@ assert.ok(builder.includes('MAX_ORDER_TEXT_CHARS = 24_000'));
 assert.ok(builder.includes('sourceText.length <= MAX_ORDER_TEXT_CHARS'));
 assert.ok(builder.includes('sourceText.isNotBlank() || hasImage'));
 assert.ok(builder.includes('customerName, phone, address, productName, quantity (number), totalPrice'));
+assert.ok(builder.includes('giá bán cho một sản phẩm, chưa nhân số lượng'));
 assert.ok(builder.includes('Phân tích đơn hàng sau thành JSON:'));
 assert.ok(builder.includes('Trích xuất thông tin đơn hàng từ hình ảnh đính kèm thành JSON.'));
 assert.ok(plugin.includes('public void buildOrderExtractionPrompt(PluginCall call)'));
