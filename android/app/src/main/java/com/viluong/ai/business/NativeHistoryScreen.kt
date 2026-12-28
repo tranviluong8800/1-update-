@@ -131,6 +131,9 @@ internal fun NativeHistoryScreen(
                 }
                 val dao = database.migrationDao()
                 database.runInTransaction { dao.insertRecords(listOf(record)) }
+                // Enqueue only after the encrypted Room transaction commits, so Drive never
+                // captures a pre-commit snapshot or backs up a rolled-back History change.
+                NativeDriveSyncScheduler.requestSync(context.applicationContext)
                 main.post { historyWriteError = "" }
             } catch (failure: Exception) {
                 main.post {
