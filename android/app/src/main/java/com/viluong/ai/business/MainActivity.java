@@ -1228,6 +1228,19 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
     }
 
     @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        // YouTube/Web video cannot be transferred to Media3 as an extracted
+        // stream. Keep its official IFrame visible in Android system PiP when
+        // the user presses Home, but never auto-enter while already in PiP.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            && !isInPictureInPictureMode()
+            && AiForegroundService.shouldAutoEnterVideoPictureInPicture()) {
+            enterVideoPictureInPicture();
+        }
+    }
+
+    @Override
     public void onPause() {
         activityResumed = false;
         if (nativeVideoSurfaceHost != null) nativeVideoSurfaceHost.hideTemporarily();
