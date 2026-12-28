@@ -1197,7 +1197,8 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean autoplay = call.getBoolean("autoplay", true);
         int volume = Math.max(0, Math.min(100, call.getInt("volume", 100)));
         boolean muted = call.getBoolean("muted", false);
-        float rate = (float) call.getDouble("playbackRate", 1.0);
+        Double playbackRate = call.getDouble("playbackRate", 1.0);
+        float rate = playbackRate == null ? 1.0f : playbackRate.floatValue();
         double startSeconds = Math.max(0, call.getDouble("startSeconds", 0.0));
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             call.reject("Activity Android không còn hoạt động."); return;
