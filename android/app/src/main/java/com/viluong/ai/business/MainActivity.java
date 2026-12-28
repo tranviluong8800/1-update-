@@ -1170,6 +1170,7 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
     public void onResume() {
         super.onResume();
         activityResumed = true;
+        if (nativeVideoSurfaceHost != null) nativeVideoSurfaceHost.refreshLastPosition();
         // Refresh the notification-reader tile after returning from system Settings.
         NotificationReaderTileService.requestTileSync(getApplicationContext());
         try {
@@ -1229,7 +1230,7 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
     @Override
     public void onPause() {
         activityResumed = false;
-        hideNativeVideoSurface();
+        if (nativeVideoSurfaceHost != null) nativeVideoSurfaceHost.hideTemporarily();
         uiHandler.removeCallbacks(pendingStartServiceRunnable);
         try {
             EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
