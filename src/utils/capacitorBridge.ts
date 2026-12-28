@@ -2283,6 +2283,7 @@ export interface EmbeddedBrowserEventPayload {
     | 'scroll'
     | 'tab_swipe'
     | 'image_long_press'
+    | 'text_long_press'
     | 'download_started'
     | 'download_error';
   url?: string;
@@ -2296,6 +2297,7 @@ export interface EmbeddedBrowserEventPayload {
   description?: string;
   packageHint?: string;
   direction?: 'next' | 'previous';
+  selectedText?: string;
 }
 
 export function supportsNativeEmbeddedBrowser(): boolean {
