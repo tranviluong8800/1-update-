@@ -31,6 +31,23 @@
 
    File phải có client Android cho `com.viluong.ai.business` và OAuth client loại `3` (Web client), được Google Services plugin sinh thành `default_web_client_id`.
 
+## Đồng bộ Firebase Native (Room ↔ Firestore)
+
+- Android dùng Firebase Authentication hiện có để lấy UID; dữ liệu chỉ nằm dưới `users/{uid}/native_sync/business_snapshot`.
+- WorkManager chạy một lượt khi ứng dụng mở và lặp lại tối thiểu mỗi 15 phút khi có mạng.
+- Room vẫn là dữ liệu làm việc ngoại tuyến. Worker so sánh mốc đồng bộ gần nhất; nếu cả thiết bị và đám mây cùng thay đổi, worker dừng và báo xung đột thay vì tự ghi đè.
+- Gói snapshot hiện giới hạn 700 KB để không chạm giới hạn kích thước tài liệu Firestore 1 MiB. Khi vượt giới hạn, dữ liệu Room không bị xóa hoặc rút gọn; cần chuyển sang đồng bộ từng bản ghi/chunk trước khi bật cho bộ dữ liệu lớn.
+- Bật **Cloud Firestore** trong Firebase Console của project `viluongbusiness-40c7f`.
+- Quy tắc `firestore.rules` giới hạn đọc/ghi theo UID Firebase. Triển khai bằng Firebase CLI sau khi đăng nhập đúng project:
+
+  ```bash
+  firebase use viluongbusiness-40c7f
+  firebase deploy --only firestore:rules
+  ```
+
+- Nếu chưa triển khai rules hoặc chưa bật Firestore, đồng bộ sẽ báo lỗi quyền/kết nối; dữ liệu Room và Google Drive backup hiện có vẫn được giữ nguyên.
+- Bản đồng bộ hiện áp dụng cho đơn hàng, khách hàng và kho hàng. Đây là snapshot đồng bộ có kiểm soát xung đột, chưa phải realtime listener và chưa đồng bộ toàn bộ lịch sử/trợ lý/cài đặt.
+
 ## Đồng bộ và build
 
 ```bash
