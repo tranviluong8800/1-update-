@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isProductSearchIntent } from '../src/utils/browserActionEngine';
+import { extractBrowserSearchQueryFromUrl, isProductSearchIntent } from '../src/utils/browserActionEngine';
 const app = readFileSync('src/App.tsx', 'utf8');
 const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
@@ -55,6 +55,22 @@ assert.equal(isProductSearchIntent('máy ép đế giày'), true, 'Shoe-factory 
 assert.equal(isProductSearchIntent('tin tức ngành giày dép'), false, 'News about the footwear industry must not show shopping controls.');
 assert.equal(isProductSearchIntent('hướng dẫn làm túi xách'), false, 'Tutorial queries must not show shopping controls.');
 assert.equal(isProductSearchIntent('YouTube'), false, 'General website/video searches must not show shopping controls.');
+assert.equal(
+  extractBrowserSearchQueryFromUrl('https://www.google.com/search?q=site%3Azalo.me+YouTube'),
+  'site:zalo.me YouTube',
+  'A Google query typed inside the native WebView must update the active browser query.'
+);
+assert.equal(
+  extractBrowserSearchQueryFromUrl('https://www.youtube.com/results?search_query=gi%C3%A0y+d%C3%A9p'),
+  'giày dép',
+  'A YouTube results page must expose its latest search term.'
+);
+assert.equal(
+  extractBrowserSearchQueryFromUrl('https://www.youtube.com/watch?v=abcdefghijk'),
+  null,
+  'Opening a video result must not replace the prior search query with an empty value.'
+);
+assert.match(miniBrowser, /extractBrowserSearchQueryFromUrl\(payload\.url\)/, 'Native page navigation must refresh the query used for product-control visibility.');
 
 assert.match(activity, /installBrowserBackConfirmation/, 'MainActivity must install AndroidX Back dispatcher handling.');
 assert.match(activity, /new AlertDialog\.Builder\(MainActivity\.this\)/, 'System Back on Web must ask before closing.');
