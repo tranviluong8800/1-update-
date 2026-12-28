@@ -866,6 +866,7 @@ export default function App() {
   const [previewOpts, setPreviewOpts] = useState<{
     openBluetooth?: boolean;
     autoSaveJpg?: boolean;
+    autoSavePdf?: boolean;
   }>({});
   const [weather, setWeather] = useState<WeatherState | null>(() => {
     const cached = loadStorage<WeatherState | null>('vl_weather_snapshot', null);
@@ -5608,7 +5609,7 @@ export default function App() {
         persistNativeShellActionResult('invoice:exportPdf', { message: 'Đơn hàng không hợp lệ.' });
         return;
       }
-      setPreviewOpts({ openBluetooth: false, autoSaveJpg: false });
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: false, autoSavePdf: true });
       setPreviewOrder(item.order as Order);
       persistNativeShellActionResult('invoice:exportPdf', { message: 'Đã mở hóa đơn. Chọn Xuất PDF trong cửa sổ hóa đơn.' });
     },
@@ -7664,6 +7665,7 @@ export default function App() {
           settings={settings}
           initialOpenBluetooth={previewOpts.openBluetooth}
           autoSaveJpg={previewOpts.autoSaveJpg}
+          autoSavePdf={previewOpts.autoSavePdf}
           onClose={() => {
             setPreviewOrder(null);
             setPreviewOpts({});
