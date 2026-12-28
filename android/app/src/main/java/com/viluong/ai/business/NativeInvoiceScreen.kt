@@ -485,6 +485,12 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                             OutlinedButton(onClick = { printSelected("invoice:printAndroid") }, modifier = Modifier.fillMaxWidth()) {
                                 Text("In qua Android Print Manager")
                             }
+                            OutlinedButton(onClick = { printSelected("invoice:exportPdf") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Xuất hóa đơn PDF")
+                            }
+                            OutlinedButton(onClick = { printSelected("invoice:exportJpg") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Lưu hóa đơn JPG")
+                            }
                             if (printStatus.isNotBlank()) Text(printStatus, color = GlassCyan, fontSize = 11.sp)
                         }
                     }
