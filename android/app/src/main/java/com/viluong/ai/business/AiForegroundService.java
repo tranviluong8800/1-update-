@@ -262,6 +262,43 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
+    /**
+     * Package replacement terminates the old process without running the normal AudioRecord
+     * worker cleanup. Clear only that stale in-use marker so an app update is not mistaken
+     * for a native crash. Preserve the user's assistant switches, permissions and real hardware
+     * failure latch; only undo the synthetic unclean-shutdown error created from this marker.
+     */
+    public static void prepareForPackageReplacement(Context context) {
+        if (context == null) return;
+        try {
+            Context app = context.getApplicationContext();
+            SharedPreferences prefs = app.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String savedError = prefs.getString(KEY_AUDIO_RECORD_ERROR, "");
+            boolean hadActiveMarker = prefs.getBoolean(KEY_AUDIO_ENGINE_ACTIVE, false);
+            SharedPreferences.Editor editor = prefs.edit().remove(KEY_AUDIO_ENGINE_ACTIVE);
+            String crashGuardMessage = "Lần chạy trước kết thúc bất thường khi AudioRecord/KWS đang hoạt động.";
+            boolean wasOnlyUpdateShutdownGuard = savedError != null && savedError.startsWith(crashGuardMessage);
+            if (wasOnlyUpdateShutdownGuard) {
+                editor.putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
+                    .putString(KEY_AUDIO_RECORD_ERROR, "");
+                audioRecordDisabled = false;
+                audioRecordHealthy = false;
+                lastAudioRecordError = "";
+                OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+                if (existingKws != null) existingKws.resetFailedInitialization();
+            }
+            editor.commit();
+            // A concurrent component may already have called loadConfig before this receiver.
+            // Force the next read to use the repaired persisted state.
+            audioStartupGuardChecked = false;
+            Log.i(TAG, "Package replacement recovery: staleAudioMarker=" + hadActiveMarker
+                + " clearedSyntheticCrashGuard=" + wasOnlyUpdateShutdownGuard
+                + "; user assistant preferences preserved.");
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not prepare assistant state after package replacement", error);
+        }
+    }
+
     public static void loadConfig(Context context) {
         if (context == null) return;
         try {
