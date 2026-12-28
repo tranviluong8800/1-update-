@@ -668,7 +668,13 @@ internal fun NativeAssistantScreen(
             if (busy) item { Text("Trợ lý đang xử lý...", color = TextMuted, fontSize = 11.sp) }
         }
         if (orderImageLabel.isNotBlank()) {
-            Text(orderImageLabel, color = GlassCyan, fontSize = 11.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(orderImageLabel, color = GlassCyan, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    orderImageBase64 = ""
+                    orderImageLabel = ""
+                }) { Text("Bỏ ảnh") }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             OutlinedTextField(
@@ -697,7 +703,7 @@ internal fun NativeAssistantScreen(
                     Text("Điện thoại: ${order.phone.ifBlank { "Chưa có" }}", color = TextPrimary)
                     Text("Sản phẩm: ${order.productName.ifBlank { "Chưa rõ" }}", color = TextPrimary)
                     Text("Số lượng: ${order.quantity ?: 1}", color = TextPrimary)
-                    Text("Tổng tiền: ${order.totalPrice?.toLong()?.toString() ?: "Chưa rõ"} đ", color = TextPrimary)
+                    Text("Đơn giá: ${order.totalPrice?.toLong()?.toString() ?: "Chưa rõ"} đ", color = TextPrimary)
                     Text("Đặt cọc: ${order.depositAmount?.toLong()?.toString() ?: "0"} đ", color = TextPrimary)
                     if (order.shippingFee != null) Text("Phí giao: ${order.shippingFee.toLong()} đ", color = TextPrimary)
                     Text("Dữ liệu chỉ được điền vào biểu mẫu. Đơn chưa được lưu.", color = TextMuted, fontSize = 11.sp)
