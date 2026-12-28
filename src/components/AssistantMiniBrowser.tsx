@@ -2299,7 +2299,7 @@ export const AssistantMiniBrowser = forwardRef<
             {savedPages.length === 0 ? <p className="text-[11px] app-text-muted">Chưa có trang web yêu thích.</p> : savedPages.slice(0, 8).map((item) => (
               <div key={item.id} className="flex items-center gap-2 rounded-xl bg-slate-100/70 dark:bg-slate-800/70 px-2.5 py-2">
                 <button type="button" onClick={() => { runSearch(item.url); setShowWebSettings(false); }} className="min-w-0 flex-1 text-left text-[11px] font-bold truncate">{item.title || item.url}</button>
-                <button type="button" onClick={() => setSavedPages((previous) => { const next = previous.filter((p) => p.id !== item.id); try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore */ } return next; })} aria-label="Xóa trang đã lưu" className="rounded-lg p-1 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => setSavedPages((previous) => { const next = previous.filter((p) => p.id !== item.id); if (!useNativeWv) { try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore */ } } return next; })} aria-label="Xóa trang đã lưu" className="rounded-lg p-1 text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             ))}
           </div>
