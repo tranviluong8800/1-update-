@@ -415,49 +415,6 @@ export function deleteInvoiceLayout(id: string): SavedInvoiceLayout[] {
   return next;
 }
 
-export interface SavedInvoiceLayout {
-  id: string;
-  name: string;
-  savedAt: string;
-  options: PrintOptionsConfig;
-}
-
-export function getSavedInvoiceLayouts(): SavedInvoiceLayout[] {
-  try {
-    const raw = localStorage.getItem(CUSTOM_INVOICE_LAYOUTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is SavedInvoiceLayout =>
-      Boolean(item && typeof item.id === 'string' && typeof item.name === 'string' &&
-        item.options && typeof item.options === 'object')
-    ).slice(0, 30);
-  } catch {
-    return [];
-  }
-}
-
-export function saveInvoiceLayout(layout: SavedInvoiceLayout): SavedInvoiceLayout[] {
-  const layouts = getSavedInvoiceLayouts().filter((item) => item.id !== layout.id);
-  const next = [layout, ...layouts].slice(0, 30);
-  try {
-    localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next));
-  } catch {
-    throw new Error('Không thể lưu mẫu riêng. Bộ nhớ ứng dụng có thể đã đầy.');
-  }
-  return next;
-}
-
-export function deleteInvoiceLayout(id: string): SavedInvoiceLayout[] {
-  const next = getSavedInvoiceLayouts().filter((item) => item.id !== id);
-  try {
-    localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next));
-  } catch {
-    // Keep the in-memory list usable even if storage is unavailable.
-  }
-  return next;
-}
-
 export const THERMAL_PRINTER_SERVICE_UUIDS = [
   '000018f0-0000-1000-8000-00805f9b34fb',
   '49535343-fe7d-4ae5-8fa9-9fafd205e455',
