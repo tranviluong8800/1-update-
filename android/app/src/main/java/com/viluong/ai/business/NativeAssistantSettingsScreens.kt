@@ -2212,7 +2212,7 @@ internal fun NativeSettingsScreen(uid: String) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Icon(Icons.Rounded.Layers, null); Text("Cấp quyền hiển thị trên ứng dụng khác") }
+            ) { Icon(Icons.Rounded.Visibility, null); Text("Cấp quyền hiển thị trên ứng dụng khác") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.BatteryChargingFull, null, tint = GlassCyan)
                 Text("HONOR / MagicOS: cho phép tự khởi chạy và chạy nền trong Quản lý pin.", color = TextMuted, fontSize = 11.sp)
