@@ -793,6 +793,16 @@ export interface NativeDataMigrationPlugin {
     customers: Array<Record<string, unknown>>;
     inventory: Array<Record<string, unknown>>;
   }>;
+  applyNativeBusinessDelta: (options: { uid: string; delta: {
+    orders: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+    customers: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+    inventory: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+  } }) => Promise<{
+    uid: string;
+    orders: Array<Record<string, unknown>>;
+    customers: Array<Record<string, unknown>>;
+    inventory: Array<Record<string, unknown>>;
+  }>;
   saveNativeOrder: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
   recordNativeOrderPayment: (options: { uid: string; orderId: string; receipt: Record<string, unknown> }) => Promise<{ saved: boolean; record: Record<string, unknown> }>;
   deleteNativeOrder: (options: { uid: string; id: string; expectedVersion?: number }) => Promise<{ deleted: boolean; id: string }>;
@@ -853,6 +863,16 @@ export async function nativeGetBusinessSnapshotFromRoom(uid: string) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
   return NativeDataMigration.getNativeBusinessSnapshot({ uid: normalizedUid });
+}
+
+export async function nativeApplyBusinessDelta(uid: string, delta: {
+  orders: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+  customers: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+  inventory: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
+}) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.applyNativeBusinessDelta({ uid: normalizedUid, delta });
 }
 
 export async function nativeSaveOrderToRoom(uid: string, record: Record<string, unknown>) {
