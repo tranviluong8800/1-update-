@@ -46,12 +46,25 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativePlugin).toContain('buildAssistantTurnPromptFromRoom');
     expect(nativePlugin).toContain('currentFirebaseUid()');
     expect(nativePlugin).toContain('authenticatedUid.equals(requestedUid)');
-    expect(nativePlugin).toContain('migration == null || !migration.verified || dao.countStaging(requestedUid) != 0');
+    expect(nativePlugin).toContain('boolean verifiedMigration = migration != null');
+    expect(nativePlugin).toContain('hasVerifiedRoomBusinessSnapshot');
+    expect(nativePlugin).toContain('matchesAssistantSnapshot');
+    expect(nativePlugin).toContain('authenticatedUid.equals(currentFirebaseUid())');
+    expect(nativePlugin).toContain('dao.getRecordByKey(uid, "vl_orders")');
+    expect(nativePlugin).toContain('NativePayloadCipher.decrypt(snapshot.payloadIv, snapshot.payloadCiphertext)');
     expect(nativePlugin).toContain('repository.orders(requestedUid)');
     expect(nativePlugin).toContain('repository.customers(requestedUid)');
     expect(nativePlugin).toContain('repository.inventory(requestedUid)');
     expect(nativePlugin).toContain('TimeZone.getTimeZone("UTC")');
     expect(salesRepository).toContain('NativePayloadCipher.decrypt');
+  });
+
+  test('verifies encrypted snapshot parity for first-login Room imports and rechecks account identity', () => {
+    expect(nativePlugin).toContain('if (uid == null || uid.trim().isEmpty() || dao.countStaging(uid) != 0) return false');
+    expect(nativePlugin).toContain('source.length() != roomRows.size()');
+    expect(nativePlugin).toContain('sourceById.put(id, item) != null');
+    expect(nativePlugin).toContain('Double.isFinite(sourceValue)');
+    expect(nativePlugin).toContain('resolveRoomContextUnavailable(call)');
   });
 
   test('keeps existing React-derived context as fallback until Room migration is verified', () => {

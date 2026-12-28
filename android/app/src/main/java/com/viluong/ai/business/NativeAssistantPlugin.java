@@ -104,15 +104,27 @@ public final class NativeAssistantPlugin extends Plugin {
             try {
                 NativeBusinessDatabase db = NativeBusinessDatabase.getInstance(getContext().getApplicationContext());
                 NativeMigrationDao dao = db.migrationDao();
-                NativeMigrationStateEntity migration = dao.getMigrationState(requestedUid);
-                if (migration == null || !migration.verified || dao.countStaging(requestedUid) != 0) {
-                    JSObject unavailable = new JSObject();
-                    unavailable.put("ready", false);
-                    call.resolve(unavailable);
+                // Firebase identity can change while this request waits in the shared Room queue.
+                if (!authenticatedUid.equals(currentFirebaseUid())) {
+                    resolveRoomContextUnavailable(call);
                     return;
                 }
 
+                NativeMigrationStateEntity migration = dao.getMigrationState(requestedUid);
                 NativeSalesRepository repository = new NativeSalesRepository(db);
+                boolean verifiedMigration = migration != null
+                    && migration.verified
+                    && dao.countStaging(requestedUid) == 0;
+                // The one-time Native login trampoline imports the three typed datasets
+                // through NativeSalesRepository before the legacy snapshot marker exists.
+                // Verify its encrypted vl_* mirrors against Room before using that path.
+                boolean verifiedBusinessMirror = hasVerifiedRoomBusinessSnapshot(
+                    requestedUid, dao, repository
+                );
+                if (!verifiedMigration && !verifiedBusinessMirror) {
+                    resolveRoomContextUnavailable(call);
+                    return;
+                }
                 java.text.SimpleDateFormat utcDate = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
                 utcDate.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
                 String todayUtc = utcDate.format(new java.util.Date());
@@ -147,15 +159,105 @@ public final class NativeAssistantPlugin extends Plugin {
                     .put("stockCount", stockCount)
                     .put("customers", customerRows);
                 JSONObject result = NativeAssistantTurnPromptBuilder.build(request);
+                // Re-check after decrypting/building so a late account switch cannot
+                // return one account's Room data into another account's assistant turn.
+                if (!authenticatedUid.equals(currentFirebaseUid())) {
+                    resolveRoomContextUnavailable(call);
+                    return;
+                }
                 result.put("ready", true);
                 call.resolve(new JSObject(result.toString()));
             } catch (Throwable error) {
                 android.util.Log.w("NativeAssistant", "Room context unavailable (" + error.getClass().getSimpleName() + ").");
-                JSObject unavailable = new JSObject();
-                unavailable.put("ready", false);
-                call.resolve(unavailable);
+                resolveRoomContextUnavailable(call);
             }
         });
+    }
+
+    private void resolveRoomContextUnavailable(PluginCall call) {
+        JSObject unavailable = new JSObject();
+        unavailable.put("ready", false);
+        call.resolve(unavailable);
+    }
+
+    /**
+     * Verify the encrypted canonical vl_* snapshots still match the UID-scoped
+     * Room rows. This also admits the first-login migration path, which restores
+     * typed Room tables through NativeSalesRepository without a legacy state row.
+     */
+    private boolean hasVerifiedRoomBusinessSnapshot(
+        String uid,
+        NativeMigrationDao dao,
+        NativeSalesRepository repository
+    ) throws Exception {
+        if (uid == null || uid.trim().isEmpty() || dao.countStaging(uid) != 0) return false;
+        return matchesAssistantSnapshot(
+                dao.getRecordByKey(uid, "vl_orders"),
+                repository.orders(uid),
+                new String[] {"createdAt"},
+                new String[] {"totalPrice", "remainingAmount"}
+            )
+            && matchesAssistantSnapshot(
+                dao.getRecordByKey(uid, "vl_customers"),
+                repository.customers(uid),
+                new String[] {"name", "phone"},
+                new String[0]
+            )
+            && matchesAssistantSnapshot(
+                dao.getRecordByKey(uid, "vl_inventory"),
+                repository.inventory(uid),
+                new String[0],
+                new String[] {"stock"}
+            );
+    }
+
+    private boolean matchesAssistantSnapshot(
+        NativeRecordEntity snapshot,
+        java.util.List<JSONObject> roomRows,
+        String[] textFields,
+        String[] numericFields
+    ) throws Exception {
+        if (snapshot == null || snapshot.recordKey == null || snapshot.uid == null) return false;
+        String raw;
+        if (snapshot.payloadIv != null && !snapshot.payloadIv.isEmpty()) {
+            if (snapshot.payloadCiphertext == null || snapshot.payloadCiphertext.isEmpty()) return false;
+            raw = NativePayloadCipher.decrypt(snapshot.payloadIv, snapshot.payloadCiphertext);
+        } else {
+            raw = snapshot.payloadJson;
+        }
+        if (raw == null || raw.trim().isEmpty()) return false;
+        org.json.JSONArray source = new org.json.JSONArray(raw);
+        if (source.length() != roomRows.size()) return false;
+
+        java.util.Map<String, JSONObject> sourceById = new java.util.HashMap<>();
+        for (int index = 0; index < source.length(); index++) {
+            JSONObject item = source.optJSONObject(index);
+            if (item == null) return false;
+            String id = item.optString("id", "").trim();
+            if (id.isEmpty() || sourceById.put(id, item) != null) return false;
+        }
+
+        java.util.Set<String> matchedIds = new java.util.HashSet<>();
+        for (JSONObject roomRow : roomRows) {
+            String id = roomRow.optString("id", "").trim();
+            JSONObject sourceRow = sourceById.get(id);
+            if (id.isEmpty() || sourceRow == null || !matchedIds.add(id)) return false;
+            for (String field : textFields) {
+                if (!sourceRow.optString(field, "").equals(roomRow.optString(field, ""))) return false;
+            }
+            for (String field : numericFields) {
+                boolean sourceHasValue = sourceRow.has(field) && !sourceRow.isNull(field);
+                boolean roomHasValue = roomRow.has(field) && !roomRow.isNull(field);
+                if (sourceHasValue != roomHasValue) return false;
+                if (sourceHasValue) {
+                    double sourceValue = sourceRow.optDouble(field, Double.NaN);
+                    double roomValue = roomRow.optDouble(field, Double.NaN);
+                    if (!Double.isFinite(sourceValue) || !Double.isFinite(roomValue)
+                        || Double.compare(sourceValue, roomValue) != 0) return false;
+                }
+            }
+        }
+        return matchedIds.size() == sourceById.size();
     }
 
     /** Match caller-supplied UID to the native Firebase Authentication session. */
