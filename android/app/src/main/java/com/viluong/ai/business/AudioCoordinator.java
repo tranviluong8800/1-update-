@@ -1759,19 +1759,26 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 return;
             }
 
-            if (wakeAudioRecordActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES) {
+            // Read both ownership signals. The service owns the physical AudioRecord;
+            // this coordinator flag can briefly lag while the worker is stopping/releasing.
+            // Also wait for the capture worker to exit so no in-flight read can overlap
+            // the platform SpeechRecognizer microphone session.
+            boolean wakeCaptureStillActive = wakeAudioRecordActive
+                || AiForegroundService.isWakeAudioRecordActive()
+                || AiForegroundService.isAudioMonitorThreadAlive();
+            if (wakeCaptureStillActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES) {
                 wakeReleasePendingForSpeech = true;
                 AiForegroundService.setWakeListenerPaused(true);
                 mainHandler.postDelayed(() -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries + 1, diagnosticSessionId), WAKE_MIC_RELEASE_RETRY_MS);
                 return;
             }
-            if (wakeAudioRecordActive) {
+            if (wakeCaptureStillActive) {
                 // Fail closed: a second recognizer must not contend with a recorder
-                // that has not confirmed release. The normal callback path reports
-                // the failure and restores the appropriate wake/listening state.
+                // or capture worker that has not confirmed complete shutdown.
                 wakeReleasePendingForSpeech = false;
                 logMicStep(requestedLogSessionId, 12, "wake_mic_release_timeout",
-                    "AudioRecord still active after " + MAX_WAKE_MIC_RELEASE_RETRIES + " retries; SpeechRecognizer not started");
+                    "Wake AudioRecord/worker still active after " + MAX_WAKE_MIC_RELEASE_RETRIES
+                        + " retries; SpeechRecognizer not started");
                 if (callback != null) {
                     callback.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
                 }
