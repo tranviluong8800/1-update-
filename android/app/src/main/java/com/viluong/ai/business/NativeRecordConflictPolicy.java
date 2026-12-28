@@ -53,8 +53,13 @@ final class NativeRecordConflictPolicy {
         try {
             JSONObject left = new JSONObject(a.toString());
             JSONObject right = new JSONObject(b.toString());
-            left.remove("baseVersion");
-            right.remove("baseVersion");
+            // Concurrency metadata describes the write, not business content.
+            // Ignoring it lets an explicitly accepted incoming version pass the
+            // next restore preflight without hiding real field-level differences.
+            for (String key : new String[] {"baseVersion", "version", "updatedAt", "updatedBy"}) {
+                left.remove(key);
+                right.remove(key);
+            }
             return left.toString().equals(right.toString());
         } catch (Exception ignored) {
             return false;
