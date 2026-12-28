@@ -27,9 +27,21 @@ public final class NativeBrowserSearchEngine {
 
     private static double parseNumber(String raw) {
         if (raw == null || raw.trim().isEmpty()) return 0;
-        String digits = raw.replaceAll("[^0-9]", "");
-        if (digits.isEmpty()) return 0;
-        try { return Double.parseDouble(digits); } catch (Exception ignored) { return 0; }
+        String value = raw.trim().replace(" ", "");
+        int dot = value.lastIndexOf('.');
+        int comma = value.lastIndexOf(',');
+        if (dot >= 0 && comma >= 0) {
+            char decimal = dot > comma ? '.' : ',';
+            int decimalAt = Math.max(dot, comma);
+            if (value.length() - decimalAt - 1 == 3) value = value.replace(".", "").replace(",", "");
+            else if (decimal == '.') value = value.replace(",", "");
+            else value = value.replace(".", "").replace(',', '.');
+        } else if (dot >= 0 || comma >= 0) {
+            int separator = Math.max(dot, comma);
+            if (value.length() - separator - 1 == 3) value = value.replace(".", "").replace(",", "");
+            else value = value.replace(',', '.');
+        }
+        try { return Double.parseDouble(value); } catch (Exception ignored) { return 0; }
     }
 
     private static double priceOf(JSONObject item) {
