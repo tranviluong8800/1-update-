@@ -51,7 +51,7 @@ assert.match(notificationTts, /@Volatile private var speaking = false/);
 assert.match(notificationTts, /fun isSpeakingOrEchoCooldown\(\): Boolean/);
 assert.match(notificationTts, /System\.currentTimeMillis\(\) - lastFinishedAtMs < 1400L/);
 assert.match(notificationTts, /lastFinishedAtMs = System\.currentTimeMillis\(\)/);
-assert.match(coordinator, /isAnyTtsSpeaking\(\) \|\| NotificationTtsQueue\.isSpeakingOrEchoCooldown\(\)/);
+assert.match(coordinator, /isAnyTtsSpeaking\(\) \|\| isNotificationAudioBlockingMicrophone\(\)/);
 
 // Manual and system SpeechRecognizer sessions must wait for the dedicated
 // NotificationTtsQueue as well as AudioCoordinator's shared notification queue.
