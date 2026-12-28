@@ -115,6 +115,8 @@ internal class NativeFirebaseSyncWorker(
                 throw IllegalStateException("Tài khoản Firebase đổi trước khi ghi Room.")
             }
             repository.restoreSnapshot(uid, orders, customers, inventory)
+            // Restore and local CRUD share one serial executor, so the timestamp
+            // after the atomic restore cannot mask a later queued local edit.
             markSynced(uid, System.currentTimeMillis(), "Đã tải dữ liệu Firebase về Room.")
         } else {
             publishStatus(uid, true, "Room và Firebase đã đồng bộ.")
