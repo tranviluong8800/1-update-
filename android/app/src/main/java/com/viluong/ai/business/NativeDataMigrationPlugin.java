@@ -1123,6 +1123,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                 // The accepted business mutation and conflict-ledger status commit or
                 // roll back together; never show a resolved conflict for unapplied data.
                 upsertRawRecord(uid, "vl_data_conflicts", conflicts.toString());
+                return null;
             });
             try {
                 NativeDriveSyncScheduler.requestSync(getContext());
