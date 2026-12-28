@@ -83,8 +83,8 @@ public final class NativeDriveBackupWorker extends Worker {
 
             String folderId = ensureFolder(token, uid, "ViLuongBUSINESS", "");
             folderId = ensureFolder(token, uid, "Backup", folderId);
-            String date = utcDate();
-            String fileName = "ViLuongBUSINESS Native Backup " + date + ".json";
+            String date = localBackupDate();
+            String fileName = "ViLuongBUSINESS backup " + date + ".json";
             String fileId = findFile(token, uid, folderId, fileName);
             if (fileId.isEmpty()) {
                 JSONObject metadata = new JSONObject();
@@ -296,10 +296,10 @@ public final class NativeDriveBackupWorker extends Worker {
         }
     }
 
-    private String utcDate() {
-        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.US);
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
-        return format.format(new Date());
+    private String localBackupDate() {
+        // Match googleDriveSync.ts so the existing Drive backup list and restore UI
+        // recognize the same per-day backup rather than a parallel archive.
+        return new SimpleDateFormat("ddMMyyyy", Locale.US).format(new Date());
     }
 
     private static final class AuthRequiredException extends Exception {}
