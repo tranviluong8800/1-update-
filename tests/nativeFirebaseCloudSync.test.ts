@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const worker = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeFirebaseSyncWorker.kt',
+  'utf8',
+);
+const gradle = readFileSync('android/app/build.gradle', 'utf8');
+const main = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+const rules = readFileSync('firestore.rules', 'utf8');
+const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
+
+assert.ok(gradle.includes("implementation 'com.google.firebase:firebase-firestore'"));
+assert.ok(gradle.includes("implementation 'androidx.work:work-runtime:2.10.5'"));
+assert.ok(worker.includes('FirebaseAuth.getInstance().currentUser?.uid'));
+assert.ok(worker.includes('.collection("users").document(uid)'));
+assert.ok(worker.includes('.collection("native_sync").document("business_snapshot")'));
+assert.ok(worker.includes('localChanged && remoteChanged'));
+assert.ok(worker.includes('tạm dừng để tránh mất dữ liệu'));
+assert.ok(worker.includes('MAX_DOCUMENT_BYTES = 700 * 1024'));
+assert.ok(worker.includes('repository.restoreSnapshot(uid, orders, customers, inventory)'));
+assert.ok(worker.includes('Tasks.await(document.set(payload)'));
+assert.ok(worker.includes('last_sync_'));
+assert.ok(worker.includes('PeriodicWorkRequestBuilder<NativeFirebaseSyncWorker>(15, TimeUnit.MINUTES)'));
+assert.ok(main.includes('NativeCloudSyncScheduler.schedule'));
+assert.equal(firebase.firestore.rules, 'firestore.rules');
+assert.ok(rules.includes('request.auth.uid == userId'));
+assert.ok(rules.includes('allow read, write: if false'));
+console.log('Native Firebase Room sync guard contracts passed.');
