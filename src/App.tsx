@@ -6212,7 +6212,9 @@ export default function App() {
             : '';
           const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5'
             ? options.paperSize
-            : `${options.paperSize === '58mm' ? 58 : options.paperSize === '110mm' ? 110 : 80}mm auto`;
+            : options.paperSize === '100x150mm'
+              ? '100mm 150mm'
+              : `${options.paperSize === '58mm' ? 58 : options.paperSize === '110mm' ? 110 : options.paperSize === 'custom' ? options.customWidthMm : 80}mm auto`;
           const invoiceText = lines.map(escapeHtml).join('\n');
           const copiesHtml = Array.from({ length: options.copies === 2 ? 2 : 1 }, (_, index) => `
             <main class="invoice-copy">
