@@ -2194,31 +2194,16 @@ export function buildPlaceCardsFromQuery(
   query: string,
   places?: Array<{ title: string; uri: string }>
 ): AssistantPlaceCard[] {
-  if (places && places.length > 0) {
-    return places.slice(0, 5).map((p, idx) => ({
-      name: p.title,
-      rating: (4.6 - idx * 0.1).toFixed(1),
-      reviews: `${180 + idx * 75} đánh giá`,
-      status: 'Đang mở cửa · Đóng cửa lúc 23:30',
-      address: 'TP. Hồ Chí Minh',
-      image: getPlaceCategoryImage(p.title, query, idx),
-      phone: '0909123456',
-      website: p.uri,
-      directionsQuery: `${p.title} ${query}`,
-    }));
-  }
-  return [
-    {
-      name: 'Quán Ốc Gió — Bình Tân',
-      rating: '4.7',
-      reviews: '428 đánh giá',
-      status: 'Đang mở cửa · Tới 00:00',
-      address: 'Đường Tên Lửa, Bình Trị Đông B, Bình Tân, TP.HCM',
-      image: getPlaceCategoryImage('Quán Ốc Gió', query, 0),
-      phone: '0908334455',
-      website: 'https://www.google.com/maps/search/?api=1&query=Oc+Gio+Binh+Tan',
-      directionsQuery: 'Ốc Gió Bình Tân TP.HCM',
-    },
-  ];
-      }
-    
+  // Only render places returned by a real lookup. Never fabricate businesses,
+  // ratings, review counts, opening hours, addresses, or phone numbers.
+  if (!places || places.length === 0) return [];
+
+  return places.slice(0, 5).map((place, idx) => ({
+    name: place.title,
+    status: 'Chưa có dữ liệu giờ mở cửa',
+    address: 'Chưa có dữ liệu địa chỉ',
+    image: getPlaceCategoryImage(place.title, query, idx),
+    website: place.uri,
+    directionsQuery: `${place.title} ${query}`,
+  }));
+}
