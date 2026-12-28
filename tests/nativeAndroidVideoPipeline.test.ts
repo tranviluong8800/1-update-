@@ -49,9 +49,9 @@ assert.match(activity, /@Override protected void onStop\(\)[\s\S]*?if \(!isChang
   'Rotation must not detach the native video surface as if playback were being closed.');
 assert.match(service, /@Override public void onTaskRemoved\(@Nullable Intent rootIntent\)[\s\S]*?super\.onTaskRemoved\(rootIntent\)/,
   'Removing the app task from Recents must not stop an active direct-video MediaSession; explicit Stop remains the user stop path.');
-assert.doesNotMatch(service.match(/@Override public void onTaskRemoved\(@Nullable Intent rootIntent\)[\\s\\S]*?\\n    }/)?.[0] || '', /stopAndClear/,
-  'Task removal must not clear the shared Media3 playback session.');
+assert.match(service, /@Override public void onTaskRemoved\(@Nullable Intent rootIntent\)[\s\S]*?super\.onTaskRemoved\(rootIntent\)\s*\}/,
+  'Task removal must leave the active Media3 session running instead of stopping the video.');
 assert.match(activity, /@Override protected void onDestroy\(\)[\s\S]*?params\.screenBrightness = initialScreenBrightness/,
   "Destroying the native video Activity must restore the user's previous screen brightness.");
 
-console.log('Native Android video pipeline and rotation lifecycle contract: 17 assertions passed.');
+console.log('Native Android video pipeline and rotation lifecycle contract: 18 assertions passed.');
