@@ -59,6 +59,18 @@ describe('Native assistant turn prompt builder', () => {
     expect(salesRepository).toContain('NativePayloadCipher.decrypt');
   });
 
+  test('preserves existing aggregate truncation semantics for fractional Room values', () => {
+    expect(nativePlugin).toContain('double revenueToday = 0d;');
+    expect(nativePlugin).toContain('double totalDebt = 0d;');
+    expect(nativePlugin).toContain('double stockCount = 0d;');
+    expect(nativePlugin).toContain('revenueToday += order.optDouble("totalPrice", 0d);');
+    expect(nativePlugin).toContain('totalDebt += Math.max(0d, order.optDouble("remainingAmount", 0d));');
+    expect(nativePlugin).toContain('stockCount += item.optDouble("stock", 0d);');
+    expect(nativePlugin).not.toContain('Math.round(order.optDouble("totalPrice", 0d))');
+    expect(nativePlugin).not.toContain('Math.round(Math.max(0d, order.optDouble("remainingAmount", 0d)))');
+    expect(nativePlugin).not.toContain('Math.round(item.optDouble("stock", 0d))');
+  });
+
   test('verifies encrypted snapshot parity for first-login Room imports and rechecks account identity', () => {
     expect(nativePlugin).toContain('if (uid == null || uid.trim().isEmpty() || dao.countStaging(uid) != 0) return false');
     expect(nativePlugin).toContain('source.length() != roomRows.size()');
