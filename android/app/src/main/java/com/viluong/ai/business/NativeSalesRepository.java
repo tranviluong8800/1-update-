@@ -170,7 +170,7 @@ public final class NativeSalesRepository {
         String customerName = customer.optString("name", "").trim();
         if (customerName.isEmpty()) throw new IllegalArgumentException("Thiếu tên khách hàng.");
         String newPhone = customer.optString("phone", "").trim();
-        if (newPhone.isEmpty() || !NativeCustomerPhoneMatcher.isRealVietnameseNumber(newPhone)) {
+        if (newPhone.isEmpty() || !NativeCustomerPhoneMatcher.isValidVietnameseNumber(newPhone)) {
             throw new IllegalArgumentException("Số điện thoại khách hàng chưa hợp lệ.");
         }
         List<JSONObject> customers = customers(uid);
