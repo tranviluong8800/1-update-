@@ -8,7 +8,7 @@ import java.util.List;
 
 @Dao
 public interface NativeMigrationDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE) void insertStaging(List<NativeStagingRecordEntity> rows);
+    @Insert(onConflict = OnConflictStrategy.ABORT) void insertStaging(List<NativeStagingRecordEntity> rows);
     @Query("DELETE FROM native_staging_records WHERE uid = :uid") void clearStaging(String uid);
     @Query("SELECT * FROM native_staging_records WHERE uid = :uid ORDER BY recordKey ASC, chunkIndex ASC") List<NativeStagingRecordEntity> getStaging(String uid);
     @Insert(onConflict = OnConflictStrategy.REPLACE) void insertRecords(List<NativeRecordEntity> rows);
