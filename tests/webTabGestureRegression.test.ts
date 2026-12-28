@@ -18,7 +18,7 @@ assert.match(activity, /if \(EmbeddedBrowserManager\.getInstance\(\)\.goBackSync
 
 assert.match(miniBrowser, /aria-label="Xóa nội dung tìm kiếm"/, 'Address bar must expose a clear-text X control.');
 assert.match(miniBrowser, /inputValue: ''/, 'Clear control must empty the input without closing the page.');
-assert.match(miniBrowser, /type="submit"[\\s\\S]*?aria-label="Tìm kiếm"/, 'Address bar must provide an explicit search submit control.');
+assert.ok(miniBrowser.includes('type="submit" aria-label="Tìm kiếm"'), 'Address bar must provide an explicit search submit control.');
 assert.match(miniBrowser, /<Search className="h-4 w-4" \/>/, 'Search submit control must show a magnifier icon.');
 assert.doesNotMatch(miniBrowser, /rounded-lg px-1\.5 py-1 text-\[10px\].*Kết quả/, 'Old Kết quả shortcut must be removed.');
 console.log('Web tab navigation and address-bar regression contract: 16 assertions passed.');
