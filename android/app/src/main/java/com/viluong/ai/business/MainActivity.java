@@ -14,7 +14,7 @@ import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import androidx.activity.OnBackPressedCallback;
-import androidx.appcompat.app.AlertDialog;
+import android.app.AlertDialog;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.function.Consumer;
