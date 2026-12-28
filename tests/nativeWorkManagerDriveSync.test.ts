@@ -27,6 +27,8 @@ assert.ok(worker.includes('NativeGoogleDriveTokenReader.currentFirebaseUid()'),
   'Worker must derive the authenticated Firebase UID natively.');
 assert.ok(worker.includes('NativeGoogleDriveTokenReader.readValidToken(getApplicationContext(), uid)'),
   'Worker must use the existing UID-bound encrypted Google token vault.');
+assert.ok(worker.includes('database.runInTransaction') && worker.includes('snapshotHolder[0] = buildSnapshot'),
+  'All Room datasets must be read inside one transaction for a consistent backup snapshot.');
 assert.ok(worker.includes('NativeSalesRepository repository = new NativeSalesRepository(database)'),
   'Worker must build its snapshot from the canonical Room repository.');
 assert.ok(worker.includes('repository.orders(uid)') && worker.includes('repository.customers(uid)')
@@ -77,4 +79,4 @@ assert.ok(drivePlugin.includes('NativeDriveSyncScheduler.schedulePeriodic(getCon
 assert.ok(migration.includes('NativeDriveSyncScheduler.requestSync(getContext())'),
   'Successful legacy Room migration and localStorage-to-Room sync must enqueue backup.');
 
-console.log('Native WorkManager Drive backup: 29 assertions passed.');
+console.log('Native WorkManager Drive backup: 30 assertions passed.');
