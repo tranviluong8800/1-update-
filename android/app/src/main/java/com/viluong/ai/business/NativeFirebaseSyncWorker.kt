@@ -29,9 +29,12 @@ internal class NativeFirebaseSyncWorker(
     params: WorkerParameters
 ) : Worker(context, params) {
     override fun doWork(): Result {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid?.trim().orEmpty()
-        if (uid.isBlank()) return Result.success()
+        var uid = ""
         return try {
+            // Keep Firebase initialization/auth lookup inside the retry boundary too;
+            // a transient startup/configuration race must not strand queued sync work.
+            uid = FirebaseAuth.getInstance().currentUser?.uid?.trim().orEmpty()
+            if (uid.isBlank()) return Result.success()
             // Serialize cloud reconciliation with every native Room CRUD task. This
             // prevents a restore/upload snapshot from racing a local transaction.
             NativeSalesRepository.sharedExecutor()
