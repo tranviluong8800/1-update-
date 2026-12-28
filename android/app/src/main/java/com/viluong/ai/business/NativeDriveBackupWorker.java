@@ -112,6 +112,19 @@ public final class NativeDriveBackupWorker extends Worker {
                 if (fileId.isEmpty()) throw new java.io.IOException("Google Drive did not return a backup file ID.");
             }
 
+            // Never replace a known larger same-day backup with a smaller snapshot.
+            // This is a fail-safe against partial Room migrations or incomplete native data.
+            if (!fileId.isEmpty()) {
+                JSONObject existing = requestJson(token, uid,
+                    DRIVE_FILES + "/" + Uri.encode(fileId) + "?fields=id,size",
+                    "GET", null, null);
+                long existingSize = existing.optLong("size", 0L);
+                if (existingSize > bytes.length) {
+                    Log.w(TAG, "Native backup rejected: new snapshot is smaller than the existing same-day Drive backup; existing file preserved.");
+                    return Result.failure();
+                }
+            }
+
             String uploadUrl = DRIVE_UPLOAD + "/" + Uri.encode(fileId) + "?uploadType=media";
             requestBytes(token, uid, uploadUrl, "PATCH", bytes, "application/json; charset=utf-8");
             Log.i(TAG, "Native Room backup uploaded successfully; bytes=" + bytes.length);
@@ -169,9 +182,9 @@ public final class NativeDriveBackupWorker extends Worker {
         // tables may legitimately be empty on an upgraded device that has not yet
         // completed its first native CRUD write. If both stores contain rows, counts
         // must agree or the backup is rejected rather than publishing a partial copy.
-        root.put("orders", validatedBusinessArray(rawRecords, "vl_orders", typedOrders, "đơn hàng"));
-        root.put("customers", validatedBusinessArray(rawRecords, "vl_customers", typedCustomers, "khách hàng"));
-        root.put("inventory", validatedBusinessArray(rawRecords, "vl_inventory", typedInventory, "kho hàng"));
+        root.put("orders", sanitize(validatedBusinessArray(rawRecords, "vl_orders", typedOrders, "đơn hàng")));
+        root.put("customers", sanitize(validatedBusinessArray(rawRecords, "vl_customers", typedCustomers, "khách hàng")));
+        root.put("inventory", sanitize(validatedBusinessArray(rawRecords, "vl_inventory", typedInventory, "kho hàng")));
         root.put("records", generic);
         return root;
     }
