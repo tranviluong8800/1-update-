@@ -76,6 +76,10 @@ public class NativeDataMigrationPlugin extends Plugin {
         JSObject records = call.getObject("records");
         if (uid == null || records == null) { call.reject("Thiếu UID Google hoặc lô dữ liệu."); return; }
         runDatabaseTask(call, () -> {
+            // A batch is accepted only while this UID has no published Room
+            // snapshot. finishSnapshot repeats this check under the publication
+            // transaction, closing the race with concurrent Native CRUD.
+            assertRoomHasNoPublishedData(uid);
             List<NativeStagingRecordEntity> rows = toStagingRows(uid, records);
             database().migrationDao().insertStaging(rows);
             JSObject result = new JSObject();
