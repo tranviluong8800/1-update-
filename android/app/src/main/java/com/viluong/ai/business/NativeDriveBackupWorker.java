@@ -71,21 +71,29 @@ public final class NativeDriveBackupWorker extends Worker {
 
             NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getApplicationContext());
             NativeMigrationDao dao = database.migrationDao();
-            if (dao.countOrders(uid) == 0 && dao.countCustomers(uid) == 0
-                && dao.countInventory(uid) == 0 && dao.getRecords(uid).isEmpty()) {
-                Log.i(TAG, "Skipping Drive backup because this account has no published Room snapshot yet.");
-                return Result.success();
-            }
             NativeSalesRepository repository = new NativeSalesRepository(database);
-            // Read every dataset under one Room transaction to avoid mixed-version snapshots.
+            // Notification/history side records can arrive before the first complete
+            // business snapshot. Never upload a partial backup or treat that state as
+            // a permanent failure; the first complete migration/CRUD write will enqueue
+            // a fresh worker, while WorkManager retries this request safely.
             final JSONObject[] snapshotHolder = new JSONObject[1];
+            final boolean[] snapshotNotReady = new boolean[] { false };
             database.runInTransaction(() -> {
+                List<NativeRecordEntity> records = dao.getRecords(uid);
+                if (!hasCompleteBusinessSnapshot(records, dao, uid)) {
+                    snapshotNotReady[0] = true;
+                    return;
+                }
                 try {
-                    snapshotHolder[0] = buildSnapshot(uid, repository, dao.getRecords(uid));
+                    snapshotHolder[0] = buildSnapshot(uid, repository, records);
                 } catch (Exception error) {
                     throw new IllegalStateException("Could not create a consistent Room backup snapshot.", error);
                 }
             });
+            if (snapshotNotReady[0]) {
+                Log.i(TAG, "Drive backup deferred until Room has complete orders, customers and inventory snapshots.");
+                return Result.retry();
+            }
             JSONObject snapshot = snapshotHolder[0];
             if (snapshot == null) throw new IllegalStateException("Room backup snapshot was not created.");
             byte[] bytes = snapshot.toString().getBytes(StandardCharsets.UTF_8);
@@ -144,6 +152,25 @@ public final class NativeDriveBackupWorker extends Worker {
     private Result authRequiredResult() {
         // Periodic work remains eligible after the user reauthorizes.
         return getTags().contains("vl-native-drive-backup-periodic") ? Result.retry() : Result.failure();
+    }
+
+    private boolean hasCompleteBusinessSnapshot(
+        List<NativeRecordEntity> records,
+        NativeMigrationDao dao,
+        String uid
+    ) {
+        return hasSnapshotRecord(records, "vl_orders") || dao.countOrders(uid) > 0
+            ? (hasSnapshotRecord(records, "vl_customers") || dao.countCustomers(uid) > 0)
+                && (hasSnapshotRecord(records, "vl_inventory") || dao.countInventory(uid) > 0)
+            : false;
+    }
+
+    private boolean hasSnapshotRecord(List<NativeRecordEntity> records, String key) {
+        if (records == null || key == null) return false;
+        for (NativeRecordEntity record : records) {
+            if (record != null && key.equals(record.recordKey)) return true;
+        }
+        return false;
     }
 
     private JSONObject buildSnapshot(

@@ -87,6 +87,29 @@ assert.ok(migration.includes('NativeDriveSyncScheduler.requestSync(getContext())
 
 console.log('Native WorkManager Drive backup: 33 assertions passed.');
 
+const backupRun = worker.slice(
+  worker.indexOf('private Result runBackup()'),
+  worker.indexOf('private Result authRequiredResult()'),
+);
+const readiness = worker.slice(
+  worker.indexOf('private boolean hasCompleteBusinessSnapshot('),
+  worker.indexOf('private JSONObject buildSnapshot('),
+);
+assert.ok(backupRun.includes('database.runInTransaction') && backupRun.includes('dao.getRecords(uid)')
+  && backupRun.includes('hasCompleteBusinessSnapshot(records, dao, uid)'),
+  'Drive backup readiness and snapshot creation must use the same Room transaction.');
+assert.ok(readiness.includes('hasSnapshotRecord(records, "vl_orders")')
+  && readiness.includes('hasSnapshotRecord(records, "vl_customers")')
+  && readiness.includes('hasSnapshotRecord(records, "vl_inventory")')
+  && readiness.includes('dao.countOrders(uid) > 0')
+  && readiness.includes('dao.countCustomers(uid) > 0')
+  && readiness.includes('dao.countInventory(uid) > 0'),
+  'A missing raw business snapshot may only fall back to non-empty typed Room rows.');
+assert.ok(backupRun.includes('if (snapshotNotReady[0])')
+  && backupRun.includes('return Result.retry();')
+  && backupRun.indexOf('if (snapshotNotReady[0])') < backupRun.indexOf('byte[] bytes = snapshot.toString()'),
+  'Side-record-only Room writes must defer Drive upload and retry instead of publishing a partial backup.');
+
 assert.ok(worker.includes('validatedBusinessArray(rawRecords, "vl_orders"')
   && worker.includes('validatedBusinessArray(rawRecords, "vl_customers"')
   && worker.includes('validatedBusinessArray(rawRecords, "vl_inventory"'),
