@@ -244,7 +244,10 @@ public final class NativeDriveBackupWorker extends Worker {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
-            connection.setRequestMethod(method);
+            // Android HttpURLConnection may reject PATCH directly; Google APIs accept method override.
+            boolean overridePatch = "PATCH".equalsIgnoreCase(method);
+            connection.setRequestMethod(overridePatch ? "POST" : method);
+            if (overridePatch) connection.setRequestProperty("X-HTTP-Method-Override", "PATCH");
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(false);
