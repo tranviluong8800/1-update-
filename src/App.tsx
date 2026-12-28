@@ -39,7 +39,7 @@ import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
 import { MediaPlaybackErrorBoundary } from './components/MediaPlaybackErrorBoundary';
 import { audioTaskManager } from './services/audioTaskManager';
 import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
-import { recordErrorHistory, showCapsuleNotice, subscribeFloatingToast } from './services/toastBus';
+import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
 import { isMediaPlaybackError, reportMediaPlaybackError } from './services/mediaCrashDiagnostics';
 import { hasOpenBackModal } from './utils/backNavigation';
 import { formatVND, normalizeVNPhone, normalizeVietnameseAddress, normalizeVietnamesePersonName } from './utils/format';
@@ -90,8 +90,6 @@ import {
   nativeSharePreMigrationDatabaseBackup,
   nativePrintOverWifi,
   nativePrintWithAndroidPrintManager,
-  nativeShowAppLiveUpdateNotice,
-  nativeCancelAppLiveUpdateNotice,
 } from './utils/capacitorBridge';
 import {
   applyClearedHabitKeysToSnapshot,
@@ -610,32 +608,6 @@ export default function App() {
   );
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
-
-  // Mirror the existing app-wide toast bus to Android system notifications.
-  // HONOR may promote eligible ongoing notices to Live Capsule; Android's normal
-  // notification remains the fallback. The existing in-app toast is preserved.
-  useEffect(() => {
-    let lastNoticeId: string | null = null;
-    const unsubscribe = subscribeFloatingToast((toast) => {
-      if (!toast) {
-        lastNoticeId = null;
-        void nativeCancelAppLiveUpdateNotice();
-        return;
-      }
-      if (lastNoticeId === toast.id) return;
-      lastNoticeId = toast.id;
-      void nativeShowAppLiveUpdateNotice({
-        title: toast.title || 'VĨ LƯƠNG BUSINESS',
-        message: toast.message,
-        severity: toast.severity,
-        durationMs: toast.durationMs,
-      });
-    });
-    return () => {
-      unsubscribe();
-      void nativeCancelAppLiveUpdateNotice();
-    };
-  }, []);
 
   useEffect(() => {
     const safeErrorMessage = (value: unknown, fallback: string) => {

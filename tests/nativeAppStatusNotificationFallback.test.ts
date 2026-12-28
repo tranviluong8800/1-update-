@@ -6,6 +6,7 @@ const liveUpdate = readFileSync(root + 'AppNoticeLiveUpdate.java', 'utf8');
 const dismissReceiver = readFileSync(root + 'AppNoticeDismissReceiver.java', 'utf8');
 const bridge = readFileSync(root + 'ViLuongBridgePlugin.java', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
+const toastBubble = readFileSync('src/components/FloatingToastBubble.tsx', 'utf8');
 
 assert.ok(liveUpdate.includes('Build.VERSION.SDK_INT >= 36'),
   'Live Update promotion must be attempted only on Android 16+.');
@@ -31,10 +32,12 @@ assert.ok(dismissReceiver.includes('cancelNotification(context, notificationId)'
   'The close action must dismiss only the selected fallback or Live Update.');
 assert.ok(bridge.includes('AppNoticeLiveUpdate.show(getContext(), title, message, severity, durationMs)'),
   'The existing Capacitor bridge must continue routing notices through the native manager.');
-assert.ok(app.includes('subscribeFloatingToast((toast) =>'),
-  'All existing app capsule/toast events must continue through the shared notice bus.');
-assert.ok(app.includes('nativeShowAppLiveUpdateNotice({'),
-  'The shared notice bus must continue forwarding notices to Android.');
+assert.ok(toastBubble.includes('subscribeFloatingToast((next) =>'),
+  'The existing FloatingToastBubble must remain the single subscriber to the shared notice bus.');
+assert.ok(toastBubble.includes('nativeShowAppLiveUpdateNotice({'),
+  'The shared notice bus must continue forwarding notices to Android from one place.');
+assert.ok(!app.includes('subscribeFloatingToast((toast) =>'),
+  'App.tsx must not mirror the same toast a second time.');
 assert.ok(app.includes("'vl-native-api-vault-error'"),
   'API vault failures must continue entering the shared notice bus.');
 
