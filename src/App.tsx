@@ -1168,8 +1168,11 @@ export default function App() {
     if (main) main.style.transform = `translate3d(${clamped}px, 0, 0)`;
   };
 
-  const TAB_SWIPE_THRESHOLD_PX = 64;
-  const SYSTEM_EDGE_GUARD_PX = 24;
+  // Require a deliberate, clearly horizontal gesture before switching tabs.
+  const TAB_SWIPE_THRESHOLD_PX = 96;
+  const TAB_SWIPE_DIRECTION_RATIO = 1.6;
+  const TAB_SWIPE_LOCK_DISTANCE_PX = 18;
+  const SYSTEM_EDGE_GUARD_PX = 28;
 
   const [assistantVolumeHydrated, setAssistantVolumeHydrated] = useState(false);
 
@@ -1238,7 +1241,14 @@ export default function App() {
   };
 
   const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (e.touches.length !== 1 || isScreenLocked || hasOpenBackModal()) {
+    // Browser fullscreen owns all horizontal gestures (including its left-edge back gesture).
+    // Never let the app-level tab pager compete with the browser while it is fullscreen.
+    if (activeTabRef.current === 'web' && webBrowserFullScreen) {
+      resetSwipeGesture();
+      return;
+    }
+    // Do not interpret keyboard editing gestures as tab navigation.
+    if (keyboardOffset > 100 || e.touches.length !== 1 || isScreenLocked || hasOpenBackModal()) {
       resetSwipeGesture();
       return;
     }
@@ -1298,8 +1308,8 @@ export default function App() {
     const dx = touch.clientX - s.startX;
     const dy = touch.clientY - s.startY;
     if (s.locked === 'none') {
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < TAB_SWIPE_LOCK_DISTANCE_PX) return;
+      if (Math.abs(dx) > Math.abs(dy) * TAB_SWIPE_DIRECTION_RATIO) {
         if (canHorizontalAncestorScroll(s.target, dx)) {
           resetSwipeGesture();
           return;
