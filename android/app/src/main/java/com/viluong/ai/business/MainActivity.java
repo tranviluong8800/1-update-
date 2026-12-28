@@ -90,6 +90,7 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
     private Consumer<Boolean> pendingEmbeddedBrowserPermissionCallback;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private NativeVideoSurfaceHost nativeVideoSurfaceHost;
     private final Runnable pendingStartServiceRunnable = this::startForegroundServiceOnlyIfMicGranted;
     private volatile boolean startupConfigReady = false;
     private volatile boolean webUiReady = false;
@@ -1228,6 +1229,7 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
     @Override
     public void onPause() {
         activityResumed = false;
+        hideNativeVideoSurface();
         uiHandler.removeCallbacks(pendingStartServiceRunnable);
         try {
             EmbeddedBrowserManager.getInstance().onActivityPause(isInPictureInPictureMode());
@@ -1239,6 +1241,32 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
             existingCoordinator.setAppInForeground(false);
         }
         super.onPause();
+    }
+
+    /** Position the Media3 texture over the existing React video viewport. */
+    public void updateNativeVideoSurface(float left, float top, float width, float height, boolean visible) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!visible) {
+                hideNativeVideoSurface();
+                return;
+            }
+            try {
+                if (nativeVideoSurfaceHost == null) {
+                    nativeVideoSurfaceHost = new NativeVideoSurfaceHost(this);
+                }
+                nativeVideoSurfaceHost.update(left, top, width, height, true);
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongMainActivity", "Could not update inline Media3 video surface", error);
+                hideNativeVideoSurface();
+            }
+        });
+    }
+
+    public void hideNativeVideoSurface() {
+        runOnUiThread(() -> {
+            if (nativeVideoSurfaceHost != null) nativeVideoSurfaceHost.hide();
+        });
     }
 
     /** Launch Android's system document/photo picker for a website file input. */
@@ -1312,6 +1340,9 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
         }
         activityResumed = false;
         uiHandler.removeCallbacksAndMessages(null);
+        NativeVideoSurfaceHost videoSurface = nativeVideoSurfaceHost;
+        nativeVideoSurfaceHost = null;
+        if (videoSurface != null) videoSurface.release();
         AudioCoordinator existingCoordinator = AudioCoordinator.getExistingInstance();
         if (existingCoordinator != null) {
             existingCoordinator.onMainActivityDestroy();
