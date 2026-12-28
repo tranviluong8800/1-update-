@@ -15,7 +15,7 @@ export const INVOICE_TEMPLATE_STORAGE_KEY = 'vl_invoice_template_v1';
 export const INVOICE_FIELDS_STORAGE_KEY = 'vl_invoice_fields_v1';
 export const CUSTOM_INVOICE_LAYOUTS_KEY = 'vl_custom_invoice_layouts_v1';
 
-export type PrintPaperSize = '58mm' | '80mm' | '110mm' | 'A4' | 'A5' | '100x150mm' | 'custom';
+export type PrintPaperSize = '58mm' | '80mm' | '110mm' | 'A4' | 'A5' | 'A6' | 'A7' | '100x150mm' | 'custom';
 
 export interface PrintFieldsSelection {
   showWarranty: boolean;
