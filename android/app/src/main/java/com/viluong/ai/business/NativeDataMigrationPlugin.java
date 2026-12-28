@@ -242,26 +242,6 @@ public class NativeDataMigrationPlugin extends Plugin {
             if (ordersJson == null || customersJson == null || inventoryJson == null) {
                 throw new IllegalArgumentException("Cần gửi đủ vl_orders, vl_customers và vl_inventory.");
             }
-            // A routine WebView -> Room refresh is not an authoritative restore.
-            // Compare every incoming row before writing any table so a stale device
-            // snapshot cannot partially replace newer Native data.
-            if (!replaceExisting) {
-                JSONArray pendingConflicts = new JSONArray();
-                collectSnapshotConflicts(uid, "orders", ordersJson, pendingConflicts);
-                collectSnapshotConflicts(uid, "customers", customersJson, pendingConflicts);
-                collectSnapshotConflicts(uid, "inventory", inventoryJson, pendingConflicts);
-                if (pendingConflicts.length() > 0) {
-                    persistUniqueConflicts(uid, pendingConflicts);
-                    JSObject blocked = new JSObject();
-                    blocked.put("synced", false);
-                    blocked.put("conflict", true);
-                    blocked.put("conflicts", pendingConflicts);
-                    blocked.put("conflictCount", pendingConflicts.length());
-                    blocked.put("message", "Có dữ liệu được sửa trên thiết bị khác. Đã giữ nguyên Room và lưu bản xung đột để xử lý.");
-                    call.resolve(blocked);
-                    return;
-                }
-            }
             List<NativeOrderEntity> orders = new ArrayList<>();
             List<NativeCustomerEntity> customers = new ArrayList<>();
             List<NativeInventoryEntity> inventory = new ArrayList<>();
@@ -279,7 +259,29 @@ public class NativeDataMigrationPlugin extends Plugin {
                 rawRows.add(createRawRecord(uid, "vl_deleted_customers", "[]"));
                 rawRows.add(createRawRecord(uid, "vl_deleted_inventory", "[]"));
             }
+
+            // The compare and the writes must share Room's transaction/write lock.
+            // Otherwise a Native CRUD commit can land after this preflight and then
+            // be overwritten by a stale WebView snapshot before the next read.
+            final JSObject[] blockedResult = new JSObject[1];
             db.runInTransaction(() -> {
+                if (!replaceExisting) {
+                    JSONArray pendingConflicts = new JSONArray();
+                    collectSnapshotConflicts(uid, "orders", ordersJson, pendingConflicts);
+                    collectSnapshotConflicts(uid, "customers", customersJson, pendingConflicts);
+                    collectSnapshotConflicts(uid, "inventory", inventoryJson, pendingConflicts);
+                    if (pendingConflicts.length() > 0) {
+                        persistUniqueConflicts(uid, pendingConflicts);
+                        JSObject blocked = new JSObject();
+                        blocked.put("synced", false);
+                        blocked.put("conflict", true);
+                        blocked.put("conflicts", pendingConflicts);
+                        blocked.put("conflictCount", pendingConflicts.length());
+                        blocked.put("message", "Có dữ liệu được sửa trên thiết bị khác. Đã giữ nguyên Room và lưu bản xung đột để xử lý.");
+                        blockedResult[0] = blocked;
+                        return;
+                    }
+                }
                 if (replaceExisting) dao.clearOrders(uid);
                 dao.insertOrders(orders);
                 if (replaceExisting) dao.clearCustomers(uid);
@@ -288,6 +290,10 @@ public class NativeDataMigrationPlugin extends Plugin {
                 dao.insertInventory(inventory);
                 dao.insertRecords(rawRows);
             });
+            if (blockedResult[0] != null) {
+                call.resolve(blockedResult[0]);
+                return;
+            }
             NativeDriveSyncScheduler.requestSync(getContext());
             JSObject response = new JSObject();
             response.put("synced", true);
@@ -298,7 +304,6 @@ public class NativeDataMigrationPlugin extends Plugin {
             call.resolve(response);
         });
     }
-
     /**
      * Returns Room's current three arrays. The JS bridge must write each returned
      * JSON array back to localStorage under its matching vl_* key.

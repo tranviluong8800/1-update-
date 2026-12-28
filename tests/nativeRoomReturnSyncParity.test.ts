@@ -99,4 +99,27 @@ assert.ok(confirmationFlow.includes('.put("payload", restoreSnapshot)'), 'Native
 
 
 
-console.log('Native Room ↔ React ↔ localStorage return-sync regression: 52 assertions passed.');
+const snapshotSyncStart = migration.indexOf('public void syncLocalStorageToRoom(PluginCall call)');
+const snapshotSyncEnd = migration.indexOf('public void syncRoomToLocalStorage(PluginCall call)', snapshotSyncStart);
+assert.ok(snapshotSyncStart >= 0 && snapshotSyncEnd > snapshotSyncStart,
+  'Native WebView snapshot sync endpoint must exist.');
+const snapshotSync = migration.slice(snapshotSyncStart, snapshotSyncEnd);
+const snapshotTx = snapshotSync.indexOf('db.runInTransaction(() -> {');
+const snapshotConflictCheck = snapshotSync.indexOf('collectSnapshotConflicts(uid, "orders"', snapshotTx);
+const snapshotConflictPersist = snapshotSync.indexOf('persistUniqueConflicts(uid, pendingConflicts)', snapshotTx);
+const snapshotFirstWrite = snapshotSync.indexOf('dao.clearOrders(uid)', snapshotTx);
+const snapshotBlockedReturn = snapshotSync.indexOf('if (blockedResult[0] != null)', snapshotTx);
+const snapshotBackupSchedule = snapshotSync.indexOf('NativeDriveSyncScheduler.requestSync(getContext())', snapshotTx);
+assert.ok(snapshotTx >= 0 && snapshotConflictCheck > snapshotTx
+  && snapshotConflictPersist > snapshotConflictCheck && snapshotFirstWrite > snapshotConflictPersist,
+  'Snapshot conflict preflight and all Room writes must share one transaction/write lock.');
+assert.ok(snapshotBlockedReturn > snapshotFirstWrite
+  && snapshotSync.indexOf('call.resolve(blockedResult[0])', snapshotBlockedReturn) > snapshotBlockedReturn,
+  'A detected snapshot conflict must return only after the transaction commits its conflict ledger without business writes.');
+assert.ok(snapshotBackupSchedule > snapshotBlockedReturn,
+  'Drive backup must be scheduled only after an accepted snapshot transaction commits.');
+assert.ok(!snapshotSync.includes('call.resolve(blocked)'),
+  'Conflict response must not be resolved from inside the Room transaction.');
+
+
+console.log('Native Room ↔ React ↔ localStorage return-sync regression: 59 assertions passed.');
