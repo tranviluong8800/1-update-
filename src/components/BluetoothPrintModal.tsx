@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Order, SavedWifiPrinter } from '../types/app';
 import {
   buildOrderLinesForEscPos,
+  buildOrderEscPosPayload,
+  escPosPayloadToBase64,
   checkBluetoothAvailability,
   clearSavedBluetoothPrinter,
   connectToBluetoothPrinter,
@@ -67,6 +69,12 @@ const PAPER_CHOICES: Array<{
     title: 'Khổ 80mm',
     desc: 'In bill vừa, in hình ảnh nhỏ',
     aspectClass: 'w-9 h-11',
+  },
+  {
+    id: '110mm',
+    title: 'Khổ 110mm',
+    desc: 'Phiếu rộng, phù hợp máy hỗ trợ in ảnh lớn',
+    aspectClass: 'w-11 h-11',
   },
   {
     id: 'A4',
@@ -250,12 +258,11 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     }
     setPrinting(true);
     setErrorMsg('');
-    const lines = buildOrderLinesForEscPos(order, ownerName, printOptions);
-    const payload = lines.join('\n');
+    const payload = await buildOrderEscPosPayload(order, ownerName, printOptions);
     const res = await nativePrintOverWifi({
       ip: cleanIp,
       port: wifiPort || 9100,
-      text: payload,
+      escPosBase64: escPosPayloadToBase64(payload),
       copies: printOptions.copies,
     });
     setPrinting(false);
@@ -1044,7 +1051,11 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                       key={paper.id}
                       type="button"
                       onClick={() =>
-                        onChangePrintOptions({ ...printOptions, paperSize: paper.id })
+                        onChangePrintOptions({
+                          ...printOptions,
+                          paperSize: paper.id,
+                          ...(paper.id === '110mm' ? { customWidthMm: 110 } : {}),
+                        })
                       }
                       className={`p-3 rounded-2xl border text-left flex items-center gap-3 cursor-pointer transition-all duration-300 ${
                         active
