@@ -2447,22 +2447,63 @@ export const AssistantMiniBrowser = forwardRef<
         </div>
       )}
       {selectedWebText && (
-        <div className="mx-2.5 my-1 rounded-xl border border-sky-300/60 bg-sky-50/95 dark:bg-sky-950/60 px-3 py-2.5 flex items-center gap-2 shrink-0 shadow-sm">
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-black">Văn bản đã chọn</div>
-            <div className="text-[11px] app-text-muted line-clamp-2 break-words">{selectedWebText}</div>
+        <div className="mx-2.5 my-1 rounded-xl border border-sky-300/60 bg-sky-50/95 dark:bg-sky-950/60 px-3 py-2.5 shrink-0 shadow-sm space-y-2">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-black">Văn bản đã chọn</div>
+              <div className="text-[11px] app-text-muted line-clamp-2 break-words">{selectedWebText}</div>
+            </div>
+            <button type="button" onClick={() => setSelectedWebText(null)} aria-label="Đóng văn bản đã chọn" className="shrink-0 rounded-lg p-1"><X className="h-4 w-4" /></button>
           </div>
-          <button type="button" onClick={() => {
-            const query = selectedWebText;
-            setSelectedWebText(null);
-            setShowWebSettings(false);
-            setShowHistory(false);
-            setMenuOpen(false);
-            runSearch(query, { source: 'web' });
-          }} className="shrink-0 rounded-xl bg-sky-600 px-3 py-2 text-[10px] font-black text-white">
-            <Search className="mr-1 inline h-3.5 w-3.5" /> Tìm kiếm Web
-          </button>
-          <button type="button" onClick={() => setSelectedWebText(null)} aria-label="Đóng văn bản đã chọn" className="shrink-0 rounded-lg p-1"><X className="h-4 w-4" /></button>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => {
+              const query = selectedWebText;
+              setSelectedWebText(null);
+              setShowWebSettings(false); setShowHistory(false); setMenuOpen(false);
+              runSearch(query, { source: 'web' });
+            }} className="rounded-xl bg-sky-600 px-3 py-2 text-[10px] font-black text-white">
+              <Search className="mr-1 inline h-3.5 w-3.5" /> Tìm kiếm Web
+            </button>
+            <button type="button" onClick={() => {
+              const query = selectedWebText;
+              setSelectedWebText(null);
+              setShowWebSettings(false); setShowHistory(false); setMenuOpen(false);
+              runSearch(query, { source: 'all' });
+            }} className="rounded-xl bg-violet-600 px-3 py-2 text-[10px] font-black text-white">
+              <Store className="mr-1 inline h-3.5 w-3.5" /> Tìm sản phẩm
+            </button>
+            <button type="button" onClick={async () => {
+              try {
+                if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(selectedWebText);
+                else {
+                  const field = document.createElement('textarea');
+                  field.value = selectedWebText; field.style.position = 'fixed'; field.style.opacity = '0';
+                  document.body.appendChild(field); field.select();
+                  const copied = document.execCommand('copy'); field.remove();
+                  if (!copied) throw new Error('copy_failed');
+                }
+                onStatusToast?.('Đã sao chép nội dung đã chọn.');
+              } catch { onStatusToast?.('Không sao chép được. Anh thử nhấn giữ và chọn Sao chép của Android.'); }
+            }} className="rounded-xl bg-slate-700 px-3 py-2 text-[10px] font-black text-white">
+              <Bookmark className="mr-1 inline h-3.5 w-3.5" /> Sao chép
+            </button>
+            <button type="button" onClick={() => {
+              const text = selectedWebText;
+              setSelectedWebText(null);
+              setShowWebSettings(false); setShowHistory(false); setMenuOpen(false);
+              runSearch(`Dịch sang tiếng Việt: ${text}`, { source: 'web' });
+            }} className="rounded-xl bg-emerald-600 px-3 py-2 text-[10px] font-black text-white">
+              <Languages className="mr-1 inline h-3.5 w-3.5" /> Dịch tiếng Việt
+            </button>
+            <button type="button" onClick={() => {
+              const text = selectedWebText;
+              setSelectedWebText(null);
+              window.dispatchEvent(new CustomEvent('vl-web-text-to-assistant', { detail: { text } }));
+              onStatusToast?.('Đã chuyển nội dung sang Trợ lý AI. Anh có thể kiểm tra rồi gửi.');
+            }} className="rounded-xl bg-fuchsia-600 px-3 py-2 text-[10px] font-black text-white">
+              <Sparkles className="mr-1 inline h-3.5 w-3.5" /> Gửi Trợ lý AI
+            </button>
+          </div>
         </div>
       )}
       {pendingDownloadUrl && (
