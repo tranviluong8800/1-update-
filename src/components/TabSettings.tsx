@@ -2038,20 +2038,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </div>
           </div>
 
-          <div className="app-card-muted p-4 space-y-2 border border-sky-300/50">
-            <div className="flex items-center gap-3">
-              <Icon3D name="calendar" size={32} />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-extrabold">Đồng bộ lịch giao máy & bảo hành lên Google Calendar</p>
-                <p className="text-[11px] app-text-muted">Tự tạo/cập nhật sự kiện ngày giao máy và ngày hết hạn bảo hành theo từng đơn hàng.</p>
-              </div>
-              <LiquidToggle
-                checked={settings.calendarWarrantySync}
-                onChange={() => onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })}
-                ariaLabel="Bật hoặc tắt đồng bộ lịch giao máy và bảo hành lên Google Calendar"
-              />
-            </div>
-          </div>
+
 
       {/* Real Google Drive Sync Service Panel */}
       <GoogleDriveSyncPanel
