@@ -2614,12 +2614,14 @@ export default function App() {
     if (!appReady || !isNativeAndroid() || !quickSettingsStateHydratedRef.current) return;
     const bridge = getBridge();
     if (!bridge?.getQuickSettingsFeatureStates || !bridge?.setNotificationReaderEnabled) return;
+    const getStates = bridge.getQuickSettingsFeatureStates.bind(bridge);
+    const setReaderEnabled = bridge.setNotificationReaderEnabled.bind(bridge);
     let active = true;
-    void bridge.getQuickSettingsFeatureStates().then((state) => {
+    void getStates().then((state) => {
       if (!active || typeof state?.notificationReaderEnabled !== 'boolean') return;
       const desired = settings.notificationReadingEnabled !== false;
       if (state.notificationReaderEnabled !== desired) {
-        return bridge.setNotificationReaderEnabled({ enabled: desired });
+        return setReaderEnabled({ enabled: desired });
       }
       return undefined;
     }).catch((error) => {
