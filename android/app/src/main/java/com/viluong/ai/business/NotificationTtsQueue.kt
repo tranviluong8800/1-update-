@@ -52,7 +52,8 @@ object NotificationTtsQueue {
 
     private var currentText: String? = null
     private var currentUtteranceId: String? = null
-    private var speaking = false
+    @Volatile private var speaking = false
+    @Volatile private var lastFinishedAtMs = 0L
 
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
         mainHandler.post { handleAudioFocusChange(change) }
@@ -141,6 +142,11 @@ object NotificationTtsQueue {
 
     @JvmStatic
     fun isSpeaking(): Boolean = speaking
+
+    /** True while notification TTS is audible or its final audio tail may still reach the mic. */
+    @JvmStatic
+    fun isSpeakingOrEchoCooldown(): Boolean =
+        speaking || (lastFinishedAtMs > 0L && System.currentTimeMillis() - lastFinishedAtMs < 1400L)
 
     private fun isReaderReady(context: Context): Boolean {
         if (!NotificationReaderService.isNotificationAccessGranted(context)) return false
@@ -421,6 +427,7 @@ object NotificationTtsQueue {
         currentText = null
         currentUtteranceId = null
         speaking = false
+        lastFinishedAtMs = System.currentTimeMillis()
 
         if (pending.isEmpty()) {
             abandonAudioFocus()
