@@ -3,9 +3,9 @@ package com.viluong.ai.business
 import android.content.Context
 import android.util.Log
 import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -54,7 +54,6 @@ internal class NativeGoogleDriveBackupWorker(
                             .put("message", "Đã sao lưu tự động lên Google Drive lúc $timeLabel."))
                 }
                 .get(120, TimeUnit.SECONDS)
-            NativeDriveBackupScheduler.schedule(applicationContext)
             Result.success()
         } catch (error: Throwable) {
             val message = error.cause?.message ?: error.message ?: "Lỗi sao lưu Google Drive."
@@ -70,7 +69,6 @@ internal class NativeGoogleDriveBackupWorker(
                     .format(Calendar.getInstance(VIETNAM).time)
                 NativeSettingsStore.mergeJson(applicationContext, "vl_settings",
                     JSONObject().put("lastAutoBackupAttemptDate", dateKey))
-                NativeDriveBackupScheduler.schedule(applicationContext)
                 Result.success()
             } else {
                 Result.retry()
@@ -116,10 +114,11 @@ internal object NativeDriveBackupScheduler {
             }
             (target.timeInMillis - now.timeInMillis).coerceAtLeast(0L)
         }
-        val request = OneTimeWorkRequestBuilder<NativeGoogleDriveBackupWorker>()
+        val request = PeriodicWorkRequestBuilder<NativeGoogleDriveBackupWorker>(24, TimeUnit.HOURS)
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        workManager.enqueueUniqueWork(UNIQUE_BACKUP, ExistingWorkPolicy.REPLACE, request)
+        workManager.enqueueUniquePeriodicWork(UNIQUE_BACKUP, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 }
