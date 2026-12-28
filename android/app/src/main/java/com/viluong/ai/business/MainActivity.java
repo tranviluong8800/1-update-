@@ -799,8 +799,8 @@ public class MainActivity extends BridgeActivity {
             if (isFinishing() || isDestroyed() || !activityResumed) return;
             if (!startupConfigReady || !webUiReady) return;
 
-            boolean assistantNeedsService = AiForegroundService.isBackgroundAssistantToggleActive()
-                && AiForegroundService.lockScreenAssistantEnabled;
+            // The lock-screen switch controls lock-screen UI only, not background wake listening.
+            boolean assistantNeedsService = AiForegroundService.isBackgroundAssistantToggleActive();
             boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(getApplicationContext())
                 && NotificationReaderService.isNotificationAccessGranted(getApplicationContext());
             boolean needService = assistantNeedsService || notificationReaderNeedsService;
