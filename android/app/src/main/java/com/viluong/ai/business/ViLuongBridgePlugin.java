@@ -1183,19 +1183,21 @@ public class ViLuongBridgePlugin extends Plugin {
                 return;
             }
             String mimeType = NativeDirectVideoSource.resolveMimeType(url, requestedMimeType);
-            Context context = getContext();
-            Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
-            serviceIntent.setAction("vl.media.START_VIDEO");
-            serviceIntent.putExtra("url", url);
-            serviceIntent.putExtra("title", title);
-            serviceIntent.putExtra("artist", artist);
-            serviceIntent.putExtra("mimeType", mimeType);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
-            else context.startService(serviceIntent);
+            Activity activity = getActivity();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                call.reject("Màn hình ứng dụng không sẵn sàng để mở trình phát Native.");
+                return;
+            }
+            Intent playerIntent = new Intent(activity, NativeVideoPlayerActivity.class);
+            playerIntent.putExtra("vl.media.URL", url);
+            playerIntent.putExtra("vl.media.TITLE", title);
+            playerIntent.putExtra("vl.media.ARTIST", artist);
+            playerIntent.putExtra("vl.media.MIME_TYPE", mimeType);
+            activity.startActivity(playerIntent);
 
             JSObject result = new JSObject();
             result.put("ok", true);
-            result.put("player", "Media3");
+            result.put("player", "Media3-NativeActivity");
             call.resolve(result);
         } catch (Throwable error) {
             JSObject result = new JSObject();
