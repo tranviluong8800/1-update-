@@ -421,37 +421,46 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
         </div>
         <p className="text-[11px] app-text-muted">Địa chỉ này được lấy từ phiên đăng nhập Google, không cần nhập Gmail ở một mục riêng.</p>
       </div>
-
-      {/* Part 4: Auto-Backup 23:00 Status Bar (Exact format + zero trash files) */}
-      <div className="app-card-muted p-4 space-y-3 border border-white/75">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-1 min-w-0">
-            <p className="text-xs sm:text-sm font-extrabold">
-              Sao lưu tự động: {settings?.autoBackupEnabled !== false ? 'BẬT' : 'TẮT'} - 23:00 mỗi ngày - File mới nhất:{' '}
-              <span className="text-violet-700 dark:text-violet-300">
-                {settings?.lastBackupFileName || localFiles[0]?.fileName || 'Chưa sao lưu hôm nay'}
-              </span>{' '}
-              - {settings?.lastBackupTime || (localFiles[0] ? new Date(localFiles[0].updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '--:--')}
-            </p>
-            <p className="text-[11px] app-text-muted">
-              Điện thoại: <span className="font-mono">{PHONE_BACKUP_DIR}</span> · Drive:{' '}
-              <span className="font-mono">{DEFAULT_DRIVE_FOLDER_NAME}/</span> · Tự ghi đè trong ngày, giữ 7 ngày + ngày 01 đầu tháng.
-            </p>
-          </div>
-          {onUpdateSettings && (
-            <LiquidToggle
-              checked={settings?.autoBackupEnabled !== false}
-              onChange={() =>
-                onUpdateSettings({
-                  autoBackupEnabled: settings?.autoBackupEnabled === false,
-                })
-              }
-              ariaLabel="Bật tắt sao lưu tự động 23:00 mỗi ngày"
-            />
+      <div className="app-card-muted rounded-2xl border border-white/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-extrabold">{needsAuth ? 'Tài khoản Google chưa cấp quyền Drive' : 'Tài khoản Google đã kết nối'}</p>
+          <p className="text-[11px] app-text-muted">{needsAuth ? 'Đăng nhập để dùng chung Gmail, Drive và Calendar.' : 'Các dịch vụ dùng chung tài khoản; quyền đồng bộ từng dịch vụ được quản lý riêng.'}</p>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          {needsAuth && (
+            <button type="button" onClick={handleSignIn} disabled={signingIn}
+              className="min-h-[40px] px-4 rounded-xl bg-white/90 text-[#1f1f1f] border border-white font-bold text-xs flex items-center justify-center gap-2 shadow-md disabled:opacity-60">
+              <Icon3D name="google" size={26} />
+              {signingIn ? 'Đang đăng nhập...' : (googleUser || savedProfile) ? 'Đăng nhập lại Google' : 'Đăng nhập Google'}
+            </button>
+          )}
+          {(googleUser || savedProfile || settings?.googleEmail) && (
+            <button type="button" onClick={() => void handleSignOut()} disabled={signingIn}
+              className="btn-glass-secondary min-h-[40px] px-4 text-xs font-bold disabled:opacity-60">
+              Đăng xuất Google
+            </button>
           )}
         </div>
+      </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
+      {/* 2. ĐỒNG BỘ LỊCH */}
+      <div className="app-card-muted p-4 space-y-2 border border-sky-300/50">
+        <div className="flex items-center gap-3">
+          <Icon3D name="calendar" size={32} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold">Đồng bộ lịch giao máy & bảo hành lên Google Calendar</p>
+            <p className="text-[11px] app-text-muted">Tự tạo/cập nhật sự kiện ngày giao máy và ngày hết hạn bảo hành theo từng đơn hàng.</p>
+          </div>
+          <LiquidToggle
+            checked={settings.calendarWarrantySync}
+            onChange={() => onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })}
+            ariaLabel="Bật hoặc tắt đồng bộ lịch giao máy và bảo hành lên Google Calendar"
+          />
+        </div>
+      </div>
+
+
+        <div className="space-y-2">\n          <p className="text-xs font-extrabold">3. ĐỒNG BỘ DANH BẠ</p>\n          <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-extrabold">Tự động đồng bộ khách hàng vào danh bạ</p>
             <p className="mt-1 text-[11px] app-text-muted">
@@ -476,6 +485,35 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 setStatusMessage({ kind: 'ok', text: nextEnabled ? 'Đã bật tự động đồng bộ khách hàng vào danh bạ.' : 'Đã tắt tự động đồng bộ danh bạ.' });
               }}
               ariaLabel="Tự động đồng bộ khách hàng vào danh bạ điện thoại"
+            />
+          )}
+          </div>\n        </div>
+
+\n      {/* 4. SAO LƯU VÀ ĐỒNG BỘ DỮ LIỆU */}
+      <div className="app-card-muted p-4 space-y-3 border border-white/75">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs sm:text-sm font-extrabold">
+              Sao lưu tự động: {settings?.autoBackupEnabled !== false ? 'BẬT' : 'TẮT'} - 23:00 mỗi ngày - File mới nhất:{' '}
+              <span className="text-violet-700 dark:text-violet-300">
+                {settings?.lastBackupFileName || localFiles[0]?.fileName || 'Chưa sao lưu hôm nay'}
+              </span>{' '}
+              - {settings?.lastBackupTime || (localFiles[0] ? new Date(localFiles[0].updatedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '--:--')}
+            </p>
+            <p className="text-[11px] app-text-muted">
+              Điện thoại: <span className="font-mono">{PHONE_BACKUP_DIR}</span> · Drive:{' '}
+              <span className="font-mono">{DEFAULT_DRIVE_FOLDER_NAME}/</span> · Tự ghi đè trong ngày, giữ 7 ngày + ngày 01 đầu tháng.
+            </p>
+          </div>
+          {onUpdateSettings && (
+            <LiquidToggle
+              checked={settings?.autoBackupEnabled !== false}
+              onChange={() =>
+                onUpdateSettings({
+                  autoBackupEnabled: settings?.autoBackupEnabled === false,
+                })
+              }
+              ariaLabel="Bật tắt sao lưu tự động 23:00 mỗi ngày"
             />
           )}
         </div>
