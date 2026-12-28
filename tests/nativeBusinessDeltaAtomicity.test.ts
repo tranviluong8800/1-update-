@@ -26,6 +26,10 @@ assert.ok(body.includes('Delta Native thất bại; toàn bộ giao dịch đã 
   'Any business-rule failure must abort the whole batch.');
 assert.ok(body.indexOf('repository.saveOrder(uid, row)') > transaction,
   'Order upserts must execute inside the outer transaction.');
+const customerIdentityWrite = body.indexOf('repository.saveCustomer(uid, incoming)');
+const orderWrite = body.indexOf('repository.saveOrder(uid, row)');
+assert.ok(customerIdentityWrite > transaction && customerIdentityWrite < orderWrite,
+  'A new customer profile must be committed inside the same transaction before its order is saved, so saveOrder can preserve the supplied customerId.');
 assert.ok(body.indexOf('repository.deleteInventory(uid, id, expected)') > transaction,
   'Inventory deletes must execute inside the same outer transaction.');
 assert.ok(body.includes('response.put("applied", true)'),
