@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { archiveMediaMimeType, buildArchiveDownloadUrl, isCommerciallyReusableArchiveLicense, parseArchiveDuration, selectArchiveMediaFile } from '../src/services/internetArchiveMedia';
+assert.equal(isCommerciallyReusableArchiveLicense('https://creativecommons.org/licenses/by/4.0/'),true);
+assert.equal(isCommerciallyReusableArchiveLicense('https://creativecommons.org/licenses/by-sa/4.0/'),true);
+assert.equal(isCommerciallyReusableArchiveLicense('https://creativecommons.org/publicdomain/mark/1.0/'),true);
+assert.equal(isCommerciallyReusableArchiveLicense('https://creativecommons.org/licenses/by-nc/4.0/'),false);
+assert.equal(isCommerciallyReusableArchiveLicense(''),false);
+assert.equal(parseArchiveDuration('00:03:25'),205);
+assert.equal(parseArchiveDuration('01:02:03'),3723);
+assert.equal(parseArchiveDuration('90'),90);
+assert.equal(parseArchiveDuration('unknown'),undefined);
+assert.equal(selectArchiveMediaFile([{name:'cover.jpg',size:'1000'},{name:'song.ogg',size:'1000'},{name:'song.mp3',size:'1000'}],'music')?.name,'song.mp3');
+assert.equal(selectArchiveMediaFile([{name:'movie.mkv',size:'1000'},{name:'movie.mp4',size:'1000'}],'movie')?.name,'movie.mp4');
+assert.equal(selectArchiveMediaFile([{name:'private.mp3',private:'true',size:'1000'}],'music'),null);
+assert.equal(buildArchiveDownloadUrl('public-item','audio track.mp3'),'https://archive.org/download/public-item/audio%20track.mp3');
+assert.equal(archiveMediaMimeType('track.mp3'),'audio/mpeg');
+assert.equal(archiveMediaMimeType('movie.mp4'),'video/mp4');
+console.log('Internet Archive media license, duration, file selection and URL tests passed.');

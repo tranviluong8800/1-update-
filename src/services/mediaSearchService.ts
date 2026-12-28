@@ -9,10 +9,10 @@ import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { loadServiceApiKeys } from './serviceKeys';
 
 export type MediaItemKind = 'music' | 'movie';
-export type MediaSourceId = 'youtube' | 'youtube_music' | 'itunes_preview' | 'external_search' | 'direct_stream';
+export type MediaSourceId = 'youtube' | 'youtube_music' | 'itunes_preview' | 'external_search' | 'direct_stream' | 'internet_archive';
 
 export interface MediaExternalOption {
-  id: 'youtube' | 'youtube_music' | 'zing_mp3' | 'nhaccuatui' | 'browser';
+  id: 'youtube' | 'youtube_music' | 'zing_mp3' | 'nhaccuatui' | 'browser' | 'internet_archive';
   label: string;
   url: string;
   androidAppQuery?: string;
@@ -280,7 +280,9 @@ async function searchBackendMediaEndpoint(
       artist: decodeHtmlEntities(item.artist),
       playableInApp: true,
       isSearchOnly: false,
-      externalOptions: buildOfficialExternalOptions(item.title, item.kind, item.youtubeVideoId),
+      externalOptions: item.sourceId === 'internet_archive'
+        ? [{ id: 'internet_archive', label: 'Internet Archive · Giấy phép', url: item.externalUrl }, ...buildOfficialExternalOptions(item.title, item.kind, item.youtubeVideoId)]
+        : buildOfficialExternalOptions(item.title, item.kind, item.youtubeVideoId),
     }));
 }
 
@@ -486,12 +488,12 @@ export async function searchLegalMedia(
     // Deliberately do not fall back to iTunes 30-second previews on Android.
     // If no full stream or embeddable YouTube result exists, return search-only.
   } else {
-    // 1. Direct YouTube Data API v3 (if user saved YouTube API key)
-    items = await searchYouTubeDataApi(query, kind, limit);
+    // Backend first: it prioritizes verified, reusable Internet Archive audio/video.
+    items = await searchBackendMediaEndpoint(query, kind, limit);
 
-    // 2. Server-side /api/media/search (uses server YOUTUBE_API_KEY / YouTube results metadata)
+    // Preserve the official YouTube Data API as fallback.
     if (items.length === 0) {
-      items = await searchBackendMediaEndpoint(query, kind, limit);
+      items = await searchYouTubeDataApi(query, kind, limit);
     }
 
     // 2B. Native Android YouTube search resolver (for in-app YouTube iframe path)
@@ -532,7 +534,9 @@ export async function searchLegalMedia(
   if (playableItems.length > 0) {
     const first = playableItems[0];
     const sourceNote =
-      first.sourceId === 'itunes_preview'
+      first.sourceId === 'internet_archive'
+        ? `Tìm thấy ${playableItems.length} nguồn ${kind === 'movie' ? 'video' : 'nhạc'} có giấy phép CC/Public Domain từ Internet Archive. Android phát URL trực tiếp bằng Native Media3.`
+        : first.sourceId === 'itunes_preview'
         ? isNativeAndroid()
           ? `Tìm thấy ${playableItems.length} bản nghe thử hợp lệ (30 giây) từ Apple Music. Nhạc đang phát qua Media3 và có điều khiển Play/Pause/Stop trong thông báo.`
           : `Tìm thấy ${playableItems.length} bản nghe thử hợp lệ (30 giây) từ Apple Music cho "${query}". Để phát bản đầy đủ trong app, bấm "Mở bằng YouTube".`
