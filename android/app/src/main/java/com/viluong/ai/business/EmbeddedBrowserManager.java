@@ -443,6 +443,56 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    private static void persistBrowserDownload(Activity activity, long downloadId, String url, String fileName, String mimeType) {
+        if (activity == null || downloadId <= 0) return;
+        android.content.Context appContext = activity.getApplicationContext();
+        final String safeUrl = url == null ? "" : url;
+        final String safeName = fileName == null ? "" : fileName;
+        final String safeMime = mimeType == null ? "application/octet-stream" : mimeType;
+        BROWSER_HISTORY_EXECUTOR.execute(() -> {
+            synchronized (BROWSER_HISTORY_LOCK) {
+                try {
+                    NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(appContext);
+                    String uid = resolveBrowserHistoryUid();
+                    NativeBrowserStateEntity existing = database.browserStateDao().get(uid, "downloads");
+                    JSONArray oldItems = new JSONArray();
+                    if (existing != null) {
+                        String payload = existing.payloadJson == null ? "" : existing.payloadJson;
+                        if (payload.isEmpty() && existing.payloadIv != null && !existing.payloadIv.isEmpty()
+                            && existing.payloadCiphertext != null && !existing.payloadCiphertext.isEmpty()) {
+                            payload = NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                        } else if ((existing.payloadIv == null || existing.payloadIv.isEmpty())
+                            != (existing.payloadCiphertext == null || existing.payloadCiphertext.isEmpty())) {
+                            return;
+                        }
+                        if (!payload.isEmpty()) oldItems = new JSONArray(payload);
+                    }
+                    long now = System.currentTimeMillis();
+                    JSONObject record = new JSONObject();
+                    record.put("downloadId", downloadId);
+                    record.put("url", safeUrl);
+                    record.put("fileName", safeName);
+                    record.put("mediaType", safeMime);
+                    record.put("startedAt", now);
+                    record.put("status", "pending");
+                    JSONArray next = new JSONArray();
+                    next.put(record);
+                    for (int i = 0; i < oldItems.length() && next.length() < 100; i++) {
+                        JSONObject item = oldItems.optJSONObject(i);
+                        if (item != null && item.optLong("downloadId", -1) != downloadId) next.put(item);
+                    }
+                    String[] encrypted = NativePayloadCipher.encryptForStore(next.toString(), !database.hasEncryptedPayloadRows());
+                    NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                    row.uid = uid; row.stateKey = "downloads"; row.payloadJson = "";
+                    row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1]; row.updatedAt = now;
+                    database.browserStateDao().upsert(row);
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not persist native download history.", error);
+                }
+            }
+        });
+    }
+
     private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
                                                  int errorCode, String description, String packageHint) {
         // A queued event belongs to the navigation generation that emitted it.
@@ -670,6 +720,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
+                persistBrowserDownload(activity, downloadId, safeUrl, fileName, "video/mp4");
                 emitEvent("download_started", safeUrl, fileName, 100, 0,
                     "Đã đưa video vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
@@ -954,6 +1005,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
+                persistBrowserDownload(act, downloadId, url, fileName, mimeType);
                 emitEvent("download_started", url, fileName, 100, 0,
                     "Đã đưa tệp vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
@@ -2041,6 +2093,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
+                persistBrowserDownload(activity, downloadId, safeUrl, fileName, "image/*");
                 emitEvent("download_started", safeUrl, fileName, 100, 0,
                     "Đã bắt đầu lưu ảnh. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
