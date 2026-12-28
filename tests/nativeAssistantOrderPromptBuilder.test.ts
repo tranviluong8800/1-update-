@@ -15,7 +15,7 @@ const api = readFileSync('src/services/apiKeyManager.ts', 'utf8');
 assert.ok(builder.includes('MAX_ORDER_TEXT_CHARS = 24_000'));
 assert.ok(builder.includes('sourceText.length <= MAX_ORDER_TEXT_CHARS'));
 assert.ok(builder.includes('sourceText.isNotBlank() || hasImage'));
-assert.ok(builder.includes('customerName, phone, address, productName, totalPrice'));
+assert.ok(builder.includes('customerName, phone, address, productName, quantity (number), totalPrice'));
 assert.ok(builder.includes('Phân tích đơn hàng sau thành JSON:'));
 assert.ok(builder.includes('Trích xuất thông tin đơn hàng từ hình ảnh đính kèm thành JSON.'));
 assert.ok(plugin.includes('public void buildOrderExtractionPrompt(PluginCall call)'));
@@ -49,6 +49,11 @@ const nativeShell = readFileSync(
 assert.ok(engine.includes('fun extractOrder(context: Context, sourceText: String): JSONObject'));
 assert.ok(engine.includes('NativeAssistantOrderPromptBuilder.build('));
 assert.ok(engine.includes('NativeAssistantOrderParser.parse(raw)'));
+assert.ok(assistantUi.includes('historyWithUser.takeLast(12)'));
+assert.ok(assistantUi.includes('quantity = extracted.optInt("quantity", 1).coerceIn(1, 9999)'));
+assert.ok(salesUi.includes('val quantity: Int? = null'));
+assert.ok(salesUi.includes('quantity = prefill.quantity?.coerceIn(1, 9999)?.toString() ?: "1"'));
+
 assert.ok(engine.includes('for (slot in enabledCandidates(context))'));
 assert.ok(assistantUi.includes('result.action.optString("type") == "create_order"'));
 assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder(context, command)'));
