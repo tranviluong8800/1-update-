@@ -17,8 +17,8 @@ assert.ok(body.includes('repository.saveCustomer(uid, row)'),'Customer-only chan
 assert.ok(body.includes('repository.saveInventory(uid, row)'),'Inventory-only changes must use Native repository');
 assert.ok(body.includes('repository.deleteCustomer(uid, id, expected)'),'Customer deletes must use optimistic version');
 assert.ok(body.includes('repository.deleteInventory(uid, id, expected)'),'Inventory deletes must use optimistic version');
-assert.ok(body.indexOf('repository.saveOrder(uid, row)') < body.indexOf('repository.saveCustomer(uid, incoming)'),
- 'Order changes must update native customer totals before React customer snapshots can overwrite them');
+assert.ok(body.indexOf('repository.saveCustomer(uid, incoming)') < body.indexOf('repository.saveOrder(uid, row)'),
+ 'Customer identities must be present in Room before their new orders are saved; the repository then recalculates order-derived customer totals from the committed order set.');
 assert.ok(body.includes('"totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate"'),
  'Native delta must preserve order-derived customer aggregates');
 assert.ok(body.includes('sameBusinessFieldsExcept(current, incoming, "stock")'),
