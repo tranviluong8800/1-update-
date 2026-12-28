@@ -371,7 +371,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             || wakeReleasePendingForSpeech) {
             return true;
         }
-        if (isAnyTtsSpeaking() || NotificationTtsQueue.isSpeakingOrEchoCooldown()) {
+        // Suppress wake AudioRecord before a queued notification starts playback,
+        // not only while it is already speaking or inside the echo cooldown.
+        if (isAnyTtsSpeaking() || isNotificationAudioBlockingMicrophone()) {
             return true;
         }
         long now = System.currentTimeMillis();
