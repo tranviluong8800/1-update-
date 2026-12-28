@@ -34,8 +34,8 @@ assert.match(activity, /installBrowserBackConfirmation/, 'MainActivity must inst
 assert.match(activity, /new AlertDialog\.Builder\(MainActivity\.this\)/, 'System Back on Web must ask before closing.');
 assert.match(activity, /setPositiveButton\("Đóng trình duyệt"/, 'Confirmation must expose close-browser action.');
 assert.match(activity, /setNegativeButton\("Ở lại"/, 'Confirmation must allow staying on the page.');
-assert.match(manager, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
-assert.match(manager, /hideForSystemBack\(\)/, 'Confirmed Back must hide browser without destroying it.');
+assert.match(browser, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
+assert.match(browser, /hideForSystemBack\(\)/, 'Confirmed Back must hide browser without destroying it.');
 assert.match(activity, /vl-native-web-close-request/, 'MainActivity must notify the React Web tab after confirmation.');
 assert.match(browser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
 assert.match(browser, /pageUrl: null, videoId: null/, 'Close must return to Web content without clearing tab history.');
@@ -43,7 +43,7 @@ assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back
 
 
 assert.match(manifest, /enableOnBackInvokedCallback="true"/, 'Android predictive Back callbacks must be enabled for the app Activity.');
-assert.match(manager, /System edge-Back is handled separately by MainActivity/, 'Toolbar navigation must be distinct from system edge-Back close confirmation.');
-assert.match(manager, /return can;/, 'Native toolbar Back must report actual page navigation so React history can be used as fallback.');
+assert.match(browser, /System edge-Back is handled separately by MainActivity/, 'Toolbar navigation must be distinct from system edge-Back close confirmation.');
+assert.match(browser, /return can;/, 'Native toolbar Back must report actual page navigation so React history can be used as fallback.');
 
 console.log('Web tab browser Back confirmation regression contract: 35 assertions passed.');
