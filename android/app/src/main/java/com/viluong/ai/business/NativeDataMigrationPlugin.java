@@ -284,6 +284,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                 dao.insertInventory(inventory);
                 dao.insertRecords(rawRows);
             });
+            NativeDriveSyncScheduler.requestSync(getContext());
             JSObject response = new JSObject();
             response.put("synced", true);
             response.put("orderCount", orders.size());
