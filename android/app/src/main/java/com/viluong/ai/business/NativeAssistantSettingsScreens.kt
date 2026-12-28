@@ -63,6 +63,27 @@ import java.util.UUID
 
 private val NativeAssistantViolet = Color(0xFF8B55E8)
 
+internal fun dispatchNativeAssistantAction(action: JSONObject): String? {
+    return when (action.optString("type").trim().lowercase()) {
+        "open_app" -> {
+            val appName = action.optString("appName").trim()
+            val route = if (appName.isBlank()) null
+                else NativeAssistantNavigationCommands.match("mở $appName")
+            if (route != null && NativeShellNavigation.navigate(route.destination)) route.spokenReply else null
+        }
+        "search_web" -> if (NativeShellNavigation.navigate("web")) {
+            "Đã mở trình duyệt. Anh có thể xem và thực hiện tìm kiếm tại đây."
+        } else null
+        "read_notifications" -> if (NativeShellNavigation.navigate("notifications")) {
+            "Đã mở mục Đọc tin."
+        } else null
+        "create_order" -> if (NativeShellNavigation.navigate("sales_create")) {
+            "Đã mở màn hình Tạo đơn. Anh kiểm tra và nhập thông tin trước khi lưu."
+        } else null
+        else -> null
+    }
+}
+
 private data class NativeAssistantMessage(val id: String, val role: String, val text: String)
 private data class NativeApiKeySlotUi(
     val id: String,
@@ -378,13 +399,16 @@ internal fun NativeAssistantScreen(uid: String) {
         saveNativeChat(historyWithUser)
         chatScope.launch {
             try {
-                val answer = withContext(Dispatchers.IO) {
-                    NativeAssistantEngine.reply(
+                val result = withContext(Dispatchers.IO) {
+                    NativeAssistantEngine.replyWithAction(
                         context,
                         uid,
                         historyWithUser.map { NativeAssistantEngine.ChatMessage(it.role, it.text) }
                     )
                 }
+                // Only safe navigation actions are dispatched here. Calling, messaging,
+                // deleting and writing business records remain behind explicit UI flows.
+                val answer = dispatchNativeAssistantAction(result.action) ?: result.text
                 val assistantMessage = NativeAssistantMessage(
                     "native-assistant-${System.currentTimeMillis()}",
                     "assistant",
