@@ -55,6 +55,7 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
+  nativeSetVideoTranslationSettings,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
@@ -146,6 +147,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoMuted, setVideoMuted] = useState(false);
   const videoMutedRef = useRef(false);
   const [videoVolumeVisible, setVideoVolumeVisible] = useState(false);
+  const [videoTranslationEnabled, setVideoTranslationEnabled] = useState<boolean>(() => {
+    try { return localStorage.getItem('vl_video_translation_enabled') === 'true'; } catch { return false; }
+  });
+  const [originalVideoGain, setOriginalVideoGain] = useState<number>(() => {
+    try { const value = Number(localStorage.getItem('vl_video_original_gain')); return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 100; } catch { return 100; }
+  });
+  const [translatedVoiceGain, setTranslatedVoiceGain] = useState<number>(() => {
+    try { const value = Number(localStorage.getItem('vl_video_translated_gain')); return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 100; } catch { return 100; }
+  });
+  const [videoTranslationSettingsOpen, setVideoTranslationSettingsOpen] = useState(false);
+
   const videoVolumeHideTimerRef = useRef<number | null>(null);
   const videoGestureFeedbackTimerRef = useRef<number | null>(null);
   const videoLastAudibleVolumeRef = useRef<number>(savedVolume);
@@ -497,6 +509,37 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoPopupOpen(true);
     setVideoPopupCollapsed(false);
     setUnifiedVideoFullscreen(true);
+  };
+
+  const updateVideoTranslationSettings = (patch: Partial<{
+    enabled: boolean; originalVolume: number; translatedVolume: number;
+  }>) => {
+    const next = {
+      enabled: patch.enabled ?? videoTranslationEnabled,
+      originalVolume: Math.max(0, Math.min(100, patch.originalVolume ?? originalVideoGain)),
+      translatedVolume: Math.max(0, Math.min(100, patch.translatedVolume ?? translatedVoiceGain)),
+    };
+    if (patch.enabled !== undefined) setVideoTranslationEnabled(next.enabled);
+    if (patch.originalVolume !== undefined) setOriginalVideoGain(next.originalVolume);
+    if (patch.translatedVolume !== undefined) setTranslatedVoiceGain(next.translatedVolume);
+    try {
+      localStorage.setItem('vl_video_translation_enabled', String(next.enabled));
+      localStorage.setItem('vl_video_original_gain', String(next.originalVolume));
+      localStorage.setItem('vl_video_translated_gain', String(next.translatedVolume));
+    } catch { /* Local preference is optional; native service also persists its own values. */ }
+    if (isNativeAndroid()) {
+      void nativeSetVideoTranslationSettings({
+        enabled: next.enabled,
+        originalVolume: next.originalVolume / 100,
+        translatedVolume: next.translatedVolume / 100,
+      }).then((result) => {
+        if (!result.ok) showFloatingToast({
+          severity: 'warning',
+          title: 'Cài đặt dịch video',
+          message: result.error || 'Không gửi được cài đặt tới Media3.',
+        });
+      });
+    }
   };
 
   const openVideoPopup = (event?: React.SyntheticEvent<HTMLButtonElement>) => {
@@ -1364,9 +1407,34 @@ export const TabWeb: React.FC<TabWebProps> = ({
                     )}
                     <details className="relative">
                       <summary className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full border border-white/50 bg-slate-900/80 text-white shadow-lg">⋯</summary>
-                      <div className="absolute right-0 top-10 z-50 min-w-[170px] rounded-xl border border-white/30 bg-slate-950/95 p-1.5 text-white shadow-2xl backdrop-blur-xl">
+                      <div className="absolute right-0 top-10 z-50 min-w-[230px] rounded-xl border border-white/30 bg-slate-950/95 p-2 text-white shadow-2xl backdrop-blur-xl">
                         <button type="button" onClick={() => void handleDownloadCurrentVideo()} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Download className="mr-2 inline h-3.5 w-3.5" />Tải video (nếu nguồn cho phép)</button>
                         {videoPopupOpen && <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
+                        {isNativeAndroid() && !videoTrack.youtubeVideoId && (
+                          <div className="mt-1 border-t border-white/15 pt-2">
+                            <button type="button" onClick={() => {
+                              const next = !videoTranslationSettingsOpen;
+                              setVideoTranslationSettingsOpen(next);
+                              if (next) updateVideoTranslationSettings({});
+                            }} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs font-bold hover:bg-white/10">
+                              <span>🇻🇳 Dịch phụ đề sang tiếng Việt</span>
+                              <span className={videoTranslationEnabled ? 'text-emerald-300' : 'text-white/60'}>{videoTranslationEnabled ? 'BẬT' : 'TẮT'}</span>
+                            </button>
+                            {videoTranslationSettingsOpen && (
+                              <div className="space-y-2 px-2 pb-2 pt-1 text-[11px]">
+                                <label className="flex items-center justify-between gap-2">
+                                  <span>Tiếng gốc</span><span className="tabular-nums">{originalVideoGain}%</span>
+                                </label>
+                                <input aria-label="Âm lượng tiếng gốc" type="range" min="0" max="100" step="1" value={originalVideoGain} onChange={(event) => updateVideoTranslationSettings({ originalVolume: Number(event.target.value) })} className="w-full accent-blue-400" />
+                                <label className="flex items-center justify-between gap-2">
+                                  <span>Giọng dịch</span><span className="tabular-nums">{translatedVoiceGain}%</span>
+                                </label>
+                                <input aria-label="Âm lượng giọng dịch" type="range" min="0" max="100" step="1" value={translatedVoiceGain} onChange={(event) => updateVideoTranslationSettings({ translatedVolume: Number(event.target.value) })} className="w-full accent-fuchsia-400" />
+                                <p className="text-[10px] leading-relaxed text-white/60">Dịch phụ đề có sẵn của video. Video không có phụ đề cần bổ sung ASR.</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </details>
                     {videoPopupOpen && <button type="button" onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng popup video" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>}
