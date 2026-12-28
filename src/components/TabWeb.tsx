@@ -359,11 +359,24 @@ export const TabWeb: React.FC<TabWebProps> = ({
     return () => window.clearInterval(interval);
   }, [playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
 
-  // System PiP is intentionally opt-in only through the explicit player menu.
+  // Keep Android's automatic Home-to-PiP path eligible only while a real
+  // YouTube/Web video is actively playing. Native Media3 direct streams own
+  // their own background session and do not need the Activity PiP fallback.
   useEffect(() => {
-    nativeSetVideoPictureInPictureEligible(false);
+    const eligible = isNativeAndroid()
+      && showMediaPlayer
+      && playerState.activeChannel === 'video'
+      && Boolean(playerState.video.currentTrack?.youtubeVideoId)
+      && playerState.video.isPlaying;
+    nativeSetVideoPictureInPictureEligible(eligible);
     return () => nativeSetVideoPictureInPictureEligible(false);
-  }, []);
+  }, [
+    showMediaPlayer,
+    playerState.activeChannel,
+    playerState.video.currentTrack?.id,
+    playerState.video.currentTrack?.youtubeVideoId,
+    playerState.video.isPlaying,
+  ]);
 
   // Back hardware support for video fullscreen in Tab Web (clean exit without black screen)
   useEffect(() => {
@@ -490,6 +503,23 @@ export const TabWeb: React.FC<TabWebProps> = ({
     event?.preventDefault();
     event?.stopPropagation();
     if (videoPopupOpen) return;
+    setVideoPopupOpen(true);
+    setVideoPopupCollapsed(false);
+  };
+
+  // "Thu nhỏ" on Android must enter the OS-owned floating PiP window, not
+  // merely shrink the React card inside Vĩ Lương Business.
+  const minimizeVideoToSystemPip = async () => {
+    if (isNativeAndroid()) {
+      const result = await nativeEnterVideoPictureInPicture();
+      if (result.entered) return;
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Không mở được video nổi',
+        message: result.error || 'Thiết bị chưa cho phép Picture-in-Picture.',
+      });
+    }
+    setUnifiedVideoFullscreen(false);
     setVideoPopupOpen(true);
     setVideoPopupCollapsed(false);
   };
@@ -1300,8 +1330,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 {videoFullscreen ? (
                   <>
                     <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupCollapsed(true); }} aria-label="Chuyển video sang chế độ tai nghe" title="Chế độ tai nghe" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-lg"><Headphones className="h-4 w-4" /></button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setUnifiedVideoFullscreen(false); setVideoPopupOpen(true); setVideoPopupCollapsed(false); }} aria-label="Thu nhỏ trình phát video" title="Thu nhỏ" className="flex h-9 items-center gap-1 rounded-full border border-white/70 bg-white/80 px-2.5 text-[11px] font-extrabold text-blue-900 shadow-lg"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
-                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { setVideoPopupOpen(false); setVideoPopupCollapsed(false); setUnifiedVideoFullscreen(false); }} aria-label="Đóng cửa sổ trình phát, tiếp tục phát trong nền" title="Đóng trình phát" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { void minimizeVideoToSystemPip(); }} aria-label="Thu nhỏ video nổi bằng PiP hệ thống" title="Thu nhỏ thành cửa sổ nổi" className="flex h-9 items-center gap-1 rounded-full border border-white/70 bg-white/80 px-2.5 text-[11px] font-extrabold text-blue-900 shadow-lg"><Minimize2 className="h-4 w-4" /><span>Thu nhỏ</span></button>
+                    <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => { void minimizeVideoToSystemPip(); }} aria-label="Đưa video ra cửa sổ nổi để tiếp tục phát khi rời ứng dụng" title="Phát nổi khi rời ứng dụng" className="flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-white/85 text-rose-600 shadow-lg"><X className="h-4 w-4" /></button>
                   </>
                 ) : (
                   <>
