@@ -67,6 +67,7 @@ import {
   DEFAULT_BROWSER_FILTERS,
   describeActiveFilters,
   extractDomainFromUrl,
+  extractBrowserSearchQueryFromUrl,
   extractYouTubeVideoId,
   isInformationalWebQuery,
   isProductSearchIntent,
@@ -751,6 +752,7 @@ export const AssistantMiniBrowser = forwardRef<
           setNativeProgress(payload.progress);
         }
         const curTab = activeTabRef.current;
+        const browserSearchQuery = payload.url ? extractBrowserSearchQueryFromUrl(payload.url) : null;
         if (payload.event === 'started') {
           if (payload.url && payload.url !== lastFinishedUrlRef.current) {
             pausedAutoTranslateTabsRef.current.delete(curTab?.id || '');
@@ -764,6 +766,7 @@ export const AssistantMiniBrowser = forwardRef<
               ...prev,
               pageUrl: payload.url || prev.pageUrl,
               inputValue: payload.url || prev.inputValue,
+              ...(browserSearchQuery !== null ? { query: browserSearchQuery } : {}),
             }));
           }
         } else if (payload.event === 'finished' || payload.event === 'title') {
