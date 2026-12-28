@@ -1649,10 +1649,6 @@ body.vl-video-fullscreen-active .app-canvas::before {
     max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height));
   }
 
-  .app-canvas > main.app-main-scroll-region.app-main-scroll-region-nav-hidden {
-    max-height: calc(100dvh - var(--content-safe-top, 44px));
-  }
-
   .app-canvas > nav.vl-bottom-nav {
     position: fixed !important;
     top: auto !important;
