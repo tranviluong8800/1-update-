@@ -588,6 +588,38 @@ export function isKnownIframeBlockedUrl(url: string): boolean {
   );
 }
 
+export function extractBrowserSearchQueryFromUrl(rawUrl: string): string | null {
+  try {
+    const url = new URL(rawUrl);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    const path = url.pathname.toLowerCase();
+    if ((host === 'google.com' || host === 'news.google.com') && path === '/search') {
+      return url.searchParams.get('q') ?? '';
+    }
+    if ((host === 'youtube.com' || host === 'm.youtube.com') && path === '/results') {
+      return url.searchParams.get('search_query') ?? '';
+    }
+    if (host === 'shopee.vn' && path.includes('/search')) {
+      return url.searchParams.get('keyword') ?? url.searchParams.get('q') ?? '';
+    }
+    if (host === 'lazada.vn' && (path.includes('/catalog') || path.includes('/search'))) {
+      return url.searchParams.get('q') ?? '';
+    }
+    if (host === 'tiktok.com' && path.includes('/search')) {
+      return url.searchParams.get('q') ?? '';
+    }
+    if (host === 'tiki.vn' && path.includes('/search')) {
+      return url.searchParams.get('q') ?? '';
+    }
+    if (host === 'sendo.vn' && (path.includes('/tim-kiem') || path.includes('/search'))) {
+      return url.searchParams.get('q') ?? url.searchParams.get('query') ?? '';
+    }
+  } catch {
+    // A URL that cannot be parsed is not a recognized search-results page.
+  }
+  return null;
+}
+
 export function extractYouTubeVideoId(url: string): string | null {
   try {
     const parsed = new URL(url);
