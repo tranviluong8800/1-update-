@@ -7,6 +7,7 @@ const nativeBuilder = readFileSync(resolve(root, 'android/app/src/main/java/com/
 const nativePlugin = readFileSync(resolve(root, 'android/app/src/main/java/com/viluong/ai/business/NativeAssistantPlugin.java'), 'utf8');
 const bridge = readFileSync(resolve(root, 'src/utils/capacitorBridge.ts'), 'utf8');
 const apiManager = readFileSync(resolve(root, 'src/services/apiKeyManager.ts'), 'utf8');
+const salesRepository = readFileSync(resolve(root, 'android/app/src/main/java/com/viluong/ai/business/NativeSalesRepository.java'), 'utf8');
 
 describe('Native assistant turn prompt builder', () => {
   test('bounds the user message and customer preview before prompt construction', () => {
@@ -40,6 +41,28 @@ describe('Native assistant turn prompt builder', () => {
     expect(apiManager).toContain('nativeParseAssistantResponse(res.text)');
     expect(apiManager).toContain('extractJsonObjectSafe(res.text)');
   });
+
+  test('prefers verified UID-scoped Room data for Android assistant context', () => {
+    expect(nativePlugin).toContain('buildAssistantTurnPromptFromRoom');
+    expect(nativePlugin).toContain('currentFirebaseUid()');
+    expect(nativePlugin).toContain('authenticatedUid.equals(requestedUid)');
+    expect(nativePlugin).toContain('migration == null || !migration.verified || dao.countStaging(requestedUid) != 0');
+    expect(nativePlugin).toContain('repository.orders(requestedUid)');
+    expect(nativePlugin).toContain('repository.customers(requestedUid)');
+    expect(nativePlugin).toContain('repository.inventory(requestedUid)');
+    expect(nativePlugin).toContain('TimeZone.getTimeZone("UTC")');
+    expect(salesRepository).toContain('NativePayloadCipher.decrypt');
+  });
+
+  test('keeps existing React-derived context as fallback until Room migration is verified', () => {
+    expect(bridge).toContain('nativeBuildAssistantTurnPromptFromRoom');
+    expect(bridge).toContain('result?.ready && result.systemPrompt && result.userPrompt');
+    expect(apiManager).toContain("import { getCurrentGoogleUser } from './googleAuth'");
+    expect(apiManager).toContain('nativeBuildAssistantTurnPromptFromRoom(');
+    expect(apiManager).toContain('nativeRoomPrompt ?? await nativeBuildAssistantTurnPrompt({');
+    expect(apiManager).toContain('params.totalRevenueToday');
+    expect(apiManager).toContain('params.customers.slice(0, 30)');
+  });
 });
 
-console.log('Native Assistant turn prompt builder: 4 regression tests passed.');
+console.log('Native Assistant turn prompt builder: 6 regression tests passed.');
