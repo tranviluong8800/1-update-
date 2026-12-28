@@ -324,7 +324,19 @@ internal object NativeAssistantEngine {
         val activeSystemPrompt = roomPrompt?.optString("systemPrompt")
             ?.takeIf { it.isNotBlank() } ?: SYSTEM_PROMPT
         val config = try {
-            NativeSettingsStore.getJson(context, "vl_api_key_manager_v1")
+            val storedNativeConfig = NativeSettingsStore.get(context, "vl_api_key_manager_v1")
+            if (storedNativeConfig.isBlank()) {
+                // First native Assistant launch may happen before the Compose Settings
+                // screen imports the legacy Android Keystore vault. Read it without
+                // modifying the old vault, then cache the verified payload encrypted.
+                val existingVaultConfig = NativeApiKeyVault.readConfig(context)
+                if ((existingVaultConfig.optJSONArray("slots")?.length() ?: 0) > 0) {
+                    NativeSettingsStore.put(context, "vl_api_key_manager_v1", existingVaultConfig.toString())
+                }
+                existingVaultConfig
+            } else {
+                JSONObject(storedNativeConfig)
+            }
         } catch (error: Throwable) {
             throw IllegalStateException("Không mở được kho API Key bảo mật Android: ${error.message}")
         }
