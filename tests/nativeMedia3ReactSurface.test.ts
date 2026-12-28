@@ -21,6 +21,7 @@ const boundsMethod = plugin.slice(boundsStart, surfaceStart);
 const surfaceMethod = plugin.slice(surfaceStart, surfaceEnd);
 assert.ok(boundsMethod.includes('getLocationOnScreen'));
 assert.ok(boundsMethod.includes('webView.getScale()'));
+assert.ok(boundsMethod.includes('getDisplayMetrics().density'));
 assert.ok(boundsMethod.includes('setLayoutParams'));
 assert.ok(surfaceMethod.includes('inflate(R.layout.vl_native_media3_surface'));
 assert.ok(surfaceMethod.includes('surface.setPlayer(controller)'));

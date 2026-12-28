@@ -1262,8 +1262,12 @@ public class ViLuongBridgePlugin extends Plugin {
                 int[] hostLocation = new int[2];
                 webView.getLocationOnScreen(webLocation);
                 host.getLocationOnScreen(hostLocation);
-                float scale = webView.getScale();
-                if (!Float.isFinite(scale) || scale <= 0f) scale = 1f;
+                // DOM geometry is in CSS pixels; Android view geometry is in
+                // physical pixels. Apply display density as well as WebView zoom.
+                float scale = activity.getResources().getDisplayMetrics().density * webView.getScale();
+                if (!Float.isFinite(scale) || scale <= 0f) {
+                    scale = activity.getResources().getDisplayMetrics().density;
+                }
                 int left = Math.round(webLocation[0] - hostLocation[0] - host.getPaddingLeft() + (float) x * scale);
                 int top = Math.round(webLocation[1] - hostLocation[1] - host.getPaddingTop() + (float) y * scale);
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
