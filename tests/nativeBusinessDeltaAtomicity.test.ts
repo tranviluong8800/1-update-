@@ -46,4 +46,4 @@ assert.ok(source.includes('sameBusinessFieldsExcept(current, incoming, "stock")'
 assert.ok(source.includes('"totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate"'),
   'Order-derived customer aggregates must retain their existing reconciliation exception.');
 
-console.log('Native business delta atomicity contract: 12 assertions passed.');
+console.log('Native business delta atomicity contract: 14 assertions passed.');
