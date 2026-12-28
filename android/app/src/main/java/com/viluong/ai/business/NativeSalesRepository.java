@@ -58,6 +58,19 @@ public final class NativeSalesRepository {
 
     public synchronized void saveOrder(String uid, JSONObject order) throws Exception {
         String id = required(order, "id");
+        String customerName = order.optString("customerName", "").trim();
+        String phone = order.optString("phone", "").trim();
+        String productName = order.optString("productName", "").trim();
+        int requestedQuantity = order.optInt("quantity", 1);
+        if (customerName.isEmpty() || productName.isEmpty()) {
+            throw new IllegalArgumentException("Đơn hàng cần có tên khách hàng và tên máy.");
+        }
+        if (!NativeCustomerPhoneMatcher.isValidVietnameseNumber(phone)) {
+            throw new IllegalArgumentException("Số điện thoại trong đơn hàng chưa hợp lệ.");
+        }
+        if (requestedQuantity < 1 || requestedQuantity > 999999) {
+            throw new IllegalArgumentException("Số lượng đơn hàng phải từ 1 đến 999999.");
+        }
         List<JSONObject> orders = orders(uid);
         List<JSONObject> customers = customers(uid);
         List<JSONObject> inventory = inventory(uid);
