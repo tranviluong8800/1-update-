@@ -42,12 +42,21 @@ public final class NativeBrowserCommandRouter {
 
     private static String cleanQuery(String raw) {
         String q = raw == null ? "" : raw.trim();
-        q = q.replaceFirst("(?i)^(?:ok\\s+tro\\s+ly|hey\\s+vi\\s+luong|tro\\s+ly\\s+oi|em\\s+oi|vi\\s+luong)[,\\s]*", "");
-        q = norm(q);
-        q = q.replaceFirst("^(?:hay|vui long|lam on)?\\s*(?:tim kiem|tim giup anh|tim giup em|tim giup toi|tim giup|tim gium|tim xem|tra cuu|so sanh gia|tim|search|kiem)\\s+", "");
-        q = q.replaceFirst("^(?:nhung noi ban|noi ban|cho ban|cua hang ban|shop ban|website ban|trang web ban|web ban|mua|xem)\\s+", "");
-        q = q.replaceFirst("\\s+(?:tren|o|tai)\\s+(?:shopee|lazada|tiktok shop|tiktok|sendo|youtube|google|tiki|web|website|cac san)$", "");
-        q = q.replaceFirst("\\s+(?:cho anh luong|cho anh|cho em|cho toi|cho minh|giup anh|giup em|giup toi|nhe|nha|di|voi)$", "");
+        q = q.replaceFirst(
+            "(?i)^(?:ok\\\\s+trợ\\\\s+lý|ok\\\\s+tro\\\\s+ly|hey\\\\s+vĩ\\\\s+lương|hey\\\\s+vi\\\\s+luong|trợ\\\\s+lý\\\\s+ơi|tro\\\\s+ly\\\\s+oi|em\\\\s+ơi|vi\\\\s+luong)[,\\\\s]*", ""
+        );
+        q = q.replaceFirst(
+            "(?i)^(?:hãy|hay|vui lòng|vui long|làm ơn|lam on)?\\\\s*(?:tìm kiếm|tim kiem|tìm giúp anh|tim giup anh|tìm giùm anh|tim gium anh|tìm giúp em|tim giup em|tìm giúp tôi|tim giup toi|tìm giúp|tim giup|tìm giùm|tim gium|tìm hiểu|tim hieu|tra cứu|tra cuu|so sánh giá|so sanh gia|tìm xem|tim xem|tìm|tim|search|kiếm|kiem)\\\\s+", ""
+        );
+        q = q.replaceFirst(
+            "(?i)^(?:những nơi bán|nhung noi ban|nơi bán|noi ban|chỗ bán|cho ban|cửa hàng bán|cua hang ban|shop bán|shop ban|website bán|website ban|trang web bán|trang web ban|web bán|web ban|mua|xem)\\\\s+", ""
+        );
+        q = q.replaceFirst(
+            "(?i)\\\\s+(?:trên|tren|ở|o|tại|tai)\\\\s+(?:shopee|lazada|tiktok\\\\s*shop|tiktok|sendo|youtube|google|tiki|chợ\\\\s*tốt|cho\\\\s*tot|web|website|mạng|mang|các\\\\s*sàn|cac\\\\s*san)$", ""
+        );
+        q = q.replaceFirst(
+            "(?i)\\\\s+(?:cho anh lương|cho anh|cho em|cho tôi|cho mình|giúp anh|giúp em|giúp tôi|nhé|nha|đi|với)$", ""
+        );
         return q.replaceAll("[?.!,]+$", "").trim();
     }
 
