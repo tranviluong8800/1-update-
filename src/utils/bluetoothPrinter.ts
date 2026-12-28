@@ -713,11 +713,14 @@ export function buildOrderLinesForEscPos(
   }
 
   if (showRemainingLine) {
-    if (order.paymentRemaining?.method === 'transfer') {
+    const lastReceipt = partialReceipts.length > 0 ? partialReceipts[partialReceipts.length - 1] : undefined;
+    const currentRemainingMethod = order.remainingMethod || lastReceipt?.method || order.paymentRemaining?.method;
+    const currentRemainingDetail = lastReceipt?.method === 'transfer' ? lastReceipt : order.paymentRemaining;
+    if (currentRemainingMethod === 'transfer') {
       const bankParts = [
-        order.paymentRemaining.bankName?.trim(),
-        order.paymentRemaining.accountNumber?.trim(),
-        order.paymentRemaining.accountName?.trim(),
+        currentRemainingDetail?.bankName?.trim(),
+        currentRemainingDetail?.accountNumber?.trim(),
+        currentRemainingDetail?.accountName?.trim(),
       ].filter(Boolean);
       const bankSuffix = bankParts.length > 0 ? ` - ${bankParts.join(' - ')}` : '';
       lines.push(
@@ -725,11 +728,9 @@ export function buildOrderLinesForEscPos(
       );
     } else {
       const methodText =
-        order.remainingMethod === 'transfer'
-          ? 'Chuyen khoan'
-          : order.remainingMethod === 'cod'
-            ? 'COD'
-            : order.remainingMethod === 'cash' ? 'Tien mat' : 'Chua chon';
+        currentRemainingMethod === 'cod'
+          ? 'COD'
+          : currentRemainingMethod === 'cash' ? 'Tien mat' : 'Chua chon';
       lines.push(`${isEn ? 'Balance/Con lai' : 'Con lai'}: ${formatVND(remainingAmt).replace('₫', 'd')} (${methodText})`);
     }
   }
