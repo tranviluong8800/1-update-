@@ -187,10 +187,33 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     ...(printOptions.fields || {}),
   };
 
+  const handleChangePrintOptions = (next: PrintOptionsConfig) => {
+    if (next.templateId) {
+      saveInvoiceTemplateId(next.templateId);
+    }
+    if (next.fields) {
+      savePrintFields(next.fields);
+    }
+    setPrintOptions(next);
+  };
+
   const handleSelectTemplate = (templateId: InvoiceTemplateId) => {
+    const paperByTemplate: Partial<Record<InvoiceTemplateId, PrintOptionsConfig['paperSize']>> = {
+      thermal_k58: '58mm',
+      thermal_k58_bold: '58mm',
+      thermal_k58_photo: '58mm',
+      thermal_k80: '80mm',
+      thermal_k110_photo: '110mm',
+      standard: 'A4',
+      a5_compact: 'A5',
+    };
+    const paperSize = paperByTemplate[templateId];
     saveInvoiceTemplateId(templateId);
-    setPrintOptions((prev) => ({ ...prev, templateId }));
-    setShowTemplatePicker(false);
+    setPrintOptions((prev) => ({
+      ...prev,
+      templateId,
+      ...(paperSize ? { paperSize, ...(paperSize === '110mm' ? { customWidthMm: 110 } : {}) } : {}),
+    }));
   };
 
   const handleUpdateFields = (nextFields: PrintFieldsSelection) => {
@@ -260,16 +283,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     };
     reader.onerror = () => setCustomLayoutMessage('Không đọc được ảnh đã chọn.');
     reader.readAsDataURL(file);
-  };
-
-  const handleChangePrintOptions = (next: PrintOptionsConfig) => {
-    if (next.templateId) {
-      saveInvoiceTemplateId(next.templateId);
-    }
-    if (next.fields) {
-      savePrintFields(next.fields);
-    }
-    setPrintOptions(next);
   };
 
   const [savingPdf, setSavingPdf] = useState(false);
@@ -671,6 +684,35 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         </div>
         {showPrintSettings && (
         <div className="no-print space-y-2.5">
+          <div className="app-card p-3.5 space-y-2.5 border border-white/80">
+            <div className="text-xs font-extrabold">Khổ giấy và mẫu in</div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              {(['58mm', '80mm', '110mm', 'A5', 'A4', '100x150mm'] as PrintOptionsConfig['paperSize'][]).map((size) => (
+                <button key={size} type="button" onClick={() => handleSelectPaperSize(size)}
+                  className={`min-h-[38px] rounded-xl border px-2 text-[11px] font-black ${printOptions.paperSize === size ? 'btn-glass-3d border-violet-300' : 'btn-glass-secondary bg-white/85 text-slate-800'}`}>
+                  {size}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs font-bold">Ảnh máy:</label>
+              <label className="btn-glass-secondary min-h-[36px] px-3 text-xs font-bold cursor-pointer">
+                Chọn ảnh khác
+                <input type="file" accept="image/*" className="hidden" onChange={(event) => handlePickProductImage(event.target.files?.[0])}/>
+              </label>
+              {printOptions.productImageOverride && (
+                <button type="button" onClick={() => setPrintOptions((prev) => ({ ...prev, productImageOverride: undefined }))} className="btn-glass-secondary min-h-[36px] px-3 text-xs font-bold">
+                  Dùng lại ảnh trong đơn
+                </button>
+              )}
+              <label className="flex items-center gap-1.5 text-xs font-bold">
+                <input type="checkbox" checked={printOptions.includeImage} onChange={(event) => setPrintOptions((prev) => ({ ...prev, includeImage: event.target.checked }))} className="accent-purple-600"/>
+                In kèm hình máy
+              </label>
+              <span className="text-[10px] app-text-muted">{displayProductImage ? (printOptions.productImageOverride ? 'Đang dùng ảnh đã chọn' : 'Đang dùng ảnh trong đơn') : 'Đơn chưa có ảnh máy'}</span>
+            </div>
+          </div>
+
           {/* Selectable Invoice Line Checkboxes (Persisted across orders) */}
           <div className="app-card p-3.5 sm:p-4 space-y-3 border border-white/80">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -954,6 +996,25 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+            <div className="app-card p-3 space-y-2.5">
+              <div className="text-xs font-extrabold">Mẫu tự thiết kế của anh</div>
+              <div className="flex gap-2">
+                <input value={customLayoutName} onChange={(event) => setCustomLayoutName(event.target.value)} placeholder="Đặt tên mẫu riêng" className="app-input min-w-0 flex-1 px-3 py-2 text-xs"/>
+                <button type="button" onClick={handleSaveCustomLayout} className="btn-glass-3d min-h-[38px] px-3 text-xs font-extrabold">Lưu mẫu</button>
+              </div>
+              {customLayoutMessage && <p className="text-[11px] app-text-muted">{customLayoutMessage}</p>}
+              {savedCustomLayouts.length > 0 ? (
+                <div className="space-y-1.5">
+                  {savedCustomLayouts.map((layout) => (
+                    <div key={layout.id} className="flex items-center gap-2 rounded-xl bg-white/65 p-2">
+                      <span className="min-w-0 flex-1 truncate text-xs font-bold">{layout.name}</span>
+                      <button type="button" onClick={() => handleApplyCustomLayout(layout)} className="btn-glass-secondary min-h-[32px] px-2.5 text-[11px] font-bold">Dùng mẫu</button>
+                      <button type="button" onClick={() => setSavedCustomLayouts(deleteInvoiceLayout(layout.id))} className="btn-glass-secondary min-h-[32px] px-2.5 text-[11px] font-bold text-rose-600">Xóa</button>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="text-[11px] app-text-muted">Chưa có mẫu riêng. Chọn khổ giấy, nội dung và hình ảnh rồi lưu.</p>}
             </div>
             </div>
             </>
@@ -1325,10 +1386,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     )}
                   </div>
 
-                  {order.productImage && printOptions.includeImage && (
+                  {displayProductImage && printOptions.includeImage && (
                     <div className="flex justify-center py-1">
                       <img
-                        src={order.productImage}
+                        src={displayProductImage}
                         alt={order.productName}
                         className="w-[74px] h-[98px] rounded-lg object-cover border border-[#cbd5e1]"
                         referrerPolicy="no-referrer"
