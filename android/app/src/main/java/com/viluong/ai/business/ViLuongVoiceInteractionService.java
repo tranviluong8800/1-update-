@@ -89,6 +89,7 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     @SuppressWarnings("deprecation")
     public static void launchAssistantUi(Context context, String triggerSource, String remainder) {
         if (context == null) return;
+        AiForegroundService.loadConfig(context);
         KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = km != null && km.isKeyguardLocked();
 
