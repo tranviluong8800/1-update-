@@ -91,6 +91,7 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativeRoomContext).toContain('orders.take(15)');
     expect(nativeRoomContext).toContain('inventory.take(20)');
     expect(nativeEngine).toContain('requestProvider(slot, history, activeSystemPrompt)');
+    expect(nativeEngine).toContain('NativeAssistantResponseParser.parse(answer).optString("reply")');
   });
 
   test('preserves existing aggregate truncation semantics for fractional Room values', () => {
