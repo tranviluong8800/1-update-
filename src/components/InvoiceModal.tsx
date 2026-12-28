@@ -267,6 +267,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   // are method/bank metadata and can describe the original planned payment.
   const effectiveDepositAmt = order.depositAmount;
   const effectiveRemainingAmt = order.remainingAmount;
+  const latestPaymentTransaction = order.paymentTransactions?.length
+    ? order.paymentTransactions[order.paymentTransactions.length - 1]
+    : undefined;
+  const effectiveRemainingDetail = latestPaymentTransaction || order.paymentRemaining;
 
   const hasTotal = (order.totalPrice || 0) > 0;
   const hasShipping = (order.shippingFee || 0) > 0;
@@ -1149,7 +1153,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                             <td className="px-3 py-2 font-extrabold text-[#0f172a]">Thanh toán còn lại</td>
                             <td className="px-3 py-2 text-right font-extrabold text-[#0f172a]">
                               {renderPaymentDetailLine(
-                                order.paymentRemaining,
+                                effectiveRemainingDetail,
                                 effectiveRemainingAmt,
                                 remainingMethodLabel
                               )}
@@ -1271,7 +1275,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         <div className="space-y-0.5 font-extrabold">
                           <span>THANH TOÁN CÒN LẠI:</span>{' '}
                           {renderPaymentDetailLine(
-                            order.paymentRemaining,
+                            effectiveRemainingDetail,
                             effectiveRemainingAmt,
                             remainingMethodLabel
                           )}
@@ -1395,7 +1399,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         <div className="flex flex-wrap justify-between gap-1.5 pt-1 border-t border-[#e2e8f0] font-extrabold text-[15px]">
                           <span>Thanh toán còn lại:</span>
                           {renderPaymentDetailLine(
-                            order.paymentRemaining,
+                            effectiveRemainingDetail,
                             effectiveRemainingAmt,
                             remainingMethodLabel
                           )}
@@ -1516,7 +1520,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-[#f1f5f9] text-[15.5px] font-extrabold text-[#be185d]">
                           <span>Thanh toán còn lại</span>
                           {renderPaymentDetailLine(
-                            order.paymentRemaining,
+                            effectiveRemainingDetail,
                             effectiveRemainingAmt,
                             remainingMethodLabel
                           )}
@@ -1745,9 +1749,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             }
 
             if (activeTemplateId === 'qr_banking_focus') {
-              const transferBank = order.paymentRemaining?.bankName || order.paymentDeposit?.bankName || order.bankName || 'Ngân hàng';
-              const transferStk = order.paymentRemaining?.accountNumber || order.paymentDeposit?.accountNumber || order.bankAccountNumber || 'Liên hệ shop';
-              const transferOwner = order.paymentRemaining?.accountName || order.paymentDeposit?.accountName || order.bankAccountOwner || ownerNameDisplay.toUpperCase();
+              const transferBank = effectiveRemainingDetail?.bankName || order.paymentDeposit?.bankName || order.bankName || 'Ngân hàng';
+              const transferStk = effectiveRemainingDetail?.accountNumber || order.paymentDeposit?.accountNumber || order.bankAccountNumber || 'Liên hệ shop';
+              const transferOwner = effectiveRemainingDetail?.accountName || order.paymentDeposit?.accountName || order.bankAccountOwner || ownerNameDisplay.toUpperCase();
               return (
                 <div className="border-2 border-[#0284c7] rounded-2xl p-4 space-y-3.5 text-[#0f172a]">
                   {showSalesHeader && (
@@ -1919,7 +1923,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           </span>
                           <span style={{ color: accent }}>
                             {renderPaymentDetailLine(
-                              order.paymentRemaining,
+                              effectiveRemainingDetail,
                               effectiveRemainingAmt,
                               remainingMethodLabel
                             )}
@@ -2064,7 +2068,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-bold">Thanh toán còn lại:</span>{' '}
                         {renderPaymentDetailLine(
-                          order.paymentRemaining,
+                          effectiveRemainingDetail,
                           effectiveRemainingAmt,
                           remainingMethodLabel
                         )}
