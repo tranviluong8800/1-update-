@@ -36,7 +36,8 @@ internal class NativeGoogleDriveBackupWorker(
                         throw IllegalStateException("Tài khoản Firebase đã thay đổi; hủy sao lưu.")
                     }
                     val snapshot = NativeShellActionRouter.buildNativeBackupSnapshot(applicationContext)
-                    val uploaded = NativeGoogleDriveClient.uploadBackup(applicationContext, snapshot.toString())
+                    val local = NativeLocalBackupArchive.save(applicationContext, snapshot)
+                    val uploaded = NativeGoogleDriveClient.uploadBackup(applicationContext, snapshot.toString(), local.fileName)
                     val fileName = uploaded.optJSONObject("file")?.optString("name").orEmpty()
                     val now = Calendar.getInstance(VIETNAM)
                     val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = VIETNAM }.format(now.time)
@@ -51,7 +52,7 @@ internal class NativeGoogleDriveBackupWorker(
                     )
                     NativeSettingsStore.putJson(applicationContext, "vl_native_settings_drive_result",
                         JSONObject().put("ok", true).put("updatedAt", now.timeInMillis)
-                            .put("message", "Đã sao lưu tự động lên Google Drive lúc $timeLabel."))
+                            .put("message", "Đã lưu bản sao cục bộ và đồng bộ Google Drive lúc $timeLabel."))
                 }
                 .get(120, TimeUnit.SECONDS)
             Result.success()
