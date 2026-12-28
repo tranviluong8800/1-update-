@@ -3500,8 +3500,12 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const handleAssistantHeaderPointerEnd = () => {
     clearAssistantLongPressTimer();
     if (assistantLongPressTriggeredRef.current) {
-      // Keep the click suppressed until the synthetic click following pointerup arrives.
+      // Suppress the synthetic click after pointerup, then clear the guard even if
+      // the platform cancels the click (for example, after an interrupted touch).
       suppressAssistantHeaderClickRef.current = true;
+      window.setTimeout(() => {
+        suppressAssistantHeaderClickRef.current = false;
+      }, 0);
     }
   };
 
