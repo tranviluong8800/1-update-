@@ -6114,6 +6114,7 @@ export default function App() {
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
+            productImageOverride: rawOptions.productImageOverride,
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
@@ -6153,6 +6154,7 @@ export default function App() {
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
+            productImageOverride: rawOptions.productImageOverride,
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
