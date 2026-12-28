@@ -285,7 +285,7 @@ export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
   cancelAppLiveUpdateNotice?: () => Promise<{ cancelled: boolean }>;
-  openNativeShell?: (options: { uid: string }) => Promise<{ opened: boolean }>;
+  openNativeShell?: (options: { uid: string; tab?: 'web' | 'assistant' }) => Promise<{ opened: boolean }>;
   consumePendingNativeShellTab?: () => Promise<{ tab?: string }>;
   shareDiagnosticText?: (options: { title?: string; text: string }) => Promise<{ shared: boolean; error?: string }>;
   exportLogcatToFile?: () => Promise<{ saved: boolean; fileName?: string; path?: string; lineCount?: number; bytes?: number; error?: string }>;
@@ -1125,14 +1125,14 @@ export async function nativeConsumePendingNativeShellTab(): Promise<string> {
 
 export async function nativeOpenNativeShell(uid: string, records: {
   vl_orders: unknown[]; vl_customers: unknown[]; vl_inventory: unknown[];
-}): Promise<boolean> {
+}, tab?: 'web' | 'assistant'): Promise<boolean> {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !ViLuongBridge?.openNativeShell) return false;
   // Publish the latest React lists before mounting Compose. Room stores the complete
   // UID-scoped datasets, so deletions made in React are not resurrected in Native UI.
   const synced = await nativeSyncBusinessRecordsToRoom(normalizedUid, records, true);
   if (!synced) throw new Error('Không đồng bộ được dữ liệu bán hàng vào Room; Native Shell chưa được mở.');
-  const result = await ViLuongBridge.openNativeShell({ uid: normalizedUid });
+  const result = await ViLuongBridge.openNativeShell(tab ? { uid: normalizedUid, tab } : { uid: normalizedUid });
   return Boolean(result?.opened);
 }
 
