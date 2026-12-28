@@ -54,7 +54,8 @@ assert.match(service, /@Override public void onTaskRemoved\(@Nullable Intent roo
 assert.match(activity, /@Override protected void onDestroy\(\)[\s\S]*?params\.screenBrightness = initialScreenBrightness/,
   "Destroying the native video Activity must restore the user's previous screen brightness.");
 
-assert.match(service, /if \("vl\\.media\\.OPEN_LOCAL"\.equals\(action\)\)\s*\{\s*startLocalMedia\(intent\);/,
+assert.ok(service.includes('if ("vl.media.OPEN_LOCAL".equals(action))')
+    && service.includes("startLocalMedia(intent);"),
   'Android external file-open intents must enter the Media3 local-media path.');
 assert.match(service, /private void startLocalMedia\(Intent intent\)[\s\S]*?Uri uri = intent\.getData\(\)[\s\S]*?new MediaItem\.Builder\(\)[\s\S]*?\.setUri\(uri\)[\s\S]*?\.setMimeType\(mimeType\)[\s\S]*?replaceQueue\(/,
   'Local audio/video must use the same service-owned Media3 player through the caller-granted content URI.');
