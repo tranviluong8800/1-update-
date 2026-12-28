@@ -1,0 +1,97 @@
+name: Media3 Android Emulator Playback Tests
+
+on:
+  push:
+    branches:
+      - fix/video-player
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  media3-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: android/**/*.gradle*
+
+      - name: Prepare Firebase Android config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: \${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f android/app/google-services.json ]; then
+            echo "Using committed Firebase Android config."
+          elif [ -n "\${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
+          elif [ -n "\${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          else
+            echo "::error::Missing real android/app/google-services.json."
+            exit 1
+          fi
+
+      - name: Install Android 37 build platform and emulator image
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --channel=3 \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "platform-tools" \
+            "emulator" \
+            "system-images;android-35;google_apis;x86_64"
+          echo "Android SDK components installed."
+
+      - name: Generate deterministic MP4 fixture with audio
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/androidTest/assets
+          ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i "color=c=black:s=320x240:r=24" \
+            -f lavfi -i "sine=frequency=440:sample_rate=44100" \
+            -t 12 -shortest -c:v mpeg4 -q:v 8 \
+            -c:a aac -b:a 64k -movflags +faststart -y \
+            android/app/src/androidTest/assets/media3-smoke.mp4
+          test -s android/app/src/androidTest/assets/media3-smoke.mp4
+          ffprobe -v error -show_entries stream=codec_type,codec_name -of compact \
+            android/app/src/androidTest/assets/media3-smoke.mp4
+
+      - name: Run real Media3 playback tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
+          script: |
+            cd android
+            ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Upload Media3 emulator test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: media3-android-emulator-test-results
+          path: |
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 14
