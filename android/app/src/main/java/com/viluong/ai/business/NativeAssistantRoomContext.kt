@@ -20,7 +20,7 @@ internal object NativeAssistantRoomContext {
             val migration = dao.getMigrationState(uid)
             val repository = NativeSalesRepository(db)
             val verifiedMigration = migration != null && migration.verified && dao.countStaging(uid) == 0
-            val verifiedMirror = dao.countStaging(uid) == 0 &&
+            val verifiedMirror = !verifiedMigration && dao.countStaging(uid) == 0 &&
                 matchesSnapshot(uid, "vl_orders", dao.getRecordByKey(uid, "vl_orders"),
                     repository.orders(uid), arrayOf("createdAt"), arrayOf("totalPrice", "remainingAmount")) &&
                 matchesSnapshot(uid, "vl_customers", dao.getRecordByKey(uid, "vl_customers"),
