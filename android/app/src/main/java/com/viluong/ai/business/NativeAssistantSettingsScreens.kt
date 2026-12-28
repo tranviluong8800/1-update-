@@ -65,8 +65,11 @@ private val NativeAssistantViolet = Color(0xFF8B55E8)
 
 private fun compressNativeOrderImage(context: Context, uri: Uri): String {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: throw IllegalArgumentException("Không đọc được ảnh đơn hàng.")
+    val boundsRead = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+        true
+    } ?: false
+    if (!boundsRead) throw IllegalArgumentException("Không đọc được ảnh đơn hàng.")
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
         throw IllegalArgumentException("Tệp đã chọn không phải ảnh hợp lệ.")
     }
