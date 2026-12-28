@@ -1644,9 +1644,8 @@ export const AssistantMiniBrowser = forwardRef<
       nativeStopEmbeddedBrowserLoading();
       setNativeProgress(100);
     } else {
-      const frame = document.querySelector<HTMLIFrameElement>(
-        'iframe[title="' + (tab.pageTitle || '').replace(/"/g, '') + '"]'
-      );
+      const frame = Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe'))
+        .find((candidate) => candidate.title === (tab.pageTitle || ''));
       try { frame?.contentWindow?.stop(); } catch { /* Cross-origin stop may be unavailable. */ }
     }
   }, [updateTab, useNativeWv]);
