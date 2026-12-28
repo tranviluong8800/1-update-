@@ -1734,7 +1734,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       {showWarrantyLine && <p className="font-bold">Bảo hành: {order.warranty}</p>}
                     </div>
                     {displayProductImage && printOptions.includeImage && (
-                      <img src={displayProductImage} alt={order.productName || 'Hình máy'} className="w-[150px] h-[150px] object-contain border border-[#cbd5e1] rounded-lg p-1" referrerPolicy="no-referrer"/>
+                      <img src={displayProductImage} alt={order.productName || 'Hình máy'} className="w-[190px] h-[190px] object-contain border border-[#cbd5e1] rounded-lg p-1" referrerPolicy="no-referrer"/>
                     )}
                   </div>
                   {hasAnyVisiblePrice && (
