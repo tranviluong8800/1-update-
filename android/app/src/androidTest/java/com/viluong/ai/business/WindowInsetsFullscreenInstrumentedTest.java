@@ -27,7 +27,10 @@ public final class WindowInsetsFullscreenInstrumentedTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             for (int cycle = 1; cycle <= 3; cycle++) {
                 scenario.onActivity(activity -> {
+                    // Same two native fullscreen owners used by VideoPlayerSurface + TabWeb.
                     activity.setImmersiveVideoMode(true);
+                    EmbeddedBrowserManager.getInstance()
+                        .setUnifiedMediaFullscreenWindowState(activity, true);
                     activity.setVideoOrientationMode("landscape");
                 });
                 awaitOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE, 8_000L);
@@ -40,6 +43,8 @@ public final class WindowInsetsFullscreenInstrumentedTest {
                 // Match the production exit order: restore the immersive window, then release orientation.
                 scenario.onActivity(activity -> {
                     activity.setImmersiveVideoMode(false);
+                    EmbeddedBrowserManager.getInstance()
+                        .setUnifiedMediaFullscreenWindowState(activity, false);
                     activity.setVideoOrientationMode("auto");
                 });
                 awaitRestoredInsets(scenario, cycle, 8_000L);
