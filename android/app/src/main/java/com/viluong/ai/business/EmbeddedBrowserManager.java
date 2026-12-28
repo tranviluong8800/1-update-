@@ -1080,7 +1080,7 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onReceivedTitle(WebView view, String title) {
-                if (view != webView || !isCurrentNativeShellDocument(view.getUrl())) return;
+                if (view != webView) return;
                 if (title != null && !"about:blank".equalsIgnoreCase(title)) {
                     currentTitle = title;
                     emitEvent("title", view.getUrl(), title, view.getProgress(), 0, null, null);
@@ -1220,8 +1220,7 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                if (view != webView || url == null || "about:blank".equals(url)
-                    || !isCurrentNativeShellDocument(url)) return;
+                if (view != webView || url == null || "about:blank".equals(url)) return;
                 if (url != null && !"about:blank".equals(url)) {
                     // A submitted search/navigation must dismiss the Android soft keyboard.
                     // The search field belongs to the website inside this native WebView,
@@ -1247,8 +1246,7 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (view != webView || url == null || "about:blank".equals(url)
-                    || !isCurrentNativeShellDocument(url)) return;
+                if (view != webView || url == null || "about:blank".equals(url)) return;
                 currentUrl = url;
                 if (view.getTitle() != null && !view.getTitle().trim().isEmpty()) {
                     currentTitle = view.getTitle().trim();
