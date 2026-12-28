@@ -650,6 +650,7 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void openNativeShell(PluginCall call) {
         String uid = call.getString("uid");
+        String requestedTab = call.getString("tab", "");
         if (uid == null || uid.trim().isEmpty()) { call.reject("Không thể mở Native Shell khi chưa có UID Firebase đang đăng nhập."); return; }
         String authenticatedUid = null;
         try {
@@ -667,7 +668,7 @@ public class ViLuongBridgePlugin extends Plugin {
             if (activity instanceof MainActivity) {
                 // Mount Compose over the current Capacitor Activity. The existing
                 // bridge, WebView, cookies and EmbeddedBrowserManager stay alive.
-                NativeShellOverlayHost.show((MainActivity) activity, uid.trim());
+                NativeShellOverlayHost.show((MainActivity) activity, uid.trim(), requestedTab);
             } else {
                 Intent intent = new Intent(activity, NativeShellActivity.class);
                 intent.putExtra(NativeShellActivity.EXTRA_FIREBASE_UID, uid.trim());
