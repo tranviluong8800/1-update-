@@ -289,7 +289,13 @@ internal fun ViluongNativeShell(firebaseUid: String) {
                         }
                     )
                     VlMainTab.WEB -> NativeWebScreen()
-                    VlMainTab.ASSISTANT -> NativeAssistantScreen(firebaseUid)
+                    VlMainTab.ASSISTANT -> NativeAssistantScreen(firebaseUid) { prefill ->
+                        orderPrefill = prefill
+                        orderEditPrefill = null
+                        orderInventoryPrefill = null
+                        selectedSalesSection = VlSalesSection.CREATE
+                        selectedTab = VlMainTab.SALES
+                    }
                     VlMainTab.NOTICES -> NativeNotificationScreen {
                         selectedTab = VlMainTab.SETTINGS
                     }
