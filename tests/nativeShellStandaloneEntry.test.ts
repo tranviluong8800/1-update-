@@ -76,15 +76,16 @@ const launchers = activityBlocks.filter(block =>
   block.includes('android.intent.action.MAIN') && block.includes('android.intent.category.LAUNCHER')
 );
 assert.equal(launchers.length, 1, 'Only one Activity may be an Android launcher.');
-assert.ok(launchers[0].includes('android:name=".MainActivity"'),
-  'The original React/Capacitor MainActivity must remain the only app launcher.');
+assert.ok(launchers[0].includes('android:name=".NativeLoginActivity"'),
+  'Native Google/Firebase sign-in must be the single APK launcher.');
 const mainActivity = activityBlocks.find(block => block.includes('android:name=".MainActivity"')) || '';
-assert.ok(mainActivity.includes('android:exported="true"'),
-  'The original React/Capacitor Activity must be Android-launchable.');
+assert.ok(mainActivity.includes('android:exported="true"')
+  && !mainActivity.includes('android.intent.category.LAUNCHER'),
+  'The original React/Capacitor Activity must remain internally launchable after native authentication, without being a second launcher.');
 const nativeLoginActivity = activityBlocks.find(block => block.includes('android:name=".NativeLoginActivity"')) || '';
-assert.ok(!nativeLoginActivity.includes('android.intent.category.LAUNCHER')
-  && nativeLoginActivity.includes('android:exported="false"'),
-  'The parallel Compose login screen must not replace the original React login/onboarding entry point.');
+assert.ok(nativeLoginActivity.includes('android.intent.category.LAUNCHER')
+  && nativeLoginActivity.includes('android:exported="true"'),
+  'The native Google/Firebase sign-in Activity must own the single exported launcher entry point.');
 const openTabAt = shell.indexOf('fun openMainAppTab(');
 const openTabEnd = shell.indexOf('\n    }', openTabAt);
 const openTab = shell.slice(openTabAt, openTabEnd);
