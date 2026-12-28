@@ -2337,9 +2337,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         const timeLabel = String(localIntent.hour).padStart(2, '0') + ':' + String(localIntent.minute).padStart(2, '0');
         const reply = alarm.requested
           ? (localIntent.dayOffset === 1
-              ? 'Đã chuyển lệnh báo thức ' + timeLabel + ' ngày mai sang ứng dụng Đồng hồ. Anh kiểm tra ngày mai trên màn hình Đồng hồ và xác nhận lưu báo thức nhé.'
-              : 'Đã gửi lệnh đặt báo thức ' + timeLabel + ' tới ứng dụng Đồng hồ.')
-          : 'Không đặt được báo thức: ' + (alarm.error || 'Ứng dụng Đồng hồ không nhận lệnh.');
+              ? 'Đã mở màn hình Đồng hồ với giờ ' + timeLabel + ' và ghi chú ngày mai. Anh kiểm tra ngày trên màn hình Đồng hồ rồi tự xác nhận lưu nhé.'
+              : 'Đã mở màn hình Đồng hồ với giờ ' + timeLabel + '. Anh kiểm tra rồi tự xác nhận lưu báo thức nhé.')
+          : 'Không mở được màn hình báo thức: ' + (alarm.error || 'Ứng dụng Đồng hồ không nhận lệnh.');
         onAddMessage({ id: 'msg-' + Date.now() + '-alarm', role: 'assistant', text: reply, timestamp: new Date().toISOString(), actionSummary: reply });
         if (settings.assistantReadAloud) speakAndGlow(reply);
         return;
