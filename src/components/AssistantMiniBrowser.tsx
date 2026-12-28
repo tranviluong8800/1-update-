@@ -101,6 +101,7 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
+  nativeStopEmbeddedBrowserLoading,
   nativeSetEmbeddedBrowserBounds,
   nativeEvaluateEmbeddedBrowserJavaScript,
   nativeTranslateEmbeddedBrowserPage,
@@ -1633,6 +1634,23 @@ export const AssistantMiniBrowser = forwardRef<
     }
   }, [fetchLiveAggregatedResults, updateTab, useNativeWv]);
 
+  const handleStopLoading = useCallback(() => {
+    const tab = activeTabRef.current;
+    if (!tab) return;
+    searchAbortRef.current?.abort();
+    setIframeLoading(false);
+    updateTab(tab.id, (prev) => ({ ...prev, loadingSearch: false }));
+    if (useNativeWv && tab.pageUrl) {
+      nativeStopEmbeddedBrowserLoading();
+      setNativeProgress(100);
+    } else {
+      const frame = document.querySelector<HTMLIFrameElement>(
+        'iframe[title="' + (tab.pageTitle || '').replace(/"/g, '') + '"]'
+      );
+      try { frame?.contentWindow?.stop(); } catch { /* Cross-origin stop may be unavailable. */ }
+    }
+  }, [updateTab, useNativeWv]);
+
   const handleGoHome = useCallback(() => {
     const tab = activeTabRef.current;
     if (!tab) return;
@@ -2137,6 +2155,7 @@ export const AssistantMiniBrowser = forwardRef<
     activeTab.navIndex < activeTab.navStack.length - 1 ||
     (useNativeWv && Boolean(activeTab.pageUrl) && nativeCanGoForward);
   const activeFilterChips = describeActiveFilters(activeTab.filters);
+  const pageIsLoading = Boolean(activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100));
 
   const sortOptions: Array<{ id: BrowserSortMode; label: string }> = [
     { id: 'relevance', label: 'Liên quan' },
@@ -2197,8 +2216,14 @@ export const AssistantMiniBrowser = forwardRef<
           <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} aria-label="Quay lại" className="p-2 rounded-xl hover:bg-white/55 disabled:opacity-30 shrink-0">
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <button type="button" onClick={handleReload} aria-label="Tải lại trang" className="p-2 rounded-xl hover:bg-white/55 shrink-0">
-            <RotateCw className={`w-4 h-4 ${activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100) ? 'animate-spin text-sky-600' : ''}`} />
+          <button
+            type="button"
+            onClick={pageIsLoading ? handleStopLoading : handleReload}
+            aria-label={pageIsLoading ? "Dừng tải trang" : "Tải lại trang"}
+            title={pageIsLoading ? "Dừng tải" : "Tải lại"}
+            className={`p-2 rounded-xl hover:bg-white/55 shrink-0 ${pageIsLoading ? 'text-rose-600' : ''}`}
+          >
+            {pageIsLoading ? <X className="w-4 h-4" /> : <RotateCw className="w-4 h-4" />}
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-white/60 bg-white/65 dark:bg-slate-900/60 px-2.5 py-2 shadow-inner">
             {activeTab.pageUrl ? <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
