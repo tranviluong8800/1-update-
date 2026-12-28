@@ -159,10 +159,41 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             JSONObject record = new JSONObject(value.toString());
             String id = requiredId(record, 0, type);
-            NativeBusinessDatabase db = database();
+            JSONObject current = readTypedRowById(uid, type, id);
+            NativeRecordConflictPolicy.Decision decision = NativeRecordConflictPolicy.inspect(current, record);
+            if (decision.conflict) {
+                JSONObject conflict = new JSONObject();
+                String conflictId = java.util.UUID.randomUUID().toString();
+                conflict.put("conflictId", conflictId);
+                conflict.put("uid", uid);
+                conflict.put("type", type);
+                conflict.put("recordId", id);
+                conflict.put("reason", decision.reason);
+                conflict.put("localRecord", current);
+                conflict.put("incomingRecord", record);
+                conflict.put("deviceId", nativeDeviceId());
+                conflict.put("detectedAt", System.currentTimeMillis());
+                conflict.put("status", "pending");
+                JSONArray conflicts = readRawArrayRecord(uid, "vl_data_conflicts");
+                conflicts.put(conflict);
+                upsertRawRecord(uid, "vl_data_conflicts", conflicts.toString());
+                JSObject response = new JSObject();
+                response.put("saved", false);
+                response.put("conflict", true);
+                response.put("conflictId", conflictId);
+                response.put("reason", decision.reason);
+                response.put("id", id);
+                call.resolve(response);
+                return;
+            }
+            record.put("version", NativeRecordConflictPolicy.nextVersion(current, record));
+            record.put("updatedAt", System.currentTimeMillis());
+            record.put("updatedBy", nativeDeviceId());
+            record.remove("baseVersion");
             upsertTypedRow(uid, type, record);
             JSObject response = new JSObject();
             response.put("saved", true);
+            response.put("conflict", false);
             response.put("id", id);
             response.put("record", record);
             call.resolve(response);
@@ -440,6 +471,87 @@ public class NativeDataMigrationPlugin extends Plugin {
             result.put("updatedAt", state == null ? 0 : state.updatedAt);
             call.resolve(result);
         });
+    }
+
+    /** Returns pending and resolved multi-device conflicts for the signed-in UID. */
+    @PluginMethod
+    public void getDataConflicts(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID."); return; }
+        runDatabaseTask(call, () -> {
+            JSONArray conflicts = readRawArrayRecord(uid, "vl_data_conflicts");
+            JSONArray pending = new JSONArray();
+            for (int i = 0; i < conflicts.length(); i++) {
+                JSONObject item = conflicts.optJSONObject(i);
+                if (item != null && "pending".equals(item.optString("status", "pending"))) pending.put(item);
+            }
+            JSObject result = new JSObject();
+            result.put("conflicts", conflicts);
+            result.put("pending", pending);
+            result.put("count", conflicts.length());
+            result.put("pendingCount", pending.length());
+            call.resolve(result);
+        });
+    }
+
+    /** Explicitly keep the local copy or accept the incoming copy; no silent winner. */
+    @PluginMethod
+    public void resolveDataConflict(PluginCall call) {
+        String uid = normalizedUid(call);
+        String conflictId = call.getString("conflictId");
+        String resolution = call.getString("resolution");
+        if (uid == null || conflictId == null || conflictId.trim().isEmpty()
+                || !("keep_local".equals(resolution) || "accept_incoming".equals(resolution))) {
+            call.reject("Thiếu UID, mã xung đột hoặc lựa chọn xử lý hợp lệ."); return;
+        }
+        runDatabaseTask(call, () -> {
+            JSONArray conflicts = readRawArrayRecord(uid, "vl_data_conflicts");
+            boolean found = false;
+            for (int i = 0; i < conflicts.length(); i++) {
+                JSONObject item = conflicts.optJSONObject(i);
+                if (item == null || !conflictId.equals(item.optString("conflictId"))) continue;
+                if (!"pending".equals(item.optString("status", "pending"))) {
+                    throw new IllegalStateException("Xung đột này đã được xử lý trước đó.");
+                }
+                if ("accept_incoming".equals(resolution)) {
+                    String type = item.optString("type", "");
+                    String id = item.optString("recordId", "");
+                    JSONObject incoming = item.optJSONObject("incomingRecord");
+                    JSONObject current = readTypedRowById(uid, type, id);
+                    if (incoming == null) throw new IllegalStateException("Không tìm thấy bản ghi chờ nhận.");
+                    incoming.put("version", NativeRecordConflictPolicy.nextVersion(current, incoming));
+                    incoming.put("updatedAt", System.currentTimeMillis());
+                    incoming.put("updatedBy", nativeDeviceId());
+                    incoming.remove("baseVersion");
+                    upsertTypedRow(uid, type, incoming);
+                }
+                item.put("status", "resolved");
+                item.put("resolution", resolution);
+                item.put("resolvedAt", System.currentTimeMillis());
+                item.put("resolvedBy", nativeDeviceId());
+                found = true;
+                break;
+            }
+            if (!found) throw new IllegalArgumentException("Không tìm thấy mã xung đột.");
+            upsertRawRecord(uid, "vl_data_conflicts", conflicts.toString());
+            JSObject result = new JSObject();
+            result.put("resolved", true);
+            result.put("conflictId", conflictId);
+            result.put("resolution", resolution);
+            call.resolve(result);
+        });
+    }
+
+    private String nativeDeviceId() {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("vl_native_device_identity", android.content.Context.MODE_PRIVATE);
+        String id = prefs.getString("device_id", "");
+        if (id == null || id.trim().isEmpty()) {
+            id = java.util.UUID.randomUUID().toString();
+            if (!prefs.edit().putString("device_id", id).commit()) {
+                throw new IllegalStateException("Không lưu được mã định danh thiết bị.");
+            }
+        }
+        return id;
     }
 
     private String normalizedUid(PluginCall call) {
