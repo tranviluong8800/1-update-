@@ -307,6 +307,7 @@ export const AssistantMiniBrowser = forwardRef<
   });
   const [pendingDownloadUrl, setPendingDownloadUrl] = useState<string | null>(null);
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
+  const [selectedWebText, setSelectedWebText] = useState<string | null>(null);
   const [history, setHistory] = useState<BrowserHistoryEntry[]>(() => loadBrowserHistory());
   const [visitHistory, setVisitHistory] = useState<BrowserHistoryEntry[]>([]);
   const displayedHistory = useMemo(() => [...history, ...visitHistory]
@@ -708,6 +709,11 @@ export const AssistantMiniBrowser = forwardRef<
             title: 'Không tải được',
             message: payload.description || 'Trang không cung cấp tệp tải trực tiếp.',
           });
+          return;
+        }
+        if (payload.event === 'text_long_press') {
+          const selected = typeof payload.selectedText === 'string' ? payload.selectedText.trim().slice(0, 500) : '';
+          if (selected) setSelectedWebText(selected);
           return;
         }
         if (payload.event === 'image_long_press') {
@@ -2438,6 +2444,25 @@ export const AssistantMiniBrowser = forwardRef<
           <span className="text-[10px] font-bold text-sky-800 dark:text-sky-200 truncate flex-1">Trang có thể không phải tiếng Việt</span>
           <button type="button" onClick={() => void handleQuickTranslate()} className="text-[10px] font-black text-sky-700 dark:text-sky-200">Dịch ngay</button>
           <button type="button" onClick={() => setTranslationSuggested(false)} aria-label="Ẩn gợi ý dịch"><X className="w-3 h-3" /></button>
+        </div>
+      )}
+      {selectedWebText && (
+        <div className="mx-2.5 my-1 rounded-xl border border-sky-300/60 bg-sky-50/95 dark:bg-sky-950/60 px-3 py-2.5 flex items-center gap-2 shrink-0 shadow-sm">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-black">Văn bản đã chọn</div>
+            <div className="text-[11px] app-text-muted line-clamp-2 break-words">{selectedWebText}</div>
+          </div>
+          <button type="button" onClick={() => {
+            const query = selectedWebText;
+            setSelectedWebText(null);
+            setShowWebSettings(false);
+            setShowHistory(false);
+            setMenuOpen(false);
+            runSearch(query, { source: 'web' });
+          }} className="shrink-0 rounded-xl bg-sky-600 px-3 py-2 text-[10px] font-black text-white">
+            <Search className="mr-1 inline h-3.5 w-3.5" /> Tìm kiếm Web
+          </button>
+          <button type="button" onClick={() => setSelectedWebText(null)} aria-label="Đóng văn bản đã chọn" className="shrink-0 rounded-lg p-1"><X className="h-4 w-4" /></button>
         </div>
       )}
       {pendingDownloadUrl && (
