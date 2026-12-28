@@ -195,13 +195,15 @@ export async function checkNativeSnapshotConflicts(snapshot: {
   orders: unknown[];
   customers: unknown[];
   inventory: unknown[];
-}): Promise<{
+}, uid?: string): Promise<{
   safeToRestore: boolean;
   conflict: boolean;
   conflicts: Array<Record<string, unknown>>;
   conflictCount: number;
 }> {
-  if (!Capacitor.isNativePlatform()) {
+  if (!Capacitor.isNativePlatform() || !uid) {
+    // A local-only restore without a signed-in account has no safe UID scope to
+    // compare. Do not block offline/local backup recovery on Firebase auth.
     return { safeToRestore: true, conflict: false, conflicts: [], conflictCount: 0 };
   }
   return NativeDataMigration.checkIncomingSnapshotConflicts({
