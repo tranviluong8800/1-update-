@@ -51,6 +51,8 @@ assert.ok(worker.includes('X-HTTP-Method-Override') && worker.includes('override
 assert.ok(worker.includes('getTags().contains("vl-native-drive-backup-periodic")')
   && worker.includes('return Result.retry()'),
   'Periodic backup must remain retryable when the short-lived Google access token expires.');
+assert.ok(worker.includes('ViLuongBUSINESS backup ') && worker.includes('localBackupDate()'),
+  'Native background backup must use the existing daily filename recognized by the restore UI.');
 assert.ok(worker.includes('DRIVE_UPLOAD + "/"') && worker.includes('uploadType=media'),
   'Worker must upload the JSON snapshot to the Drive backup file.');
 assert.ok(worker.includes('private Object sanitize(Object value)'),
@@ -79,4 +81,4 @@ assert.ok(drivePlugin.includes('NativeDriveSyncScheduler.schedulePeriodic(getCon
 assert.ok(migration.includes('NativeDriveSyncScheduler.requestSync(getContext())'),
   'Successful legacy Room migration and localStorage-to-Room sync must enqueue backup.');
 
-console.log('Native WorkManager Drive backup: 30 assertions passed.');
+console.log('Native WorkManager Drive backup: 31 assertions passed.');
