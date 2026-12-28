@@ -23,13 +23,13 @@ internal class NativeGoogleDriveBackupWorker(
     params: WorkerParameters
 ) : Worker(context, params) {
     override fun doWork(): Result {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid?.trim().orEmpty()
-        if (uid.isBlank()) return Result.success()
-        if (!NativeSettingsStore.getJson(applicationContext, "vl_settings").optBoolean("autoBackupEnabled", true)) {
-            return Result.success()
-        }
-
+        var uid = ""
         return try {
+            uid = FirebaseAuth.getInstance().currentUser?.uid?.trim().orEmpty()
+            if (uid.isBlank()) return Result.success()
+            if (!NativeSettingsStore.getJson(applicationContext, "vl_settings").optBoolean("autoBackupEnabled", true)) {
+                return Result.success()
+            }
             NativeSalesRepository.sharedExecutor()
                 .submit {
                     if (FirebaseAuth.getInstance().currentUser?.uid != uid) {
@@ -58,9 +58,11 @@ internal class NativeGoogleDriveBackupWorker(
         } catch (error: Throwable) {
             val message = error.cause?.message ?: error.message ?: "Lỗi sao lưu Google Drive."
             Log.w(TAG, "Native scheduled Google Drive backup failed.", error)
-            NativeSettingsStore.putJson(applicationContext, "vl_native_settings_drive_result",
-                JSONObject().put("ok", false).put("updatedAt", System.currentTimeMillis())
-                    .put("message", "Sao lưu Google Drive tự động chưa thành công: $message"))
+            if (uid.isNotBlank()) {
+                NativeSettingsStore.putJson(applicationContext, "vl_native_settings_drive_result",
+                    JSONObject().put("ok", false).put("updatedAt", System.currentTimeMillis())
+                        .put("message", "Sao lưu Google Drive tự động chưa thành công: $message"))
+            }
             if (message.contains("401") || message.contains("403") ||
                 message.contains("chưa được cấp quyền", true) ||
                 message.contains("token đã hết hạn", true)
