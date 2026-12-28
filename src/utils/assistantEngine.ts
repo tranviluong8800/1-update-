@@ -1358,7 +1358,8 @@ export async function fetchLiveWeatherVietnam(
   }
   const { lat, lon, resolvedLocation: cityName } = resolved;
   const checkedAt = new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-  const sourceNote = (source: string) => ` Nguồn: ${source}; cập nhật lúc ${checkedAt}.`;
+  const usingDefaultCity = !coords && genericLabels.has(stripAccentsLower(cleanedLabel));
+  const sourceNote = (source: string) => `${usingDefaultCity ? ' GPS không khả dụng; đang dùng TP. Hồ Chí Minh làm địa điểm mặc định.' : ''} Nguồn: ${source}; cập nhật lúc ${checkedAt}.`;
 
   const openWeatherKey = loadServiceApiKeys().openWeather;
   if (openWeatherKey && !askTonight && !askFlood) {
@@ -1834,7 +1835,7 @@ function scoreFishingHours(data: {
   return { score: bestScore, rating, bestHours, detail, pressureTrendHpa: pressureAvailable ? Number(pressureTrend.toFixed(1)) : undefined, pressureAvailable, alertMessage };
 }
 
-const DEFAULT_CURRENT_WEATHER_LOCATION = '';
+const DEFAULT_CURRENT_WEATHER_LOCATION = 'TP. Hồ Chí Minh';
 
 function compactWeatherLocation(address: string): string {
   const parts = address.split(',').map((part) => part.trim()).filter(Boolean);
