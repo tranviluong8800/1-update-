@@ -332,34 +332,7 @@ internal object NativeAssistantEngine {
         val roomPrompt = NativeAssistantRoomContext.build(context, uid, latestUserMessage)
         val activeSystemPrompt = roomPrompt?.optString("systemPrompt")
             ?.takeIf { it.isNotBlank() } ?: SYSTEM_PROMPT
-        val config = try {
-            val storedNativeConfig = NativeSettingsStore.get(context, "vl_api_key_manager_v1")
-            if (storedNativeConfig.isBlank()) {
-                // First native Assistant launch may happen before the Compose Settings
-                // screen imports the legacy Android Keystore vault. Read it without
-                // modifying the old vault, then cache the verified payload encrypted.
-                val existingVaultConfig = NativeApiKeyVault.readConfig(context)
-                if ((existingVaultConfig.optJSONArray("slots")?.length() ?: 0) > 0) {
-                    NativeSettingsStore.put(context, "vl_api_key_manager_v1", existingVaultConfig.toString())
-                }
-                existingVaultConfig
-            } else {
-                JSONObject(storedNativeConfig)
-            }
-        } catch (error: Throwable) {
-            throw IllegalStateException("Không mở được kho API Key bảo mật Android: ${error.message}")
-        }
-        val slots = config.optJSONArray("slots") ?: JSONArray()
-        val candidates = ArrayList<JSONObject>()
-        for (index in 0 until slots.length()) {
-            val slot = slots.optJSONObject(index) ?: continue
-            if (!slot.optBoolean("enabled", true)) continue
-            if (slot.optString("apiKey").isBlank()) continue
-            candidates.add(JSONObject(slot.toString()))
-        }
-        if (candidates.isEmpty()) {
-            throw IllegalStateException("Chưa có API Key AI đang bật. Vào Cài đặt → AI & API KEY để thêm khóa.")
-        }
+        val candidates = enabledCandidates(context)
 
         val failures = ArrayList<String>()
         for (slot in candidates) {
@@ -388,6 +361,58 @@ internal object NativeAssistantEngine {
         throw IllegalStateException(
             "Không có API AI nào phản hồi thành công. " + failures.joinToString(" · ")
         )
+    }
+
+    fun extractOrder(context: Context, sourceText: String): JSONObject {
+        val prompt = NativeAssistantOrderPromptBuilder.build(
+            JSONObject().put("text", sourceText).put("hasImage", false)
+        )
+        val history = listOf(ChatMessage("user", prompt.optString("userPrompt")))
+        val failures = ArrayList<String>()
+        for (slot in enabledCandidates(context)) {
+            try {
+                val raw = requestProvider(slot, history, prompt.optString("systemPrompt"))
+                return NativeAssistantOrderParser.parse(raw)
+            } catch (error: Throwable) {
+                val label = slot.optString("label", slot.optString("provider", "AI"))
+                val safeMessage = redactCredential(error.message.orEmpty(), slot.optString("apiKey"))
+                    .take(180).ifBlank { "không trích xuất được dữ liệu đơn" }
+                failures.add("$label: $safeMessage")
+                Log.w(TAG, "Order extraction provider ${slot.optString("provider")} failed (${error.javaClass.simpleName}); trying next configured key.")
+            }
+        }
+        throw IllegalStateException(
+            "Không phân tích được đơn hàng bằng các API Key đang bật. " + failures.joinToString(" · ")
+        )
+    }
+
+    private fun enabledCandidates(context: Context): List<JSONObject> {
+        val config = try {
+            val storedNativeConfig = NativeSettingsStore.get(context, "vl_api_key_manager_v1")
+            if (storedNativeConfig.isBlank()) {
+                // First native Assistant launch may happen before Compose Settings
+                // imports the legacy Android Keystore vault. Read without changing
+                // the legacy vault, then cache the verified payload encrypted.
+                val existingVaultConfig = NativeApiKeyVault.readConfig(context)
+                if ((existingVaultConfig.optJSONArray("slots")?.length() ?: 0) > 0) {
+                    NativeSettingsStore.put(context, "vl_api_key_manager_v1", existingVaultConfig.toString())
+                }
+                existingVaultConfig
+            } else JSONObject(storedNativeConfig)
+        } catch (error: Throwable) {
+            throw IllegalStateException("Không mở được kho API Key bảo mật Android: ${error.message}")
+        }
+        val slots = config.optJSONArray("slots") ?: JSONArray()
+        val candidates = ArrayList<JSONObject>()
+        for (index in 0 until slots.length()) {
+            val slot = slots.optJSONObject(index) ?: continue
+            if (!slot.optBoolean("enabled", true) || slot.optString("apiKey").isBlank()) continue
+            candidates.add(JSONObject(slot.toString()))
+        }
+        if (candidates.isEmpty()) {
+            throw IllegalStateException("Chưa có API Key AI đang bật. Vào Cài đặt → AI & API KEY để thêm khóa.")
+        }
+        return candidates
     }
 
     private fun requestProvider(slot: JSONObject, history: List<ChatMessage>, systemPrompt: String): String {
