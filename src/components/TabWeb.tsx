@@ -94,6 +94,7 @@ interface TabWebProps {
   assistantMovieSessionActive?: boolean;
   assistantMediaSafeMode?: boolean;
   onUserScroll?: () => void;
+  onBrowserFullScreenChange?: (enabled: boolean) => void;
 }
 
 const AUTO_HIDE_AFTER_END_MS = 10_000;
@@ -113,6 +114,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   assistantMovieSessionActive = false,
   assistantMediaSafeMode = false,
   onUserScroll,
+  onBrowserFullScreenChange,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() =>
     getMediaPlayerState()
@@ -1835,6 +1837,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
         isTabActive={isTabActive}
         fullScreenMode
         bottomNavHidden={bottomNavHidden}
+        onFullScreenChange={onBrowserFullScreenChange}
         disableBackHandler={assistantMovieSessionActive}
         onContentScroll={onUserScroll}
         onClose={onCloseMiniBrowser}
