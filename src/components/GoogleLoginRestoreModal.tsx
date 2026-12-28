@@ -13,6 +13,7 @@ import {
 } from '../services/googleDriveSync';
 import { GoogleUserProfile, LocalBackupFileEntry, TabId } from '../types/app';
 import { formatVND } from '../utils/format';
+import { checkNativeSnapshotConflicts } from '../services/nativeDataMigration';
 import { Icon3D } from './Icon3D';
 
 export type OnboardingRestoreStep =
@@ -132,6 +133,14 @@ export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = (
 
     try {
       const snapshot = await loader();
+      // On Android, compare the incoming restore against the encrypted Room copy
+      // before changing localStorage. A stale backup must never silently win.
+      const conflictCheck = await checkNativeSnapshotConflicts(snapshot);
+      if (!conflictCheck.safeToRestore) {
+        throw new Error(
+          `Phát hiện ${conflictCheck.conflictCount} bản ghi bị xung đột với dữ liệu trên thiết bị này. Đã giữ nguyên dữ liệu hiện tại; hãy xử lý xung đột trước khi khôi phục.`
+        );
+      }
       setProgress(95);
       const applied = overwriteLocalDatabase(snapshot);
       onApplySnapshot(applied);
