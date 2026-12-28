@@ -850,6 +850,25 @@ public class NativeDataMigrationPlugin extends Plugin {
 
                     // Business validation can still fail (stock underflow, duplicate phone,
                     // linked deletes, invalid values); the outer transaction rolls back all rows.
+                    // Publish customer identities before their new orders. saveOrder() validates
+                    // customerId against the current Room rows and otherwise creates a fallback
+                    // profile; writing the order first would create a second profile and make the
+                    // subsequent customer upsert fail its unique-phone guard, rolling back both.
+                    if (orderMutated) {
+                        List<JSONObject> currentCustomers = repository.customers(uid);
+                        for (int i = 0; i < customerUpserts.length(); i++) {
+                            JSONObject incoming = customerUpserts.optJSONObject(i);
+                            if (incoming == null) throw new IllegalArgumentException("Bản ghi khách hàng không hợp lệ.");
+                            JSONObject current = findBusinessRow(currentCustomers, incoming.optString("id", ""));
+                            if (current != null && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
+                                && sameBusinessFieldsExcept(current, incoming,
+                                    "totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate")) {
+                                continue;
+                            }
+                            repository.saveCustomer(uid, incoming);
+                        }
+                    }
+
                     for (int i = 0; i < orderUpserts.length(); i++) {
                         JSONObject row = orderUpserts.optJSONObject(i);
                         if (row == null) throw new IllegalArgumentException("Bản ghi đơn hàng không hợp lệ.");
@@ -865,18 +884,6 @@ public class NativeDataMigrationPlugin extends Plugin {
                     }
 
                     if (orderMutated) {
-                        List<JSONObject> currentCustomers = repository.customers(uid);
-                        for (int i = 0; i < customerUpserts.length(); i++) {
-                            JSONObject incoming = customerUpserts.optJSONObject(i);
-                            if (incoming == null) throw new IllegalArgumentException("Bản ghi khách hàng không hợp lệ.");
-                            JSONObject current = findBusinessRow(currentCustomers, incoming.optString("id", ""));
-                            if (current != null && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
-                                && sameBusinessFieldsExcept(current, incoming,
-                                    "totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate")) {
-                                continue;
-                            }
-                            repository.saveCustomer(uid, incoming);
-                        }
                         List<JSONObject> currentInventory = repository.inventory(uid);
                         for (int i = 0; i < inventoryUpserts.length(); i++) {
                             JSONObject incoming = inventoryUpserts.optJSONObject(i);
