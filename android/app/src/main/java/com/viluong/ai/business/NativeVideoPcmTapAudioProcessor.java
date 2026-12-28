@@ -51,9 +51,11 @@ final class NativeVideoPcmTapAudioProcessor implements AudioProcessor {
     public void queueInput(ByteBuffer inputBuffer) {
         if (!inputBuffer.hasRemaining()) return;
         ByteBuffer source = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+        int sourceStart = source.position();
         ByteBuffer passthrough = ByteBuffer.allocateDirect(inputBuffer.remaining());
         passthrough.put(source.duplicate());
         passthrough.flip();
+        inputBuffer.position(inputBuffer.limit());
         this.outputBuffer = passthrough;
 
         if (!isActive() || listener == null) return;
@@ -63,7 +65,7 @@ final class NativeVideoPcmTapAudioProcessor implements AudioProcessor {
         ByteArrayOutputStream converted = new ByteArrayOutputStream(Math.max(512, frames / 2));
         for (int frame = 0; frame < frames; frame++) {
             long mono = 0L;
-            int frameOffset = frame * frameBytes;
+            int frameOffset = sourceStart + frame * frameBytes;
             for (int channel = 0; channel < inputFormat.channelCount; channel++) {
                 int sampleOffset = frameOffset + channel * bytesPerSample;
                 int sample;
