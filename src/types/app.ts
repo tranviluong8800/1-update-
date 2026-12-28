@@ -328,7 +328,10 @@ export type InvoiceTemplateId =
   | 'two_copy_carbon'
   | 'dark_monochrome'
   | 'gift_vip_care'
-  | 'bilingual_en_vi';
+  | 'bilingual_en_vi'
+  | 'thermal_k58_bold'
+  | 'thermal_k58_photo'
+  | 'thermal_k110_photo';
 
 export interface WifiPrinterDevice {
   name: string;
