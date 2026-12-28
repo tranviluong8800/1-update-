@@ -33,6 +33,14 @@ assert.match(videoSurface, /if \(fullscreenActiveRef\.current\) \{\s*enqueueNati
 assert.match(videoSurface, /nativeFullscreenOpsRef\.current = nativeFullscreenOpsRef\.current\.then\(/,
   'Native fullscreen transitions must be serialized to prevent stale enter/exit calls from racing.');
 
+// Bounds refreshes for controls/orientation must not briefly hide the native
+// surface; hiding belongs to the inactive branch or the actual component unmount.
+const boundsCleanup = web.match(/return \(\) => \{\s*disposed = true;([\s\S]*?)\n    \};\n  \}, \[/)?.[1] || '';
+assert.ok(boundsCleanup && !boundsCleanup.includes('hideSurface'),
+  'A bounds observer refresh must not hide the native surface.');
+assert.match(web, /useEffect\(\(\) => \(\) => \{\s*void nativeSetVideoSurfaceBounds[\s\S]*?void nativeSetYouTubeSurfaceBounds/,
+  'Both native video surfaces must be hidden when TabWeb actually unmounts.');
+
 // Browser WebView must be hidden and paused while Web is inactive; scrolling must resync its bounds.
 assert.match(mini, /open &&\s*isTabActive &&\s*useNativeWv/,
   'Native browser surface must only be visible when Web is active and browser is open.');
