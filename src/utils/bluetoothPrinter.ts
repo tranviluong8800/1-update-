@@ -13,8 +13,9 @@ export const SAVED_BT_PRINTER_KEY = 'vl_saved_bt_printer';
 export const SAVED_WIFI_PRINTER_KEY = 'vl_saved_wifi_printer_v1';
 export const INVOICE_TEMPLATE_STORAGE_KEY = 'vl_invoice_template_v1';
 export const INVOICE_FIELDS_STORAGE_KEY = 'vl_invoice_fields_v1';
+export const CUSTOM_INVOICE_LAYOUTS_KEY = 'vl_custom_invoice_layouts_v1';
 
-export type PrintPaperSize = '58mm' | '80mm' | 'A4' | 'A5' | '100x150mm' | 'custom';
+export type PrintPaperSize = '58mm' | '80mm' | '110mm' | 'A4' | 'A5' | '100x150mm' | 'custom';
 
 export interface PrintFieldsSelection {
   showWarranty: boolean;
@@ -66,7 +67,7 @@ export interface InvoiceTemplateMeta {
   shortLabel: string;
   description: string;
   accentHex: string;
-  paperBadge: 'A4' | 'A5' | 'K80' | 'K58' | '100x150mm';
+  paperBadge: 'A4' | 'A5' | 'K80' | 'K58' | 'K110' | '100x150mm';
   category: 'Phổ thông' | 'Nhiệt K58/K80' | 'Vận chuyển & Cọc' | 'Doanh nghiệp & VIP';
   headingText: string;
 }
@@ -131,6 +132,36 @@ export const INVOICE_TEMPLATES: InvoiceTemplateMeta[] = [
     paperBadge: 'K58',
     category: 'Nhiệt K58/K80',
     headingText: 'BIÊN NHẬN MINI K58',
+  },
+  {
+    id: 'thermal_k58_bold',
+    name: 'Mẫu 21 · K58 Chữ Đậm Rõ',
+    shortLabel: 'K58 Đậm Rõ',
+    description: 'Chữ đậm, cỡ dễ đọc, tối ưu bill nhiệt 58mm',
+    accentHex: '#111827',
+    paperBadge: 'K58',
+    category: 'Nhiệt K58/K80',
+    headingText: 'PHIẾU BÁN HÀNG K58',
+  },
+  {
+    id: 'thermal_k58_photo',
+    name: 'Mẫu 22 · K58 Có Hình Máy',
+    shortLabel: 'K58 Có Hình',
+    description: 'Bill 58mm chữ đậm, kèm ảnh máy thu nhỏ',
+    accentHex: '#1d4ed8',
+    paperBadge: 'K58',
+    category: 'Nhiệt K58/K80',
+    headingText: 'PHIẾU MÁY K58',
+  },
+  {
+    id: 'thermal_k110_photo',
+    name: 'Mẫu 23 · K110 Hình Máy Lớn',
+    shortLabel: '110mm Có Hình',
+    description: 'Phiếu rộng 110mm, ảnh máy lớn và thông tin đầy đủ',
+    accentHex: '#0f766e',
+    paperBadge: 'K110',
+    category: 'Nhiệt K58/K80',
+    headingText: 'PHIẾU BÀN GIAO MÁY',
   },
   {
     id: 'corporate_vat',
@@ -341,6 +372,49 @@ export interface PrintOptionsConfig {
   includeBankLogo: boolean;
   templateId?: InvoiceTemplateId;
   fields?: PrintFieldsSelection;
+}
+
+export interface SavedInvoiceLayout {
+  id: string;
+  name: string;
+  savedAt: string;
+  options: PrintOptionsConfig;
+}
+
+export function getSavedInvoiceLayouts(): SavedInvoiceLayout[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_INVOICE_LAYOUTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is SavedInvoiceLayout =>
+      Boolean(item && typeof item.id === 'string' && typeof item.name === 'string' &&
+        item.options && typeof item.options === 'object')
+    ).slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+export function saveInvoiceLayout(layout: SavedInvoiceLayout): SavedInvoiceLayout[] {
+  const layouts = getSavedInvoiceLayouts().filter((item) => item.id !== layout.id);
+  const next = [layout, ...layouts].slice(0, 30);
+  try {
+    localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next));
+  } catch {
+    throw new Error('Không thể lưu mẫu riêng. Bộ nhớ ứng dụng có thể đã đầy.');
+  }
+  return next;
+}
+
+export function deleteInvoiceLayout(id: string): SavedInvoiceLayout[] {
+  const next = getSavedInvoiceLayouts().filter((item) => item.id !== id);
+  try {
+    localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next));
+  } catch {
+    // Keep the in-memory list usable even if storage is unavailable.
+  }
+  return next;
 }
 
 export const THERMAL_PRINTER_SERVICE_UUIDS = [
@@ -615,13 +689,17 @@ export function buildOrderLinesForEscPos(
 ): string[] {
   const tplId: InvoiceTemplateId = options.templateId || 'standard';
   const lineWidth =
-    tplId === 'thermal_k58' || options.paperSize === '58mm'
+    tplId === 'thermal_k58' || tplId === 'thermal_k58_bold' || tplId === 'thermal_k58_photo' || options.paperSize === '58mm'
       ? 32
-      : options.paperSize === '80mm' || tplId === 'thermal_k80'
-        ? 48
-        : options.paperSize === 'custom' && options.customWidthMm < 68
-          ? 32
-          : 48;
+      : options.paperSize === '110mm' || tplId === 'thermal_k110_photo'
+        ? 64
+        : options.paperSize === '80mm' || tplId === 'thermal_k80'
+          ? 48
+          : options.paperSize === 'custom' && options.customWidthMm < 68
+            ? 32
+            : options.paperSize === 'custom' && options.customWidthMm >= 100
+              ? 64
+              : 48;
   const divider =
     tplId === 'classic_table' ||
     tplId === 'corporate_vat' ||
