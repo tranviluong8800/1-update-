@@ -41,6 +41,16 @@ assert.ok(bridge.includes('nativeSyncBrowserTabs'));
 assert.ok(mini.includes('nativeSyncBrowserTabs(activeTabId, persistedTabs)'));
 assert.ok(mini.includes("nativeSaveBrowserState('settings'"));
 
+// Native WebView text selection must not expose Android's external selection actions.
+assert.ok(manager.includes('setCustomSelectionActionModeCallback'));
+assert.ok(manager.includes('menu.clear()'));
+assert.ok(manager.includes('default selection toolbar'));
+assert.ok(mini.includes("payload.event === 'text_long_press'"));
+assert.ok(mini.includes('setSelectedWebText(selected)'));
+assert.ok(mini.includes('Tìm kiếm Web'));
+assert.ok(mini.includes('Tìm sản phẩm'));
+assert.ok(mini.includes('Gửi Trợ lý AI'));
+
 // Marketplace controls must be activated by a fresh search action, not a restored tab query.
 assert.ok(mini.includes('const [productControlsIntent, setProductControlsIntent]'));
 assert.ok(mini.includes('setProductControlsIntent(isProductSearchIntent(trimmed)'));

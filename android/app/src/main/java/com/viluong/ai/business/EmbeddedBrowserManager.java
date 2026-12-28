@@ -876,6 +876,32 @@ public final class EmbeddedBrowserManager {
         wv.setHorizontalScrollBarEnabled(false);
         wv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // Keep WebView's native text selection handles, but suppress Android's
+        // default selection toolbar (Web Search / Share / app chooser). The app
+        // presents its own in-app actions after the selected text is reported below.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            wv.setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {
+                @Override
+                public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                    menu.clear();
+                    return true;
+                }
+
+                @Override
+                public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                    menu.clear();
+                    return true;
+                }
+
+                @Override
+                public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                    return true;
+                }
+
+                @Override
+                public void onDestroyActionMode(android.view.ActionMode mode) { }
+            });
+        }
         // Expose website login fields through Android's Autofill Framework.
         // The selected system provider (for example Google Password Manager) owns
         // credential suggestions and save prompts; this app never reads or stores passwords.
