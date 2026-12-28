@@ -419,7 +419,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           {needsAuth && (
             <button type="button" onClick={handleSignIn} disabled={signingIn}
               className="min-h-[40px] px-4 rounded-xl bg-white/90 text-[#1f1f1f] border border-white font-bold text-xs flex items-center justify-center gap-2 shadow-md disabled:opacity-60">
-              <Icon3D name="google" size={26} />
+              <Icon3D name="google" size={28} />
               {signingIn ? 'Đang đăng nhập...' : (googleUser || savedProfile) ? 'Đăng nhập lại Google' : 'Đăng nhập Google'}
             </button>
           )}
