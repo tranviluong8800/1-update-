@@ -3316,17 +3316,18 @@ export default function App() {
     if (!appReady) return;
     let unsub = () => {};
     let openTimer: number | null = null;
+    const cancelLoginPrompt = () => {
+      if (openTimer !== null) {
+        window.clearTimeout(openTimer);
+        openTimer = null;
+      }
+    };
     void initFirebaseConfig().catch(() => {});
     try {
       unsub = initGoogleAuth(
         (userProfile, token) => {
-          // Native FirebaseAuth can finish restoring its persisted Google session
-          // after the WebView has mounted. Cancel any pending first-login prompt
-          // as soon as that existing account is recovered.
-          if (openTimer !== null) {
-            window.clearTimeout(openTimer);
-            openTimer = null;
-          }
+          // A restored native Firebase identity always wins over the onboarding timer.
+          cancelLoginPrompt();
           const profile = profileFromFirebaseUser(userProfile);
           setGoogleProfile(profile);
           setGoogleAccessReady(Boolean(token));
@@ -3336,25 +3337,19 @@ export default function App() {
         },
         () => {
           setGoogleAccessReady(Boolean(getGoogleAccessToken()));
+          // Start the login prompt grace period only after initGoogleAuth has
+          // completed its first native account check and attached its listener.
+          cancelLoginPrompt();
+          openTimer = window.setTimeout(() => {
+            openTimer = null;
+            if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
+              setLoginRestoreModal({ step: 'login' });
+            }
+          }, 6000);
         }
       );
     } catch {
       // Allow running offline seamlessly if Firebase init is skipped/unconfigured
-    }
-
-    try {
-      if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
-        // Re-check at fire time: the native Firebase plugin may still be restoring
-        // the previous user's session when this timer is first scheduled.
-        openTimer = window.setTimeout(() => {
-          openTimer = null;
-          if (!getSavedGoogleProfile() && !sessionStorage.getItem('vl_login_deferred_session')) {
-            setLoginRestoreModal({ step: 'login' });
-          }
-        }, 1800);
-      }
-    } catch {
-      // Ignore storage failure
     }
 
     return () => {
@@ -3363,7 +3358,7 @@ export default function App() {
       } catch {
         // Ignore
       }
-      if (openTimer !== null) window.clearTimeout(openTimer);
+      cancelLoginPrompt();
     };
   }, [appReady]);
 
