@@ -285,12 +285,32 @@ internal fun NativeAssistantScreen(uid: String) {
     }
 
     LaunchedEffect(activity, uid) {
-        while (true) {
+        // Native chat is the source of truth once the Compose screen is opened.
+        // Import the old React localStorage history only when no native copy exists.
+        val nativeHistory = try {
+            NativeSettingsStore.get(context, "vl_chat_messages")
+        } catch (_: Throwable) { "" }
+        if (nativeHistory.isNotBlank()) {
+            messages = parseNativeChatMessages(nativeHistory)
+        } else {
             readNativeWebStorage(activity, "vl_chat_messages") { raw ->
-                val next = parseNativeChatMessages(raw)
-                if (next != messages) messages = next
+                val imported = parseNativeChatMessages(raw)
+                messages = imported
+                if (imported.isNotEmpty()) {
+                    try {
+                        val json = JSONArray()
+                        imported.takeLast(60).forEach { row ->
+                            json.put(JSONObject()
+                                .put("id", row.id)
+                                .put("role", row.role)
+                                .put("text", row.text))
+                        }
+                        NativeSettingsStore.put(context, "vl_chat_messages", json.toString())
+                    } catch (error: Throwable) {
+                        android.util.Log.w("ViluongNativeAssistant", "Could not import legacy chat history.", error)
+                    }
+                }
             }
-            delay(900L)
         }
     }
     LaunchedEffect(messages, busy, pendingBaseline) {
@@ -307,7 +327,6 @@ internal fun NativeAssistantScreen(uid: String) {
     }
 
     fun saveNativeChat(rows: List<NativeAssistantMessage>) {
-        if (activity is MainActivity) return
         try {
             val json = JSONArray()
             rows.takeLast(60).forEach { row ->
@@ -336,11 +355,7 @@ internal fun NativeAssistantScreen(uid: String) {
             val assistantMessage = NativeAssistantMessage(UUID.randomUUID().toString(), "assistant", route.spokenReply)
             val updatedMessages = (messages + userMessage + assistantMessage).takeLast(60)
             messages = updatedMessages
-            val stored = JSONArray()
-            updatedMessages.forEach { item ->
-                stored.put(JSONObject().put("id", item.id).put("role", item.role).put("text", item.text))
-            }
-            NativeSettingsStore.put(context, "vl_chat_messages", stored.toString())
+            saveNativeChat(updatedMessages)
             status = route.spokenReply
             coordinator.enqueueAssistantSpeech(route.spokenReply, true)
             input = ""
@@ -351,15 +366,8 @@ internal fun NativeAssistantScreen(uid: String) {
         status = "Đang xử lý câu hỏi..."
         input = ""
 
-        // Keep the current React/Capacitor bridge path working during the staged
-        // migration. A standalone NativeShellActivity never calls that bridge;
-        // it talks directly to the selected AI provider and stores chat in Android.
-        if (activity is MainActivity) {
-            val delivered = ViLuongBridgePlugin.emitNativeVoiceCommand(0L, command, false, "native_shell")
-            if (!delivered) status = "Không gửi được lệnh qua Trợ lý AI. Kiểm tra kết nối ứng dụng."
-            return
-        }
-
+        // The Compose assistant must execute independently of React/WebView in both
+        // hosting modes. Provider credentials and network requests remain in Android.
         val userMessage = NativeAssistantMessage(
             "native-user-${System.currentTimeMillis()}",
             "user",
