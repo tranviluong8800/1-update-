@@ -1368,7 +1368,27 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     private void ensureNativeVideoSurface(Activity activity, FrameLayout host) {
-        if (nativeVideoSurfaceView != null && nativeVideoSurfaceView.getParent() == host) return;
+        if (nativeVideoSurfaceView != null && nativeVideoSurfaceView.getParent() == host) {
+            // Reuse a healthy surface or leave an in-flight connection alone.
+            // If the previous MediaController connection completed exceptionally
+            // (or was cancelled), rebuild it instead of merely showing a PlayerView
+            // that has no Player attached.
+            if (nativeVideoSurfaceController != null) return;
+            ListenableFuture<MediaController> pending = nativeVideoSurfaceControllerFuture;
+            if (pending != null && !pending.isDone() && !pending.isCancelled()) return;
+            if (pending != null && !pending.isCancelled()) {
+                try {
+                    MediaController recoveredController = pending.get();
+                    if (recoveredController != null) {
+                        nativeVideoSurfaceController = recoveredController;
+                        nativeVideoSurfaceView.setPlayer(recoveredController);
+                        return;
+                    }
+                } catch (Throwable connectionFailed) {
+                    Log.w(TAG, "Previous Media3 surface connection failed; retrying", connectionFailed);
+                }
+            }
+        }
         releaseNativeVideoSurface();
         PlayerView surface = (PlayerView) LayoutInflater.from(activity)
             .inflate(R.layout.vl_native_media3_surface, host, false);
