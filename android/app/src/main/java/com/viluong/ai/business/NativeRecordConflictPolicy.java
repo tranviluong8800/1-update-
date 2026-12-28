@@ -29,7 +29,7 @@ final class NativeRecordConflictPolicy {
         long currentUpdatedAt = timestamp(current, "updatedAt");
         long incomingUpdatedAt = timestamp(incoming, "updatedAt");
 
-        if (baseVersion >= 0L && currentVersion != baseVersion) {
+        if (baseVersion >= 0L && currentVersion != baseVersion && !samePayload(current, incoming)) {
             return new Decision(true, "base_version_mismatch");
         }
         if (currentVersion > 0L && incomingVersion > 0L
