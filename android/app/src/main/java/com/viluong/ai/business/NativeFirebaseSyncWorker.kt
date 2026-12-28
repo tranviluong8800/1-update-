@@ -67,12 +67,23 @@ internal class NativeFirebaseSyncWorker(
         val lastSyncAt = prefs.getLong("last_sync_$uid", 0L)
         if (!remote.exists()) {
             if (localHasData) {
-                upload(document, uid, localOrders, localCustomers, localInventory)
+                upload(document, uid, localOrders, localCustomers, localInventory, null)
             }
             markSynced(uid, System.currentTimeMillis(), "Đã hoàn tất lượt đồng bộ Firebase đầu tiên.")
             return
         }
 
+        require(remote.getString("uid") == uid) {
+            "Snapshot Firebase không thuộc tài khoản đang đăng nhập."
+        }
+        require((remote.get("schemaVersion") as? Number)?.toInt() == 1) {
+            "Phiên bản snapshot Firebase không được hỗ trợ."
+        }
+        require(remote.get("orders") is List<*> &&
+            remote.get("customers") is List<*> &&
+            remote.get("inventory") is List<*>) {
+            "Snapshot Firebase thiếu danh sách dữ liệu bắt buộc; Room không bị thay đổi."
+        }
         val remoteUpdatedAt = (remote.get("updatedAt") as? Number)?.toLong() ?: 0L
         val localChanged = localUpdatedAt > lastSyncAt
         val remoteChanged = remoteUpdatedAt > lastSyncAt
@@ -85,7 +96,7 @@ internal class NativeFirebaseSyncWorker(
             return
         }
         if (localChanged) {
-            upload(document, uid, localOrders, localCustomers, localInventory)
+            upload(document, uid, localOrders, localCustomers, localInventory, remoteUpdatedAt)
             markSynced(uid, System.currentTimeMillis(), "Đã tải dữ liệu Room lên Firebase.")
         } else if (remoteChanged || !localHasData) {
             val orders = readArray(remote.get("orders"))
@@ -106,7 +117,8 @@ internal class NativeFirebaseSyncWorker(
         uid: String,
         orders: List<JSONObject>,
         customers: List<JSONObject>,
-        inventory: List<JSONObject>
+        inventory: List<JSONObject>,
+        expectedRemoteUpdatedAt: Long?
     ) {
         val payload = hashMapOf<String, Any?>(
             "schemaVersion" to 1,
@@ -123,18 +135,33 @@ internal class NativeFirebaseSyncWorker(
         if (FirebaseAuth.getInstance().currentUser?.uid != uid) {
             throw IllegalStateException("Tài khoản Firebase đổi trước khi tải dữ liệu lên.")
         }
-        Tasks.await(document.set(payload), 60, TimeUnit.SECONDS)
+        val transaction = document.firestore.runTransaction { tx ->
+            val current = tx.get(document)
+            val actualRemoteUpdatedAt = if (current.exists()) {
+                (current.get("updatedAt") as? Number)?.toLong()
+            } else null
+            check(actualRemoteUpdatedAt == expectedRemoteUpdatedAt) {
+                "Firebase vừa được thiết bị khác cập nhật. Đã hủy ghi đè để bảo vệ dữ liệu."
+            }
+            tx.set(document, payload)
+            null
+        }
+        Tasks.await(transaction, 60, TimeUnit.SECONDS)
     }
 
     private fun readArray(value: Any?): JSONArray {
         val result = JSONArray()
-        val rows = value as? List<*> ?: return result
+        val rows = value as? List<*>
+            ?: throw IllegalStateException("Danh sách dữ liệu Firebase không hợp lệ.")
         rows.forEach { row ->
-            if (row is Map<*, *>) {
-                val safe = LinkedHashMap<String, Any?>()
-                row.forEach { (key, item) -> if (key is String) safe[key] = item }
-                result.put(JSONObject(safe))
+            val source = row as? Map<*, *>
+                ?: throw IllegalStateException("Bản ghi Firebase không đúng cấu trúc JSON.")
+            val safe = LinkedHashMap<String, Any?>()
+            source.forEach { (key, item) ->
+                require(key is String) { "Bản ghi Firebase có khóa không hợp lệ." }
+                safe[key] = item
             }
+            result.put(JSONObject(safe))
         }
         return result
     }
