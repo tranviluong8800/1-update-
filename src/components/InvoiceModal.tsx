@@ -581,7 +581,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] bg-slate-100 text-slate-900 flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 h-[100dvh] box-border bg-slate-100 text-slate-900 flex flex-col overflow-hidden pt-[var(--content-safe-top,44px)]">
       <div className="w-full max-w-3xl mx-auto flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 space-y-3">
         {/* Compact full-screen invoice preview toolbar */}
         <div className="no-print flex items-center justify-between gap-2">
