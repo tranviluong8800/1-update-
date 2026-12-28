@@ -1193,10 +1193,6 @@ public class ViLuongBridgePlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
             else context.startService(serviceIntent);
 
-            Intent activityIntent = new Intent(context, NativeVideoPlayerActivity.class);
-            activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            context.startActivity(activityIntent);
-
             JSObject result = new JSObject();
             result.put("ok", true);
             result.put("player", "Media3");
@@ -1207,6 +1203,29 @@ public class ViLuongBridgePlugin extends Plugin {
             result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
             call.resolve(result);
         }
+    }
+
+    @PluginMethod
+    public void updateNativeVideoSurface(PluginCall call) {
+        Activity activity = getActivity();
+        if (!(activity instanceof MainActivity) || activity.isFinishing() || activity.isDestroyed()) {
+            JSObject result = new JSObject();
+            result.put("ok", false);
+            result.put("error", "Màn hình ứng dụng không sẵn sàng để gắn bề mặt video.");
+            call.resolve(result);
+            return;
+        }
+        double left = call.getDouble("left", 0.0);
+        double top = call.getDouble("top", 0.0);
+        double width = call.getDouble("width", 0.0);
+        double height = call.getDouble("height", 0.0);
+        boolean visible = call.getBoolean("visible", true);
+        ((MainActivity) activity).updateNativeVideoSurface(
+            (float) left, (float) top, (float) width, (float) height, visible
+        );
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
     }
 
     @PluginMethod
