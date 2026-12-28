@@ -14,12 +14,14 @@ const preflight = body.indexOf('collectDeltaUpsertConflicts(uid, "orders"');
 const firstConflictPersist = body.indexOf('persistUniqueConflicts(uid, pendingConflicts)');
 const transaction = body.indexOf('db.runInTransaction(() -> {');
 assert.ok(preflight >= 0, 'All changed records must be preflighted for optimistic conflicts.');
-assert.ok(firstConflictPersist > preflight && firstConflictPersist < transaction,
-  'Conflict ledger must be persisted before opening the mutation transaction.');
-assert.ok(body.indexOf('collectDeltaDeleteConflicts(uid, "inventory"') < transaction,
-  'Delete revision checks must finish before any business mutation.');
-assert.ok(body.includes('Delta có bản ghi đã thay đổi') && body.includes('applied", false'),
-  'A conflicting delta must return an explicit rejected result.');
+assert.ok(transaction >= 0 && preflight > transaction && firstConflictPersist > preflight,
+  'Conflict preflight and durable conflict writes must execute under the same Room transaction lock.');
+assert.ok(body.indexOf('collectDeltaDeleteConflicts(uid, "inventory"') > transaction
+    && body.indexOf('collectDeltaDeleteConflicts(uid, "inventory"') < body.indexOf('repository.saveOrder(uid, row)'),
+  'All delete revision checks must finish before the first business mutation.');
+assert.ok(body.includes('Delta có bản ghi đã thay đổi') && body.includes('applied", false')
+    && body.includes('blockedResult[0] = blocked'),
+  'A conflicting delta must return an explicit rejected result without mutating business rows.');
 assert.ok(body.includes('Delta Native thất bại; toàn bộ giao dịch đã bị hủy.'),
   'Any business-rule failure must abort the whole batch.');
 assert.ok(body.indexOf('repository.saveOrder(uid, row)') > transaction,
