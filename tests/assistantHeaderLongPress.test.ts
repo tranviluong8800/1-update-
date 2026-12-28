@@ -31,4 +31,12 @@ assert.ok(
   'Wake AudioRecord must be paused before command SpeechRecognizer starts'
 );
 
+const coordinator = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java',
+  'utf8'
+);
+assert.match(coordinator, /boolean wakeCaptureStillActive = wakeAudioRecordActive[\s\S]*?AiForegroundService\.isWakeAudioRecordActive\(\)[\s\S]*?AiForegroundService\.isAudioMonitorThreadAlive\(\)/);
+assert.match(coordinator, /if \(wakeCaptureStillActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES\)/);
+assert.match(coordinator, /Wake AudioRecord\/worker still active after/);
+
 console.log('Assistant header tap/long-press routing and exclusive native mic handoff tests passed.');
