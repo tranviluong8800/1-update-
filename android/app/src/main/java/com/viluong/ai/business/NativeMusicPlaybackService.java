@@ -583,6 +583,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     private void stopAndClear(boolean byUser) {
+        if (videoPcmTap != null) videoPcmTap.setCaptureEnabled(false);
+        if (videoTranslationEngine != null) {
+            videoTranslationEngine.setAsrEnabled(false);
+            videoTranslationEngine.stopVoice();
+        }
         MediaItem current = player == null ? null : player.getCurrentMediaItem();
         if (current != null) lastStoppedTrackId = current.mediaId;
         explicitlyStopped = true;
