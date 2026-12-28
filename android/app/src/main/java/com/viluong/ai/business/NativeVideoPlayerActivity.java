@@ -55,6 +55,7 @@ import java.util.Locale;
  * NativeMusicPlaybackService and is shared with background music playback.
  */
 public final class NativeVideoPlayerActivity extends Activity {
+    public static final String EXTRA_ENTER_PIP_ON_CONNECT = "vl_enter_pip_on_connect";
     private static final long CONTROLS_HIDE_MS = 3500L;
     private static final long LONG_PRESS_MS = 480L;
     private static final float FALLBACK_SEEK_SECONDS = 240f;
@@ -292,6 +293,9 @@ public final class NativeVideoPlayerActivity extends Activity {
                 refreshPictureInPictureParams();
                 updateProgress();
                 scheduleHideControls();
+                if (getIntent().getBooleanExtra(EXTRA_ENTER_PIP_ON_CONNECT, false)) {
+                    handler.postDelayed(this::enterRequestedPictureInPicture, 250L);
+                }
             } catch (Throwable error) {
                 android.util.Log.e("VLNativeVideo", "Media3 session connection failed", error);
                 showGestureHint("Không kết nối được Media3");
@@ -535,6 +539,25 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
     @Override public void onBackPressed() {
         stopAndClose();
+    }
+
+    private int pipLaunchAttempts = 0;
+
+    private void enterRequestedPictureInPicture() {
+        if (isFinishing() || isDestroyed() || isInPictureInPictureMode()) return;
+        if (controller == null || !controller.isPlaying()) {
+            if (++pipLaunchAttempts < 20) handler.postDelayed(this::enterRequestedPictureInPicture, 250L);
+            else showGestureHint("Video chưa sẵn sàng để phát nổi");
+            return;
+        }
+        try {
+            refreshPictureInPictureParams();
+            boolean entered = enterPictureInPictureMode(buildPictureInPictureParams());
+            if (!entered) showGestureHint("HONOR chưa cho phép mở PiP lúc này");
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Requested Media3 PiP failed", error);
+            showGestureHint("Không mở được cửa sổ Media3 nổi");
+        }
     }
 
     private PictureInPictureParams buildPictureInPictureParams() {
