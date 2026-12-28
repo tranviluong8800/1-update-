@@ -3338,7 +3338,7 @@ export default function App() {
         () => {
           setGoogleAccessReady(Boolean(getGoogleAccessToken()));
           // Start the login prompt grace period only after initGoogleAuth has
-          // completed its first native account check and attached its listener.
+          // completed its first native account check; listener registration follows.
           cancelLoginPrompt();
           openTimer = window.setTimeout(() => {
             openTimer = null;
