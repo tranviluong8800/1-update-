@@ -71,6 +71,19 @@ describe('Native assistant turn prompt builder', () => {
   });
 
 
+  test('preserves parsed AI actions and dispatches only safe Native navigation', () => {
+    expect(nativeEngine).toContain('data class ReplyResult');
+    expect(nativeEngine).toContain('fun replyWithAction(');
+    expect(nativeEngine).toContain('action = JSONObject(normalized.optJSONObject("action")?.toString() ?: "{}")');
+    expect(nativeAssistantUi).toContain('NativeAssistantEngine.replyWithAction(');
+    expect(nativeAssistantUi).toContain('dispatchNativeAssistantAction(result.action)');
+    expect(nativeAssistantUi).toContain('"open_app"');
+    expect(nativeAssistantUi).toContain('"search_web"');
+    expect(nativeAssistantUi).toContain('"read_notifications"');
+    expect(nativeAssistantUi).toContain('"create_order"');
+    expect(nativeAssistantUi).toContain('Calling, messaging, deleting and writing business records remain behind explicit UI flows.');
+  });
+
   test('runs Native Compose assistant directly and persists chat outside WebView', () => {
     expect(nativeAssistantUi).toContain('NativeSettingsStore.get(context, "vl_chat_messages")');
     expect(nativeAssistantUi).toContain('NativeSettingsStore.put(context, "vl_chat_messages", json.toString())');
