@@ -238,6 +238,28 @@ public class NativeDataMigrationPlugin extends Plugin {
             if (ordersJson == null || customersJson == null || inventoryJson == null) {
                 throw new IllegalArgumentException("Cần gửi đủ vl_orders, vl_customers và vl_inventory.");
             }
+            // A routine WebView -> Room refresh is not an authoritative restore.
+            // Compare every incoming row before writing any table so a stale device
+            // snapshot cannot partially replace newer Native data.
+            if (!replaceExisting) {
+                JSONArray pendingConflicts = new JSONArray();
+                collectSnapshotConflicts(uid, "orders", ordersJson, pendingConflicts);
+                collectSnapshotConflicts(uid, "customers", customersJson, pendingConflicts);
+                collectSnapshotConflicts(uid, "inventory", inventoryJson, pendingConflicts);
+                if (pendingConflicts.length() > 0) {
+                    JSONArray allConflicts = readRawArrayRecord(uid, "vl_data_conflicts");
+                    for (int i = 0; i < pendingConflicts.length(); i++) allConflicts.put(pendingConflicts.getJSONObject(i));
+                    upsertRawRecord(uid, "vl_data_conflicts", allConflicts.toString());
+                    JSObject blocked = new JSObject();
+                    blocked.put("synced", false);
+                    blocked.put("conflict", true);
+                    blocked.put("conflicts", pendingConflicts);
+                    blocked.put("conflictCount", pendingConflicts.length());
+                    blocked.put("message", "Có dữ liệu được sửa trên thiết bị khác. Đã giữ nguyên Room và lưu bản xung đột để xử lý.");
+                    call.resolve(blocked);
+                    return;
+                }
+            }
             List<NativeOrderEntity> orders = new ArrayList<>();
             List<NativeCustomerEntity> customers = new ArrayList<>();
             List<NativeInventoryEntity> inventory = new ArrayList<>();
@@ -361,6 +383,30 @@ public class NativeDataMigrationPlugin extends Plugin {
     private String decryptPayload(String iv, String ciphertext, String legacyJson) throws Exception {
         return iv == null || iv.isEmpty() ? (legacyJson == null || legacyJson.isEmpty() ? "{}" : legacyJson)
             : NativePayloadCipher.decrypt(iv, ciphertext);
+    }
+
+    private void collectSnapshotConflicts(String uid, String type, String raw, JSONArray out) throws Exception {
+        JSONArray incomingRows = new JSONArray(raw);
+        for (int i = 0; i < incomingRows.length(); i++) {
+            JSONObject incoming = incomingRows.optJSONObject(i);
+            if (incoming == null) continue;
+            String id = requiredId(incoming, i, type);
+            JSONObject current = readTypedRowById(uid, type, id);
+            NativeRecordConflictPolicy.Decision decision = NativeRecordConflictPolicy.inspect(current, incoming);
+            if (!decision.conflict) continue;
+            JSONObject conflict = new JSONObject();
+            conflict.put("conflictId", java.util.UUID.randomUUID().toString());
+            conflict.put("uid", uid);
+            conflict.put("type", type);
+            conflict.put("recordId", id);
+            conflict.put("reason", decision.reason);
+            conflict.put("localRecord", current);
+            conflict.put("incomingRecord", incoming);
+            conflict.put("deviceId", nativeDeviceId());
+            conflict.put("detectedAt", System.currentTimeMillis());
+            conflict.put("status", "pending");
+            out.put(conflict);
+        }
     }
 
     private void upsertTypedRow(String uid, String type, JSONObject value) throws Exception {
