@@ -443,9 +443,9 @@ public final class EmbeddedBrowserManager {
         });
     }
 
-    private static void persistBrowserDownload(Activity activity, long downloadId, String url, String fileName, String mimeType) {
-        if (activity == null || downloadId <= 0) return;
-        android.content.Context appContext = activity.getApplicationContext();
+    public static void recordBrowserDownload(android.content.Context context, long downloadId, String url, String fileName, String mimeType) {
+        if (context == null || downloadId <= 0) return;
+        android.content.Context appContext = context.getApplicationContext();
         final String safeUrl = url == null ? "" : url;
         final String safeName = fileName == null ? "" : fileName;
         final String safeMime = mimeType == null ? "application/octet-stream" : mimeType;
@@ -720,7 +720,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
-                persistBrowserDownload(activity, downloadId, safeUrl, fileName, "video/mp4");
+                recordBrowserDownload(activity, downloadId, safeUrl, fileName, "video/mp4");
                 emitEvent("download_started", safeUrl, fileName, 100, 0,
                     "Đã đưa video vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
@@ -1005,7 +1005,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
-                persistBrowserDownload(act, downloadId, url, fileName, mimeType);
+                recordBrowserDownload(act, downloadId, url, fileName, mimeType);
                 emitEvent("download_started", url, fileName, 100, 0,
                     "Đã đưa tệp vào hàng đợi tải xuống. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
@@ -2093,7 +2093,7 @@ public final class EmbeddedBrowserManager {
                 if (currentUrl != null && !currentUrl.isEmpty()) request.addRequestHeader("Referer", currentUrl);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + fileName);
                 long downloadId = manager.enqueue(request);
-                persistBrowserDownload(activity, downloadId, safeUrl, fileName, "image/*");
+                recordBrowserDownload(activity, downloadId, safeUrl, fileName, "image/*");
                 emitEvent("download_started", safeUrl, fileName, 100, 0,
                     "Đã bắt đầu lưu ảnh. Mã tải: " + downloadId, null);
             } catch (Throwable error) {
