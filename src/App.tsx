@@ -1552,6 +1552,9 @@ export default function App() {
             inventory: buildNativeBusinessDeltaBucket(roomBaseline.inventory, nextInventory, currentDeletedIds.inventory),
           });
           if (!result) throw new Error('Không thể đồng bộ các bản ghi thay đổi vào Room Native.');
+          if (result.applied === false || result.conflict === true) {
+            throw new Error(`XUNG ĐỘT DỮ LIỆU: ${String(result.message || 'Room từ chối cập nhật. Dữ liệu chỉnh sửa vẫn được giữ ở giao diện; cần tải lại dữ liệu mới nhất trước khi lưu lại.')}`);
+          }
           if (cancelled) return;
 
           roomBaseline = {
@@ -1664,6 +1667,9 @@ export default function App() {
 
           const result = await nativeApplyBusinessDelta(uid, delta);
           if (!result) throw new Error('Native Room không nhận được các bản ghi thay đổi.');
+          if (result.applied === false || result.conflict === true) {
+            throw new Error(`XUNG ĐỘT DỮ LIỆU: ${String(result.message || 'Room từ chối cập nhật. Dữ liệu chỉnh sửa vẫn được giữ ở giao diện; cần tải lại dữ liệu mới nhất trước khi lưu lại.')}`);
+          }
           const authoritative = {
             orders: normalizeOrderRecords(result.orders),
             customers: normalizeCustomerRecords(result.customers),
@@ -1698,7 +1704,11 @@ export default function App() {
         }
       } catch (error) {
         console.warn('[VĨ LƯƠNG] Đồng bộ bản ghi React → Native Room bị chặn:', error);
-        setBusinessHydrationError(error instanceof Error ? error.message : 'Không thể đồng bộ thay đổi vào Room Native.');
+        const syncErrorMessage = error instanceof Error ? error.message : 'Không thể đồng bộ thay đổi vào Room Native.';
+        setBusinessHydrationError(syncErrorMessage);
+        // A version conflict is an explicit rejected write. Do not replace the
+        // user's just-edited React/local snapshot with the older Room row here.
+        if (syncErrorMessage.includes('XUNG ĐỘT DỮ LIỆU')) return;
         try {
           const room = await nativeReadBusinessRecordsFromRoom(uid);
           if (room?.records) {
@@ -1795,6 +1805,9 @@ export default function App() {
             inventory: buildNativeBusinessDeltaBucket(deltaBase.inventory, before.inventory, markersBeforeSync.inventory),
           });
           if (!result) throw new Error('Không thể áp dụng thay đổi React vào Room sau khi đóng Native Shell.');
+          if (result.applied === false || result.conflict === true) {
+            throw new Error(`XUNG ĐỘT DỮ LIỆU: ${String(result.message || 'Room từ chối cập nhật. Dữ liệu chỉnh sửa vẫn được giữ ở giao diện; cần tải lại dữ liệu mới nhất trước khi lưu lại.')}`);
+          }
           if (disposed) return;
           lastResult = result;
 
