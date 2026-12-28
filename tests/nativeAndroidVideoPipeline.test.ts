@@ -8,6 +8,8 @@ const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/V
 const launcher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMediaLauncher.kt', 'utf8');
 const service = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
 const translation = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoTranslationEngine.java', 'utf8');
+const pcmTap = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPcmTapAudioProcessor.java', 'utf8');
+const assistantEngine = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeAssistantEngine.kt', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 const surfaceHost = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoSurfaceHost.java', 'utf8');
 const surfaceLayout = readFileSync('android/app/src/main/res/layout/native_video_surface.xml', 'utf8');
@@ -54,6 +56,22 @@ assert.match(service, /new ExoPlayer\.Builder\(this\)[\s\S]*?new MediaSession\.B
   'Exactly one service-owned ExoPlayer must back the MediaSession.');
 assert.match(activity, /new MediaController\.Builder\(this, token\)\.buildAsync\(\)[\s\S]*?playerView\.setPlayer\(controller\)/,
   'The native video Activity must attach a MediaController to the service-owned player, not create a second player.');
+assert.match(service, /new DefaultRenderersFactory\(this\)[\s\S]*?setAudioProcessors\(new AudioProcessor\[\] \{ videoPcmTap \}\)[\s\S]*?new ExoPlayer\.Builder\(this, renderersFactory\)/,
+  'Media3 must tap decoded PCM for ASR while retaining one ExoPlayer and the original output audio.');
+assert.match(pcmTap, /implements AudioProcessor[\s\S]*?listener\.onPcm16Mono\(ready\)[\s\S]*?inputBuffer\.position\(inputBuffer\.limit\(\)\)/,
+  'The PCM tap must forward the original decoded buffer and send a separate mono 16 kHz copy to ASR.');
+assert.match(assistantEngine, /fun transcribeConfiguredAudio[\s\S]*?transcribeGeminiAudio[\s\S]*?transcribeOpenAiCompatibleAudio[\s\S]*?audio\/transcriptions/,
+  'ASR must support multilingual audio transcription through configured Gemini, OpenAI and Groq API slots.');
+assert.match(translation, /void onAudioPcm16Mono\(byte\[\] pcm16\)[\s\S]*?buildWav\(audioChunk\)[\s\S]*?NativeAssistantEngine\.transcribeConfiguredAudio[\s\S]*?onSubtitleCue\(transcript\)/,
+  'When no subtitle track is selected, decoded audio must be transcribed then passed to the Vietnamese translation/TTS queue.');
+assert.match(service, /onTracksChanged\(androidx\.media3\.common\.Tracks tracks\)[\s\S]*?videoTranslationEngine\.setAsrEnabled\(!hasSelectedTextTrack\)/,
+  'Use embedded subtitle cues when available and automatically enable ASR only when no selected text track exists.');
+assert.match(translation, /pendingSynthesizedFiles[\s\S]*?onSynthesisCompleted\(utteranceId, true\)[\s\S]*?readySynthesizedFiles\.offer\(output\)/,
+  'Translated TTS audio must only be played after the synthesizer confirms the output file is complete.');
+assert.match(service, /case "volume":[\s\S]*?originalVideoVolume = nextVolume[\s\S]*?case "duck":[\s\S]*?originalVideoVolume : 1f[\s\S]*?case "unduck":[\s\S]*?originalVideoVolume : 1f/,
+  'Ducking and volume changes must preserve the independent original-video gain.');
+assert.match(tabWeb, /Dịch phụ đề sang tiếng Việt[\s\S]*?nativeSetVideoTranslationSettings[\s\S]*?Tiếng gốc[\s\S]*?Giọng dịch/,
+  'Expose translation enablement and independent original/translated gains inside the existing React video menu.');
 assert.match(service, /onCues\(CueGroup cueGroup\)[\s\S]*?videoTranslationEngine\.onSubtitleCue\(cue\.text\.toString\(\)\)/,
   'The background Media3 service must pass timed subtitle cues into the Vietnamese translation engine.');
 assert.match(service, /ACTION_TRANSLATION_SETTINGS[\s\S]*?applyTranslationSettings\(intent\)[\s\S]*?videoTranslationEngine\.configure\(subtitleTranslationEnabled, translatedVolume\)/,
