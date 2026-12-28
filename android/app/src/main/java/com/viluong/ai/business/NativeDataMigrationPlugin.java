@@ -409,6 +409,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                 dao.insertInventory(inventory);
                 dao.insertRecords(rawRows);
             });
+            NativeCloudSyncScheduler.syncNow(getContext().getApplicationContext());
             JSObject response = new JSObject();
             response.put("synced", true);
             response.put("orderCount", orders.size());
@@ -763,6 +764,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             dao.saveMigrationState(state);
             dao.clearStaging(uid);
         });
+        NativeCloudSyncScheduler.syncNow(getContext().getApplicationContext());
 
         JSObject result = new JSObject();
         result.put("saved", true);
