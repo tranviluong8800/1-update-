@@ -2000,7 +2000,9 @@ export const AssistantMiniBrowser = forwardRef<
         setShowHistory(false);
         return true;
       }
-      if (canGoBack) {
+      const currentTab = activeTabRef.current;
+      const canGoBackNow = Boolean(currentTab && (currentTab.navIndex > 0 || (useNativeWv && currentTab.pageUrl && nativeCanGoBack)));
+      if (canGoBackNow) {
         exhaustedEdgeSwipeRef.current = false;
         void handleGoBack();
         return true;
@@ -2015,7 +2017,7 @@ export const AssistantMiniBrowser = forwardRef<
       }
       return true;
     });
-  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, canGoBack, handleGoBack, onClose, onStatusToast]);
+  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, useNativeWv, nativeCanGoBack, handleGoBack, onClose, onStatusToast]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(
