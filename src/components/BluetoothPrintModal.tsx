@@ -8,8 +8,6 @@ import {
   DEFAULT_PRINT_FIELDS,
   getSavedBluetoothPrinter,
   getSavedWifiPrinter,
-  INVOICE_TEMPLATES,
-  InvoiceTemplateId,
   isWebBluetoothSupported,
   openSystemBluetoothSettings,
   printOrderViaBluetooth,
@@ -18,7 +16,6 @@ import {
   PrintPaperSize,
   requestEnableSystemBluetooth,
   SavedBluetoothPrinter,
-  saveInvoiceTemplateId,
   savePrintFields,
   saveWifiPrinter,
   scanNearbyPrinters,
@@ -122,7 +119,6 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [printing, setPrinting] = useState(false);
   const [listeningBtAnswer, setListeningBtAnswer] = useState(false);
-  const [templateCatFilter, setTemplateCatFilter] = useState<string>('all');
 
   // Wi-Fi / LAN ESC/POS RAW TCP (Port 9100) state
   const [wifiIp, setWifiIp] = useState(() => defaultWifiPrinter?.ip || getSavedWifiPrinter()?.ip || '');
@@ -952,80 +948,6 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                   </div>
                 </div>
               )}
-
-              {/* Selectable 20 Invoice Templates */}
-              <div className="app-card-muted p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold">
-                    Mẫu phiếu in ({INVOICE_TEMPLATES.length} mẫu):
-                  </span>
-                  <span className="text-[11px] font-bold app-text-muted">
-                    {INVOICE_TEMPLATES.find(
-                      (t) => t.id === (printOptions.templateId || 'standard')
-                    )?.shortLabel || 'Chuẩn Vĩ Lương'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                  {[
-                    { id: 'all', label: 'Tất cả (20)' },
-                    { id: 'Phổ thông', label: 'Phổ thông' },
-                    { id: 'Nhiệt K58/K80', label: 'Nhiệt K58/K80' },
-                    { id: 'Vận chuyển & Cọc', label: 'Vận chuyển & Cọc' },
-                    { id: 'Doanh nghiệp & VIP', label: 'Doanh nghiệp & VIP' },
-                  ].map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setTemplateCatFilter(cat.id)}
-                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold whitespace-nowrap border cursor-pointer ${
-                        templateCatFilter === cat.id
-                          ? 'bg-violet-600 text-white border-violet-500'
-                          : 'bg-white/50 dark:bg-white/10 border-white/60'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
-                  {INVOICE_TEMPLATES.filter(
-                    (tpl) => templateCatFilter === 'all' || tpl.category === templateCatFilter
-                  ).map((tpl) => {
-                    const activeTpl = (printOptions.templateId || 'standard') === tpl.id;
-                    return (
-                      <button
-                        key={tpl.id}
-                        type="button"
-                        onClick={() => {
-                          saveInvoiceTemplateId(tpl.id as InvoiceTemplateId);
-                          onChangePrintOptions({ ...printOptions, templateId: tpl.id });
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                          activeTpl
-                            ? 'bg-gradient-to-r from-indigo-500/20 via-purple-500/20 to-pink-500/20 border-white ring-2 ring-purple-400/60 shadow-sm'
-                            : 'bg-white/45 dark:bg-white/10 border-white/60 hover:bg-white/65'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: tpl.accentHex }}
-                            />
-                            <p className="text-xs font-extrabold truncate">{tpl.name}</p>
-                          </div>
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-black/10 dark:bg-white/15 shrink-0">
-                            {tpl.paperBadge}
-                          </span>
-                        </div>
-                        <p className="text-[11px] app-text-muted leading-snug mt-0.5 line-clamp-2">
-                          {tpl.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* 6 Checkboxes: Selectable Printable Lines */}
               {(() => {
