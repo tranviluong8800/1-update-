@@ -3063,7 +3063,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private static String stripVietnameseHonorifics(String normalized) {
         if (normalized == null || normalized.isEmpty()) return "";
         return normalized
-            .replaceFirst("^(?:anh|chi|em|chu|co|bac|ong|ba|di|cau|mo|thay|ban|khach|so)\\s+", "")
+            .replaceFirst("^(?:ong\\s+chu|chu\\s+ong|anh|chi|em|chu|co|bac|ong|ba|di|cau|mo|thay|ban|khach|so)\\s+", "")
             .trim();
     }
 
