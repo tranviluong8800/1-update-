@@ -7,7 +7,7 @@ import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
-import { archiveMediaMimeType, buildArchiveDownloadUrl, isCommerciallyReusableArchiveLicense, parseArchiveDuration, selectArchiveMediaFile } from './src/services/internetArchiveMedia';
+import { searchInternetArchiveMedia as searchArchiveMediaItems } from './src/services/internetArchiveMedia';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1600,50 +1600,6 @@ NGUYÊN TẮC BẮT BUỘC:
     return res.status(404).json({ ok: false, error: 'Không tìm thấy video YouTube phù hợp' });
   });
 
-async function searchInternetArchiveMedia(query:string,kind:'music'|'movie',limit:number):Promise<Array<Record<string,unknown>>>{
- const mediaType=kind==='music'?'audio':'movies';
- const safeTitle=query.replace(/\\/g,'\\\\').replace(/"/g,'\\"').slice(0,160);
- const licenseQuery='(licenseurl:http*creativecommons.org/licenses/by* OR licenseurl:http*creativecommons.org/publicdomain/* OR licenseurl:http*creativecommons.org/zero/*)';
- const params=new URLSearchParams();
- params.set('q','mediatype:'+mediaType+' AND '+licenseQuery+' AND title:"'+safeTitle+'"');
- ['identifier','title','creator','licenseurl'].forEach((f)=>params.append('fl[]',f));
- params.set('rows',String(Math.max(8,Math.min(30,limit*4))));params.set('page','1');params.set('output','json');params.append('sort[]','downloads desc');
- try{
-  const response=await fetch('https://archive.org/advancedsearch.php?'+params.toString(),{signal:AbortSignal.timeout(12000)});
-  if(!response.ok)return [];
-  const data=await response.json() as {response?:{docs?:Array<{identifier?:string;title?:string;creator?:string|string[];licenseurl?:string}>}};
-  const docs=(data.response?.docs||[]).filter((d)=>Boolean(d.identifier)).slice(0,Math.min(12,limit*2));
-  const found=await Promise.all(docs.map(async(doc)=>{
-   try{
-    const id=String(doc.identifier);
-    const metaResponse=await fetch('https://archive.org/metadata/'+encodeURIComponent(id),{signal:AbortSignal.timeout(9000)});
-    if(!metaResponse.ok)return null;
-    const record=await metaResponse.json() as {metadata?:Record<string,unknown>;files?:Array<{name?:string;format?:string;source?:string;size?:string|number;length?:string|number;private?:string|boolean}>};
-    const metadata=record.metadata||{};
-    const license=String(metadata.licenseurl||doc.licenseurl||'');
-    if(!isCommerciallyReusableArchiveLicense(license))return null;
-    const file=selectArchiveMediaFile(record.files||[],kind);if(!file?.name)return null;
-    const duration=parseArchiveDuration(file.length)??parseArchiveDuration(metadata.runtime);
-    if(kind==='music'&&(!duration||duration<60))return null;
-    const creatorValue=metadata.creator??doc.creator;
-    const creator=Array.isArray(creatorValue)?creatorValue.map(String).filter(Boolean).join(', '):String(creatorValue||'Internet Archive');
-    const url=buildArchiveDownloadUrl(id,String(file.name));
-    const item:Record<string,unknown>={
-     id:'ia-'+id+'-'+encodeURIComponent(String(file.name)).slice(0,100),kind,
-     title:String(metadata.title||doc.title||query).trim(),artist:creator,
-     sourceId:'internet_archive',sourceLabel:'Internet Archive · Giấy phép CC/Public Domain',
-     thumbnailUrl:'https://archive.org/services/img/'+encodeURIComponent(id),
-     mediaMimeType:archiveMediaMimeType(String(file.name)),durationSec:duration,licenseUrl:license,
-     externalUrl:'https://archive.org/details/'+encodeURIComponent(id)
-    };
-    if(kind==='music')item.fullTrackAudioUrl=url;else item.directPlaybackUrl=url;
-    return item;
-   }catch{return null;}
-  }));
-  return found.filter((item):item is Record<string,unknown>=>Boolean(item)).slice(0,limit);
- }catch{return [];}
-}
-
   app.get('/api/media/search', async (req, res) => {
     const q = String(req.query.q || '').trim();
     const kind = String(req.query.kind || 'music') === 'movie' ? 'movie' : 'music';
@@ -1656,7 +1612,7 @@ async function searchInternetArchiveMedia(query:string,kind:'music'|'movie',limi
     // Direct archive streams are reserved for Android, where the app routes them to Native Media3.
     const platform = String(req.query.platform || 'web').toLowerCase();
     if (platform === 'android') {
-      const archiveItems = await searchInternetArchiveMedia(q, kind, limit);
+      const archiveItems = await searchArchiveMediaItems(q, kind, limit);
       if (archiveItems.length > 0) return res.json({ ok: true, source: 'internet_archive', items: archiveItems });
     }
 

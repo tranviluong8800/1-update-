@@ -7,6 +7,7 @@ import {
 } from '../utils/capacitorBridge';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { loadServiceApiKeys } from './serviceKeys';
+import { searchInternetArchiveMedia } from './internetArchiveMedia';
 
 export type MediaItemKind = 'music' | 'movie';
 export type MediaSourceId = 'youtube' | 'youtube_music' | 'itunes_preview' | 'external_search' | 'direct_stream' | 'internet_archive';
@@ -40,6 +41,8 @@ export interface MediaTrackItem {
   directPlaybackUrl?: string;
   /** Optional source MIME type used by Media3 for direct streams. */
   mediaMimeType?: string;
+  /** Verified rights metadata for public archive streams. */
+  licenseUrl?: string;
   /** Real reported duration in seconds (undefined if unknown — never hardcode fake 4:00). */
   durationSec?: number;
   externalUrl: string;
@@ -434,7 +437,22 @@ export async function searchLegalMedia(
 
   let items: MediaTrackItem[] = [];
 
-  if (isNativeAndroid() && kind === 'music') {
+  // Android must not depend on VITE_API_BASE_URL or a separately deployed server.
+  // Query Internet Archive's public JSON APIs directly, then give verified files to Media3.
+  if (isNativeAndroid()) {
+    const archiveTracks = await searchInternetArchiveMedia(query, kind, limit);
+    if (archiveTracks.length > 0) {
+      items = archiveTracks.map((track) => ({
+        ...track,
+        externalOptions: [
+          { id: 'internet_archive' as const, label: 'Internet Archive · Giấy phép', url: track.externalUrl },
+          ...buildOfficialExternalOptions(track.title, kind),
+        ],
+      }));
+    }
+  }
+
+  if (items.length === 0 && isNativeAndroid() && kind === 'music') {
     // 1) Prefer a separately identified, authorized full-length audio stream.
     // Only these tracks are routed to NativeMusicPlaybackService / Media3.
     const backendItems = await searchBackendMediaEndpoint(query, kind, limit);
@@ -487,8 +505,8 @@ export async function searchLegalMedia(
 
     // Deliberately do not fall back to iTunes 30-second previews on Android.
     // If no full stream or embeddable YouTube result exists, return search-only.
-  } else {
-    // Backend first: it prioritizes verified, reusable Internet Archive audio/video.
+  } else if (items.length === 0) {
+    // Backend/YouTube fallback only when no licensed direct Archive source was found.
     items = await searchBackendMediaEndpoint(query, kind, limit);
 
     // Preserve the official YouTube Data API as fallback.
