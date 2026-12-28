@@ -724,10 +724,22 @@ public class NativeDataMigrationPlugin extends Plugin {
      * treated as an authoritative multi-device write. Order mutations run first;
      * their stock/customer aggregates are then kept from NativeSalesRepository.
      */
-    private void collectDeltaWriteConflict(String uid, String type, JSONObject incoming, JSONArray conflicts) throws Exception {
+    private void collectDeltaWriteConflict(String uid, String type, JSONObject incoming, JSONArray conflicts, boolean orderMutated) throws Exception {
         String id = requiredId(incoming, 0, type);
         JSONObject current = readTypedRowById(uid, type, id);
         if (current == null) return;
+        if (orderMutated && "customers".equals(type)
+                && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
+                && sameBusinessFieldsExcept(current, incoming,
+                    "totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate")) {
+            return;
+        }
+        if (orderMutated && "inventory".equals(type)
+                && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
+                && sameBusinessFieldsExcept(current, incoming, "stock")) {
+            return;
+        }
+
         JSONObject currentPayload = new JSONObject(current.toString());
         JSONObject incomingPayload = new JSONObject(incoming.toString());
         for (String key : new String[] {"baseVersion", "version", "updatedAt", "updatedBy"}) {
@@ -812,11 +824,11 @@ public class NativeDataMigrationPlugin extends Plugin {
             // Validate the entire optimistic-concurrency envelope before any CRUD
             // call can persist a row. This also keeps conflicts durable on rejection.
             JSONArray pendingConflicts = new JSONArray();
-            collectDeltaUpsertConflicts(uid, "orders", orderUpserts, pendingConflicts);
+            collectDeltaUpsertConflicts(uid, "orders", orderUpserts, pendingConflicts, false);
             collectDeltaDeleteConflicts(uid, "orders", orderDeletes, pendingConflicts);
-            collectDeltaUpsertConflicts(uid, "customers", customerUpserts, pendingConflicts);
+            collectDeltaUpsertConflicts(uid, "customers", customerUpserts, pendingConflicts, orderMutated);
             collectDeltaDeleteConflicts(uid, "customers", customerDeletes, pendingConflicts);
-            collectDeltaUpsertConflicts(uid, "inventory", inventoryUpserts, pendingConflicts);
+            collectDeltaUpsertConflicts(uid, "inventory", inventoryUpserts, pendingConflicts, orderMutated);
             collectDeltaDeleteConflicts(uid, "inventory", inventoryDeletes, pendingConflicts);
             if (pendingConflicts.length() > 0) {
                 persistUniqueConflicts(uid, pendingConflicts);
@@ -924,11 +936,11 @@ public class NativeDataMigrationPlugin extends Plugin {
         });
     }
 
-    private void collectDeltaUpsertConflicts(String uid, String type, JSONArray rows, JSONArray conflicts) throws Exception {
+    private void collectDeltaUpsertConflicts(String uid, String type, JSONArray rows, JSONArray conflicts, boolean orderMutated) throws Exception {
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
             if (row == null) throw new IllegalArgumentException("Bản ghi " + type + " không hợp lệ.");
-            collectDeltaWriteConflict(uid, type, row, conflicts);
+            collectDeltaWriteConflict(uid, type, row, conflicts, orderMutated);
         }
     }
 
