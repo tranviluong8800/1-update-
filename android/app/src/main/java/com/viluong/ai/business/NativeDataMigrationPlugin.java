@@ -807,6 +807,11 @@ public class NativeDataMigrationPlugin extends Plugin {
             JSONArray customerDeletes = deltaArray(delta, "customers", "deletes");
             JSONArray inventoryUpserts = deltaArray(delta, "inventory", "upserts");
             JSONArray inventoryDeletes = deltaArray(delta, "inventory", "deletes");
+            // Reject ambiguous batches before opening the transaction: one entity may
+            // be mutated only once per delta, and cannot be both upserted and deleted.
+            validateDeltaMutationIds("orders", orderUpserts, orderDeletes);
+            validateDeltaMutationIds("customers", customerUpserts, customerDeletes);
+            validateDeltaMutationIds("inventory", inventoryUpserts, inventoryDeletes);
             boolean orderMutated = orderUpserts.length() > 0 || orderDeletes.length() > 0;
 
             // Preflight and writes share one Room transaction/lock. A conflicting
@@ -926,6 +931,27 @@ public class NativeDataMigrationPlugin extends Plugin {
             response.put("appliedInventoryDeletes", inventoryDeletes.length());
             call.resolve(response);
         });
+    }
+
+    private void validateDeltaMutationIds(String type, JSONArray upserts, JSONArray deletes) throws Exception {
+        Set<String> mutatedIds = new HashSet<>();
+        for (int i = 0; i < upserts.length(); i++) {
+            JSONObject row = upserts.optJSONObject(i);
+            if (row == null) throw new IllegalArgumentException("Bản ghi " + type + " không hợp lệ.");
+            String id = requiredId(row, i, type);
+            if (!mutatedIds.add(id)) {
+                throw new IllegalArgumentException("Delta " + type + " chứa ID bị thay đổi nhiều lần: " + id);
+            }
+        }
+        for (int i = 0; i < deletes.length(); i++) {
+            JSONObject row = deletes.optJSONObject(i);
+            if (row == null) throw new IllegalArgumentException("Yêu cầu xóa " + type + " không hợp lệ.");
+            String id = row.optString("id", "").trim();
+            if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã bản ghi cần xóa: " + type + ".");
+            if (!mutatedIds.add(id)) {
+                throw new IllegalArgumentException("Delta " + type + " vừa cập nhật vừa xóa hoặc lặp ID: " + id);
+            }
+        }
     }
 
     private void collectDeltaUpsertConflicts(String uid, String type, JSONArray rows, JSONArray conflicts) throws Exception {
