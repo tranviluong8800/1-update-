@@ -101,6 +101,19 @@ assert.ok(worker.includes('selectedSize') && worker.includes('pageSize=100'),
   'When same-day duplicates already exist, native backup must reuse the largest file and leave duplicates untouched.');
 assert.ok(worker.includes('vl_proactive_suggestions') && worker.includes('proactiveSuggestions'),
   'Native backup must preserve proactive notification suggestions when present in the Room snapshot.');
+const proactiveSnapshot = worker.slice(
+  worker.indexOf('Object canonicalProactiveSuggestions = null;'),
+  worker.indexOf('private JSONArray validatedBusinessArray'),
+);
+assert.ok(proactiveSnapshot.includes('"vl_proactive_notifs_v1".equals(row.recordKey)'),
+  'Native History canonical key must be recognized independently from its legacy alias.');
+assert.ok(proactiveSnapshot.includes('if (hasCanonicalProactiveSuggestions) {')
+  && proactiveSnapshot.includes('root.put("proactiveSuggestions", canonicalProactiveSuggestions);')
+  && proactiveSnapshot.includes('} else if (hasLegacyProactiveSuggestions) {')
+  && proactiveSnapshot.includes('root.put("proactiveSuggestions", legacyProactiveSuggestions);'),
+  'Canonical Native History data must take precedence over the legacy alias in backup snapshots.');
+assert.ok(!proactiveSnapshot.includes('root.put(field, safeValue)'),
+  'Proactive History aliases must not overwrite each other through unordered generic field mapping.');
 
 assert.ok(worker.includes('existingSize > bytes.length')
   && worker.includes('new snapshot is smaller than the existing same-day Drive backup'),

@@ -163,6 +163,10 @@ public final class NativeDriveBackupWorker extends Worker {
 
         JSONObject generic = new JSONObject();
         JSONObject rawRecords = new JSONObject();
+        Object canonicalProactiveSuggestions = null;
+        Object legacyProactiveSuggestions = null;
+        boolean hasCanonicalProactiveSuggestions = false;
+        boolean hasLegacyProactiveSuggestions = false;
         for (NativeRecordEntity row : records) {
             String raw = row.payloadIv == null || row.payloadIv.isEmpty()
                 ? (row.payloadJson == null ? "" : row.payloadJson)
@@ -171,10 +175,27 @@ public final class NativeDriveBackupWorker extends Worker {
             Object value;
             try { value = new JSONTokener(raw).nextValue(); }
             catch (Exception ignored) { value = raw; }
-            generic.put(row.recordKey, sanitize(value));
+            Object safeValue = sanitize(value);
+            generic.put(row.recordKey, safeValue);
             rawRecords.put(row.recordKey, value);
-            String field = snapshotField(row.recordKey);
-            if (!field.isEmpty()) root.put(field, sanitize(value));
+
+            // The canonical Native History key always wins over the legacy alias,
+            // regardless of DAO ordering when both records survive an upgrade.
+            if ("vl_proactive_notifs_v1".equals(row.recordKey)) {
+                canonicalProactiveSuggestions = safeValue;
+                hasCanonicalProactiveSuggestions = true;
+            } else if ("vl_proactive_suggestions".equals(row.recordKey)) {
+                legacyProactiveSuggestions = safeValue;
+                hasLegacyProactiveSuggestions = true;
+            } else {
+                String field = snapshotField(row.recordKey);
+                if (!field.isEmpty()) root.put(field, safeValue);
+            }
+        }
+        if (hasCanonicalProactiveSuggestions) {
+            root.put("proactiveSuggestions", canonicalProactiveSuggestions);
+        } else if (hasLegacyProactiveSuggestions) {
+            root.put("proactiveSuggestions", legacyProactiveSuggestions);
         }
 
         // The restore contract requires all three business arrays. Prefer the canonical
