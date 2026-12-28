@@ -101,3 +101,11 @@ assert.ok(worker.includes('selectedSize') && worker.includes('pageSize=100'),
   'When same-day duplicates already exist, native backup must reuse the largest file and leave duplicates untouched.');
 assert.ok(worker.includes('vl_proactive_suggestions') && worker.includes('proactiveSuggestions'),
   'Native backup must preserve proactive notification suggestions when present in the Room snapshot.');
+
+assert.ok(worker.includes('existingSize > bytes.length')
+  && worker.includes('new snapshot is smaller than the existing same-day Drive backup'),
+  'Native backup must never overwrite a larger existing same-day Drive file with a smaller snapshot.');
+assert.ok(worker.includes('root.put("orders", sanitize(validatedBusinessArray')
+  && worker.includes('root.put("customers", sanitize(validatedBusinessArray')
+  && worker.includes('root.put("inventory", sanitize(validatedBusinessArray'),
+  'Business arrays in the exported JSON must pass through recursive credential sanitization.');
