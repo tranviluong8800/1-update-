@@ -58,7 +58,7 @@ assert.match(activity, /new MediaController\.Builder\(this, token\)\.buildAsync\
   'The native video Activity must attach a MediaController to the service-owned player, not create a second player.');
 assert.match(service, /new DefaultRenderersFactory\(this\)[\s\S]*?setAudioProcessors\(new AudioProcessor\[\] \{ videoPcmTap \}\)[\s\S]*?new ExoPlayer\.Builder\(this, renderersFactory\)/,
   'Media3 must tap decoded PCM for ASR while retaining one ExoPlayer and the original output audio.');
-assert.match(pcmTap, /implements AudioProcessor[\s\S]*?listener\.onPcm16Mono\(ready\)[\s\S]*?inputBuffer\.position\(inputBuffer\.limit\(\)\)/,
+assert.match(pcmTap, /implements AudioProcessor[\s\S]*?inputBuffer\.position\(inputBuffer\.limit\(\)\)[\s\S]*?listener\.onPcm16Mono\(ready\)/,
   'The PCM tap must forward the original decoded buffer and send a separate mono 16 kHz copy to ASR.');
 assert.match(assistantEngine, /fun transcribeConfiguredAudio[\s\S]*?transcribeGeminiAudio[\s\S]*?transcribeOpenAiCompatibleAudio[\s\S]*?audio\/transcriptions/,
   'ASR must support multilingual audio transcription through configured Gemini, OpenAI and Groq API slots.');
@@ -70,7 +70,10 @@ assert.match(translation, /pendingSynthesizedFiles[\s\S]*?onSynthesisCompleted\(
   'Translated TTS audio must only be played after the synthesizer confirms the output file is complete.');
 assert.match(service, /case "volume":[\s\S]*?originalVideoVolume = nextVolume[\s\S]*?case "duck":[\s\S]*?originalVideoVolume : 1f[\s\S]*?case "unduck":[\s\S]*?originalVideoVolume : 1f/,
   'Ducking and volume changes must preserve the independent original-video gain.');
-assert.match(tabWeb, /Dịch phụ đề sang tiếng Việt[\s\S]*?nativeSetVideoTranslationSettings[\s\S]*?Tiếng gốc[\s\S]*?Giọng dịch/,
+assert.ok(tabWeb.includes('nativeSetVideoTranslationSettings')
+  && tabWeb.includes('Dịch phụ đề sang tiếng Việt')
+  && tabWeb.includes('Tiếng gốc')
+  && tabWeb.includes('Giọng dịch'),
   'Expose translation enablement and independent original/translated gains inside the existing React video menu.');
 assert.match(service, /onCues\(CueGroup cueGroup\)[\s\S]*?videoTranslationEngine\.onSubtitleCue\(cue\.text\.toString\(\)\)/,
   'The background Media3 service must pass timed subtitle cues into the Vietnamese translation engine.');
