@@ -6971,6 +6971,38 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void resolveAssistantBrowserCommand(PluginCall call) {
+        String rawText = call.getString("rawText", "");
+        boolean browserOpen = Boolean.TRUE.equals(call.getBoolean("browserOpen", false));
+        String currentQuery = call.getString("currentQuery", "");
+        String currentSource = call.getString("currentSource", "all");
+        String customSourcesJson = call.getString("customSourcesJson", "[]");
+        if (rawText == null || rawText.trim().isEmpty() || rawText.length() > 4000) {
+            JSObject result = new JSObject();
+            result.put("handled", false);
+            result.put("actionJson", "");
+            call.resolve(result);
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray customSources = new JSONArray(customSourcesJson == null ? "[]" : customSourcesJson);
+                JSONObject action = NativeBrowserCommandRouter.resolve(
+                    rawText, browserOpen, currentQuery, currentSource, customSources
+                );
+                result.put("handled", action != null);
+                result.put("actionJson", action == null ? "" : action.toString());
+            } catch (Throwable error) {
+                result.put("handled", false);
+                result.put("actionJson", "");
+                result.put("error", error.getMessage() == null ? "Không phân tích được lệnh trình duyệt native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
     public void openEmbeddedBrowser(PluginCall call) {
         String url = call.getString("url", "");
         int x = call.getInt("x", 0);
