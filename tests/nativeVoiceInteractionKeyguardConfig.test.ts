@@ -59,7 +59,7 @@ const fgs = readFileSync(
   'utf8',
 );
 const queuedStart = fgs.indexOf('public static boolean startMicForegroundFromVoiceInteraction(\n        Context context, String remainder');
-const queuedBubble = fgs.indexOf('FloatingBubbleService.startWakeSession(\n                    this,', fgs.indexOf('public int onStartCommand'));
+const queuedBubble = fgs.indexOf('FloatingBubbleService.startWakeSession(', fgs.indexOf('public int onStartCommand'));
 const foregroundPromotion = fgs.indexOf('ensureForegroundStartedSafely(fromBoot, action)', fgs.indexOf('public int onStartCommand'));
 assert.ok(queuedStart >= 0, 'VoiceInteraction must pass bubble launch data through the existing microphone FGS.');
 assert.ok(foregroundPromotion >= 0 && queuedBubble > foregroundPromotion,
