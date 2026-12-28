@@ -6725,6 +6725,115 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    private String getBrowserStorageUid() {
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            if (user != null) {
+                String uid = (String) user.getClass().getMethod("getUid").invoke(user);
+                if (uid != null && !uid.trim().isEmpty()) return uid.trim();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not resolve Firebase UID for browser storage; using device-local scope.", error);
+        }
+        return "device_local";
+    }
+
+    private boolean isAllowedBrowserStateKey(String key) {
+        return "history".equals(key) || "bookmarks".equals(key) || "tabs".equals(key)
+            || "custom_sources".equals(key) || "settings".equals(key) || "downloads".equals(key)
+            || "search_cache".equals(key) || "ai_commands".equals(key);
+    }
+
+    @PluginMethod
+    public void getBrowserState(PluginCall call) {
+        String key = call.getString("stateKey", "").trim();
+        if (!isAllowedBrowserStateKey(key)) { call.reject("Loại dữ liệu trình duyệt không hợp lệ."); return; }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                NativeBrowserStateEntity row = database.browserStateDao().get(getBrowserStorageUid(), key);
+                if (row == null) {
+                    result.put("found", false);
+                    result.put("payloadJson", "");
+                    result.put("updatedAt", 0);
+                } else {
+                    String payload = row.payloadJson == null ? "" : row.payloadJson;
+                    if (payload.isEmpty() && row.payloadIv != null && !row.payloadIv.isEmpty()
+                        && row.payloadCiphertext != null && !row.payloadCiphertext.isEmpty()) {
+                        payload = NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+                    } else if ((row.payloadIv == null || row.payloadIv.isEmpty())
+                        != (row.payloadCiphertext == null || row.payloadCiphertext.isEmpty())) {
+                        throw new IllegalStateException("Metadata mã hóa dữ liệu trình duyệt không đầy đủ; dữ liệu được giữ nguyên.");
+                    }
+                    result.put("found", !payload.isEmpty());
+                    result.put("payloadJson", payload);
+                    result.put("updatedAt", row.updatedAt);
+                }
+            } catch (Throwable error) {
+                result.put("found", false);
+                result.put("payloadJson", "");
+                result.put("error", error.getMessage() == null ? "Không đọc được dữ liệu trình duyệt trong Room." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void saveBrowserState(PluginCall call) {
+        String key = call.getString("stateKey", "").trim();
+        String payload = call.getString("payloadJson", "");
+        if (!isAllowedBrowserStateKey(key)) { call.reject("Loại dữ liệu trình duyệt không hợp lệ."); return; }
+        if (payload == null || payload.isEmpty() || payload.length() > 2 * 1024 * 1024) {
+            call.reject("Dữ liệu trình duyệt trống hoặc vượt giới hạn 2 MB.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                boolean allowKeyInitialization = !database.hasEncryptedPayloadRows();
+                String[] encrypted = NativePayloadCipher.encryptForStore(payload, allowKeyInitialization);
+                if (encrypted == null || encrypted.length != 2) throw new IllegalStateException("Không mã hóa được dữ liệu trình duyệt.");
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid();
+                row.stateKey = key;
+                row.payloadJson = "";
+                row.payloadIv = encrypted[0];
+                row.payloadCiphertext = encrypted[1];
+                row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true);
+                result.put("updatedAt", row.updatedAt);
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không lưu được dữ liệu trình duyệt vào Room." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void deleteBrowserState(PluginCall call) {
+        String key = call.getString("stateKey", "").trim();
+        if (!isAllowedBrowserStateKey(key)) { call.reject("Loại dữ liệu trình duyệt không hợp lệ."); return; }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                int deleted = NativeBusinessDatabase.getInstance(getContext())
+                    .browserStateDao().delete(getBrowserStorageUid(), key);
+                result.put("ok", true);
+                result.put("deleted", deleted > 0);
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không xóa được dữ liệu trình duyệt." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
     @PluginMethod
     public void openEmbeddedBrowser(PluginCall call) {
         String url = call.getString("url", "");
