@@ -716,6 +716,18 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 startedOk = false;
                 lastAudioRecordError = "Dịch vụ trợ lý chưa sẵn sàng để khởi động microphone. Hãy mở lại ứng dụng.";
             }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                && !ViLuongBridgePlugin.isAppInForeground()) {
+            // Android 14+ enforces while-in-use microphone eligibility at FGS creation.
+            // Do not report a successful enable when the service has not yet been
+            // promoted from a visible user action. The Quick Settings tile can bring
+            // the app forward; the user can then enable the single shared mic engine.
+            startedOk = false;
+            lastAudioRecordError = "Android chưa cho phép khởi động Microphone nền từ ứng dụng đang ẩn. Mở Vĩ Lương rồi bật lại Nghe câu gọi nền.";
+            AdaptiveVoiceDiagnosticProbe.recordTransition(
+                AdaptiveVoiceDiagnosticProbe.MODE_ERROR,
+                lastAudioRecordError
+            );
         } else {
             try {
                 Intent serviceIntent = new Intent(appCtx, AiForegroundService.class);
