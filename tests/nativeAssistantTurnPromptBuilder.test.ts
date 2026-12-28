@@ -92,6 +92,10 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativeRoomContext).toContain('inventory.take(20)');
     expect(nativeEngine).toContain('requestProvider(slot, history, activeSystemPrompt)');
     expect(nativeEngine).toContain('NativeAssistantResponseParser.parse(answer).optString("reply")');
+    expect(nativeEngine).toContain('NativeSettingsStore.get(context, "vl_api_key_manager_v1")');
+    expect(nativeEngine).toContain('NativeApiKeyVault.readConfig(context)');
+    expect(nativeEngine).toContain('if (storedNativeConfig.isBlank())');
+    expect(nativeEngine).toContain('existingVaultConfig.optJSONArray("slots")?.length() ?: 0) > 0');
   });
 
   test('preserves existing aggregate truncation semantics for fractional Room values', () => {
