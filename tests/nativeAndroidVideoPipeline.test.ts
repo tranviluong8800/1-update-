@@ -31,6 +31,10 @@ assert.match(engine, /if \(!track\.youtubeVideoId\)[\s\S]*?return;[\s\S]*?loadYo
   'YouTube IDs must remain on the official IFrame path rather than being converted to unsupported ExoPlayer URLs.');
 assert.match(bridge, /export async function nativeOpenVideoPlayer[\s\S]*?ViLuongBridge\.openNativeVideoPlayer\(options\)/,
   'React must launch native video through the typed Capacitor bridge.');
+assert.match(bridge, /export async function nativeStartMusicPlayback[\s\S]*?return runNativeMusicOperation\(async \(\) => \{/,
+  'Native Media3 music starts must use the shared serialized media command lane.');
+assert.match(bridge, /export async function nativeOpenVideoPlayer[\s\S]*?return runNativeMusicOperation\(async \(\) => \{[\s\S]*?ViLuongBridge\.openNativeVideoPlayer\(options\)/,
+  'Native Media3 video starts must use the same serialized command lane as music starts and Stop/transport controls.');
 assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?startForegroundService\(serviceIntent\)[\s\S]*?call\.resolve\(result\)/,
   'The bridge must start the native Media3 service while keeping the existing React player screen.');
 assert.doesNotMatch(
