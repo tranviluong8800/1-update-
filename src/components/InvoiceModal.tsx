@@ -437,12 +437,21 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Không mã hóa được ảnh để tạo PDF.')), 'image/jpeg', 0.92);
       });
       const imgData = new Uint8Array(await jpegBlob.arrayBuffer());
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const ratio = canvas.height / canvas.width;
+      const thermalWidthMm = printOptions.paperSize === '58mm' ? 58
+        : printOptions.paperSize === '80mm' ? 80
+          : printOptions.paperSize === '110mm' ? 110
+            : printOptions.paperSize === 'custom' ? printOptions.customWidthMm
+              : null;
+      const pdfFormat: string | number[] = thermalWidthMm
+        ? [thermalWidthMm, Math.max(60, thermalWidthMm * ratio + 8)]
+        : printOptions.paperSize === 'A5' ? 'a5'
+          : printOptions.paperSize === '100x150mm' ? [100, 150] : 'a4';
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: pdfFormat });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
-      const margin = 10;
+      const margin = thermalWidthMm ? 3 : 10;
       const maxW = pageW - margin * 2;
-      const ratio = canvas.height / canvas.width;
       let drawW = maxW;
       let drawH = drawW * ratio;
       if (drawH > pageH - margin * 2) {
