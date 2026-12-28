@@ -7509,7 +7509,7 @@ export default function App() {
                 aria-current={active ? 'page' : undefined}
                 className={`vl-bottom-nav-item ${active ? 'is-active' : ''}`}
               >
-                <span className="vl-bottom-nav-icon">
+                <span className={`vl-bottom-nav-icon ${active ? `vl-nav-motion vl-nav-motion-${tab.id}` : ''}`}>
                   <Icon3D
                     name={tab.icon}
                     size={34}
