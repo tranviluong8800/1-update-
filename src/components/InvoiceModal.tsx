@@ -149,7 +149,6 @@ async function writeInvoiceFileAndroidScoped(
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   order,
   settings,
-  initialOpenBluetooth = false,
   autoSaveJpg = false,
   autoSavePdf = false,
   onClose,
@@ -159,8 +158,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const sheetRef = useRef<HTMLDivElement>(null);
   const captureCanvasCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
-  const [printModalOpen, setPrintModalOpen] = useState(initialOpenBluetooth);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
   const [showPrintSettings, setShowPrintSettings] = useState(false);
+  const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [filePrintOpen, setFilePrintOpen] = useState(false);
   const [printOptions, setPrintOptions] = useState<PrintOptionsConfig>(() => ({
     paperSize: 'A4',
@@ -182,6 +182,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const handleSelectTemplate = (templateId: InvoiceTemplateId) => {
     saveInvoiceTemplateId(templateId);
     setPrintOptions((prev) => ({ ...prev, templateId }));
+    setShowTemplatePicker(false);
   };
 
   const handleUpdateFields = (nextFields: PrintFieldsSelection) => {
@@ -583,9 +584,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             ← Quay lại
           </button>
           <span className="text-sm font-extrabold text-slate-800">Xem trước đơn hàng</span>
+          <div className="flex items-center gap-1.5">
+          <button type="button" onClick={() => setShowTemplatePicker((value) => !value)} className="btn-glass-secondary min-h-[40px] px-2.5 text-[11px] font-extrabold cursor-pointer">
+            {showTemplatePicker ? 'Ẩn 20 mẫu' : 'Đổi mẫu (20)'}
+          </button>
           <button type="button" onClick={() => setShowPrintSettings((value) => !value)} className="btn-glass-3d min-h-[40px] px-3 text-xs font-extrabold cursor-pointer">
             {showPrintSettings ? 'Ẩn tùy chỉnh' : 'Tùy chỉnh'}
           </button>
+          </div>
         </div>
         {showPrintSettings && (
         <div className="no-print space-y-2.5">
@@ -715,6 +721,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </button>
           </div>
 
+          {showTemplatePicker && (
           {/* Selectable 20 Invoice Templates Strip */}
           <div className="app-card p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -752,6 +759,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               })}
             </div>
           </div>
+
+          )}
 
           {savedPdfName && (
             <div className="app-card p-3 flex items-center justify-between gap-2 border border-emerald-300/70">
