@@ -48,32 +48,26 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
         AiForegroundService.startMicForegroundFromVoiceInteraction(ctx);
         AiForegroundService.setWakeListenerPaused(true);
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(ctx);
-        long sessionId = hasOverlay
-            ? FloatingBubbleService.startWakeSession(ctx, prefilledQuery, locked, "system_assist")
-            : 0L;
+        // Always request the existing overlay session. The service itself checks
+        // overlay permission and provides a notification fallback when unavailable.
+        long sessionId = FloatingBubbleService.startWakeSession(
+            ctx, prefilledQuery, locked, "system_assist"
+        );
 
-        // When unlocked and overlay permission exists, keep the user's current app visible.
-        // startWakeSession starts the overlay service asynchronously, so checking isServiceActive()
-        // immediately here races onCreate/onStartCommand and can incorrectly foreground MainActivity.
-        // If Android rejects the background service start, startWakeSession already posts a safe
-        // tap-to-open notification instead of stealing focus from the current app.
-        if (locked || !hasOverlay) {
+        // Keep the current foreground app visible whenever the overlay is available.
+        // If permission is missing, only open the app fallback while the device is
+        // unlocked; a locked device must remain protected by PIN/biometrics.
+        if (!hasOverlay && !locked) {
             NativeWakeRouter.launch(
-                ctx,
-                prefilledQuery,
-                locked,
-                "system_assist",
-                sessionId,
-                !hasOverlay
-            );
-
-            ViLuongBridgePlugin.emitLockScreenWakeEvent(
-                locked,
-                !hasOverlay,
-                prefilledQuery,
-                "system_assist"
+                ctx, prefilledQuery, false, "system_assist", sessionId, true
             );
         }
+        ViLuongBridgePlugin.emitLockScreenWakeEvent(
+            locked,
+            !hasOverlay,
+            prefilledQuery,
+            "system_assist"
+        );
 
         // Close the empty VoiceInteractionSession scrim so the bubble or MainActivity receives all touches.
         finish();
