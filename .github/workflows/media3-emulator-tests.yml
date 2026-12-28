@@ -130,20 +130,21 @@ jobs:
           adb start-server
           emulator -avd media3-api35 -port 5554 -no-window -gpu swiftshader_indirect \
             -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none \
-            -memory 2048 -cores 2 -wipe-data > "$RUNNER_TEMP/media3-emulator.log" 2>&1 &
+            -memory 4096 -cores 4 -wipe-data > "$RUNNER_TEMP/media3-emulator.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/media3-emulator.pid"
           ready=0
+          # Keep the ADB server stable: repeatedly restarting it while the
+          # emulator is booting can strand the emulator in the offline state.
           for attempt in $(seq 1 180); do
             state="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
             if [ "$state" = "device" ]; then
-              boot="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              boot="$(timeout 15s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
               if [ "$boot" = "1" ]; then
                 ready=1
                 break
               fi
-            else
+            elif [ "$state" = "offline" ]; then
               adb reconnect offline >/dev/null 2>&1 || true
-              adb start-server >/dev/null 2>&1 || true
             fi
             sleep 5
           done
@@ -171,8 +172,8 @@ jobs:
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export PATH="$SDK_ROOT/platform-tools:$PATH"
-          adb devices -l || true
-          adb -s emulator-5554 logcat -d -t 4000 || true
+          timeout 10s adb devices -l || true
+          timeout 20s adb -s emulator-5554 logcat -d -t 4000 || true
           if [ -f "$RUNNER_TEMP/media3-emulator.log" ]; then
             tail -n 300 "$RUNNER_TEMP/media3-emulator.log"
           fi
