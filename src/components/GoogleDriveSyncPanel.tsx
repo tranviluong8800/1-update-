@@ -423,7 +423,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
               {signingIn ? 'Đang đăng nhập...' : (googleUser || savedProfile) ? 'Đăng nhập lại Google' : 'Đăng nhập Google'}
             </button>
           )}
-          {(googleUser || savedProfile || settings?.googleEmail) && (
+          {(googleUser || savedProfile) && (
             <button type="button" onClick={() => void handleSignOut()} disabled={signingIn}
               className="btn-glass-secondary min-h-[40px] px-4 text-xs font-bold disabled:opacity-60">
               Đăng xuất Google
