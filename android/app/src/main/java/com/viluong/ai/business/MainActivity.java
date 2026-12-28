@@ -13,6 +13,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AlertDialog;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import java.util.function.Consumer;
@@ -980,6 +982,7 @@ public class MainActivity extends BridgeActivity {
         NotificationReaderService.migrateLegacyRecentNotificationPrefs(getApplicationContext());
 
         super.onCreate(savedInstanceState);
+        installBrowserBackConfirmation();
         try {
             EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
         } catch (Throwable error) {
@@ -1306,24 +1309,39 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void installBrowserBackConfirmation() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                EmbeddedBrowserManager browser = EmbeddedBrowserManager.getInstance();
+                try {
+                    if (browser.exitFullscreenIfActive()) return;
+                    if (browser.isBrowserSurfaceVisible()) {
+                        new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Đóng trình duyệt?")
+                            .setMessage("Bạn có muốn đóng trình duyệt và quay lại tab Web không?")
+                            .setNegativeButton("Ở lại", (dialog, which) -> dialog.dismiss())
+                            .setPositiveButton("Đóng trình duyệt", (dialog, which) -> browser.hideForSystemBack())
+                            .setCancelable(true)
+                            .show();
+                        return;
+                    }
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongMainActivity", "Could not handle browser Back", error);
+                }
+                setEnabled(false);
+                try {
+                    getOnBackPressedDispatcher().onBackPressed();
+                } finally {
+                    setEnabled(true);
+                }
+            }
+        });
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        try {
-            if (EmbeddedBrowserManager.getInstance().exitFullscreenIfActive()) {
-                return;
-            }
-        } catch (Exception ignored) {
-        }
-        try {
-            // Android edge-swipe Back must navigate the active in-app WebView
-            // before the Activity is allowed to close.
-            if (EmbeddedBrowserManager.getInstance().goBackSyncState()) {
-                return;
-            }
-        } catch (Throwable error) {
-            android.util.Log.w("ViLuongMainActivity", "Could not route Back to embedded browser", error);
-        }
         super.onBackPressed();
     }
 }

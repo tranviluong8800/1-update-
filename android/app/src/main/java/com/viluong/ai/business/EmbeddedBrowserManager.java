@@ -2155,6 +2155,28 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    /** True only while the embedded browser surface is the foreground content. */
+    public boolean isBrowserSurfaceVisible() {
+        return isVisible || nativeShellBrowserActive;
+    }
+
+    /** Hide the browser after explicit system Back confirmation, preserving its URL and history. */
+    public void hideForSystemBack() {
+        mainHandler.post(() -> {
+            try {
+                if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+                pauseMediaInWebViewInternal();
+                if (webView != null) {
+                    webView.setVisibility(View.GONE);
+                    webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vl-native-web-close-request'));", null);
+                }
+                isVisible = false;
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Could not hide browser after system Back", error);
+            }
+        });
+    }
+
     public boolean goBackSyncState() {
         if (customView != null || fullscreenContainer != null) {
             mainHandler.post(this::exitCustomViewInternal);

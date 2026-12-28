@@ -29,4 +29,16 @@ assert.match(assistant, /audioTaskManager\.tryAcquireSpeechSession\('assistant'\
 assert.match(audioManager, /speechSessionOwner: 'assistant' \| 'web-search' \| null/, 'Audio manager must track the exclusive speech-session owner.');
 assert.match(miniBrowser, /audioState\.isNotificationSpeaking \|\| audioState\.isAlertTtsSpeaking/, 'Web voice search must wait while notification or alert TTS is speaking.');
 assert.match(miniBrowser, /addressInputRef\.current\?\.blur\(\); setKeyboardInputFocused\(false\); runSearch\(activeTab\.inputValue\);/, 'Submitting a search must dismiss the keyboard before navigating.');
-console.log('Web tab voice-search, exclusive microphone, and keyboard regression contract: 22 assertions passed.');
+
+assert.match(activity, /installBrowserBackConfirmation/, 'MainActivity must install AndroidX Back dispatcher handling.');
+assert.match(activity, /new AlertDialog\\.Builder\\(MainActivity\\.this\\)/, 'System Back on Web must ask before closing.');
+assert.match(activity, /setPositiveButton\\("Đóng trình duyệt"/, 'Confirmation must expose close-browser action.');
+assert.match(activity, /setNegativeButton\\("Ở lại"/, 'Confirmation must allow staying on the page.');
+assert.match(manager, /isBrowserSurfaceVisible\\(\\)/, 'Confirmation must only appear while browser is visible.');
+assert.match(manager, /hideForSystemBack\\(\\)/, 'Confirmed Back must hide browser without destroying it.');
+assert.match(manager, /vl-native-web-close-request/, 'Native close must notify React Web tab.');
+assert.match(browser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
+assert.match(browser, /pageUrl: null, videoId: null/, 'Close must return to Web content without clearing tab history.');
+assert.doesNotMatch(activity, /goBackSyncState\\(\\)\\) \\{\\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
+
+console.log('Web tab browser Back confirmation regression contract: 32 assertions passed.');

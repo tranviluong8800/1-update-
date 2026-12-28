@@ -1932,6 +1932,22 @@ export const AssistantMiniBrowser = forwardRef<
     return () => window.removeEventListener('vl:pause-external-media', pauseExternalYouTube);
   }, []);
 
+  // Android system edge-Back closes the browser only after native confirmation.
+  // The address-bar arrow remains dedicated to WebView history navigation.
+  useEffect(() => {
+    if (!open) return;
+    const closeFromSystemBack = () => {
+      const tab = activeTabRef.current;
+      if (!tab) return;
+      setShowHistory(false);
+      setNativeAlert(null);
+      setCompactChrome(false);
+      updateTab(tab.id, (prev) => ({ ...prev, pageUrl: null, videoId: null }));
+    };
+    window.addEventListener('vl-native-web-close-request', closeFromSystemBack);
+    return () => window.removeEventListener('vl-native-web-close-request', closeFromSystemBack);
+  }, [open, updateTab]);
+
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
   useEffect(() => {
     if (!open || !isTabActive || disableBackHandler) return;
