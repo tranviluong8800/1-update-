@@ -984,6 +984,60 @@ body.vl-video-fullscreen-active .app-canvas,
 @media (prefers-reduced-motion: reduce) {
   .vl-bottom-nav, .vl-bottom-nav-item { transition: none !important; }
 }
+/* Selected-tab icon motion only. Layout, hit targets and assistant orb remain untouched. */
+.vl-nav-motion svg {
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+.vl-nav-motion-orders svg {
+  animation: vl-nav-book-flip 1.15s cubic-bezier(.42,0,.25,1) infinite;
+}
+.vl-nav-motion-web svg {
+  animation: vl-nav-globe-turn 2.8s ease-in-out infinite;
+}
+.vl-nav-motion-notifications svg {
+  animation: vl-nav-bell-rock 1.05s ease-in-out infinite;
+}
+.vl-nav-motion-history svg {
+  animation: vl-nav-history-turn 2.4s ease-in-out infinite;
+}
+.vl-nav-motion-settings svg {
+  animation: vl-nav-gear-turn 5s linear infinite;
+}
+.vl-nav-motion-overview svg {
+  animation: vl-nav-overview-pulse 1.8s ease-in-out infinite;
+}
+@keyframes vl-nav-book-flip {
+  0%, 100% { transform: perspective(220px) rotateY(0deg); }
+  48%, 62% { transform: perspective(220px) rotateY(-24deg); }
+}
+@keyframes vl-nav-globe-turn {
+  0%, 100% { transform: perspective(240px) rotateY(-12deg); }
+  50% { transform: perspective(240px) rotateY(18deg); }
+}
+@keyframes vl-nav-bell-rock {
+  0%, 100% { transform: rotate(0deg); }
+  12%, 36%, 60% { transform: rotate(-10deg); }
+  24%, 48%, 72% { transform: rotate(10deg); }
+  84% { transform: rotate(0deg); }
+}
+@keyframes vl-nav-history-turn {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(18deg); }
+}
+@keyframes vl-nav-gear-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes vl-nav-overview-pulse {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1px) scale(1.055); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-nav-motion svg { animation: none !important; will-change: auto; }
+}
+
 /* Fullscreen video must own the complete viewport without the app tab bar. */
 html.vl-video-fullscreen-active .vl-bottom-nav,
 body.vl-video-fullscreen-active .vl-bottom-nav,
