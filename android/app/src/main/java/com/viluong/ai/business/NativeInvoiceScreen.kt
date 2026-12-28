@@ -145,6 +145,13 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
         loadOrders()
         readNativeWebStorage(activity, "vl_invoice_template_v1") { raw ->
             templateId = raw.ifBlank { "standard" }
+            paperSize = when (templateId) {
+                "thermal_k58", "thermal_k58_bold", "thermal_k58_photo" -> "58mm"
+                "thermal_k80" -> "80mm"
+                "thermal_k110_photo" -> "110mm"
+                "a5_compact" -> "A5"
+                else -> "A4"
+            }
         }
         readNativeWebStorage(activity, "vl_invoice_fields_v1") { raw ->
             val saved = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Throwable) { JSONObject() }
@@ -348,7 +355,16 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                             Text("Khổ giấy", color = TextMuted, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 listOf("58mm", "80mm", "110mm", "A4", "A5").forEach { size ->
-                                    FilterChip(selected = paperSize == size, onClick = { paperSize = size }, label = { Text(size) })
+                                    FilterChip(selected = paperSize == size, onClick = {
+                                        paperSize = size
+                                        templateId = when (size) {
+                                            "58mm" -> "thermal_k58_bold"
+                                            "80mm" -> "thermal_k80"
+                                            "110mm" -> "thermal_k110_photo"
+                                            "A5" -> "a5_compact"
+                                            else -> "standard"
+                                        }
+                                    }, label = { Text(size) })
                                 }
                             }
                             Text("Số liên", color = TextMuted, fontSize = 11.sp)
