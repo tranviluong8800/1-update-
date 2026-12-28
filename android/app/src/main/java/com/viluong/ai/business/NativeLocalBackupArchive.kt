@@ -43,9 +43,6 @@ internal object NativeLocalBackupArchive {
     private fun saveMediaStore(context: Context, fileName: String, bytes: ByteArray): List<String> {
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        val existing = queryFiles(context)
-        existing.filter { it.name == fileName }.forEach { resolver.delete(it.uri, null, null) }
-
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
@@ -60,7 +57,9 @@ internal object NativeLocalBackupArchive {
                 output.flush()
             } ?: throw IllegalStateException("Không mở được tệp sao lưu cục bộ.")
             val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-            resolver.update(uri, published, null, null)
+            check(resolver.update(uri, published, null, null) > 0) { "Không công bố được tệp sao lưu cục bộ." }
+            queryFiles(context).filter { it.name == fileName && it.uri != uri }
+                .forEach { resolver.delete(it.uri, null, null) }
         } catch (error: Throwable) {
             resolver.delete(uri, null, null)
             throw error
@@ -117,14 +116,18 @@ internal object NativeLocalBackupArchive {
         val target = File(directory, fileName)
         val temp = File(directory, "${fileName}.tmp")
         temp.writeBytes(bytes)
-        if (target.exists() && !target.delete()) {
+        val previous = File(directory, "$fileName.previous")
+        if (previous.exists()) previous.delete()
+        if (target.exists() && !target.renameTo(previous)) {
             temp.delete()
-            throw IllegalStateException("Không ghi đè được bản sao cùng ngày.")
+            throw IllegalStateException("Không bảo toàn được bản sao cục bộ cũ trước khi thay thế.")
         }
         if (!temp.renameTo(target)) {
             temp.delete()
+            if (previous.exists()) previous.renameTo(target)
             throw IllegalStateException("Không hoàn tất được tệp sao lưu cục bộ.")
         }
+        if (previous.exists()) previous.delete()
         val files = directory.listFiles()?.filter { it.isFile && parseDate(it.name) != null }
             ?.sortedByDescending { parseDate(it.name)?.first ?: "" }.orEmpty()
         val keep = files.take(7).map { it.name }.toMutableSet()
