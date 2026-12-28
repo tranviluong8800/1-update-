@@ -360,7 +360,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             || wakeReleasePendingForSpeech) {
             return true;
         }
-        if (isAnyTtsSpeaking()) {
+        if (isAnyTtsSpeaking() || NotificationTtsQueue.isSpeakingOrEchoCooldown()) {
             return true;
         }
         long now = System.currentTimeMillis();
