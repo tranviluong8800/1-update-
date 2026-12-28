@@ -21,6 +21,14 @@ public class NativeRecordConflictPolicyTest {
         assertEquals("incoming_timestamp_older", result.reason);
     }
 
+    @Test public void detectsOlderIsoTimestamp() throws Exception {
+        JSONObject local = new JSONObject("{\"id\":\"o1\",\"updatedAt\":\"2026-12-28T03:00:00Z\",\"amount\":100}");
+        JSONObject incoming = new JSONObject("{\"id\":\"o1\",\"updatedAt\":\"2026-12-27T03:00:00Z\",\"amount\":120}");
+        NativeRecordConflictPolicy.Decision result = NativeRecordConflictPolicy.inspect(local, incoming);
+        assertTrue(result.conflict);
+        assertEquals("incoming_timestamp_older", result.reason);
+    }
+
     @Test public void allowsNewerNonConflictingSnapshot() throws Exception {
         JSONObject local = new JSONObject("{\"id\":\"o1\",\"version\":2,\"updatedAt\":1000,\"amount\":100}");
         JSONObject incoming = new JSONObject("{\"id\":\"o1\",\"version\":3,\"baseVersion\":2,\"updatedAt\":2000,\"amount\":120}");
