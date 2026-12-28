@@ -7,6 +7,10 @@ const sourcePath = resolve(
   'android/app/src/main/java/com/viluong/ai/business/NativeBusinessDatabase.java',
 );
 const source = readFileSync(sourcePath, 'utf8');
+const migrationPlugin = readFileSync(resolve(
+  process.cwd(),
+  'android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationPlugin.java',
+), 'utf8');
 let assertions = 0;
 
 function check(condition: boolean, label: string): void {
@@ -114,22 +118,22 @@ assert.ok(source.includes('NativePayloadCipher.decrypt(iv, ciphertext)'),
   'PII summary cleanup must authenticate the encrypted payload before redacting old summary values.');
 
 
-assert.ok(source.includes('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()'),
+assert.ok(migrationPlugin.includes('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()'),
   'Migration must read back the published Room snapshot before setting verified=true.');
-assert.ok(source.includes('state.verified = true;'),
+assert.ok(migrationPlugin.includes('state.verified = true;'),
   'Migration verified state must be assigned only after read-back succeeds.');
-const publishIndex = source.indexOf('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()');
-const verifiedIndex = source.indexOf('state.verified = true;', publishIndex);
-const saveStateIndex = source.indexOf('dao.saveMigrationState(state);', publishIndex);
+const publishIndex = migrationPlugin.indexOf('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()');
+const verifiedIndex = migrationPlugin.indexOf('state.verified = true;', publishIndex);
+const saveStateIndex = migrationPlugin.indexOf('dao.saveMigrationState(state);', publishIndex);
 assert.ok(publishIndex >= 0 && verifiedIndex > publishIndex && saveStateIndex > verifiedIndex,
   'Read-back verification must precede the verified flag and migration-state commit.');
-assert.ok(source.includes('expectedChecksum.equals(toHex(digest.digest()))'),
+assert.ok(migrationPlugin.includes('expectedChecksum.equals(toHex(digest.digest()))'),
   'Room read-back must authenticate the full source checksum.');
-assert.ok(source.includes('dao.countOrders(uid) != expectedOrderCount')
-  && source.includes('dao.countCustomers(uid) != expectedCustomerCount')
-  && source.includes('dao.countInventory(uid) != expectedInventoryCount'),
+assert.ok(migrationPlugin.includes('dao.countOrders(uid) != expectedOrderCount')
+  && migrationPlugin.includes('dao.countCustomers(uid) != expectedCustomerCount')
+  && migrationPlugin.includes('dao.countInventory(uid) != expectedInventoryCount'),
   'Room read-back must compare typed business record counts.');
-assert.ok(source.includes('Room read-back verification failed; migration transaction rolled back.'),
+assert.ok(migrationPlugin.includes('Room read-back verification failed; migration transaction rolled back.'),
   'Any failed read-back must abort the migration transaction instead of publishing a false success.');
 
 console.log(`Native Room schema migration contract: ${assertions + 6} assertions passed.`);
