@@ -52,3 +52,29 @@ assert.match(notificationTts, /fun isSpeakingOrEchoCooldown\(\): Boolean/);
 assert.match(notificationTts, /System\.currentTimeMillis\(\) - lastFinishedAtMs < 1400L/);
 assert.match(notificationTts, /lastFinishedAtMs = System\.currentTimeMillis\(\)/);
 assert.match(coordinator, /isAnyTtsSpeaking\(\) \|\| NotificationTtsQueue\.isSpeakingOrEchoCooldown\(\)/);
+
+// Manual and system SpeechRecognizer sessions must wait for the dedicated
+// NotificationTtsQueue as well as AudioCoordinator's shared notification queue.
+assert.match(coordinator, /private boolean isNotificationAudioBlockingMicrophone\(\)/);
+assert.match(coordinator, /NotificationTtsQueue\.getQueueSize\(\)/);
+assert.match(coordinator, /NotificationTtsQueue\.isSpeakingOrEchoCooldown\(\)/);
+assert.match(coordinator, /notification_tts_mic_gate/);
+assert.match(coordinator, /MAX_NOTIFICATION_TTS_WAIT_RETRIES/);
+const manualCommandStart = coordinator.slice(
+  coordinator.indexOf('private void startCommandRecognitionInternal(\n        CommandSpeechCallback callback,\n        boolean ownedByBackgroundBubble,\n        int waitRetries,\n        long diagnosticSessionId,\n        int notificationTtsWaitRetries'),
+  coordinator.indexOf('public void stopSystemRecognitionListening()')
+);
+assert.ok(
+  manualCommandStart.indexOf('isNotificationAudioBlockingMicrophone()') >= 0 &&
+  manualCommandStart.indexOf('isNotificationAudioBlockingMicrophone()') < manualCommandStart.indexOf('activeRecognizer.startListening(recIntent)'),
+  'Manual command recognition must wait until notification TTS and echo cooldown are over'
+);
+const systemBridgeStart = coordinator.slice(
+  coordinator.indexOf('private void startSystemRecognitionBridgeWhenMicIdle('),
+  coordinator.indexOf('private void finishSystemRecognitionBridgeOnMain(')
+);
+assert.ok(
+  systemBridgeStart.indexOf('isNotificationAudioBlockingMicrophone()') >= 0 &&
+  systemBridgeStart.indexOf('isNotificationAudioBlockingMicrophone()') < systemBridgeStart.indexOf('activeRecognizer.startListening(recIntent)'),
+  'System VoiceInteraction recognition must wait until notification TTS and echo cooldown are over'
+);
