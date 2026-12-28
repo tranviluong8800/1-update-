@@ -52,7 +52,7 @@ const posted = listener.slice(postedStart, removedStart > postedStart ? removedS
 assert.ok(!posted.includes('listenerConnected = true'), 'A notification callback must not fake the listener-connected state');
 
 assert.ok(queue.includes('private var engine: TextToSpeech?'));
-assert.ok(queue.includes('private val pending = ArrayDeque<String>()'));
+assert.ok(queue.includes('private val pending = ConcurrentLinkedDeque<String>()'));
 assert.ok(queue.includes('manager.requestAudioFocus(request)'));
 assert.ok(queue.includes('manager.abandonAudioFocusRequest(it)'));
 assert.ok(queue.includes('manager.abandonAudioFocus(focusChangeListener)'));
