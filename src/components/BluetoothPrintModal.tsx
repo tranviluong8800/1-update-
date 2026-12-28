@@ -250,9 +250,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     setPrinting(true);
     setErrorMsg('');
     const lines = buildOrderLinesForEscPos(order, ownerName, printOptions);
-    const singleCopy = lines.join('\n');
-    const payload =
-      printOptions.copies === 2 ? `${singleCopy}\n--- LIEN 2 ---\n${singleCopy}` : singleCopy;
+    const payload = lines.join('\n');
     const res = await nativePrintOverWifi({
       ip: cleanIp,
       port: wifiPort || 9100,

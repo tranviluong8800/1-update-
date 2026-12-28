@@ -4256,15 +4256,23 @@ public class ViLuongBridgePlugin extends Plugin {
                             return;
                         }
                         PrintAttributes.MediaSize mediaSize = PrintAttributes.MediaSize.ISO_A4;
+                        boolean thermalPaper = "58mm".equalsIgnoreCase(paperSize)
+                            || "80mm".equalsIgnoreCase(paperSize);
                         if ("A5".equalsIgnoreCase(paperSize)) {
                             mediaSize = PrintAttributes.MediaSize.ISO_A5;
-                        } else if ("58mm".equalsIgnoreCase(paperSize) || "80mm".equalsIgnoreCase(paperSize)) {
-                            mediaSize = PrintAttributes.MediaSize.ISO_A6;
+                        } else if ("58mm".equalsIgnoreCase(paperSize)) {
+                            // Android PrintAttributes dimensions use thousandths of an inch.
+                            // Keep the roll width instead of incorrectly mapping it to A6.
+                            mediaSize = new PrintAttributes.MediaSize("VILUONG_THERMAL_58", "58 mm", 2283, 11811);
+                        } else if ("80mm".equalsIgnoreCase(paperSize)) {
+                            mediaSize = new PrintAttributes.MediaSize("VILUONG_THERMAL_80", "80 mm", 3150, 11811);
                         }
-                        if ("landscape".equalsIgnoreCase(orientation)) {
-                            mediaSize = mediaSize.asLandscape();
-                        } else {
-                            mediaSize = mediaSize.asPortrait();
+                        if (!thermalPaper) {
+                            if ("landscape".equalsIgnoreCase(orientation)) {
+                                mediaSize = mediaSize.asLandscape();
+                            } else {
+                                mediaSize = mediaSize.asPortrait();
+                            }
                         }
                         PrintAttributes attrs = new PrintAttributes.Builder()
                             .setMediaSize(mediaSize)
