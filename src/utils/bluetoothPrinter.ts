@@ -888,6 +888,93 @@ export function buildOrderLinesForEscPos(
   return lines.map((l) => stripVietnameseForThermal(l));
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function buildEscPosRasterImage(source: string, maxWidthDots: number): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined' || !source) return null;
+  try {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    const loaded = new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('Không đọc được ảnh máy để in nhiệt.'));
+    });
+    image.src = source;
+    if (!image.complete || image.naturalWidth <= 0) await loaded;
+    const width = Math.max(8, Math.floor(Math.min(image.naturalWidth, maxWidthDots) / 8) * 8);
+    const height = Math.max(1, Math.round(image.naturalHeight * (width / image.naturalWidth)));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return null;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height).data;
+    const bytesPerRow = Math.ceil(width / 8);
+    const raster = new Uint8Array(bytesPerRow * height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const p = (y * width + x) * 4;
+        const luminance = Math.round(0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2]);
+        if (luminance < 175) raster[y * bytesPerRow + Math.floor(x / 8)] |= 0x80 >> (x % 8);
+      }
+    }
+    const header = new Uint8Array([
+      0x1d, 0x76, 0x30, 0x00,
+      bytesPerRow & 0xff, (bytesPerRow >> 8) & 0xff,
+      height & 0xff, (height >> 8) & 0xff,
+    ]);
+    const output = new Uint8Array(header.length + raster.length + 1);
+    output.set(header, 0);
+    output.set(raster, header.length);
+    output[output.length - 1] = 0x0a;
+    return output;
+  } catch {
+    // If a remote image disallows canvas access, retain the existing text-only print path.
+    return null;
+  }
+}
+
+export async function buildOrderEscPosPayload(
+  order: Order,
+  ownerName: string,
+  options: PrintOptionsConfig
+): Promise<Uint8Array> {
+  const source = options.productImageOverride || order.productImage || '';
+  const imageEnabled = options.includeImage && Boolean(source) &&
+    (options.templateId === 'thermal_k58_photo' || options.templateId === 'thermal_k110_photo' ||
+      options.paperSize === '58mm' || options.paperSize === '110mm');
+  const maxWidthDots =
+    options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
+    options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo'
+      ? 384
+      : options.paperSize === '110mm' || options.templateId === 'thermal_k110_photo'
+        ? 832
+        : options.paperSize === '80mm' || options.templateId === 'thermal_k80'
+          ? 576
+          : options.paperSize === 'custom'
+            ? Math.max(384, Math.min(832, Math.round(options.customWidthMm * 8)))
+            : 576;
+  const raster = imageEnabled ? await buildEscPosRasterImage(source, maxWidthDots) : null;
+  const text = new TextEncoder().encode(buildOrderLinesForEscPos(order, ownerName, options).join('\\n') + '\\n\\n\\n');
+  const init = new Uint8Array([0x1b, 0x40]);
+  const cut = new Uint8Array([0x1d, 0x56, 0x41, 0x10]);
+  const pieces = raster ? [init, raster, text, cut] : [init, text, cut];
+  const output = new Uint8Array(pieces.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of pieces) { output.set(part, offset); offset += part.length; }
+  return output;
+}
+
 export async function printOrderViaBluetooth(params: {
   printer: SavedBluetoothPrinter | null;
   order: Order;
@@ -899,12 +986,10 @@ export async function printOrderViaBluetooth(params: {
     return { ok: false, reason: 'NO_PRINTER', message: 'Chưa kết nối máy in' };
   }
 
-  const lines = buildOrderLinesForEscPos(order, ownerName, options);
-  const singleCopyText = lines.join('\n');
-  const fullPayloadText =
-    options.copies === 2
-      ? `${singleCopyText}\n--- LIEN 2 ---\n${singleCopyText}`
-      : singleCopyText;
+  const singlePayload = await buildOrderEscPosPayload(order, ownerName, options);
+  const fullPayload = options.copies === 2
+    ? new Uint8Array([...singlePayload, ...singlePayload])
+    : singlePayload;
 
   // 1. Native Capacitor Android ESC/POS Socket Print
   const bridge = getBridge();
@@ -912,7 +997,8 @@ export async function printOrderViaBluetooth(params: {
     try {
       const res = await bridge.printEscPos({
         address: printer.address,
-        text: fullPayloadText,
+        text: '',
+        escPosBase64: bytesToBase64(fullPayload),
       });
       if (!res.printed) {
         return {
@@ -957,14 +1043,7 @@ export async function printOrderViaBluetooth(params: {
         };
       }
 
-      // ESC @ init + text + GS V cut
-      const initCmd = new Uint8Array([0x1b, 0x40]);
-      const textBytes = new TextEncoder().encode(fullPayloadText + '\n\n\n');
-      const cutCmd = new Uint8Array([0x1d, 0x56, 0x41, 0x10]);
-      const combined = new Uint8Array(initCmd.length + textBytes.length + cutCmd.length);
-      combined.set(initCmd, 0);
-      combined.set(textBytes, initCmd.length);
-      combined.set(cutCmd, initCmd.length + textBytes.length);
+      const combined = fullPayload;
 
       // Chunk in 20-byte BLE packets
       const chunkSize = 20;
