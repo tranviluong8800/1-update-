@@ -41,6 +41,14 @@ assert.ok(bridge.includes('nativeSyncBrowserTabs'));
 assert.ok(mini.includes('nativeSyncBrowserTabs(activeTabId, persistedTabs)'));
 assert.ok(mini.includes("nativeSaveBrowserState('settings'"));
 
+// Marketplace controls must be activated by a fresh search action, not a restored tab query.
+assert.ok(mini.includes('const [productControlsIntent, setProductControlsIntent]'));
+assert.ok(mini.includes('setProductControlsIntent(isProductSearchIntent(trimmed)'));
+assert.ok(mini.includes('productControlsIntent.tabId === activeTab.id'));
+assert.ok(mini.includes('productControlsIntent.query === activeTab.query'));
+assert.ok(mini.includes('setProductControlsIntent(null)'));
+assert.ok(mini.includes('dismissedProductControlsQuery !== activeTab.query'));
+
 assert.ok(manager.includes('persistBrowserVisit(activityRef.get(), url, currentTitle)'));
 assert.ok(manager.includes('row.stateKey = "visits"'));
 assert.ok(manager.includes('NativePayloadCipher.encryptForStore'));
