@@ -26,7 +26,7 @@ function between(text: string, start: string, end: string): string {
   return text.slice(from, to);
 }
 
-check(/version\s*=\s*2\s*,/.test(source), 'Room schema version must remain 2 until a new migration is supplied');
+check(/version\s*=\s*3\s*,/.test(source), 'Room schema must advance only with the explicit additive browser-state migration');
 for (const entity of [
   'NativeRecordEntity.class',
   'NativeStagingRecordEntity.class',
@@ -34,6 +34,7 @@ for (const entity of [
   'NativeCustomerEntity.class',
   'NativeInventoryEntity.class',
   'NativeMigrationStateEntity.class',
+  'NativeBrowserStateEntity.class',
 ]) {
   check(source.includes(entity), `Room database must register ${entity}`);
 }
@@ -63,10 +64,13 @@ const builder = between(
 );
 check(builder.includes('Room.databaseBuilder('),
   'Room must be opened through the existing named database builder');
-check(builder.includes('.addMigrations(MIGRATION_1_2)'),
-  'Database builder must register the explicit v1 to v2 migration');
+check(builder.includes('.addMigrations(MIGRATION_1_2, MIGRATION_2_3)'),
+  'Database builder must register both explicit non-destructive Room migrations');
 check(builder.includes('"viluong_business_native.db"'),
   'Existing Native DB filename must remain unchanged');
+const browserMigration = between(source, 'private static final Migration MIGRATION_2_3', 'public static NativeBusinessDatabase getInstance');
+check(browserMigration.includes('new Migration(2, 3)'), 'Browser persistence must declare the v2 to v3 migration.');
+check(browserMigration.includes('CREATE TABLE IF NOT EXISTS native_browser_state'), 'Browser state must be added without rebuilding business tables.');
 check(!builder.includes('fallbackToDestructiveMigration'),
   'Database opening must not use destructive migration fallback');
 
