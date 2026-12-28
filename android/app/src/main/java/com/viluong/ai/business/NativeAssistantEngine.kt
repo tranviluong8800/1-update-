@@ -318,7 +318,16 @@ internal object NativeAssistantEngine {
     }
 
 
-    fun reply(context: Context, uid: String, history: List<ChatMessage>): String {
+    data class ReplyResult(
+        val text: String,
+        val action: JSONObject,
+        val parsed: Boolean
+    )
+
+    fun reply(context: Context, uid: String, history: List<ChatMessage>): String =
+        replyWithAction(context, uid, history).text
+
+    fun replyWithAction(context: Context, uid: String, history: List<ChatMessage>): ReplyResult {
         val latestUserMessage = history.lastOrNull { it.role != "assistant" }?.text.orEmpty()
         val roomPrompt = NativeAssistantRoomContext.build(context, uid, latestUserMessage)
         val activeSystemPrompt = roomPrompt?.optString("systemPrompt")
@@ -356,8 +365,15 @@ internal object NativeAssistantEngine {
         for (slot in candidates) {
             try {
                 val answer = requestProvider(slot, history, activeSystemPrompt)
-                val normalizedReply = NativeAssistantResponseParser.parse(answer).optString("reply").trim()
-                if (normalizedReply.isNotBlank()) return normalizedReply
+                val normalized = NativeAssistantResponseParser.parse(answer)
+                val normalizedReply = normalized.optString("reply").trim()
+                if (normalizedReply.isNotBlank()) {
+                    return ReplyResult(
+                        text = normalizedReply,
+                        action = JSONObject(normalized.optJSONObject("action")?.toString() ?: "{}"),
+                        parsed = normalized.optBoolean("parsed", false)
+                    )
+                }
                 failures.add("${slot.optString("label", slot.optString("provider"))}: phản hồi rỗng")
             } catch (error: Throwable) {
                 val label = slot.optString("label", slot.optString("provider", "AI"))
