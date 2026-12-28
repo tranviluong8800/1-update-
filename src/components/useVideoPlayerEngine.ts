@@ -88,7 +88,6 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         pauseForInterrupt: () => { void nativeControlMusicPlayback('pause', { byUser: false }); },
         resumeFromInterrupt: () => { void nativeControlMusicPlayback('play', { byUser: false }); },
         applyEffectiveVolume: () => {
-          // Keep STREAM_MUSIC as the user's volume control; apply only speech ducking in ExoPlayer.
           void nativeControlMusicPlayback('volume', {
             volume: audioTaskManager.isDucked() ? 20 : 100,
             byUser: false,
@@ -98,41 +97,6 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       };
       audioTaskManager.registerMediaController(nativeController);
       _updateChannelTelemetry('video', { isLoading: true, isPlaying: false, errorMessage: null });
-      let surfaceTimer: number | null = null;
-      let lastSurfaceRect = '';
-      const updateNativeSurface = () => {
-        const host = hostRef.current;
-        const rect = host?.getBoundingClientRect();
-        const visible = !cancelled
-          && document.visibilityState !== 'hidden'
-          && Boolean(rect && rect.width > 1 && rect.height > 1);
-        if (!visible || !rect) {
-          if (lastSurfaceRect !== 'hidden') {
-            lastSurfaceRect = 'hidden';
-            void nativeUpdateVideoSurface({ left: 0, top: 0, width: 0, height: 0, visible: false });
-          }
-          return;
-        }
-        const key = [rect.left, rect.top, rect.width, rect.height].map((value) => Math.round(value * 2) / 2).join(':');
-        if (key === lastSurfaceRect) return;
-        lastSurfaceRect = key;
-        void nativeUpdateVideoSurface({
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-          visible: true,
-        });
-      };
-      const onVisibilityChange = () => updateNativeSurface();
-      const onViewportChange = () => updateNativeSurface();
-      document.addEventListener('visibilitychange', onVisibilityChange);
-      window.addEventListener('scroll', onViewportChange, true);
-      window.addEventListener('resize', onViewportChange);
-      window.addEventListener('orientationchange', onViewportChange);
-      window.visualViewport?.addEventListener('resize', onViewportChange);
-      window.visualViewport?.addEventListener('scroll', onViewportChange);
-      surfaceTimer = window.setInterval(updateNativeSurface, 120);
       void nativeOpenVideoPlayer({
         url: track.directPlaybackUrl,
         title: track.title,
@@ -143,11 +107,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         _updateChannelTelemetry('video', {
           isLoading: false,
           isPlaying: Boolean(result.ok),
-          errorMessage: result.ok ? null : (result.error || 'Không mở được video Media3.'),
+          errorMessage: result.ok ? null : (result.error || 'Không mở được video Media3 Native.'),
         });
-        if (result.ok) {
-          updateNativeSurface();
-        } else if (directNativeVideoRef.current) {
+        if (!result.ok && directNativeVideoRef.current) {
           directNativeVideoRef.current = false;
           audioTaskManager.unregisterMediaController(nativeController);
           void nativeControlMusicPlayback('stop', { byUser: false });
@@ -155,14 +117,6 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       });
       return () => {
         cancelled = true;
-        if (surfaceTimer !== null) window.clearInterval(surfaceTimer);
-        document.removeEventListener('visibilitychange', onVisibilityChange);
-        window.removeEventListener('scroll', onViewportChange, true);
-        window.removeEventListener('resize', onViewportChange);
-        window.removeEventListener('orientationchange', onViewportChange);
-        window.visualViewport?.removeEventListener('resize', onViewportChange);
-        window.visualViewport?.removeEventListener('scroll', onViewportChange);
-        void nativeUpdateVideoSurface({ left: 0, top: 0, width: 0, height: 0, visible: false });
         audioTaskManager.unregisterMediaController(nativeController);
         if (directNativeVideoRef.current) {
           directNativeVideoRef.current = false;
