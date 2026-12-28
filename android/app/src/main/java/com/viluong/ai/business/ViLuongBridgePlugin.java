@@ -6835,6 +6835,32 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void filterBrowserResults(PluginCall call) {
+        String resultsJson = call.getString("resultsJson", "[]");
+        String filtersJson = call.getString("filtersJson", "{}");
+        if (resultsJson == null || resultsJson.length() > 1024 * 1024) {
+            call.reject("Danh sách kết quả tìm kiếm vượt giới hạn xử lý.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray input = new JSONArray(resultsJson);
+                JSONObject filters = new JSONObject(filtersJson == null ? "{}" : filtersJson);
+                JSONArray output = NativeBrowserSearchEngine.filterAndSort(input, filters);
+                result.put("ok", true);
+                result.put("resultsJson", output.toString());
+                result.put("count", output.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("resultsJson", resultsJson);
+                result.put("error", error.getMessage() == null ? "Không lọc được kết quả tìm kiếm native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
     public void openEmbeddedBrowser(PluginCall call) {
         String url = call.getString("url", "");
         int x = call.getInt("x", 0);
