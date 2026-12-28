@@ -32,12 +32,18 @@ internal class NativeFirebaseSyncWorker(
         val uid = FirebaseAuth.getInstance().currentUser?.uid?.trim().orEmpty()
         if (uid.isBlank()) return Result.success()
         return try {
-            synchronized(SYNC_LOCK) { reconcile(uid) }
+            // Serialize cloud reconciliation with every native Room CRUD task. This
+            // prevents a restore/upload snapshot from racing a local transaction.
+            NativeSalesRepository.sharedExecutor()
+                .submit { synchronized(SYNC_LOCK) { reconcile(uid) } }
+                .get(120, TimeUnit.SECONDS)
             Result.success()
         } catch (error: Throwable) {
             Log.w(TAG, "Native Firebase sync will retry.", error)
             publishStatus(uid, false, "Đồng bộ Firebase chưa thành công: ${error.message ?: "Lỗi kết nối"}.")
-            if (runAttemptCount < 5) Result.retry() else Result.failure()
+            // Keep retrying with WorkManager backoff. Temporary outages must not
+            // permanently strand a user's pending business changes after five attempts.
+            Result.retry()
         }
     }
 
@@ -97,7 +103,10 @@ internal class NativeFirebaseSyncWorker(
         }
         if (localChanged) {
             upload(document, uid, localOrders, localCustomers, localInventory, remoteUpdatedAt)
-            markSynced(uid, System.currentTimeMillis(), "Đã tải dữ liệu Room lên Firebase.")
+            // Persist the version actually uploaded, not wall-clock time after upload.
+            // A local edit made during the network request then remains newer and is
+            // detected by the next worker instead of being accidentally marked synced.
+            markSynced(uid, localUpdatedAt, "Đã tải dữ liệu Room lên Firebase.")
         } else if (remoteChanged || !localHasData) {
             val orders = readArray(remote.get("orders"))
             val customers = readArray(remote.get("customers"))
