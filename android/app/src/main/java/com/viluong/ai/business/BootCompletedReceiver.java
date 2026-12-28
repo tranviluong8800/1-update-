@@ -58,6 +58,10 @@ public class BootCompletedReceiver extends BroadcastReceiver {
                 }
 
                 AiForegroundService.loadConfig(safeContext);
+                // Refresh both Android Quick Settings tiles from the persisted Native source
+                // after reboot or an in-place APK update, even if no service needs starting.
+                QuickAssistantTileService.requestTileSync(safeContext);
+                NotificationReaderTileService.requestTileSync(safeContext);
                 if (!AiForegroundService.shouldRunForegroundServiceOnBoot(safeContext)) return;
 
                 Intent serviceIntent = new Intent(safeContext, AiForegroundService.class);
