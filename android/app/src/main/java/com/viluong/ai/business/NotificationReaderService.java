@@ -1613,6 +1613,7 @@ public class NotificationReaderService extends NotificationListenerService {
             JSONObject item = new JSONObject();
 
             item.put("uniqueKey", uniqueKey);
+            item.put("id", uniqueKey);
             item.put("notifId", notifId);
             item.put("postTime", postTime);
             item.put("profileId", profileId != null ? profileId : "0");
@@ -1660,10 +1661,51 @@ public class NotificationReaderService extends NotificationListenerService {
 
                     .apply();
 
+            // Keep the legacy cache for immediate UI reads, while persisting the same
+            // canonical notification snapshot to encrypted, UID-partitioned Room.
+            persistRecentNotificationsToRoom(next);
+
         } catch (Exception error) {
 
             Log.w(TAG, "Unable to save recent notification", error);
         }
+    }
+
+    private void persistRecentNotificationsToRoom(JSONArray notifications) {
+        if (notifications == null) return;
+        final String uid = NativeGoogleDriveTokenReader.currentFirebaseUid();
+        if (uid == null || uid.trim().isEmpty()) {
+            // Notifications continue to use the legacy device cache while signed out.
+            return;
+        }
+        final Context appContext = getApplicationContext();
+        final String payload = notifications.toString();
+        NativeSalesRepository.sharedExecutor().execute(() -> {
+            try {
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(appContext);
+                String[] encrypted = NativePayloadCipher.encryptForStore(
+                        payload,
+                        !database.hasEncryptedPayloadRows()
+                );
+                NativeRecordEntity record = new NativeRecordEntity();
+                record.uid = uid;
+                record.recordKey = "vl_notifications";
+                record.payloadJson = "";
+                record.payloadIv = encrypted[0];
+                record.payloadCiphertext = encrypted[1];
+                record.updatedAt = System.currentTimeMillis();
+
+                database.runInTransaction(() ->
+                        database.migrationDao().insertRecords(
+                                java.util.Collections.singletonList(record)
+                        )
+                );
+                // Schedule cloud backup only after the encrypted Room snapshot commits.
+                NativeDriveSyncScheduler.requestSync(appContext);
+            } catch (Exception error) {
+                Log.w(TAG, "Unable to persist encrypted notification snapshot to Room", error);
+            }
+        });
     }
 
     public static List<JSONObject> getStoredRecentNotifications(
