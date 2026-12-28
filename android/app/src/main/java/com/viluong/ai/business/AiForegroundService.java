@@ -275,25 +275,30 @@ public class AiForegroundService extends Service implements SensorEventListener 
             SharedPreferences prefs = app.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
             String savedError = prefs.getString(KEY_AUDIO_RECORD_ERROR, "");
             boolean hadActiveMarker = prefs.getBoolean(KEY_AUDIO_ENGINE_ACTIVE, false);
-            SharedPreferences.Editor editor = prefs.edit().remove(KEY_AUDIO_ENGINE_ACTIVE);
-            String crashGuardMessage = "Lần chạy trước kết thúc bất thường khi AudioRecord/KWS đang hoạt động.";
-            boolean wasOnlyUpdateShutdownGuard = savedError != null && savedError.startsWith(crashGuardMessage);
-            if (wasOnlyUpdateShutdownGuard) {
-                editor.putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
-                    .putString(KEY_AUDIO_RECORD_ERROR, "");
-                audioRecordDisabled = false;
-                audioRecordHealthy = false;
-                lastAudioRecordError = "";
-                OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
-                if (existingKws != null) existingKws.resetFailedInitialization();
-            }
+            boolean hadFailureLatch = prefs.getBoolean(KEY_AUDIO_RECORD_DISABLED, false);
+            // An in-place APK replacement kills the old process and invalidates the
+            // AudioRecord/KWS worker. Give the updated native engine exactly one fresh
+            // startup attempt, regardless of whether the previous latch came from an
+            // unclean process exit or a recoverable recorder/driver error. If the
+            // hardware still fails, disableAudioRecordEngine() will latch it again;
+            // this does not create an automatic retry loop.
+            SharedPreferences.Editor editor = prefs.edit()
+                .remove(KEY_AUDIO_ENGINE_ACTIVE)
+                .putBoolean(KEY_AUDIO_RECORD_DISABLED, false)
+                .putString(KEY_AUDIO_RECORD_ERROR, "");
             editor.commit();
+            audioRecordDisabled = false;
+            audioRecordHealthy = false;
+            lastAudioRecordError = "";
+            OfflineKwsEngine existingKws = OfflineKwsEngine.getExistingInstance();
+            if (existingKws != null) existingKws.resetFailedInitialization();
             // A concurrent component may already have called loadConfig before this receiver.
             // Force the next read to use the repaired persisted state.
             audioStartupGuardChecked = false;
             Log.i(TAG, "Package replacement recovery: staleAudioMarker=" + hadActiveMarker
-                + " clearedSyntheticCrashGuard=" + wasOnlyUpdateShutdownGuard
-                + "; user assistant preferences preserved.");
+                + " previousFailureLatch=" + hadFailureLatch
+                + " previousError=" + (savedError == null ? "" : savedError)
+                + "; one guarded AudioRecord restart is now allowed; user assistant preferences preserved.");
         } catch (Throwable error) {
             Log.w(TAG, "Could not prepare assistant state after package replacement", error);
         }
