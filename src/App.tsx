@@ -67,6 +67,7 @@ import {
   nativeConsumePendingNativeShellTab,
   nativeReadBusinessRecordsFromRoom,
   nativeSyncBusinessRecordsToRoom,
+  nativeApplyBusinessDelta,
   nativeGetCurrentGps,
   nativeGetNativeTtsVoices,
   nativeSetNativeTtsVoiceConfig,
@@ -284,6 +285,67 @@ function clearBusinessDeletionMarkers(uid?: string): boolean {
   }
 }
 
+type NativeBusinessDeltaBucket = {
+  upserts: Array<Record<string, unknown>>;
+  deletes: Array<{ id: string; expectedVersion: number }>;
+};
+
+function buildNativeBusinessDeltaBucket<T extends { id?: string; version?: number; baseVersion?: number }>(
+  baseRows: unknown,
+  nextRows: unknown,
+  forcedDeletedIds: string[] = [],
+): NativeBusinessDeltaBucket {
+  const base = safeArray<T>(baseRows);
+  const next = safeArray<T>(nextRows);
+  const baseById = new Map<string, T>();
+  const nextById = new Map<string, T>();
+  base.forEach((row) => {
+    const id = String(row?.id || '').trim();
+    if (id) baseById.set(id, row);
+  });
+  next.forEach((row) => {
+    const id = String(row?.id || '').trim();
+    if (id) nextById.set(id, row);
+  });
+
+  const comparable = (row: T): string => {
+    const value = row as Record<string, unknown>;
+    const normalized: Record<string, unknown> = {};
+    Object.keys(value).sort().forEach((key) => {
+      if (key === 'version' || key === 'baseVersion' || key === 'updatedAt' || key === 'updatedBy') return;
+      normalized[key] = value[key];
+    });
+    return JSON.stringify(normalized);
+  };
+
+  const upserts: Array<Record<string, unknown>> = [];
+  nextById.forEach((row, id) => {
+    const previous = baseById.get(id);
+    if (previous && comparable(previous) === comparable(row)) return;
+    if (!previous) {
+      upserts.push({ ...row });
+      return;
+    }
+    const revision = Number(previous.version ?? previous.baseVersion ?? 1);
+    upserts.push({ ...row, version: revision, baseVersion: revision });
+  });
+
+  const deleteIds = new Set<string>(forcedDeletedIds.map((id) => String(id || '').trim()).filter(Boolean));
+  baseById.forEach((_row, id) => {
+    if (!nextById.has(id)) deleteIds.add(id);
+  });
+  const deletes = Array.from(deleteIds)
+    .map((id) => {
+      const row = baseById.get(id);
+      if (!row) return null;
+      return { id, expectedVersion: Number(row.version ?? row.baseVersion ?? 1) };
+    })
+    .filter((row): row is { id: string; expectedVersion: number } => Boolean(row));
+
+  return { upserts, deletes };
+}
+
+
 const LEGACY_DEVICE_NAMES = new Set([
   'iPhone 16 Pro Max 256GB Titan Tự Nhiên',
   'MacBook Pro 14 M3 Pro 18GB / 512GB',
@@ -468,6 +530,14 @@ export default function App() {
   const ordersRef = useRef(orders);
   const customersRef = useRef(customers);
   const inventoryRef = useRef(inventory);
+  const nativeBusinessBaselineRef = useRef<{
+    uid: string;
+    orders: Order[];
+    customers: Customer[];
+    inventory: InventoryItem[];
+  } | null>(null);
+  const nativeBusinessSyncBusyRef = useRef(false);
+  const nativeBusinessSyncQueuedRef = useRef(false);
   const processedNativeContactSyncKeysRef = useRef(new Set<string>());
   const nativeShellSessionBaselineRef = useRef<{
     orders: Order[];
@@ -1461,25 +1531,35 @@ export default function App() {
         // Re-read live refs and durable delete markers after each write; repeat until
         // the snapshot being committed matches the latest React state.
         let snapshotStable = false;
-        for (let attempt = 0; attempt < 4; attempt++) {
+        let roomBaseline = {
+          orders: safeArray<Order>(rows?.vl_orders),
+          customers: safeArray<Customer>(rows?.vl_customers),
+          inventory: safeArray<InventoryItem>(rows?.vl_inventory),
+        };
+        for (let attempt = 0; attempt < 6; attempt++) {
           const ordersBeforeSync = ordersRef.current;
           const customersBeforeSync = customersRef.current;
           const inventoryBeforeSync = inventoryRef.current;
           const markersBeforeSync = readBusinessDeletionMarkers(uid);
-          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
-            vl_orders: nextOrders,
-            vl_customers: nextCustomers,
-            vl_inventory: nextInventory,
-          }, true);
-          if (!synced) throw new Error('Không thể đồng bộ dữ liệu bán hàng vào Room Native.');
+          const currentDeletedIds = {
+            orders: [...deletedIds.orders, ...markersBeforeSync.orders],
+            customers: [...deletedIds.customers, ...markersBeforeSync.customers],
+            inventory: [...deletedIds.inventory, ...markersBeforeSync.inventory],
+          };
+          const result = await nativeApplyBusinessDelta(uid, {
+            orders: buildNativeBusinessDeltaBucket(roomBaseline.orders, nextOrders, currentDeletedIds.orders),
+            customers: buildNativeBusinessDeltaBucket(roomBaseline.customers, nextCustomers, currentDeletedIds.customers),
+            inventory: buildNativeBusinessDeltaBucket(roomBaseline.inventory, nextInventory, currentDeletedIds.inventory),
+          });
+          if (!result) throw new Error('Không thể đồng bộ các bản ghi thay đổi vào Room Native.');
           if (cancelled) return;
 
-          const markersAfterSync = readBusinessDeletionMarkers(uid);
-          const currentDeletedIds = {
-            orders: [...deletedIds.orders, ...markersAfterSync.orders],
-            customers: [...deletedIds.customers, ...markersAfterSync.customers],
-            inventory: [...deletedIds.inventory, ...markersAfterSync.inventory],
+          roomBaseline = {
+            orders: normalizeOrderRecords(result.orders),
+            customers: normalizeCustomerRecords(result.customers),
+            inventory: normalizeInventoryRecords(result.inventory),
           };
+          const markersAfterSync = readBusinessDeletionMarkers(uid);
           const liveOrders = ordersRef.current;
           const liveCustomers = customersRef.current;
           const liveInventory = inventoryRef.current;
@@ -1490,18 +1570,26 @@ export default function App() {
             || JSON.stringify(markersBeforeSync) !== JSON.stringify(markersAfterSync);
 
           if (!changedDuringSync) {
+            nextOrders = roomBaseline.orders;
+            nextCustomers = roomBaseline.customers;
+            nextInventory = roomBaseline.inventory;
             snapshotStable = true;
             break;
           }
 
+          const latestDeletedIds = {
+            orders: [...deletedIds.orders, ...markersAfterSync.orders],
+            customers: [...deletedIds.customers, ...markersAfterSync.customers],
+            inventory: [...deletedIds.inventory, ...markersAfterSync.inventory],
+          };
           nextOrders = normalizeOrderRecords(mergeById<Order>(
-            liveOrders, nextOrders, currentDeletedIds.orders, true
+            liveOrders, roomBaseline.orders, latestDeletedIds.orders, true
           ));
           nextCustomers = normalizeCustomerRecords(mergeById<Customer>(
-            liveCustomers, nextCustomers, currentDeletedIds.customers, true
+            liveCustomers, roomBaseline.customers, latestDeletedIds.customers, true
           ));
           nextInventory = normalizeInventoryRecords(mergeById<InventoryItem>(
-            liveInventory, nextInventory, currentDeletedIds.inventory, true
+            liveInventory, roomBaseline.inventory, latestDeletedIds.inventory, true
           ));
         }
         if (!snapshotStable) {
@@ -1511,6 +1599,12 @@ export default function App() {
         if (!clearBusinessDeletionMarkers(uid)) {
           throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
         }
+        nativeBusinessBaselineRef.current = {
+          uid,
+          orders: nextOrders,
+          customers: nextCustomers,
+          inventory: nextInventory,
+        };
         setOrders(nextOrders); setCustomers(nextCustomers); setInventory(nextInventory);
         saveStorageSafe('vl_orders', nextOrders);
         saveStorageSafe('vl_customers', nextCustomers);
@@ -1528,26 +1622,109 @@ export default function App() {
     return () => { cancelled = true; };
   }, [appReady, googleProfile?.uid]);
 
-  // Keep Room synchronized with changes made from the React sales screens too.
-  // This makes React-side deletes durable across restarts, not just Native Compose deletes.
+  // React remains the existing UI. Only changed records are sent to Room, with
+  // their last-read versions; stale devices cannot replace a newer full snapshot.
   useEffect(() => {
     const uid = String(googleProfile?.uid || '').trim();
     if (!appReady || !businessHydrationReady || !uid || !isNativeAndroid()) return;
-    let cancelled = false;
-    void nativeSyncBusinessRecordsToRoom(uid, {
-      vl_orders: orders,
-      vl_customers: customers,
-      vl_inventory: inventory,
-    }, true).then((synced) => {
-      if (!synced && !cancelled) {
-        console.warn('[VĨ LƯƠNG] Không thể đồng bộ thay đổi bán hàng React vào Room Native.');
+    const baseline = nativeBusinessBaselineRef.current;
+    if (!baseline || baseline.uid !== uid) return;
+    if (nativeBusinessSyncBusyRef.current) {
+      nativeBusinessSyncQueuedRef.current = true;
+      return;
+    }
+    nativeBusinessSyncBusyRef.current = true;
+
+    void (async () => {
+      try {
+        let attempts = 0;
+        do {
+          nativeBusinessSyncQueuedRef.current = false;
+          attempts += 1;
+          const current = {
+            orders: ordersRef.current,
+            customers: customersRef.current,
+            inventory: inventoryRef.current,
+          };
+          const beforeOrders = current.orders;
+          const beforeCustomers = current.customers;
+          const beforeInventory = current.inventory;
+          const base = nativeBusinessBaselineRef.current;
+          if (!base || base.uid !== uid) break;
+
+          const delta = {
+            orders: buildNativeBusinessDeltaBucket(base.orders, current.orders),
+            customers: buildNativeBusinessDeltaBucket(base.customers, current.customers),
+            inventory: buildNativeBusinessDeltaBucket(base.inventory, current.inventory),
+          };
+          const hasChanges = Object.values(delta).some((bucket) =>
+            bucket.upserts.length > 0 || bucket.deletes.length > 0
+          );
+          if (!hasChanges) break;
+
+          const result = await nativeApplyBusinessDelta(uid, delta);
+          if (!result) throw new Error('Native Room không nhận được các bản ghi thay đổi.');
+          const authoritative = {
+            orders: normalizeOrderRecords(result.orders),
+            customers: normalizeCustomerRecords(result.customers),
+            inventory: normalizeInventoryRecords(result.inventory),
+          };
+          nativeBusinessBaselineRef.current = { uid, ...authoritative };
+
+          const changedWhileSaving =
+            ordersRef.current !== beforeOrders
+            || customersRef.current !== beforeCustomers
+            || inventoryRef.current !== beforeInventory;
+          if (changedWhileSaving) {
+            nativeBusinessSyncQueuedRef.current = true;
+            continue;
+          }
+
+          ordersRef.current = authoritative.orders;
+          customersRef.current = authoritative.customers;
+          inventoryRef.current = authoritative.inventory;
+          setOrders(authoritative.orders);
+          setCustomers(authoritative.customers);
+          setInventory(authoritative.inventory);
+          saveStorageSafe('vl_orders', authoritative.orders);
+          saveStorageSafe('vl_customers', authoritative.customers);
+          saveStorageSafe('vl_inventory', authoritative.inventory);
+          clearBusinessDeletionMarkers(uid);
+          setBusinessHydrationError('');
+        } while (nativeBusinessSyncQueuedRef.current && attempts < 6);
+
+        if (nativeBusinessSyncQueuedRef.current) {
+          setBusinessHydrationError('Dữ liệu thay đổi liên tục; chưa thể đồng bộ an toàn. Hãy thử lại.');
+        }
+      } catch (error) {
+        console.warn('[VĨ LƯƠNG] Đồng bộ bản ghi React → Native Room bị chặn:', error);
+        setBusinessHydrationError(error instanceof Error ? error.message : 'Không thể đồng bộ thay đổi vào Room Native.');
+        try {
+          const room = await nativeReadBusinessRecordsFromRoom(uid);
+          if (room?.records) {
+            const authoritative = {
+              orders: normalizeOrderRecords(room.records.vl_orders),
+              customers: normalizeCustomerRecords(room.records.vl_customers),
+              inventory: normalizeInventoryRecords(room.records.vl_inventory),
+            };
+            nativeBusinessBaselineRef.current = { uid, ...authoritative };
+            ordersRef.current = authoritative.orders;
+            customersRef.current = authoritative.customers;
+            inventoryRef.current = authoritative.inventory;
+            setOrders(authoritative.orders);
+            setCustomers(authoritative.customers);
+            setInventory(authoritative.inventory);
+            saveStorageSafe('vl_orders', authoritative.orders);
+            saveStorageSafe('vl_customers', authoritative.customers);
+            saveStorageSafe('vl_inventory', authoritative.inventory);
+          }
+        } catch (readError) {
+          console.warn('[VĨ LƯƠNG] Không đọc lại được Room sau lỗi đồng bộ:', readError);
+        }
+      } finally {
+        nativeBusinessSyncBusyRef.current = false;
       }
-    }).catch((error: unknown) => {
-      if (!cancelled) console.warn('[VĨ LƯƠNG] Đồng bộ dữ liệu bán hàng React thất bại:', error);
-    });
-    return () => {
-      cancelled = true;
-    };
+    })();
   }, [appReady, businessHydrationReady, googleProfile?.uid, orders, customers, inventory]);
   // Native Compose writes business records directly to Room. Refresh React state and
   // localStorage after the overlay closes so legacy screens and Google Drive backups
