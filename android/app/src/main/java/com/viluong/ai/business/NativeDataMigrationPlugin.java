@@ -161,6 +161,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             String id = requiredId(record, 0, type);
             NativeBusinessDatabase db = database();
             upsertTypedRow(uid, type, record);
+            NativeCloudSyncScheduler.syncNow(getContext().getApplicationContext());
             JSObject response = new JSObject();
             response.put("saved", true);
             response.put("id", id);
@@ -179,6 +180,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         }
         runDatabaseTask(call, () -> {
             int deleted = deleteTypedRow(uid, type, id.trim());
+            if (deleted > 0) NativeCloudSyncScheduler.syncNow(getContext().getApplicationContext());
             JSObject response = new JSObject();
             response.put("deleted", deleted > 0);
             response.put("id", id.trim());
