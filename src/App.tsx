@@ -5611,7 +5611,7 @@ export default function App() {
       }
       setPreviewOpts({ openBluetooth: false, autoSaveJpg: false, autoSavePdf: true });
       setPreviewOrder(item.order as Order);
-      persistNativeShellActionResult('invoice:exportPdf', { message: 'Đã mở hóa đơn. Chọn Xuất PDF trong cửa sổ hóa đơn.' });
+      persistNativeShellActionResult('invoice:exportPdf', { message: 'Đang tạo và lưu PDF hóa đơn.' });
     },
     'invoice:exportJpg': (payload) => {
       const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown };
