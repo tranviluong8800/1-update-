@@ -7177,6 +7177,16 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setEmbeddedBrowserFullscreen(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        EmbeddedBrowserManager.getInstance().setBrowserFullscreenMode(enabled);
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("enabled", enabled);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void goBackEmbeddedBrowser(PluginCall call) {
         boolean navigated = EmbeddedBrowserManager.getInstance().goBackSyncState();
         JSObject ret = new JSObject();
