@@ -2035,13 +2035,13 @@ public class FloatingBubbleService extends Service {
         caption.setElevation(dp(6));
 
         caption.setOnClickListener(v -> {
-            NativeWakeRouter.launch(
-                this,
+            long nextSessionId = sessionCounter.incrementAndGet();
+            beginWakeSessionOnMain(
+                nextSessionId,
                 "",
                 isDeviceLocked(),
-                currentTriggerSource,
-                currentSessionId,
-                !isSessionActive()
+                "bubble_caption_tap",
+                true
             );
         });
 
