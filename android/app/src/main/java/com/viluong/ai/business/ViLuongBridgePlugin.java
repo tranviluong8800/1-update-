@@ -6718,11 +6718,32 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void enterVideoPictureInPicture(PluginCall call) {
         Activity activity = getActivity();
-        boolean entered = activity instanceof MainActivity
-            && ((MainActivity) activity).enterVideoPictureInPicture();
+        boolean useNativeMedia3 = Boolean.TRUE.equals(call.getBoolean("nativeMedia3", false));
+        boolean entered = false;
+        String error = null;
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                error = "Màn hình ứng dụng không còn hoạt động.";
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                error = "Thiết bị cần Android 8.0 trở lên để dùng PiP.";
+            } else if (useNativeMedia3) {
+                Intent playerIntent = new Intent(activity, NativeVideoPlayerActivity.class);
+                playerIntent.putExtra(NativeVideoPlayerActivity.EXTRA_ENTER_PIP_ON_CONNECT, true);
+                playerIntent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                activity.startActivity(playerIntent);
+                entered = true; // Native Activity enters PiP after attaching to the shared Media3 session.
+            } else {
+                entered = activity instanceof MainActivity
+                    && ((MainActivity) activity).enterVideoPictureInPicture();
+            }
+        } catch (Throwable failure) {
+            error = failure.getMessage() == null
+                ? "Không thể mở cửa sổ video nổi." : failure.getMessage();
+        }
         JSObject ret = new JSObject();
         ret.put("entered", entered);
-        if (!entered) ret.put("error", "Thiết bị hoặc phiên Android hiện tại không hỗ trợ PiP video.");
+        if (!entered) ret.put("error", error == null
+            ? "Thiết bị hoặc phiên Android hiện tại không hỗ trợ PiP video." : error);
         call.resolve(ret);
     }
 
