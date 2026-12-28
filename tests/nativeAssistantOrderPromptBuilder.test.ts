@@ -47,7 +47,8 @@ const nativeShell = readFileSync(
   'utf8',
 );
 
-assert.ok(engine.includes('fun extractOrder(context: Context, sourceText: String): JSONObject'));
+assert.ok(engine.includes('fun extractOrder('));
+assert.ok(engine.includes('sourceText: String,'));
 assert.ok(engine.includes('NativeAssistantOrderPromptBuilder.build('));
 assert.ok(engine.includes('NativeAssistantOrderParser.parse(raw)'));
 assert.ok(assistantUi.includes('historyWithUser.takeLast(12)'));
@@ -70,7 +71,8 @@ assert.ok(assistantUi.includes('orderImageBase64.isNotBlank()'));
 
 assert.ok(engine.includes('for (slot in enabledCandidates(context))'));
 assert.ok(assistantUi.includes('result.action.optString("type") == "create_order"'));
-assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder(context, extractionContext)'));
+assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder('));
+assert.ok(assistantUi.includes('context, extractionContext, attachedOrderImage, "image/jpeg"'));
 assert.ok(assistantUi.includes('pendingOrderPrefill = NativeCustomerPrefill('));
 assert.ok(assistantUi.includes('onCreateOrderPrefill(order)'));
 assert.ok(assistantUi.includes('Dữ liệu chỉ được điền vào biểu mẫu. Đơn chưa được lưu.'));
