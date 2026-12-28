@@ -14,6 +14,7 @@ import android.bluetooth.BluetoothSocket;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.graphics.Color;
 import android.content.ContentResolver;
 import android.content.ContentProviderOperation;
 import android.content.ContentValues;
@@ -65,9 +66,19 @@ import android.util.Log;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 import androidx.activity.result.ActivityResult;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
+
+import com.google.common.util.concurrent.ListenableFuture;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -197,6 +208,13 @@ public class ViLuongBridgePlugin extends Plugin {
     private final AtomicLong speechSessionSeq = new AtomicLong(0L);
     private volatile boolean isSpeechActive = false;
 
+    // Media3 playback stays in the one NativeMusicPlaybackService ExoPlayer.
+    // This PlayerView only draws its video inside the existing React player.
+    private FrameLayout nativeVideoSurfaceHost;
+    private PlayerView nativeVideoSurfaceView;
+    private MediaController nativeVideoSurfaceController;
+    private ListenableFuture<MediaController> nativeVideoSurfaceControllerFuture;
+
     public static void setAppInForeground(boolean foreground) {
         appInForeground = foreground;
     }
@@ -286,6 +304,7 @@ public class ViLuongBridgePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        releaseNativeVideoSurface();
         if (activeInstance == this) {
             activeInstance = null;
             appInForeground = false;
@@ -1192,19 +1211,140 @@ public class ViLuongBridgePlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
             else context.startService(serviceIntent);
 
-            Intent activityIntent = new Intent(context, NativeVideoPlayerActivity.class);
-            activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            context.startActivity(activityIntent);
-
+            // Keep the existing React/Liquid Glass screen visible.
+            // TabWeb places the Media3 surface in its current video rectangle.
             JSObject result = new JSObject();
             result.put("ok", true);
             result.put("player", "Media3");
+            result.put("surface", "React");
             call.resolve(result);
         } catch (Throwable error) {
             JSObject result = new JSObject();
             result.put("ok", false);
             result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
             call.resolve(result);
+        }
+    }
+
+    @PluginMethod
+    public void updateNativeVideoSurfaceBounds(PluginCall call) {
+        final double x = call.getDouble("x", 0.0);
+        final double y = call.getDouble("y", 0.0);
+        final double width = call.getDouble("width", 0.0);
+        final double height = call.getDouble("height", 0.0);
+        final boolean visible = call.getBoolean("visible", false);
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            JSObject result = new JSObject();
+            result.put("ok", false);
+            result.put("error", "Màn hình ứng dụng không còn hoạt động.");
+            call.resolve(result);
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            try {
+                if (!visible || width <= 0.5 || height <= 0.5) {
+                    if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
+                    result.put("ok", true);
+                    result.put("visible", false);
+                    call.resolve(result);
+                    return;
+                }
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                View content = activity.findViewById(android.R.id.content);
+                if (webView == null || !(content instanceof FrameLayout)) {
+                    throw new IllegalStateException("Không tìm thấy vùng hiển thị WebView để gắn Media3.");
+                }
+                FrameLayout host = (FrameLayout) content;
+                ensureNativeVideoSurface(activity, host);
+                int[] webLocation = new int[2];
+                int[] hostLocation = new int[2];
+                webView.getLocationOnScreen(webLocation);
+                host.getLocationOnScreen(hostLocation);
+                float scale = webView.getScale();
+                if (!Float.isFinite(scale) || scale <= 0f) scale = 1f;
+                int left = Math.round(webLocation[0] - hostLocation[0] - host.getPaddingLeft() + (float) x * scale);
+                int top = Math.round(webLocation[1] - hostLocation[1] - host.getPaddingTop() + (float) y * scale);
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    Math.max(1, Math.round((float) width * scale)),
+                    Math.max(1, Math.round((float) height * scale))
+                );
+                params.leftMargin = left;
+                params.topMargin = top;
+                nativeVideoSurfaceView.setLayoutParams(params);
+                nativeVideoSurfaceView.setVisibility(View.VISIBLE);
+                nativeVideoSurfaceView.bringToFront();
+                result.put("ok", true);
+                result.put("visible", true);
+                call.resolve(result);
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không gắn được bề mặt video Media3." : error.getMessage());
+                call.resolve(result);
+            }
+        });
+    }
+
+    private void ensureNativeVideoSurface(Activity activity, FrameLayout host) {
+        if (nativeVideoSurfaceView != null && nativeVideoSurfaceView.getParent() == host) return;
+        releaseNativeVideoSurface();
+        PlayerView surface = new PlayerView(activity);
+        surface.setUseController(false);
+        surface.setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW);
+        surface.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        surface.setBackgroundColor(Color.BLACK);
+        surface.setShutterBackgroundColor(Color.BLACK);
+        surface.setClickable(false);
+        surface.setFocusable(false);
+        surface.setFocusableInTouchMode(false);
+        nativeVideoSurfaceHost = host;
+        nativeVideoSurfaceView = surface;
+        host.addView(surface, new FrameLayout.LayoutParams(1, 1));
+        surface.setVisibility(View.INVISIBLE);
+
+        SessionToken token = new SessionToken(activity,
+            new ComponentName(activity, NativeMusicPlaybackService.class));
+        ListenableFuture<MediaController> future =
+            new MediaController.Builder(activity, token).buildAsync();
+        nativeVideoSurfaceControllerFuture = future;
+        future.addListener(() -> {
+            if (nativeVideoSurfaceView != surface || future.isCancelled()) {
+                MediaController.releaseFuture(future);
+                return;
+            }
+            try {
+                MediaController controller = future.get();
+                if (nativeVideoSurfaceView == surface) {
+                    nativeVideoSurfaceController = controller;
+                    surface.setPlayer(controller);
+                } else {
+                    MediaController.releaseFuture(future);
+                }
+            } catch (Throwable error) {
+                Log.e(TAG, "Media3 React video surface session connection failed", error);
+                if (nativeVideoSurfaceView == surface) surface.setVisibility(View.GONE);
+            }
+        }, ContextCompat.getMainExecutor(activity));
+    }
+
+    private void releaseNativeVideoSurface() {
+        PlayerView surface = nativeVideoSurfaceView;
+        nativeVideoSurfaceView = null;
+        nativeVideoSurfaceHost = null;
+        nativeVideoSurfaceController = null;
+        if (surface != null) {
+            try { surface.setPlayer(null); } catch (Throwable ignored) {}
+            try {
+                if (surface.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) surface.getParent()).removeView(surface);
+                }
+            } catch (Throwable ignored) {}
+        }
+        ListenableFuture<MediaController> future = nativeVideoSurfaceControllerFuture;
+        nativeVideoSurfaceControllerFuture = null;
+        if (future != null) {
+            try { MediaController.releaseFuture(future); } catch (Throwable ignored) {}
         }
     }
 

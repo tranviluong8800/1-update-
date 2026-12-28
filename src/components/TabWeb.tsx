@@ -55,6 +55,7 @@ import {
   nativeGetCurrentEmbeddedVideoUrl,
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
+  nativeSetVideoSurfaceBounds,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
@@ -198,6 +199,72 @@ export const TabWeb: React.FC<TabWebProps> = ({
     setVideoPlaybackRate, setAvailableVideoPlaybackRates,
     enabled: !assistantMediaSafeMode,
   });
+
+  // Keep the Media3 picture inside the existing React video rectangle.
+  useEffect(() => {
+    const track = playerState.video.currentTrack;
+    const shouldShowNativeSurface = isNativeAndroid()
+      && !assistantMediaSafeMode
+      && isTabActive
+      && playerState.activeChannel === 'video'
+      && Boolean(track?.directPlaybackUrl);
+    const hideSurface = () => {
+      void nativeSetVideoSurfaceBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+    };
+    if (!shouldShowNativeSurface) {
+      hideSurface();
+      return;
+    }
+    const host = videoYtHostRef.current;
+    if (!host) {
+      hideSurface();
+      return;
+    }
+    let disposed = false;
+    let frame = 0;
+    let observer: ResizeObserver | null = null;
+    const syncBounds = () => {
+      if (disposed) return;
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        if (disposed) return;
+        const rect = host.getBoundingClientRect();
+        void nativeSetVideoSurfaceBounds({
+          x: rect.left, y: rect.top, width: rect.width, height: rect.height,
+          visible: rect.width > 1 && rect.height > 1,
+        });
+      });
+    };
+    syncBounds();
+    window.addEventListener('scroll', syncBounds, true);
+    window.addEventListener('resize', syncBounds);
+    window.addEventListener('orientationchange', syncBounds);
+    window.visualViewport?.addEventListener('resize', syncBounds);
+    window.visualViewport?.addEventListener('scroll', syncBounds);
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(syncBounds);
+      observer.observe(host);
+    }
+    return () => {
+      disposed = true;
+      if (frame) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('scroll', syncBounds, true);
+      window.removeEventListener('resize', syncBounds);
+      window.removeEventListener('orientationchange', syncBounds);
+      window.visualViewport?.removeEventListener('resize', syncBounds);
+      window.visualViewport?.removeEventListener('scroll', syncBounds);
+      hideSurface();
+    };
+  }, [
+    playerState.activeChannel,
+    playerState.video.currentTrack?.id,
+    playerState.video.currentTrack?.directPlaybackUrl,
+    isTabActive,
+    videoFullscreen,
+    assistantMediaSafeMode,
+  ]);
 
   useEffect(() => {
     const bridge = getBridge();

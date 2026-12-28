@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
+const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
+const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+const mediaService = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+
+const openStart = plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)');
+const boundsStart = plugin.indexOf('public void updateNativeVideoSurfaceBounds(PluginCall call)');
+assert.ok(openStart >= 0 && boundsStart > openStart);
+const openMethod = plugin.slice(openStart, boundsStart);
+assert.ok(openMethod.includes('NativeMusicPlaybackService'));
+assert.ok(openMethod.includes('vl.media.START_VIDEO'));
+assert.ok(!openMethod.includes('NativeVideoPlayerActivity'));
+assert.ok(!openMethod.includes('startActivity('));
+
+const boundsEnd = plugin.indexOf('private void ensureNativeVideoSurface', boundsStart);
+const boundsMethod = plugin.slice(boundsStart, boundsEnd);
+assert.ok(boundsMethod.includes('getLocationOnScreen'));
+assert.ok(boundsMethod.includes('webView.getScale()'));
+assert.ok(boundsMethod.includes('setLayoutParams'));
+assert.ok(boundsMethod.includes('PlayerView.SURFACE_TYPE_TEXTURE_VIEW'));
+assert.ok(boundsMethod.includes('new MediaController.Builder'));
+assert.ok(boundsMethod.includes('NativeMusicPlaybackService.class'));
+
+assert.ok(tabWeb.includes('nativeSetVideoSurfaceBounds'));
+assert.ok(tabWeb.includes('videoYtHostRef.current'));
+assert.ok(tabWeb.includes('host.getBoundingClientRect()'));
+assert.ok(tabWeb.includes('new ResizeObserver(syncBounds)'));
+assert.ok(tabWeb.includes('window.visualViewport?.addEventListener'));
+
+assert.ok(videoEngine.includes('nativeOpenVideoPlayer({'));
+assert.ok(videoEngine.includes('loadYouTubeIframeApi()'));
+assert.ok(mediaService.includes('private void startDirectVideo(Intent intent)'));
+assert.ok(mediaService.includes('replaceQueue(singleQueue, items, 0, "video", true)'));
+
+console.log('Media3 React surface integration regression: 16 assertions passed.');

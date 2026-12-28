@@ -291,6 +291,9 @@ export interface ViLuongBridgePlugin {
   openNativeVideoPlayer?: (options: {
     url: string; title: string; artist?: string; mimeType?: string;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
+  updateNativeVideoSurfaceBounds?: (options: {
+    x: number; y: number; width: number; height: number; visible: boolean;
+  }) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
   controlNativeMusicPlayback?: (options: {
     action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
     positionMs?: number;
@@ -2710,6 +2713,18 @@ export async function nativeOpenVideoPlayer(options: {
     return { ok: Boolean(result?.ok), error: result?.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
+}
+
+export async function nativeSetVideoSurfaceBounds(options: {
+  x: number; y: number; width: number; height: number; visible: boolean;
+}): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.updateNativeVideoSurfaceBounds) return false;
+  try {
+    const result = await ViLuongBridge.updateNativeVideoSurfaceBounds(options);
+    return Boolean(result?.ok);
+  } catch {
+    return false;
   }
 }
 
