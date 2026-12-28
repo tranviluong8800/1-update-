@@ -1,9 +1,9 @@
 package com.viluong.ai.business;
 
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.os.SystemClock;
 import android.view.View;
-import android.view.WindowInsets;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -15,10 +15,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.util.concurrent.atomic.AtomicReference;
-
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 
 /**
  * Exercises the production MainActivity fullscreen/insets path on a real Android emulator.
@@ -36,8 +32,9 @@ public final class WindowInsetsFullscreenInstrumentedTest {
                 });
                 awaitOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE, 8_000L);
 
-                // Simulate a user/device orientation transition while the fullscreen surface owns the window.
-                scenario.onActivity(activity -> activity.setVideoOrientationMode("portrait"));
+                // Simulate the sensor switching the app to portrait while fullscreen still owns the window.
+                scenario.onActivity(activity ->
+                    activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
                 awaitOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 8_000L);
 
                 // Match the production exit order: restore the immersive window, then release orientation.
