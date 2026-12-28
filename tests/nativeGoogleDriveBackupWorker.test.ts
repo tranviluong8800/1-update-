@@ -11,7 +11,8 @@ const router = readFileSync('android/app/src/main/java/com/viluong/ai/business/N
 
 assert.ok(worker.includes('NativeSalesRepository.sharedExecutor()'));
 assert.ok(worker.includes('NativeShellActionRouter.buildNativeBackupSnapshot(applicationContext)'));
-assert.ok(worker.includes('NativeGoogleDriveClient.uploadBackup(applicationContext, snapshot.toString())'));
+assert.ok(worker.includes('val local = NativeLocalBackupArchive.save(applicationContext, snapshot)'));
+assert.ok(worker.includes('NativeGoogleDriveClient.uploadBackup(applicationContext, snapshot.toString(), local.fileName)'));
 assert.ok(worker.includes('setRequiredNetworkType(NetworkType.CONNECTED)'));
 assert.ok(worker.includes('PeriodicWorkRequestBuilder<NativeGoogleDriveBackupWorker>(24, TimeUnit.HOURS)'));
 assert.ok(worker.includes('ExistingPeriodicWorkPolicy.UPDATE'));
