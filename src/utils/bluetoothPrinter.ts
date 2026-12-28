@@ -908,7 +908,9 @@ async function buildEscPosRasterImage(source: string, maxWidthDots: number): Pro
     });
     image.src = source;
     if (!image.complete || image.naturalWidth <= 0) await loaded;
-    const width = Math.max(8, Math.floor(Math.min(image.naturalWidth, maxWidthDots) / 8) * 8);
+    const maxHeightDots = maxWidthDots >= 800 ? 900 : maxWidthDots <= 384 ? 420 : 620;
+    const scale = Math.min(1, maxWidthDots / Math.max(1, image.naturalWidth), maxHeightDots / Math.max(1, image.naturalHeight));
+    const width = Math.max(8, Math.floor((image.naturalWidth * scale) / 8) * 8);
     const height = Math.max(1, Math.round(image.naturalHeight * (width / image.naturalWidth)));
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -968,10 +970,21 @@ export async function buildOrderEscPosPayload(
             ? Math.max(384, Math.min(832, Math.round(options.customWidthMm * 8)))
             : 576;
   const raster = imageEnabled ? await buildEscPosRasterImage(source, maxWidthDots) : null;
-  const text = new TextEncoder().encode(buildOrderLinesForEscPos(order, ownerName, options).join('\\n') + '\\n\\n\\n');
+  const isK58 = options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
+    options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo';
+  const text = new TextEncoder().encode(buildOrderLinesForEscPos(order, ownerName, options).join('\n') + '\n\n\n');
   const init = new Uint8Array([0x1b, 0x40]);
+  const k58EmphasisOn = new Uint8Array([0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01]);
+  const emphasisOff = new Uint8Array([0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00]);
   const cut = new Uint8Array([0x1d, 0x56, 0x41, 0x10]);
-  const pieces = raster ? [init, raster, text, cut] : [init, text, cut];
+  const pieces = [
+    init,
+    ...(raster ? [raster] : []),
+    ...(isK58 ? [k58EmphasisOn] : []),
+    text,
+    ...(isK58 ? [emphasisOff] : []),
+    cut,
+  ];
   const output = new Uint8Array(pieces.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
   for (const part of pieces) { output.set(part, offset); offset += part.length; }
