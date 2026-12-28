@@ -61,6 +61,7 @@ import {
   nativeOpenHomeScreen,
   nativeGetSystemVolume,
   nativeSetSystemVolume,
+  nativeResolveAssistantBrowserCommand,
 } from '../utils/capacitorBridge';
 import { formatVND } from '../utils/format';
 import {
@@ -1928,9 +1929,24 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         currentSource: 'all' as const,
         customSources: undefined,
       };
+      const resolveBrowserAction = async (rawText: string, context: {
+        browserOpen: boolean;
+        currentQuery: string;
+        currentSource: string;
+        customSources?: unknown[];
+      }): Promise<BrowserAction | null> => {
+        const nativeAction = await nativeResolveAssistantBrowserCommand(rawText, context);
+        if (nativeAction) return nativeAction as unknown as BrowserAction;
+        return parseAssistantBrowserAction(rawText, {
+          browserOpen: context.browserOpen,
+          currentQuery: context.currentQuery,
+          currentSource: context.currentSource as any,
+          customSources: context.customSources as any,
+        });
+      };
 
       if (showMiniBrowser && (!localIntent || localIntent.kind === 'shopping')) {
-        const followUpAction = parseAssistantBrowserAction(text, {
+        const followUpAction = await resolveBrowserAction(text, {
           browserOpen: true,
           currentQuery: browserCtxSnapshot.currentQuery,
           currentSource: browserCtxSnapshot.currentSource,
@@ -2540,7 +2556,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'shopping') {
         onSetWebMediaPlayerVisible(false);
         setMediaViewMode('hidden');
-        const parsedShop = parseAssistantBrowserAction(text, {
+        const parsedShop = await resolveBrowserAction(text, {
           browserOpen: showMiniBrowser,
           currentQuery: browserCtxSnapshot.currentQuery,
           currentSource: browserCtxSnapshot.currentSource,
@@ -2594,7 +2610,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
             // Multi-platform product / website search & direct URL navigation inside embedded mini browser
-      const globalBrowserAction = parseAssistantBrowserAction(text, {
+      const globalBrowserAction = await resolveBrowserAction(text, {
         browserOpen: showMiniBrowser,
         currentQuery: browserCtxSnapshot.currentQuery,
         currentSource: browserCtxSnapshot.currentSource,
