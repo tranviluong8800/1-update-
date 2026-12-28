@@ -265,8 +265,6 @@ public final class NativeDriveBackupWorker extends Worker {
                 }
                 return output.toByteArray();
             }
-        } catch (java.net.SocketTimeoutException | java.net.ConnectException error) {
-            throw new RetryableSyncException("Google Drive network timeout.", error);
         } catch (java.io.IOException error) {
             throw new RetryableSyncException("Google Drive network error.", error);
         } finally {
