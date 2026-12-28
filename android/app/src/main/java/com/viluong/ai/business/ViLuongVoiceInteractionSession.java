@@ -22,6 +22,7 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
         super.onShow(args, showFlags);
 
         Context ctx = getContext();
+        AiForegroundService.loadConfig(ctx);
         KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = km != null && km.isKeyguardLocked();
 
