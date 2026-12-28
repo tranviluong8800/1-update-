@@ -41,7 +41,7 @@ public interface NativeMigrationDao {
     @Query("SELECT * FROM native_migration_state WHERE uid = :uid LIMIT 1") NativeMigrationStateEntity getMigrationState(String uid);
     @Query("SELECT COUNT(*) FROM native_staging_records WHERE uid = :uid") int countStaging(String uid);
     @Query("SELECT COUNT(*) FROM native_records WHERE uid = :uid") int countRecords(String uid);
-    @Query("SELECT COUNT(*) FROM native_records WHERE uid = :uid AND recordKey NOT IN ('vl_notifications', 'vl_notification_logs', 'vl_proactive_notifs_v1', 'vl_proactive_suggestions')") int countMigrationRecords(String uid);
+    @Query("SELECT COUNT(*) FROM native_records WHERE uid = :uid AND recordKey NOT IN ('vl_notifications', 'vl_notification_logs', 'vl_proactive_notifs_v1', 'vl_proactive_suggestions', 'vl_recent_notifications')") int countMigrationRecords(String uid);
     @Query("SELECT COUNT(*) FROM native_orders WHERE uid = :uid") int countOrders(String uid);
     @Query("SELECT COUNT(*) FROM native_customers WHERE uid = :uid") int countCustomers(String uid);
     @Query("SELECT COUNT(*) FROM native_inventory WHERE uid = :uid") int countInventory(String uid);

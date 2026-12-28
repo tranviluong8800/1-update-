@@ -1689,7 +1689,9 @@ public class NotificationReaderService extends NotificationListenerService {
                 );
                 NativeRecordEntity record = new NativeRecordEntity();
                 record.uid = uid;
-                record.recordKey = "vl_notifications";
+                // Keep recent listener history separate from vl_notifications, which
+                // stores read-aloud state in the notification inbox.
+                record.recordKey = "vl_recent_notifications";
                 record.payloadJson = "";
                 record.payloadIv = encrypted[0];
                 record.payloadCiphertext = encrypted[1];

@@ -26,11 +26,12 @@ assert.ok(tokenReader.includes('static String currentFirebaseUid()'), 'Notificat
 assert.ok(service.includes('NativeSalesRepository.sharedExecutor().execute'), 'Notification Room writes must use the shared serial Room executor, not block the listener callback.');
 assert.ok(service.includes('NativePayloadCipher.encryptForStore('), 'Notification snapshots must be encrypted before Room persistence.');
 assert.ok(service.includes('!database.hasEncryptedPayloadRows()'), 'Room key initialization must remain fail-closed when encrypted payloads already exist.');
-assert.ok(service.includes('record.recordKey = "vl_notifications"'), 'Notification snapshots must use the existing canonical notifications storage key.');
+assert.ok(service.includes('record.recordKey = "vl_recent_notifications"'), 'Recent Notification Listener history must use its own Room key.');
+assert.ok(!service.includes('record.recordKey = "vl_notifications"'), 'Recent listener history must not overwrite the notification inbox/read-state snapshot.');
 assert.ok(service.includes('record.payloadJson = ""') && service.includes('record.payloadIv = encrypted[0]') && service.includes('record.payloadCiphertext = encrypted[1]'), 'Notification bodies must not be written to the plaintext Room payload column.');
 assert.ok(service.includes('database.runInTransaction('), 'Notification snapshot writes must commit atomically in Room.');
 assert.ok(service.indexOf('database.runInTransaction(') < service.indexOf('NativeDriveSyncScheduler.requestSync(appContext)'), 'Drive backup must only be scheduled after the Room transaction commits.');
-assert.ok(worker.includes('case "vl_notifications": return "notifications";'), 'Native Drive backup must include the canonical notification snapshot.');
+assert.ok(worker.includes('generic.put(row.recordKey, safeValue)'), 'Native Drive backup must preserve the separate recent-notification Room record in generic records.');
 const recordNotification = service.indexOf('private void recordRecentNotification(');
 const cacheWriteStart = service.indexOf('prefs.edit()', recordNotification);
 const roomPersist = service.indexOf('persistRecentNotificationsToRoom(next)', recordNotification);

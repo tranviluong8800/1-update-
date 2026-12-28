@@ -128,7 +128,7 @@ assert.ok(source.includes('NativePayloadCipher.decrypt(iv, ciphertext)'),
 
 assert.ok(migrationPlugin.includes('verifyPublishedSnapshot(uid, dao, migrationRecordCount, orders.size()'),
   'Migration must read back every business snapshot record before setting verified=true.');
-assert.ok(migrationDao.includes("recordKey NOT IN ('vl_notifications', 'vl_notification_logs', 'vl_proactive_notifs_v1', 'vl_proactive_suggestions')")
+assert.ok(migrationDao.includes("recordKey NOT IN ('vl_notifications', 'vl_notification_logs', 'vl_proactive_notifs_v1', 'vl_proactive_suggestions', 'vl_recent_notifications')")
   && migrationDao.includes('int countMigrationRecords(String uid)'),
   'Only explicitly allowlisted Native side records may coexist with the initial business migration.');
 assert.ok(migrationPlugin.includes('dao.countMigrationRecords(uid)')
@@ -137,7 +137,9 @@ assert.ok(migrationPlugin.includes('dao.countMigrationRecords(uid)')
 assert.ok(migrationPlugin.includes('retainedSideRecords.add(existing)')
   && migrationPlugin.includes('dao.insertRecords(retainedSideRecords)'),
   'Existing encrypted notification/history records must survive the initial snapshot publication.');
-assert.ok(migrationPlugin.includes('NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext)'),
+assert.ok(migrationPlugin.includes('NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext)')
+  && migrationPlugin.includes('catch (Exception cryptoError)')
+  && migrationPlugin.includes('Cannot authenticate retained Native side record before migration.'),
   'Retained encrypted side records must authenticate before migration publication.');
 assert.ok(migrationPlugin.includes('!isPreMigrationSideRecordKey(key)')
   && migrationPlugin.includes('!isPreMigrationSideRecordKey(row.recordKey)'),
@@ -145,7 +147,8 @@ assert.ok(migrationPlugin.includes('!isPreMigrationSideRecordKey(key)')
 assert.ok(migrationPlugin.includes('"vl_notifications".equals(key)')
   && migrationPlugin.includes('"vl_notification_logs".equals(key)')
   && migrationPlugin.includes('"vl_proactive_notifs_v1".equals(key)')
-  && migrationPlugin.includes('"vl_proactive_suggestions".equals(key)'),
+  && migrationPlugin.includes('"vl_proactive_suggestions".equals(key)')
+  && migrationPlugin.includes('"vl_recent_notifications".equals(key)'),
   'The side-record allowlist must remain narrowly scoped to Native Notification Reader and History.');
 assert.ok(migrationPlugin.includes('state.verified = true;'),
   'Migration verified state must be assigned only after read-back succeeds.');

@@ -1178,7 +1178,8 @@ public class NativeDataMigrationPlugin extends Plugin {
         return "vl_notifications".equals(key)
             || "vl_notification_logs".equals(key)
             || "vl_proactive_notifs_v1".equals(key)
-            || "vl_proactive_suggestions".equals(key);
+            || "vl_proactive_suggestions".equals(key)
+            || "vl_recent_notifications".equals(key);
     }
 
     private int countMigrationRecords(List<NativeRecordEntity> records) {
@@ -1277,7 +1278,14 @@ public class NativeDataMigrationPlugin extends Plugin {
                     // Preserve the already-encrypted Native notification/history copy.
                     // A staged legacy alias must never overwrite a newer Native row.
                     if (existing.payloadIv != null && !existing.payloadIv.isEmpty()) {
-                        NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                        try {
+                            NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                        } catch (Exception cryptoError) {
+                            throw new IllegalStateException(
+                                "Cannot authenticate retained Native side record before migration.",
+                                cryptoError
+                            );
+                        }
                     }
                     retainedSideRecords.add(existing);
                 }
