@@ -13,7 +13,7 @@ const loadConfig = launch.indexOf('AiForegroundService.loadConfig(context)');
 const masterGate = launch.indexOf('if (!AiForegroundService.assistantMasterEnabled)');
 const keyguardLookup = launch.indexOf('getSystemService(Context.KEYGUARD_SERVICE)');
 const lockGate = launch.indexOf('if (locked && !AiForegroundService.lockScreenAssistantEnabled)');
-const micStart = launch.indexOf('AiForegroundService.startMicForegroundFromVoiceInteraction(context)');
+const micStart = launch.indexOf('AiForegroundService.startMicForegroundFromVoiceInteraction(\n            context, cleanRem');
 assert.ok(loadConfig >= 0 && masterGate > loadConfig,
   'Cold-start lockscreen invocation must load saved assistant switches before checking master state.');
 assert.ok(keyguardLookup > masterGate && lockGate > keyguardLookup,
@@ -39,7 +39,7 @@ const sessionLoad = sessionShow.indexOf('AiForegroundService.loadConfig(ctx)');
 const sessionMasterGate = sessionShow.indexOf('if (!AiForegroundService.assistantMasterEnabled)');
 const sessionKeyguard = sessionShow.indexOf('getSystemService(Context.KEYGUARD_SERVICE)');
 const sessionLockGate = sessionShow.indexOf('if (locked && !AiForegroundService.lockScreenAssistantEnabled)');
-const sessionMicStart = sessionShow.indexOf('AiForegroundService.startMicForegroundFromVoiceInteraction(ctx)');
+const sessionMicStart = sessionShow.indexOf('AiForegroundService.startMicForegroundFromVoiceInteraction(\n            ctx, prefilledQuery');
 assert.ok(sessionLoad >= 0 && sessionMasterGate > sessionLoad,
   'Cold VoiceInteractionSession must load saved assistant switches before checking the master switch.');
 assert.ok(sessionKeyguard > sessionMasterGate && sessionLockGate > sessionKeyguard,
