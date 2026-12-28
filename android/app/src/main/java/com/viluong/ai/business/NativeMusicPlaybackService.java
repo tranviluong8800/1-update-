@@ -109,6 +109,13 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             publish(false);
         }
 
+        @Override public void onCues(CueGroup cueGroup) {
+            if (!"video".equals(channel) || !subtitleTranslationEnabled || videoTranslationEngine == null) return;
+            for (androidx.media3.common.text.Cue cue : cueGroup.cues) {
+                if (cue.text != null) videoTranslationEngine.onSubtitleCue(cue.text.toString());
+            }
+        }
+
         @Override public void onEvents(Player ignored, Player.Events events) {
             publish(false);
         }
@@ -118,7 +125,15 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         super.onCreate();
         // Media3 is the exclusive system MediaSession owner for native direct streams.
         AiForegroundService.setMedia3SessionOwner(this, true);
+        android.content.SharedPreferences translationPrefs = getSharedPreferences(TRANSLATION_PREFS, MODE_PRIVATE);
+        subtitleTranslationEnabled = translationPrefs.getBoolean("enabled", false);
+        originalVideoVolume = Math.max(0f, Math.min(1f, translationPrefs.getFloat("original_volume", 1f)));
+        videoTranslationEngine = new NativeVideoTranslationEngine(this);
+        videoTranslationEngine.configure(subtitleTranslationEnabled, translationPrefs.getFloat("translated_volume", 1f));
         trackSelector = new DefaultTrackSelector(this);
+        trackSelector.setParameters(trackSelector.buildUponParameters()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setSelectUndeterminedTextLanguage(true));
         player = new ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
             .build();
@@ -212,6 +227,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 startMusicQueue(intent);
             } else if (ACTION_START_VIDEO.equals(action)) {
                 startDirectVideo(intent);
+            } else if (ACTION_TRANSLATION_SETTINGS.equals(action)) {
+                applyTranslationSettings(intent);
             } else if (intent.hasExtra("control")) {
                 handleControl(
                     intent.getStringExtra("control"),
@@ -639,6 +656,10 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
     @Override public void onDestroy() {
         mainHandler.removeCallbacks(progressTicker);
+        if (videoTranslationEngine != null) {
+            videoTranslationEngine.release();
+            videoTranslationEngine = null;
+        }
         ExoPlayer oldPlayer = player;
         player = null;
         if (oldPlayer != null) {
