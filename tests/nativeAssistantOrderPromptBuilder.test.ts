@@ -70,7 +70,7 @@ assert.ok(assistantUi.includes('orderImageBase64.isNotBlank()'));
 
 
 assert.ok(engine.includes('for (slot in enabledCandidates(context))'));
-assert.ok(assistantUi.includes('result.action.optString("type") == "create_order"'));
+assert.ok(assistantUi.includes('action.optString("type") == "create_order"'));
 assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder('));
 assert.ok(assistantUi.includes('context, extractionContext, attachedOrderImage, "image/jpeg"'));
 assert.ok(assistantUi.includes('pendingOrderPrefill = NativeCustomerPrefill('));
