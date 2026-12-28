@@ -63,7 +63,11 @@ final class NativeVideoPcmTapAudioProcessor implements AudioProcessor {
         inputBuffer.position(inputBuffer.limit());
         this.outputBuffer = passthrough;
 
-        if (!isActive() || listener == null || !captureEnabled) return;
+        if (!captureEnabled) {
+            speechChunk.reset();
+            return;
+        }
+        if (!isActive() || listener == null) return;
         int bytesPerSample = inputFormat.encoding == C.ENCODING_PCM_FLOAT ? 4 : 2;
         int frameBytes = bytesPerSample * inputFormat.channelCount;
         int frames = source.remaining() / frameBytes;
@@ -110,10 +114,12 @@ final class NativeVideoPcmTapAudioProcessor implements AudioProcessor {
     @Override
     public void queueEndOfStream() {
         inputEnded = true;
-        if (speechChunk.size() > 0 && listener != null) {
+        if (captureEnabled && speechChunk.size() > 0 && listener != null) {
             byte[] ready = speechChunk.toByteArray();
             speechChunk.reset();
             listener.onPcm16Mono(ready);
+        } else {
+            speechChunk.reset();
         }
     }
 
