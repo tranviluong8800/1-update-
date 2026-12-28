@@ -1066,35 +1066,60 @@ public class NativeDataMigrationPlugin extends Plugin {
             call.reject("Thiếu UID, mã xung đột hoặc lựa chọn xử lý hợp lệ."); return;
         }
         runDatabaseTask(call, () -> {
-            JSONArray conflicts = readRawArrayRecord(uid, "vl_data_conflicts");
-            boolean found = false;
-            for (int i = 0; i < conflicts.length(); i++) {
-                JSONObject item = conflicts.optJSONObject(i);
-                if (item == null || !conflictId.equals(item.optString("conflictId"))) continue;
-                if (!"pending".equals(item.optString("status", "pending"))) {
-                    throw new IllegalStateException("Xung đột này đã được xử lý trước đó.");
+            NativeBusinessDatabase db = database();
+            db.runInTransaction(() -> {
+                JSONArray conflicts = readRawArrayRecord(uid, "vl_data_conflicts");
+                boolean found = false;
+                for (int i = 0; i < conflicts.length(); i++) {
+                    JSONObject item = conflicts.optJSONObject(i);
+                    if (item == null || !conflictId.equals(item.optString("conflictId"))) continue;
+                    if (!"pending".equals(item.optString("status", "pending"))) {
+                        throw new IllegalStateException("Xung đột này đã được xử lý trước đó.");
+                    }
+                    if ("accept_incoming".equals(resolution)) {
+                        String type = item.optString("type", "");
+                        String id = item.optString("recordId", "").trim();
+                        JSONObject storedIncoming = item.optJSONObject("incomingRecord");
+                        if (storedIncoming == null || id.isEmpty()
+                                || !id.equals(storedIncoming.optString("id", "").trim())) {
+                            throw new IllegalStateException("Bản ghi chờ nhận không hợp lệ.");
+                        }
+                        JSONObject current = readTypedRowById(uid, type, id);
+                        JSONObject incoming = new JSONObject(storedIncoming.toString());
+                        long currentVersion = current == null ? 0L : Math.max(1L, current.optLong("version", 1L));
+                        // The user's explicit decision accepts this exact conflict against
+                        // the latest Room version. Normal repository validation then
+                        // recalculates stock, customer aggregates and payment balances.
+                        incoming.put("baseVersion", currentVersion);
+                        incoming.remove("version");
+                        NativeSalesRepository repository = new NativeSalesRepository(db);
+                        if ("orders".equals(type)) {
+                            repository.saveOrder(uid, incoming);
+                        } else if ("customers".equals(type)) {
+                            repository.saveCustomer(uid, incoming);
+                        } else if ("inventory".equals(type)) {
+                            repository.saveInventory(uid, incoming);
+                        } else {
+                            throw new IllegalArgumentException("Loại dữ liệu xung đột không hợp lệ.");
+                        }
+                    }
+                    item.put("status", "resolved");
+                    item.put("resolution", resolution);
+                    item.put("resolvedAt", System.currentTimeMillis());
+                    item.put("resolvedBy", nativeDeviceId());
+                    found = true;
+                    break;
                 }
-                if ("accept_incoming".equals(resolution)) {
-                    String type = item.optString("type", "");
-                    String id = item.optString("recordId", "");
-                    JSONObject incoming = item.optJSONObject("incomingRecord");
-                    JSONObject current = readTypedRowById(uid, type, id);
-                    if (incoming == null) throw new IllegalStateException("Không tìm thấy bản ghi chờ nhận.");
-                    incoming.put("version", NativeRecordConflictPolicy.nextVersion(current, incoming));
-                    incoming.put("updatedAt", System.currentTimeMillis());
-                    incoming.put("updatedBy", nativeDeviceId());
-                    incoming.remove("baseVersion");
-                    upsertTypedRow(uid, type, incoming);
-                }
-                item.put("status", "resolved");
-                item.put("resolution", resolution);
-                item.put("resolvedAt", System.currentTimeMillis());
-                item.put("resolvedBy", nativeDeviceId());
-                found = true;
-                break;
+                if (!found) throw new IllegalArgumentException("Không tìm thấy mã xung đột.");
+                // The accepted business mutation and conflict-ledger status commit or
+                // roll back together; never show a resolved conflict for unapplied data.
+                upsertRawRecord(uid, "vl_data_conflicts", conflicts.toString());
+            });
+            try {
+                NativeDriveSyncScheduler.requestSync(getContext());
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongDriveSync", "Conflict resolution committed; Drive backup enqueue deferred.", error);
             }
-            if (!found) throw new IllegalArgumentException("Không tìm thấy mã xung đột.");
-            upsertRawRecord(uid, "vl_data_conflicts", conflicts.toString());
             JSObject result = new JSObject();
             result.put("resolved", true);
             result.put("conflictId", conflictId);
