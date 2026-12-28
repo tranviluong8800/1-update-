@@ -6628,7 +6628,7 @@ export default function App() {
 
   return (
     <div
-      className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10`}
+      className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-reserved-hidden' : ''}`}
     >
       {/* Privacy Lock-Screen Scrim: completely shields business orders, customers, revenue & notifications while locked */}
       {isScreenLocked && (
