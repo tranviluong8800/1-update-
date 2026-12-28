@@ -8,6 +8,7 @@ const worker = readFileSync(
 const gradle = readFileSync('android/app/build.gradle', 'utf8');
 const main = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 const rules = readFileSync('firestore.rules', 'utf8');
+const nativeSettings = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeAssistantSettingsScreens.kt', 'utf8');
 const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
 
 assert.ok(gradle.includes("implementation 'com.google.firebase:firebase-firestore'"));
@@ -27,6 +28,9 @@ const router = readFileSync('android/app/src/main/java/com/viluong/ai/business/N
 assert.ok(router.includes('settings:syncFirebaseNow'));
 assert.ok(router.includes('NativeCloudSyncScheduler.syncNow(context)'));
 assert.ok(router.includes('settings:getFirebaseSyncStatus'));
+assert.ok(nativeSettings.includes('settings:syncFirebaseNow'));
+assert.ok(nativeSettings.includes('Đồng bộ ngay'));
+assert.ok(nativeSettings.includes('vl_native_firebase_sync_status'));
 assert.equal(firebase.firestore.rules, 'firestore.rules');
 assert.ok(rules.includes('request.auth.uid == userId'));
 assert.ok(rules.includes('allow read, write: if false'));
