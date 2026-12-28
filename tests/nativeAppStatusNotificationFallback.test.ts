@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const root = 'android/app/src/main/java/com/viluong/ai/business/';
+const liveUpdate = readFileSync(root + 'AppNoticeLiveUpdate.java', 'utf8');
+const dismissReceiver = readFileSync(root + 'AppNoticeDismissReceiver.java', 'utf8');
+const bridge = readFileSync(root + 'ViLuongBridgePlugin.java', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
+
+assert.ok(liveUpdate.includes('Build.VERSION.SDK_INT >= 36'),
+  'Live Update promotion must be attempted only on Android 16+.');
+assert.ok(liveUpdate.includes('manager.canPostPromotedNotifications()'),
+  'The app must respect the system promotion capability setting.');
+assert.ok(liveUpdate.includes('isActuallyPromoted(manager)'),
+  'The app must verify actual promotion instead of trusting the permission check.');
+assert.ok(liveUpdate.includes('postFallback(manager, app'),
+  'A normal Android notification must be posted when Live Update promotion is unavailable or rejected.');
+assert.ok(liveUpdate.includes('manager.notify(fallbackId, fallback)'),
+  'Fallback notices must be independently posted in the notification shade.');
+assert.ok(liveUpdate.includes('"error".equals(severity) || "warning".equals(severity)'),
+  'Error and warning notices must stay available until dismissed.');
+assert.ok(liveUpdate.includes('builder.setTimeoutAfter(timeout)'),
+  'Informational and success fallback notices must expire after their reading window.');
+assert.ok(liveUpdate.includes('manager.cancel(LIVE_UPDATE_ID)'),
+  'Dismissing the in-app queue must only clear the Live Update, not erase fallback errors.');
+assert.ok(dismissReceiver.includes('cancelNotification(context, notificationId)'),
+  'The close action must dismiss only the selected fallback or Live Update.');
+assert.ok(bridge.includes('AppNoticeLiveUpdate.show(getContext(), title, message, severity, durationMs)'),
+  'The existing Capacitor bridge must continue routing notices through the native manager.');
+assert.ok(app.includes('subscribeFloatingToast((toast) =>'),
+  'All existing app capsule/toast events must continue through the shared notice bus.');
+assert.ok(app.includes('nativeShowAppLiveUpdateNotice({'),
+  'The shared notice bus must continue forwarding notices to Android.');
+assert.ok(app.includes("'vl-native-api-vault-error'"),
+  'API vault failures must continue entering the shared notice bus.');
+
+console.log('Native status notification Live Update and fallback contract passed.');

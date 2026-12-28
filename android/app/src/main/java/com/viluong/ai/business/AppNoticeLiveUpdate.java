@@ -1,25 +1,31 @@
 package com.viluong.ai.business;
 
-import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 /**
- * Mirrors the app-wide status bus into Android notifications.
- * Android 16+ promotion is attempted when available; a regular system
- * notification is used whenever promotion is unavailable or rejected.
+ * Posts app status notices to HONOR/Android.
+ *
+ * Android 16+ may promote eligible ongoing notices to Live Updates / Live Capsule.
+ * If promotion is unavailable or rejected, a normal Android notification is posted
+ * instead. The fallback remains independently dismissible and is not removed when
+ * the in-app toast queue advances.
  */
 public final class AppNoticeLiveUpdate {
     private static final String CHANNEL_ID = "vl_app_live_updates";
-    private static final int NOTIFICATION_ID = 62026;
+    private static final int LIVE_UPDATE_ID = 62026;
+    private static final int FIRST_FALLBACK_ID = 63000;
+    private static final String EXTRA_NOTIFICATION_ID = "notification_id";
+    private static final AtomicInteger NEXT_FALLBACK_ID = new AtomicInteger(FIRST_FALLBACK_ID);
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
     private static Context lastContext;
     private static final Runnable AUTO_DISMISS = () -> cancelInternal(lastContext);
@@ -29,71 +35,101 @@ public final class AppNoticeLiveUpdate {
     public static synchronized boolean show(Context context, String title, String message, String severity, long durationMs) {
         if (context == null) return false;
         Context app = context.getApplicationContext();
-        if (Build.VERSION.SDK_INT >= 33
-                && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            return false;
-        }
         NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return false;
 
-        String safeTitle = title == null || title.trim().isEmpty() ? "VĨ LƯƠNG BUSINESS" : title.trim();
-        String safeMessage = message == null ? "" : message.trim();
-        String safeSeverity = severity == null ? "info" : severity.trim().toLowerCase(java.util.Locale.ROOT);
-        long timeout = Math.max(5000L, Math.min(15000L, durationMs));
+        final String cleanTitle = title == null || title.trim().isEmpty()
+                ? "VĨ LƯƠNG BUSINESS" : title.trim();
+        final String cleanMessage = message == null ? "" : message.trim();
+        final String cleanSeverity = severity == null ? "info" : severity.trim().toLowerCase();
+        final long timeout = Math.max(5000L, Math.min(15000L, durationMs));
 
         try {
+            ensureChannel(manager);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(
-                        CHANNEL_ID, "Thông báo Vĩ Lương BUSINESS", NotificationManager.IMPORTANCE_DEFAULT);
-                channel.setDescription("Thông báo trạng thái thao tác của Vĩ Lương BUSINESS");
-                channel.setShowBadge(false);
-                manager.createNotificationChannel(channel);
+                NotificationChannel channel = manager.getNotificationChannel(CHANNEL_ID);
+                if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
             }
 
-            Intent open = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
-            PendingIntent content = open == null ? null : PendingIntent.getActivity(
-                    app, 62026, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Intent closeIntent = new Intent(app, AppNoticeDismissReceiver.class)
-                    .setAction(AppNoticeDismissReceiver.ACTION_DISMISS);
-            PendingIntent close = PendingIntent.getBroadcast(
-                    app, 62027, closeIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            HANDLER.removeCallbacks(AUTO_DISMISS);
+            lastContext = app;
 
-            int icon = android.R.drawable.ic_dialog_info;
-            if ("error".equals(safeSeverity) || "warning".equals(safeSeverity)) {
-                icon = android.R.drawable.ic_dialog_alert;
-            } else if ("success".equals(safeSeverity)) {
-                icon = android.R.drawable.checkbox_on_background;
-            }
-
-            // Try the real Android promoted ongoing-notification path first.
+            boolean promotionAllowed = false;
             if (Build.VERSION.SDK_INT >= 36) {
                 try {
-                    manager.notify(NOTIFICATION_ID,
-                            buildNotification(app, safeTitle, safeMessage, icon, content, close, true));
-                    if (isActuallyPromoted(manager)) {
-                        scheduleAutoDismiss(app, timeout);
-                        return true;
-                    }
-                    manager.cancel(NOTIFICATION_ID);
+                    promotionAllowed = manager.canPostPromotedNotifications();
                 } catch (Throwable ignored) {
-                    try { manager.cancel(NOTIFICATION_ID); } catch (Throwable ignoredAgain) {}
+                    // A failed promotion capability check must not block normal notices.
                 }
             }
 
-            // Fallback: a normal Android notification, including on Android 13–15
-            // and HONOR builds that do not promote third-party Live Updates.
-            manager.notify(NOTIFICATION_ID,
-                    buildNotification(app, safeTitle, safeMessage, icon, content, close, false));
-            scheduleAutoDismiss(app, timeout);
+            if (promotionAllowed) {
+                try {
+                    Notification promoted = buildNotification(
+                            app, cleanTitle, cleanMessage, cleanSeverity, LIVE_UPDATE_ID, true, timeout);
+                    manager.notify(LIVE_UPDATE_ID, promoted);
+                    if (isActuallyPromoted(manager)) {
+                        HANDLER.postDelayed(AUTO_DISMISS, timeout);
+                        return true;
+                    }
+                } catch (Throwable ignored) {
+                    // Promotion is optional. Continue with the ordinary notification.
+                }
+                // A permission check is not proof of promotion. Remove any rejected
+                // ongoing candidate before posting the ordinary notification fallback.
+                try { manager.cancel(LIVE_UPDATE_ID); } catch (Throwable ignored) {}
+            }
+
+            postFallback(manager, app, cleanTitle, cleanMessage, cleanSeverity, timeout);
             return true;
+        } catch (SecurityException denied) {
+            // POST_NOTIFICATIONS may be denied by the user or HONOR system policy.
+            return false;
         } catch (Throwable ignored) {
             return false;
         }
     }
 
+    private static void ensureChannel(NotificationManager manager) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID,
+                    "Thông báo Vĩ Lương BUSINESS",
+                    NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setDescription("Thông báo trạng thái thao tác của Vĩ Lương BUSINESS");
+            channel.setShowBadge(false);
+            manager.createNotificationChannel(channel);
+        }
+    }
+
     private static Notification buildNotification(
-            Context app, String title, String message, int icon,
-            PendingIntent content, PendingIntent close, boolean requestPromotion) {
+            Context app,
+            String title,
+            String message,
+            String severity,
+            int notificationId,
+            boolean requestPromotion,
+            long timeout) {
+
+        Intent open = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
+        PendingIntent content = open == null ? null : PendingIntent.getActivity(
+                app, notificationId, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent closeIntent = new Intent(app, AppNoticeDismissReceiver.class)
+                .setAction(AppNoticeDismissReceiver.ACTION_DISMISS)
+                .putExtra(EXTRA_NOTIFICATION_ID, notificationId);
+        PendingIntent close = PendingIntent.getBroadcast(
+                app, notificationId, closeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        int icon = android.R.drawable.ic_dialog_info;
+        if ("error".equals(severity) || "warning".equals(severity)) {
+            icon = android.R.drawable.ic_dialog_alert;
+        } else if ("success".equals(severity)) {
+            icon = android.R.drawable.checkbox_on_background;
+        }
+
         Notification.Builder builder = new Notification.Builder(app, CHANNEL_ID)
                 .setSmallIcon(icon)
                 .setContentTitle(title)
@@ -101,17 +137,40 @@ public final class AppNoticeLiveUpdate {
                 .setStyle(new Notification.BigTextStyle().bigText(message))
                 .setCategory(Notification.CATEGORY_STATUS)
                 .setOnlyAlertOnce(true)
-                .setAutoCancel(!requestPromotion)
+                .setAutoCancel(false)
                 .addAction(new Notification.Action.Builder(null, "Đóng", close).build());
+
         if (content != null) builder.setContentIntent(content);
-        if (requestPromotion) {
+
+        if (requestPromotion && Build.VERSION.SDK_INT >= 36) {
             builder.setOngoing(true);
-            builder.setAutoCancel(false);
             builder.setRequestPromotedOngoing(true);
         } else {
+            // Errors and warnings stay in the notification shade until dismissed.
+            // Informational/success notices expire after their visible reading window.
             builder.setOngoing(false);
+            if (!"error".equals(severity) && !"warning".equals(severity)) {
+                builder.setTimeoutAfter(timeout);
+            }
         }
         return builder.build();
+    }
+
+    private static void postFallback(
+            NotificationManager manager,
+            Context app,
+            String title,
+            String message,
+            String severity,
+            long timeout) {
+        int fallbackId = NEXT_FALLBACK_ID.incrementAndGet();
+        if (fallbackId < FIRST_FALLBACK_ID) {
+            NEXT_FALLBACK_ID.set(FIRST_FALLBACK_ID);
+            fallbackId = NEXT_FALLBACK_ID.incrementAndGet();
+        }
+        Notification fallback = buildNotification(
+                app, title, message, severity, fallbackId, false, timeout);
+        manager.notify(fallbackId, fallback);
     }
 
     private static boolean isActuallyPromoted(NotificationManager manager) {
@@ -120,19 +179,15 @@ public final class AppNoticeLiveUpdate {
             android.service.notification.StatusBarNotification[] active = manager.getActiveNotifications();
             if (active == null) return false;
             for (android.service.notification.StatusBarNotification item : active) {
-                if (item != null && item.getId() == NOTIFICATION_ID
+                if (item != null && item.getId() == LIVE_UPDATE_ID
                         && (item.getNotification().flags & Notification.FLAG_PROMOTED_ONGOING) != 0) {
                     return true;
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            // Treat inability to verify as not promoted and use the ordinary fallback.
+        }
         return false;
-    }
-
-    private static void scheduleAutoDismiss(Context app, long durationMs) {
-        lastContext = app;
-        HANDLER.removeCallbacks(AUTO_DISMISS);
-        HANDLER.postDelayed(AUTO_DISMISS, Math.max(5000L, Math.min(15000L, durationMs)));
     }
 
     public static synchronized void cancel(Context context) {
@@ -140,12 +195,29 @@ public final class AppNoticeLiveUpdate {
         cancelInternal(app);
     }
 
+    static synchronized void cancelNotification(Context context, int notificationId) {
+        Context app = context == null ? lastContext : context.getApplicationContext();
+        if (app == null) return;
+        if (notificationId == LIVE_UPDATE_ID) {
+            cancelInternal(app);
+            return;
+        }
+        try {
+            NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(notificationId);
+        } catch (Throwable ignored) {}
+    }
+
     private static synchronized void cancelInternal(Context context) {
         HANDLER.removeCallbacks(AUTO_DISMISS);
         if (context == null) return;
         try {
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager != null) manager.cancel(NOTIFICATION_ID);
+            if (manager != null) manager.cancel(LIVE_UPDATE_ID);
         } catch (Throwable ignored) {}
+    }
+
+    static String notificationIdExtraKey() {
+        return EXTRA_NOTIFICATION_ID;
     }
 }
