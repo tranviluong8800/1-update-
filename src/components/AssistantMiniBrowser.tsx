@@ -51,6 +51,7 @@ import { lookupProductsPublic } from '../services/publicWebLookup';
 import { isNetworkConnected } from '../services/apiKeyManager';
 import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { speakVietnamese, stopAllSpeech } from '../utils/tts';
+import { audioTaskManager } from '../services/audioTaskManager';
 import {
   appendBrowserHistory,
   BrowserAction,
@@ -1722,10 +1723,23 @@ export const AssistantMiniBrowser = forwardRef<
       }
       voiceRecRef.current = null;
       setVoiceListening(false);
+      audioTaskManager.endListening();
+      audioTaskManager.setVoiceMicStage('IDLE');
+      audioTaskManager.releaseSpeechSession('web-search');
+      return;
+    }
+    const audioState = audioTaskManager.getSnapshot();
+    if (audioState.isListening || audioState.isAssistantSpeaking || audioState.isNotificationSpeaking || audioState.isAlertTtsSpeaking) {
+      showFloatingToast({ severity: 'warning', title: 'Micro đang bận', message: 'Trợ lý hoặc đọc thông báo đang sử dụng âm thanh. Hãy đợi xong rồi tìm kiếm bằng giọng nói.' });
+      return;
+    }
+    if (!audioTaskManager.tryAcquireSpeechSession('web-search')) {
+      showFloatingToast({ severity: 'warning', title: 'Micro đang được sử dụng', message: 'Hãy kết thúc phiên nghe hiện tại trước khi tìm kiếm Web.' });
       return;
     }
     const Ctor = createUnifiedSpeechRecCtor();
     if (!Ctor) {
+      audioTaskManager.releaseSpeechSession('web-search');
       showFloatingToast({
         severity: 'warning',
         title: 'Chưa hỗ trợ micro trình duyệt',
@@ -1734,11 +1748,15 @@ export const AssistantMiniBrowser = forwardRef<
       return;
     }
     try {
+      addressInputRef.current?.blur();
+      setKeyboardInputFocused(false);
       const rec = new Ctor();
       rec.lang = 'vi-VN';
       rec.continuous = false;
       rec.interimResults = true;
       let latest = '';
+      audioTaskManager.beginListening(true);
+      audioTaskManager.setVoiceMicStage('MIC_STARTED');
       rec.onresult = (ev) => {
         let txt = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -1758,10 +1776,16 @@ export const AssistantMiniBrowser = forwardRef<
       rec.onerror = () => {
         setVoiceListening(false);
         voiceRecRef.current = null;
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+        audioTaskManager.releaseSpeechSession('web-search');
       };
       rec.onend = () => {
         setVoiceListening(false);
         voiceRecRef.current = null;
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+        audioTaskManager.releaseSpeechSession('web-search');
         if (latest.trim()) {
           runSearch(latest.trim());
         }
@@ -1771,6 +1795,9 @@ export const AssistantMiniBrowser = forwardRef<
       rec.start();
     } catch {
       setVoiceListening(false);
+      audioTaskManager.endListening();
+      audioTaskManager.setVoiceMicStage('IDLE');
+      audioTaskManager.releaseSpeechSession('web-search');
     }
   }, [runSearch, updateTab, voiceListening]);
 
@@ -1784,6 +1811,9 @@ export const AssistantMiniBrowser = forwardRef<
       }
       voiceRecRef.current = null;
       setVoiceListening(false);
+      audioTaskManager.endListening();
+      audioTaskManager.setVoiceMicStage('IDLE');
+      audioTaskManager.releaseSpeechSession('web-search');
     }
   }, [open]);
 
@@ -2213,7 +2243,7 @@ export const AssistantMiniBrowser = forwardRef<
       {/* Compact mobile-browser address bar: one row only. */}
       {!addressBarCollapsed && (
         <form
-          onSubmit={(e) => { e.preventDefault(); runSearch(activeTab.inputValue); }}
+          onSubmit={(e) => { e.preventDefault(); addressInputRef.current?.blur(); setKeyboardInputFocused(false); runSearch(activeTab.inputValue); }}
           className="vl-web-address-bar shrink-0 flex items-center gap-1.5 px-2 py-2 border-b border-white/35 bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-violet-500/15"
         >
           <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} aria-label="Quay lại" className="p-2 rounded-xl hover:bg-white/55 disabled:opacity-30 shrink-0">
@@ -2256,6 +2286,10 @@ export const AssistantMiniBrowser = forwardRef<
                 <X className="h-4 w-4" />
               </button>
             )}
+            <button type="button" onClick={handleToggleVoiceSearch} aria-label={voiceListening ? "Dừng tìm kiếm bằng giọng nói" : "Tìm kiếm bằng giọng nói"} title={voiceListening ? "Đang nghe" : "Tìm kiếm bằng giọng nói"}
+              className={`shrink-0 rounded-xl px-2.5 py-2 shadow-sm ${voiceListening ? 'bg-rose-600 text-white animate-pulse' : 'bg-white/75 text-sky-700 dark:bg-slate-800 dark:text-sky-300'}`}>
+              {voiceListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </button>
             <button type="submit" aria-label="Tìm kiếm" title="Tìm kiếm"
               disabled={!activeTab.inputValue.trim()}
               className="shrink-0 rounded-xl bg-sky-600 px-2.5 py-2 text-white shadow-sm hover:bg-sky-700 disabled:opacity-35">

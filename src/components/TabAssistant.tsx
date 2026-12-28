@@ -571,6 +571,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
       wakeRecRef.current = null;
       audioTaskManager.endListening();
+      audioTaskManager.releaseSpeechSession('assistant');
     };
 
     const handleVisibility = () => {
@@ -680,6 +681,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     setListening(false);
     setInterimTranscript('');
     applyAudioDucking(false);
+    audioTaskManager.releaseSpeechSession('assistant');
   };
 
   useEffect(() => {
@@ -3399,9 +3401,11 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     if (micPaused) {
       onResumeMic?.();
     }
+    if (!audioTaskManager.tryAcquireSpeechSession('assistant')) return;
     const SpeechRec = createUnifiedSpeechRecCtor();
 
     if (!SpeechRec) {
+      audioTaskManager.releaseSpeechSession('assistant');
       onAddMessage({
         id: `msg-${Date.now()}-mic`,
         role: 'assistant',
