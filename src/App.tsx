@@ -1370,10 +1370,8 @@ export default function App() {
 
     const delta = currentTop - previousTop;
     if (delta > 2) {
-      const reachedBottom = scrollTarget.scrollHeight > scrollTarget.clientHeight + 2
-        && scrollTarget.scrollHeight - scrollTarget.clientHeight - currentTop <= 3;
-      if (reachedBottom) hideBottomNav();
-      else hideBottomNav();
+      // This also hides immediately when the downward content scroll reaches the page end.
+      hideBottomNav();
     } else if (delta < -2) {
       showBottomNavTemporarily();
     }
@@ -1413,16 +1411,18 @@ export default function App() {
       else showBottomNavTemporarily();
     };
 
+    const onTouchCancel = () => { bottomNavTouchStartRef.current = null; };
     const onScroll = (event: Event) => handleBottomNavContentScroll(event);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
     window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
-    window.addEventListener('touchcancel', () => { bottomNavTouchStartRef.current = null; }, { capture: true, passive: true });
+    window.addEventListener('touchcancel', onTouchCancel, { capture: true, passive: true });
 
     return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('touchstart', onTouchStart, true);
       window.removeEventListener('touchend', onTouchEnd, true);
+      window.removeEventListener('touchcancel', onTouchCancel, true);
       clearBottomNavIdleTimer();
       bottomNavTouchStartRef.current = null;
     };
