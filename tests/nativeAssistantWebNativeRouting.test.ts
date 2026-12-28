@@ -16,14 +16,19 @@ const shell = readFileSync(
   'utf8',
 );
 
-assert.ok(app.includes('const handleNativeTabSelect = (tabId: TabId) =>'));
-assert.ok(app.includes("if (tabId !== 'web' && tabId !== 'assistant') return;"));
-assert.ok(app.includes('!isNativeAndroid() || !googleProfile?.uid || !businessHydrationReady'));
-assert.ok(app.includes('nativeOpenNativeShell(googleProfile.uid, {'));
-assert.ok(app.includes('}, tabId).then((opened) =>'));
-assert.ok(app.includes('nativeShellOpeningRef.current = false;'));
+const tabHandlerStart = app.indexOf('const handleNativeTabSelect = (tabId: TabId) =>');
+const tabHandlerEnd = app.indexOf('// Android\\'s native service is the sole owner', tabHandlerStart);
+const tabHandler = app.slice(tabHandlerStart, tabHandlerEnd);
+assert.ok(tabHandler.includes('handleSelectTab(tabId);'),
+  'Web and Assistant navigation must select tabs inside the original React shell.');
+assert.ok(!tabHandler.includes('nativeOpenNativeShell'),
+  'Tapping Web or Assistant must never replace the React screen with the separate Native Shell.');
+assert.ok(!tabHandler.includes('setBusinessHydrationReady(false)'),
+  'Changing Web/Assistant tabs must not suspend React business hydration.');
 assert.ok(app.includes('onClick={() => handleNativeTabSelect(tab.id)}'));
 assert.ok(app.includes('handleNativeTabSelect(tab.id);'));
+assert.ok(app.includes("activeTab === 'assistant'") && app.includes("activeTab === 'web'"),
+  'The existing React Assistant and Web tab content must remain the tab destinations.');
 
 assert.ok(bridge.includes("tab?: 'web' | 'assistant'"));
 assert.ok(bridge.includes('ViLuongBridge.openNativeShell(tab ? { uid: normalizedUid, tab } : { uid: normalizedUid })'));
