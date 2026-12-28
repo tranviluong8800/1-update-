@@ -1010,9 +1010,12 @@ export async function printOrderViaBluetooth(params: {
   }
 
   const singlePayload = await buildOrderEscPosPayload(order, ownerName, options);
-  const fullPayload = options.copies === 2
-    ? new Uint8Array([...singlePayload, ...singlePayload])
-    : singlePayload;
+  let fullPayload = singlePayload;
+  if (options.copies === 2) {
+    fullPayload = new Uint8Array(singlePayload.length * 2);
+    fullPayload.set(singlePayload, 0);
+    fullPayload.set(singlePayload, singlePayload.length);
+  }
 
   // 1. Native Capacitor Android ESC/POS Socket Print
   const bridge = getBridge();
