@@ -386,8 +386,6 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
             </p>
           </div>
         </div>
-
-}
       </div>
 
       <div className="app-card-muted rounded-2xl border border-sky-300/40 p-3 space-y-1">
