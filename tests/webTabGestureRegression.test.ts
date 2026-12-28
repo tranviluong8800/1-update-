@@ -7,6 +7,7 @@ const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8'
 const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const audioManager = readFileSync('src/services/audioTaskManager.ts', 'utf8');
+const audioCoordinator = readFileSync('android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java', 'utf8');
 assert.match(app, /if \(activeTabRef\.current === 'web'\) \{[\s\S]*?setBottomNavAutoHidden\(false\);[\s\S]*?return;/, 'Web tab must bypass bottom-navigation auto-hide.');
 assert.match(app, /if \(activeTabRef\.current === 'web'\) return;/, 'Web tab must not schedule a timer that hides the seven-tab bar.');
 assert.match(app, /vl-native-web-tab-swipe/, 'React must receive native WebView horizontal swipe events.');
@@ -27,7 +28,9 @@ assert.match(miniBrowser, /Tìm kiếm bằng giọng nói/, 'Web address bar mu
 assert.match(miniBrowser, /audioTaskManager\.tryAcquireSpeechSession\('web-search'\)/, 'Web voice search must acquire the shared speech-session lock.');
 assert.match(assistant, /audioTaskManager\.tryAcquireSpeechSession\('assistant'\)/, 'Assistant voice recognition must use the same exclusive speech-session lock.');
 assert.match(audioManager, /speechSessionOwner: 'assistant' \| 'web-search' \| null/, 'Audio manager must track the exclusive speech-session owner.');
-assert.match(miniBrowser, /audioState\.isNotificationSpeaking \|\| audioState\.isAlertTtsSpeaking/, 'Web voice search must wait while notification or alert TTS is speaking.');
+assert.match(miniBrowser, /Native AudioCoordinator is the single microphone arbiter/, 'Web voice search must defer mic arbitration to the native single-owner coordinator.');
+assert.match(audioCoordinator, /if \(isNotificationAudioBlockingMicrophone\(\)\)[\s\S]*?notificationTtsWaitRetries \+ 1/, 'Native Web voice recognition must wait for notification TTS and its echo cooldown before opening the mic.');
+assert.match(audioCoordinator, /if \(nativeTtsSpeaking\) \{\s*stopCurrentUtteranceOnlyOnMain\(\);/, 'Native Web voice recognition must stop assistant TTS before capturing speech.');
 assert.match(miniBrowser, /addressInputRef\.current\?\.blur\(\); setKeyboardInputFocused\(false\); runSearch\(activeTab\.inputValue\);/, 'Submitting a search must dismiss the keyboard before navigating.');
 
 assert.match(activity, /installBrowserBackConfirmation/, 'MainActivity must install AndroidX Back dispatcher handling.');
