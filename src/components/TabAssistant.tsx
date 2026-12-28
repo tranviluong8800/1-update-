@@ -2311,23 +2311,29 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               } catch { /* Use the explicitly configured fallback city. */ }
             }
           }
+          const manualLocation = settings.manualWeatherLocation?.trim() || '';
+          const intentLocation = String(localIntent.locationLabel || '').trim();
+          const usingFallbackCity = !userNamedOtherPlace && !gpsCoords && !manualLocation && !intentLocation;
           const preferredLabel = userNamedOtherPlace
-            ? localIntent.locationLabel
-            : settings.manualWeatherLocation?.trim() || localIntent.locationLabel;
+            ? intentLocation
+            : manualLocation || intentLocation || (usingFallbackCity ? 'TP. Hồ Chí Minh, Việt Nam' : '');
           const weatherReply = await fetchLiveWeatherVietnam(
             preferredLabel,
             localIntent.rawQuery,
             gpsCoords
           );
+          const finalWeatherReply = usingFallbackCity
+            ? 'GPS chưa sẵn sàng, em dùng TP. Hồ Chí Minh làm địa điểm dự phòng. ' + weatherReply
+            : weatherReply;
           onAddMessage({
             id: `msg-${Date.now()}-w`,
             role: 'assistant',
-            text: weatherReply,
+            text: finalWeatherReply,
             timestamp: new Date().toISOString(),
             actionSummary: 'Thời tiết trực tiếp',
           });
           if (settings.assistantEnabled && settings.assistantReadAloud) {
-            speakAndGlow(weatherReply, false);
+            speakAndGlow(finalWeatherReply, false);
           }
         } catch (err: unknown) {
           const errMsg =
