@@ -429,7 +429,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (updateCountdown()) {
         window.clearInterval(interval);
       }
-    }, 500);
+    }, 1000);
     return () => window.clearInterval(interval);
   }, [isTabActive, playerState.music.endedAtMs, playerState.music.currentTrack, playerState.music.isPlaying, playerState.music.isLoading]);
 
@@ -463,7 +463,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (updateCountdown()) {
         window.clearInterval(interval);
       }
-    }, 500);
+    }, 1000);
     return () => window.clearInterval(interval);
   }, [isTabActive, playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
 
