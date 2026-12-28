@@ -1523,7 +1523,7 @@ export function isInformationalWebQuery(rawQuery: string): boolean {
 }
 
 const PRODUCT_CATEGORY_KEYWORDS = [
-  'giay dep', 'giay', 'dep', 'tui xach', 'balo', 'ba lo', 'vali',
+  'giay dep', 'giay', 'tui xach', 'balo', 'ba lo', 'vali',
   'may moc', 'may ep', 'may may', 'may cat', 'may dap', 'may dong',
   'may go', 'may chan', 'may be', 'may chong', 'may in', 'may hut',
   'may nen khi', 'may lam giay', 'may lam tui', 'may lam de',
@@ -1557,18 +1557,13 @@ export function isProductSearchIntent(rawQuery: string): boolean {
   const q = stripAccentsLower(rawQuery || '').replace(/[^a-z0-9]+/g, ' ').trim();
   if (!q) return false;
 
-  const hasProductCategory = PRODUCT_CATEGORY_KEYWORDS.some((keyword) =>
-    q.includes(keyword)
-  );
-  const hasExplicitPurchaseIntent = EXPLICIT_PRODUCT_PURCHASE_KEYWORDS.some((keyword) =>
-    q.includes(keyword)
-  );
-  const isInformationOnly = PRODUCT_INFORMATION_ONLY_KEYWORDS.some((keyword) =>
-    q.includes(keyword)
-  );
+  const hasKeyword = (keyword: string) => (` ${q} `).includes(` ${keyword} `);
+  const hasProductCategory = PRODUCT_CATEGORY_KEYWORDS.some(hasKeyword);
+  const hasExplicitPurchaseIntent = EXPLICIT_PRODUCT_PURCHASE_KEYWORDS.some(hasKeyword);
+  const isInformationOnly = PRODUCT_INFORMATION_ONLY_KEYWORDS.some(hasKeyword);
 
   if (isInformationOnly && !hasExplicitPurchaseIntent) return false;
-  return hasProductCategory || (hasExplicitPurchaseIntent && hasProductCategory);
+  return hasProductCategory;
 }
 
 export function shouldAutoSpeakBrowserResult(rawText: string): boolean {
