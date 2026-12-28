@@ -43,6 +43,27 @@ final class NativeRecordConflictPolicy {
         return new Decision(false, "safe_to_apply");
     }
 
+    /** Strict mode for bulk restores: unversioned snapshots cannot replace known Room state. */
+    static Decision inspectSnapshot(JSONObject current, JSONObject incoming) throws JSONException {
+        Decision normal = inspect(current, incoming);
+        if (normal.conflict || current == null || samePayload(current, incoming)) return normal;
+        long currentVersion = number(current, "version", 0L);
+        long incomingVersion = number(incoming, "version", 0L);
+        long currentUpdatedAt = timestamp(current, "updatedAt");
+        long incomingUpdatedAt = timestamp(incoming, "updatedAt");
+        if (currentVersion > 0L && incomingVersion <= 0L) {
+            return new Decision(true, "incoming_missing_version");
+        }
+        if (currentUpdatedAt > 0L && incomingUpdatedAt <= 0L) {
+            return new Decision(true, "incoming_missing_timestamp");
+        }
+        if (currentVersion <= 0L && incomingVersion <= 0L
+                && currentUpdatedAt <= 0L && incomingUpdatedAt <= 0L) {
+            return new Decision(true, "legacy_unversioned_divergence");
+        }
+        return normal;
+    }
+
     static long nextVersion(JSONObject current, JSONObject incoming) {
         long currentVersion = current == null ? 0L : number(current, "version", 0L);
         long requestedVersion = incoming == null ? 0L : number(incoming, "version", 0L);
