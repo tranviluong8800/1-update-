@@ -43,19 +43,19 @@ public final class NativeBrowserCommandRouter {
     private static String cleanQuery(String raw) {
         String q = raw == null ? "" : raw.trim();
         q = q.replaceFirst(
-            "(?i)^(?:ok\\\\s+trợ\\\\s+lý|ok\\\\s+tro\\\\s+ly|hey\\\\s+vĩ\\\\s+lương|hey\\\\s+vi\\\\s+luong|trợ\\\\s+lý\\\\s+ơi|tro\\\\s+ly\\\\s+oi|em\\\\s+ơi|vi\\\\s+luong)[,\\\\s]*", ""
+            "(?i)^(?:ok\\s+trợ\\s+lý|ok\\s+tro\\s+ly|hey\\s+vĩ\\s+lương|hey\\s+vi\\s+luong|trợ\\s+lý\\s+ơi|tro\\s+ly\\s+oi|em\\s+ơi|vi\\s+luong)[,\\s]*", ""
         );
         q = q.replaceFirst(
-            "(?i)^(?:hãy|hay|vui lòng|vui long|làm ơn|lam on)?\\\\s*(?:tìm kiếm|tim kiem|tìm giúp anh|tim giup anh|tìm giùm anh|tim gium anh|tìm giúp em|tim giup em|tìm giúp tôi|tim giup toi|tìm giúp|tim giup|tìm giùm|tim gium|tìm hiểu|tim hieu|tra cứu|tra cuu|so sánh giá|so sanh gia|tìm xem|tim xem|tìm|tim|search|kiếm|kiem)\\\\s+", ""
+            "(?i)^(?:hãy|hay|vui lòng|vui long|làm ơn|lam on)?\\s*(?:tìm kiếm|tim kiem|tìm giúp anh|tim giup anh|tìm giùm anh|tim gium anh|tìm giúp em|tim giup em|tìm giúp tôi|tim giup toi|tìm giúp|tim giup|tìm giùm|tim gium|tìm hiểu|tim hieu|tra cứu|tra cuu|so sánh giá|so sanh gia|tìm xem|tim xem|tìm|tim|search|kiếm|kiem)\\s+", ""
         );
         q = q.replaceFirst(
-            "(?i)^(?:những nơi bán|nhung noi ban|nơi bán|noi ban|chỗ bán|cho ban|cửa hàng bán|cua hang ban|shop bán|shop ban|website bán|website ban|trang web bán|trang web ban|web bán|web ban|mua|xem)\\\\s+", ""
+            "(?i)^(?:những nơi bán|nhung noi ban|nơi bán|noi ban|chỗ bán|cho ban|cửa hàng bán|cua hang ban|shop bán|shop ban|website bán|website ban|trang web bán|trang web ban|web bán|web ban|mua|xem)\\s+", ""
         );
         q = q.replaceFirst(
-            "(?i)\\\\s+(?:trên|tren|ở|o|tại|tai)\\\\s+(?:shopee|lazada|tiktok\\\\s*shop|tiktok|sendo|youtube|google|tiki|chợ\\\\s*tốt|cho\\\\s*tot|web|website|mạng|mang|các\\\\s*sàn|cac\\\\s*san)$", ""
+            "(?i)\\s+(?:trên|tren|ở|o|tại|tai)\\s+(?:shopee|lazada|tiktok\\s*shop|tiktok|sendo|youtube|google|tiki|chợ\\s*tốt|cho\\s*tot|web|website|mạng|mang|các\\s*sàn|cac\\s*san)$", ""
         );
         q = q.replaceFirst(
-            "(?i)\\\\s+(?:cho anh lương|cho anh|cho em|cho tôi|cho mình|giúp anh|giúp em|giúp tôi|nhé|nha|đi|với)$", ""
+            "(?i)\\s+(?:cho anh lương|cho anh|cho em|cho tôi|cho mình|giúp anh|giúp em|giúp tôi|nhé|nha|đi|với)$", ""
         );
         return q.replaceAll("[?.!,]+$", "").trim();
     }
