@@ -3605,7 +3605,8 @@ export default function App() {
 
   // Part 4: Daily 23:00 Automatic Backup Scheduler (zero trash files)
   useEffect(() => {
-    if (settings.autoBackupEnabled === false) return;
+    // Android Native WorkManager owns the 23:00 backup schedule; avoid a duplicate WebView timer.
+    if (isNativeAndroid() || settings.autoBackupEnabled === false) return;
     const checkSchedule = () => {
       const now = new Date();
       const targetHour = settings.autoBackupHour ?? 23;
