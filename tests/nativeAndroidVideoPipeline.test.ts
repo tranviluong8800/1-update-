@@ -49,9 +49,18 @@ assert.match(activity, /@Override protected void onStop\(\)[\s\S]*?if \(!isChang
   'Rotation must not detach the native video surface as if playback were being closed.');
 assert.match(service, /@Override public void onTaskRemoved\(@Nullable Intent rootIntent\)[\s\S]*?super\.onTaskRemoved\(rootIntent\)/,
   'Removing the app task from Recents must not stop an active direct-video MediaSession; explicit Stop remains the user stop path.');
-assert.match(service, /@Override public void onTaskRemoved\(@Nullable Intent rootIntent\)[\s\S]*?super\.onTaskRemoved\(rootIntent\)\s*\}/,
+assert.match(service, /@Override public void onTaskRemoved\(@Nullable Intent rootIntent\)[\s\S]*?super\.onTaskRemoved\(rootIntent\);\s*\}/,
   'Task removal must leave the active Media3 session running instead of stopping the video.');
 assert.match(activity, /@Override protected void onDestroy\(\)[\s\S]*?params\.screenBrightness = initialScreenBrightness/,
   "Destroying the native video Activity must restore the user's previous screen brightness.");
 
-console.log('Native Android video pipeline and rotation lifecycle contract: 18 assertions passed.');
+assert.match(service, /if \("vl\\.media\\.OPEN_LOCAL"\.equals\(action\)\)\s*\{\s*startLocalMedia\(intent\);/,
+  'Android external file-open intents must enter the Media3 local-media path.');
+assert.match(service, /private void startLocalMedia\(Intent intent\)[\s\S]*?Uri uri = intent\.getData\(\)[\s\S]*?new MediaItem\.Builder\(\)[\s\S]*?\.setUri\(uri\)[\s\S]*?\.setMimeType\(mimeType\)[\s\S]*?replaceQueue\(/,
+  'Local audio/video must use the same service-owned Media3 player through the caller-granted content URI.');
+assert.match(activity, /openIncomingLocalMedia\(getIntent\(\)\)[\s\S]*?private void openIncomingLocalMedia\([\s\S]*?Intent\.ACTION_VIEW[\s\S]*?Intent\.ACTION_SEND[\s\S]*?FLAG_GRANT_READ_URI_PERMISSION[\s\S]*?startForegroundService\(serviceIntent\)/,
+  'The native player Activity must forward Android VIEW/SEND file intents to the shared Media3 service with read access.');
+assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"\s+android:exported="true"[\s\S]*?android\.intent\.action\.VIEW[\s\S]*?android\.intent\.category\.DEFAULT[\s\S]*?android:scheme="content" android:mimeType="video\/\*"[\s\S]*?android:scheme="content" android:mimeType="audio\/\*"/,
+  'The native player must be offered by Android as an app for local audio and video files.');
+
+console.log('Native Android video pipeline, local media and rotation lifecycle contract passed.');
