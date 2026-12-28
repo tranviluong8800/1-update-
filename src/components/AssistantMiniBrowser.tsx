@@ -944,10 +944,15 @@ export const AssistantMiniBrowser = forwardRef<
           // receives JSON only and continues rendering the existing result UI.
           const nativeResponse = await nativeFetchPublicWebUrl(endpoint, 12000);
           if (ctrl.signal.aborted) return;
-          if (!nativeResponse.ok || !nativeResponse.body) {
-            throw new Error(nativeResponse.error || `HTTP ${nativeResponse.status}`);
+          if (nativeResponse.ok && nativeResponse.body) {
+            data = JSON.parse(nativeResponse.body) as BrowserSearchApiResponse;
+          } else {
+            // Keep the existing web transport as a recovery path if Android's
+            // native HTTP stack cannot reach a particular configured endpoint.
+            const fallbackResponse = await fetch(endpoint, { signal: ctrl.signal });
+            if (!fallbackResponse.ok) throw new Error(nativeResponse.error || `HTTP ${nativeResponse.status}`);
+            data = (await fallbackResponse.json()) as BrowserSearchApiResponse;
           }
-          data = JSON.parse(nativeResponse.body) as BrowserSearchApiResponse;
         } else {
           const resp = await fetch(endpoint, { signal: ctrl.signal });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
