@@ -3,7 +3,6 @@ package com.viluong.ai.business;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.graphics.Color;
-import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -30,6 +29,11 @@ final class NativeVideoSurfaceHost {
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
     private boolean released;
+    private boolean hasLastRect;
+    private float lastCssLeft;
+    private float lastCssTop;
+    private float lastCssWidth;
+    private float lastCssHeight;
 
     NativeVideoSurfaceHost(MainActivity activity) {
         this.activity = activity;
@@ -94,6 +98,11 @@ final class NativeVideoSurfaceHost {
             hide();
             return;
         }
+        lastCssLeft = cssLeft;
+        lastCssTop = cssTop;
+        lastCssWidth = cssWidth;
+        lastCssHeight = cssHeight;
+        hasLastRect = true;
         WebView webView = activity.getBridge() == null ? null : activity.getBridge().getWebView();
         if (webView == null || webView.getVisibility() != View.VISIBLE) {
             hide();
@@ -131,8 +140,19 @@ final class NativeVideoSurfaceHost {
     }
 
     void hide() {
+        hasLastRect = false;
+        hideTemporarily();
+    }
+
+    void hideTemporarily() {
         if (!released && playerView.getVisibility() != View.GONE) {
             playerView.setVisibility(View.GONE);
+        }
+    }
+
+    void refreshLastPosition() {
+        if (!released && hasLastRect) {
+            update(lastCssLeft, lastCssTop, lastCssWidth, lastCssHeight, true);
         }
     }
 
