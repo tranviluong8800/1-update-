@@ -129,19 +129,19 @@ public final class NativeAssistantPlugin extends Plugin {
                 utcDate.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
                 String todayUtc = utcDate.format(new java.util.Date());
 
-                long revenueToday = 0L;
-                long totalDebt = 0L;
+                double revenueToday = 0d;
+                double totalDebt = 0d;
                 for (JSONObject order : repository.orders(requestedUid)) {
                     String createdAt = order.optString("createdAt", "");
                     if (createdAt.length() >= 10 && todayUtc.equals(createdAt.substring(0, 10))) {
-                        revenueToday += Math.round(order.optDouble("totalPrice", 0d));
+                        revenueToday += order.optDouble("totalPrice", 0d);
                     }
-                    totalDebt += Math.round(Math.max(0d, order.optDouble("remainingAmount", 0d)));
+                    totalDebt += Math.max(0d, order.optDouble("remainingAmount", 0d));
                 }
 
-                long stockCount = 0L;
+                double stockCount = 0d;
                 for (JSONObject item : repository.inventory(requestedUid)) {
-                    stockCount += Math.round(item.optDouble("stock", 0d));
+                    stockCount += item.optDouble("stock", 0d);
                 }
 
                 org.json.JSONArray customerRows = new org.json.JSONArray();
