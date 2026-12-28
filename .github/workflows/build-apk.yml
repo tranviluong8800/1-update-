@@ -233,6 +233,9 @@ jobs:
       - name: Test Internet Archive licensed Media3 source routing
         run: bun test tests/internetArchiveMediaSource.test.ts
 
+      - name: Test assistant tab press-and-hold mic activation
+        run: bun test tests/assistantHeaderLongPress.test.ts
+
       - name: Type-check & build web bundle
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY || vars.VITE_FIREBASE_API_KEY || 'AIzaSyAM7B07_Rvbl6Zu-r7P99T5um7_eM9JaRI' }}
