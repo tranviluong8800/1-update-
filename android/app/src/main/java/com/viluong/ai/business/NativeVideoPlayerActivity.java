@@ -126,6 +126,9 @@ public final class NativeVideoPlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        // Ensure hardware volume buttons adjust the active Media3 music stream on
+        // vendor ROMs that otherwise attach them to the notification/ring stream.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         initialScreenBrightness = getWindow().getAttributes().screenBrightness;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -580,6 +583,19 @@ public final class NativeVideoPlayerActivity extends Activity {
             refreshPictureInPictureParams();
         }
     }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // HONOR/MagicOS can restore system bars when the Activity regains focus
+        // after a video surface/rotation transition. Reapply only while immersive
+        // mode is enabled; explicit user exit remains respected.
+        if (hasFocus && immersive && root != null) {
+            handler.removeCallbacks(reapplyImmersiveMode);
+            handler.postDelayed(reapplyImmersiveMode, 120L);
+        }
+    }
+
+    private final Runnable reapplyImmersiveMode = this::enterImmersiveMode;
 
     @Override protected void onStart() {
         super.onStart();
