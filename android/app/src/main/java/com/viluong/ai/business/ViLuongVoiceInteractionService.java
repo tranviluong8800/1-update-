@@ -79,6 +79,12 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     @SuppressWarnings("deprecation")
     public static void launchAssistantUi(Context context, String triggerSource, String remainder) {
         if (context == null) return;
+        // Load persisted switches before evaluating a cold-start keyguard launch.
+        // Static defaults are not authoritative after Android recreates this process.
+        AiForegroundService.loadConfig(context);
+        if (!AiForegroundService.assistantMasterEnabled) {
+            return;
+        }
         KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = km != null && km.isKeyguardLocked();
 
@@ -98,7 +104,6 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         } catch (Exception ignored) {
         }
 
-        AiForegroundService.loadConfig(context);
         AiForegroundService.startMicForegroundFromVoiceInteraction(context);
         AiForegroundService.setWakeListenerPaused(true);
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(context);
