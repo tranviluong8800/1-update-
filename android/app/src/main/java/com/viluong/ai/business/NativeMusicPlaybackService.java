@@ -1,6 +1,7 @@
 package com.viluong.ai.business;
 
 import android.content.Intent;
+import android.content.Context;
 import android.app.PendingIntent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -17,7 +18,11 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.common.text.CueGroup;
+import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
@@ -72,6 +77,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     private boolean appDucked = false;
     private boolean publishByUser = false;
     private NativeVideoTranslationEngine videoTranslationEngine;
+    private NativeVideoPcmTapAudioProcessor videoPcmTap;
     private boolean subtitleTranslationEnabled = false;
     private float originalVideoVolume = 1f;
     private long lastPersistAtMs = 0L;
@@ -111,9 +117,30 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
         @Override public void onCues(CueGroup cueGroup) {
             if (!"video".equals(channel) || !subtitleTranslationEnabled || videoTranslationEngine == null) return;
+            boolean receivedText = false;
             for (androidx.media3.common.text.Cue cue : cueGroup.cues) {
-                if (cue.text != null) videoTranslationEngine.onSubtitleCue(cue.text.toString());
+                if (cue.text != null && !cue.text.toString().trim().isEmpty()) {
+                    receivedText = true;
+                    videoTranslationEngine.onSubtitleCue(cue.text.toString());
+                }
             }
+            if (receivedText) videoTranslationEngine.setAsrEnabled(false);
+        }
+
+        @Override public void onTracksChanged(androidx.media3.common.Tracks tracks) {
+            if (videoTranslationEngine == null || !"video".equals(channel) || !subtitleTranslationEnabled) return;
+            boolean hasSelectedTextTrack = false;
+            for (androidx.media3.common.Tracks.Group group : tracks.getGroups()) {
+                if (group.getType() != C.TRACK_TYPE_TEXT) continue;
+                for (int i = 0; i < group.length; i++) {
+                    if (group.isTrackSupported(i) && group.isTrackSelected(i)) {
+                        hasSelectedTextTrack = true;
+                        break;
+                    }
+                }
+                if (hasSelectedTextTrack) break;
+            }
+            videoTranslationEngine.setAsrEnabled(!hasSelectedTextTrack);
         }
 
         @Override public void onEvents(Player ignored, Player.Events events) {
@@ -134,7 +161,27 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         trackSelector.setParameters(trackSelector.buildUponParameters()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setSelectUndeterminedTextLanguage(true));
-        player = new ExoPlayer.Builder(this)
+        videoPcmTap = new NativeVideoPcmTapAudioProcessor(pcm16 -> {
+            NativeVideoTranslationEngine engine = videoTranslationEngine;
+            if (engine != null && "video".equals(channel)) engine.onAudioPcm16Mono(pcm16);
+        });
+        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this) {
+            @Override
+            protected AudioSink buildAudioSink(
+                Context context,
+                boolean enableFloatOutput,
+                boolean enableAudioTrackPlaybackParams,
+                boolean enableOffload
+            ) {
+                return new DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
+                    .setAudioProcessors(new AudioProcessor[] { videoPcmTap })
+                    .build();
+            }
+        };
+        player = new ExoPlayer.Builder(this, renderersFactory)
             .setTrackSelector(trackSelector)
             .build();
 
