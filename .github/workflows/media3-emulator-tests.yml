@@ -57,7 +57,9 @@ jobs:
             find "$SDK_ROOT" -maxdepth 4 -name sdkmanager -print || true
             exit 1
           fi
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" --channel=3 \
             "platforms;android-37.0" \
             "build-tools;37.0.0" \
