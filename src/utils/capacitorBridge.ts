@@ -694,6 +694,7 @@ export interface ViLuongBridgePlugin {
   cancelEmbeddedBrowserTranslation?: () => Promise<{ ok: boolean }>;
   filterBrowserResults?: (options: { resultsJson: string; filtersJson: string }) => Promise<{ ok: boolean; resultsJson?: string; count?: number; error?: string }>;
   getBrowserDownloadHistory?: () => Promise<{ ok: boolean; itemsJson?: string; error?: string }>;
+  syncBrowserTabs?: (options: { activeTabId: string; tabsJson: string }) => Promise<{ ok: boolean; activeTabId?: string; tabCount?: number; error?: string }>;
   resolveAssistantBrowserCommand?: (options: { rawText: string; browserOpen: boolean; currentQuery: string; currentSource: string; customSourcesJson: string }) => Promise<{ handled: boolean; actionJson?: string; error?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
@@ -2375,6 +2376,16 @@ export async function nativeResolveAssistantBrowserCommand(
   } catch {
     return null;
   }
+}
+
+export async function nativeSyncBrowserTabs(activeTabId: string, tabs: unknown[]): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.syncBrowserTabs || !Array.isArray(tabs)) return false;
+  try {
+    const tabsJson = JSON.stringify(tabs);
+    if (!tabsJson || tabsJson.length > 1024 * 1024) return false;
+    const result = await ViLuongBridge.syncBrowserTabs({ activeTabId, tabsJson });
+    return Boolean(result?.ok);
+  } catch { return false; }
 }
 
 export async function nativeGetBrowserDownloadHistory(): Promise<Array<Record<string, unknown>>> {
