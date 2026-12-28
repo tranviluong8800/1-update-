@@ -939,6 +939,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handleWebTextToAssistant = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string }>).detail;
+      if (typeof detail?.text !== 'string' || !detail.text.trim()) return;
+      setVisitedTabs((previous) => previous.includes('assistant') ? previous : [...previous, 'assistant']);
+      setActiveTab('assistant');
+    };
+    window.addEventListener('vl-web-text-to-assistant', handleWebTextToAssistant);
+    return () => window.removeEventListener('vl-web-text-to-assistant', handleWebTextToAssistant);
+  }, []);
+
+  useEffect(() => {
     const handleWebImageToOrder = (event: Event) => {
       const detail = (event as CustomEvent<{ url?: string; title?: string }>).detail;
       if (!detail?.url || !/^https?:\/\//i.test(detail.url)) return;
