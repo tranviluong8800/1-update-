@@ -787,6 +787,19 @@ export interface NativeDataMigrationPlugin {
     businessSnapshotReady: boolean;
     businessDeletedIds: { orders: string[]; customers: string[]; inventory: string[] };
   }>;
+  getNativeBusinessSnapshot: (options: { uid: string }) => Promise<{
+    uid: string;
+    orders: Array<Record<string, unknown>>;
+    customers: Array<Record<string, unknown>>;
+    inventory: Array<Record<string, unknown>>;
+  }>;
+  saveNativeOrder: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
+  recordNativeOrderPayment: (options: { uid: string; orderId: string; receipt: Record<string, unknown> }) => Promise<{ saved: boolean; record: Record<string, unknown> }>;
+  deleteNativeOrder: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
+  saveNativeCustomer: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
+  deleteNativeCustomer: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
+  saveNativeInventoryItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
+  deleteNativeInventoryItem: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
 }
 
 export async function nativeConsumePendingNativeShellTab(): Promise<string> {
@@ -833,6 +846,55 @@ export async function nativeSyncBusinessRecordsToRoom(uid: string, records: {
     replaceExisting,
   });
   return Boolean(result?.synced);
+}
+
+/** Native-authoritative sales CRUD. These methods preserve the React UI and execute business rules in Room. */
+export async function nativeGetBusinessSnapshotFromRoom(uid: string) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.getNativeBusinessSnapshot({ uid: normalizedUid });
+}
+
+export async function nativeSaveOrderToRoom(uid: string, record: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.saveNativeOrder({ uid: normalizedUid, record });
+}
+
+export async function nativeRecordOrderPaymentInRoom(uid: string, orderId: string, receipt: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.recordNativeOrderPayment({ uid: normalizedUid, orderId, receipt });
+}
+
+export async function nativeDeleteOrderFromRoom(uid: string, id: string) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.deleteNativeOrder({ uid: normalizedUid, id });
+}
+
+export async function nativeSaveCustomerToRoom(uid: string, record: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.saveNativeCustomer({ uid: normalizedUid, record });
+}
+
+export async function nativeDeleteCustomerFromRoom(uid: string, id: string) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.deleteNativeCustomer({ uid: normalizedUid, id });
+}
+
+export async function nativeSaveInventoryItemToRoom(uid: string, record: Record<string, unknown>) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.saveNativeInventoryItem({ uid: normalizedUid, record });
+}
+
+export async function nativeDeleteInventoryItemFromRoom(uid: string, id: string) {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
+  return NativeDataMigration.deleteNativeInventoryItem({ uid: normalizedUid, id });
 }
 
 /** Tell native startup that React has rendered its first frame and completed app readiness. */

@@ -518,6 +518,158 @@ public class NativeDataMigrationPlugin extends Plugin {
         return row;
     }
 
+
+    /**
+     * Native sales CRUD facade used by the retained React screens.
+     * Business rules (stock, customer aggregates, payment ledger and deletion
+     * guards) stay in NativeSalesRepository; React remains the presentation layer.
+     */
+    private JSONObject findNativeSalesRecord(List<JSONObject> rows, String id) {
+        if (rows == null || id == null) return null;
+        for (JSONObject row : rows) {
+            if (row != null && id.equals(row.optString("id", "").trim())) return row;
+        }
+        return null;
+    }
+
+    @PluginMethod
+    public void getNativeBusinessSnapshot(PluginCall call) {
+        String uid = normalizedUid(call);
+        if (uid == null) { call.reject("Thiếu UID tài khoản Firebase hợp lệ."); return; }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            JSObject response = new JSObject();
+            response.put("orders", new JSONArray(repository.orders(uid)));
+            response.put("customers", new JSONArray(repository.customers(uid)));
+            response.put("inventory", new JSONArray(repository.inventory(uid)));
+            response.put("uid", uid);
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void saveNativeOrder(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject value = call.getObject("record");
+        if (uid == null || value == null) { call.reject("Thiếu UID hoặc đơn hàng."); return; }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            JSONObject order = new JSONObject(value.toString());
+            repository.saveOrder(uid, order);
+            JSONObject saved = findNativeSalesRecord(repository.orders(uid), order.optString("id", ""));
+            JSObject response = new JSObject();
+            response.put("saved", saved != null);
+            if (saved != null) response.put("record", saved);
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void recordNativeOrderPayment(PluginCall call) {
+        String uid = normalizedUid(call);
+        String orderId = call.getString("orderId");
+        JSObject receipt = call.getObject("receipt");
+        if (uid == null || orderId == null || orderId.trim().isEmpty() || receipt == null) {
+            call.reject("Thiếu UID, mã đơn hoặc khoản thu."); return;
+        }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            JSONObject saved = repository.recordPayment(uid, orderId.trim(), new JSONObject(receipt.toString()));
+            JSObject response = new JSObject();
+            response.put("saved", true);
+            response.put("record", saved);
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void deleteNativeOrder(PluginCall call) {
+        String uid = normalizedUid(call);
+        String id = call.getString("id");
+        if (uid == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu UID hoặc mã đơn hàng."); return;
+        }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            boolean found = findNativeSalesRecord(repository.orders(uid), id.trim()) != null;
+            repository.deleteOrder(uid, id.trim());
+            JSObject response = new JSObject();
+            response.put("deleted", found);
+            response.put("id", id.trim());
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void saveNativeCustomer(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject value = call.getObject("record");
+        if (uid == null || value == null) { call.reject("Thiếu UID hoặc khách hàng."); return; }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            JSONObject customer = new JSONObject(value.toString());
+            repository.saveCustomer(uid, customer);
+            JSONObject saved = findNativeSalesRecord(repository.customers(uid), customer.optString("id", ""));
+            JSObject response = new JSObject();
+            response.put("saved", saved != null);
+            if (saved != null) response.put("record", saved);
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void deleteNativeCustomer(PluginCall call) {
+        String uid = normalizedUid(call);
+        String id = call.getString("id");
+        if (uid == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu UID hoặc mã khách hàng."); return;
+        }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            boolean found = findNativeSalesRecord(repository.customers(uid), id.trim()) != null;
+            repository.deleteCustomer(uid, id.trim());
+            JSObject response = new JSObject();
+            response.put("deleted", found);
+            response.put("id", id.trim());
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void saveNativeInventoryItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        JSObject value = call.getObject("record");
+        if (uid == null || value == null) { call.reject("Thiếu UID hoặc sản phẩm kho."); return; }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            JSONObject item = new JSONObject(value.toString());
+            repository.saveInventory(uid, item);
+            JSONObject saved = findNativeSalesRecord(repository.inventory(uid), item.optString("id", ""));
+            JSObject response = new JSObject();
+            response.put("saved", saved != null);
+            if (saved != null) response.put("record", saved);
+            call.resolve(response);
+        });
+    }
+
+    @PluginMethod
+    public void deleteNativeInventoryItem(PluginCall call) {
+        String uid = normalizedUid(call);
+        String id = call.getString("id");
+        if (uid == null || id == null || id.trim().isEmpty()) {
+            call.reject("Thiếu UID hoặc mã sản phẩm kho."); return;
+        }
+        runDatabaseTask(call, () -> {
+            NativeSalesRepository repository = new NativeSalesRepository(database());
+            boolean found = findNativeSalesRecord(repository.inventory(uid), id.trim()) != null;
+            repository.deleteInventory(uid, id.trim());
+            JSObject response = new JSObject();
+            response.put("deleted", found);
+            response.put("id", id.trim());
+            call.resolve(response);
+        });
+    }
+
     @PluginMethod
     public void getLegacySnapshotStatus(PluginCall call) {
         String uid = normalizedUid(call);
