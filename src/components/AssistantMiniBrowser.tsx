@@ -1225,6 +1225,10 @@ export const AssistantMiniBrowser = forwardRef<
       updateTab(tab.id, (prev) => ({
         ...prev,
         ...snap,
+        // The Zalo source is a one-shot Google site: search. Return subsequent
+        // address-bar searches to ordinary Web so its site:zalo.me operator
+        // cannot silently carry over to unrelated queries such as YouTube.
+        source: nextSource === 'custom:zalo' ? 'web' : nextSource,
         inputValue: effectiveQuery,
         filters: nextFilters,
         label: (effectiveQuery || sourceLabel).slice(0, 22),
