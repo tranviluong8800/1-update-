@@ -1104,6 +1104,8 @@ export default function App() {
   const mainScrollRef = useRef<HTMLElement>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
+  const [webBrowserFullScreen, setWebBrowserFullScreen] = useState(false);
+  useEffect(() => { if (activeTab !== 'web') setWebBrowserFullScreen(false); }, [activeTab]);
   const bottomNavIdleTimerRef = useRef<number | null>(null);
   const bottomNavLastScrollTopRef = useRef<WeakMap<EventTarget, number>>(new WeakMap());
   const bottomNavTouchStartRef = useRef<{ x: number; y: number; target: EventTarget | null } | null>(null);
@@ -7453,6 +7455,7 @@ export default function App() {
               bottomNavHidden={bottomNavAutoHidden}
               assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleBottomNavContentScroll}
+              onBrowserFullScreenChange={setWebBrowserFullScreen}
             />
             </MediaPlaybackErrorBoundary>
           </div>
@@ -7607,7 +7610,7 @@ export default function App() {
 
       {/* Mobile / Tablet 7-Tab Liquid Glass Bottom Bar — 3 + floating assistant + 3 */}
       <nav
-        className={`vl-bottom-nav lg:hidden z-40 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
+        className={`vl-bottom-nav lg:hidden z-40 ${webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-hidden' : ''}`}
         style={{
           // The mobile bar is fixed to the viewport; app-main-scroll-region reserves
           // its exact safe-area-aware height so no tab content or buttons sit underneath it.
