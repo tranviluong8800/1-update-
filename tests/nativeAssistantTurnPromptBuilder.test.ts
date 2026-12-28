@@ -59,6 +59,14 @@ describe('Native assistant turn prompt builder', () => {
     expect(salesRepository).toContain('NativePayloadCipher.decrypt');
   });
 
+  test('binds encrypted Room snapshots to the exact authenticated UID and record key', () => {
+    expect(nativePlugin).toContain('uid, "vl_orders",');
+    expect(nativePlugin).toContain('uid, "vl_customers",');
+    expect(nativePlugin).toContain('uid, "vl_inventory",');
+    expect(nativePlugin).toContain('!expectedUid.equals(snapshot.uid)');
+    expect(nativePlugin).toContain('!expectedRecordKey.equals(snapshot.recordKey)');
+  });
+
   test('preserves existing aggregate truncation semantics for fractional Room values', () => {
     expect(nativePlugin).toContain('double revenueToday = 0d;');
     expect(nativePlugin).toContain('double totalDebt = 0d;');
