@@ -81,7 +81,10 @@ internal data class NativeCustomerPrefill(
     val depositMethod: String = "",
     val bankName: String = "",
     val deliveryDate: String = "",
-    val notes: String = ""
+    val notes: String = "",
+    val totalPrice: Double? = null,
+    val shippingFee: Double? = null,
+    val warranty: String = ""
 )
 internal data class NativeInventoryPrefill(
     val inventoryId: String,
@@ -613,11 +616,17 @@ internal fun NativeCreateOrderScreen(
             address = prefill.address
             editingId = ""; editingSnapshot = null
             productName = prefill.productName
-            productImage = ""; inventoryId = ""; price = ""
-            deposit = prefill.depositAmount?.takeIf { it > 0.0 }?.let {
+            productImage = ""; inventoryId = ""
+            price = prefill.totalPrice?.takeIf { it > 0.0 && it.isFinite() }?.let {
+                java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
+            } ?: ""
+            deposit = prefill.depositAmount?.takeIf { it > 0.0 && it.isFinite() }?.let {
                 java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
             } ?: "0"
-            shipping = "0"; quantity = "1"; shippingPaidBy = "customer"
+            shipping = prefill.shippingFee?.takeIf { it > 0.0 && it.isFinite() }?.let {
+                java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
+            } ?: "0"
+            quantity = "1"; shippingPaidBy = "customer"
             deliveryDate = prefill.deliveryDate.ifBlank { currentOrderDate() }
             depositMethod = prefill.depositMethod
             remainingMethod = ""; shippingPaymentMethod = ""
@@ -635,7 +644,7 @@ internal fun NativeCreateOrderScreen(
             bankLogo = detectedBank?.logo.orEmpty()
             bankSearch = ""; bankPickerOpen = false
             bankAccountNumber = ""; bankAccountOwner = ""
-            warranty = ""
+            warranty = prefill.warranty
             notes = prefill.notes
             onPrefillConsumed()
         }
