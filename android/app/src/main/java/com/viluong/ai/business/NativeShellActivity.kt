@@ -46,7 +46,7 @@ internal object NativeShellNavigation {
     }
 }
 
-/** Native authentication/migration trampoline. MainActivity hosts the production React/Capacitor UI. */
+/** Native authentication/migration trampoline. MainActivity hosts the React/Capacitor business UI after native sign-in. */
 class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
     companion object {
         const val EXTRA_FIREBASE_UID = "com.viluong.ai.business.EXTRA_FIREBASE_UID"
@@ -61,13 +61,13 @@ class NativeShellActivity : ComponentActivity(), NativeEmbeddedBrowserHost {
             context.getSharedPreferences(NAV_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(NAV_KEY, tab).commit()
 
-            // The original React/Capacitor Activity remains the app entry point.
-            // Authenticated requests may pass through the native migration trampoline;
-            // unauthenticated requests must land on React's original login/onboarding UI.
+            // React/Capacitor remains the business UI host after native authentication.
+            // Authenticated requests pass through the migration trampoline; signed-out
+            // requests must return to the Native Google/Firebase login entry point.
             if (context is NativeShellActivity && NativeShellNavigation.navigate(tab)) return
 
             val uid = try { FirebaseAuth.getInstance().currentUser?.uid.orEmpty() } catch (_: Throwable) { "" }
-            val destination = if (uid.isNotBlank()) NativeShellActivity::class.java else MainActivity::class.java
+            val destination = if (uid.isNotBlank()) NativeShellActivity::class.java else NativeLoginActivity::class.java
             val intent = Intent(context, destination)
             if (uid.isNotBlank()) intent.putExtra(EXTRA_FIREBASE_UID, uid)
             intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
