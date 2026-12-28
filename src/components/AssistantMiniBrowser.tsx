@@ -104,6 +104,8 @@ import {
   nativeSetEmbeddedBrowserBounds,
   nativeEvaluateEmbeddedBrowserJavaScript,
   nativeTranslateWebTexts,
+  nativeGetBrowserState,
+  nativeSaveBrowserState,
   supportsNativeEmbeddedBrowser,
 } from '../utils/capacitorBridge';
 import { pauseMusicForExternalWebMedia } from '../services/mediaPlayerStore';
@@ -341,6 +343,161 @@ export const AssistantMiniBrowser = forwardRef<
   const lastSyncedBoundsRef = useRef<string>('');
   const swipeStartYRef = useRef<number | null>(null);
   const useNativeWv = supportsNativeEmbeddedBrowser();
+  const browserStateHydratedRef = useRef(false);
+
+  // Android Room is authoritative. Existing localStorage data is imported only
+  // when the corresponding Room record is absent, preserving current user data.
+  useEffect(() => {
+    let active = true;
+    const parseArray = (raw: string): any[] => {
+      try { const value = JSON.parse(raw); return Array.isArray(value) ? value : []; } catch { return []; }
+    };
+    const parseObject = (raw: string): Record<string, any> => {
+      try {
+        const value = JSON.parse(raw);
+        return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      } catch { return {}; }
+    };
+    const readLegacy = (key: string): string => {
+      try { return localStorage.getItem(key) || ''; } catch { return ''; }
+    };
+    const loadNativeBrowserState = async () => {
+      if (!useNativeWv) {
+        browserStateHydratedRef.current = true;
+        return;
+      }
+      const keys = ['history', 'bookmarks', 'custom_sources', 'settings', 'tabs'] as const;
+      const rows = await Promise.all(keys.map((key) => nativeGetBrowserState(key)));
+      if (!active) return;
+
+      const historyRow = rows[0];
+      const legacyHistory = loadBrowserHistory();
+      if (historyRow.found) {
+        setHistory(parseArray(historyRow.payloadJson) as BrowserHistoryEntry[]);
+      } else if (legacyHistory.length) {
+        void nativeSaveBrowserState('history', legacyHistory);
+      }
+
+      const bookmarksRow = rows[1];
+      const legacyBookmarks = parseArray(readLegacy('vl_web_saved_pages_v1'));
+      if (bookmarksRow.found) {
+        setSavedPages(parseArray(bookmarksRow.payloadJson)
+          .filter((item) => item && typeof item.url === 'string' && /^https?:\/\//i.test(item.url))
+          .slice(0, 100));
+      } else if (legacyBookmarks.length) {
+        void nativeSaveBrowserState('bookmarks', legacyBookmarks);
+      }
+
+      const customRow = rows[2];
+      if (customRow.found) {
+        const saved = parseArray(customRow.payloadJson) as CustomBrowserSource[];
+        const defaults = loadCustomBrowserSources();
+        const savedById = new Map(saved.map((source) => [source.id, source]));
+        const defaultIds = new Set(defaults.map((source) => source.id));
+        setCustomSources([
+          ...defaults.map((source) => savedById.get(source.id) || source),
+          ...saved.filter((source) => !defaultIds.has(source.id)),
+        ]);
+      } else {
+        void nativeSaveBrowserState('custom_sources', loadCustomBrowserSources());
+      }
+
+      const settingsRow = rows[3];
+      if (settingsRow.found) {
+        const settings = parseObject(settingsRow.payloadJson);
+        if (typeof settings.desktopMode === 'boolean') setDesktopMode(settings.desktopMode);
+        if (typeof settings.adBlockEnabled === 'boolean') setAdBlockEnabled(settings.adBlockEnabled);
+        if (typeof settings.autoTranslateVi === 'boolean') setAutoTranslateVi(settings.autoTranslateVi);
+        if (Array.isArray(settings.enabledBuiltinMarketplaces)) {
+          setEnabledBuiltinMarketplaces(settings.enabledBuiltinMarketplaces.filter((id: unknown) => typeof id === 'string'));
+        }
+      } else {
+        const allMarketplaces = BUILTIN_SOURCES.filter((source) => source.isEcommerce).map((source) => source.id);
+        const legacyEnabled = parseArray(readLegacy('vl_web_enabled_builtin_marketplaces_v1'));
+        void nativeSaveBrowserState('settings', {
+          desktopMode: readLegacy('vl_web_desktop_mode_v1') === 'true',
+          adBlockEnabled: readLegacy('vl_web_ad_block_enabled_v1') !== 'false',
+          autoTranslateVi: readLegacy('web_auto_translate_vi') === 'true',
+          enabledBuiltinMarketplaces: legacyEnabled.length
+            ? allMarketplaces.filter((id) => legacyEnabled.includes(id))
+            : allMarketplaces,
+        });
+      }
+
+      const tabsRow = rows[4];
+      if (tabsRow.found) {
+        const saved = parseObject(tabsRow.payloadJson);
+        const validTabs = Array.isArray(saved.tabs)
+          ? saved.tabs.filter((tab: any) => tab && typeof tab.id === 'string' && Array.isArray(tab.navStack)).slice(0, MAX_OPEN_TABS)
+          : [];
+        if (validTabs.length) {
+          setTabs(validTabs.map((tab: any) => ({
+            ...createEmptyTab('all'),
+            ...tab,
+            loadingSearch: false,
+            searchError: null,
+          })));
+          if (typeof saved.activeTabId === 'string' && validTabs.some((tab: any) => tab.id === saved.activeTabId)) {
+            setActiveTabId(saved.activeTabId);
+          }
+        }
+      }
+
+      browserStateHydratedRef.current = true;
+    };
+    void loadNativeBrowserState();
+    return () => { active = false; };
+  }, [useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSaveBrowserState('history', history.slice(0, 500));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [history, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSaveBrowserState('bookmarks', savedPages.slice(0, 100));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [savedPages, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSaveBrowserState('custom_sources', customSources);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [customSources, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      const persistedTabs = tabs.slice(0, MAX_OPEN_TABS).map((tab) => ({
+        ...tab,
+        loadingSearch: false,
+        searchError: null,
+      }));
+      void nativeSaveBrowserState('tabs', { activeTabId, tabs: persistedTabs });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [tabs, activeTabId, useNativeWv]);
+
+  useEffect(() => {
+    if (!useNativeWv || !browserStateHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void nativeSaveBrowserState('settings', {
+        desktopMode,
+        adBlockEnabled,
+        autoTranslateVi,
+        enabledBuiltinMarketplaces,
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [desktopMode, adBlockEnabled, autoTranslateVi, enabledBuiltinMarketplaces, useNativeWv]);
 
   // Hide browser actions while an editable field owns focus. The parent
   // bottomNavHidden flag is driven by Android/WebView IME viewport resizing;
