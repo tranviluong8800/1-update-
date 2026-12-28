@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync('src/App.tsx', 'utf8');
 const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
 const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const audioManager = readFileSync('src/services/audioTaskManager.ts', 'utf8');
@@ -40,4 +41,9 @@ assert.match(browser, /vl-native-web-close-request/, 'React Web tab must handle 
 assert.match(browser, /pageUrl: null, videoId: null/, 'Close must return to Web content without clearing tab history.');
 assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');
 
-console.log('Web tab browser Back confirmation regression contract: 32 assertions passed.');
+
+assert.match(manifest, /enableOnBackInvokedCallback="true"/, 'Android predictive Back callbacks must be enabled for the app Activity.');
+assert.match(manager, /System edge-Back is handled separately by MainActivity/, 'Toolbar navigation must be distinct from system edge-Back close confirmation.');
+assert.match(manager, /return can;/, 'Native toolbar Back must report actual page navigation so React history can be used as fallback.');
+
+console.log('Web tab browser Back confirmation regression contract: 35 assertions passed.');

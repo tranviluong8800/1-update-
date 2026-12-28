@@ -2197,10 +2197,9 @@ public final class EmbeddedBrowserManager {
                 }
             });
         }
-        // While the embedded browser is the active surface, Back belongs to
-        // that browser even at its first page. Consume the event instead of
-        // allowing MainActivity to close the entire app.
-        return can || browserVisible;
+        // This method serves the visible toolbar arrow, so report actual page navigation.
+        // System edge-Back is handled separately by MainActivity's confirmation dialog.
+        return can;
     }
 
     public void goForward() {
