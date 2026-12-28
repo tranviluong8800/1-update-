@@ -1974,7 +1974,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       if (localIntent?.kind === 'read_today_notifications') {
         const nativeHistory = await nativeGetRecentNotifications();
         const nativeItems: NotificationItem[] = nativeHistory
-          .map((item) => {
+          .map((item): NotificationItem | null => {
             const timestampMs = Number(item.postTime || item.timestamp || 0);
             if (!Number.isFinite(timestampMs) || timestampMs <= 0) return null;
             return {
