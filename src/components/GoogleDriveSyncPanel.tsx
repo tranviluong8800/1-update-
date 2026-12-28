@@ -387,28 +387,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           </div>
         </div>
 
-        {!needsAuth && (googleUser || savedProfile) && (
-          <div className="flex items-center gap-2 shrink-0">
-            {(googleUser?.photoURL || savedProfile?.photoURL) && (
-              <img
-                src={googleUser?.photoURL || savedProfile?.photoURL}
-                alt="Avatar Google"
-                className="w-8 h-8 rounded-full border border-white/80 object-cover"
-                referrerPolicy="no-referrer"
-              />
-            )}
-            <span className="text-xs font-bold truncate max-w-[180px] px-3 py-1.5 rounded-xl bg-white/40 border border-white/70">
-              {googleUser?.email || savedProfile?.email || googleUser?.displayName || savedProfile?.displayName}
-            </span>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="btn-glass-secondary min-h-[38px] px-3 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              Thoát
-            </button>
-          </div>
-        )}
+}
       </div>
 
       <div className="app-card-muted rounded-2xl border border-sky-300/40 p-3 space-y-1">
@@ -451,16 +430,18 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
             <p className="text-xs font-extrabold">Đồng bộ lịch giao máy & bảo hành lên Google Calendar</p>
             <p className="text-[11px] app-text-muted">Tự tạo/cập nhật sự kiện ngày giao máy và ngày hết hạn bảo hành theo từng đơn hàng.</p>
           </div>
-          <LiquidToggle
-            checked={settings?.calendarWarrantySync === true}
-            onChange={() => onUpdateSettings?.({ calendarWarrantySync: settings?.calendarWarrantySync !== true })}
+          {settings && onUpdateSettings && <LiquidToggle
+            checked={settings.calendarWarrantySync === true}
+            onChange={() => onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })}
             ariaLabel="Bật hoặc tắt đồng bộ lịch giao máy và bảo hành lên Google Calendar"
-          />
+          />}
         </div>
       </div>
 
 
-        <div className="space-y-2">\n          <p className="text-xs font-extrabold">3. ĐỒNG BỘ DANH BẠ</p>\n          <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
+        <div className="space-y-2">
+          <p className="text-xs font-extrabold">3. ĐỒNG BỘ DANH BẠ</p>
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white/25 p-3">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-extrabold">Tự động đồng bộ khách hàng vào danh bạ</p>
             <p className="mt-1 text-[11px] app-text-muted">
@@ -487,9 +468,11 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
               ariaLabel="Tự động đồng bộ khách hàng vào danh bạ điện thoại"
             />
           )}
-          </div>\n        </div>
+          </div>
+        </div>
 
-\n      {/* 4. SAO LƯU VÀ ĐỒNG BỘ DỮ LIỆU */}
+
+      {/* 4. SAO LƯU VÀ ĐỒNG BỘ DỮ LIỆU */}
       <div className="app-card-muted p-4 space-y-3 border border-white/75">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-1 min-w-0">
