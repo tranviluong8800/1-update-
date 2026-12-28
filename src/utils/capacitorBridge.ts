@@ -463,7 +463,7 @@ export interface ViLuongBridgePlugin {
     error?: string;
   }>;
   scanBluetoothPrinters: () => Promise<{ devices: Array<{ name: string; address: string }> }>;
-  printEscPos: (options: { address: string; text: string }) => Promise<{ printed: boolean }>;
+  printEscPos: (options: { address: string; text: string; escPosBase64?: string }) => Promise<{ printed: boolean }>;
   scanWifiPrinters: () => Promise<{
     supported: boolean;
     printers: Array<{ name: string; ip: string; port: number; serviceType?: string }>;
