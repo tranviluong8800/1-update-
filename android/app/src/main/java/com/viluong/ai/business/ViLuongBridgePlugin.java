@@ -67,6 +67,7 @@ import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.view.View;
+import android.view.TextureView;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
@@ -75,8 +76,6 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
-import androidx.media3.ui.AspectRatioFrameLayout;
-import androidx.media3.ui.PlayerView;
 
 import com.google.common.util.concurrent.ListenableFuture;
 
@@ -209,9 +208,9 @@ public class ViLuongBridgePlugin extends Plugin {
     private volatile boolean isSpeechActive = false;
 
     // Media3 playback stays in the one NativeMusicPlaybackService ExoPlayer.
-    // This PlayerView only draws its video inside the existing React player.
+    // A TextureView only draws the Media3 video inside the existing React player.
     private FrameLayout nativeVideoSurfaceHost;
-    private PlayerView nativeVideoSurfaceView;
+    private TextureView nativeVideoSurfaceView;
     private MediaController nativeVideoSurfaceController;
     private ListenableFuture<MediaController> nativeVideoSurfaceControllerFuture;
 
@@ -1289,12 +1288,9 @@ public class ViLuongBridgePlugin extends Plugin {
     private void ensureNativeVideoSurface(Activity activity, FrameLayout host) {
         if (nativeVideoSurfaceView != null && nativeVideoSurfaceView.getParent() == host) return;
         releaseNativeVideoSurface();
-        PlayerView surface = new PlayerView(activity);
-        surface.setUseController(false);
-        surface.setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW);
-        surface.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        TextureView surface = new TextureView(activity);
+        surface.setOpaque(true);
         surface.setBackgroundColor(Color.BLACK);
-        surface.setShutterBackgroundColor(Color.BLACK);
         surface.setClickable(false);
         surface.setFocusable(false);
         surface.setFocusableInTouchMode(false);
@@ -1317,7 +1313,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 MediaController controller = future.get();
                 if (nativeVideoSurfaceView == surface) {
                     nativeVideoSurfaceController = controller;
-                    surface.setPlayer(controller);
+                    controller.setVideoTextureView(surface);
                 } else {
                     MediaController.releaseFuture(future);
                 }
@@ -1329,12 +1325,15 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     private void releaseNativeVideoSurface() {
-        PlayerView surface = nativeVideoSurfaceView;
+        TextureView surface = nativeVideoSurfaceView;
         nativeVideoSurfaceView = null;
         nativeVideoSurfaceHost = null;
+        MediaController controller = nativeVideoSurfaceController;
         nativeVideoSurfaceController = null;
         if (surface != null) {
-            try { surface.setPlayer(null); } catch (Throwable ignored) {}
+            if (controller != null) {
+                try { controller.clearVideoTextureView(surface); } catch (Throwable ignored) {}
+            }
             try {
                 if (surface.getParent() instanceof ViewGroup) {
                     ((ViewGroup) surface.getParent()).removeView(surface);
