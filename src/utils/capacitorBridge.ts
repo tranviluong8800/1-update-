@@ -641,6 +641,9 @@ export interface ViLuongBridgePlugin {
     }>;
     error?: string;
   }>;
+  getBrowserState?: (options: { stateKey: string }) => Promise<{ found: boolean; payloadJson?: string; updatedAt?: number; error?: string }>;
+  saveBrowserState?: (options: { stateKey: string; payloadJson: string }) => Promise<{ ok: boolean; updatedAt?: number; error?: string }>;
+  deleteBrowserState?: (options: { stateKey: string }) => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
   fetchPublicWebUrl?: (options: { url: string; timeoutMs?: number }) => Promise<{
     ok: boolean;
     status: number;
@@ -2446,6 +2449,32 @@ export async function nativeResolveYouTubeTrack(
   } catch {
     return { ok: false, items: [] };
   }
+}
+
+export async function nativeGetBrowserState(stateKey: string): Promise<{ found: boolean; payloadJson: string; updatedAt: number; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getBrowserState) return { found: false, payloadJson: '', updatedAt: 0 };
+  try {
+    const result = await ViLuongBridge.getBrowserState({ stateKey });
+    return { found: Boolean(result?.found), payloadJson: String(result?.payloadJson || ''), updatedAt: Number(result?.updatedAt || 0), error: result?.error };
+  } catch (error) {
+    return { found: false, payloadJson: '', updatedAt: 0, error: error instanceof Error ? error.message : 'Không đọc được dữ liệu trình duyệt từ Room.' };
+  }
+}
+
+export async function nativeSaveBrowserState(stateKey: string, payload: unknown): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.saveBrowserState) return false;
+  try {
+    const payloadJson = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    if (!payloadJson || payloadJson.length > 2 * 1024 * 1024) return false;
+    const result = await ViLuongBridge.saveBrowserState({ stateKey, payloadJson });
+    return Boolean(result?.ok);
+  } catch { return false; }
+}
+
+export async function nativeDeleteBrowserState(stateKey: string): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.deleteBrowserState) return false;
+  try { return Boolean((await ViLuongBridge.deleteBrowserState({ stateKey }))?.ok); }
+  catch { return false; }
 }
 
 export async function nativeFetchPublicWebUrl(
