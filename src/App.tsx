@@ -1418,6 +1418,33 @@ export default function App() {
     }
   };
 
+  // Only explicit taps on the Web and Assistant tabs enter their native Compose screens.
+  // Programmatic React navigation (video return paths, wake delivery, deep links) stays unchanged.
+  const nativeShellOpeningRef = useRef(false);
+  const handleNativeTabSelect = (tabId: TabId) => {
+    handleSelectTab(tabId);
+    if (tabId !== 'web' && tabId !== 'assistant') return;
+    if (!isNativeAndroid() || !googleProfile?.uid || !businessHydrationReady || nativeShellOpeningRef.current) return;
+
+    nativeShellOpeningRef.current = true;
+    setBusinessHydrationReady(false);
+    void nativeOpenNativeShell(googleProfile.uid, {
+      vl_orders: orders,
+      vl_customers: customers,
+      vl_inventory: inventory,
+    }, tabId).then((opened) => {
+      if (!opened) {
+        nativeShellOpeningRef.current = false;
+        setBusinessHydrationReady(true);
+        showCapsuleNotice({ severity: 'error', title: 'Native ' + (tabId === 'web' ? 'Web' : 'Assistant'), message: 'Không mở được màn hình Android Native. Ứng dụng giữ nguyên màn hình hiện tại.' });
+      }
+    }).catch((error: unknown) => {
+      nativeShellOpeningRef.current = false;
+      setBusinessHydrationReady(true);
+      showCapsuleNotice({ severity: 'error', title: 'Native ' + (tabId === 'web' ? 'Web' : 'Assistant'), message: error instanceof Error ? error.message : 'Không thể đồng bộ dữ liệu trước khi mở màn hình Native.' });
+    });
+  };
+
   // Android's native service is the sole owner of the floating assistant overlay and mic session.
   const triggerAssistantWakeSession = (remainder = '', trigger = 'manual_trigger') => {
     if (!isNativeAndroid()) {
@@ -1767,6 +1794,7 @@ export default function App() {
         }
       } finally {
         refreshInFlight = false;
+        nativeShellOpeningRef.current = false;
       }
     };
     window.addEventListener('vl:native-shell-open', handleNativeShellOpen);
@@ -6865,7 +6893,7 @@ export default function App() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => handleSelectTab(tab.id)}
+                  onClick={() => handleNativeTabSelect(tab.id)}
                   className={`min-h-[44px] px-2.5 py-1.5 rounded-2xl text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-300 cursor-pointer ${
                     isCenterAssistant
                       ? active
@@ -7742,7 +7770,7 @@ export default function App() {
                       assistantNavHoldTriggeredRef.current = false;
                       return;
                     }
-                    handleSelectTab(tab.id);
+                    handleNativeTabSelect(tab.id);
                   }}
                   aria-label={assistantNavListening ? 'Trợ lý AI đang nghe' : tab.label}
                   aria-current={active ? 'page' : undefined}
@@ -7764,7 +7792,7 @@ export default function App() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => handleSelectTab(tab.id)}
+                onClick={() => handleNativeTabSelect(tab.id)}
                 aria-label={tab.id === 'notifications' ? 'Đọc tin' : tab.label}
                 aria-current={active ? 'page' : undefined}
                 className={`vl-bottom-nav-item ${active ? 'is-active' : ''}`}
