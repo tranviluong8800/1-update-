@@ -6112,7 +6112,7 @@ export default function App() {
           const ip = String(item.printer?.ip || saved?.ip || '').trim();
           const port = Number(item.printer?.port || saved?.port || 9100);
           if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
-          const payloadBytes = await buildOrderEscPosPayload(order, settings.ownerName || 'Trần Vĩ Lương', options);
+          const payloadBytes = await buildOrderEscPosPayload(order, settings.ownerName || 'Trần Vĩ Lương', options, settings.businessLogoUrl || '');
           const result = await nativePrintOverWifi({ ip, port, escPosBase64: escPosPayloadToBase64(payloadBytes), copies: options.copies });
           persistNativeShellActionResult('invoice:printWifi', {
             message: result.printed ? `Đã gửi hóa đơn ${order.orderCode || ''} tới ${ip}:${port}.` : result.error || 'Máy in không nhận lệnh.',
@@ -6155,6 +6155,7 @@ export default function App() {
             order,
             ownerName: settings.ownerName || 'Trần Vĩ Lương',
             options,
+            businessLogoUrl: settings.businessLogoUrl || '',
           });
           persistNativeShellActionResult('invoice:printBluetooth', { message: result.message });
         } catch (error) {

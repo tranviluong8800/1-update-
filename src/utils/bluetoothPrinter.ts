@@ -854,7 +854,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-async function buildEscPosRasterImage(source: string, maxWidthDots: number): Promise<Uint8Array | null> {
+async function buildEscPosRasterImage(source: string, maxWidthDots: number, maxHeightOverride?: number): Promise<Uint8Array | null> {
   if (typeof document === 'undefined' || !source) return null;
   try {
     const image = new Image();
@@ -870,7 +870,7 @@ async function buildEscPosRasterImage(source: string, maxWidthDots: number): Pro
         new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Hết thời gian tải ảnh máy.')), 6000)),
       ]);
     }
-    const maxHeightDots = maxWidthDots >= 800 ? 900 : maxWidthDots <= 384 ? 420 : 620;
+    const maxHeightDots = maxHeightOverride || (maxWidthDots >= 800 ? 900 : maxWidthDots <= 384 ? 420 : 620);
     const scale = Math.min(1, maxWidthDots / Math.max(1, image.naturalWidth), maxHeightDots / Math.max(1, image.naturalHeight));
     const width = Math.max(8, Math.floor((image.naturalWidth * scale) / 8) * 8);
     const height = Math.max(1, Math.round(image.naturalHeight * (width / image.naturalWidth)));
@@ -915,7 +915,8 @@ export function escPosPayloadToBase64(payload: Uint8Array): string {
 export async function buildOrderEscPosPayload(
   order: Order,
   ownerName: string,
-  options: PrintOptionsConfig
+  options: PrintOptionsConfig,
+  businessLogoUrl = ''
 ): Promise<Uint8Array> {
   const source = options.productImageOverride || order.productImage || '';
   const imageEnabled = options.includeImage && Boolean(source) &&
@@ -931,6 +932,7 @@ export async function buildOrderEscPosPayload(
           : options.paperSize === 'custom'
             ? Math.max(384, Math.min(832, Math.round(options.customWidthMm * 8)))
             : 576;
+  const logoRaster = businessLogoUrl ? await buildEscPosRasterImage(businessLogoUrl, maxWidthDots, 144) : null;
   const raster = imageEnabled ? await buildEscPosRasterImage(source, maxWidthDots) : null;
   const isK58 = options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
     options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo';
@@ -951,6 +953,7 @@ export async function buildOrderEscPosPayload(
   const leftAlign = new Uint8Array([0x1b, 0x61, 0x00]);
   const pieces = [
     init,
+    ...(logoRaster ? [centerImage, logoRaster, leftAlign, new Uint8Array([0x0a])] : []),
     ...(raster
       ? [beforeImage, centerImage, raster, leftAlign, ...(isK58 ? [k58EmphasisOn] : []), afterImage]
       : [...(isK58 ? [k58EmphasisOn] : []), beforeImage]),
@@ -968,13 +971,14 @@ export async function printOrderViaBluetooth(params: {
   order: Order;
   ownerName: string;
   options: PrintOptionsConfig;
+  businessLogoUrl?: string;
 }): Promise<{ ok: boolean; reason?: 'NO_PRINTER' | 'ERROR'; message: string }> {
-  const { printer, order, ownerName, options } = params;
+  const { printer, order, ownerName, options, businessLogoUrl = '' } = params;
   if (!printer) {
     return { ok: false, reason: 'NO_PRINTER', message: 'Chưa kết nối máy in' };
   }
 
-  const singlePayload = await buildOrderEscPosPayload(order, ownerName, options);
+  const singlePayload = await buildOrderEscPosPayload(order, ownerName, options, businessLogoUrl);
   let fullPayload = singlePayload;
   if (options.copies === 2) {
     fullPayload = new Uint8Array(singlePayload.length * 2);
