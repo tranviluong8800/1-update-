@@ -53,6 +53,43 @@ final class NativePaymentLedger {
         return order;
     }
 
+    static double collectedAmount(JSONObject order) throws JSONException {
+        JSONArray rows = order.optJSONArray("paymentTransactions");
+        if (rows == null) return 0.0;
+        double total = 0.0;
+        for (int index = 0; index < rows.length(); index++) {
+            JSONObject row = rows.optJSONObject(index);
+            if (row == null) throw new IllegalArgumentException("Lịch sử thu tiền có bản ghi không hợp lệ.");
+            double amount = row.optDouble("amount", Double.NaN);
+            if (!Double.isFinite(amount) || amount <= 0.0) {
+                throw new IllegalArgumentException("Lịch sử thu tiền có số tiền không hợp lệ.");
+            }
+            total += amount;
+        }
+        return total;
+    }
+
+    static void recalculateRemaining(JSONObject order) throws JSONException {
+        double total = order.optDouble("totalPrice", Double.NaN);
+        double shipping = order.optDouble("shippingFee", 0.0);
+        double deposit = order.optDouble("depositAmount", 0.0);
+        if (!Double.isFinite(total) || total < 0.0
+                || !Double.isFinite(shipping) || shipping < 0.0
+                || !Double.isFinite(deposit) || deposit < 0.0) {
+            throw new IllegalArgumentException("Tổng tiền, phí vận chuyển hoặc tiền cọc không hợp lệ.");
+        }
+        String shippingPaidBy = order.optString("shippingPaidBy", "customer").trim().toLowerCase(java.util.Locale.ROOT);
+        double gross = total + (("owner".equals(shippingPaidBy) || "shop".equals(shippingPaidBy)) ? 0.0 : shipping);
+        if (deposit > gross + 0.0001) throw new IllegalArgumentException("Tiền cọc vượt quá tổng thanh toán.");
+        double receipts = collectedAmount(order);
+        if (receipts > gross - deposit + 0.0001) {
+            throw new IllegalArgumentException("Tổng các khoản đã thu vượt quá số tiền còn phải thanh toán.");
+        }
+        double remaining = Math.max(0.0, gross - deposit - receipts);
+        order.put("remainingAmount", remaining);
+        order.put("status", remaining <= 0.0001 ? "paid" : (deposit + receipts > 0.0 ? "partial" : "pending"));
+    }
+
     private static void copyIfPresent(JSONObject source, JSONObject target, String key) throws JSONException {
         Object value = source.opt(key);
         if (value != null && value != JSONObject.NULL && !String.valueOf(value).trim().isEmpty()) target.put(key, value);
