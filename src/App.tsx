@@ -970,6 +970,7 @@ export default function App() {
     openBluetooth?: boolean;
     autoSaveJpg?: boolean;
     autoSavePdf?: boolean;
+    printOptions?: PrintOptionsConfig;
   }>({});
   const [weather, setWeather] = useState<WeatherState | null>(() => {
     const cached = loadStorage<WeatherState | null>('vl_weather_snapshot', null);
@@ -5925,25 +5926,35 @@ export default function App() {
           });
         });
     },
+    'invoice:preview': (payload) => {
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown; options?: PrintOptionsConfig };
+      if (!item.order || typeof item.order !== 'object') {
+        persistNativeShellActionResult('invoice:preview', { message: 'Đơn hàng không hợp lệ.' });
+        return;
+      }
+      setPreviewOpts({ openBluetooth: false, printOptions: item.options });
+      setPreviewOrder(item.order as Order);
+      persistNativeShellActionResult('invoice:preview', { message: 'Đã mở xem trước hóa đơn đầy đủ.' });
+    },
     'invoice:exportPdf': (payload) => {
-      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown };
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown; options?: PrintOptionsConfig };
       if (!item.order || typeof item.order !== 'object') {
         persistNativeShellActionResult('invoice:exportPdf', { message: 'Đơn hàng không hợp lệ.' });
         return;
       }
-      setPreviewOpts({ openBluetooth: false, autoSaveJpg: false, autoSavePdf: true });
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: false, autoSavePdf: true, printOptions: item.options });
       setPreviewOrder(item.order as Order);
-      persistNativeShellActionResult('invoice:exportPdf', { message: 'Đang tạo và lưu PDF hóa đơn.' });
+      persistNativeShellActionResult('invoice:exportPdf', { message: 'Đang tạo và lưu PDF hóa đơn theo tùy chọn đã chọn.' });
     },
     'invoice:exportJpg': (payload) => {
-      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown };
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown; options?: PrintOptionsConfig };
       if (!item.order || typeof item.order !== 'object') {
         persistNativeShellActionResult('invoice:exportJpg', { message: 'Đơn hàng không hợp lệ.' });
         return;
       }
-      setPreviewOpts({ openBluetooth: false, autoSaveJpg: true });
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: true, printOptions: item.options });
       setPreviewOrder(item.order as Order);
-      persistNativeShellActionResult('invoice:exportJpg', { message: 'Đang tạo và lưu JPG hóa đơn.' });
+      persistNativeShellActionResult('invoice:exportJpg', { message: 'Đang tạo và lưu JPG hóa đơn theo tùy chọn đã chọn.' });
     },
     'invoice:savePrintFields': (payload) => {
       if (!payload || typeof payload !== 'object') return;
@@ -7972,7 +7983,8 @@ export default function App() {
           initialOpenBluetooth={previewOpts.openBluetooth}
           autoSaveJpg={previewOpts.autoSaveJpg}
           autoSavePdf={previewOpts.autoSavePdf}
-          onClose={() => {
+          initialPrintOptions={previewOpts.printOptions}
+          onClose={() => {}
             setPreviewOrder(null);
             setPreviewOpts({});
           }}
