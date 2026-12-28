@@ -1418,31 +1418,10 @@ export default function App() {
     }
   };
 
-  // Only explicit taps on the Web and Assistant tabs enter their native Compose screens.
-  // Programmatic React navigation (video return paths, wake delivery, deep links) stays unchanged.
-  const nativeShellOpeningRef = useRef(false);
+  // Web and Assistant tabs stay inside the original React application shell.
+  // Native Android services handle playback, microphone and background work only.
   const handleNativeTabSelect = (tabId: TabId) => {
     handleSelectTab(tabId);
-    if (tabId !== 'web' && tabId !== 'assistant') return;
-    if (!isNativeAndroid() || !googleProfile?.uid || !businessHydrationReady || nativeShellOpeningRef.current) return;
-
-    nativeShellOpeningRef.current = true;
-    setBusinessHydrationReady(false);
-    void nativeOpenNativeShell(googleProfile.uid, {
-      vl_orders: orders,
-      vl_customers: customers,
-      vl_inventory: inventory,
-    }, tabId).then((opened) => {
-      if (!opened) {
-        nativeShellOpeningRef.current = false;
-        setBusinessHydrationReady(true);
-        showCapsuleNotice({ severity: 'error', title: 'Native ' + (tabId === 'web' ? 'Web' : 'Assistant'), message: 'Không mở được màn hình Android Native. Ứng dụng giữ nguyên màn hình hiện tại.' });
-      }
-    }).catch((error: unknown) => {
-      nativeShellOpeningRef.current = false;
-      setBusinessHydrationReady(true);
-      showCapsuleNotice({ severity: 'error', title: 'Native ' + (tabId === 'web' ? 'Web' : 'Assistant'), message: error instanceof Error ? error.message : 'Không thể đồng bộ dữ liệu trước khi mở màn hình Native.' });
-    });
   };
 
   // Android's native service is the sole owner of the floating assistant overlay and mic session.
