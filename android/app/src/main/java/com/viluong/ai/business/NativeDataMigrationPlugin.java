@@ -821,33 +821,33 @@ public class NativeDataMigrationPlugin extends Plugin {
             JSONArray inventoryDeletes = deltaArray(delta, "inventory", "deletes");
             boolean orderMutated = orderUpserts.length() > 0 || orderDeletes.length() > 0;
 
-            // Validate the entire optimistic-concurrency envelope before any CRUD
-            // call can persist a row. This also keeps conflicts durable on rejection.
-            JSONArray pendingConflicts = new JSONArray();
-            collectDeltaUpsertConflicts(uid, "orders", orderUpserts, pendingConflicts, false);
-            collectDeltaDeleteConflicts(uid, "orders", orderDeletes, pendingConflicts);
-            collectDeltaUpsertConflicts(uid, "customers", customerUpserts, pendingConflicts, orderMutated);
-            collectDeltaDeleteConflicts(uid, "customers", customerDeletes, pendingConflicts);
-            collectDeltaUpsertConflicts(uid, "inventory", inventoryUpserts, pendingConflicts, orderMutated);
-            collectDeltaDeleteConflicts(uid, "inventory", inventoryDeletes, pendingConflicts);
-            if (pendingConflicts.length() > 0) {
-                persistUniqueConflicts(uid, pendingConflicts);
-                JSObject blocked = new JSObject();
-                blocked.put("uid", uid);
-                blocked.put("applied", false);
-                blocked.put("conflict", true);
-                blocked.put("conflicts", pendingConflicts);
-                blocked.put("conflictCount", pendingConflicts.length());
-                blocked.put("message", "Delta có bản ghi đã thay đổi trên thiết bị khác. Không có thay đổi nào trong lô được áp dụng.");
-                call.resolve(blocked);
-                return;
-            }
-
-            // Business validation can still fail (stock underflow, duplicate phone,
-            // linked deletes, invalid values). Enclose every mutation in one outer
-            // Room transaction so such failures roll back the entire delta.
+            // Preflight and writes share one Room transaction/lock. A conflicting
+            // batch persists only its conflict ledger and commits no business rows.
+            final JSObject[] blockedResult = new JSObject[1];
             db.runInTransaction(() -> {
                 try {
+                    JSONArray pendingConflicts = new JSONArray();
+                    collectDeltaUpsertConflicts(uid, "orders", orderUpserts, pendingConflicts, false);
+                    collectDeltaDeleteConflicts(uid, "orders", orderDeletes, pendingConflicts);
+                    collectDeltaUpsertConflicts(uid, "customers", customerUpserts, pendingConflicts, orderMutated);
+                    collectDeltaDeleteConflicts(uid, "customers", customerDeletes, pendingConflicts);
+                    collectDeltaUpsertConflicts(uid, "inventory", inventoryUpserts, pendingConflicts, orderMutated);
+                    collectDeltaDeleteConflicts(uid, "inventory", inventoryDeletes, pendingConflicts);
+                    if (pendingConflicts.length() > 0) {
+                        persistUniqueConflicts(uid, pendingConflicts);
+                        JSObject blocked = new JSObject();
+                        blocked.put("uid", uid);
+                        blocked.put("applied", false);
+                        blocked.put("conflict", true);
+                        blocked.put("conflicts", pendingConflicts);
+                        blocked.put("conflictCount", pendingConflicts.length());
+                        blocked.put("message", "Delta có bản ghi đã thay đổi trên thiết bị khác. Không có thay đổi nào trong lô được áp dụng.");
+                        blockedResult[0] = blocked;
+                        return;
+                    }
+
+                    // Business validation can still fail (stock underflow, duplicate phone,
+                    // linked deletes, invalid values); the outer transaction rolls back all rows.
                     for (int i = 0; i < orderUpserts.length(); i++) {
                         JSONObject row = orderUpserts.optJSONObject(i);
                         if (row == null) throw new IllegalArgumentException("Bản ghi đơn hàng không hợp lệ.");
@@ -919,6 +919,10 @@ public class NativeDataMigrationPlugin extends Plugin {
                     throw new IllegalStateException("Delta Native thất bại; toàn bộ giao dịch đã bị hủy.", error);
                 }
             });
+            if (blockedResult[0] != null) {
+                call.resolve(blockedResult[0]);
+                return;
+            }
 
             JSObject response = new JSObject();
             response.put("uid", uid);
