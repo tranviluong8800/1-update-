@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const tab = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const nativeBridge = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+  'utf8'
+);
+
+// The assistant header keeps its original tap action, while a 500ms hold starts listening.
+assert.match(tab, /onPointerDown=\{handleAssistantHeaderPointerDown\}/);
+assert.match(tab, /onPointerUp=\{handleAssistantHeaderPointerEnd\}/);
+assert.match(tab, /onPointerCancel=\{handleAssistantHeaderPointerEnd\}/);
+assert.match(tab, /onClick=\{handleAssistantHeaderClick\}/);
+assert.match(tab, /\}, 500\);[\s\S]*?void startListeningWithAnimation\(\)/);
+assert.match(tab, /if \(suppressAssistantHeaderClickRef\.current\)[\s\S]*?return;[\s\S]*?toggleAssistantControlsBubble\(\)/);
+assert.match(tab, /nhấn giữ để gọi trợ lý nghe lệnh/i);
+
+// Native Android uses the dedicated SpeechRecognizer bridge, not a second JS mic engine.
+assert.match(tab, /createUnifiedSpeechRecCtor\(\)/);
+assert.match(bridge, /ViLuongBridge\.startNativeSpeechRecognition\(\)/);
+const nativeStart = nativeBridge.slice(
+  nativeBridge.indexOf('public void startNativeSpeechRecognition(PluginCall call)'),
+  nativeBridge.indexOf('public void stopNativeSpeechRecognition(PluginCall call)')
+);
+assert.ok(nativeStart.indexOf('AiForegroundService.setWakeListenerPaused(true)') >= 0);
+assert.ok(
+  nativeStart.indexOf('AiForegroundService.setWakeListenerPaused(true)') <
+  nativeStart.indexOf('AudioCoordinator.getInstance(getContext()).startCommandRecognition'),
+  'Wake AudioRecord must be paused before command SpeechRecognizer starts'
+);
+
+console.log('Assistant header tap/long-press routing and exclusive native mic handoff tests passed.');
