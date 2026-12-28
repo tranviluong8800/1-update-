@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.os.Bundle;
@@ -134,6 +135,9 @@ public final class NativeVideoPlayerActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         buildPlayerUi();
+        // A video opened from Android (Gallery/Files) arrives with a URI read grant.
+        // Start the one shared Media3 service with that URI before binding the player UI.
+        startIncomingVideoPlayback(getIntent());
         refreshPictureInPictureParams();
         connectSession();
         enterImmersiveMode();
@@ -269,6 +273,98 @@ public final class NativeVideoPlayerActivity extends Activity {
 
         bottomPanel.addView(row, new LinearLayout.LayoutParams(-1, -2));
         root.addView(bottomPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    }
+
+    private void startIncomingVideoPlayback(@Nullable Intent incoming) {
+        if (incoming == null) return;
+        String action = incoming.getAction();
+        if (!Intent.ACTION_VIEW.equals(action)
+                && !Intent.ACTION_SEND.equals(action)
+                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            return;
+        }
+
+        Uri videoUri = incoming.getData();
+        if (videoUri == null && Intent.ACTION_SEND.equals(action)) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    videoUri = incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                } else {
+                    //noinspection deprecation
+                    videoUri = (Uri) incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (videoUri == null && incoming.getClipData() != null
+                && incoming.getClipData().getItemCount() > 0) {
+            videoUri = incoming.getClipData().getItemAt(0).getUri();
+        }
+        if (videoUri == null) {
+            android.util.Log.w("VLNativeVideo", "External video intent did not contain a URI.");
+            return;
+        }
+
+        String scheme = videoUri.getScheme();
+        if (!("content".equalsIgnoreCase(scheme)
+                || "file".equalsIgnoreCase(scheme)
+                || "http".equalsIgnoreCase(scheme)
+                || "https".equalsIgnoreCase(scheme))) {
+            android.util.Log.w("VLNativeVideo", "Rejected unsupported video URI scheme: " + scheme);
+            showGestureHint("Định dạng video không được hỗ trợ");
+            return;
+        }
+
+        int grantFlags = incoming.getFlags()
+                & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if ((incoming.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0
+                && (grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+                && "content".equalsIgnoreCase(scheme)) {
+            try {
+                getContentResolver().takePersistableUriPermission(videoUri, grantFlags);
+            } catch (SecurityException | IllegalArgumentException ignored) {
+                // Many Gallery/File providers issue a temporary URI grant only.
+                // The same app UID can still read it for this playback session.
+            }
+        }
+
+        String mimeType = incoming.getType();
+        if (mimeType == null || mimeType.trim().isEmpty()) {
+            try {
+                mimeType = getContentResolver().getType(videoUri);
+            } catch (Throwable ignored) {
+            }
+        }
+        String title = videoUri.getLastPathSegment();
+        if (title == null || title.trim().isEmpty()) title = "Video";
+
+        Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
+        serviceIntent.setAction(NativeMusicPlaybackService.ACTION_START_VIDEO);
+        serviceIntent.putExtra("uri", videoUri.toString());
+        serviceIntent.putExtra("title", title);
+        if (mimeType != null && !mimeType.trim().isEmpty()) {
+            serviceIntent.putExtra("mimeType", mimeType.trim());
+        }
+        if ((grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+            serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
+            android.util.Log.i("VLNativeVideo", "Forwarded external video URI to the shared Media3 service.");
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Could not start Media3 for external video URI.", error);
+            showGestureHint("Không mở được video bằng Media3");
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        startIncomingVideoPlayback(intent);
     }
 
     private void connectSession() {

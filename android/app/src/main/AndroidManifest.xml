@@ -250,11 +250,26 @@
 
         <activity
             android:name=".NativeVideoPlayerActivity"
-            android:exported="false"
+            android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
             android:theme="@style/AppTheme.NoActionBar"
             android:supportsPictureInPicture="true"
-            android:screenOrientation="unspecified" />
+            android:screenOrientation="unspecified">
+            <!-- Receive videos opened from Gallery, Files and other document providers. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <!-- Also allow a single video shared to Vĩ Lương BUSINESS. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
 
         <!-- Dedicated Liquid Glass 3D Floating Assistant Overlay Service -->
         <service

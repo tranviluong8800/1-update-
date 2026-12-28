@@ -42,7 +42,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     private static final String TAG = "VLMedia3Service";
     private static final String PREFS = "vl_native_music_state";
     private static final String ACTION_START = "vl.music.START";
-    private static final String ACTION_START_VIDEO = "vl.media.START_VIDEO";
+    public static final String ACTION_START_VIDEO = "vl.media.START_VIDEO";
 
     private static final String KEY_QUEUE = "queue_json";
     private static final String KEY_INDEX = "track_index";
@@ -271,10 +271,17 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     private void startDirectVideo(Intent intent) throws Exception {
-        String url = intent.getStringExtra("url");
-        if (!isHttpUrl(url)) {
-            throw new IllegalArgumentException("Video cần URL HTTP/HTTPS trực tiếp (MP4, HLS hoặc DASH).");
+        // External Gallery/File Manager launches hand the app a content:// URI.
+        // Existing in-app direct streams continue to use the "url" extra.
+        String source = intent.getStringExtra("uri");
+        if (source == null || source.trim().isEmpty()) {
+            source = intent.getStringExtra("url");
         }
+        if (!isSupportedVideoUri(source)) {
+            throw new IllegalArgumentException(
+                "Video cần URI content://, file:// hoặc URL HTTP/HTTPS trực tiếp.");
+        }
+        Uri sourceUri = Uri.parse(source.trim());
         String title = intent.getStringExtra("title");
         String artist = intent.getStringExtra("artist");
         String mimeType = intent.getStringExtra("mimeType");
@@ -283,7 +290,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         item.put("id", "direct-video-" + android.os.SystemClock.elapsedRealtime());
         item.put("title", title == null ? "Video" : title);
         item.put("artist", artist == null ? "Vĩ Lương Business" : artist);
-        item.put("audioPreviewUrl", url);
+        item.put("audioPreviewUrl", sourceUri.toString());
         item.put("mimeType", mimeType == null ? "" : mimeType);
         JSONArray singleQueue = new JSONArray();
         singleQueue.put(item);
@@ -295,9 +302,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             .build();
         MediaItem.Builder mediaItem = new MediaItem.Builder()
             .setMediaId(item.optString("id"))
-            .setUri(Uri.parse(url))
+            .setUri(sourceUri)
             .setMediaMetadata(metadata);
-        if (mimeType != null && !mimeType.trim().isEmpty()) {
+        if (mimeType != null && !mimeType.trim().isEmpty() && !mimeType.trim().endsWith("/*")) {
             mediaItem.setMimeType(mimeType.trim());
         }
 
@@ -443,6 +450,16 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         Uri uri = Uri.parse(url.trim());
         String scheme = uri.getScheme();
         return "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
+    }
+
+    private static boolean isSupportedVideoUri(String source) {
+        if (source == null || source.trim().isEmpty()) return false;
+        Uri uri = Uri.parse(source.trim());
+        String scheme = uri.getScheme();
+        return "https".equalsIgnoreCase(scheme)
+            || "http".equalsIgnoreCase(scheme)
+            || "content".equalsIgnoreCase(scheme)
+            || "file".equalsIgnoreCase(scheme);
     }
 
     private void syncQueueIndex() {
