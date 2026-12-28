@@ -46,6 +46,9 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.TimeZone;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
@@ -112,6 +115,8 @@ public final class EmbeddedBrowserManager {
     private static final int MAX_NATIVE_SHELL_SAVED_STATE_BYTES = 384 * 1024;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final ExecutorService BROWSER_HISTORY_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Object BROWSER_HISTORY_LOCK = new Object();
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
     private volatile NativeShellBrowserListener nativeShellBrowserListener;
@@ -364,6 +369,78 @@ public final class EmbeddedBrowserManager {
         }
         return liveUrl == null || liveUrl.isEmpty() || "about:blank".equals(liveUrl)
             || callbackUrl.equals(liveUrl);
+    }
+
+    private static String resolveBrowserHistoryUid() {
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            if (user != null) {
+                String uid = (String) user.getClass().getMethod("getUid").invoke(user);
+                if (uid != null && !uid.trim().isEmpty()) return uid.trim();
+            }
+        } catch (Throwable ignored) { }
+        return "device_local";
+    }
+
+    private static void persistBrowserVisit(Activity activity, String url, String title) {
+        if (activity == null || url == null || url.trim().isEmpty()
+            || !(url.startsWith("https://") || url.startsWith("http://"))) return;
+        android.content.Context appContext = activity.getApplicationContext();
+        final String safeUrl = url.trim();
+        final String safeTitle = title == null ? "" : title.trim();
+        BROWSER_HISTORY_EXECUTOR.execute(() -> {
+            synchronized (BROWSER_HISTORY_LOCK) {
+                try {
+                    NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(appContext);
+                    String uid = resolveBrowserHistoryUid();
+                    NativeBrowserStateEntity existing = database.browserStateDao().get(uid, "visits");
+                    JSONArray oldItems = new JSONArray();
+                    if (existing != null) {
+                        String payload = existing.payloadJson == null ? "" : existing.payloadJson;
+                        if (payload.isEmpty() && existing.payloadIv != null && !existing.payloadIv.isEmpty()
+                            && existing.payloadCiphertext != null && !existing.payloadCiphertext.isEmpty()) {
+                            payload = NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                        } else if ((existing.payloadIv == null || existing.payloadIv.isEmpty())
+                            != (existing.payloadCiphertext == null || existing.payloadCiphertext.isEmpty())) {
+                            return;
+                        }
+                        if (!payload.isEmpty()) oldItems = new JSONArray(payload);
+                    }
+                    long now = System.currentTimeMillis();
+                    SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+                    iso.setTimeZone(TimeZone.getTimeZone("UTC"));
+                    String query = safeTitle.isEmpty() ? Uri.parse(safeUrl).getHost() : safeTitle;
+                    JSONObject visit = new JSONObject();
+                    visit.put("id", "visit-" + now);
+                    visit.put("query", query == null ? safeUrl : query);
+                    visit.put("source", "web");
+                    visit.put("url", safeUrl);
+                    visit.put("title", safeTitle.isEmpty() ? query : safeTitle);
+                    visit.put("timestamp", iso.format(new Date(now)));
+                    JSONArray next = new JSONArray();
+                    next.put(visit);
+                    for (int i = 0; i < oldItems.length() && next.length() < 500; i++) {
+                        JSONObject item = oldItems.optJSONObject(i);
+                        if (item != null && !safeUrl.equals(item.optString("url", ""))) next.put(item);
+                    }
+                    String[] encrypted = NativePayloadCipher.encryptForStore(
+                        next.toString(), !database.hasEncryptedPayloadRows()
+                    );
+                    NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                    row.uid = uid;
+                    row.stateKey = "visits";
+                    row.payloadJson = "";
+                    row.payloadIv = encrypted[0];
+                    row.payloadCiphertext = encrypted[1];
+                    row.updatedAt = now;
+                    database.browserStateDao().upsert(row);
+                } catch (Throwable error) {
+                    android.util.Log.w("ViLuongWebView", "Could not persist encrypted browser visit history.", error);
+                }
+            }
+        });
     }
 
     private void dispatchNativeShellBrowserEvent(String eventType, String url, String title, int progress,
@@ -1114,6 +1191,7 @@ public final class EmbeddedBrowserManager {
                 if (view.getTitle() != null && !view.getTitle().trim().isEmpty()) {
                     currentTitle = view.getTitle().trim();
                 }
+                persistBrowserVisit(activityRef.get(), url, currentTitle);
                 if (containsAnyMarker(url, BLOCK_OR_CAPTCHA_MARKERS)) {
                     emitEvent(
                         "blocked_or_captcha",
