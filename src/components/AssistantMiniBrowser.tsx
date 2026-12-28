@@ -108,6 +108,7 @@ import {
   nativeCancelEmbeddedBrowserTranslation,
   nativeGetBrowserState,
   nativeSaveBrowserState,
+  nativeSyncBrowserTabs,
   nativeFetchPublicWebUrl,
   nativeFilterBrowserResults,
   supportsNativeEmbeddedBrowser,
@@ -502,7 +503,7 @@ export const AssistantMiniBrowser = forwardRef<
         loadingSearch: false,
         searchError: null,
       }));
-      void nativeSaveBrowserState('tabs', { activeTabId, tabs: persistedTabs });
+      void nativeSyncBrowserTabs(activeTabId, persistedTabs);
     }, 350);
     return () => window.clearTimeout(timer);
   }, [tabs, activeTabId, useNativeWv]);
