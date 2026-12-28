@@ -5602,6 +5602,26 @@ export default function App() {
           });
         });
     },
+    'invoice:exportPdf': (payload) => {
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown };
+      if (!item.order || typeof item.order !== 'object') {
+        persistNativeShellActionResult('invoice:exportPdf', { message: 'Đơn hàng không hợp lệ.' });
+        return;
+      }
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: false });
+      setPreviewOrder(item.order as Order);
+      persistNativeShellActionResult('invoice:exportPdf', { message: 'Đã mở hóa đơn. Chọn Xuất PDF trong cửa sổ hóa đơn.' });
+    },
+    'invoice:exportJpg': (payload) => {
+      const item = (payload && typeof payload === 'object' ? payload : {}) as { order?: unknown };
+      if (!item.order || typeof item.order !== 'object') {
+        persistNativeShellActionResult('invoice:exportJpg', { message: 'Đơn hàng không hợp lệ.' });
+        return;
+      }
+      setPreviewOpts({ openBluetooth: false, autoSaveJpg: true });
+      setPreviewOrder(item.order as Order);
+      persistNativeShellActionResult('invoice:exportJpg', { message: 'Đang tạo và lưu JPG hóa đơn.' });
+    },
     'invoice:savePrintFields': (payload) => {
       if (!payload || typeof payload !== 'object') return;
       try {
