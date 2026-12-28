@@ -39,6 +39,7 @@ internal object NativeShellActionRouter {
                 "vl-native-settings-updated" -> {
                     NativeSettingsStore.mergeJson(appContext, "vl_settings", detail)
                     applyNativeSettings(appContext, detail)
+                    NativeDriveBackupScheduler.schedule(appContext)
                 }
                 "vl-native-api-key-config-updated" -> {
                     NativeSettingsStore.put(appContext, "vl_api_key_manager_v1", detail.toString())
@@ -553,7 +554,7 @@ internal object NativeShellActionRouter {
             .put("inventoryCount", snapshot.optJSONArray("inventory")?.length() ?: repository.inventory(uid).size)
     }
 
-    private fun buildNativeBackupSnapshot(context: Context): JSONObject {
+    internal fun buildNativeBackupSnapshot(context: Context): JSONObject {
         val uid = NativeRoomRecordStore.currentUid()
         if (uid.isBlank()) throw IllegalStateException("Không có phiên Firebase hợp lệ để sao lưu.")
         val repository = NativeSalesRepository(NativeBusinessDatabase.getInstance(context))
