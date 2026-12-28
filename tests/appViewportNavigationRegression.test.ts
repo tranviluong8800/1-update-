@@ -59,3 +59,10 @@ assert.ok(paymentSheet.includes('pt-[max(env(safe-area-inset-top),5vh)] pb-[max(
   'The payment sheet must clear both Android safe-area edges.');
 
 console.log('Global mobile viewport, all-tab bottom-nav clearance and overlay safe-area regression: 20 assertions passed.');
+
+assert.ok(!app.includes('nativeOpenNativeShell('),
+  'Normal React navigation must never open the parallel Native Compose Shell.');
+assert.ok(!app.includes('Mở Native Shell'),
+  'The original React UI must remain the only user-facing tab shell.');
+assert.ok(app.includes('onClick={() => handleSelectTab(tab.id)}'),
+  'Every standard bottom-navigation item must stay on the original React tab router.');
