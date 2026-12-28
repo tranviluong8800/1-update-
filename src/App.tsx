@@ -39,7 +39,7 @@ import { LiquidMediaPlayer } from './components/LiquidMediaPlayer';
 import { MediaPlaybackErrorBoundary } from './components/MediaPlaybackErrorBoundary';
 import { audioTaskManager } from './services/audioTaskManager';
 import { handleNativeMediaSessionAction } from './services/mediaPlayerStore';
-import { recordErrorHistory, showCapsuleNotice } from './services/toastBus';
+import { recordErrorHistory, showCapsuleNotice, subscribeFloatingToast } from './services/toastBus';
 import { isMediaPlaybackError, reportMediaPlaybackError } from './services/mediaCrashDiagnostics';
 import { hasOpenBackModal } from './utils/backNavigation';
 import { formatVND, normalizeVNPhone, normalizeVietnameseAddress, normalizeVietnamesePersonName } from './utils/format';
@@ -90,6 +90,8 @@ import {
   nativeSharePreMigrationDatabaseBackup,
   nativePrintOverWifi,
   nativePrintWithAndroidPrintManager,
+  nativeShowAppLiveUpdateNotice,
+  nativeCancelAppLiveUpdateNotice,
 } from './utils/capacitorBridge';
 import {
   applyClearedHabitKeysToSnapshot,
@@ -609,17 +611,66 @@ export default function App() {
 
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
 
+  // Mirror the existing app-wide toast bus to Android system notifications.
+  // HONOR may promote eligible ongoing notices to Live Capsule; Android's normal
+  // notification remains the fallback. The existing in-app toast is preserved.
   useEffect(() => {
+    let lastNoticeId: string | null = null;
+    const unsubscribe = subscribeFloatingToast((toast) => {
+      if (!toast) {
+        lastNoticeId = null;
+        void nativeCancelAppLiveUpdateNotice();
+        return;
+      }
+      if (lastNoticeId === toast.id) return;
+      lastNoticeId = toast.id;
+      void nativeShowAppLiveUpdateNotice({
+        title: toast.title || 'VĨ LƯƠNG BUSINESS',
+        message: toast.message,
+        severity: toast.severity,
+        durationMs: toast.durationMs,
+      });
+    });
+    return () => {
+      unsubscribe();
+      void nativeCancelAppLiveUpdateNotice();
+    };
+  }, []);
+
+  useEffect(() => {
+    const safeErrorMessage = (value: unknown, fallback: string) => {
+      const raw = value instanceof Error ? value.message : String(value ?? '');
+      const clean = raw
+        .replace(/(api[_-]?key|authorization|bearer)\s*[:=]\s*[^\s,;]+/gi, '$1=[đã ẩn]')
+        .replace(/https?:\/\/[^\s]+/gi, '[địa chỉ đã ẩn]')
+        .trim();
+      return (clean || fallback).slice(0, 220);
+    };
     const onWindowError = (event: ErrorEvent) => {
       const source = `${event.filename || ''} ${event.error?.stack || ''} ${event.message || ''}`;
       if (isMediaPlaybackError(source)) {
         reportMediaPlaybackError(event.error || new Error(event.message || 'Window media error'), 'window.error');
+        return;
       }
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Lỗi ứng dụng',
+        message: safeErrorMessage(event.error || event.message, 'Một thao tác trong ứng dụng gặp lỗi.'),
+        details: 'window.error',
+      });
     };
     const onUnhandledRejection = (event: PromiseRejectionEvent) => {
       if (isMediaPlaybackError(event.reason)) {
         reportMediaPlaybackError(event.reason, 'window.unhandledrejection');
+        return;
       }
+      if ((event.reason as { name?: string } | null)?.name === 'AbortError') return;
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Thao tác không hoàn tất',
+        message: safeErrorMessage(event.reason, 'Một thao tác chưa hoàn tất. Vui lòng thử lại.'),
+        details: 'window.unhandledrejection',
+      });
     };
     window.addEventListener('error', onWindowError);
     window.addEventListener('unhandledrejection', onUnhandledRejection);
