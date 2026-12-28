@@ -808,7 +808,7 @@ export function detectLocalIntent(
       : undefined;
     const senderMatch = text.match(/(?:tu|nguoi gui|cua)\s+(.+?)(?=\s+(?:qua|tren|bang)\s+(?:zalo|messenger|facebook|sms|acb|ngan hang)|\s+\d{1,2}\s+(?:tin|thong bao)|$)/i);
     const limitMatch = lower.match(/\b(\d{1,2})\s+(?:tin|thong bao)\b/);
-    const todayOnly = /hom nay|trong ngay hom nay/.test(lower) && !/lich su/.test(lower);
+    const todayOnly = /hom nay|trong ngay hom nay/.test(lower) || !/lich su|doc lai|da luu|gan nhat/.test(lower);
     return {
       kind: 'read_today_notifications',
       app,
