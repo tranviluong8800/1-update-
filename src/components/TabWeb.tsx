@@ -379,6 +379,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
   }, []);
 
   useEffect(() => {
+    // Tab Web is kept mounted after first visit. Subscribe only while visible so
+    // media progress ticks do not re-render the entire hidden browser tree.
+    if (!isTabActive) return;
     const unsubState = subscribeMediaPlayerState(setPlayerState);
     const unsubAudio = audioTaskManager.subscribe((snap) => {
       setSavedVolume(snap.savedMediaVolume);
@@ -388,7 +391,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       unsubState();
       unsubAudio();
     };
-  }, []);
+  }, [isTabActive]);
 
   // Assistant movie sessions must never auto-open the legacy embedded browser.
   // This also protects older navigation callers that still enter Tab Web.
