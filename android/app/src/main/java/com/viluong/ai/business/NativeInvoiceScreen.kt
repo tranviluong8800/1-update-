@@ -238,7 +238,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 15.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 15.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
