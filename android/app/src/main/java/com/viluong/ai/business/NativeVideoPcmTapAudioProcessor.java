@@ -21,6 +21,7 @@ final class NativeVideoPcmTapAudioProcessor implements AudioProcessor {
     private AudioFormat inputFormat = AudioFormat.NOT_SET;
     private ByteBuffer outputBuffer = EMPTY_BUFFER;
     private boolean inputEnded;
+    private volatile boolean captureEnabled = false;
     private long resamplePhase;
     private long sampleAccumulator;
     private int samplesInAccumulator;
@@ -28,6 +29,10 @@ final class NativeVideoPcmTapAudioProcessor implements AudioProcessor {
 
     NativeVideoPcmTapAudioProcessor(Listener listener) {
         this.listener = listener;
+    }
+
+    void setCaptureEnabled(boolean enabled) {
+        captureEnabled = enabled;
     }
 
     @Override
@@ -58,7 +63,7 @@ final class NativeVideoPcmTapAudioProcessor implements AudioProcessor {
         inputBuffer.position(inputBuffer.limit());
         this.outputBuffer = passthrough;
 
-        if (!isActive() || listener == null) return;
+        if (!isActive() || listener == null || !captureEnabled) return;
         int bytesPerSample = inputFormat.encoding == C.ENCODING_PCM_FLOAT ? 4 : 2;
         int frameBytes = bytesPerSample * inputFormat.channelCount;
         int frames = source.remaining() / frameBytes;
