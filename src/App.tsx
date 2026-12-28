@@ -4916,7 +4916,7 @@ export default function App() {
           lower === 'in'
         ) {
           setPostSaveReview(null);
-          setPreviewOpts({ openBluetooth: true, autoSaveJpg: false });
+          setPreviewOpts({ openBluetooth: false, autoSaveJpg: false });
           setPreviewOrder(targetOrder);
           return;
         }
@@ -7887,7 +7887,7 @@ export default function App() {
                   stopPostSaveListener();
                   const ord = postSaveReview.order;
                   setPostSaveReview(null);
-                  setPreviewOpts({ openBluetooth: true, autoSaveJpg: false });
+                  setPreviewOpts({ openBluetooth: false, autoSaveJpg: false });
                   setPreviewOrder(ord);
                 }}
                 className="btn-glass-secondary min-h-[40px] px-3.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
