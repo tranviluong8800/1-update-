@@ -7841,7 +7841,7 @@ export default function App() {
               void flushPendingCalendarReminders();
             }
           }}
-          onApplySnapshot={handleApplyFullRestoreSnapshot}
+          onApplySnapshot={handleRestoreBackupFromSettings}
           onNavigateTab={handleSelectTab}
           onSpeakUrgent={speakUrgent}
         />

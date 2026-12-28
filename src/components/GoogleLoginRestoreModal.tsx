@@ -7,7 +7,6 @@ import {
   getLocalBackupFiles,
   listDriveBackups,
   LocalDatabaseSnapshot,
-  overwriteLocalDatabase,
   parseBackupSnapshotText,
   PHONE_BACKUP_DIR,
 } from '../services/googleDriveSync';
@@ -43,7 +42,7 @@ interface GoogleLoginRestoreModalProps {
   onClose: () => void;
   onDeferLogin: () => void;
   onSignedIn: (profile: GoogleUserProfile) => void;
-  onApplySnapshot: (snapshot: LocalDatabaseSnapshot) => void;
+  onApplySnapshot: (snapshot: LocalDatabaseSnapshot) => void | Promise<void>;
   onNavigateTab: (tab: TabId) => void;
   onSpeakUrgent: (text: string) => void;
 }
@@ -152,9 +151,12 @@ export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = (
       }
       setNativeConflicts([]);
       setProgress(95);
-      const applied = overwriteLocalDatabase(snapshot);
-      onApplySnapshot(applied);
+      // The parent owns the complete restore transaction: Native Room first,
+      // read-back verification, then WebView storage and React state. Do not
+      // report success until that asynchronous commit path has completed.
+      await onApplySnapshot(snapshot);
 
+      const applied = snapshot;
       const totalRevenue = applied.orders.reduce((s, o) => s + (o.totalPrice || 0), 0);
       const result: RestoredSummary = {
         ordersCount: applied.orders.length,
