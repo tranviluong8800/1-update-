@@ -54,7 +54,8 @@ public final class NativeSalesRepository {
         List<JSONObject> nextOrders = ordersSnapshot == null ? orders(safeUid) : parseSnapshotArray(ordersSnapshot, "đơn hàng");
         List<JSONObject> nextCustomers = customersSnapshot == null ? customers(safeUid) : parseSnapshotArray(customersSnapshot, "khách hàng");
         List<JSONObject> nextInventory = inventorySnapshot == null ? inventory(safeUid) : parseSnapshotArray(inventorySnapshot, "kho hàng");
-        persist(safeUid, nextOrders, nextCustomers, nextInventory);
+        // Remote restore is already the authoritative download; suppress an echo upload.
+        persist(safeUid, nextOrders, nextCustomers, nextInventory, false);
     }
 
     private List<JSONObject> parseSnapshotArray(JSONArray input, String label) throws Exception {
@@ -553,6 +554,11 @@ public final class NativeSalesRepository {
     }
 
     private void persist(String uid, List<JSONObject> orders, List<JSONObject> customers, List<JSONObject> inventory) throws Exception {
+        persist(uid, orders, customers, inventory, true);
+    }
+
+    private void persist(String uid, List<JSONObject> orders, List<JSONObject> customers,
+                         List<JSONObject> inventory, boolean scheduleCloudSync) throws Exception {
         boolean allowKeyInitialization = !db.hasEncryptedPayloadRows();
         List<NativeOrderEntity> orderRows = new ArrayList<>();
         List<NativeCustomerEntity> customerRows = new ArrayList<>();
@@ -603,6 +609,11 @@ public final class NativeSalesRepository {
             dao.clearInventory(uid); dao.insertInventory(inventoryRows);
             dao.insertRecords(rawRows);
         });
+        if (scheduleCloudSync) {
+            // Enqueue only after Room commits. CONNECTED constraints preserve the
+            // pending request while offline; WorkManager resumes when connectivity returns.
+            NativeCloudSyncScheduler.syncNow(NativeBusinessDatabase.getApplicationContext());
+        }
     }
 
     private void appendDeletionSnapshot(String uid, List<NativeRecordEntity> rawRows,
