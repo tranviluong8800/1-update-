@@ -1206,7 +1206,21 @@ public class ViLuongBridgePlugin extends Plugin {
             try {
                 if (nativeYouTubePlayerManager == null) nativeYouTubePlayerManager = new NativeYouTubePlayerManager();
                 nativeYouTubePlayerManager.start(activity, videoId, autoplay, volume, muted, rate, startSeconds,
-                    state -> notifyListeners("nativeYouTubeState", new JSObject(state.toString())));
+                    state -> {
+                        JSObject payload = new JSObject();
+                        payload.put("event", state.optString("event", ""));
+                        payload.put("videoId", state.optString("videoId", ""));
+                        payload.put("playerState", state.optInt("playerState", -1));
+                        payload.put("playing", state.optBoolean("playing", false));
+                        payload.put("currentTime", state.optDouble("currentTime", 0.0));
+                        payload.put("duration", state.optDouble("duration", 0.0));
+                        payload.put("playbackRate", state.optDouble("playbackRate", 1.0));
+                        payload.put("playbackRates", state.optJSONArray("playbackRates"));
+                        payload.put("qualityLevels", state.optJSONArray("qualityLevels"));
+                        payload.put("quality", state.optString("quality", "auto"));
+                        payload.put("errorCode", state.optInt("errorCode", 0));
+                        notifyListeners("nativeYouTubeState", payload);
+                    });
                 JSObject result = new JSObject();
                 result.put("ok", true); result.put("player", "YouTube IFrame API"); result.put("surface", "Native Android WebView");
                 call.resolve(result);
