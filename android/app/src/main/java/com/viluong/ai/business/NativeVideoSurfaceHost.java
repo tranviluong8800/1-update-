@@ -3,6 +3,7 @@ package com.viluong.ai.business;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.graphics.Color;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -12,7 +13,6 @@ import androidx.core.content.ContextCompat;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
-import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
 import com.google.common.util.concurrent.ListenableFuture;
@@ -45,10 +45,8 @@ final class NativeVideoSurfaceHost {
         }
         decor = (FrameLayout) decorView;
 
-        playerView = new PlayerView(activity);
-        playerView.setUseController(false);
-        playerView.setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW);
-        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        playerView = (PlayerView) LayoutInflater.from(activity)
+            .inflate(R.layout.native_video_surface, decor, false);
         playerView.setKeepContentOnPlayerReset(true);
         playerView.setShutterBackgroundColor(Color.TRANSPARENT);
         playerView.setBackgroundColor(Color.TRANSPARENT);
