@@ -257,7 +257,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                 .put("options", options)
                 .put("printer", printer)
         )
-        printStatus = "Đang gửi lệnh in..."
+        printStatus = if (action == "invoice:preview") "Đang mở xem trước hóa đơn..." else "Đang gửi lệnh in..."
     }
 
     fun saveFields() {
@@ -430,7 +430,16 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 })
                             }
                             Text("Ảnh máy áp dụng với Android Print Manager và mẫu ESC/POS có ảnh (K58/K110), tùy khả năng máy in.", color = TextMuted, fontSize = 10.sp)
-                            Text("XEM TRƯỚC", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("XEM TRƯỚC", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                OutlinedButton(onClick = { printSelected("invoice:preview") }) {
+                                    Text("Xem trước phiếu đầy đủ")
+                                }
+                            }
                             Text("Mã đơn: ${selected.optString("orderCode")}", color = TextPrimary, fontSize = 12.sp)
                             Text("Khách: ${selected.optString("customerName")} · ${selected.optString("phone")}", color = TextMuted, fontSize = 11.sp)
                             Text("Máy: ${selected.optString("productName")}", color = TextMuted, fontSize = 11.sp)
