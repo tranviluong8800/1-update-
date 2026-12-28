@@ -5,6 +5,7 @@ on:
     branches:
       - fix/video-player
     paths:
+      - '.github/workflows/media3-emulator-tests.yml'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/NativeMedia3PlaybackInstrumentedTest.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeVideo*.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeYouTube*.java'
