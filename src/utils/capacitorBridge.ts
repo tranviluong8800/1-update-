@@ -819,9 +819,14 @@ export interface NativeDataMigrationPlugin {
     inventory: { upserts: Array<Record<string, unknown>>; deletes: Array<{id:string;expectedVersion?:number}> };
   } }) => Promise<{
     uid: string;
-    orders: Array<Record<string, unknown>>;
-    customers: Array<Record<string, unknown>>;
-    inventory: Array<Record<string, unknown>>;
+    applied?: boolean;
+    conflict?: boolean;
+    message?: string;
+    conflicts?: Array<Record<string, unknown>>;
+    conflictCount?: number;
+    orders?: Array<Record<string, unknown>>;
+    customers?: Array<Record<string, unknown>>;
+    inventory?: Array<Record<string, unknown>>;
   }>;
   saveNativeOrder: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
   recordNativeOrderPayment: (options: { uid: string; orderId: string; receipt: Record<string, unknown> }) => Promise<{ saved: boolean; record: Record<string, unknown> }>;
