@@ -24,6 +24,7 @@ assert.ok(worker.includes('Tasks.await(document.set(payload)'));
 assert.ok(worker.includes('last_sync_'));
 assert.ok(worker.includes('PeriodicWorkRequestBuilder<NativeFirebaseSyncWorker>(15, TimeUnit.MINUTES)'));
 assert.ok(main.includes('NativeCloudSyncScheduler.schedule'));
+assert.ok(worker.includes('@JvmStatic\\n    fun schedule(context: Context)'));
 const router = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeShellActionRouter.kt', 'utf8');
 assert.ok(router.includes('settings:syncFirebaseNow'));
 assert.ok(router.includes('NativeCloudSyncScheduler.syncNow(context)'));
