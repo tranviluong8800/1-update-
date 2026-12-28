@@ -15,11 +15,11 @@ const nativeMethods = [
   ['getNativeBusinessSnapshot', 'repository.orders(uid)', 'repository.customers(uid)', 'repository.inventory(uid)'],
   ['saveNativeOrder', 'repository.saveOrder(uid, order)', 'findNativeSalesRecord(repository.orders(uid)'],
   ['recordNativeOrderPayment', 'repository.recordPayment(uid, orderId.trim()', 'receipt.toString()'],
-  ['deleteNativeOrder', 'repository.deleteOrder(uid, id.trim())'],
+  ['deleteNativeOrder', 'repository.deleteOrder(uid, id.trim(), expectedVersion == null ? -1L : expectedVersion.longValue())'],
   ['saveNativeCustomer', 'repository.saveCustomer(uid, customer)', 'repository.customers(uid)'],
-  ['deleteNativeCustomer', 'repository.deleteCustomer(uid, id.trim())'],
+  ['deleteNativeCustomer', 'repository.deleteCustomer(uid, id.trim(), expectedVersion == null ? -1L : expectedVersion.longValue())'],
   ['saveNativeInventoryItem', 'repository.saveInventory(uid, item)', 'repository.inventory(uid)'],
-  ['deleteNativeInventoryItem', 'repository.deleteInventory(uid, id.trim())'],
+  ['deleteNativeInventoryItem', 'repository.deleteInventory(uid, id.trim(), expectedVersion == null ? -1L : expectedVersion.longValue())'],
 ] as const;
 
 for (const [method, ...required] of nativeMethods) {

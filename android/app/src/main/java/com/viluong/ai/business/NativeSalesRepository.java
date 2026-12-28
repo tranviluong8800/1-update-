@@ -566,14 +566,11 @@ public final class NativeSalesRepository {
         Map<String, JSONObject> previousOrders = indexById(read(uid, "orders"));
         Map<String, JSONObject> previousCustomers = indexById(read(uid, "customers"));
         Map<String, JSONObject> previousInventory = indexById(read(uid, "inventory"));
-        for (JSONObject value : orders) applyRevisionMetadata(uid, "orders", value, previousOrders.get(value.optString("id", "")));
-        for (JSONObject value : customers) applyRevisionMetadata(uid, "customers", value, previousCustomers.get(value.optString("id", "")));
-        for (JSONObject value : inventory) applyRevisionMetadata(uid, "inventory", value, previousInventory.get(value.optString("id", "")));
-
         List<NativeOrderEntity> orderRows = new ArrayList<>();
         List<NativeCustomerEntity> customerRows = new ArrayList<>();
         List<NativeInventoryEntity> inventoryRows = new ArrayList<>();
         for (JSONObject value : orders) {
+            applyRevisionMetadata(uid, "orders", value, previousOrders.get(value.optString("id", "")));
             NativeOrderEntity row = new NativeOrderEntity();
             row.uid=uid; row.id=required(value,"id"); row.orderCode=value.optString("orderCode",""); row.productName=value.optString("productName",""); row.totalPrice=value.optDouble("totalPrice",0);
             row.depositAmount=value.optDouble("depositAmount",0); row.remainingAmount=value.optDouble("remainingAmount",0); row.status=value.optString("status","");
@@ -584,6 +581,7 @@ public final class NativeSalesRepository {
             row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; orderRows.add(row);
         }
         for (JSONObject value : customers) {
+            applyRevisionMetadata(uid, "customers", value, previousCustomers.get(value.optString("id", "")));
             NativeCustomerEntity row = new NativeCustomerEntity();
             row.uid=uid; row.id=required(value,"id"); row.totalSpent=value.optDouble("totalSpent",0); row.totalDebt=value.optDouble("totalDebt",0);
             row.orderCount=value.optInt("orderCount",0); String[] enc=NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
@@ -593,6 +591,7 @@ public final class NativeSalesRepository {
             row.payloadIv=enc[0]; row.payloadCiphertext=enc[1]; customerRows.add(row);
         }
         for (JSONObject value : inventory) {
+            applyRevisionMetadata(uid, "inventory", value, previousInventory.get(value.optString("id", "")));
             NativeInventoryEntity row = new NativeInventoryEntity();
             row.uid=uid; row.id=required(value,"id"); row.name=value.optString("name",""); row.price=value.optDouble("price",0);
             row.stock=value.optDouble("stock",0); row.createdAt=value.optString("createdAt",""); String[] enc=NativePayloadCipher.encryptForStore(value.toString(), allowKeyInitialization);
