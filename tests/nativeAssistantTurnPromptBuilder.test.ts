@@ -98,6 +98,17 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativeEngine).toContain('existingVaultConfig.optJSONArray("slots")?.length() ?: 0) > 0');
   });
 
+  test('verifies every assistant-visible Room field and bounds untrusted row text', () => {
+    expect(nativeRoomContext).toContain('arrayOf("createdAt", "customerName", "productName", "status")');
+    expect(nativeRoomContext).toContain('arrayOf("totalPrice", "remainingAmount", "quantity")');
+    expect(nativeRoomContext).toContain('repository.inventory(uid), arrayOf("name"), arrayOf("stock")');
+    expect(nativeRoomContext).toContain('safeField(order.optString("customerName"), 100)');
+    expect(nativeRoomContext).toContain('safeField(order.optString("productName"), 120)');
+    expect(nativeRoomContext).toContain('safeField(item.optString("name"), 120)');
+    expect(nativeRoomContext).toContain('.take(12_000)');
+    expect(nativeRoomContext).toContain('.take(6_000)');
+  });
+
   test('preserves existing aggregate truncation semantics for fractional Room values', () => {
     expect(nativePlugin).toContain('double revenueToday = 0d;');
     expect(nativePlugin).toContain('double totalDebt = 0d;');
