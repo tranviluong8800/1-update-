@@ -3503,17 +3503,18 @@ export default function App() {
 
     // Explicitly supplied backup arrays supersede tombstones. Categories omitted
     // by a partial restore retain their current Room/local rows minus pending deletes.
-    const nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
+    let nextOrders = normalizeOrderRecords(Array.isArray(snapshot.orders)
       ? snapshot.orders
       : keepNotDeleted<Order>(baseOrders, deleted.orders));
-    const nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
+    let nextCustomers = normalizeCustomerRecords(Array.isArray(snapshot.customers)
       ? snapshot.customers
       : keepNotDeleted<Customer>(baseCustomers, deleted.customers));
-    const nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
+    let nextInventory = normalizeInventoryRecords(Array.isArray(snapshot.inventory)
       ? snapshot.inventory
       : keepNotDeleted<InventoryItem>(baseInventory, deleted.inventory));
 
-    // Commit to Room before changing localStorage or clearing tombstones.
+    // User-confirmed restore is authoritative. Read the committed Room versions
+    // back before publishing them to React so the next edit carries the right base.
     if (isNativeAndroid() && uid) {
       const synced = await nativeSyncBusinessRecordsToRoom(uid, {
         vl_orders: nextOrders,
@@ -3523,6 +3524,19 @@ export default function App() {
       if (!synced) {
         throw new Error('Không thể đồng bộ bản khôi phục vào Room Native; chưa áp dụng dữ liệu.');
       }
+      const committedRoom = await nativeReadBusinessRecordsFromRoom(uid);
+      if (!committedRoom?.records) {
+        throw new Error('Room đã nhận bản khôi phục nhưng chưa đọc lại được để xác minh phiên bản.');
+      }
+      nextOrders = normalizeOrderRecords(committedRoom.records.vl_orders);
+      nextCustomers = normalizeCustomerRecords(committedRoom.records.vl_customers);
+      nextInventory = normalizeInventoryRecords(committedRoom.records.vl_inventory);
+      nativeBusinessBaselineRef.current = {
+        uid,
+        orders: nextOrders,
+        customers: nextCustomers,
+        inventory: nextInventory,
+      };
     }
 
     const mergedSnapshot = {
@@ -3551,6 +3565,9 @@ export default function App() {
     setOrders(nextOrders);
     setCustomers(nextCustomers);
     setInventory(nextInventory);
+    if (!isNativeAndroid() || !uid) {
+      nativeBusinessBaselineRef.current = null;
+    }
   };
 
   useEffect(() => {
