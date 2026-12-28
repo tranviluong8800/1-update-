@@ -192,7 +192,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       includeSignature: true,
       includeBankLogo: true,
       templateId,
-      fields: getSavedPrintFields(),
       ...initialPrintOptions,
       fields: {
         ...DEFAULT_PRINT_FIELDS,
