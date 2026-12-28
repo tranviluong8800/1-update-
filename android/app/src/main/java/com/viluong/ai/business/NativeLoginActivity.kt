@@ -198,6 +198,9 @@ class NativeLoginActivity : ComponentActivity() {
             status = "Phiên Firebase đã thay đổi. Hãy đăng nhập lại."
             return
         }
+        // A newly authenticated account should not wait for the next periodic
+        // interval; the worker still enforces UID-scoped Room/Firestore safety.
+        NativeCloudSyncScheduler.syncNow(applicationContext)
         if (authorizationOnly) {
             busy = true
             status = "Đang kết nối Google Drive, Lịch và Danh bạ…"
