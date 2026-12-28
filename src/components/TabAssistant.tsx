@@ -523,15 +523,25 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   useEffect(() => {
     return subscribeMediaPlayerState((snap) => {
       setMusicPlaying(snap.isPlaying);
-      setNowPlaying(
-        snap.currentTrack
-          ? {
-              title: snap.currentTrack.title,
-              artist: snap.currentTrack.artist,
-              videoId: snap.currentTrack.youtubeVideoId,
-            }
-          : null
-      );
+      const nextTrack = snap.currentTrack
+        ? {
+            title: snap.currentTrack.title,
+            artist: snap.currentTrack.artist,
+            videoId: snap.currentTrack.youtubeVideoId,
+          }
+        : null;
+      // Player progress publishes frequently; keep the assistant from rendering
+      // again when only currentTime/duration changed and the displayed track did not.
+      setNowPlaying((current) => {
+        if (!current && !nextTrack) return current;
+        if (
+          current && nextTrack &&
+          current.title === nextTrack.title &&
+          current.artist === nextTrack.artist &&
+          current.videoId === nextTrack.videoId
+        ) return current;
+        return nextTrack;
+      });
     });
   }, []);
 
