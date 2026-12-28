@@ -247,7 +247,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       setCustomLayoutMessage('Nhập tên mẫu trước khi lưu.');
       return;
     }
-    const { productImageOverride: _perOrderImage, ...savedOptions } = printOptions;
+    const savedOptions = { ...printOptions };
+    delete savedOptions.productImageOverride;
     const layout: SavedInvoiceLayout = {
       id: `layout-${Date.now()}`,
       name,
@@ -264,7 +265,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   };
 
   const handleApplyCustomLayout = (layout: SavedInvoiceLayout) => {
-    setPrintOptions({ ...layout.options, productImageOverride: undefined });
+    handleChangePrintOptions({ ...layout.options, productImageOverride: undefined });
     setCustomLayoutMessage(`Đã áp dụng mẫu “${layout.name}”.`);
   };
 
