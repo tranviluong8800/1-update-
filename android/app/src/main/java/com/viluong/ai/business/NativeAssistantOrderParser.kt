@@ -9,6 +9,7 @@ internal object NativeAssistantOrderParser {
         "phone",
         "address",
         "productName",
+        "quantity",
         "totalPrice",
         "depositAmount",
         "shippingFee",
