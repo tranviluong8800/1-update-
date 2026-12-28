@@ -78,3 +78,33 @@ assert.ok(
   systemBridgeStart.indexOf('isNotificationAudioBlockingMicrophone()') < systemBridgeStart.indexOf('activeRecognizer.startListening(recIntent)'),
   'System VoiceInteraction recognition must wait until notification TTS and echo cooldown are over'
 );
+
+
+// Wake activation is intentionally limited to explicit assistant phrases.
+// Casual conversation such as "chào Vĩ Lương" or "Vĩ Lương ơi" must not
+// open the floating bubble in the background.
+const wakeMatcher = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/AiForegroundService.java',
+  'utf8'
+);
+const offlineKws = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/OfflineKwsEngine.java',
+  'utf8'
+);
+const exactWakeMatcher = wakeMatcher.slice(
+  wakeMatcher.indexOf('public static boolean isExactWakeWord(String transcript)'),
+  wakeMatcher.indexOf('public static String extractAfterWakeWord(String transcript)')
+);
+const wakeExtractor = wakeMatcher.slice(
+  wakeMatcher.indexOf('public static String extractAfterWakeWord(String transcript)'),
+  wakeMatcher.indexOf('private static String stripAccentsLower')
+);
+const offlineGrammar = offlineKws.slice(
+  offlineKws.indexOf('private String buildGrammarJson('),
+  offlineKws.indexOf('public synchronized KwsMatchResult feedAudio(')
+);
+assert.match(exactWakeMatcher, /hey vi luong/);
+assert.match(exactWakeMatcher, /ok tro ly/);
+assert.doesNotMatch(exactWakeMatcher, /chao vi luong|vi luong oi/);
+assert.doesNotMatch(wakeExtractor, /chào\\s\+vĩ|chao\\s\+vi|vi\\s\+luong\\s\+oi/);
+assert.doesNotMatch(offlineGrammar, /chào vĩ lương|vĩ lương ơi/);
