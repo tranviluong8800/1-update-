@@ -43,9 +43,11 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         try {
             AiForegroundService.loadConfig(this);
             boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            // Background wake listening and lock-screen invocation are separate
+            // user controls. Disabling lock-screen display must not silently stop
+            // the microphone service while the user still wants wake-word listening.
             boolean assistantNeedsService = hasMic
-                && AiForegroundService.isBackgroundAssistantToggleActive()
-                && AiForegroundService.lockScreenAssistantEnabled;
+                && AiForegroundService.isBackgroundAssistantToggleActive();
             boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(this)
                 && NotificationReaderService.isNotificationAccessGranted(this);
             boolean shouldRun = assistantNeedsService || notificationReaderNeedsService;
