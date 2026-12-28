@@ -12,18 +12,18 @@ const printer = readFileSync('src/utils/bluetoothPrinter.ts', 'utf8');
 assert.ok(nativeInvoice.includes('var includeImage by remember { mutableStateOf(true) }'), 'Native invoice must default to showing product images, matching Web.');
 assert.ok(nativeInvoice.includes('var includeBankLogo by remember { mutableStateOf(true) }'), 'Native invoice must default to showing bank logos, matching Web.');
 const nativeTemplateList = nativeInvoice.slice(nativeInvoice.indexOf('private val nativeInvoiceTemplateOptions = listOf('), nativeInvoice.indexOf('\n)'));
-assert.equal(nativeTemplateList.split('NativeInvoiceTemplateOption(').length - 1, 20, 'Native invoice must expose all 20 supported template choices.');
+assert.equal(nativeTemplateList.split('NativeInvoiceTemplateOption(').length - 1, 23, 'Native invoice must expose all 23 supported template choices.');
 const nativeTemplateIds = nativeTemplateList.split('NativeInvoiceTemplateOption("').slice(1).map((entry) => entry.split('"')[0]);
 const webTemplateSection = printer.split('export const INVOICE_TEMPLATES: InvoiceTemplateMeta[] = [')[1]?.split('\n];')[0] || '';
 const webTemplateIds = webTemplateSection.split("id: '").slice(1).map((entry) => entry.split("'")[0]);
-assert.deepEqual(nativeTemplateIds.sort(), webTemplateIds.sort(), 'Native invoice template IDs must exactly match the 20 Web invoice template IDs.');
+assert.deepEqual(nativeTemplateIds.sort(), webTemplateIds.sort(), 'Native invoice template IDs must exactly match the Web invoice template IDs.');
 
 assert.ok(nativeInvoice.includes('vl_invoice_media_options_v1'), 'Native invoice media options must persist between sessions.');
 assert.ok(nativeInvoice.includes('.put("includeImage", includeImage)'), 'Native print actions must carry the product-image option.');
 assert.ok(nativeInvoice.includes('.put("includeBankLogo", includeBankLogo)'), 'Native print actions must carry the bank-logo option.');
 assert.ok(nativeInvoice.includes('Ảnh máy'), 'Native invoice must expose the product-image option.');
 assert.ok(nativeInvoice.includes('Logo ngân hàng'), 'Native invoice must expose the bank-logo option.');
-assert.ok(nativeInvoice.includes('Bluetooth/Wi-Fi'), 'The screen must explain that thermal ESC/POS transports are text-only.');
+assert.ok(nativeInvoice.includes('mẫu ESC/POS có ảnh (K58/K110)'), 'Native invoice must explain thermal photo template support.');
 
 const wifiStart = app.indexOf("'invoice:printWifi':");
 const bluetoothStart = app.indexOf("'invoice:printBluetooth':", wifiStart);
@@ -59,7 +59,7 @@ assert.ok(filePrintModal.includes('pt-[calc(var(--content-safe-top,44px)+8px)]')
 const nativeInvoiceScreen = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt', 'utf8');
 assert.ok(nativeInvoiceScreen.includes('.statusBarsPadding().navigationBarsPadding()'), 'Native invoice order picker must respect Android status and navigation bars.');
 assert.ok(invoiceModal.includes('max-w-3xl mx-auto flex-1 min-h-0 overflow-y-auto'), 'Invoice paper must be shown in its own full-height scrollable preview area.');
-assert.ok(invoiceModal.includes("const [showPrintSettings, setShowPrintSettings] = useState(false)"), 'Advanced print controls must be collapsed by default to keep the invoice visible.');
+assert.ok(invoiceModal.includes("const [showPrintSettings, setShowPrintSettings] = useState(true)"), 'Print fields and paper selection must be visible before the first print action.');
 assert.ok(invoiceModal.includes('max-w-3xl mx-auto grid grid-cols-3 gap-2'), 'Print, PDF and JPG actions must remain in a compact fixed bottom toolbar.');
 assert.ok(bluetoothModal.includes('z-[120] bg-slate-950 flex items-stretch'), 'Printer selection must open as a separate opaque full-screen screen, not a translucent bottom sheet over the invoice.');
 assert.ok(bluetoothModal.includes('h-[calc(100dvh-var(--content-safe-top,44px)-env(safe-area-inset-bottom,0px))]') && bluetoothModal.includes('max-h-[calc(100dvh-var(--content-safe-top,44px)-env(safe-area-inset-bottom,0px))]') && bluetoothModal.includes('rounded-none'), 'Printer selection screen must use the full device height while respecting the safe areas.');
