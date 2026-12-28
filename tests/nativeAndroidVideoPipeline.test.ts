@@ -7,6 +7,7 @@ const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const launcher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMediaLauncher.kt', 'utf8');
 const service = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+const translation = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoTranslationEngine.java', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 const surfaceHost = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoSurfaceHost.java', 'utf8');
 const surfaceLayout = readFileSync('android/app/src/main/res/layout/native_video_surface.xml', 'utf8');
@@ -50,6 +51,19 @@ assert.match(service, /new ExoPlayer\.Builder\(this\)[\s\S]*?new MediaSession\.B
   'Exactly one service-owned ExoPlayer must back the MediaSession.');
 assert.match(activity, /new MediaController\.Builder\(this, token\)\.buildAsync\(\)[\s\S]*?playerView\.setPlayer\(controller\)/,
   'The native video Activity must attach a MediaController to the service-owned player, not create a second player.');
+assert.match(service, /onCues\(CueGroup cueGroup\)[\s\S]*?videoTranslationEngine\.onSubtitleCue\(cue\.text\.toString\(\)\)/,
+  'The background Media3 service must pass timed subtitle cues into the Vietnamese translation engine.');
+assert.match(service, /ACTION_TRANSLATION_SETTINGS[\s\S]*?applyTranslationSettings\(intent\)[\s\S]*?videoTranslationEngine\.configure\(subtitleTranslationEnabled, translatedVolume\)/,
+  'Translation enablement and translated-voice gain must be controlled by the running background service.');
+assert.match(translation, /NativeAssistantEngine\.completeConfiguredSlot[\s\S]*?translateWebTextToVietnamese[\s\S]*?synthesizeToFile[\s\S]*?MediaPlayer[\s\S]*?setVolume\(voiceVolume, voiceVolume\)/,
+  'Subtitle translation must use the configured AI provider, Vietnamese TTS and an independently adjustable voice output.');
+assert.match(activity, /Dịch phụ đề sang tiếng Việt[\s\S]*?addMixVolumeControl\("Tiếng gốc"[\s\S]*?addMixVolumeControl\("Giọng dịch"/,
+  'The native player must expose a translation toggle and separate original/translated audio sliders.');
+assert.match(activity, /showSubtitleMenu\(\)[\s\S]*?TRACK_TYPE_TEXT[\s\S]*?setTrackSelectionParameters/,
+  'Users must be able to select an embedded subtitle track for translation.');
+assert.match(service, /videoTranslationEngine\.release\(\)[\s\S]*?oldPlayer\.release\(\)/,
+  'The translation TTS pipeline must be released with the Media3 service lifecycle.');
+
 assert.match(activity, /setPlaybackSpeed\(2f\)[\s\S]*?seekTo\(previewPositionMs\)[\s\S]*?setResizeMode/,
   'Native playback must retain long-press 2x, swipe seeking and resize-mode controls.');
 assert.match(activity, /enterPictureInPictureMode\(buildPictureInPictureParams\(\)\)/,
