@@ -1404,7 +1404,9 @@ export const AssistantMiniBrowser = forwardRef<
   const handleGoBack = useCallback(async () => {
     setShowHistory(false);
     setNativeAlert(null);
-    if (useNativeWv && activeTabRef.current?.pageUrl && nativeCanGoBack) {
+    if (useNativeWv && activeTabRef.current?.pageUrl) {
+      // Ask the native WebView directly: React's canGoBack event can lag behind
+      // the actual WebView history during fast redirects and page transitions.
       const moved = await nativeGoBackEmbeddedBrowser();
       if (moved) return;
     }
