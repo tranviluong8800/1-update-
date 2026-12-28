@@ -2209,7 +2209,10 @@ public final class EmbeddedBrowserManager {
                 }
             });
         }
-        return can;
+        // While the embedded browser is the active surface, Back belongs to
+        // that browser even at its first page. Consume the event instead of
+        // allowing MainActivity to close the entire app.
+        return can || browserVisible;
     }
 
     public void goForward() {
