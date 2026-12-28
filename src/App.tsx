@@ -211,7 +211,7 @@ import { canCreateCustomerForOrderIdentity } from './utils/customerIdentity';
 import { createBusinessRecordId } from './utils/businessRecordIds';
 import { getReturnedOrderStockQuantity } from './utils/orderStock';
 import { parseBusinessDeletionMarkers } from './utils/businessDataValidation';
-import { INVOICE_TEMPLATES, buildOrderLinesForEscPos, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
+import { INVOICE_TEMPLATES, buildOrderLinesForEscPos, buildOrderEscPosPayload, escPosPayloadToBase64, getSavedBluetoothPrinter, printOrderViaBluetooth } from './utils/bluetoothPrinter';
 import type { PrintOptionsConfig } from './utils/bluetoothPrinter';
 
 function pruneNotificationLogs(
@@ -6072,6 +6072,7 @@ export default function App() {
             includeSignature: rawOptions.includeSignature !== false,
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
+            productImageOverride: rawOptions.productImageOverride,
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
@@ -6085,8 +6086,8 @@ export default function App() {
           const ip = String(item.printer?.ip || saved?.ip || '').trim();
           const port = Number(item.printer?.port || saved?.port || 9100);
           if (!ip) throw new Error('Chưa lưu địa chỉ IP máy in Wi-Fi.');
-          const lines = buildOrderLinesForEscPos(order, settings.ownerName || 'Trần Vĩ Lương', options);
-          const result = await nativePrintOverWifi({ ip, port, text: lines.join('\n'), copies: options.copies });
+          const payloadBytes = await buildOrderEscPosPayload(order, settings.ownerName || 'Trần Vĩ Lương', options);
+          const result = await nativePrintOverWifi({ ip, port, escPosBase64: escPosPayloadToBase64(payloadBytes), copies: options.copies });
           persistNativeShellActionResult('invoice:printWifi', {
             message: result.printed ? `Đã gửi hóa đơn ${order.orderCode || ''} tới ${ip}:${port}.` : result.error || 'Máy in không nhận lệnh.',
           });
@@ -6186,7 +6187,7 @@ export default function App() {
               ? `<img class="${className}" src="${escapeHtml(source)}" alt="${escapeHtml(alt)}">`
               : '';
           const productImageSource = options.includeImage
-            ? safeInvoiceImageSource(order.productImage)
+            ? safeInvoiceImageSource(options.productImageOverride || order.productImage)
             : '';
           const businessLogoSource = safeInvoiceImageSource(settings.businessLogoUrl);
           const signatureSource = options.includeSignature
@@ -6209,7 +6210,7 @@ export default function App() {
             : '';
           const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5'
             ? options.paperSize
-            : `${options.paperSize === '58mm' ? 58 : 80}mm auto`;
+            : `${options.paperSize === '58mm' ? 58 : options.paperSize === '110mm' ? 110 : 80}mm auto`;
           const invoiceText = lines.map(escapeHtml).join('\n');
           const copiesHtml = Array.from({ length: options.copies === 2 ? 2 : 1 }, (_, index) => `
             <main class="invoice-copy">
