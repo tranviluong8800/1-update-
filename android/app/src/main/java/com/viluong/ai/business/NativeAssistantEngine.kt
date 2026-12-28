@@ -318,7 +318,11 @@ internal object NativeAssistantEngine {
     }
 
 
-    fun reply(context: Context, history: List<ChatMessage>): String {
+    fun reply(context: Context, uid: String, history: List<ChatMessage>): String {
+        val latestUserMessage = history.lastOrNull { it.role != "assistant" }?.text.orEmpty()
+        val roomPrompt = NativeAssistantRoomContext.build(context, uid, latestUserMessage)
+        val activeSystemPrompt = roomPrompt?.optString("systemPrompt")
+            ?.takeIf { it.isNotBlank() } ?: SYSTEM_PROMPT
         val config = try {
             NativeSettingsStore.getJson(context, "vl_api_key_manager_v1")
         } catch (error: Throwable) {
@@ -339,7 +343,7 @@ internal object NativeAssistantEngine {
         val failures = ArrayList<String>()
         for (slot in candidates) {
             try {
-                val answer = requestProvider(slot, history)
+                val answer = requestProvider(slot, history, activeSystemPrompt)
                 if (answer.isNotBlank()) return answer
                 failures.add("${slot.optString("label", slot.optString("provider"))}: phản hồi rỗng")
             } catch (error: Throwable) {
@@ -357,15 +361,15 @@ internal object NativeAssistantEngine {
         )
     }
 
-    private fun requestProvider(slot: JSONObject, history: List<ChatMessage>): String {
+    private fun requestProvider(slot: JSONObject, history: List<ChatMessage>, systemPrompt: String): String {
         val provider = slot.optString("provider", "gemini").lowercase()
         val apiKey = slot.optString("apiKey").trim()
         val model = slot.optString("model").trim().ifBlank { defaultModel(provider) }
         return when (provider) {
-            "gemini" -> requestGemini(apiKey, model, history)
-            "anthropic" -> requestAnthropic(apiKey, model, history)
+            "gemini" -> requestGemini(apiKey, model, history, systemPrompt)
+            "anthropic" -> requestAnthropic(apiKey, model, history, systemPrompt)
             "openai", "openrouter", "groq", "deepseek", "custom" ->
-                requestOpenAiCompatible(provider, apiKey, model, slot.optString("baseUrl"), history)
+                requestOpenAiCompatible(provider, apiKey, model, slot.optString("baseUrl"), history, systemPrompt)
             else -> throw IllegalArgumentException("Nhà cung cấp AI '$provider' chưa được hỗ trợ trong Android.")
         }
     }
@@ -380,7 +384,7 @@ internal object NativeAssistantEngine {
         else -> "gpt-4o-mini"
     }
 
-    private fun requestGemini(apiKey: String, model: String, history: List<ChatMessage>): String {
+    private fun requestGemini(apiKey: String, model: String, history: List<ChatMessage>, systemPrompt: String): String {
         val contents = JSONArray()
         history.takeLast(24).forEach { message ->
             if (message.text.isBlank()) return@forEach
@@ -391,7 +395,7 @@ internal object NativeAssistantEngine {
         if (contents.length() == 0) throw IllegalArgumentException("Chưa có nội dung câu hỏi.")
         val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
             URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8")
-        val result = postJson(url, JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))))
+        val result = postJson(url, JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("contents", contents)
             .put("generationConfig", JSONObject().put("temperature", 0.5).put("maxOutputTokens", 2048)))
         val candidates = result.optJSONArray("candidates") ?: JSONArray()
@@ -412,7 +416,8 @@ internal object NativeAssistantEngine {
         apiKey: String,
         model: String,
         customBaseUrl: String,
-        history: List<ChatMessage>
+        history: List<ChatMessage>,
+        systemPrompt: String
     ): String {
         val base = when (provider) {
             "openai" -> "https://api.openai.com/v1"
@@ -424,7 +429,7 @@ internal object NativeAssistantEngine {
         val endpoint = normalizeChatEndpoint(base)
         require(endpoint.startsWith("https://", true)) { "API Base URL tùy chỉnh phải dùng HTTPS." }
         val messages = JSONArray()
-        messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+        messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
         history.takeLast(24).forEach { item ->
             if (item.text.isBlank()) return@forEach
             val role = if (item.role == "assistant") "assistant" else "user"
@@ -443,7 +448,7 @@ internal object NativeAssistantEngine {
         return answer
     }
 
-    private fun requestAnthropic(apiKey: String, model: String, history: List<ChatMessage>): String {
+    private fun requestAnthropic(apiKey: String, model: String, history: List<ChatMessage>, systemPrompt: String): String {
         val messages = JSONArray()
         history.takeLast(24).forEach { item ->
             if (item.text.isBlank()) return@forEach
@@ -453,7 +458,7 @@ internal object NativeAssistantEngine {
         }
         val result = postJson(
             "https://api.anthropic.com/v1/messages",
-            JSONObject().put("model", model).put("system", SYSTEM_PROMPT)
+            JSONObject().put("model", model).put("system", systemPrompt)
                 .put("max_tokens", 2048).put("messages", messages),
             mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01")
         )
