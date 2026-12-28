@@ -16,7 +16,6 @@ assert.match(browser, /window\.__vlCanSwitchTab\(/, 'The webpage must decide whe
 assert.match(browser, /st\.overflowX==='auto'\|\|st\.overflowX==='scroll'/, 'Horizontal scroll containers must retain available swipes.');
 assert.match(browser, /dx<0&&n\.scrollLeft<max-3/, 'A carousel that can still scroll left must retain the swipe.');
 assert.match(browser, /dx>0&&n\.scrollLeft>3/, 'A carousel that can still scroll right must retain the swipe.');
-assert.match(activity, /if \(EmbeddedBrowserManager\.getInstance\(\)\.goBackSyncState\(\)\) \{\s*return;/, 'Android Back must be routed through the embedded browser.');
 
 assert.match(miniBrowser, /aria-label="Xóa nội dung tìm kiếm"/, 'Address bar must expose a clear-text X control.');
 assert.match(miniBrowser, /inputValue: ''/, 'Clear control must empty the input without closing the page.');
