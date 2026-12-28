@@ -934,7 +934,15 @@ export async function buildOrderEscPosPayload(
   const raster = imageEnabled ? await buildEscPosRasterImage(source, maxWidthDots) : null;
   const isK58 = options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
     options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo';
-  const text = new TextEncoder().encode(buildOrderLinesForEscPos(order, ownerName, options).join('\n') + '\n\n\n');
+  const lines = buildOrderLinesForEscPos(order, ownerName, options);
+  const imageLineIndex = lines.findIndex((line) => /^(May|San pham|Product):/i.test(line.trim()));
+  const imageInsertAt = imageLineIndex >= 0 ? imageLineIndex + 1 : Math.min(3, lines.length);
+  const beforeImage = new TextEncoder().encode(
+    (raster ? lines.slice(0, imageInsertAt).join('\n') + '\n' : lines.join('\n') + '\n\n\n')
+  );
+  const afterImage = raster
+    ? new TextEncoder().encode(lines.slice(imageInsertAt).join('\n') + '\n\n\n')
+    : new Uint8Array(0);
   const init = new Uint8Array([0x1b, 0x40]);
   const k58EmphasisOn = new Uint8Array([0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01]);
   const emphasisOff = new Uint8Array([0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00]);
@@ -943,9 +951,9 @@ export async function buildOrderEscPosPayload(
   const leftAlign = new Uint8Array([0x1b, 0x61, 0x00]);
   const pieces = [
     init,
-    ...(raster ? [centerImage, raster, leftAlign] : []),
-    ...(isK58 ? [k58EmphasisOn] : []),
-    text,
+    ...(raster
+      ? [beforeImage, centerImage, raster, leftAlign, ...(isK58 ? [k58EmphasisOn] : []), afterImage]
+      : [...(isK58 ? [k58EmphasisOn] : []), beforeImage]),
     ...(isK58 ? [emphasisOff] : []),
     cut,
   ];
