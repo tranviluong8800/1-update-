@@ -192,7 +192,6 @@ public class ViLuongBridgePlugin extends Plugin {
     private static final ExecutorService BT_PRINT_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean offlineKwsTestStopRequested = new AtomicBoolean(false);
     private static final ExecutorService BG_IO_EXECUTOR = Executors.newFixedThreadPool(2);
-    private static final Object BROWSER_DOWNLOAD_STATE_LOCK = new Object();
     private static volatile ViLuongBridgePlugin activeInstance;
     // Preserve Android media-button commands received while Capacitor's WebView bridge is absent.
     private static final ConcurrentLinkedQueue<JSObject> pendingMediaSessionActions = new ConcurrentLinkedQueue<>();
