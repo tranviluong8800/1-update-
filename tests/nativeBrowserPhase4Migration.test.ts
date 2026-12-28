@@ -30,8 +30,12 @@ assert.ok(plugin.includes('NativePayloadCipher.encryptForStore(payload, allowKey
 assert.ok(bridge.includes('nativeGetBrowserState'));
 assert.ok(bridge.includes('nativeSaveBrowserState'));
 assert.ok(mini.includes("nativeSaveBrowserState('history'"));
-assert.ok(mini.includes("nativeSaveBrowserState('bookmarks'"));
-assert.ok(mini.includes("nativeSaveBrowserState('custom_sources'"));
+assert.ok(mini.includes('nativeSyncBrowserBookmarks'));
+assert.ok(mini.includes('nativeSyncBrowserCustomSources'));
+assert.ok(plugin.includes('syncBrowserBookmarks'));
+assert.ok(plugin.includes('syncBrowserCustomSources'));
+assert.ok(bridge.includes('nativeSyncBrowserBookmarks'));
+assert.ok(bridge.includes('nativeSyncBrowserCustomSources'));
 assert.ok(plugin.includes('syncBrowserTabs'));
 assert.ok(bridge.includes('nativeSyncBrowserTabs'));
 assert.ok(mini.includes('nativeSyncBrowserTabs(activeTabId, persistedTabs)'));
