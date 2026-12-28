@@ -1379,6 +1379,11 @@ internal fun NativeCustomersScreen(
     }.orEmpty()
     val selectedDebt=if(selectedOrders.isEmpty()) selectedCustomer?.number("totalDebt")?.coerceAtLeast(0.0) ?: 0.0
         else selectedOrders.sumOf { it.number("remainingAmount").coerceAtLeast(0.0) }
+    LaunchedEffect(paymentOrderId, orders) {
+        if (paymentOrderId.isNotBlank() && orders.none { it.string("id") == paymentOrderId }) {
+            paymentOrderId = ""
+        }
+    }
     val selectedSpent=if(selectedOrders.isEmpty()) selectedCustomer?.number("totalSpent") ?: 0.0
         else selectedOrders.sumOf { it.number("totalPrice").coerceAtLeast(0.0) }
 
@@ -1610,9 +1615,7 @@ internal fun NativeCustomersScreen(
 
     if(paymentOrderId.isNotBlank()) {
         val paymentOrder=orders.firstOrNull { it.string("id")==paymentOrderId }
-        if(paymentOrder==null) {
-            paymentOrderId=""
-        } else AlertDialog(
+        if(paymentOrder!=null) AlertDialog(
             onDismissRequest={if(!paymentBusy) paymentOrderId=""},
             title={Text("Ghi nhận thu tiền · ${paymentOrder.string("orderCode")}")},
             text={
