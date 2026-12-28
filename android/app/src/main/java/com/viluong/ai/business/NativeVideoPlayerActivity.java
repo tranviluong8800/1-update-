@@ -130,11 +130,38 @@ public final class NativeVideoPlayerActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         buildPlayerUi();
+        openIncomingDirectMedia(getIntent());
         openIncomingLocalMedia(getIntent());
         refreshPictureInPictureParams();
         connectSession();
         enterImmersiveMode();
         handler.postDelayed(this::updateProgress, 400L);
+    }
+
+    private void openIncomingDirectMedia(@Nullable Intent incoming) {
+        if (incoming == null || !incoming.hasExtra("vl.media.URL")) return;
+        String url = incoming.getStringExtra("vl.media.URL");
+        if (!NativeDirectVideoSource.isAllowedHttpUrl(url)) {
+            showGestureHint("Đường dẫn video không hợp lệ");
+            return;
+        }
+        String title = incoming.getStringExtra("vl.media.TITLE");
+        String artist = incoming.getStringExtra("vl.media.ARTIST");
+        String mimeType = NativeDirectVideoSource.resolveMimeType(
+            url, incoming.getStringExtra("vl.media.MIME_TYPE"));
+        try {
+            Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
+            serviceIntent.setAction("vl.media.START_VIDEO");
+            serviceIntent.putExtra("url", url);
+            serviceIntent.putExtra("title", title == null ? "Video" : title);
+            serviceIntent.putExtra("artist", artist == null ? "Vĩ Lương Business" : artist);
+            serviceIntent.putExtra("mimeType", mimeType);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent);
+            else startService(serviceIntent);
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Could not start direct Media3 video", error);
+            showGestureHint("Không khởi chạy được Media3");
+        }
     }
 
     private void openIncomingLocalMedia(@Nullable Intent incoming) {
