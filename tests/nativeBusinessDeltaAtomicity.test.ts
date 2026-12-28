@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const source = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationPlugin.java',
+  'utf8',
+);
+const start = source.indexOf('public void applyNativeBusinessDelta(PluginCall call)');
+const end = source.indexOf('\n    @PluginMethod', start + 1);
+assert.ok(start >= 0 && end > start, 'Native business delta handler must exist.');
+const body = source.slice(start, end);
+
+const preflight = body.indexOf('collectDeltaUpsertConflicts(uid, "orders"');
+const firstConflictPersist = body.indexOf('persistUniqueConflicts(uid, pendingConflicts)');
+const transaction = body.indexOf('db.runInTransaction(() -> {');
+assert.ok(preflight >= 0, 'All changed records must be preflighted for optimistic conflicts.');
+assert.ok(firstConflictPersist > preflight && firstConflictPersist < transaction,
+  'Conflict ledger must be persisted before opening the mutation transaction.');
+assert.ok(body.indexOf('collectDeltaDeleteConflicts(uid, "inventory"') < transaction,
+  'Delete revision checks must finish before any business mutation.');
+assert.ok(body.includes('Delta có bản ghi đã thay đổi') && body.includes('applied", false'),
+  'A conflicting delta must return an explicit rejected result.');
+assert.ok(body.includes('Delta Native thất bại; toàn bộ giao dịch đã bị hủy.'),
+  'Any business-rule failure must abort the whole batch.');
+assert.ok(body.indexOf('repository.saveOrder(uid, row)') > transaction,
+  'Order upserts must execute inside the outer transaction.');
+assert.ok(body.indexOf('repository.deleteInventory(uid, id, expected)') > transaction,
+  'Inventory deletes must execute inside the same outer transaction.');
+assert.ok(body.includes('response.put("applied", true)'),
+  'Successful response must explicitly report a committed batch.');
+assert.ok(source.includes('sameBusinessFieldsExcept(current, incoming, "stock")'),
+  'Order-derived inventory stock must retain its existing reconciliation exception.');
+assert.ok(source.includes('"totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate"'),
+  'Order-derived customer aggregates must retain their existing reconciliation exception.');
+
+console.log('Native business delta atomicity contract: 11 assertions passed.');
