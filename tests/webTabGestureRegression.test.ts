@@ -35,7 +35,7 @@ assert.match(activity, /setPositiveButton\("Đóng trình duyệt"/, 'Confirmati
 assert.match(activity, /setNegativeButton\("Ở lại"/, 'Confirmation must allow staying on the page.');
 assert.match(manager, /isBrowserSurfaceVisible\(\)/, 'Confirmation must only appear while browser is visible.');
 assert.match(manager, /hideForSystemBack\(\)/, 'Confirmed Back must hide browser without destroying it.');
-assert.match(manager, /vl-native-web-close-request/, 'Native close must notify React Web tab.');
+assert.match(activity, /vl-native-web-close-request/, 'MainActivity must notify the React Web tab after confirmation.');
 assert.match(browser, /vl-native-web-close-request/, 'React Web tab must handle native close event.');
 assert.match(browser, /pageUrl: null, videoId: null/, 'Close must return to Web content without clearing tab history.');
 assert.doesNotMatch(activity, /goBackSyncState\(\)\) \{\s*return;/, 'System Back must not navigate browser history instead of asking to close.');

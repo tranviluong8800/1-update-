@@ -2168,7 +2168,6 @@ public final class EmbeddedBrowserManager {
                 pauseMediaInWebViewInternal();
                 if (webView != null) {
                     webView.setVisibility(View.GONE);
-                    webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('vl-native-web-close-request'));", null);
                 }
                 isVisible = false;
             } catch (Throwable error) {
