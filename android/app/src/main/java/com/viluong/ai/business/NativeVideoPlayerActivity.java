@@ -22,7 +22,6 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -71,10 +70,6 @@ public final class NativeVideoPlayerActivity extends Activity {
     private TextView gestureHint;
     private TextView speedBadge;
     private SeekBar seekBar;
-    private Switch translationSwitch;
-    private int originalVolumePercent = 100;
-    private int translatedVolumePercent = 100;
-    private boolean subtitleTranslationEnabled = false;
 
     private MediaController controller;
     private ListenableFuture<MediaController> controllerFuture;
@@ -131,46 +126,15 @@ public final class NativeVideoPlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        android.content.SharedPreferences translationPrefs = getSharedPreferences("vl_video_translation", MODE_PRIVATE);
-        subtitleTranslationEnabled = translationPrefs.getBoolean("enabled", false);
-        originalVolumePercent = Math.round(translationPrefs.getFloat("original_volume", 1f) * 100f);
-        translatedVolumePercent = Math.round(translationPrefs.getFloat("translated_volume", 1f) * 100f);
         initialScreenBrightness = getWindow().getAttributes().screenBrightness;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         buildPlayerUi();
-        openIncomingDirectMedia(getIntent());
         openIncomingLocalMedia(getIntent());
         refreshPictureInPictureParams();
         connectSession();
         enterImmersiveMode();
         handler.postDelayed(this::updateProgress, 400L);
-    }
-
-    private void openIncomingDirectMedia(@Nullable Intent incoming) {
-        if (incoming == null || !incoming.hasExtra("vl.media.URL")) return;
-        String url = incoming.getStringExtra("vl.media.URL");
-        if (!NativeDirectVideoSource.isAllowedHttpUrl(url)) {
-            showGestureHint("Đường dẫn video không hợp lệ");
-            return;
-        }
-        String title = incoming.getStringExtra("vl.media.TITLE");
-        String artist = incoming.getStringExtra("vl.media.ARTIST");
-        String mimeType = NativeDirectVideoSource.resolveMimeType(
-            url, incoming.getStringExtra("vl.media.MIME_TYPE"));
-        try {
-            Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
-            serviceIntent.setAction("vl.media.START_VIDEO");
-            serviceIntent.putExtra("url", url);
-            serviceIntent.putExtra("title", title == null ? "Video" : title);
-            serviceIntent.putExtra("artist", artist == null ? "Vĩ Lương Business" : artist);
-            serviceIntent.putExtra("mimeType", mimeType);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent);
-            else startService(serviceIntent);
-        } catch (Throwable error) {
-            android.util.Log.e("VLNativeVideo", "Could not start direct Media3 video", error);
-            showGestureHint("Không khởi chạy được Media3");
-        }
     }
 
     private void openIncomingLocalMedia(@Nullable Intent incoming) {
@@ -279,11 +243,6 @@ public final class NativeVideoPlayerActivity extends Activity {
         fit.setOnClickListener(v -> toggleResizeMode(fit));
         topBar.addView(fit);
 
-        TextView captions = button("CC");
-        captions.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        captions.setOnClickListener(v -> showSubtitleMenu());
-        topBar.addView(captions);
-
         TextView fullscreen = button("Toàn màn");
         fullscreen.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         fullscreen.setOnClickListener(v -> toggleImmersive());
@@ -323,21 +282,6 @@ public final class NativeVideoPlayerActivity extends Activity {
         });
         bottomPanel.addView(seekBar, new LinearLayout.LayoutParams(-1, dp(34)));
 
-        translationSwitch = new Switch(this);
-        translationSwitch.setText("Dịch phụ đề sang tiếng Việt");
-        translationSwitch.setTextColor(Color.WHITE);
-        translationSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        translationSwitch.setChecked(subtitleTranslationEnabled);
-        translationSwitch.setOnCheckedChangeListener((button, checked) -> {
-            subtitleTranslationEnabled = checked;
-            sendTranslationSettings();
-        });
-        bottomPanel.addView(translationSwitch, new LinearLayout.LayoutParams(-1, dp(42)));
-
-        addMixVolumeControl("Tiếng gốc", originalVolumePercent, true);
-        addMixVolumeControl("Giọng dịch", translatedVolumePercent, false);
-
-
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -359,93 +303,6 @@ public final class NativeVideoPlayerActivity extends Activity {
 
         bottomPanel.addView(row, new LinearLayout.LayoutParams(-1, -2));
         root.addView(bottomPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-    }
-
-    private void addMixVolumeControl(String title, int initialValue, boolean original) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = label(title, 11);
-        label.setTextColor(0xFFE2E8F0);
-        row.addView(label, new LinearLayout.LayoutParams(dp(72), -2));
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(100);
-        bar.setProgress(Math.max(0, Math.min(100, initialValue)));
-        row.addView(bar, new LinearLayout.LayoutParams(0, dp(30), 1f));
-        TextView value = label(initialValue + "%", 11);
-        value.setGravity(Gravity.CENTER);
-        row.addView(value, new LinearLayout.LayoutParams(dp(42), -2));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                value.setText(progress + "%");
-                if (original) originalVolumePercent = progress;
-                else translatedVolumePercent = progress;
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {
-                handler.removeCallbacks(hideControls);
-            }
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {
-                sendTranslationSettings();
-                scheduleHideControls();
-            }
-        });
-        bottomPanel.addView(row, new LinearLayout.LayoutParams(-1, dp(30)));
-    }
-
-    private void sendTranslationSettings() {
-        try {
-            Intent settings = new Intent(this, NativeMusicPlaybackService.class);
-            settings.setAction("vl.media.TRANSLATION_SETTINGS");
-            settings.putExtra("enabled", subtitleTranslationEnabled);
-            settings.putExtra("originalVolume", originalVolumePercent / 100f);
-            settings.putExtra("translatedVolume", translatedVolumePercent / 100f);
-            startService(settings);
-        } catch (Throwable error) {
-            android.util.Log.w("VLNativeVideo", "Could not update subtitle translation settings", error);
-        }
-    }
-
-    private void showSubtitleMenu() {
-        if (controller == null) return;
-        List<TrackChoice> choices = new ArrayList<>();
-        for (Tracks.Group group : controller.getCurrentTracks().getGroups()) {
-            if (group.getType() != C.TRACK_TYPE_TEXT) continue;
-            for (int i = 0; i < group.length; i++) {
-                if (!group.isTrackSupported(i)) continue;
-                Format format = group.getTrackFormat(i);
-                String language = format.language == null ? "Không rõ ngôn ngữ" : format.language;
-                String label = format.label == null ? language : format.label + " · " + language;
-                choices.add(new TrackChoice(group, i, label));
-            }
-        }
-        if (choices.isEmpty()) {
-            new AlertDialog.Builder(this)
-                .setTitle("Phụ đề video")
-                .setMessage("Nguồn video chưa có phụ đề tích hợp. Dịch giọng nói trực tiếp từ âm thanh sẽ cần mô-đun nhận dạng lời nói riêng.")
-                .setPositiveButton("Đóng", null).show();
-            return;
-        }
-        String[] labels = new String[choices.size() + 1];
-        labels[0] = "Tự động";
-        for (int i = 0; i < choices.size(); i++) labels[i + 1] = choices.get(i).label;
-        new AlertDialog.Builder(this)
-            .setTitle("Chọn phụ đề để dịch")
-            .setItems(labels, (dialog, which) -> {
-                if (controller == null) return;
-                androidx.media3.common.TrackSelectionParameters.Builder builder =
-                    controller.getTrackSelectionParameters().buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT);
-                if (which > 0) {
-                    TrackChoice selected = choices.get(which - 1);
-                    builder.addOverride(new TrackSelectionOverride(
-                        selected.group.getMediaTrackGroup(), Collections.singletonList(selected.trackIndex)
-                    ));
-                }
-                controller.setTrackSelectionParameters(builder.build());
-                setControlsVisible(true);
-            })
-            .setNegativeButton("Hủy", null).show();
     }
 
     private void connectSession() {
