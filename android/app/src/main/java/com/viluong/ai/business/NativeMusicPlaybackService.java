@@ -319,6 +319,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         if (player != null && "video".equals(channel)) {
             player.setVolume(appDucked ? originalVideoVolume * 0.2f : originalVideoVolume);
         }
+        if (videoPcmTap != null) videoPcmTap.setCaptureEnabled(subtitleTranslationEnabled && "video".equals(channel));
         if (videoTranslationEngine != null) {
             videoTranslationEngine.configure(subtitleTranslationEnabled, translatedVolume);
             if (player != null && "video".equals(channel)) playerListener.onTracksChanged(player.getCurrentTracks());
@@ -495,6 +496,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         lastError = "";
         lastStoppedTrackId = "";
         channel = newChannel;
+        if (videoPcmTap != null) videoPcmTap.setCaptureEnabled(subtitleTranslationEnabled && "video".equals(newChannel));
         queueIndex = startIndex;
 
         while (queue.length() > 0) queue.remove(queue.length() - 1);
