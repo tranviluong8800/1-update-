@@ -57,7 +57,7 @@ assert.ok(salesUi.includes('quantity = prefill.quantity?.coerceIn(1, 9999)?.toSt
 
 assert.ok(engine.includes('for (slot in enabledCandidates(context))'));
 assert.ok(assistantUi.includes('result.action.optString("type") == "create_order"'));
-assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder(context, command)'));
+assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder(context, extractionContext)'));
 assert.ok(assistantUi.includes('pendingOrderPrefill = NativeCustomerPrefill('));
 assert.ok(assistantUi.includes('onCreateOrderPrefill(order)'));
 assert.ok(assistantUi.includes('Dữ liệu chỉ được điền vào biểu mẫu. Đơn chưa được lưu.'));
