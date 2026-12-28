@@ -450,6 +450,8 @@ export const AssistantMiniBrowser = forwardRef<
           })));
           if (typeof saved.activeTabId === 'string' && validTabs.some((tab: any) => tab.id === saved.activeTabId)) {
             setActiveTabId(saved.activeTabId);
+          } else {
+            setActiveTabId(validTabs[0].id);
           }
         }
       }
