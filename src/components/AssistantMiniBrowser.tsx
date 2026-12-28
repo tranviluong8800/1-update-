@@ -301,6 +301,10 @@ export const AssistantMiniBrowser = forwardRef<
   const [pendingDownloadUrl, setPendingDownloadUrl] = useState<string | null>(null);
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
   const [history, setHistory] = useState<BrowserHistoryEntry[]>(() => loadBrowserHistory());
+  const [visitHistory, setVisitHistory] = useState<BrowserHistoryEntry[]>([]);
+  const displayedHistory = useMemo(() => [...history, ...visitHistory]
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 500), [history, visitHistory]);
   useEffect(() => {
     void nativeSetEmbeddedBrowserDesktopMode(desktopMode);
   }, [desktopMode]);
@@ -367,7 +371,7 @@ export const AssistantMiniBrowser = forwardRef<
         browserStateHydratedRef.current = true;
         return;
       }
-      const keys = ['history', 'bookmarks', 'custom_sources', 'settings', 'tabs'] as const;
+      const keys = ['history', 'bookmarks', 'custom_sources', 'settings', 'tabs', 'visits'] as const;
       const rows = await Promise.all(keys.map((key) => nativeGetBrowserState(key)));
       if (!active) return;
 
@@ -425,6 +429,9 @@ export const AssistantMiniBrowser = forwardRef<
         });
       }
 
+      const visitsRow = rows[5];
+      if (visitsRow.found) setVisitHistory(parseArray(visitsRow.payloadJson) as BrowserHistoryEntry[]);
+
       const tabsRow = rows[4];
       if (tabsRow.found) {
         const saved = parseObject(tabsRow.payloadJson);
@@ -449,6 +456,19 @@ export const AssistantMiniBrowser = forwardRef<
     void loadNativeBrowserState();
     return () => { active = false; };
   }, [useNativeWv]);
+
+  useEffect(() => {
+    if (!showHistory || !useNativeWv) return;
+    let active = true;
+    void nativeGetBrowserState('visits').then((row) => {
+      if (!active || !row.found) return;
+      try {
+        const parsed = JSON.parse(row.payloadJson);
+        if (Array.isArray(parsed)) setVisitHistory(parsed as BrowserHistoryEntry[]);
+      } catch { /* Keep the last valid visit list. */ }
+    });
+    return () => { active = false; };
+  }, [showHistory, useNativeWv]);
 
   useEffect(() => {
     if (!useNativeWv || !browserStateHydratedRef.current) return;
@@ -2547,14 +2567,16 @@ export const AssistantMiniBrowser = forwardRef<
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wide flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-sky-600" />
-                Lịch sử tìm kiếm ({history.length})
+                Lịch sử tìm kiếm ({displayedHistory.length})
               </h3>
-              {history.length > 0 && (
+              {displayedHistory.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
                     clearBrowserHistoryStorage();
                     setHistory([]);
+                    setVisitHistory([]);
+                    if (useNativeWv) void nativeSaveBrowserState('visits', []);
                   }}
                   className="text-[11px] font-bold text-rose-600 dark:text-rose-300 flex items-center gap-1 hover:underline cursor-pointer"
                 >
@@ -2563,13 +2585,13 @@ export const AssistantMiniBrowser = forwardRef<
                 </button>
               )}
             </div>
-            {history.length === 0 ? (
+            {displayedHistory.length === 0 ? (
               <p className="text-xs app-text-muted py-8 text-center">
                 Chưa có lịch sử tìm kiếm nào.
               </p>
             ) : (
               <div className="space-y-1.5">
-                {history.map((item) => (
+                {displayedHistory.map((item) => (
                   <div
                     key={item.id}
                     className="app-card-muted px-3 py-2 flex items-center justify-between gap-2"
@@ -2601,9 +2623,15 @@ export const AssistantMiniBrowser = forwardRef<
                     <button
                       type="button"
                       onClick={() => {
-                        const next = history.filter((h) => h.id !== item.id);
-                        setHistory(next);
-                        saveBrowserHistory(next);
+                        if (item.id.startsWith('visit-')) {
+                          const nextVisits = visitHistory.filter((entry) => entry.id !== item.id);
+                          setVisitHistory(nextVisits);
+                          void nativeSaveBrowserState('visits', nextVisits);
+                        } else {
+                          const next = history.filter((entry) => entry.id !== item.id);
+                          setHistory(next);
+                          saveBrowserHistory(next);
+                        }
                       }}
                       aria-label="Xóa mục lịch sử"
                       className="p-1 rounded-lg hover:bg-rose-500/15 text-slate-500 hover:text-rose-600 cursor-pointer"
