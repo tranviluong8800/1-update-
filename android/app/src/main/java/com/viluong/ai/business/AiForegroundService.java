@@ -909,11 +909,13 @@ public class AiForegroundService extends Service implements SensorEventListener 
             AudioCoordinator.getInstance(svc).setWakeListenerPaused(effectivePaused);
             if (effectivePaused) {
                 svc.wakeCheckInProgress = false;
-                // When the bubble owns a command session, release the background
-                // AudioRecord before SpeechRecognizer claims the same physical mic.
-                if (FloatingBubbleService.isSessionActive()) {
-                    svc.stopWakeAudioLoopAndReleaseMic();
-                }
+                // Every command-recognition entry point (in-app mic, floating bubble,
+                // or system VoiceInteraction) must take exclusive ownership of the
+                // physical microphone. Do not gate release on bubble visibility:
+                // in-app speech requests do not create a FloatingBubbleService session.
+                // The AudioRecord worker remains the sole owner of release in its finally
+                // block; this method only stops capture so SpeechRecognizer can acquire it.
+                svc.stopWakeAudioLoopAndReleaseMic();
             }
         }
     }
