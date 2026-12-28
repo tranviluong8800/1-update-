@@ -69,6 +69,7 @@ import {
   extractDomainFromUrl,
   extractYouTubeVideoId,
   isInformationalWebQuery,
+  isProductSearchIntent,
   formatCompactVnd,
   getSourceLabel,
   inferPackageForUrl,
@@ -104,6 +105,7 @@ import {
   nativeReloadEmbeddedBrowser,
   nativeStopEmbeddedBrowserLoading,
   nativeSetEmbeddedBrowserBounds,
+  nativeSetEmbeddedBrowserFullscreen,
   nativeEvaluateEmbeddedBrowserJavaScript,
   nativeTranslateEmbeddedBrowserPage,
   nativeRestoreEmbeddedBrowserTranslation,
@@ -256,9 +258,14 @@ export const AssistantMiniBrowser = forwardRef<
   const [showWebSettings, setShowWebSettings] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [browserFullScreen, setBrowserFullScreen] = useState(false);
+  const [dismissedProductControlsQuery, setDismissedProductControlsQuery] = useState<string | null>(null);
   const edgeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const exhaustedEdgeSwipeRef = useRef(false);
-  useEffect(() => { onFullScreenChange?.(browserFullScreen); }, [browserFullScreen, onFullScreenChange]);
+  useEffect(() => {
+    onFullScreenChange?.(browserFullScreen);
+    nativeSetEmbeddedBrowserFullscreen(browserFullScreen);
+  }, [browserFullScreen, onFullScreenChange]);
+  useEffect(() => () => nativeSetEmbeddedBrowserFullscreen(false), []);
   const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
   const [addressBarEditing, setAddressBarEditing] = useState(false);
   const addressInputRef = useRef<HTMLInputElement | null>(null);
@@ -728,6 +735,10 @@ export const AssistantMiniBrowser = forwardRef<
             const bestUrl = await nativeEvaluateEmbeddedBrowserJavaScript(`(${WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT})(${JSON.stringify(imageUrl)})`);
             if (bestUrl && (bestUrl.startsWith('https://') || bestUrl.startsWith('http://'))) setPendingImageUrl(bestUrl);
           }
+          return;
+        }
+        if (payload.event === 'browser_edge_back') {
+          window.dispatchEvent(new Event('vl-native-browser-edge-back'));
           return;
         }
         if (payload.event === 'tab_swipe' && (payload.direction === 'next' || payload.direction === 'previous')) {
@@ -1441,6 +1452,40 @@ export const AssistantMiniBrowser = forwardRef<
     }));
     if (!snap.pageUrl) setCompactChrome(false);
   }, [nativeCanGoBack, updateTab, useNativeWv]);
+
+  const handleBrowserEdgeBack = useCallback(async () => {
+    if (browserFullScreen) {
+      setBrowserFullScreen(false);
+      exhaustedEdgeSwipeRef.current = false;
+      return;
+    }
+    const tab = activeTabRef.current;
+    if (useNativeWv && tab?.pageUrl) {
+      const moved = await nativeGoBackEmbeddedBrowser();
+      if (moved) {
+        exhaustedEdgeSwipeRef.current = false;
+        return;
+      }
+    }
+    if (tab && tab.navIndex > 0) {
+      exhaustedEdgeSwipeRef.current = false;
+      void handleGoBack();
+      return;
+    }
+    if (exhaustedEdgeSwipeRef.current) {
+      exhaustedEdgeSwipeRef.current = false;
+      onStatusToast?.('Đã thoát trình duyệt Web.');
+      onClose();
+    } else {
+      exhaustedEdgeSwipeRef.current = true;
+      onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
+    }
+  }, [browserFullScreen, handleGoBack, onClose, onStatusToast, useNativeWv]);
+  useEffect(() => {
+    const handleNativeBrowserEdgeBack = () => { void handleBrowserEdgeBack(); };
+    window.addEventListener('vl-native-browser-edge-back', handleNativeBrowserEdgeBack);
+    return () => window.removeEventListener('vl-native-browser-edge-back', handleNativeBrowserEdgeBack);
+  }, [handleBrowserEdgeBack]);
 
   const handleGoForward = useCallback(() => {
     setShowHistory(false);
@@ -2255,6 +2300,10 @@ export const AssistantMiniBrowser = forwardRef<
     activeTab.navIndex < activeTab.navStack.length - 1 ||
     (useNativeWv && Boolean(activeTab.pageUrl) && nativeCanGoForward);
   const activeFilterChips = describeActiveFilters(activeTab.filters);
+  const showProductSearchControls = isProductSearchIntent(activeTab.query)
+    && activeTab.source !== 'youtube'
+    && activeTab.source !== 'more'
+    && dismissedProductControlsQuery !== activeTab.query;
   const pageIsLoading = Boolean(activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100));
 
   const sortOptions: Array<{ id: BrowserSortMode; label: string }> = [
@@ -2287,7 +2336,10 @@ export const AssistantMiniBrowser = forwardRef<
       onTouchStart={(e) => {
         swipeStartYRef.current = e.touches[0]?.clientY ?? null;
         const touch = e.touches[0];
-        edgeSwipeStartRef.current = touch && touch.clientX <= 30 ? { x: touch.clientX, y: touch.clientY } : null;
+        // Reserve Android's outer system edge; browser Back starts in the adjacent safe rail.
+        edgeSwipeStartRef.current = touch && touch.clientX >= 28 && touch.clientX <= 104
+          ? { x: touch.clientX, y: touch.clientY }
+          : null;
       }}
       onTouchEnd={(e) => {
         const edgeStart = edgeSwipeStartRef.current;
@@ -2296,28 +2348,11 @@ export const AssistantMiniBrowser = forwardRef<
         if (edgeStart && touch) {
           const dx = touch.clientX - edgeStart.x;
           const dy = Math.abs(touch.clientY - edgeStart.y);
-          if (dx >= 76 && dy < 90) {
-            if (browserFullScreen) {
-              setBrowserFullScreen(false);
-              exhaustedEdgeSwipeRef.current = false;
-              return;
-            }
-            if (canGoBack) {
-              exhaustedEdgeSwipeRef.current = false;
-              void handleGoBack();
-              return;
-            }
-            if (exhaustedEdgeSwipeRef.current) {
-              exhaustedEdgeSwipeRef.current = false;
-              onStatusToast?.('Đã thoát trình duyệt Web.');
-              onClose();
-            } else {
-              exhaustedEdgeSwipeRef.current = true;
-              onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
-            }
+          if (dx >= 96 && dx > dy * 1.6) {
+            void handleBrowserEdgeBack();
             return;
           }
-          if (dx < 20) exhaustedEdgeSwipeRef.current = false;
+          if (dx < 20 || Math.abs(dy) > 30) exhaustedEdgeSwipeRef.current = false;
         }
         const startY = swipeStartYRef.current;
         swipeStartYRef.current = null;
@@ -2605,8 +2640,8 @@ export const AssistantMiniBrowser = forwardRef<
         </div>
       )}
 
-      {/* 4. Platform source category tabs */}
-      {!compactChrome && (
+      {/* 4. Marketplace tabs appear only for an identified product search. */}
+      {!compactChrome && showProductSearchControls && !showHistory && (
         <div className="px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/25 bg-white/20 dark:bg-slate-900/20 shrink-0">
           {BUILTIN_SOURCES.filter((s) => s.id !== 'more' && (!s.isEcommerce || enabledBuiltinMarketplaces.includes(s.id))).map((src) => {
             const active = activeTab.source === src.id;
@@ -2654,6 +2689,15 @@ export const AssistantMiniBrowser = forwardRef<
             <Plus className="w-3 h-3" />
             Mở rộng
           </button>
+          <button
+            type="button"
+            onClick={() => setDismissedProductControlsQuery(activeTab.query)}
+            aria-label="Ẩn bộ lọc và sàn"
+            title="Ẩn hai hàng bộ lọc"
+            className="shrink-0 rounded-xl border border-white/50 bg-white/55 dark:bg-slate-800/55 px-2 py-1.5 text-slate-600 dark:text-slate-200"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -2686,7 +2730,7 @@ export const AssistantMiniBrowser = forwardRef<
       )}
 
       {/* 5. Quick filter bar when a search query is active */}
-      {!compactChrome && activeTab.query && activeTab.source !== 'more' && activeTab.source !== 'youtube' && !showHistory && (
+      {!compactChrome && showProductSearchControls && (
         <div className="px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/25 text-[10px] shrink-0">
           {sortOptions.map((opt) => (
             <button
