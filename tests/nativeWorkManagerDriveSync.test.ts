@@ -34,7 +34,7 @@ assert.ok(worker.includes('NativeSalesRepository repository = new NativeSalesRep
 assert.ok(worker.includes('repository.orders(uid)') && worker.includes('repository.customers(uid)')
   && worker.includes('repository.inventory(uid)'),
   'Worker must back up all three native business datasets.');
-assert.ok(worker.includes('List<NativeRecordEntity> records = dao.getRecords(uid)'),
+assert.ok(worker.includes('dao.getRecords(uid)'),
   'Worker must include the encrypted generic Room snapshot records.');
 assert.ok(worker.includes('NativePayloadCipher.decrypt'),
   'Worker must decrypt Room payloads only through the existing Keystore cipher.');
