@@ -45,6 +45,7 @@ assert.ok(rules.includes('allow read, write: if false'));
 const salesRepository = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeSalesRepository.java', 'utf8');
 const database = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeBusinessDatabase.java', 'utf8');
 const login = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeLoginActivity.kt', 'utf8');
+const migrationPlugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationPlugin.java', 'utf8');
 assert.ok(worker.includes('NativeSalesRepository.sharedExecutor()'));
 assert.ok(worker.includes('val uploadedAt = upload(document, uid, localOrders, localCustomers, localInventory, remoteUpdatedAt)'));
 assert.ok(worker.includes('markSynced(uid, uploadedAt'));
@@ -55,5 +56,6 @@ assert.ok(salesRepository.includes('NativeCloudSyncScheduler.syncNow(NativeBusin
 assert.ok(salesRepository.includes('persist(safeUid, nextOrders, nextCustomers, nextInventory, false)'));
 assert.ok(database.includes('public static Context getApplicationContext()'));
 assert.ok(login.includes('NativeCloudSyncScheduler.syncNow(applicationContext)'));
+assert.ok(migrationPlugin.includes('NativeCloudSyncScheduler.syncNow(getContext().getApplicationContext())'));
 
 console.log('Native Firebase Room sync guard contracts passed.');
