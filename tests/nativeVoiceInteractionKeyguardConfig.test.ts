@@ -137,12 +137,12 @@ assert.ok(musicEngine.includes('else if (track.youtubeVideoId)') &&
   musicEngine.includes('official, visible IFrame'),
   'YouTube-only music must remain on the official IFrame path, not be mislabeled as Media3.');
 
-const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
-assert.ok(videoEngine.includes('if (isNativeAndroid() && track.directPlaybackUrl)') &&
-  videoEngine.includes('nativeOpenVideoPlayer({'),
+const assistantVideoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+assert.ok(assistantVideoEngine.includes('if (isNativeAndroid() && track.directPlaybackUrl)') &&
+  assistantVideoEngine.includes('nativeOpenVideoPlayer({'),
   'Android assistant video with a verified direct stream must enter Native Media3.');
-assert.ok(videoEngine.includes('if (!track.youtubeVideoId)') &&
-  videoEngine.includes('loadYouTubeIframeApi()'),
+assert.ok(assistantVideoEngine.includes('if (!track.youtubeVideoId)') &&
+  assistantVideoEngine.includes('loadYouTubeIframeApi()'),
   'YouTube-only video must use the official IFrame fallback and not claim Native Media3 playback.');
 
 const nativeMedia = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
