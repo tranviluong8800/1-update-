@@ -57,13 +57,13 @@ internal object NativeAssistantRoomContext {
                 .put("stockCount", stock)
                 .put("customers", customerRows))
             val orderLines = orders.take(15).joinToString("\n") { order ->
-                "- \${order.optString("createdAt")} | \${order.optString("customerName")} | " +
-                    "\${order.optString("productName")} | SL \${order.optInt("quantity", 1)} | " +
-                    "Tổng \${order.optDouble("totalPrice", 0.0)} | Còn nợ \${order.optDouble("remainingAmount", 0.0)} | " +
-                    "\${order.optString("status")}"
+                "- ${order.optString("createdAt")} | ${order.optString("customerName")} | " +
+                    "${order.optString("productName")} | SL ${order.optInt("quantity", 1)} | " +
+                    "Tổng ${order.optDouble("totalPrice", 0.0)} | Còn nợ ${order.optDouble("remainingAmount", 0.0)} | " +
+                    "${order.optString("status")}"
             }
             val inventoryLines = inventory.take(20).joinToString("\n") { item ->
-                "- \${item.optString("name")} | Tồn \${item.optDouble("stock", 0.0)}"
+                "- ${item.optString("name")} | Tồn ${item.optDouble("stock", 0.0)}"
             }
             prompt.put("systemPrompt", prompt.optString("systemPrompt") +
                 "\n\nĐƠN HÀNG GẦN ĐÂY (tối đa 15 dòng):\n" + orderLines.ifBlank { "Chưa có dữ liệu đơn hàng." } +
@@ -72,7 +72,7 @@ internal object NativeAssistantRoomContext {
             if (FirebaseAuth.getInstance().currentUser?.uid.orEmpty().trim() != uid) return null
             prompt
         } catch (error: Throwable) {
-            android.util.Log.w("ViluongNativeAI", "Room context unavailable (\${error.javaClass.simpleName}).")
+            android.util.Log.w("ViluongNativeAI", "Room context unavailable (${error.javaClass.simpleName}).")
             null
         }
     }
