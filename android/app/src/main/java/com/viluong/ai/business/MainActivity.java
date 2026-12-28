@@ -1047,6 +1047,10 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
         NotificationReaderService.migrateLegacyRecentNotificationPrefs(getApplicationContext());
 
         super.onCreate(savedInstanceState);
+
+        // Schedule account-scoped Firestore reconciliation; the worker exits safely when signed out.
+        try { NativeCloudSyncScheduler.schedule(getApplicationContext()); }
+        catch (Throwable error) { android.util.Log.w("ViLuongMainActivity", "Could not schedule native Firebase sync", error); }
         try {
             EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
         } catch (Throwable error) {
