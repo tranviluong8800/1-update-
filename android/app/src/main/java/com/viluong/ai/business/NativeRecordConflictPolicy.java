@@ -67,7 +67,13 @@ final class NativeRecordConflictPolicy {
         if (value instanceof String) {
             String text = ((String) value).trim();
             if (text.isEmpty()) return 0L;
-            try { return Long.parseLong(text); } catch (NumberFormatException ignored) { return 0L; }
+            try { return Long.parseLong(text); } catch (NumberFormatException ignored) {
+                try { return java.time.Instant.parse(text).toEpochMilli(); }
+                catch (java.time.format.DateTimeParseException invalidInstant) {
+                    try { return java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli(); }
+                    catch (java.time.format.DateTimeParseException invalidOffset) { return 0L; }
+                }
+            }
         }
         return 0L;
     }
