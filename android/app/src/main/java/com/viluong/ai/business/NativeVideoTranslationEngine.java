@@ -16,6 +16,8 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,7 +35,8 @@ final class NativeVideoTranslationEngine {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService translator = Executors.newSingleThreadExecutor();
     private final ConcurrentLinkedQueue<String> pendingCues = new ConcurrentLinkedQueue<>();
-    private final ConcurrentLinkedQueue<File> synthesizedFiles = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<File> readySynthesizedFiles = new ConcurrentLinkedQueue<>();
+    private final Map<String, File> pendingSynthesizedFiles = new ConcurrentHashMap<>();
     private final AtomicLong utteranceIds = new AtomicLong(0L);
 
     private TextToSpeech tts;
@@ -58,10 +61,10 @@ final class NativeVideoTranslationEngine {
                     tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                         @Override public void onStart(String utteranceId) { }
                         @Override public void onDone(String utteranceId) {
-                            main.post(() -> playNextSynthesizedFile());
+                            main.post(() -> onSynthesisCompleted(utteranceId, true));
                         }
                         @Override public void onError(String utteranceId) {
-                            main.post(() -> playNextSynthesizedFile());
+                            main.post(() -> onSynthesisCompleted(utteranceId, false));
                         }
                     });
                 }
@@ -144,36 +147,47 @@ final class NativeVideoTranslationEngine {
 
     private void synthesizeVietnamese(String text) {
         if (!ttsReady || tts == null || destroyed || !enabled) return;
-        File output = new File(appContext.getCacheDir(),
-            "vl-video-vi-" + utteranceIds.incrementAndGet() + ".wav");
-        Bundle params = new Bundle();
-        int result = tts.synthesizeToFile(text, params, output, "vl-video-vi-" + utteranceIds.get());
-        if (result != TextToSpeech.SUCCESS) {
-            Log.w(TAG, "Could not synthesize Vietnamese subtitle cue.");
+        long sequence = utteranceIds.incrementAndGet();
+        String utteranceId = "vl-video-vi-" + sequence;
+        File output = new File(appContext.getCacheDir(), utteranceId + ".wav");
+        try {
+            if (output.exists()) output.delete();
+            pendingSynthesizedFiles.put(utteranceId, output);
+            int result = tts.synthesizeToFile(text, new Bundle(), output, utteranceId);
+            if (result != TextToSpeech.SUCCESS) {
+                pendingSynthesizedFiles.remove(utteranceId);
+                try { output.delete(); } catch (Throwable ignored) { }
+                Log.w(TAG, "Could not synthesize Vietnamese subtitle cue.");
+            }
+        } catch (Throwable error) {
+            pendingSynthesizedFiles.remove(utteranceId);
+            try { output.delete(); } catch (Throwable ignored) { }
+            Log.w(TAG, "Vietnamese TTS synthesis request failed.", error);
+        }
+    }
+
+    private void onSynthesisCompleted(String utteranceId, boolean success) {
+        File output = pendingSynthesizedFiles.remove(utteranceId);
+        if (output == null) return;
+        if (!success || destroyed || !enabled || !output.isFile() || output.length() <= 44L) {
+            try { output.delete(); } catch (Throwable ignored) { }
             return;
         }
-        // onDone is delivered by TextToSpeech after the output file has been written.
-        // The utterance listener is shared; the most recent file is queued here.
-        synthesizedFiles.offer(output);
-        if (!synthesizing) {
-            synthesizing = true;
-            main.postDelayed(this::playNextSynthesizedFile, 120L);
-        }
+        readySynthesizedFiles.offer(output);
+        playNextSynthesizedFile();
     }
 
     private void playNextSynthesizedFile() {
         if (destroyed || !enabled) {
             cleanupSynthesizedFiles();
+            cleanupPendingSyntheses();
+            if (tts != null) { try { tts.stop(); } catch (Throwable ignored) { } }
             synthesizing = false;
             return;
         }
-        if (voicePlayer != null) {
-            try {
-                if (voicePlayer.isPlaying()) return;
-            } catch (Throwable ignored) { }
-            releaseVoicePlayer();
-        }
-        File file = synthesizedFiles.poll();
+        // Do not start a second speech track while the current one is preparing or playing.
+        if (voicePlayer != null) return;
+        File file = readySynthesizedFiles.poll();
         if (file == null) {
             synthesizing = false;
             return;
@@ -181,6 +195,7 @@ final class NativeVideoTranslationEngine {
         try {
             MediaPlayer player = new MediaPlayer();
             voicePlayer = player;
+            synthesizing = true;
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -189,7 +204,6 @@ final class NativeVideoTranslationEngine {
             player.setVolume(voiceVolume, voiceVolume);
             player.setOnCompletionListener(mp -> {
                 releaseVoicePlayer();
-                // The cache file is no longer needed after playback.
                 try { file.delete(); } catch (Throwable ignored) { }
                 playNextSynthesizedFile();
             });
@@ -199,7 +213,15 @@ final class NativeVideoTranslationEngine {
                 playNextSynthesizedFile();
                 return true;
             });
-            player.setOnPreparedListener(MediaPlayer::start);
+            player.setOnPreparedListener(mp -> {
+                try { mp.start(); }
+                catch (Throwable error) {
+                    Log.w(TAG, "Could not start translated speech audio.", error);
+                    releaseVoicePlayer();
+                    try { file.delete(); } catch (Throwable ignored) { }
+                    playNextSynthesizedFile();
+                }
+            });
             player.prepareAsync();
         } catch (Throwable error) {
             Log.w(TAG, "Could not play translated subtitle audio.", error);
@@ -239,9 +261,16 @@ final class NativeVideoTranslationEngine {
 
     private void cleanupSynthesizedFiles() {
         File file;
-        while ((file = synthesizedFiles.poll()) != null) {
+        while ((file = readySynthesizedFiles.poll()) != null) {
             try { file.delete(); } catch (Throwable ignored) { }
         }
+    }
+
+    private void cleanupPendingSyntheses() {
+        for (File file : pendingSynthesizedFiles.values()) {
+            try { file.delete(); } catch (Throwable ignored) { }
+        }
+        pendingSynthesizedFiles.clear();
     }
 
     void release() {
@@ -252,6 +281,7 @@ final class NativeVideoTranslationEngine {
         main.post(() -> {
             releaseVoicePlayer();
             cleanupSynthesizedFiles();
+            cleanupPendingSyntheses();
             if (tts != null) {
                 try { tts.stop(); } catch (Throwable ignored) { }
                 try { tts.shutdown(); } catch (Throwable ignored) { }
