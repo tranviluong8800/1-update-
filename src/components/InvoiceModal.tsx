@@ -263,12 +263,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const hasProductName = Boolean(order.productName?.trim());
   const hasWarranty = Boolean(order.warranty?.trim());
 
-  const effectiveDepositAmt = order.paymentDeposit
-    ? order.paymentDeposit.amount
-    : order.depositAmount;
-  const effectiveRemainingAmt = order.paymentRemaining
-    ? order.paymentRemaining.amount
-    : order.remainingAmount;
+  // The order fields are authoritative live balances; payment detail objects
+  // are method/bank metadata and can describe the original planned payment.
+  const effectiveDepositAmt = order.depositAmount;
+  const effectiveRemainingAmt = order.remainingAmount;
 
   const hasTotal = (order.totalPrice || 0) > 0;
   const hasShipping = (order.shippingFee || 0) > 0;
