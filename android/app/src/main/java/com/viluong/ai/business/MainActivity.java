@@ -172,19 +172,34 @@ public class MainActivity extends BridgeActivity {
                         window.setAttributes(params);
                         savedVideoCutoutMode = -1;
                     }
-                    if (content != null) ViewCompat.requestApplyInsets(content);
                     try {
                         View webView = getBridge() != null ? getBridge().getWebView() : null;
-                        if (webView != null) webView.setBackgroundColor(enabled ? Color.BLACK : Color.TRANSPARENT);
+                        if (webView != null) webView.setBackgroundColor(Color.TRANSPARENT);
                     } catch (Throwable ignored) {}
                 }
                 WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
-                if (controller == null) return;
-                if (enabled) {
-                    controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
-                    controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                } else {
-                    controller.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+                if (controller != null) {
+                    if (enabled) {
+                        controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+                        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    } else {
+                        // Restore system bars before asking Android to calculate the normal app viewport.
+                        controller.show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
+                    }
+                }
+                if (!enabled) {
+                    // Fullscreen consumes insets intentionally. Re-dispatch only after the system bars
+                    // and cutout policy have been restored; guard delayed work against re-entering video.
+                    final View restoreDecor = decor;
+                    final View restoreContent = content;
+                    Runnable restoreInsets = () -> {
+                        if (videoFullscreenWindowActive || isFinishing() || isDestroyed()) return;
+                        if (restoreDecor != null) ViewCompat.requestApplyInsets(restoreDecor);
+                        if (restoreContent != null) ViewCompat.requestApplyInsets(restoreContent);
+                    };
+                    uiHandler.post(restoreInsets);
+                    uiHandler.postDelayed(restoreInsets, 180L);
+                    uiHandler.postDelayed(restoreInsets, 420L);
                 }
             } catch (Throwable ignored) {
             }
