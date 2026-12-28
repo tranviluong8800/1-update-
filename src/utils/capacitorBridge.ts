@@ -693,6 +693,7 @@ export interface ViLuongBridgePlugin {
   restoreEmbeddedBrowserTranslation?: (options: { url?: string }) => Promise<{ ok: boolean; message?: string }>;
   cancelEmbeddedBrowserTranslation?: () => Promise<{ ok: boolean }>;
   filterBrowserResults?: (options: { resultsJson: string; filtersJson: string }) => Promise<{ ok: boolean; resultsJson?: string; count?: number; error?: string }>;
+  getBrowserDownloadHistory?: () => Promise<{ ok: boolean; itemsJson?: string; error?: string }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -2352,6 +2353,16 @@ export async function nativeTranslateWebTexts(texts: string[]): Promise<{
       error: error instanceof Error ? error.message : 'Không gọi được dịch vụ dịch native.',
     };
   }
+}
+
+export async function nativeGetBrowserDownloadHistory(): Promise<Array<Record<string, unknown>>> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getBrowserDownloadHistory) return [];
+  try {
+    const result = await ViLuongBridge.getBrowserDownloadHistory();
+    if (!result?.ok || typeof result.itemsJson !== 'string') return [];
+    const items = JSON.parse(result.itemsJson);
+    return Array.isArray(items) ? items : [];
+  } catch { return []; }
 }
 
 export async function nativeFilterBrowserResults<T>(
