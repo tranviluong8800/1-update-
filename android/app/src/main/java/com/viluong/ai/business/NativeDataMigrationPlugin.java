@@ -247,9 +247,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                 collectSnapshotConflicts(uid, "customers", customersJson, pendingConflicts);
                 collectSnapshotConflicts(uid, "inventory", inventoryJson, pendingConflicts);
                 if (pendingConflicts.length() > 0) {
-                    JSONArray allConflicts = readRawArrayRecord(uid, "vl_data_conflicts");
-                    for (int i = 0; i < pendingConflicts.length(); i++) allConflicts.put(pendingConflicts.getJSONObject(i));
-                    upsertRawRecord(uid, "vl_data_conflicts", allConflicts.toString());
+                    persistUniqueConflicts(uid, pendingConflicts);
                     JSObject blocked = new JSObject();
                     blocked.put("synced", false);
                     blocked.put("conflict", true);
@@ -383,6 +381,35 @@ public class NativeDataMigrationPlugin extends Plugin {
     private String decryptPayload(String iv, String ciphertext, String legacyJson) throws Exception {
         return iv == null || iv.isEmpty() ? (legacyJson == null || legacyJson.isEmpty() ? "{}" : legacyJson)
             : NativePayloadCipher.decrypt(iv, ciphertext);
+    }
+
+    private void persistUniqueConflicts(String uid, JSONArray incoming) throws Exception {
+        JSONArray stored = readRawArrayRecord(uid, "vl_data_conflicts");
+        boolean changed = false;
+        for (int i = 0; i < incoming.length(); i++) {
+            JSONObject candidate = incoming.optJSONObject(i);
+            if (candidate == null) continue;
+            boolean duplicate = false;
+            for (int j = 0; j < stored.length(); j++) {
+                JSONObject existing = stored.optJSONObject(j);
+                if (existing == null || !"pending".equals(existing.optString("status", "pending"))) continue;
+                if (!candidate.optString("type").equals(existing.optString("type"))
+                        || !candidate.optString("recordId").equals(existing.optString("recordId"))
+                        || !candidate.optString("reason").equals(existing.optString("reason"))) continue;
+                JSONObject candidatePayload = candidate.optJSONObject("incomingRecord");
+                JSONObject existingPayload = existing.optJSONObject("incomingRecord");
+                if (candidatePayload != null && existingPayload != null
+                        && candidatePayload.similar(existingPayload)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                stored.put(candidate);
+                changed = true;
+            }
+        }
+        if (changed) upsertRawRecord(uid, "vl_data_conflicts", stored.toString());
     }
 
     private void collectSnapshotConflicts(String uid, String type, String raw, JSONArray out) throws Exception {
@@ -538,11 +565,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             collectSnapshotConflicts(uid, "orders", orders, conflicts);
             collectSnapshotConflicts(uid, "customers", customers, conflicts);
             collectSnapshotConflicts(uid, "inventory", inventory, conflicts);
-            if (conflicts.length() > 0) {
-                JSONArray all = readRawArrayRecord(uid, "vl_data_conflicts");
-                for (int i = 0; i < conflicts.length(); i++) all.put(conflicts.getJSONObject(i));
-                upsertRawRecord(uid, "vl_data_conflicts", all.toString());
-            }
+            if (conflicts.length() > 0) persistUniqueConflicts(uid, conflicts);
             JSObject result = new JSObject();
             result.put("safeToRestore", conflicts.length() == 0);
             result.put("conflict", conflicts.length() > 0);
