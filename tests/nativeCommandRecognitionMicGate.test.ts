@@ -19,8 +19,8 @@ const body = source.slice(start, end);
 
 const bridgeBusy = body.indexOf('if (systemRecognitionBridgePendingOrActive)');
 const commandBusy = body.indexOf('if (commandMicBusy || micMode == MicMode.COMMAND_LISTENING)');
-const waitWake = body.indexOf('if (wakeAudioRecordActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES)');
-const timeoutWake = body.indexOf('if (wakeAudioRecordActive)', waitWake + 1);
+const waitWake = body.indexOf('if (wakeCaptureStillActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES)');
+const timeoutWake = body.indexOf('if (wakeCaptureStillActive)', waitWake + 1);
 const createRecognizer = body.indexOf('createPlatformSpeechRecognizerOnMain()');
 
 assert.ok(bridgeBusy >= 0 && bridgeBusy < createRecognizer,
@@ -28,14 +28,14 @@ assert.ok(bridgeBusy >= 0 && bridgeBusy < createRecognizer,
 assert.ok(commandBusy > bridgeBusy && commandBusy < createRecognizer,
   'Concurrent tab/bubble command sessions must be rejected');
 assert.ok(waitWake > commandBusy && waitWake < createRecognizer,
-  'Command recognition must wait while wake AudioRecord is active');
+  'Command recognition must wait while the service AudioRecord or its capture worker is active');
 assert.ok(body.indexOf('WAKE_MIC_RELEASE_RETRY_MS', waitWake) < createRecognizer,
   'Wake mic release retries must be delayed instead of opening a second engine');
 assert.ok(timeoutWake > waitWake && timeoutWake < createRecognizer,
   'Command recognition must fail closed after bounded wake-mic release retries');
 const timeoutBody = body.slice(timeoutWake, createRecognizer);
 assert.ok(timeoutBody.includes('SpeechRecognizer.ERROR_RECOGNIZER_BUSY'),
-  'Unreleased wake AudioRecord must report recognizer busy');
+  'Unreleased wake AudioRecord/worker must report recognizer busy');
 assert.ok(timeoutBody.includes('callback.onError'),
   'The failed command request must notify its callback');
 assert.ok(body.indexOf('wakeReleasePendingForSpeech = false;', timeoutWake) < createRecognizer,
