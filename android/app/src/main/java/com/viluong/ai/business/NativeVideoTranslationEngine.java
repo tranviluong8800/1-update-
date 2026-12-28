@@ -360,8 +360,12 @@ final class NativeVideoTranslationEngine {
 
     void stopVoice() {
         main.post(() -> {
+            if (tts != null) {
+                try { tts.stop(); } catch (Throwable ignored) { }
+            }
             releaseVoicePlayer();
             cleanupSynthesizedFiles();
+            cleanupPendingSyntheses();
             synthesizing = false;
         });
     }
