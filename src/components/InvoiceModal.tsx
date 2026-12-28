@@ -1629,10 +1629,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     </div>
                   </div>
 
-                  {order.productImage && printOptions.includeImage && (
+                  {displayProductImage && printOptions.includeImage && (
                     <div className="flex items-center gap-3">
                       <img
-                        src={order.productImage}
+                        src={displayProductImage}
                         alt={order.productName}
                         className="w-[82px] h-[116px] rounded-xl object-cover border border-[#e2e8f0]"
                         referrerPolicy="no-referrer"
@@ -1797,9 +1797,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </div>
                   {hasProductName && (
                     <div className="border border-[#cbd5e1] rounded-xl p-3 flex items-center gap-3">
-                      {order.productImage && printOptions.includeImage && (
+                      {displayProductImage && printOptions.includeImage && (
                         <img
-                          src={order.productImage}
+                          src={displayProductImage}
                           alt={order.productName}
                           className="w-16 h-20 rounded-lg object-cover border border-[#cbd5e1] shrink-0"
                           referrerPolicy="no-referrer"
@@ -2076,9 +2076,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           </p>
                         )}
                       </div>
-                      {order.productImage && printOptions.includeImage && (
+                      {displayProductImage && printOptions.includeImage && (
                         <img
-                          src={order.productImage}
+                          src={displayProductImage}
                           alt={order.productName}
                           className="w-[74px] h-[98px] rounded-lg object-cover border border-[#cbd5e1] shrink-0"
                           referrerPolicy="no-referrer"
@@ -2217,10 +2217,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
 
                 {/* Machine Portrait Thumbnail (Hidden if empty or disabled in print options) */}
-                {order.productImage && printOptions.includeImage && (
+                {displayProductImage && printOptions.includeImage && (
                   <div className="mt-3.5">
                     <img
-                      src={order.productImage}
+                      src={displayProductImage}
                       alt={order.productName}
                       className="w-[82px] h-[120px] rounded-xl object-cover border border-[#e2e8f0]"
                       referrerPolicy="no-referrer"
