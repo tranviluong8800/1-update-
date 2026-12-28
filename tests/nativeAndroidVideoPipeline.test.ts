@@ -8,6 +8,7 @@ const launcher = readFileSync('android/app/src/main/java/com/viluong/ai/business
 const service = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 const surfaceHost = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoSurfaceHost.java', 'utf8');
+const surfaceLayout = readFileSync('android/app/src/main/res/layout/native_video_surface.xml', 'utf8');
 const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 const gradle = readFileSync('android/app/build.gradle', 'utf8');
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
@@ -28,8 +29,12 @@ assert.doesNotMatch(
 );
 assert.match(plugin, /public void updateNativeVideoSurface\(PluginCall call\)[\s\S]*?updateNativeVideoSurface\(/,
   'The bridge must position the native video texture over the current React viewport.');
-assert.match(surfaceHost, /PlayerView\.SURFACE_TYPE_TEXTURE_VIEW[\s\S]*?new MediaController\.Builder\(activity, token\)\.buildAsync\(\)[\s\S]*?playerView\.setPlayer\(controller\)/,
-  'Inline Media3 must attach the shared MediaSession controller to a transparent TextureView surface.');
+assert.match(surfaceLayout, /app:surface_type="texture_view"[\s\S]*?app:use_controller="false"/,
+  'Inline Media3 must declare its TextureView surface using supported PlayerView XML attributes.');
+assert.match(surfaceHost, /inflate\(R\.layout\.native_video_surface, decor, false\)[\s\S]*?new MediaController\.Builder\(activity, token\)\.buildAsync\(\)[\s\S]*?playerView\.setPlayer\(controller\)/,
+  'Inline Media3 must inflate the TextureView surface and attach the shared MediaSession controller.');
+assert.doesNotMatch(surfaceHost, /setSurfaceType\(|SURFACE_TYPE_TEXTURE_VIEW/,
+  'The inline PlayerView must not call unavailable or private surface-type APIs.');
 assert.match(mainActivity, /updateNativeVideoSurface\(float left, float top, float width, float height, boolean visible\)[\s\S]*?nativeVideoSurfaceHost\.update/,
   'MainActivity must host and position the inline surface without replacing the WebView.');
 assert.match(launcher, /NativeMusicPlaybackService::class\.java[\s\S]*?action = ACTION_START_VIDEO[\s\S]*?NativeVideoPlayerActivity::class\.java/,
