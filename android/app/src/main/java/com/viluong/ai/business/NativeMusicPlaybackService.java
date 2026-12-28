@@ -143,6 +143,12 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             videoTranslationEngine.setAsrEnabled(!hasSelectedTextTrack);
         }
 
+        @Override public void onIsPlayingChanged(boolean isPlaying) {
+            if (!isPlaying && "video".equals(channel) && videoTranslationEngine != null) {
+                videoTranslationEngine.flushAsrAudio();
+            }
+        }
+
         @Override public void onEvents(Player ignored, Player.Events events) {
             publish(false);
         }
@@ -315,6 +321,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         }
         if (videoTranslationEngine != null) {
             videoTranslationEngine.configure(subtitleTranslationEnabled, translatedVolume);
+            if (player != null && "video".equals(channel)) playerListener.onTracksChanged(player.getCurrentTracks());
         }
         if (!subtitleTranslationEnabled && videoTranslationEngine != null) {
             videoTranslationEngine.stopVoice();
@@ -472,7 +479,10 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         List<MediaItem> items = new ArrayList<>();
         items.add(mediaItem.build());
         replaceQueue(singleQueue, items, 0, "video", true);
-        player.setVolume(originalVideoVolume);
+        player.setVolume(appDucked ? originalVideoVolume * 0.2f : originalVideoVolume);
+        if (subtitleTranslationEnabled && videoTranslationEngine != null) {
+            playerListener.onTracksChanged(player.getCurrentTracks());
+        }
     }
 
     private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
