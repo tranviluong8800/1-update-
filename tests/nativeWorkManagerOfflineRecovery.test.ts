@@ -21,9 +21,13 @@ const immediateStart = scheduler.indexOf('OneTimeWorkRequestBuilder<NativeFireba
 assert.ok(periodicStart >= 0 && immediateStart > periodicStart, 'Both periodic and immediate sync work must be scheduled');
 const periodic = scheduler.slice(periodicStart, immediateStart);
 const immediate = scheduler.slice(immediateStart);
-assert.ok(periodic.includes('setRequiredNetworkType(NetworkType.CONNECTED)'),
+const sharedConstraintsStart = scheduler.indexOf('val constraints = Constraints.Builder()');
+const sharedConstraintsEnd = scheduler.indexOf('val periodic =', sharedConstraintsStart);
+const sharedConstraints = scheduler.slice(sharedConstraintsStart, sharedConstraintsEnd);
+assert.ok(sharedConstraints.includes('setRequiredNetworkType(NetworkType.CONNECTED)')
+  && periodic.includes('.setConstraints(constraints)'),
   'Periodic sync must wait until Android reports a connected network');
-assert.ok(immediate.includes('setRequiredNetworkType(NetworkType.CONNECTED)'),
+assert.ok(immediate.includes('.setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())'),
   'Immediate sync must remain pending while offline and resume when connectivity returns');
 assert.ok(periodic.includes('BackoffPolicy.EXPONENTIAL'), 'Periodic failures must use backoff');
 assert.ok(immediate.includes('BackoffPolicy.EXPONENTIAL'), 'Immediate failures must use backoff');
