@@ -418,11 +418,11 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[72] bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[72] box-border bg-slate-950/65 backdrop-blur-md flex items-center justify-center px-3 sm:px-4 pt-[calc(var(--content-safe-top,44px)+8px)] pb-[max(env(safe-area-inset-bottom,0px),12px)] overflow-y-auto"
       onClick={onClose}
     >
       <div
-        className="app-card max-w-2xl w-full p-4 sm:p-6 space-y-4 my-auto max-h-[92vh] overflow-y-auto"
+        className="app-card max-w-2xl w-full p-4 sm:p-6 space-y-4 my-auto max-h-[calc(100dvh-var(--content-safe-top,44px)-env(safe-area-inset-bottom,0px)-32px)] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/40">
