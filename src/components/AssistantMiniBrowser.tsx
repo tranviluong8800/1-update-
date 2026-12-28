@@ -2491,7 +2491,7 @@ export const AssistantMiniBrowser = forwardRef<
               const text = selectedWebText;
               setSelectedWebText(null);
               setShowWebSettings(false); setShowHistory(false); setMenuOpen(false);
-              runSearch(`Dịch sang tiếng Việt: ${text}`, { source: 'web' });
+              runSearch(`https://translate.google.com/?sl=auto&tl=vi&text=${encodeURIComponent(text)}&op=translate`);
             }} className="rounded-xl bg-emerald-600 px-3 py-2 text-[10px] font-black text-white">
               <Languages className="mr-1 inline h-3.5 w-3.5" /> Dịch tiếng Việt
             </button>
