@@ -45,4 +45,33 @@ assert.ok(body.indexOf('destroyActiveRecognizerOnMain();') < createRecognizer,
 assert.ok(body.indexOf('micMode = MicMode.COMMAND_LISTENING;') < createRecognizer,
   'Command ownership state must be set before starting SpeechRecognizer');
 
-console.log('Native command recognition single-mic gate: 10 assertions passed.');
+const service = readFileSync(resolve(
+  process.cwd(),
+  'android/app/src/main/java/com/viluong/ai/business/AiForegroundService.java',
+), 'utf8');
+const pauseStart = service.indexOf('public static void setWakeListenerPaused(boolean paused)');
+const pauseEnd = service.indexOf('\n    public static ', pauseStart + 1);
+assert.ok(pauseStart >= 0 && pauseEnd > pauseStart,
+  'Shared wake-listener pause handoff must remain available');
+const pauseHandoff = service.slice(pauseStart, pauseEnd);
+assert.ok(pauseHandoff.includes('if (effectivePaused)'),
+  'Any explicit command-recognition pause must stop the wake recorder');
+assert.ok(pauseHandoff.includes('svc.stopWakeAudioLoopAndReleaseMic();'),
+  'In-app mic requests must release the background AudioRecord before SpeechRecognizer starts');
+assert.ok(!pauseHandoff.includes('FloatingBubbleService.isSessionActive()'),
+  'Microphone release must not depend on whether the request opened a floating bubble');
+
+const bridge = readFileSync(resolve(
+  process.cwd(),
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+), 'utf8');
+const nativeSpeechStart = bridge.indexOf('public void startNativeSpeechRecognition(PluginCall call)');
+const nativeSpeechEnd = bridge.indexOf('\n    @PluginMethod', nativeSpeechStart + 1);
+assert.ok(nativeSpeechStart >= 0 && nativeSpeechEnd > nativeSpeechStart,
+  'Native in-app speech recognition bridge must exist');
+const nativeSpeech = bridge.slice(nativeSpeechStart, nativeSpeechEnd);
+assert.ok(nativeSpeech.indexOf('AiForegroundService.setWakeListenerPaused(true)')
+    < nativeSpeech.indexOf('startCommandRecognition('),
+  'The in-app mic must yield the background wake recorder before requesting SpeechRecognizer');
+
+console.log('Native command recognition single-mic gate: 15 assertions passed.');
