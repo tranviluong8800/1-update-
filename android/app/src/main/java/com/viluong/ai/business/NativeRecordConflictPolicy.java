@@ -60,7 +60,7 @@ final class NativeRecordConflictPolicy {
                 left.remove(key);
                 right.remove(key);
             }
-            return left.toString().equals(right.toString());
+            return left.similar(right);
         } catch (Exception ignored) {
             return false;
         }
