@@ -1412,13 +1412,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {videoPopupOpen && <button type="button" onClick={async () => { const result = await nativeEnterVideoPictureInPicture(); if (!result.entered) showFloatingToast({ severity: 'warning', title: 'Video nổi', message: result.error || 'Không thể mở video nổi trên thiết bị này.' }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold hover:bg-white/10"><Maximize2 className="mr-2 inline h-3.5 w-3.5" />Phát nổi trên ứng dụng khác</button>}
                         {isNativeAndroid() && !videoTrack.youtubeVideoId && (
                           <div className="mt-1 border-t border-white/15 pt-2">
-                            <button type="button" onClick={() => {
-                              const next = !videoTranslationSettingsOpen;
-                              setVideoTranslationSettingsOpen(next);
-                              if (next) updateVideoTranslationSettings({});
-                            }} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs font-bold hover:bg-white/10">
+                            <button type="button" onClick={() => updateVideoTranslationSettings({ enabled: !videoTranslationEnabled })} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs font-bold hover:bg-white/10">
                               <span>🇻🇳 Dịch phụ đề sang tiếng Việt</span>
                               <span className={videoTranslationEnabled ? 'text-emerald-300' : 'text-white/60'}>{videoTranslationEnabled ? 'BẬT' : 'TẮT'}</span>
+                            </button>
+                            <button type="button" onClick={() => setVideoTranslationSettingsOpen((value) => !value)} className="block w-full rounded-lg px-2 py-1.5 text-left text-[11px] font-semibold text-white/75 hover:bg-white/10">
+                              {videoTranslationSettingsOpen ? 'Ẩn âm lượng dịch' : 'Điều chỉnh âm lượng tiếng gốc / giọng dịch'}
                             </button>
                             {videoTranslationSettingsOpen && (
                               <div className="space-y-2 px-2 pb-2 pt-1 text-[11px]">
