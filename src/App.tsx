@@ -309,7 +309,7 @@ function buildNativeBusinessDeltaBucket<T extends { id?: string; version?: numbe
   });
 
   const comparable = (row: T): string => {
-    const value = row as Record<string, unknown>;
+    const value = row as unknown as Record<string, unknown>;
     const normalized: Record<string, unknown> = {};
     Object.keys(value).sort().forEach((key) => {
       if (key === 'version' || key === 'baseVersion' || key === 'updatedAt' || key === 'updatedBy') return;
