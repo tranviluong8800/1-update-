@@ -2124,7 +2124,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       {/* Lightbox to View Captured JPG */}
       {showJpgPreview && savedJpg && (
         <div
-          className="no-print fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+          className="no-print fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-md flex items-center justify-center px-4 pt-[calc(var(--content-safe-top,44px)+8px)] pb-[max(env(safe-area-inset-bottom,0px),12px)]"
           onClick={() => setShowJpgPreview(false)}
         >
           <div
