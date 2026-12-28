@@ -534,11 +534,10 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     }
 
     @Override public void onTaskRemoved(@Nullable Intent rootIntent) {
-        // Audio music may continue under MediaSessionService. A video Activity
-        // dismissed from Recents must not leave its soundtrack running.
-        if ("video".equals(channel) && player != null) {
-            stopAndClear(false);
-        }
+        // Keep both music and direct-video playback owned by MediaSessionService
+        // when the task is swiped from Recents. The Activity surface is already
+        // detached by onStop(); the active MediaSession remains controllable from
+        // the system media notification/lock screen. Explicit Stop still clears it.
         super.onTaskRemoved(rootIntent);
     }
 
