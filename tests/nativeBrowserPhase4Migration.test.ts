@@ -52,7 +52,7 @@ assert.ok(mini.includes('nativeFetchPublicWebUrl(endpoint, 12000)'));
 assert.ok(publicLookup.includes('nativeFetchPublicWebUrl'));
 
 assert.ok(plugin.includes('EmbeddedBrowserManager.recordBrowserDownload(getContext(), downloadId, rawUrl, safeName, mediaType)'));
-assert.ok(manager.includes('recordBrowserDownload(Activity activity, long downloadId, String url, String fileName, String mimeType)'));
+assert.ok(manager.includes('recordBrowserDownload(android.content.Context context, long downloadId, String url, String fileName, String mimeType)'));
 assert.ok(plugin.includes('getBrowserDownloadHistory'));
 assert.ok(plugin.includes('DownloadManager.Query().setFilterById(id)'));
 assert.ok(bridge.includes('nativeGetBrowserDownloadHistory'));
