@@ -5,7 +5,6 @@ import android.content.Context
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.content.pm.PackageManager
