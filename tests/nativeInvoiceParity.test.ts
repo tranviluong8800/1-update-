@@ -9,7 +9,7 @@ const modal = readFileSync(root + '/src/components/InvoiceModal.tsx', 'utf8');
 
 const nativeIds = [...native.matchAll(/NativeInvoiceTemplateOption\("([^"]+)"/g)].map((match) => match[1]);
 const reactIds = [...react.matchAll(/\{\s*id:\s*'([^']+)'/g)].map((match) => match[1]);
-assert.equal(nativeIds.length, 20, 'Native invoice screen must expose all 20 templates.');
+assert.equal(nativeIds.length, 23, 'Native invoice screen must expose all 23 templates.');
 assert.deepEqual(nativeIds, reactIds, 'Native and original React invoice template IDs must remain in exact parity.');
 assert.ok(react.includes('const remainingAmt = order.remainingAmount'), 'Invoice output must use the live balance after partial receipts, not stale payment metadata.');
 assert.ok(react.includes('order.paymentTransactions') && react.includes('Cac lan thu no:'), 'Printed invoices must include the partial receipt history.');
