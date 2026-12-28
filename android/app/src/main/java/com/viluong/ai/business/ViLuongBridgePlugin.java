@@ -6895,6 +6895,62 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void syncBrowserTabs(PluginCall call) {
+        String tabsJson = call.getString("tabsJson", "[]");
+        String requestedActiveId = call.getString("activeTabId", "");
+        if (tabsJson == null || tabsJson.length() > 1024 * 1024) {
+            call.reject("Trạng thái các tab trình duyệt vượt giới hạn lưu trữ.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray incoming = new JSONArray(tabsJson);
+                JSONArray safeTabs = new JSONArray();
+                java.util.HashSet<String> ids = new java.util.HashSet<>();
+                for (int i = 0; i < incoming.length() && safeTabs.length() < 6; i++) {
+                    JSONObject tab = incoming.optJSONObject(i);
+                    if (tab == null) continue;
+                    String id = tab.optString("id", "").trim();
+                    if (id.isEmpty() || !ids.add(id)) continue;
+                    if (!tab.has("navStack") || !(tab.opt("navStack") instanceof JSONArray)) continue;
+                    tab.remove("loadingSearch");
+                    tab.remove("searchError");
+                    safeTabs.put(tab);
+                }
+                String activeId = requestedActiveId == null ? "" : requestedActiveId.trim();
+                boolean activeFound = false;
+                for (int i = 0; i < safeTabs.length(); i++) {
+                    if (activeId.equals(safeTabs.getJSONObject(i).optString("id", ""))) { activeFound = true; break; }
+                }
+                if (!activeFound && safeTabs.length() > 0) activeId = safeTabs.getJSONObject(0).optString("id", "");
+                JSONObject payload = new JSONObject();
+                payload.put("activeTabId", activeId);
+                payload.put("tabs", safeTabs);
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                String[] encrypted = NativePayloadCipher.encryptForStore(
+                    payload.toString(), !database.hasEncryptedPayloadRows()
+                );
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid();
+                row.stateKey = "tabs";
+                row.payloadJson = "";
+                row.payloadIv = encrypted[0];
+                row.payloadCiphertext = encrypted[1];
+                row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true);
+                result.put("activeTabId", activeId);
+                result.put("tabCount", safeTabs.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không đồng bộ được trạng thái tab native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
     public void filterBrowserResults(PluginCall call) {
         String resultsJson = call.getString("resultsJson", "[]");
         String filtersJson = call.getString("filtersJson", "{}");
