@@ -1343,27 +1343,20 @@ export async function nativeOpenZalo(phone: string): Promise<boolean> {
   const clean = normalizeVNPhone(phone).replace(/[^\d]/g, '');
   if (!clean || clean.length < 10) return false;
 
-  // Native Android thử mở thẳng package Zalo trước; không điều hướng WebView.
-  if (isNativeAndroid() && ViLuongBridge?.openZaloChat) {
+  // Trên APK native: chỉ mở Zalo trực tiếp. Không fallback sang trình duyệt,
+  // vì trang trung gian zalo.me có thể bị ROM chuyển nhầm sang App Market.
+  if (isNativeAndroid()) {
+    if (!ViLuongBridge?.openZaloChat) return false;
     try {
       const res = await ViLuongBridge.openZaloChat({ phone: clean });
-      if (res?.opened) return true;
+      return Boolean(res?.opened);
     } catch {
-      // Tiếp tục fallback sang trình duyệt hệ thống.
+      return false;
     }
   }
 
-  // Copy số để người dùng có thể dán nhanh nếu Zalo chưa cài/không nhận deep link.
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(clean);
-    }
-  } catch {
-    // Clipboard có thể bị hệ điều hành từ chối; vẫn mở link ngoài.
-  }
-
-  const url = `https://zalo.me/${clean}`;
-  return await nativeOpenExternalUrl(url);
+  // Bản web/preview vẫn dùng link hồ sơ chuẩn theo số điện thoại.
+  return await nativeOpenExternalUrl(`https://zalo.me/${clean}`);
 }
 
 export async function nativeSetFlashlight(enabled: boolean): Promise<{ ok: boolean; enabled?: boolean; permissionRequired?: boolean; error?: string }> {
