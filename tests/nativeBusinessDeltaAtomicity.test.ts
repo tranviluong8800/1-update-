@@ -32,6 +32,15 @@ assert.ok(body.includes('response.put("applied", true)'),
   'Successful response must explicitly report a committed batch.');
 assert.ok(!body.includes('orderMutated &&'),
   'Preflight must not mistake a pre-existing stale stock/customer revision for a change caused by this batch.');
+assert.ok(body.indexOf('validateDeltaMutationIds("orders"') >= 0
+    && body.indexOf('validateDeltaMutationIds("customers"') >= 0
+    && body.indexOf('validateDeltaMutationIds("inventory"') >= 0
+    && body.indexOf('validateDeltaMutationIds("orders"') < transaction,
+  'Duplicate IDs and upsert/delete collisions must be rejected before any Room transaction or write.');
+assert.ok(source.includes('mutatedIds.add(id)')
+    && source.includes('vừa cập nhật vừa xóa hoặc lặp ID'),
+  'The mutation validator must reject repeated IDs within one type and IDs present in both upserts and deletes.');
+
 assert.ok(source.includes('sameBusinessFieldsExcept(current, incoming, "stock")'),
   'Order-derived inventory stock must retain its existing reconciliation exception.');
 assert.ok(source.includes('"totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate"'),
