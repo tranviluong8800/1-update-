@@ -32,7 +32,9 @@ assert.ok(bridge.includes('nativeSaveBrowserState'));
 assert.ok(mini.includes("nativeSaveBrowserState('history'"));
 assert.ok(mini.includes("nativeSaveBrowserState('bookmarks'"));
 assert.ok(mini.includes("nativeSaveBrowserState('custom_sources'"));
-assert.ok(mini.includes("nativeSaveBrowserState('tabs'"));
+assert.ok(plugin.includes('syncBrowserTabs'));
+assert.ok(bridge.includes('nativeSyncBrowserTabs'));
+assert.ok(mini.includes('nativeSyncBrowserTabs(activeTabId, persistedTabs)'));
 assert.ok(mini.includes("nativeSaveBrowserState('settings'"));
 
 assert.ok(manager.includes('persistBrowserVisit(activityRef.get(), url, currentTitle)'));
