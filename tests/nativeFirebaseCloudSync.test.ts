@@ -9,6 +9,9 @@ const gradle = readFileSync('android/app/build.gradle', 'utf8');
 const main = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 const rules = readFileSync('firestore.rules', 'utf8');
 const nativeSettings = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeAssistantSettingsScreens.kt', 'utf8');
+const driveWorker = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeGoogleDriveBackupWorker.kt', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
+const routerSource = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeShellActionRouter.kt', 'utf8');
 const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
 
 assert.ok(gradle.includes("implementation 'com.google.firebase:firebase-firestore'"));
@@ -30,6 +33,15 @@ assert.ok(worker.includes('submit { synchronized(SYNC_LOCK) { reconcile(uid) } }
 assert.ok(worker.includes('last_sync_'));
 assert.ok(worker.includes('PeriodicWorkRequestBuilder<NativeFirebaseSyncWorker>(15, TimeUnit.MINUTES)'));
 assert.ok(main.includes('NativeCloudSyncScheduler.schedule'));
+assert.ok(main.includes('NativeDriveBackupScheduler.schedule'));
+assert.ok(driveWorker.includes('Asia/Ho_Chi_Minh'));
+assert.ok(driveWorker.includes('autoBackupEnabled'));
+assert.ok(driveWorker.includes('NativeGoogleDriveClient.uploadBackup'));
+assert.ok(driveWorker.includes('NativeShellActionRouter.buildNativeBackupSnapshot'));
+assert.ok(driveWorker.includes('NativeDriveBackupScheduler.schedule(applicationContext)'));
+assert.ok(app.includes('isNativeAndroid() || settings.autoBackupEnabled === false'));
+assert.ok(routerSource.includes('internal fun buildNativeBackupSnapshot(context: Context)'));
+assert.ok(routerSource.includes('NativeDriveBackupScheduler.schedule(appContext)'));
 assert.ok(worker.includes('@JvmStatic\n    fun schedule(context: Context)'));
 const router = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeShellActionRouter.kt', 'utf8');
 assert.ok(router.includes('settings:syncFirebaseNow'));
