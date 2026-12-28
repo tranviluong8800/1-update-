@@ -53,6 +53,11 @@ assert.ok(bridge.includes('copies?: number;'), 'The Native Wi-Fi bridge must acc
 const invoiceModal = readFileSync('src/components/InvoiceModal.tsx', 'utf8');
 const bluetoothModal = readFileSync('src/components/BluetoothPrintModal.tsx', 'utf8');
 assert.ok(invoiceModal.includes('h-[100dvh]') && invoiceModal.includes('flex flex-col overflow-hidden'), 'Invoice preview must occupy the full device viewport.');
+assert.ok(invoiceModal.includes('pt-[var(--content-safe-top,44px)]'), 'Invoice preview content must start below the Android status-bar safe area.');
+const filePrintModal = readFileSync('src/components/FilePrintModal.tsx', 'utf8');
+assert.ok(filePrintModal.includes('pt-[calc(var(--content-safe-top,44px)+8px)]') && filePrintModal.includes('env(safe-area-inset-bottom,0px)'), 'File print dialog must respect both Android top and bottom safe areas.');
+const nativeInvoiceScreen = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt', 'utf8');
+assert.ok(nativeInvoiceScreen.includes('.statusBarsPadding().navigationBarsPadding()'), 'Native invoice order picker must respect Android status and navigation bars.');
 assert.ok(invoiceModal.includes('max-w-3xl mx-auto flex-1 min-h-0 overflow-y-auto'), 'Invoice paper must be shown in its own full-height scrollable preview area.');
 assert.ok(invoiceModal.includes("const [showPrintSettings, setShowPrintSettings] = useState(false)"), 'Advanced print controls must be collapsed by default to keep the invoice visible.');
 assert.ok(invoiceModal.includes('max-w-3xl mx-auto grid grid-cols-3 gap-2'), 'Print, PDF and JPG actions must remain in a compact fixed bottom toolbar.');
