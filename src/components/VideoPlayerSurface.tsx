@@ -30,6 +30,29 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
     const placeholderRef = useRef<HTMLDivElement | null>(null);
     const sectionRef = useRef<HTMLElement | null>(null);
     const previousFullscreenRef = useRef(false);
+    const fullscreenActiveRef = useRef(fullscreen);
+    const nativeFullscreenOpsRef = useRef<Promise<void>>(Promise.resolve());
+    fullscreenActiveRef.current = fullscreen;
+
+    // Serialize native window/orientation changes. Capacitor calls can finish
+    // asynchronously; without a queue, a delayed "enter" may overtake "exit"
+    // on Android devices during rapid fullscreen toggles.
+    const enqueueNativeFullscreenTransition = (active: boolean) => {
+      const applyTransition = async () => {
+        if (active) {
+          await nativeSetImmersiveVideoMode(true);
+          await nativeSetVideoOrientation('landscape');
+        } else {
+          await nativeSetImmersiveVideoMode(false);
+          await nativeSetVideoOrientation('auto');
+          await nativeSetVideoScreenBrightness(-1);
+        }
+      };
+      nativeFullscreenOpsRef.current = nativeFullscreenOpsRef.current.then(
+        applyTransition,
+        applyTransition,
+      );
+    };
 
     const setRef = (node: HTMLElement | null) => {
       sectionRef.current = node;
@@ -174,13 +197,10 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         }
         syncFullscreenViewport();
         scheduleViewportSync();
-        void nativeSetImmersiveVideoMode(true).then(scheduleViewportSync);
-        void nativeSetVideoOrientation('landscape').then(scheduleViewportSync);
+        enqueueNativeFullscreenTransition(true);
       } else {
         if (previousFullscreenRef.current) {
-          void nativeSetImmersiveVideoMode(false);
-          void nativeSetVideoOrientation('auto');
-          void nativeSetVideoScreenBrightness(-1);
+          enqueueNativeFullscreenTransition(false);
         }
         portalHost.style.right = 'auto';
         portalHost.style.bottom = 'auto';
@@ -191,14 +211,18 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         removeViewportSync();
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
-        if (fullscreen) {
-          void nativeSetImmersiveVideoMode(false);
-          void nativeSetVideoOrientation('auto');
-          void nativeSetVideoScreenBrightness(-1);
-          previousFullscreenRef.current = false;
-        }
       };
     }, [fullscreen, portalHost]);
+
+    // If the player is removed while fullscreen, restore native window state.
+    // This is separate from the dependency cleanup above, which also runs on
+    // ordinary fullscreen transitions.
+    useEffect(() => () => {
+      if (fullscreenActiveRef.current) {
+        enqueueNativeFullscreenTransition(false);
+        fullscreenActiveRef.current = false;
+      }
+    }, []);
 
     if (!portalHost) return <section ref={setRef} {...sectionProps} style={style}>{children}</section>;
 
