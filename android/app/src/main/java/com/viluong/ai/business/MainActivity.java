@@ -1049,10 +1049,16 @@ public class MainActivity extends BridgeActivity implements NativeEmbeddedBrowse
         super.onCreate(savedInstanceState);
 
         // Schedule account-scoped Firestore reconciliation; the worker exits safely when signed out.
-        try { NativeCloudSyncScheduler.schedule(getApplicationContext()); }
-        try { NativeDriveBackupScheduler.schedule(getApplicationContext()); }
-        catch (Throwable error) { android.util.Log.w("ViLuongMainActivity", "Could not schedule native Drive backup", error); }
-        catch (Throwable error) { android.util.Log.w("ViLuongMainActivity", "Could not schedule native Firebase sync", error); }
+        try {
+            NativeCloudSyncScheduler.schedule(getApplicationContext());
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not schedule native Firebase sync", error);
+        }
+        try {
+            NativeDriveBackupScheduler.schedule(getApplicationContext());
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not schedule native Drive backup", error);
+        }
         try {
             EmbeddedBrowserManager.getInstance().restoreNativeShellTabStatesFromBundle(savedInstanceState);
         } catch (Throwable error) {
