@@ -1167,10 +1167,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             || noAccent.startsWith("hay vi luong ")
             || noAccent.equals("ay vi luong")
             || noAccent.startsWith("ay vi luong ")
-            || noAccent.equals("chao vi luong")
-            || noAccent.startsWith("chao vi luong ")
-            || noAccent.equals("vi luong oi")
-            || noAccent.startsWith("vi luong oi ");
+            ;
     }
 
     public static String extractAfterWakeWord(String transcript) {
@@ -1204,7 +1201,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             }
         }
         return trimmed
-            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong)|chào\\s+vĩ\\s+lương|chao\\s+vi\\s+luong|vĩ\\s+lương\\s+ơi|vi\\s+luong\\s+oi)(?:[,\\.\\s!?;:]+|$)", "")
+            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong))(?:[,\\.\\s!?;:]+|$)", "")
             .trim();
     }
 
