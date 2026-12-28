@@ -230,6 +230,8 @@ public final class NativeDriveBackupWorker extends Worker {
             case "vl_cleared_habit_keys": return "clearedHabitKeys";
             case "vl_calendar_reminders": return "calendarReminders";
             case "vl_classification_config": return "classification";
+            // Native History writes to this canonical key. Keep the legacy alias for older Room snapshots.
+            case "vl_proactive_notifs_v1":
             case "vl_proactive_suggestions": return "proactiveSuggestions";
             default: return "";
         }
