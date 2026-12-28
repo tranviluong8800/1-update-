@@ -59,6 +59,9 @@ assert.ok(engine.includes('MAX_IMAGE_BASE64_CHARS'));
 assert.ok(engine.includes('requestConfiguredProvider('));
 assert.ok(engine.includes('safeImage, safeMimeType'));
 assert.ok(assistantUi.includes('compressNativeOrderImage(context, uri)'));
+assert.ok(assistantUi.includes('val boundsRead = context.contentResolver.openInputStream(uri)?.use'));
+assert.ok(assistantUi.includes('if (!boundsRead) throw IllegalArgumentException("Không đọc được ảnh đơn hàng.")'));
+
 assert.ok(assistantUi.includes('orderImagePicker.launch("image/*")'));
 assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder('));
 assert.ok(assistantUi.includes('attachedOrderImage, "image/jpeg"'));
