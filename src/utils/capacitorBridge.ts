@@ -203,6 +203,10 @@ export interface NativeAssistantPlugin {
     stockCount: number;
     customers: Array<{ name: string; phone: string }>;
   }): Promise<{ systemPrompt: string; userPrompt: string }>;
+  buildAssistantTurnPromptFromRoom(options: {
+    uid: string;
+    message: string;
+  }): Promise<{ ready: boolean; systemPrompt?: string; userPrompt?: string }>;
   buildOrderExtractionPrompt(options: { text?: string; hasImage: boolean }): Promise<{
     systemPrompt: string;
     userPrompt: string;
@@ -915,6 +919,26 @@ export async function nativeBuildAssistantTurnPrompt(options: {
   if (!isNativeAndroid() || !NativeAssistant) return null;
   try {
     return await NativeAssistant.buildAssistantTurnPrompt(options);
+  } catch {
+    return null;
+  }
+}
+
+/** Prefer verified Room data for assistant context; return null while migration is incomplete. */
+export async function nativeBuildAssistantTurnPromptFromRoom(
+  uid: string,
+  message: string,
+): Promise<{ systemPrompt: string; userPrompt: string } | null> {
+  const normalizedUid = String(uid || '').trim();
+  if (!isNativeAndroid() || !NativeAssistant || !normalizedUid) return null;
+  try {
+    const result = await NativeAssistant.buildAssistantTurnPromptFromRoom({
+      uid: normalizedUid,
+      message,
+    });
+    return result?.ready && result.systemPrompt && result.userPrompt
+      ? { systemPrompt: result.systemPrompt, userPrompt: result.userPrompt }
+      : null;
   } catch {
     return null;
   }
