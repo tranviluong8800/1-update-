@@ -7313,6 +7313,14 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void stopEmbeddedBrowserLoading(PluginCall call) {
+        EmbeddedBrowserManager.getInstance().stopLoading();
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void reloadEmbeddedBrowser(PluginCall call) {
         EmbeddedBrowserManager.getInstance().reload();
         JSObject ret = new JSObject();
