@@ -22,6 +22,14 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
         super.onShow(args, showFlags);
 
         Context ctx = getContext();
+        // VoiceInteractionSession can be recreated in a cold app process.
+        // Load persisted switches before evaluating either lock-screen gate.
+        AiForegroundService.loadConfig(ctx);
+        if (!AiForegroundService.assistantMasterEnabled) {
+            finish();
+            return;
+        }
+
         KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = km != null && km.isKeyguardLocked();
 
@@ -44,7 +52,6 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
             }
         }
 
-        AiForegroundService.loadConfig(ctx);
         AiForegroundService.startMicForegroundFromVoiceInteraction(ctx);
         AiForegroundService.setWakeListenerPaused(true);
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(ctx);

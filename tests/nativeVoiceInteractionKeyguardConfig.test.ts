@@ -25,3 +25,25 @@ assert.ok(launch.includes('FloatingBubbleService.startWakeSession('),
 assert.ok(voice.includes('onLaunchVoiceAssistFromKeyguard()'),
   'The Android system lockscreen assistant entry point must remain registered in code.');
 console.log('Native VoiceInteraction cold-start keyguard config: 7 assertions passed.');
+
+const session = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongVoiceInteractionSession.java',
+  'utf8',
+);
+const sessionShowStart = session.indexOf('public void onShow(Bundle args, int showFlags)');
+const sessionShowEnd = session.indexOf('\n    }\n\n    @Override', sessionShowStart);
+assert.ok(sessionShowStart >= 0 && sessionShowEnd > sessionShowStart,
+  'VoiceInteractionSession onShow handler must exist.');
+const sessionShow = session.slice(sessionShowStart, sessionShowEnd);
+const sessionLoad = sessionShow.indexOf('AiForegroundService.loadConfig(ctx)');
+const sessionMasterGate = sessionShow.indexOf('if (!AiForegroundService.assistantMasterEnabled)');
+const sessionKeyguard = sessionShow.indexOf('getSystemService(Context.KEYGUARD_SERVICE)');
+const sessionLockGate = sessionShow.indexOf('if (locked && !AiForegroundService.lockScreenAssistantEnabled)');
+const sessionMicStart = sessionShow.indexOf('AiForegroundService.startMicForegroundFromVoiceInteraction(ctx)');
+assert.ok(sessionLoad >= 0 && sessionMasterGate > sessionLoad,
+  'Cold VoiceInteractionSession must load saved assistant switches before checking the master switch.');
+assert.ok(sessionKeyguard > sessionMasterGate && sessionLockGate > sessionKeyguard,
+  'VoiceInteractionSession must evaluate the persisted lock-screen switch after loading config and checking keyguard.');
+assert.ok(sessionMicStart > sessionLockGate,
+  'VoiceInteractionSession must not start microphone capture before lock-screen permission is validated.');
+console.log('VoiceInteractionSession cold-start keyguard regression: 4 assertions passed.');
