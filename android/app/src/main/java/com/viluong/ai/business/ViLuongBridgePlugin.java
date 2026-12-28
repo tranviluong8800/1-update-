@@ -192,6 +192,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private static final ExecutorService BT_PRINT_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean offlineKwsTestStopRequested = new AtomicBoolean(false);
     private static final ExecutorService BG_IO_EXECUTOR = Executors.newFixedThreadPool(2);
+    private static final Object BROWSER_DOWNLOAD_STATE_LOCK = new Object();
     private static volatile ViLuongBridgePlugin activeInstance;
     // Preserve Android media-button commands received while Capacitor's WebView bridge is absent.
     private static final ConcurrentLinkedQueue<JSObject> pendingMediaSessionActions = new ConcurrentLinkedQueue<>();
@@ -4264,6 +4265,114 @@ public class ViLuongBridgePlugin extends Plugin {
         });
     }
 
+    private void persistBrowserDownloadRecord(long downloadId, String rawUrl, String fileName, String mediaType) {
+        BG_IO_EXECUTOR.execute(() -> {
+            synchronized (BROWSER_DOWNLOAD_STATE_LOCK) {
+                try {
+                    NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                    String uid = getBrowserStorageUid();
+                    NativeBrowserStateEntity existing = database.browserStateDao().get(uid, "downloads");
+                    JSONArray items = new JSONArray();
+                    if (existing != null) {
+                        String payload = existing.payloadJson == null ? "" : existing.payloadJson;
+                        if (payload.isEmpty() && existing.payloadIv != null && !existing.payloadIv.isEmpty()
+                            && existing.payloadCiphertext != null && !existing.payloadCiphertext.isEmpty()) {
+                            payload = NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                        } else if ((existing.payloadIv == null || existing.payloadIv.isEmpty())
+                            != (existing.payloadCiphertext == null || existing.payloadCiphertext.isEmpty())) {
+                            throw new IllegalStateException("Download history encryption metadata is incomplete.");
+                        }
+                        if (!payload.isEmpty()) items = new JSONArray(payload);
+                    }
+                    JSONObject record = new JSONObject();
+                    record.put("downloadId", downloadId);
+                    record.put("url", rawUrl == null ? "" : rawUrl);
+                    record.put("fileName", fileName == null ? "" : fileName);
+                    record.put("mediaType", mediaType == null ? "media" : mediaType);
+                    record.put("startedAt", System.currentTimeMillis());
+                    record.put("status", "pending");
+                    JSONArray next = new JSONArray();
+                    next.put(record);
+                    for (int i = 0; i < items.length() && next.length() < 100; i++) {
+                        JSONObject item = items.optJSONObject(i);
+                        if (item != null && item.optLong("downloadId", -1) != downloadId) next.put(item);
+                    }
+                    boolean allowKeyInitialization = !database.hasEncryptedPayloadRows();
+                    String[] encrypted = NativePayloadCipher.encryptForStore(next.toString(), allowKeyInitialization);
+                    NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                    row.uid = uid;
+                    row.stateKey = "downloads";
+                    row.payloadJson = "";
+                    row.payloadIv = encrypted[0];
+                    row.payloadCiphertext = encrypted[1];
+                    row.updatedAt = System.currentTimeMillis();
+                    database.browserStateDao().upsert(row);
+                } catch (Throwable error) {
+                    Log.w(TAG, "Could not persist browser download history; Android DownloadManager remains authoritative.", error);
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getBrowserDownloadHistory(PluginCall call) {
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            JSONArray output = new JSONArray();
+            try {
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                NativeBrowserStateEntity row = database.browserStateDao().get(getBrowserStorageUid(), "downloads");
+                if (row != null) {
+                    String payload = row.payloadJson == null ? "" : row.payloadJson;
+                    if (payload.isEmpty() && row.payloadIv != null && !row.payloadIv.isEmpty()
+                        && row.payloadCiphertext != null && !row.payloadCiphertext.isEmpty()) {
+                        payload = NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+                    }
+                    JSONArray stored = payload.isEmpty() ? new JSONArray() : new JSONArray(payload);
+                    DownloadManager manager = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+                    for (int i = 0; i < stored.length(); i++) {
+                        JSONObject item = stored.optJSONObject(i);
+                        if (item == null) continue;
+                        long id = item.optLong("downloadId", -1);
+                        if (manager != null && id > 0) {
+                            try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id))) {
+                                if (cursor != null && cursor.moveToFirst()) {
+                                    int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                                    int reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                                    long total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                                    long downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                                    String state = status == DownloadManager.STATUS_SUCCESSFUL ? "completed"
+                                        : status == DownloadManager.STATUS_FAILED ? "failed"
+                                        : status == DownloadManager.STATUS_PAUSED ? "paused"
+                                        : status == DownloadManager.STATUS_RUNNING ? "running" : "pending";
+                                    item.put("status", state);
+                                    item.put("reason", reason);
+                                    item.put("totalBytes", total);
+                                    item.put("downloadedBytes", downloaded);
+                                    item.put("progress", total > 0 ? Math.max(0, Math.min(100, Math.round(downloaded * 100f / total))) : 0);
+                                    String localUri = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+                                    item.put("localUri", localUri == null ? "" : localUri);
+                                } else {
+                                    item.put("status", "missing");
+                                }
+                            } catch (Throwable ignored) {
+                                item.put("status", "unknown");
+                            }
+                        }
+                        output.put(item);
+                    }
+                }
+                result.put("ok", true);
+                result.put("itemsJson", output.toString());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("itemsJson", "[]");
+                result.put("error", error.getMessage() == null ? "Không đọc được lịch sử tải xuống." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
     @PluginMethod
     public void downloadDirectMediaUrl(PluginCall call) {
         String rawUrl = call.getString("url", "").trim();
@@ -4316,6 +4425,7 @@ public class ViLuongBridgePlugin extends Plugin {
             request.setDescription("Đang tải media về thư mục Download/ViLuongAI");
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + safeName);
             long downloadId = manager.enqueue(request);
+            persistBrowserDownloadRecord(downloadId, rawUrl, safeName, mediaType);
             ret.put("started", true); ret.put("downloadId", downloadId); ret.put("fileName", safeName);
             call.resolve(ret);
         } catch (Exception error) {
