@@ -1789,7 +1789,7 @@ export const AssistantMiniBrowser = forwardRef<
       return;
     }
 
-    // The native AudioCoordinator is the single microphone arbiter on Android.
+    // Native AudioCoordinator is the single microphone arbiter on Android.
     // Do not reject merely because the background wake recorder or a TTS channel
     // is active: native recognition safely pauses/releases wake capture, stops
     // assistant TTS, and waits for notification TTS + its echo tail before start.
