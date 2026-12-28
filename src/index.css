@@ -1550,7 +1550,8 @@ body.vl-video-fullscreen-active .app-canvas::before {
   stroke-width: 2.15;
   stroke-dasharray: 13 4 3 7;
   opacity: .62;
-  animation: vl-electric-flow 2.8s linear infinite, vl-electric-flicker 1.8s ease-in-out infinite;
+  /* Idle logos stay visually intact without running costly SVG filters every frame. */
+  animation: none;
 }
 .vl-electric-blue {
   stroke: #39baff;
@@ -1564,18 +1565,18 @@ body.vl-video-fullscreen-active .app-canvas::before {
   stroke-width: 1;
   stroke-dasharray: 5 8 2 10;
   opacity: .52;
-  animation: vl-electric-flow 1.5s linear infinite reverse;
+  animation: none;
 }
 .vl-electric-branch {
   stroke-width: 1.45;
   stroke-dasharray: 8 5 2 6;
   opacity: .58;
-  animation: vl-electric-flicker 1.1s steps(2, end) infinite;
+  animation: none;
 }
 .vl-electric-spark {
   opacity: .35;
   filter: drop-shadow(0 0 3px currentColor);
-  animation: vl-electric-spark 1.2s ease-in-out infinite alternate;
+  animation: none;
 }
 .vl-electric-spark.vl-electric-blue { fill: #73dcff; }
 .vl-electric-spark.vl-electric-red { fill: #ff9aa8; }
@@ -1602,7 +1603,37 @@ body.vl-video-fullscreen-active .app-canvas::before {
   transform-origin: 50% 100%;
   opacity: .78;
   box-shadow: 0 0 4px currentColor, 0 0 7px rgba(91, 112, 255, .28);
+  animation: none;
+}
+/* Motion is state-driven: idle logos are static; animation runs only while the assistant is working. */
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-arc,
+.vl-assistant-logo[data-assistant-state="speaking"] .vl-electric-arc,
+.vl-assistant-logo[data-assistant-state="thinking"] .vl-electric-arc {
+  animation: vl-electric-flow 2.8s linear infinite, vl-electric-flicker 1.8s ease-in-out infinite;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-highlight,
+.vl-assistant-logo[data-assistant-state="speaking"] .vl-electric-highlight,
+.vl-assistant-logo[data-assistant-state="thinking"] .vl-electric-highlight {
+  animation: vl-electric-flow 1.5s linear infinite reverse;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-branch,
+.vl-assistant-logo[data-assistant-state="speaking"] .vl-electric-branch,
+.vl-assistant-logo[data-assistant-state="thinking"] .vl-electric-branch {
+  animation: vl-electric-flicker 1.1s steps(2, end) infinite;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-spark,
+.vl-assistant-logo[data-assistant-state="speaking"] .vl-electric-spark,
+.vl-assistant-logo[data-assistant-state="thinking"] .vl-electric-spark {
+  animation: vl-electric-spark 1.2s ease-in-out infinite alternate;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-assistant-wave-bar {
+  animation: vl-assistant-wave-pulse .38s ease-in-out infinite alternate;
+}
+.vl-assistant-logo[data-assistant-state="speaking"] .vl-assistant-wave-bar {
   animation: vl-assistant-wave-pulse .68s ease-in-out infinite alternate;
+}
+.vl-assistant-logo[data-assistant-state="thinking"] .vl-assistant-wave-bar {
+  animation: vl-assistant-wave-pulse 1.1s ease-in-out infinite alternate;
 }
 .vl-assistant-logo[data-assistant-state="listening"] .vl-electric-arc {
   stroke-width: 2.8;
@@ -1679,7 +1710,19 @@ body.vl-video-fullscreen-active .app-canvas::before {
 }
 @media (prefers-reduced-motion: reduce) {
   .vl-bottom-nav-center.is-listening .vl-bottom-nav-orb, .vl-nav-listening-ripple,
-  .vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after { animation: none !important; }
+  .vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after,
+  .vl-assistant-logo .vl-electric-arc,
+  .vl-assistant-logo .vl-electric-highlight,
+  .vl-assistant-logo .vl-electric-branch,
+  .vl-assistant-logo .vl-electric-spark,
+  .vl-assistant-logo .vl-assistant-wave-bar { animation: none !important; }
+}
+
+/* Freeze decorative CSS motion while Android has suspended the WebView. */
+html.vl-app-backgrounded *,
+html.vl-app-backgrounded *::before,
+html.vl-app-backgrounded *::after {
+  animation-play-state: paused !important;
 }
 
 /* Global mobile viewport contract:
