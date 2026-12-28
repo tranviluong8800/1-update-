@@ -79,6 +79,10 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
             );
+            // MainActivity accepts lock-screen wake intents only when signed by
+            // the native assistant entry point. Sign this VoiceInteractionSession
+            // route too, otherwise the Activity opens but silently ignores the wake.
+            MainActivity.authorizeInternalWakeIntent(wakeIntent);
 
             boolean launched = false;
             try {

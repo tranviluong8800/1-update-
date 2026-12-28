@@ -47,3 +47,8 @@ assert.ok(sessionKeyguard > sessionMasterGate && sessionLockGate > sessionKeygua
 assert.ok(sessionMicStart > sessionLockGate,
   'VoiceInteractionSession must not start microphone capture before lock-screen permission is validated.');
 console.log('VoiceInteractionSession cold-start keyguard regression: 4 assertions passed.');
+
+const signedWake = sessionShow.indexOf('MainActivity.authorizeInternalWakeIntent(wakeIntent)');
+const voiceActivityLaunch = sessionShow.indexOf('startVoiceActivity(wakeIntent)');
+assert.ok(signedWake >= 0 && voiceActivityLaunch > signedWake,
+  'The VoiceInteractionSession must sign its internal lock-screen wake Intent before launching MainActivity.');
