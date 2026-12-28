@@ -1389,15 +1389,15 @@ export const AssistantMiniBrowser = forwardRef<
     const title = (tab.pageTitle || tab.label || extractDomainFromUrl(url)).trim();
     setSavedPages((previous) => {
       const next = [{ id: `saved-${Date.now()}`, title, url }, ...previous.filter((item) => item.url !== url)].slice(0, 100);
-      try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore quota */ }
+      if (!useNativeWv) { try { localStorage.setItem('vl_web_saved_pages_v1', JSON.stringify(next)); } catch { /* ignore quota */ } }
       return next;
     });
     onStatusToast?.('Đã lưu trang web vào danh sách yêu thích.');
-  }, [onStatusToast]);
+  }, [onStatusToast, useNativeWv]);
 
   const handleToggleAutoTranslate = useCallback((enabled: boolean) => {
     setAutoTranslateVi(enabled);
-    try { localStorage.setItem('web_auto_translate_vi', String(enabled)); } catch { /* ignore */ }
+    if (!useNativeWv) { try { localStorage.setItem('web_auto_translate_vi', String(enabled)); } catch { /* ignore */ } }
     if (!enabled) {
       translationRunRef.current++;
       setTranslationSuggested(false);
@@ -1418,7 +1418,7 @@ export const AssistantMiniBrowser = forwardRef<
     } else {
       notifyTranslation('Đã bật tự động dịch cho trang tiếp theo.');
     }
-  }, [notifyTranslation, pageTranslated, runPageTranslation]);
+  }, [notifyTranslation, pageTranslated, runPageTranslation, useNativeWv]);
 
   const handleQuickTranslate = useCallback(async () => {
     const tab = activeTabRef.current;
@@ -1510,10 +1510,10 @@ export const AssistantMiniBrowser = forwardRef<
 
   const handleToggleDesktopMode = useCallback((enabled: boolean) => {
     setDesktopMode(enabled);
-    try { localStorage.setItem('vl_web_desktop_mode_v1', String(enabled)); } catch { /* ignore */ }
+    if (!useNativeWv) { try { localStorage.setItem('vl_web_desktop_mode_v1', String(enabled)); } catch { /* ignore */ } }
     void nativeSetEmbeddedBrowserDesktopMode(enabled);
     onStatusToast?.(enabled ? 'Đã bật chế độ trang web máy tính. Trang sẽ tải lại.' : 'Đã trở về giao diện điện thoại.');
-  }, [onStatusToast]);
+  }, [onStatusToast, useNativeWv]);
 
   const handleDownloadPastedUrl = useCallback(async () => {
     if (!pendingDownloadUrl) return;
@@ -1998,7 +1998,7 @@ export const AssistantMiniBrowser = forwardRef<
       : [...enabledBuiltinMarketplaces, sourceId];
     setEnabledBuiltinMarketplaces(updated);
     try {
-      localStorage.setItem('vl_web_enabled_builtin_marketplaces_v1', JSON.stringify(updated));
+      if (!useNativeWv) localStorage.setItem('vl_web_enabled_builtin_marketplaces_v1', JSON.stringify(updated));
     } catch { /* Keep the in-memory setting if storage is unavailable. */ }
     if (enabled && activeTabRef.current?.source === sourceId) {
       handleSelectSource('all');
@@ -2201,7 +2201,7 @@ export const AssistantMiniBrowser = forwardRef<
             <input type="checkbox" checked={adBlockEnabled} onChange={(e) => {
               const enabled = e.target.checked;
               setAdBlockEnabled(enabled);
-              try { localStorage.setItem('vl_web_ad_block_enabled_v1', String(enabled)); } catch { /* ignore */ }
+              if (!useNativeWv) { try { localStorage.setItem('vl_web_ad_block_enabled_v1', String(enabled)); } catch { /* ignore */ } }
               onStatusToast?.(enabled ? 'Đã bật chặn một số máy chủ quảng cáo/tracker phổ biến. Một số trang có thể cần tắt nếu hiển thị lỗi.' : 'Đã tắt chặn quảng cáo.');
             }} className="h-4 w-4 accent-emerald-600" />
           </label>
