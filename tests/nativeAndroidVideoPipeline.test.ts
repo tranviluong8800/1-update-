@@ -41,6 +41,8 @@ assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"[\s\S]*?suppor
 
 assert.match(manifest, /android:name="\.NativeVideoPlayerActivity"[\s\S]*?android:configChanges="[^"]*orientation[^"]*screenSize[^"]*"/,
   'Native direct-video rotation must be handled as a configuration change instead of destroying the playback surface.');
+assert.match(activity, /@Override public void onConfigurationChanged\(Configuration newConfig\)[\s\S]*?playerView\.getPlayer\(\) != controller[\s\S]*?playerView\.setPlayer\(controller\)[\s\S]*?refreshPictureInPictureParams\(\)/,
+  'Native video must reattach its existing Media3 controller and refresh PiP after orientation or screen-size changes.');
 assert.match(activity, /@Override protected void onStart\(\)[\s\S]*?playerView\.setPlayer\(controller\)/,
   'Returning from rotation/background must reattach the Media3 controller to the existing PlayerView.');
 assert.match(activity, /@Override protected void onStop\(\)[\s\S]*?if \(!isChangingConfigurations\(\) && !isInPictureInPictureMode\(\)\)[\s\S]*?playerView\.setPlayer\(null\)/,
