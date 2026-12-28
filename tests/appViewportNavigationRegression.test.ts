@@ -15,8 +15,8 @@ const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8')
 
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
-assert.ok(app.includes('app-main-scroll-region-nav-hidden'),
-  'The shared viewport must reclaim the nav strip while the nav is hidden.');
+assert.ok(!app.includes('app-main-scroll-region-nav-hidden'),
+  'Hiding the bottom navigation must not resize the shared scroll viewport during a gesture.');
 assert.ok(
   app.includes("position: 'fixed'") && app.includes('left: 0') && app.includes('right: 0') && app.includes('bottom: 0'),
   'The mobile bottom bar must be anchored to the viewport bottom.');
@@ -25,8 +25,8 @@ assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset
   'The mobile navigation height must include the Android safe-area inset.');
 assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height))'),
   'The shared main viewport must end above the bottom navigation strip.');
-assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px))'),
-  'The shared main viewport must expand when the bottom navigation is hidden.');
+assert.ok(!css.includes('app-main-scroll-region-nav-hidden'),
+  'The hidden navigation must not trigger a max-height layout change in the shared viewport.');
 assert.ok(css.includes('position: fixed !important') && css.includes('bottom: 0 !important'),
   'The nav positioning must be immune to conflicting normal-flow styles.');
 assert.ok(css.includes('max-height: 100dvh !important'),
