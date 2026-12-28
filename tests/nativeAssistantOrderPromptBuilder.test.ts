@@ -28,4 +28,38 @@ assert.ok(api.includes('nativePrompt?.userPrompt ??'));
 assert.ok(api.includes('imageBase64: params.imageBase64'));
 assert.ok(api.includes('nativeOrder || extractJsonObjectSafe(res.text)'));
 
-console.log('Native Assistant order prompt builder: 15 assertions passed.');
+
+const engine = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeAssistantEngine.kt',
+  'utf8',
+);
+const assistantUi = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeAssistantSettingsScreens.kt',
+  'utf8',
+);
+const salesUi = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NativeSalesScreens.kt',
+  'utf8',
+);
+const nativeShell = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViluongNativeShell.kt',
+  'utf8',
+);
+
+assert.ok(engine.includes('fun extractOrder(context: Context, sourceText: String): JSONObject'));
+assert.ok(engine.includes('NativeAssistantOrderPromptBuilder.build('));
+assert.ok(engine.includes('NativeAssistantOrderParser.parse(raw)'));
+assert.ok(engine.includes('for (slot in enabledCandidates(context))'));
+assert.ok(assistantUi.includes('result.action.optString("type") == "create_order"'));
+assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder(context, command)'));
+assert.ok(assistantUi.includes('pendingOrderPrefill = NativeCustomerPrefill('));
+assert.ok(assistantUi.includes('onCreateOrderPrefill(order)'));
+assert.ok(assistantUi.includes('Dữ liệu chỉ được điền vào biểu mẫu. Đơn chưa được lưu.'));
+assert.ok(salesUi.includes('val totalPrice: Double? = null'));
+assert.ok(salesUi.includes('val shippingFee: Double? = null'));
+assert.ok(salesUi.includes('price = prefill.totalPrice?.takeIf'));
+assert.ok(salesUi.includes('shipping = prefill.shippingFee?.takeIf'));
+assert.ok(nativeShell.includes('NativeAssistantScreen(firebaseUid) { prefill ->'));
+assert.ok(nativeShell.includes('orderPrefill = prefill'));
+
+console.log('Native Assistant order prompt builder and confirmed Native prefill: 15 additional assertions passed.');
