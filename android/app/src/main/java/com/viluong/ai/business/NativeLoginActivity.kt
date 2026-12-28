@@ -317,6 +317,12 @@ class NativeLoginActivity : ComponentActivity() {
     }
 
     private fun completeNativeGoogleConnection(uid: String) {
+        // A refreshed Drive OAuth token can unblock a backup that previously waited
+        // for authorization. Preserve today's successful backup marker to avoid duplicates.
+        val backupSettings = NativeSettingsStore.getJson(this, "vl_settings")
+        backupSettings.remove("lastAutoBackupAttemptDate")
+        NativeSettingsStore.putJson(this, "vl_settings", backupSettings)
+        NativeDriveBackupScheduler.schedule(applicationContext)
         if (authorizationOnly) {
             val email = firebaseAuth.currentUser?.email.orEmpty()
             NativeSettingsStore.putJson(this, "vl_native_settings_google_auth_result",
