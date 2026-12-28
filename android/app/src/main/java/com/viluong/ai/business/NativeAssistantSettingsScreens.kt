@@ -285,13 +285,17 @@ private fun parseNativeChatMessages(raw: String): List<NativeAssistantMessage> =
 } catch (_: Throwable) { emptyList() }
 
 @Composable
-internal fun NativeAssistantScreen(uid: String) {
+internal fun NativeAssistantScreen(
+    uid: String,
+    onCreateOrderPrefill: (NativeCustomerPrefill) -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? Activity
     val handler = remember { Handler(Looper.getMainLooper()) }
     val coordinator = remember(context) { AudioCoordinator.getInstance(context) }
     val chatScope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(emptyList<NativeAssistantMessage>()) }
+    var pendingOrderPrefill by remember { mutableStateOf<NativeCustomerPrefill?>(null) }
     var input by rememberSaveable { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
     var partialText by remember { mutableStateOf("") }
@@ -406,9 +410,33 @@ internal fun NativeAssistantScreen(uid: String) {
                         historyWithUser.map { NativeAssistantEngine.ChatMessage(it.role, it.text) }
                     )
                 }
-                // Only safe navigation actions are dispatched here. Calling, messaging,
-                // deleting and writing business records remain behind explicit UI flows.
-                val answer = dispatchNativeAssistantAction(result.action) ?: result.text
+                // Order extraction is a separate bounded Native request. It only
+                // prepares a preview; the user must confirm before the sales form is filled.
+                val answer = if (result.action.optString("type") == "create_order") {
+                    val extracted = withContext(Dispatchers.IO) {
+                        NativeAssistantEngine.extractOrder(context, command)
+                    }
+                    pendingOrderPrefill = NativeCustomerPrefill(
+                        name = extracted.optString("customerName"),
+                        phone = extracted.optString("phone"),
+                        address = extracted.optString("address"),
+                        productName = extracted.optString("productName"),
+                        depositAmount = extracted.optDouble("depositAmount", 0.0)
+                            .takeIf { it > 0.0 && it.isFinite() },
+                        depositMethod = if (extracted.optString("paymentType") == "transfer") "transfer" else "cash",
+                        bankName = extracted.optString("bankName"),
+                        notes = extracted.optString("notes"),
+                        totalPrice = extracted.optDouble("totalPrice", 0.0)
+                            .takeIf { it > 0.0 && it.isFinite() },
+                        shippingFee = extracted.optDouble("shippingFee", 0.0)
+                            .takeIf { it > 0.0 && it.isFinite() },
+                        warranty = extracted.optString("warranty")
+                    )
+                    "Đã phân tích đơn hàng. Anh kiểm tra thông tin trong hộp xác nhận trước khi chuyển sang biểu mẫu."
+                } else {
+                    // Calling, messaging, deleting and other writes remain behind explicit UI flows.
+                    dispatchNativeAssistantAction(result.action) ?: result.text
+                }
                 val assistantMessage = NativeAssistantMessage(
                     "native-assistant-${System.currentTimeMillis()}",
                     "assistant",
@@ -577,6 +605,32 @@ internal fun NativeAssistantScreen(uid: String) {
                 modifier = Modifier.size(52.dp), contentPadding = PaddingValues(0.dp)
             ) { Icon(Icons.Rounded.Send, contentDescription = "Gửi") }
         }
+    }
+    pendingOrderPrefill?.let { order ->
+        AlertDialog(
+            onDismissRequest = { pendingOrderPrefill = null },
+            title = { Text("Xác nhận thông tin đơn hàng") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Khách hàng: ${order.name.ifBlank { "Chưa rõ" }}", color = TextPrimary)
+                    Text("Điện thoại: ${order.phone.ifBlank { "Chưa có" }}", color = TextPrimary)
+                    Text("Sản phẩm: ${order.productName.ifBlank { "Chưa rõ" }}", color = TextPrimary)
+                    Text("Tổng tiền: ${order.totalPrice?.toLong()?.toString() ?: "Chưa rõ"} đ", color = TextPrimary)
+                    Text("Đặt cọc: ${order.depositAmount?.toLong()?.toString() ?: "0"} đ", color = TextPrimary)
+                    if (order.shippingFee != null) Text("Phí giao: ${order.shippingFee.toLong()} đ", color = TextPrimary)
+                    Text("Dữ liệu chỉ được điền vào biểu mẫu. Đơn chưa được lưu.", color = TextMuted, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingOrderPrefill = null
+                    onCreateOrderPrefill(order)
+                }) { Text("Mở biểu mẫu bán hàng") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingOrderPrefill = null }) { Text("Hủy") }
+            }
+        )
     }
 }
 
