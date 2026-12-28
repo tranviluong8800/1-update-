@@ -821,17 +821,10 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                 )}
               </div>
 
-              <div className="pt-1 border-t border-white/40 flex flex-wrap gap-2 justify-between items-center">
+              <div className="pt-1 border-t border-white/40">
                 <span className="text-[11px] app-text-muted">
                   Hỗ trợ: {SUPPORTED_THERMAL_BRANDS.join(', ')}...
                 </span>
-                <button
-                  type="button"
-                  onClick={handleDeclineBluetooth}
-                  className="text-xs font-extrabold text-purple-700 dark:text-purple-300 underline cursor-pointer"
-                >
-                  Chưa có máy in? Chọn Lưu PDF / JPG →
-                </button>
               </div>
             </div>
           )}
