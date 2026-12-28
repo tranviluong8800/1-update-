@@ -1525,14 +1525,26 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 boolean lockedForWake = intent.getBooleanExtra(EXTRA_VOICE_WAKE_LOCKED, false);
                 String remainderForWake = intent.getStringExtra(EXTRA_VOICE_WAKE_REMAINDER);
                 String triggerForWake = intent.getStringExtra(EXTRA_VOICE_WAKE_TRIGGER);
-                long bubbleSessionId = FloatingBubbleService.startWakeSession(
-                    this,
-                    remainderForWake == null ? "" : remainderForWake,
-                    lockedForWake,
-                    triggerForWake == null ? "system_assist" : triggerForWake
-                );
-                Log.i(TAG, "VOICE_INTERACTION_BUBBLE_QUEUED session=" + bubbleSessionId
-                    + " locked=" + lockedForWake);
+                String safeRemainder = remainderForWake == null ? "" : remainderForWake;
+                if (micFgsActive) {
+                    long bubbleSessionId = FloatingBubbleService.startWakeSession(
+                        this,
+                        safeRemainder,
+                        lockedForWake,
+                        triggerForWake == null ? "system_assist" : triggerForWake
+                    );
+                    Log.i(TAG, "VOICE_INTERACTION_BUBBLE_QUEUED session=" + bubbleSessionId
+                        + " locked=" + lockedForWake);
+                } else {
+                    // Do not let a bubble create a second mic owner when Android only
+                    // granted the mediaPlayback fallback. Keep a visible, honest tap path.
+                    FloatingBubbleService.postWakeTapNotification(
+                        this,
+                        safeRemainder,
+                        "Chưa bật được micro nền. Chạm để mở Trợ lý Vĩ Lương."
+                    );
+                    Log.e(TAG, "VOICE_INTERACTION_BUBBLE_DEFERRED: microphone foreground type is unavailable.");
+                }
             }
             if (isBackgroundAssistantToggleActive()
                     && isWakeWordListeningActive()

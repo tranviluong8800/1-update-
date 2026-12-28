@@ -88,3 +88,7 @@ assert.equal(createDirectVideoTrack('https://www.youtube.com/watch?v=abcdefghijk
 assert.equal(createDirectVideoTrack('javascript:alert(1)'), null);
 assert.equal(createDirectVideoTrack('https://user:pass@cdn.example.com/video.mp4'), null);
 console.log('Native Media3 direct stream routing: 6 assertions passed.');
+
+assert.ok(fgs.includes('if (micFgsActive) {') &&
+  fgs.includes('FloatingBubbleService.postWakeTapNotification('),
+  'The lock-screen bubble must not start a second mic owner when Android denied the microphone foreground-service type.');
