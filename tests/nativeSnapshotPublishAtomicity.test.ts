@@ -32,4 +32,13 @@ assert.ok(body.indexOf('dao.saveMigrationState(state)') > firstClear,
 assert.ok(body.indexOf('dao.clearStaging(uid)') > firstClear,
   'Staging must clear only after all validated data has been published');
 
-console.log('Native snapshot publication race guard: 8 assertions passed.');
+
+const appendStart = source.indexOf('public void appendLegacySnapshot(PluginCall call)');
+const appendEnd = source.indexOf('\n    @PluginMethod', appendStart + 1);
+assert.ok(appendStart >= 0 && appendEnd > appendStart,
+  'Legacy chunk append endpoint must exist');
+const appendBody = source.slice(appendStart, appendEnd);
+assert.ok(appendBody.includes('assertRoomHasNoPublishedData(uid)'),
+  'Chunk append must refuse to stage legacy data after Room has published business records');
+
+console.log('Native snapshot publication race guard: 11 assertions passed.');
