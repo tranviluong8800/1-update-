@@ -18,4 +18,5 @@ for (const action of ['invoice:printBluetooth', 'invoice:printWifi', 'invoice:pr
   assert.ok(app.includes("'" + action + "'"), 'App bridge is missing action handler: ' + action);
 }
 assert.ok(modal.includes('autoSavePdf') && modal.includes('autoSaveJpg'), 'PDF/JPG export requests must trigger the existing Android-safe file save pipeline.');
+assert.ok(modal.includes('const effectiveRemainingAmt = order.remainingAmount'), 'PDF/JPG templates must print the current remaining balance after partial receipts.');
 console.log('Native invoice template and export parity checks passed.');
