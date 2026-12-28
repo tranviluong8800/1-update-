@@ -1065,6 +1065,7 @@ export default function App() {
   const lastFishingAlertDayRef = useRef<string>('');
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
+  const quickSettingsStateHydratedRef = useRef(false);
   const mainScrollRef = useRef<HTMLElement>(null);
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
@@ -2579,12 +2580,19 @@ export default function App() {
         : { ...previous, notificationReadingEnabled: enabled });
     };
     void bridge.getQuickSettingsFeatureStates?.().then((state) => {
-      if (active && state && typeof state.notificationReaderEnabled === 'boolean') {
+      if (!active) return;
+      if (state && typeof state.notificationReaderEnabled === 'boolean') {
         applyReaderState(state.notificationReaderEnabled);
       }
-    }).catch(() => {});
+      // Do not push persisted React defaults to Android until the native source
+      // of truth has been read; this prevents startup from overwriting a Tile tap.
+      quickSettingsStateHydratedRef.current = true;
+    }).catch(() => {
+      // Keep native writes disabled when the source of truth could not be read.
+    });
     const listenerRequest = bridge.addListener?.('quickSettingsFeatureStateChanged', (state: any) => {
       if (state && typeof state.notificationReaderEnabled === 'boolean') {
+        quickSettingsStateHydratedRef.current = true;
         applyReaderState(state.notificationReaderEnabled);
       }
     });
@@ -2599,6 +2607,26 @@ export default function App() {
       void stateHandle?.remove().catch(() => {});
     };
   }, [appReady]);
+
+  // App switches and the Notification Reader Quick Settings Tile share one native
+  // persisted state. Compare before writing to avoid event loops and preserve Tile changes.
+  useEffect(() => {
+    if (!appReady || !isNativeAndroid() || !quickSettingsStateHydratedRef.current) return;
+    const bridge = getBridge();
+    if (!bridge?.getQuickSettingsFeatureStates || !bridge?.setNotificationReaderEnabled) return;
+    let active = true;
+    void bridge.getQuickSettingsFeatureStates().then((state) => {
+      if (!active || typeof state?.notificationReaderEnabled !== 'boolean') return;
+      const desired = settings.notificationReadingEnabled !== false;
+      if (state.notificationReaderEnabled !== desired) {
+        return bridge.setNotificationReaderEnabled({ enabled: desired });
+      }
+      return undefined;
+    }).catch((error) => {
+      console.warn('[QuickSettings] Could not reconcile notification-reader switch:', error);
+    });
+    return () => { active = false; };
+  }, [appReady, settings.notificationReadingEnabled]);
 
   // Listen to native Android lockScreenWake, deviceLockState and nativeNotification events ONLY after appReady
   useEffect(() => {
