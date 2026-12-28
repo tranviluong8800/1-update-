@@ -143,7 +143,7 @@ export const GoogleLoginRestoreModal: React.FC<GoogleLoginRestoreModalProps> = (
       const snapshot = await loader();
       // On Android, compare the incoming restore against the encrypted Room copy
       // before changing localStorage. A stale backup must never silently win.
-      const conflictCheck = await checkNativeSnapshotConflicts(snapshot);
+      const conflictCheck = await checkNativeSnapshotConflicts(snapshot, uid);
       if (!conflictCheck.safeToRestore) {
         setNativeConflicts(conflictCheck.conflicts);
         throw new Error(
