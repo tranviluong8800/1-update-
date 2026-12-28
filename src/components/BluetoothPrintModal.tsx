@@ -88,6 +88,18 @@ const PAPER_CHOICES: Array<{
     aspectClass: 'w-9 h-10',
   },
   {
+    id: 'A6',
+    title: 'Khổ A6',
+    desc: 'Phiếu nhỏ gọn 105 × 148 mm',
+    aspectClass: 'w-8 h-10',
+  },
+  {
+    id: 'A7',
+    title: 'Khổ A7',
+    desc: 'Phiếu mini 74 × 105 mm',
+    aspectClass: 'w-7 h-9',
+  },
+  {
     id: '100x150mm',
     title: 'Khổ 100x150mm',
     desc: 'In tem dán máy',
