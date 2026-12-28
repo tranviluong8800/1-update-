@@ -73,7 +73,7 @@ final class NativePaymentLedger {
         double total = order.optDouble("totalPrice", Double.NaN);
         double shipping = order.optDouble("shippingFee", 0.0);
         double deposit = order.optDouble("depositAmount", 0.0);
-        if (!Double.isFinite(total) || total < 0.0
+        if (!Double.isFinite(total) || total <= 0.0
                 || !Double.isFinite(shipping) || shipping < 0.0
                 || !Double.isFinite(deposit) || deposit < 0.0) {
             throw new IllegalArgumentException("Tổng tiền, phí vận chuyển hoặc tiền cọc không hợp lệ.");
