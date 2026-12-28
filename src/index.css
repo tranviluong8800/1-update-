@@ -1664,6 +1664,28 @@ body.vl-video-fullscreen-active .app-canvas::before {
   }
 }
 
+/* When the mobile tab bar is hidden (scroll or keyboard), release its reserved
+   viewport strip as well as moving the fixed bar off-screen. The content then
+   expands into the same space instead of leaving an empty bottom panel. */
+@media (max-width: 1023px) {
+  .app-canvas.vl-bottom-nav-reserved-hidden {
+    --vl-bottom-nav-height: 0px;
+  }
+
+  .app-canvas.vl-bottom-nav-reserved-hidden > main.app-main-scroll-region {
+    max-height: calc(100dvh - var(--content-safe-top, 44px));
+  }
+
+  .app-canvas.vl-bottom-nav-reserved-hidden > nav.vl-bottom-nav {
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+  }
+}
+
 @media (min-width: 1024px) {
   .app-canvas > main.app-main-scroll-region {
     max-height: none;
