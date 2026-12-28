@@ -63,6 +63,43 @@ import java.util.UUID
 
 private val NativeAssistantViolet = Color(0xFF8B55E8)
 
+private fun compressNativeOrderImage(context: Context, uri: Uri): String {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: throw IllegalArgumentException("Không đọc được ảnh đơn hàng.")
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        throw IllegalArgumentException("Tệp đã chọn không phải ảnh hợp lệ.")
+    }
+    var sample = 1
+    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+    val decoded = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: throw IllegalArgumentException("Không giải mã được ảnh đơn hàng.")
+    val longest = maxOf(decoded.width, decoded.height).coerceAtLeast(1)
+    val scale = minOf(1f, 1280f / longest.toFloat())
+    val resized = if (scale < 1f) Bitmap.createScaledBitmap(
+        decoded,
+        (decoded.width * scale).toInt().coerceAtLeast(1),
+        (decoded.height * scale).toInt().coerceAtLeast(1),
+        true
+    ) else decoded
+    try {
+        var encoded: ByteArray
+        var quality = 82
+        do {
+            val output = ByteArrayOutputStream()
+            resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            encoded = output.toByteArray()
+            quality -= 10
+        } while (encoded.size > 700 * 1024 && quality >= 52)
+        require(encoded.size <= 700 * 1024) { "Ảnh đơn hàng quá lớn sau khi nén." }
+        return Base64.encodeToString(encoded, Base64.NO_WRAP)
+    } finally {
+        if (resized !== decoded) resized.recycle()
+        decoded.recycle()
+    }
+}
+
 internal fun dispatchNativeAssistantAction(action: JSONObject): String? {
     return when (action.optString("type").trim().lowercase()) {
         "open_app" -> {
@@ -296,6 +333,8 @@ internal fun NativeAssistantScreen(
     val chatScope = rememberCoroutineScope()
     var messages by remember { mutableStateOf(emptyList<NativeAssistantMessage>()) }
     var pendingOrderPrefill by remember { mutableStateOf<NativeCustomerPrefill?>(null) }
+    var orderImageBase64 by remember { mutableStateOf("") }
+    var orderImageLabel by remember { mutableStateOf("") }
     var input by rememberSaveable { mutableStateOf("") }
     var listening by remember { mutableStateOf(false) }
     var partialText by remember { mutableStateOf("") }
@@ -368,8 +407,11 @@ internal fun NativeAssistantScreen(
     }
 
     fun sendCommand(raw: String) {
-        val command = raw.trim()
+        val command = raw.trim().ifBlank {
+            if (orderImageBase64.isNotBlank()) "Phân tích đơn hàng từ ảnh đính kèm" else ""
+        }
         if (command.isEmpty() || busy) return
+        val attachedOrderImage = orderImageBase64
 
         // Deterministic native navigation is handled locally and never sent to a
         // remote model or to the old React/WebView application.
@@ -403,23 +445,30 @@ internal fun NativeAssistantScreen(
         saveNativeChat(historyWithUser)
         chatScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    NativeAssistantEngine.replyWithAction(
-                        context,
-                        uid,
-                        historyWithUser.map { NativeAssistantEngine.ChatMessage(it.role, it.text) }
-                    )
-                }
-                // Order extraction is a separate bounded Native request. It only
+                val result = if (attachedOrderImage.isBlank()) {
+                    withContext(Dispatchers.IO) {
+                        NativeAssistantEngine.replyWithAction(
+                            context,
+                            uid,
+                            historyWithUser.map { NativeAssistantEngine.ChatMessage(it.role, it.text) }
+                        )
+                    }
+                } else null
+                val action = result?.action ?: JSONObject().put("type", "create_order")
+                // Order extraction supports both text and a compressed image. It only
                 // prepares a preview; the user must confirm before the sales form is filled.
-                val answer = if (result.action.optString("type") == "create_order") {
+                val answer = if (attachedOrderImage.isNotBlank() || action.optString("type") == "create_order") {
                     val extractionContext = historyWithUser.takeLast(12).joinToString("\n") { row ->
                         val speaker = if (row.role == "assistant") "Trợ lý" else "Khách"
                         "$speaker: ${row.text.take(2_000)}"
                     }.take(24_000)
                     val extracted = withContext(Dispatchers.IO) {
-                        NativeAssistantEngine.extractOrder(context, extractionContext)
+                        NativeAssistantEngine.extractOrder(
+                            context, extractionContext, attachedOrderImage, "image/jpeg"
+                        )
                     }
+                    orderImageBase64 = ""
+                    orderImageLabel = ""
                     pendingOrderPrefill = NativeCustomerPrefill(
                         name = extracted.optString("customerName"),
                         phone = extracted.optString("phone"),
@@ -440,7 +489,7 @@ internal fun NativeAssistantScreen(
                     "Đã phân tích đơn hàng. Anh kiểm tra thông tin trong hộp xác nhận trước khi chuyển sang biểu mẫu."
                 } else {
                     // Calling, messaging, deleting and other writes remain behind explicit UI flows.
-                    dispatchNativeAssistantAction(result.action) ?: result.text
+                    dispatchNativeAssistantAction(action) ?: result?.text.orEmpty()
                 }
                 val assistantMessage = NativeAssistantMessage(
                     "native-assistant-${System.currentTimeMillis()}",
@@ -508,6 +557,20 @@ internal fun NativeAssistantScreen(
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) beginRecognition() else status = "Chưa được cấp quyền Micro"
+    }
+    val orderImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            chatScope.launch {
+                try {
+                    val encoded = withContext(Dispatchers.IO) { compressNativeOrderImage(context, uri) }
+                    orderImageBase64 = encoded
+                    orderImageLabel = "Đã chọn ảnh đơn hàng · ${(encoded.length * 3 / 4 / 1024).coerceAtLeast(1)} KB"
+                    status = "Ảnh đã sẵn sàng để phân tích."
+                } catch (error: Throwable) {
+                    status = error.message ?: "Không xử lý được ảnh đơn hàng."
+                }
+            }
+        }
     }
 
     DisposableEffect(uid, coordinator) {
@@ -600,13 +663,22 @@ internal fun NativeAssistantScreen(
             }
             if (busy) item { Text("Trợ lý đang xử lý...", color = TextMuted, fontSize = 11.sp) }
         }
+        if (orderImageLabel.isNotBlank()) {
+            Text(orderImageLabel, color = GlassCyan, fontSize = 11.sp)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("Nhập câu hỏi hoặc lệnh...") }, maxLines = 3
             )
+            OutlinedButton(
+                onClick = { orderImagePicker.launch("image/*") },
+                enabled = !busy,
+                modifier = Modifier.size(52.dp),
+                contentPadding = PaddingValues(0.dp)
+            ) { Icon(Icons.Rounded.Add, contentDescription = "Chọn ảnh đơn hàng") }
             Button(
-                onClick = { sendCommand(input) }, enabled = input.isNotBlank() && !busy,
+                onClick = { sendCommand(input) }, enabled = (input.isNotBlank() || orderImageBase64.isNotBlank()) && !busy,
                 modifier = Modifier.size(52.dp), contentPadding = PaddingValues(0.dp)
             ) { Icon(Icons.Rounded.Send, contentDescription = "Gửi") }
         }
