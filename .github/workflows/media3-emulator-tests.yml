@@ -27,16 +27,16 @@ jobs:
 
       - name: Prepare Firebase Android config
         env:
-          GOOGLE_SERVICES_JSON_BASE64: \${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
-          GOOGLE_SERVICES_JSON: \${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -f android/app/google-services.json ]; then
             echo "Using committed Firebase Android config."
-          elif [ -n "\${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+          elif [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
-          elif [ -n "\${GOOGLE_SERVICES_JSON:-}" ]; then
+          elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
           else
             echo "::error::Missing real android/app/google-services.json."
@@ -47,8 +47,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Cannot find sdkmanager under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -name sdkmanager -print || true
+            exit 1
+          fi
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --channel=3 \
             "platforms;android-37.0" \
