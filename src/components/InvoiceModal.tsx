@@ -15,6 +15,10 @@ import {
   PrintOptionsConfig,
   saveInvoiceTemplateId,
   savePrintFields,
+  getSavedInvoiceLayouts,
+  saveInvoiceLayout,
+  deleteInvoiceLayout,
+  SavedInvoiceLayout,
 } from '../utils/bluetoothPrinter';
 import { registerBackModalHandler } from '../utils/backNavigation';
 import {
@@ -160,9 +164,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const captureCanvasCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
 
   const [printModalOpen, setPrintModalOpen] = useState(false);
-  const [showPrintSettings, setShowPrintSettings] = useState(false);
-  const [showTemplatePicker, setShowTemplatePicker] = useState(false);
+  const [showPrintSettings, setShowPrintSettings] = useState(true);
+  const [showTemplatePicker, setShowTemplatePicker] = useState(true);
   const [filePrintOpen, setFilePrintOpen] = useState(false);
+  const [savedCustomLayouts, setSavedCustomLayouts] = useState<SavedInvoiceLayout[]>(() => getSavedInvoiceLayouts());
+  const [customLayoutName, setCustomLayoutName] = useState('');
+  const [customLayoutMessage, setCustomLayoutMessage] = useState('');
   const [printOptions, setPrintOptions] = useState<PrintOptionsConfig>(() => ({
     paperSize: 'A4',
     customWidthMm: 80,
@@ -189,6 +196,70 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const handleUpdateFields = (nextFields: PrintFieldsSelection) => {
     savePrintFields(nextFields);
     setPrintOptions((prev) => ({ ...prev, fields: nextFields }));
+  };
+
+  const displayProductImage = printOptions.productImageOverride || order.productImage || '';
+
+  const handleSelectPaperSize = (paperSize: PrintOptionsConfig['paperSize']) => {
+    const templateByPaper: Partial<Record<PrintOptionsConfig['paperSize'], InvoiceTemplateId>> = {
+      '58mm': 'thermal_k58_bold',
+      '80mm': 'thermal_k80',
+      '110mm': 'thermal_k110_photo',
+      A4: 'standard',
+      A5: 'a5_compact',
+      '100x150mm': 'shipping_cod_label',
+    };
+    const next = {
+      ...printOptions,
+      paperSize,
+      ...(paperSize === '110mm' ? { customWidthMm: 110 } : {}),
+      templateId: templateByPaper[paperSize] || printOptions.templateId,
+    };
+    handleChangePrintOptions(next);
+  };
+
+  const handleSaveCustomLayout = () => {
+    const name = customLayoutName.trim();
+    if (!name) {
+      setCustomLayoutMessage('Nhập tên mẫu trước khi lưu.');
+      return;
+    }
+    const { productImageOverride: _perOrderImage, ...savedOptions } = printOptions;
+    const layout: SavedInvoiceLayout = {
+      id: `layout-${Date.now()}`,
+      name,
+      savedAt: new Date().toISOString(),
+      options: savedOptions,
+    };
+    try {
+      setSavedCustomLayouts(saveInvoiceLayout(layout));
+      setCustomLayoutName('');
+      setCustomLayoutMessage(`Đã lưu mẫu “${name}”.`);
+    } catch (error) {
+      setCustomLayoutMessage(error instanceof Error ? error.message : 'Không lưu được mẫu riêng.');
+    }
+  };
+
+  const handleApplyCustomLayout = (layout: SavedInvoiceLayout) => {
+    setPrintOptions({ ...layout.options, productImageOverride: undefined });
+    setCustomLayoutMessage(`Đã áp dụng mẫu “${layout.name}”.`);
+  };
+
+  const handlePickProductImage = (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setCustomLayoutMessage('Vui lòng chọn tệp hình ảnh.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPrintOptions((prev) => ({ ...prev, productImageOverride: reader.result as string, includeImage: true }));
+        setCustomLayoutMessage('Đã chọn ảnh máy thay thế cho đơn này.');
+      }
+    };
+    reader.onerror = () => setCustomLayoutMessage('Không đọc được ảnh đã chọn.');
+    reader.readAsDataURL(file);
   };
 
   const handleChangePrintOptions = (next: PrintOptionsConfig) => {
@@ -591,7 +662,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <span className="text-sm font-extrabold text-slate-800">Xem trước đơn hàng</span>
           <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => setShowTemplatePicker((value) => !value)} className="btn-glass-secondary min-h-[40px] px-2.5 text-[11px] font-extrabold cursor-pointer">
-            {showTemplatePicker ? 'Ẩn 20 mẫu' : 'Đổi mẫu (20)'}
+            {showTemplatePicker ? 'Ẩn thư viện mẫu' : `Đổi mẫu (${INVOICE_TEMPLATES.length})`}
           </button>
           <button type="button" onClick={() => setShowPrintSettings((value) => !value)} className="btn-glass-3d min-h-[40px] px-3 text-xs font-extrabold cursor-pointer">
             {showPrintSettings ? 'Ẩn tùy chỉnh' : 'Tùy chỉnh'}
@@ -852,7 +923,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="app-card p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold">
-                Chọn mẫu đơn in ({Math.max(1, INVOICE_TEMPLATES.findIndex((t) => t.id === activeTemplateId) + 1)}/20):
+                Chọn mẫu đơn in ({Math.max(1, INVOICE_TEMPLATES.findIndex((t) => t.id === activeTemplateId) + 1)}/{INVOICE_TEMPLATES.length}):
               </span>
               <span className="text-[11px] font-bold app-text-muted truncate">
                 {INVOICE_TEMPLATES.find((t) => t.id === activeTemplateId)?.description}
@@ -893,10 +964,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           ref={sheetRef}
           id="invoice-print-sheet"
           className={`bg-[#ffffff] text-[#000000] rounded-2xl shadow-2xl font-sans ${
-            activeTemplateId === 'thermal_k58'
-              ? 'p-4 max-w-[300px] mx-auto'
-              : activeTemplateId === 'thermal_k80'
-                ? 'p-5 sm:p-6 max-w-[410px] mx-auto'
+            activeTemplateId === 'thermal_k58' || activeTemplateId === 'thermal_k58_bold' || activeTemplateId === 'thermal_k58_photo'
+              ? 'p-3 max-w-[300px] mx-auto'
+              : activeTemplateId === 'thermal_k110_photo'
+                ? 'p-5 max-w-[520px] mx-auto'
+                : activeTemplateId === 'thermal_k80'
+                  ? 'p-5 sm:p-6 max-w-[410px] mx-auto'
                 : activeTemplateId === 'shipping_cod_label' ||
                     activeTemplateId === 'a5_compact' ||
                     activeTemplateId === 'deposit_receipt' ||
@@ -907,7 +980,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           }`}
           style={{
             fontFamily:
-              activeTemplateId === 'thermal_k80' || activeTemplateId === 'thermal_k58'
+              activeTemplateId === 'thermal_k80' || activeTemplateId === 'thermal_k58' || activeTemplateId === 'thermal_k58_bold' || activeTemplateId === 'thermal_k58_photo' || activeTemplateId === 'thermal_k110_photo'
                 ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
                 : 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             backgroundColor: '#ffffff',
@@ -999,9 +1072,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <div
                   className={`${
                     compact
-                      ? 'mt-3 px-2 py-2 text-[clamp(9.5px,2.55vw,15px)]'
+                      ? 'mt-3 px-2 py-2 text-[13px]'
                       : 'mt-6 px-2.5 py-2.5 text-[clamp(11px,2.95vw,19px)]'
-                  } w-full rounded-xl border-2 border-[#dc2626] bg-[#fef2f2] text-[#dc2626] font-black uppercase text-center leading-none tracking-tight whitespace-nowrap flex items-center justify-center gap-1.5 overflow-hidden`}
+                  } w-full rounded-xl border-2 border-[#dc2626] bg-[#fef2f2] text-[#dc2626] font-black uppercase text-center leading-tight tracking-tight whitespace-normal break-words flex items-center justify-center gap-1.5`}
                 >
                   <span>LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY</span>
                   <svg
@@ -1114,10 +1187,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     </div>
                   )}
 
-                  {order.productImage && printOptions.includeImage && (
+                  {displayProductImage && printOptions.includeImage && (
                     <div className="flex items-center gap-3 bg-[#f8fafc] border border-[#e2e8f0] p-2.5 rounded">
                       <img
-                        src={order.productImage}
+                        src={displayProductImage}
                         alt={order.productName}
                         className="w-[72px] h-[96px] rounded-lg object-cover border border-[#cbd5e1] shrink-0"
                         referrerPolicy="no-referrer"
@@ -1560,9 +1633,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             }
 
             /* TEMPLATES 6–20: DISTINCT CUSTOM LAYOUTS */
-            if (activeTemplateId === 'thermal_k58') {
+            if (activeTemplateId === 'thermal_k58' || activeTemplateId === 'thermal_k58_bold' || activeTemplateId === 'thermal_k58_photo') {
+              const bold58 = activeTemplateId !== 'thermal_k58';
+              const photo58 = activeTemplateId === 'thermal_k58_photo';
               return (
-                <div className="space-y-2.5 text-[12px] text-[#000000]">
+                <div className={`space-y-2.5 text-[#000000] ${bold58 ? 'text-[13px] font-semibold' : 'text-[12px]'}`}>
                   {showSalesHeader && (
                     <div className="text-center pb-2 border-b border-dashed border-[#0f172a]">
                       <p className="font-black text-[13px] uppercase">{shopNameDisplay}</p>
@@ -1574,9 +1649,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     {hasOrderCode && <p className="font-extrabold">Mã: {displayOrderCode}</p>}
                     {hasCustomerName && <p>Khách: {order.customerName}</p>}
                     {hasPhone && <p>SĐT: {order.phone}</p>}
-                    {hasProductName && <p className="font-bold">Máy: {order.productName}</p>}
-                    {showWarrantyLine && <p>BH: {order.warranty}</p>}
+                    {hasProductName && <p className="font-black">Máy: {order.productName}</p>}
+                    {showWarrantyLine && <p className="font-bold">BH: {order.warranty}</p>}
                   </div>
+                  {photo58 && displayProductImage && printOptions.includeImage && (
+                    <div className="flex justify-center py-1">
+                      <img src={displayProductImage} alt={order.productName || 'Hình máy'} className="max-w-full max-h-[92px] object-contain" referrerPolicy="no-referrer"/>
+                    </div>
+                  )}
                   {hasAnyVisiblePrice && (
                     <div className="space-y-1 pb-2 border-b border-dashed border-[#64748b] tabular-nums">
                       {showPriceTotal && <p className="font-extrabold">Tổng: {formatVND(order.totalPrice)}</p>}
@@ -1589,6 +1669,46 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <p className="text-[10px]">Cảm ơn quý khách!</p>
                   </div>
                   {renderFragileNoticeBlock(true)}
+                </div>
+              );
+            }
+
+            if (activeTemplateId === 'thermal_k110_photo') {
+              return (
+                <div className="space-y-3 text-[15px] font-semibold text-[#000000]">
+                  {showSalesHeader && (
+                    <div className="text-center pb-3 border-b-2 border-dashed border-[#0f172a]">
+                      <p className="text-[22px] font-black uppercase">{shopNameDisplay}</p>
+                      <p className="text-[16px] font-extrabold uppercase">PHIẾU BÀN GIAO MÁY</p>
+                      {shopPhoneDisplay && <p className="font-bold">ĐT: {shopPhoneDisplay}</p>}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-[1fr_auto] gap-2 border-b border-dashed border-[#64748b] pb-2">
+                    <div className="space-y-1">
+                      {hasOrderCode && <p className="font-black text-[17px]">Mã đơn: {displayOrderCode}</p>}
+                      {hasCustomerName && <p><strong>Khách:</strong> {order.customerName}</p>}
+                      {hasPhone && <p><strong>SĐT:</strong> {order.phone}</p>}
+                      {hasAddress && <p><strong>Địa chỉ:</strong> {order.address}</p>}
+                      {hasProductName && <p className="font-black text-[17px]">Máy: {order.productName}</p>}
+                      {showWarrantyLine && <p className="font-bold">Bảo hành: {order.warranty}</p>}
+                    </div>
+                    {displayProductImage && printOptions.includeImage && (
+                      <img src={displayProductImage} alt={order.productName || 'Hình máy'} className="w-[150px] h-[150px] object-contain border border-[#cbd5e1] rounded-lg p-1" referrerPolicy="no-referrer"/>
+                    )}
+                  </div>
+                  {hasAnyVisiblePrice && (
+                    <div className="space-y-1 border-b border-dashed border-[#64748b] pb-2 text-[16px] tabular-nums">
+                      {showPriceTotal && <p className="font-black">Giá máy: {formatVND(order.totalPrice)}</p>}
+                      {showPriceShipping && <p>Phí vận chuyển: {formatVND(order.shippingFee)}</p>}
+                      {showDepositLine && <p>Tiền cọc: {formatVND(effectiveDepositAmt)}</p>}
+                      {showRemainingLine && <p className="font-black">Còn thanh toán: {formatVND(effectiveRemainingAmt)}</p>}
+                    </div>
+                  )}
+                  {renderFragileNoticeBlock(true)}
+                  <div className="text-center pt-2 border-t border-dashed border-[#64748b]">
+                    <p className="font-black">{ownerNameDisplay}</p>
+                    <p className="text-[12px]">Cảm ơn quý khách!</p>
+                  </div>
                 </div>
               );
             }
