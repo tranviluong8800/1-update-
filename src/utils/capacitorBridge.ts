@@ -795,11 +795,11 @@ export interface NativeDataMigrationPlugin {
   }>;
   saveNativeOrder: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
   recordNativeOrderPayment: (options: { uid: string; orderId: string; receipt: Record<string, unknown> }) => Promise<{ saved: boolean; record: Record<string, unknown> }>;
-  deleteNativeOrder: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
+  deleteNativeOrder: (options: { uid: string; id: string; expectedVersion?: number }) => Promise<{ deleted: boolean; id: string }>;
   saveNativeCustomer: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
-  deleteNativeCustomer: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
+  deleteNativeCustomer: (options: { uid: string; id: string; expectedVersion?: number }) => Promise<{ deleted: boolean; id: string }>;
   saveNativeInventoryItem: (options: { uid: string; record: Record<string, unknown> }) => Promise<{ saved: boolean; record?: Record<string, unknown> }>;
-  deleteNativeInventoryItem: (options: { uid: string; id: string }) => Promise<{ deleted: boolean; id: string }>;
+  deleteNativeInventoryItem: (options: { uid: string; id: string; expectedVersion?: number }) => Promise<{ deleted: boolean; id: string }>;
 }
 
 export async function nativeConsumePendingNativeShellTab(): Promise<string> {
@@ -867,10 +867,14 @@ export async function nativeRecordOrderPaymentInRoom(uid: string, orderId: strin
   return NativeDataMigration.recordNativeOrderPayment({ uid: normalizedUid, orderId, receipt });
 }
 
-export async function nativeDeleteOrderFromRoom(uid: string, id: string) {
+export async function nativeDeleteOrderFromRoom(uid: string, id: string, expectedVersion?: number) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
-  return NativeDataMigration.deleteNativeOrder({ uid: normalizedUid, id });
+  return NativeDataMigration.deleteNativeOrder({
+    uid: normalizedUid,
+    id,
+    ...(Number.isFinite(expectedVersion) ? { expectedVersion } : {}),
+  });
 }
 
 export async function nativeSaveCustomerToRoom(uid: string, record: Record<string, unknown>) {
@@ -879,10 +883,14 @@ export async function nativeSaveCustomerToRoom(uid: string, record: Record<strin
   return NativeDataMigration.saveNativeCustomer({ uid: normalizedUid, record });
 }
 
-export async function nativeDeleteCustomerFromRoom(uid: string, id: string) {
+export async function nativeDeleteCustomerFromRoom(uid: string, id: string, expectedVersion?: number) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
-  return NativeDataMigration.deleteNativeCustomer({ uid: normalizedUid, id });
+  return NativeDataMigration.deleteNativeCustomer({
+    uid: normalizedUid,
+    id,
+    ...(Number.isFinite(expectedVersion) ? { expectedVersion } : {}),
+  });
 }
 
 export async function nativeSaveInventoryItemToRoom(uid: string, record: Record<string, unknown>) {
@@ -891,10 +899,14 @@ export async function nativeSaveInventoryItemToRoom(uid: string, record: Record<
   return NativeDataMigration.saveNativeInventoryItem({ uid: normalizedUid, record });
 }
 
-export async function nativeDeleteInventoryItemFromRoom(uid: string, id: string) {
+export async function nativeDeleteInventoryItemFromRoom(uid: string, id: string, expectedVersion?: number) {
   const normalizedUid = String(uid || '').trim();
   if (!isNativeAndroid() || !normalizedUid || !NativeDataMigration) return null;
-  return NativeDataMigration.deleteNativeInventoryItem({ uid: normalizedUid, id });
+  return NativeDataMigration.deleteNativeInventoryItem({
+    uid: normalizedUid,
+    id,
+    ...(Number.isFinite(expectedVersion) ? { expectedVersion } : {}),
+  });
 }
 
 /** Tell native startup that React has rendered its first frame and completed app readiness. */

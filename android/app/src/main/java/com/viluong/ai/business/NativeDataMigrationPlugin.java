@@ -360,13 +360,30 @@ public class NativeDataMigrationPlugin extends Plugin {
         JSONArray out = new JSONArray();
         NativeMigrationDao dao = database().migrationDao();
         if ("orders".equals(type)) {
-            for (NativeOrderEntity row : dao.getOrders(uid)) out.put(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+            for (NativeOrderEntity row : dao.getOrders(uid)) {
+                JSONObject value = new JSONObject(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+                ensureVersionBaseline(value);
+                out.put(value);
+            }
         } else if ("customers".equals(type)) {
-            for (NativeCustomerEntity row : dao.getCustomers(uid)) out.put(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+            for (NativeCustomerEntity row : dao.getCustomers(uid)) {
+                JSONObject value = new JSONObject(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+                ensureVersionBaseline(value);
+                out.put(value);
+            }
         } else {
-            for (NativeInventoryEntity row : dao.getInventory(uid)) out.put(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+            for (NativeInventoryEntity row : dao.getInventory(uid)) {
+                JSONObject value = new JSONObject(decryptPayload(row.payloadIv, row.payloadCiphertext, row.payloadJson));
+                ensureVersionBaseline(value);
+                out.put(value);
+            }
         }
         return out;
+    }
+
+    private void ensureVersionBaseline(JSONObject value) throws Exception {
+        if (!value.has("version")) value.put("version", 1L);
+        if (!value.has("baseVersion")) value.put("baseVersion", value.optLong("version", 1L));
     }
 
     private JSONObject readTypedRowById(String uid, String type, String id) throws Exception {
@@ -592,7 +609,8 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeSalesRepository repository = new NativeSalesRepository(database());
             boolean found = findNativeSalesRecord(repository.orders(uid), id.trim()) != null;
-            repository.deleteOrder(uid, id.trim());
+            Long expectedVersion = call.getLong("expectedVersion");
+            repository.deleteOrder(uid, id.trim(), expectedVersion == null ? -1L : expectedVersion.longValue());
             JSObject response = new JSObject();
             response.put("deleted", found);
             response.put("id", id.trim());
@@ -627,7 +645,8 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeSalesRepository repository = new NativeSalesRepository(database());
             boolean found = findNativeSalesRecord(repository.customers(uid), id.trim()) != null;
-            repository.deleteCustomer(uid, id.trim());
+            Long expectedVersion = call.getLong("expectedVersion");
+            repository.deleteCustomer(uid, id.trim(), expectedVersion == null ? -1L : expectedVersion.longValue());
             JSObject response = new JSObject();
             response.put("deleted", found);
             response.put("id", id.trim());
@@ -662,7 +681,8 @@ public class NativeDataMigrationPlugin extends Plugin {
         runDatabaseTask(call, () -> {
             NativeSalesRepository repository = new NativeSalesRepository(database());
             boolean found = findNativeSalesRecord(repository.inventory(uid), id.trim()) != null;
-            repository.deleteInventory(uid, id.trim());
+            Long expectedVersion = call.getLong("expectedVersion");
+            repository.deleteInventory(uid, id.trim(), expectedVersion == null ? -1L : expectedVersion.longValue());
             JSObject response = new JSObject();
             response.put("deleted", found);
             response.put("id", id.trim());

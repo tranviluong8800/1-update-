@@ -974,7 +974,7 @@ internal fun NativeCreateOrderScreen(
                             val orderId=order.string("id")
                             executor.execute {
                                 try {
-                                    repo.deleteOrder(uid,orderId)
+                                    repo.deleteOrder(uid,orderId,order.optLong("version",1L))
                                     main.post {
                                         dispatchNativeWebEvent(
                                             activity,
@@ -1696,7 +1696,7 @@ internal fun NativeCustomersScreen(
             confirmButton={TextButton(onClick={
                 val id=pendingDeleteCustomerId
                 executor.execute {
-                    try { repo.deleteCustomer(uid,id);main.post{pendingDeleteCustomerId="";load()} }
+                    try { repo.deleteCustomer(uid,id,target.optLong("version",1L));main.post{pendingDeleteCustomerId="";load()} }
                     catch(e:Exception){main.post{pendingDeleteCustomerId="";error=e.message ?: "Không thể xóa hồ sơ khách hàng."}}
                 }
             }){Text("Xác nhận xóa",color=Color(0xFFB3261E))}},
@@ -2032,7 +2032,7 @@ internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInven
                             ))
                         },modifier=Modifier.weight(1f)){Text("Tạo đơn")}
                         OutlinedButton(onClick={beginEditInventory(item)}){Text("Sửa")}
-                        TextButton(onClick={executor.execute{try{repo.deleteInventory(uid,item.string("id"));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được máy."}}}}){Text("Xóa",color=Color(0xFFB3261E))}
+                        TextButton(onClick={executor.execute{try{repo.deleteInventory(uid,item.string("id"),item.optLong("version",1L));load()}catch(e:Exception){main.post{error=e.message?:"Không xóa được máy."}}}}){Text("Xóa",color=Color(0xFFB3261E))}
                     }
                 }
             }
@@ -2113,7 +2113,7 @@ internal fun NativeInventoryScreen(uid: String, onQuickCreateOrder: (NativeInven
                         selectedInventoryDetailId = ""
                         executor.execute {
                             try {
-                                repo.deleteInventory(uid, itemId)
+                                repo.deleteInventory(uid, itemId, selectedInventoryDetail.optLong("version",1L))
                                 load()
                             } catch (exception: Exception) {
                                 main.post { error = exception.message ?: "Không xóa được máy." }
