@@ -40,3 +40,15 @@ assert.match(coordinator, /if \(wakeCaptureStillActive && waitRetries < MAX_WAKE
 assert.match(coordinator, /Wake AudioRecord\/worker still active after/);
 
 console.log('Assistant header tap/long-press routing and exclusive native mic handoff tests passed.');
+
+// Notification-reader TTS is a separate engine, but its playback must suppress
+// the wake-word capture loop and remain suppressed briefly after playback ends.
+const notificationTts = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/NotificationTtsQueue.kt',
+  'utf8'
+);
+assert.match(notificationTts, /@Volatile private var speaking = false/);
+assert.match(notificationTts, /fun isSpeakingOrEchoCooldown\(\): Boolean/);
+assert.match(notificationTts, /System\.currentTimeMillis\(\) - lastFinishedAtMs < 1400L/);
+assert.match(notificationTts, /lastFinishedAtMs = System\.currentTimeMillis\(\)/);
+assert.match(coordinator, /isAnyTtsSpeaking\(\) \|\| NotificationTtsQueue\.isSpeakingOrEchoCooldown\(\)/);
