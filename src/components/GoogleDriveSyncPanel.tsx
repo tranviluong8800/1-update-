@@ -379,10 +379,10 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           <Icon3D name="drive" size={48} />
           <div>
             <h2 className="text-base font-extrabold">
-              Đồng bộ Google Drive (JSON / CSV & Khôi phục)
+              Tài khoản Google · Gmail · Drive · Calendar
             </h2>
             <p className="text-xs app-text-muted mt-0.5">
-              Xuất dữ liệu cửa hàng ra JSON hoặc CSV, tải lên thư mục riêng trên Google Drive và khôi phục về máy khi cần.
+              Một tài khoản Google dùng chung; mỗi dịch vụ giữ quyền truy cập và trạng thái đồng bộ riêng.
             </p>
           </div>
         </div>
@@ -409,6 +409,17 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
             </button>
           </div>
         )}
+      </div>
+
+      <div className="app-card-muted rounded-2xl border border-sky-300/40 p-3 space-y-1">
+        <label className="text-xs font-bold">Gmail / Tài khoản Google dùng chung</label>
+        <div className="flex items-center gap-2">
+          <Icon3D name="google" size={28} />
+          <p className="text-sm font-semibold break-all">
+            {settings?.googleEmail || googleUser?.email || savedProfile?.email || 'Chưa kết nối tài khoản Google'}
+          </p>
+        </div>
+        <p className="text-[11px] app-text-muted">Địa chỉ này được lấy từ phiên đăng nhập Google, không cần nhập Gmail ở một mục riêng.</p>
       </div>
 
       {/* Part 4: Auto-Backup 23:00 Status Bar (Exact format + zero trash files) */}
@@ -575,7 +586,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
               <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
               <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
             </svg>
-            <span>{signingIn ? 'Đang đăng nhập...' : 'Sign in with Google'}</span>
+            <span>{signingIn ? 'Đang kết nối...' : (googleUser || savedProfile) ? 'Cấp lại quyền Google Drive' : 'Đăng nhập Google'}</span>
           </button>
         </div>
       ) : (
