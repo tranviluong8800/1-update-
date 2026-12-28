@@ -19,6 +19,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Set up Bun (use committed bun.lock)
+        uses: oven-sh/setup-bun@v2.2.0
+
+      - name: Install locked Capacitor dependencies
+        run: |
+          set -euo pipefail
+          test -s bun.lock
+          bun install --frozen-lockfile
+          test -d node_modules/@capacitor/splash-screen/android
+
       - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
