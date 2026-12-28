@@ -86,3 +86,18 @@ assert.ok(migration.includes('NativeDriveSyncScheduler.requestSync(getContext())
   'Successful legacy Room migration and localStorage-to-Room sync must enqueue backup.');
 
 console.log('Native WorkManager Drive backup: 33 assertions passed.');
+
+assert.ok(worker.includes('validatedBusinessArray(rawRecords, "vl_orders"')
+  && worker.includes('validatedBusinessArray(rawRecords, "vl_customers"')
+  && worker.includes('validatedBusinessArray(rawRecords, "vl_inventory"'),
+  'Native backup must require complete canonical snapshots for all three business datasets.');
+assert.ok(worker.includes('typedRows.size() != source.length()')
+  && worker.includes('ids.add(id)'),
+  'Native backup must reject typed/raw count mismatches and missing or duplicate business IDs.');
+assert.ok(worker.includes('private static final ReentrantLock BACKUP_LOCK')
+  && worker.includes('if (!BACKUP_LOCK.tryLock()) return Result.retry()'),
+  'One-time and periodic workers must not race to create duplicate same-day Drive files.');
+assert.ok(worker.includes('selectedSize') && worker.includes('pageSize=100'),
+  'When same-day duplicates already exist, native backup must reuse the largest file and leave duplicates untouched.');
+assert.ok(worker.includes('vl_proactive_suggestions') && worker.includes('proactiveSuggestions'),
+  'Native backup must preserve proactive notification suggestions when present in the Room snapshot.');
