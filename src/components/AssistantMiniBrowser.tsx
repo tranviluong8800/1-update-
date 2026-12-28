@@ -1197,6 +1197,7 @@ export const AssistantMiniBrowser = forwardRef<
 
       // This is deliberately transient: a saved/restored query must never
       // reveal marketplace controls until the user or Assistant starts a new search.
+      setDismissedProductControlsQuery(null);
       setProductControlsIntent(isProductSearchIntent(trimmed) ? { tabId: tab.id, query: trimmed } : null);
 
       const defaultRoutedSource: BrowserSourceId =
