@@ -6243,6 +6243,9 @@ export default function App() {
               .template-warranty_handover .invoice-header,.template-tech_service_ticket .invoice-header{border-bottom:3px solid #0d9488}
               .template-minimal_vip .invoice-header{justify-content:center;text-align:center;border-bottom:0}
               .template-thermal_k80 pre,.template-thermal_k58 pre{font-size:9pt;line-height:1.25;border-top:1px dashed var(--invoice-accent);border-bottom:1px dashed var(--invoice-accent);padding:8px}
+              .template-thermal_k58_bold pre,.template-thermal_k58_photo pre{font-size:10.5pt;font-weight:800;line-height:1.35;border-top:2px dashed var(--invoice-accent);border-bottom:2px dashed var(--invoice-accent);padding:8px}
+              .template-thermal_k110_photo pre{font-size:11pt;font-weight:700;line-height:1.4;padding:10px}
+              .template-thermal_k110_photo .product-image{max-width:72mm;max-height:72mm;object-fit:contain;margin:4mm auto}
               .template-shipping_cod_label .invoice-copy{border:2px dashed var(--invoice-accent);padding:6mm}
               .template-deposit_receipt pre,.template-installment_ledger pre{border-left:4px solid var(--invoice-accent);padding:10px}
               .template-showroom_luxury .invoice-header{background:#1e293b;color:#fff;border-bottom:3px solid #d4af37;padding:12px}
