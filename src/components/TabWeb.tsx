@@ -230,9 +230,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
         frame = 0;
         if (disposed) return;
         const rect = host.getBoundingClientRect();
+        let x = rect.left;
+        let y = rect.top;
+        let width = rect.width;
+        let height = rect.height;
+        if (videoFullscreen && videoFullscreenControlsVisible) {
+          const shell = host.closest<HTMLElement>('[data-vl-video-player="true"]');
+          const topControls = shell?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
+          const bottomControls = shell?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
+          if (topControls) {
+            const controlsRect = topControls.getBoundingClientRect();
+            const topInset = Math.max(0, Math.min(height, controlsRect.bottom - y));
+            y += topInset;
+            height -= topInset;
+          }
+          if (bottomControls) {
+            const controlsRect = bottomControls.getBoundingClientRect();
+            const bottomInset = Math.max(0, Math.min(height, y + height - controlsRect.top));
+            height -= bottomInset;
+          }
+        }
         void nativeSetVideoSurfaceBounds({
-          x: rect.left, y: rect.top, width: rect.width, height: rect.height,
-          visible: rect.width > 1 && rect.height > 1,
+          x, y, width, height,
+          visible: width > 1 && height > 1,
         });
       });
     };
@@ -263,6 +283,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState.video.currentTrack?.directPlaybackUrl,
     isTabActive,
     videoFullscreen,
+    videoFullscreenControlsVisible,
     assistantMediaSafeMode,
   ]);
 
@@ -1341,6 +1362,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               onPointerUp={videoPopupOpen ? handleVideoPopupPointerUp : undefined}
               onPointerCancel={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
               onLostPointerCapture={videoPopupOpen ? handleVideoPopupPointerCancel : undefined}
+              data-vl-video-controls-top="true"
               className={`${videoPopupCollapsed ? 'hidden' : ''} relative z-[100] isolate flex min-w-0 items-center justify-between gap-2 px-2 pb-2 pointer-events-auto transition-opacity duration-300 ${videoFullscreen ? `absolute left-2 right-2 top-2 z-30 rounded-2xl border border-white/20 bg-slate-950/70 p-2 shadow-[0_8px_30px_rgba(0,0,0,.35)] backdrop-blur-2xl ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none -translate-y-3 opacity-0'}` : ''} ${videoPopupOpen ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
             >
               <div className="min-w-0 flex-1">
@@ -1482,7 +1504,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               )}
             </div>
 
-            <div className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
+            <div data-vl-video-controls-bottom="true" className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : ''}>
               <div
                 onPointerDown={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
                 onPointerUp={() => endVideoControlsInteraction()}

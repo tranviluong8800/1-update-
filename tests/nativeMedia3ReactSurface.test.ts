@@ -31,6 +31,9 @@ assert.ok(tabWeb.includes('videoYtHostRef.current'));
 assert.ok(tabWeb.includes('host.getBoundingClientRect()'));
 assert.ok(tabWeb.includes('new ResizeObserver(syncBounds)'));
 assert.ok(tabWeb.includes('window.visualViewport?.addEventListener'));
+assert.ok(tabWeb.includes('data-vl-video-controls-top="true"'));
+assert.ok(tabWeb.includes('data-vl-video-controls-bottom="true"'));
+assert.ok(tabWeb.includes('videoFullscreenControlsVisible'));
 
 assert.ok(videoEngine.includes('nativeOpenVideoPlayer({'));
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'));
