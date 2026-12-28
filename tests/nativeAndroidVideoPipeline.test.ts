@@ -28,13 +28,10 @@ assert.match(engine, /if \(!track\.youtubeVideoId\)[\s\S]*?return;[\s\S]*?loadYo
   'YouTube IDs must remain on the official IFrame path rather than being converted to unsupported ExoPlayer URLs.');
 assert.match(bridge, /export async function nativeOpenVideoPlayer[\s\S]*?ViLuongBridge\.openNativeVideoPlayer\(options\)/,
   'React must launch native video through the typed Capacitor bridge.');
-assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?startForegroundService\(serviceIntent\)[\s\S]*?call\.resolve\(result\)/,
-  'The bridge must start the native Media3 service without leaving the React player screen.');
-assert.doesNotMatch(
-  plugin.slice(plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)'), plugin.indexOf('public void updateNativeVideoSurface(PluginCall call)')),
-  /NativeVideoPlayerActivity\.class|startActivity\(/,
-  'In-app direct video must not launch a separate native player Activity.'
-);
+assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?new Intent\(activity, NativeVideoPlayerActivity\.class\)[\s\S]*?activity\.startActivity\(playerIntent\)/,
+  'The bridge must launch the full Native Media3 player Activity for direct video.');
+assert.match(activity, /openIncomingDirectMedia\(getIntent\(\)\)[\s\S]*?vl\.media\.URL[\s\S]*?startForegroundService\(serviceIntent\)/,
+  'The Native Activity must start the shared Media3 service from the direct stream metadata.');
 assert.match(plugin, /public void updateNativeVideoSurface\(PluginCall call\)[\s\S]*?updateNativeVideoSurface\(/,
   'The bridge must position the native video texture over the current React viewport.');
 assert.match(surfaceLayout, /app:surface_type="texture_view"[\s\S]*?app:use_controller="false"/,
