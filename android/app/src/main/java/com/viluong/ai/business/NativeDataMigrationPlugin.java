@@ -263,35 +263,39 @@ public class NativeDataMigrationPlugin extends Plugin {
             // The compare and the writes must share Room's transaction/write lock.
             // Otherwise a Native CRUD commit can land after this preflight and then
             // be overwritten by a stale WebView snapshot before the next read.
-            final JSObject[] blockedResult = new JSObject[1];
+            final JSONArray[] blockedConflicts = new JSONArray[1];
             db.runInTransaction(() -> {
-                if (!replaceExisting) {
-                    JSONArray pendingConflicts = new JSONArray();
-                    collectSnapshotConflicts(uid, "orders", ordersJson, pendingConflicts);
-                    collectSnapshotConflicts(uid, "customers", customersJson, pendingConflicts);
-                    collectSnapshotConflicts(uid, "inventory", inventoryJson, pendingConflicts);
-                    if (pendingConflicts.length() > 0) {
-                        persistUniqueConflicts(uid, pendingConflicts);
-                        JSObject blocked = new JSObject();
-                        blocked.put("synced", false);
-                        blocked.put("conflict", true);
-                        blocked.put("conflicts", pendingConflicts);
-                        blocked.put("conflictCount", pendingConflicts.length());
-                        blocked.put("message", "Có dữ liệu được sửa trên thiết bị khác. Đã giữ nguyên Room và lưu bản xung đột để xử lý.");
-                        blockedResult[0] = blocked;
-                        return;
+                try {
+                    if (!replaceExisting) {
+                        JSONArray pendingConflicts = new JSONArray();
+                        collectSnapshotConflicts(uid, "orders", ordersJson, pendingConflicts);
+                        collectSnapshotConflicts(uid, "customers", customersJson, pendingConflicts);
+                        collectSnapshotConflicts(uid, "inventory", inventoryJson, pendingConflicts);
+                        if (pendingConflicts.length() > 0) {
+                            persistUniqueConflicts(uid, pendingConflicts);
+                            blockedConflicts[0] = pendingConflicts;
+                            return;
+                        }
                     }
+                    if (replaceExisting) dao.clearOrders(uid);
+                    dao.insertOrders(orders);
+                    if (replaceExisting) dao.clearCustomers(uid);
+                    dao.insertCustomers(customers);
+                    if (replaceExisting) dao.clearInventory(uid);
+                    dao.insertInventory(inventory);
+                    dao.insertRecords(rawRows);
+                } catch (Exception error) {
+                    throw new IllegalStateException("Không thể đồng bộ snapshot Room một cách nguyên tử.", error);
                 }
-                if (replaceExisting) dao.clearOrders(uid);
-                dao.insertOrders(orders);
-                if (replaceExisting) dao.clearCustomers(uid);
-                dao.insertCustomers(customers);
-                if (replaceExisting) dao.clearInventory(uid);
-                dao.insertInventory(inventory);
-                dao.insertRecords(rawRows);
             });
-            if (blockedResult[0] != null) {
-                call.resolve(blockedResult[0]);
+            if (blockedConflicts[0] != null) {
+                JSObject blocked = new JSObject();
+                blocked.put("synced", false);
+                blocked.put("conflict", true);
+                blocked.put("conflicts", blockedConflicts[0]);
+                blocked.put("conflictCount", blockedConflicts[0].length());
+                blocked.put("message", "Có dữ liệu được sửa trên thiết bị khác. Đã giữ nguyên Room và lưu bản xung đột để xử lý.");
+                call.resolve(blocked);
                 return;
             }
             NativeDriveSyncScheduler.requestSync(getContext());
