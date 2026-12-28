@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Order, SavedWifiPrinter } from '../types/app';
 import {
-  buildOrderLinesForEscPos,
   buildOrderEscPosPayload,
   escPosPayloadToBase64,
   checkBluetoothAvailability,
