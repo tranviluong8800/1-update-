@@ -2304,8 +2304,6 @@ export const AssistantMiniBrowser = forwardRef<
     (useNativeWv && Boolean(activeTab.pageUrl) && nativeCanGoForward);
   const activeFilterChips = describeActiveFilters(activeTab.filters);
   const showProductSearchControls = isProductSearchIntent(activeTab.query)
-    && activeTab.source !== 'youtube'
-    && activeTab.source !== 'more'
     && dismissedProductControlsQuery !== activeTab.query;
   const pageIsLoading = Boolean(activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100));
 
