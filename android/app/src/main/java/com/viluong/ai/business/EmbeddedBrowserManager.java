@@ -22,6 +22,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
 import android.webkit.SslErrorHandler;
@@ -1227,6 +1228,20 @@ public final class EmbeddedBrowserManager {
                 if (view != webView || url == null || "about:blank".equals(url)
                     || !isCurrentNativeShellDocument(url)) return;
                 if (url != null && !"about:blank".equals(url)) {
+                    // A submitted search/navigation must dismiss the Android soft keyboard.
+                    // The search field belongs to the website inside this native WebView,
+                    // so React input blur alone cannot close its IME.
+                    try {
+                        Activity owner = activityRef.get();
+                        if (owner != null) {
+                            InputMethodManager imm = (InputMethodManager) owner.getSystemService(Context.INPUT_METHOD_SERVICE);
+                            View focused = owner.getCurrentFocus();
+                            if (imm != null && focused != null) {
+                                imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
                     nativeShellPageGeneration++;
                     currentUrl = url;
                     currentTitle = "";
@@ -2179,7 +2194,10 @@ public final class EmbeddedBrowserManager {
             return true;
         }
         WebView wv = this.webView;
-        boolean can = wv != null && isVisible && wv.canGoBack();
+        // The parallel Native Shell browser is attached to the same manager but
+        // does not use the legacy docked-browser visibility flag.
+        boolean browserVisible = isVisible || nativeShellBrowserActive;
+        boolean can = wv != null && browserVisible && wv.canGoBack();
         if (can) {
             mainHandler.post(() -> {
                 try {
