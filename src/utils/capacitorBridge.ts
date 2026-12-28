@@ -2283,6 +2283,7 @@ export interface EmbeddedBrowserEventPayload {
     | 'fullscreen_exit'
     | 'scroll'
     | 'tab_swipe'
+    | 'browser_edge_back'
     | 'image_long_press'
     | 'text_long_press'
     | 'download_started'
