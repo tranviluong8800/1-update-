@@ -28,6 +28,23 @@ interface NativeDataMigrationPlugin {
   finishLegacySnapshot(options: { uid: string }): Promise<NativeSnapshotResult>;
   readLegacySnapshot(options: { uid: string }): Promise<NativeSnapshotResult>;
   getLegacySnapshotStatus(options: { uid: string }): Promise<NativeSnapshotResult>;
+  checkIncomingSnapshotConflicts(options: { records: Record<string, string> }): Promise<{
+    safeToRestore: boolean;
+    conflict: boolean;
+    conflicts: Array<Record<string, unknown>>;
+    conflictCount: number;
+  }>;
+  getDataConflicts(options: { uid: string }): Promise<{
+    conflicts: Array<Record<string, unknown>>;
+    pending: Array<Record<string, unknown>>;
+    count: number;
+    pendingCount: number;
+  }>;
+  resolveDataConflict(options: { uid: string; conflictId: string; resolution: 'keep_local' | 'accept_incoming' }): Promise<{
+    resolved: boolean;
+    conflictId: string;
+    resolution: string;
+  }>;
 }
 
 const NativeDataMigration = registerPlugin<NativeDataMigrationPlugin>('NativeDataMigration');
@@ -171,4 +188,46 @@ export async function getNativeSnapshotStatus(uid: string): Promise<NativeSnapsh
   }
   if (!uid) throw new Error('Thiếu UID Google để kiểm tra kho Room.');
   return NativeDataMigration.getLegacySnapshotStatus({ uid });
+}
+
+/** Check a backup/Drive restore against the signed-in account's current Room records. */
+export async function checkNativeSnapshotConflicts(snapshot: {
+  orders: unknown[];
+  customers: unknown[];
+  inventory: unknown[];
+}): Promise<{
+  safeToRestore: boolean;
+  conflict: boolean;
+  conflicts: Array<Record<string, unknown>>;
+  conflictCount: number;
+}> {
+  if (!Capacitor.isNativePlatform()) {
+    return { safeToRestore: true, conflict: false, conflicts: [], conflictCount: 0 };
+  }
+  return NativeDataMigration.checkIncomingSnapshotConflicts({
+    records: {
+      vl_orders: JSON.stringify(snapshot.orders ?? []),
+      vl_customers: JSON.stringify(snapshot.customers ?? []),
+      vl_inventory: JSON.stringify(snapshot.inventory ?? []),
+    },
+  });
+}
+
+/** Read conflict records stored in the account-scoped encrypted Room ledger. */
+export async function getNativeDataConflicts(uid: string) {
+  if (!Capacitor.isNativePlatform()) {
+    return { conflicts: [], pending: [], count: 0, pendingCount: 0 };
+  }
+  if (!uid) throw new Error('Thiếu UID để đọc danh sách xung đột.');
+  return NativeDataMigration.getDataConflicts({ uid });
+}
+
+/** Resolve one conflict only after the user explicitly selects a winner. */
+export async function resolveNativeDataConflict(
+  uid: string,
+  conflictId: string,
+  resolution: 'keep_local' | 'accept_incoming'
+) {
+  if (!Capacitor.isNativePlatform()) throw new Error('Chỉ hỗ trợ trên Android Native.');
+  return NativeDataMigration.resolveDataConflict({ uid, conflictId, resolution });
 }
