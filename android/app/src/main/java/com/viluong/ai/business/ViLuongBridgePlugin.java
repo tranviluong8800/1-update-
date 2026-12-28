@@ -67,7 +67,7 @@ import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.view.View;
-import android.view.TextureView;
+import android.view.LayoutInflater;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
@@ -76,6 +76,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
+import androidx.media3.ui.PlayerView;
 
 import com.google.common.util.concurrent.ListenableFuture;
 
@@ -208,9 +209,9 @@ public class ViLuongBridgePlugin extends Plugin {
     private volatile boolean isSpeechActive = false;
 
     // Media3 playback stays in the one NativeMusicPlaybackService ExoPlayer.
-    // A TextureView only draws the Media3 video inside the existing React player.
+    // The XML-configured PlayerView draws the Media3 video inside the existing React player.
     private FrameLayout nativeVideoSurfaceHost;
-    private TextureView nativeVideoSurfaceView;
+    private PlayerView nativeVideoSurfaceView;
     private MediaController nativeVideoSurfaceController;
     private ListenableFuture<MediaController> nativeVideoSurfaceControllerFuture;
 
@@ -1288,9 +1289,9 @@ public class ViLuongBridgePlugin extends Plugin {
     private void ensureNativeVideoSurface(Activity activity, FrameLayout host) {
         if (nativeVideoSurfaceView != null && nativeVideoSurfaceView.getParent() == host) return;
         releaseNativeVideoSurface();
-        TextureView surface = new TextureView(activity);
-        surface.setOpaque(true);
-        surface.setBackgroundColor(Color.BLACK);
+        PlayerView surface = (PlayerView) LayoutInflater.from(activity)
+            .inflate(R.layout.vl_native_media3_surface, host, false);
+        surface.setUseController(false);
         surface.setClickable(false);
         surface.setFocusable(false);
         surface.setFocusableInTouchMode(false);
@@ -1313,7 +1314,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 MediaController controller = future.get();
                 if (nativeVideoSurfaceView == surface) {
                     nativeVideoSurfaceController = controller;
-                    controller.setVideoTextureView(surface);
+                    surface.setPlayer(controller);
                 } else {
                     MediaController.releaseFuture(future);
                 }
@@ -1325,15 +1326,13 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     private void releaseNativeVideoSurface() {
-        TextureView surface = nativeVideoSurfaceView;
+        PlayerView surface = nativeVideoSurfaceView;
         nativeVideoSurfaceView = null;
         nativeVideoSurfaceHost = null;
         MediaController controller = nativeVideoSurfaceController;
         nativeVideoSurfaceController = null;
         if (surface != null) {
-            if (controller != null) {
-                try { controller.clearVideoTextureView(surface); } catch (Throwable ignored) {}
-            }
+            try { surface.setPlayer(null); } catch (Throwable ignored) {}
             try {
                 if (surface.getParent() instanceof ViewGroup) {
                     ((ViewGroup) surface.getParent()).removeView(surface);

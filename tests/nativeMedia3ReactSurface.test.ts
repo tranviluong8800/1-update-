@@ -22,9 +22,9 @@ const surfaceMethod = plugin.slice(surfaceStart, surfaceEnd);
 assert.ok(boundsMethod.includes('getLocationOnScreen'));
 assert.ok(boundsMethod.includes('webView.getScale()'));
 assert.ok(boundsMethod.includes('setLayoutParams'));
-assert.ok(surfaceMethod.includes('new TextureView(activity)'));
-assert.ok(surfaceMethod.includes('controller.setVideoTextureView(surface)'));
-assert.ok(plugin.includes('controller.clearVideoTextureView(surface)'));
+assert.ok(surfaceMethod.includes('inflate(R.layout.vl_native_media3_surface'));
+assert.ok(surfaceMethod.includes('surface.setPlayer(controller)'));
+assert.ok(plugin.includes('surface.setPlayer(null)'));
 assert.ok(surfaceMethod.includes('new MediaController.Builder'));
 assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
 
