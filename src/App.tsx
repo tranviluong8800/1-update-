@@ -6210,7 +6210,7 @@ export default function App() {
                 ))
                 .join('')
             : '';
-          const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5'
+          const pageSize = options.paperSize === 'A4' || options.paperSize === 'A5' || options.paperSize === 'A6' || options.paperSize === 'A7'
             ? options.paperSize
             : options.paperSize === '100x150mm'
               ? '100mm 150mm'
