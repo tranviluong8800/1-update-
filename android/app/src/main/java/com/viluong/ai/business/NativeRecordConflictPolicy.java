@@ -81,7 +81,7 @@ final class NativeRecordConflictPolicy {
                 left.remove(key);
                 right.remove(key);
             }
-            return left.similar(right);
+            return NativeJsonComparator.areEqual(left, right);
         } catch (Exception ignored) {
             return false;
         }
