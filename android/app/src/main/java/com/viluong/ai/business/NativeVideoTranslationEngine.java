@@ -9,11 +9,15 @@ import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,6 +25,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Background subtitle-to-Vietnamese voice pipeline for the Media3 service.
@@ -30,10 +35,16 @@ import java.util.concurrent.atomic.AtomicLong;
 final class NativeVideoTranslationEngine {
     private static final String TAG = "VLVideoTranslate";
     private static final int MAX_CUE_CHARS = 420;
+    private static final int ASR_CHUNK_BYTES = 32000 * 10;
 
     private final Context appContext;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService translator = Executors.newSingleThreadExecutor();
+    private final ExecutorService asrExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicInteger pendingAsrChunks = new AtomicInteger(0);
+    private final Object asrAudioLock = new Object();
+    private final ByteArrayOutputStream asrAudioBuffer = new ByteArrayOutputStream(320000);
+    private volatile boolean asrEnabled = false;
     private final ConcurrentLinkedQueue<String> pendingCues = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<File> readySynthesizedFiles = new ConcurrentLinkedQueue<>();
     private final Map<String, File> pendingSynthesizedFiles = new ConcurrentHashMap<>();
@@ -91,6 +102,72 @@ final class NativeVideoTranslationEngine {
         if (pendingCues.size() >= 12) pendingCues.poll();
         pendingCues.offer(clean);
         main.post(this::drainCueQueue);
+    }
+
+    void setAsrEnabled(boolean enabled) {
+        asrEnabled = enabled;
+        if (!enabled) {
+            synchronized (asrAudioLock) { asrAudioBuffer.reset(); }
+        }
+    }
+
+    void onAudioPcm16Mono(byte[] pcm16) {
+        if (!enabled || !asrEnabled || destroyed || pcm16 == null || pcm16.length == 0) return;
+        byte[] chunk = null;
+        synchronized (asrAudioLock) {
+            asrAudioBuffer.write(pcm16, 0, pcm16.length);
+            if (asrAudioBuffer.size() >= ASR_CHUNK_BYTES) {
+                chunk = asrAudioBuffer.toByteArray();
+                asrAudioBuffer.reset();
+            }
+        }
+        if (chunk == null) return;
+        // Bound outstanding cloud requests so a slow network cannot grow memory indefinitely.
+        if (pendingAsrChunks.incrementAndGet() > 2) {
+            pendingAsrChunks.decrementAndGet();
+            return;
+        }
+        final byte[] audioChunk = chunk;
+        asrExecutor.execute(() -> {
+            try {
+                String wavBase64 = Base64.encodeToString(buildWav(audioChunk), Base64.NO_WRAP);
+                JSONObject request = new JSONObject()
+                    .put("audioBase64", wavBase64)
+                    .put("mimeType", "audio/wav")
+                    .put("timeoutMs", 35000);
+                JSONObject result = NativeAssistantEngine.transcribeConfiguredAudio(appContext, request);
+                String transcript = result.optString("text", "").trim();
+                if (result.optBoolean("ok") && !transcript.isEmpty() && enabled && asrEnabled && !destroyed) {
+                    main.post(() -> onSubtitleCue(transcript));
+                } else if (!result.optBoolean("ok")) {
+                    Log.w(TAG, "ASR chunk skipped: " + result.optString("message", "No transcription result."));
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Video speech recognition failed.", error);
+            } finally {
+                pendingAsrChunks.decrementAndGet();
+            }
+        });
+    }
+
+    private static byte[] buildWav(byte[] pcm16Mono) {
+        ByteBuffer header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        header.put(new byte[] {'R','I','F','F'});
+        header.putInt(36 + pcm16Mono.length);
+        header.put(new byte[] {'W','A','V','E','f','m','t',' '});
+        header.putInt(16);
+        header.putShort((short) 1);
+        header.putShort((short) 1);
+        header.putInt(16000);
+        header.putInt(32000);
+        header.putShort((short) 2);
+        header.putShort((short) 16);
+        header.put(new byte[] {'d','a','t','a'});
+        header.putInt(pcm16Mono.length);
+        byte[] wav = new byte[44 + pcm16Mono.length];
+        System.arraycopy(header.array(), 0, wav, 0, 44);
+        System.arraycopy(pcm16Mono, 0, wav, 44, pcm16Mono.length);
+        return wav;
     }
 
     private void drainCueQueue() {
@@ -278,6 +355,8 @@ final class NativeVideoTranslationEngine {
         enabled = false;
         pendingCues.clear();
         translator.shutdownNow();
+        asrExecutor.shutdownNow();
+        synchronized (asrAudioLock) { asrAudioBuffer.reset(); }
         main.post(() -> {
             releaseVoicePlayer();
             cleanupSynthesizedFiles();
