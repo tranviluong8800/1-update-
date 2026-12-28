@@ -13,6 +13,7 @@ assert.equal(nativeIds.length, 20, 'Native invoice screen must expose all 20 tem
 assert.deepEqual(nativeIds, reactIds, 'Native and original React invoice template IDs must remain in exact parity.');
 assert.ok(react.includes('const remainingAmt = order.remainingAmount'), 'Invoice output must use the live balance after partial receipts, not stale payment metadata.');
 assert.ok(react.includes('order.paymentTransactions') && react.includes('Cac lan thu no:'), 'Printed invoices must include the partial receipt history.');
+assert.ok(react.includes('const currentRemainingMethod = order.remainingMethod || lastReceipt?.method'), 'Printed balance method must follow the latest actual receipt rather than stale planned metadata.');
 for (const action of ['invoice:printBluetooth', 'invoice:printWifi', 'invoice:printAndroid', 'invoice:exportPdf', 'invoice:exportJpg']) {
   assert.ok(native.includes(action), 'Native invoice UI is missing action: ' + action);
   assert.ok(app.includes("'" + action + "'"), 'App bridge is missing action handler: ' + action);
