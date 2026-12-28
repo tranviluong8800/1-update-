@@ -74,12 +74,16 @@ public final class NativeBrowserSearchEngine {
     }
 
     private static boolean isMall(JSONObject item) {
-        if (item.optBoolean("mallOnly", false) || item.optBoolean("isMall", false)
-            || item.optBoolean("official", false) || item.optBoolean("isOfficial", false)) return true;
+        if (item.has("isMall")) return item.optBoolean("isMall", false);
+        if (item.has("mallOnly")) return item.optBoolean("mallOnly", false);
+        if (item.optBoolean("official", false) || item.optBoolean("isOfficial", false)) return true;
         String text = (item.optString("title", "") + " " + item.optString("snippet", "") + " "
             + item.optString("sellerType", "") + " " + item.optString("badge", "")).toLowerCase(Locale.ROOT);
-        return text.contains("mall") || text.contains("official") || text.contains("chính hãng")
-            || text.contains("chinh hang") || text.contains("tiki trading") || text.contains("lazmall");
+        if (text.contains("mall") || text.contains("official") || text.contains("chính hãng")
+            || text.contains("chinh hang") || text.contains("tiki trading") || text.contains("lazmall")) return true;
+        // The upstream query already carries the Mall constraint. Keep untagged
+        // web links because public search providers often omit seller metadata.
+        return true;
     }
 
     public static JSONArray filterAndSort(JSONArray input, JSONObject filters) {
