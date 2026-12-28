@@ -85,10 +85,12 @@ assert.ok(assistant.includes('nowPlaying.title') && assistant.includes("musicPla
 assert.ok(!assistant.includes('stopMusic(true, true)'), 'Assistant bottom controls are not replaced by a standalone Stop button.');
 assert.ok(mediaStore.includes('stopMusic(clearTrack = false, byUser = false)'), 'Music stop can distinguish explicit user Stop from automatic source replacement.');
 assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUser });"), 'Explicit user Stop is carried through the single music controller.');
-assert.ok(mediaSearch.includes("if (isNativeAndroid() && kind === 'music')"), 'Android music searches use the native-only direct-stream policy.');
+assert.ok(mediaSearch.includes("if (items.length === 0 && isNativeAndroid() && kind === 'music')"), 'Android music fallback runs only after direct licensed Archive search returns no usable tracks.');
+assert.ok(mediaSearch.includes('searchInternetArchiveMedia(query, kind, limit)'), 'Android searches Internet Archive directly without requiring a backend API base URL.');
+assert.ok(mediaSearch.indexOf('searchInternetArchiveMedia(query, kind, limit)') < mediaSearch.indexOf("if (items.length === 0 && isNativeAndroid() && kind === 'music')"), 'Licensed Archive sources are tried before YouTube or legacy fallbacks.');
 assert.ok(mediaSearch.includes('searchBackendMediaEndpoint(query, kind, limit)') && mediaSearch.includes('fullTrackAudioUrl'), 'Android first accepts only a real direct audio URL from the configured backend.');
-const androidMusicStart = mediaSearch.indexOf("if (isNativeAndroid() && kind === 'music')");
-const androidMusicEnd = mediaSearch.indexOf('\n  } else {', androidMusicStart);
+const androidMusicStart = mediaSearch.indexOf("if (items.length === 0 && isNativeAndroid() && kind === 'music')");
+const androidMusicEnd = mediaSearch.indexOf('\n  } else if (items.length === 0) {', androidMusicStart);
 assert.ok(androidMusicStart >= 0 && androidMusicEnd > androidMusicStart, 'Android music source policy must be explicit.');
 const androidMusicBranch = mediaSearch.slice(androidMusicStart, androidMusicEnd);
 assert.ok(!androidMusicBranch.includes('searchItunesMusicPreviews'), 'Android full-song requests must never fall back to Apple 30-second previews.');
