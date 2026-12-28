@@ -802,6 +802,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             dao.saveMigrationState(state);
             dao.clearStaging(uid);
         });
+        NativeDriveSyncScheduler.requestSync(getContext());
 
         JSObject result = new JSObject();
         result.put("saved", true);
