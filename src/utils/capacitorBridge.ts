@@ -714,6 +714,7 @@ export interface ViLuongBridgePlugin {
       | 'systemMediaVolumeChanged'
       | 'nativeMusicState'
       | 'nativeMediaState'
+      | 'nativeYouTubeState'
       | 'nativeSpeechResult'
       | 'nativeSpeechError'
       | 'nativeSpeechEnd'
