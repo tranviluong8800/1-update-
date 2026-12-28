@@ -7,6 +7,8 @@ const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/V
 const launcher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMediaLauncher.kt', 'utf8');
 const service = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
+const surfaceHost = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoSurfaceHost.java', 'utf8');
+const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 const gradle = readFileSync('android/app/build.gradle', 'utf8');
 const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
 
@@ -17,8 +19,19 @@ assert.match(engine, /if \(!track\.youtubeVideoId\)[\s\S]*?return;[\s\S]*?loadYo
   'YouTube IDs must remain on the official IFrame path rather than being converted to unsupported ExoPlayer URLs.');
 assert.match(bridge, /export async function nativeOpenVideoPlayer[\s\S]*?ViLuongBridge\.openNativeVideoPlayer\(options\)/,
   'React must launch native video through the typed Capacitor bridge.');
-assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?startForegroundService\(serviceIntent\)[\s\S]*?NativeVideoPlayerActivity\.class/,
-  'The bridge must start the native Media3 service and native video surface.');
+assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?startForegroundService\(serviceIntent\)[\s\S]*?call\.resolve\(result\)/,
+  'The bridge must start the native Media3 service without leaving the React player screen.');
+assert.doesNotMatch(
+  plugin.slice(plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)'), plugin.indexOf('public void updateNativeVideoSurface(PluginCall call)')),
+  /NativeVideoPlayerActivity\.class|startActivity\(/,
+  'In-app direct video must not launch a separate native player Activity.'
+);
+assert.match(plugin, /public void updateNativeVideoSurface\(PluginCall call\)[\s\S]*?updateNativeVideoSurface\(/,
+  'The bridge must position the native video texture over the current React viewport.');
+assert.match(surfaceHost, /PlayerView\.SURFACE_TYPE_TEXTURE_VIEW[\s\S]*?new MediaController\.Builder\(activity, token\)\.buildAsync\(\)[\s\S]*?playerView\.setPlayer\(controller\)/,
+  'Inline Media3 must attach the shared MediaSession controller to a transparent TextureView surface.');
+assert.match(mainActivity, /updateNativeVideoSurface\(float left, float top, float width, float height, boolean visible\)[\s\S]*?nativeVideoSurfaceHost\.update/,
+  'MainActivity must host and position the inline surface without replacing the WebView.');
 assert.match(launcher, /NativeMusicPlaybackService::class\.java[\s\S]*?action = ACTION_START_VIDEO[\s\S]*?NativeVideoPlayerActivity::class\.java/,
   'Native shell launch must share the same native video service and Activity.');
 assert.match(service, /private void startDirectVideo\(Intent intent\)[\s\S]*?replaceQueue\(singleQueue, items, 0, "video", true\)/,
