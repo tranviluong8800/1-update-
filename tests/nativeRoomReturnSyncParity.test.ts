@@ -108,18 +108,20 @@ const snapshotTx = snapshotSync.indexOf('db.runInTransaction(() -> {');
 const snapshotConflictCheck = snapshotSync.indexOf('collectSnapshotConflicts(uid, "orders"', snapshotTx);
 const snapshotConflictPersist = snapshotSync.indexOf('persistUniqueConflicts(uid, pendingConflicts)', snapshotTx);
 const snapshotFirstWrite = snapshotSync.indexOf('dao.clearOrders(uid)', snapshotTx);
-const snapshotBlockedReturn = snapshotSync.indexOf('if (blockedResult[0] != null)', snapshotTx);
+const snapshotTxClose = snapshotSync.indexOf('            });', snapshotConflictPersist);
+const snapshotBlockedReturn = snapshotSync.indexOf('if (blockedConflicts[0] != null)', snapshotTxClose);
+const snapshotBlockedResolve = snapshotSync.indexOf('call.resolve(blocked)', snapshotBlockedReturn);
 const snapshotBackupSchedule = snapshotSync.indexOf('NativeDriveSyncScheduler.requestSync(getContext())', snapshotTx);
 assert.ok(snapshotTx >= 0 && snapshotConflictCheck > snapshotTx
   && snapshotConflictPersist > snapshotConflictCheck && snapshotFirstWrite > snapshotConflictPersist,
   'Snapshot conflict preflight and all Room writes must share one transaction/write lock.');
-assert.ok(snapshotBlockedReturn > snapshotFirstWrite
-  && snapshotSync.indexOf('call.resolve(blockedResult[0])', snapshotBlockedReturn) > snapshotBlockedReturn,
+assert.ok(snapshotTxClose > snapshotConflictPersist && snapshotBlockedReturn > snapshotTxClose
+  && snapshotBlockedResolve > snapshotBlockedReturn,
   'A detected snapshot conflict must return only after the transaction commits its conflict ledger without business writes.');
-assert.ok(snapshotBackupSchedule > snapshotBlockedReturn,
+assert.ok(snapshotBackupSchedule > snapshotBlockedResolve,
   'Drive backup must be scheduled only after an accepted snapshot transaction commits.');
-assert.ok(!snapshotSync.includes('call.resolve(blocked)'),
-  'Conflict response must not be resolved from inside the Room transaction.');
+assert.ok(!snapshotSync.slice(snapshotTx, snapshotTxClose).includes('call.resolve('),
+  'No plugin response may be resolved while the Room transaction is open.');
 
 
 console.log('Native Room ↔ React ↔ localStorage return-sync regression: 59 assertions passed.');
