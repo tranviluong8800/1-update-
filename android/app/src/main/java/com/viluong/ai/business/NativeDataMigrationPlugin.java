@@ -399,7 +399,7 @@ public class NativeDataMigrationPlugin extends Plugin {
                 JSONObject candidatePayload = candidate.optJSONObject("incomingRecord");
                 JSONObject existingPayload = existing.optJSONObject("incomingRecord");
                 if (candidatePayload != null && existingPayload != null
-                        && candidatePayload.similar(existingPayload)) {
+                        && NativeJsonComparator.areEqual(candidatePayload, existingPayload)) {
                     duplicate = true;
                     break;
                 }
