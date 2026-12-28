@@ -2,9 +2,12 @@ package com.viluong.ai.business
 
 import android.content.Context
 import android.util.Log
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -102,6 +105,120 @@ internal object NativeAssistantEngine {
         }
     }
 
+
+    /** Transcribes a short WAV chunk from Media3's decoded audio using configured AI credentials. */
+    @JvmStatic
+    fun transcribeConfiguredAudio(context: Context, request: JSONObject): JSONObject {
+        var lastError: Throwable? = null
+        val audioBase64 = request.optString("audioBase64").trim()
+        require(audioBase64.isNotBlank() && audioBase64.length <= 2_000_000) {
+            "Đoạn âm thanh ASR trống hoặc vượt giới hạn."
+        }
+        val mimeType = request.optString("mimeType", "audio/wav").ifBlank { "audio/wav" }
+        val requestedSlotId = request.optString("slotId").trim()
+        val candidates = enabledCandidates(context).filter {
+            requestedSlotId.isBlank() || it.optString("id") == requestedSlotId
+        }
+        require(candidates.isNotEmpty()) { "Chưa có API Key AI phù hợp để nhận dạng lời thoại." }
+        for (slot in candidates) {
+            try {
+                val provider = slot.optString("provider", "gemini").lowercase()
+                val apiKey = slot.optString("apiKey").trim()
+                val transcript = when (provider) {
+                    "gemini" -> transcribeGeminiAudio(slot, apiKey, audioBase64, mimeType)
+                    "openai", "groq", "custom" -> transcribeOpenAiCompatibleAudio(
+                        slot, provider, apiKey, audioBase64, mimeType
+                    )
+                    else -> continue
+                }
+                if (transcript.isNotBlank()) {
+                    return JSONObject().put("ok", true).put("text", transcript)
+                        .put("provider", provider).put("slotId", slot.optString("id"))
+                }
+            } catch (error: Throwable) {
+                lastError = error
+                Log.w(TAG, "Audio transcription provider failed (" + slot.optString("provider") + "): " + error.javaClass.simpleName)
+            }
+        }
+        return JSONObject().put("ok", false)
+            .put("message", lastError?.message ?: "Các API Key hiện tại chưa hỗ trợ nhận dạng âm thanh.")
+    }
+
+    private fun transcribeGeminiAudio(slot: JSONObject, apiKey: String, audioBase64: String, mimeType: String): String {
+        require(apiKey.length > 5) { "Gemini API Key không hợp lệ." }
+        val rawModel = slot.optString("model").trim().ifBlank { "gemini-2.5-flash" }
+        val model = rawModel.trimStart('/').replace(Regex("^models/", RegexOption.IGNORE_CASE), "")
+        val parts = JSONArray()
+            .put(JSONObject().put("text", "Nghe đoạn âm thanh phim và chép lại chính xác lời thoại bằng ngôn ngữ gốc. Không dịch, không giải thích, không mô tả âm thanh; chỉ trả về lời thoại nghe được. Nếu không có lời nói thì trả về chuỗi rỗng."))
+            .put(JSONObject().put("inlineData", JSONObject().put("mimeType", mimeType).put("data", audioBase64)))
+        val body = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("temperature", 0.0).put("maxOutputTokens", 1024))
+        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" +
+            URLEncoder.encode(model, "UTF-8") + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8")
+        val result = postJson(endpoint, body, emptyMap(), 20_000, 35_000)
+        val candidate = result.optJSONArray("candidates")?.optJSONObject(0)
+            ?: throw providerError(result)
+        val responseParts = candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+        return buildString {
+            for (index in 0 until responseParts.length()) {
+                append(responseParts.optJSONObject(index)?.optString("text").orEmpty())
+            }
+        }.trim()
+    }
+
+    private fun transcribeOpenAiCompatibleAudio(
+        slot: JSONObject, provider: String, apiKey: String, audioBase64: String, mimeType: String
+    ): String {
+        require(apiKey.length > 5) { "API Key nhận dạng âm thanh không hợp lệ." }
+        val base = when (provider) {
+            "openai" -> "https://api.openai.com/v1"
+            "groq" -> "https://api.groq.com/openai/v1"
+            else -> slot.optString("baseUrl").trim()
+                .removeSuffix("/chat/completions").removeSuffix("/responses").removeSuffix("/")
+        }
+        require(base.startsWith("https://", true)) { "API nhận dạng âm thanh phải dùng HTTPS." }
+        val endpoint = NativeAssistantEndpointGuard.requireAllowed(
+            if (base.endsWith("/v1")) "$base/audio/transcriptions" else "$base/v1/audio/transcriptions"
+        )
+        val model = if (provider == "groq") "whisper-large-v3-turbo" else "whisper-1"
+        val audio = Base64.decode(audioBase64, Base64.DEFAULT)
+        val boundary = "----ViluongASR" + System.nanoTime().toString()
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 45_000
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            DataOutputStream(connection.outputStream).use { out ->
+                fun field(name: String, value: String) {
+                    out.writeBytes("--$boundary\r\n")
+                    out.writeBytes("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
+                    out.write(value.toByteArray(StandardCharsets.UTF_8))
+                    out.writeBytes("\r\n")
+                }
+                field("model", model)
+                field("response_format", "json")
+                out.writeBytes("--$boundary\r\n")
+                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"video-audio.wav\"\r\n")
+                out.writeBytes("Content-Type: $mimeType\r\n\r\n")
+                out.write(audio)
+                out.writeBytes("\r\n--$boundary--\r\n")
+                out.flush()
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) throw NativeAssistantHttpException(status, "ASR $provider HTTP $status: $response")
+            return JSONObject(response).optString("text").trim()
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     /** Native-only fallback using the legacy Gemini service key in its own Keystore vault. */
     @JvmStatic
