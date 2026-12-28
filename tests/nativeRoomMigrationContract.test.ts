@@ -11,6 +11,10 @@ const migrationPlugin = readFileSync(resolve(
   process.cwd(),
   'android/app/src/main/java/com/viluong/ai/business/NativeDataMigrationPlugin.java',
 ), 'utf8');
+const migrationDao = readFileSync(resolve(
+  process.cwd(),
+  'android/app/src/main/java/com/viluong/ai/business/NativeMigrationDao.java',
+), 'utf8');
 let assertions = 0;
 
 function check(condition: boolean, label: string): void {
@@ -122,11 +126,30 @@ assert.ok(source.includes('NativePayloadCipher.decrypt(iv, ciphertext)'),
   'PII summary cleanup must authenticate the encrypted payload before redacting old summary values.');
 
 
-assert.ok(migrationPlugin.includes('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()'),
-  'Migration must read back the published Room snapshot before setting verified=true.');
+assert.ok(migrationPlugin.includes('verifyPublishedSnapshot(uid, dao, migrationRecordCount, orders.size()'),
+  'Migration must read back every business snapshot record before setting verified=true.');
+assert.ok(migrationDao.includes("recordKey NOT IN ('vl_notifications', 'vl_notification_logs', 'vl_proactive_notifs_v1', 'vl_proactive_suggestions')")
+  && migrationDao.includes('int countMigrationRecords(String uid)'),
+  'Only explicitly allowlisted Native side records may coexist with the initial business migration.');
+assert.ok(migrationPlugin.includes('dao.countMigrationRecords(uid)')
+  && migrationPlugin.includes('result.put("roomTotalRecordCount", roomTotalRecordCount)'),
+  'Migration preflight must ignore side records for business overwrite detection while still reporting total Room rows.');
+assert.ok(migrationPlugin.includes('retainedSideRecords.add(existing)')
+  && migrationPlugin.includes('dao.insertRecords(retainedSideRecords)'),
+  'Existing encrypted notification/history records must survive the initial snapshot publication.');
+assert.ok(migrationPlugin.includes('NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext)'),
+  'Retained encrypted side records must authenticate before migration publication.');
+assert.ok(migrationPlugin.includes('!isPreMigrationSideRecordKey(key)')
+  && migrationPlugin.includes('!isPreMigrationSideRecordKey(row.recordKey)'),
+  'Migration checksum and read-back counts must exclude only the explicitly retained side-record keys.');
+assert.ok(migrationPlugin.includes('"vl_notifications".equals(key)')
+  && migrationPlugin.includes('"vl_notification_logs".equals(key)')
+  && migrationPlugin.includes('"vl_proactive_notifs_v1".equals(key)')
+  && migrationPlugin.includes('"vl_proactive_suggestions".equals(key)'),
+  'The side-record allowlist must remain narrowly scoped to Native Notification Reader and History.');
 assert.ok(migrationPlugin.includes('state.verified = true;'),
   'Migration verified state must be assigned only after read-back succeeds.');
-const publishIndex = migrationPlugin.indexOf('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()');
+const publishIndex = migrationPlugin.indexOf('verifyPublishedSnapshot(uid, dao, migrationRecordCount, orders.size()');
 const verifiedIndex = migrationPlugin.indexOf('state.verified = true;', publishIndex);
 const saveStateIndex = migrationPlugin.indexOf('dao.saveMigrationState(state);', publishIndex);
 assert.ok(publishIndex >= 0 && verifiedIndex > publishIndex && saveStateIndex > verifiedIndex,

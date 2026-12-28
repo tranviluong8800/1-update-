@@ -978,7 +978,8 @@ public class NativeDataMigrationPlugin extends Plugin {
             NativeMigrationDao dao = database().migrationDao();
             NativeMigrationStateEntity state = dao.getMigrationState(uid);
             int stagingCount = dao.countStaging(uid);
-            int roomRecordCount = dao.countRecords(uid);
+            int roomRecordCount = dao.countMigrationRecords(uid);
+            int roomTotalRecordCount = dao.countRecords(uid);
             int roomOrderCount = dao.countOrders(uid);
             int roomCustomerCount = dao.countCustomers(uid);
             int roomInventoryCount = dao.countInventory(uid);
@@ -994,6 +995,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             result.put("stagingCount", stagingCount);
             result.put("hasPendingStaging", stagingCount > 0);
             result.put("roomRecordCount", roomRecordCount);
+            result.put("roomTotalRecordCount", roomTotalRecordCount);
             result.put("roomOrderCount", roomOrderCount);
             result.put("roomCustomerCount", roomCustomerCount);
             result.put("roomInventoryCount", roomInventoryCount);
@@ -1172,12 +1174,28 @@ public class NativeDataMigrationPlugin extends Plugin {
         return rows;
     }
 
+    private boolean isPreMigrationSideRecordKey(String key) {
+        return "vl_notifications".equals(key)
+            || "vl_notification_logs".equals(key)
+            || "vl_proactive_notifs_v1".equals(key)
+            || "vl_proactive_suggestions".equals(key);
+    }
+
+    private int countMigrationRecords(List<NativeRecordEntity> records) {
+        int count = 0;
+        if (records == null) return count;
+        for (NativeRecordEntity row : records) {
+            if (row != null && !isPreMigrationSideRecordKey(row.recordKey)) count++;
+        }
+        return count;
+    }
+
     private void assertRoomHasNoPublishedData(String uid) {
         NativeMigrationDao dao = database().migrationDao();
         NativeMigrationStateEntity state = dao.getMigrationState(uid);
         NativeSnapshotImportGuard.requireNoPublishedRoomData(
             state != null,
-            dao.countRecords(uid),
+            dao.countMigrationRecords(uid),
             dao.countOrders(uid),
             dao.countCustomers(uid),
             dao.countInventory(uid)
@@ -1235,10 +1253,11 @@ public class NativeDataMigrationPlugin extends Plugin {
         }
 
         String checksum = toHex(digest.digest());
+        int migrationRecordCount = countMigrationRecords(records);
         NativeMigrationStateEntity state = new NativeMigrationStateEntity();
         state.uid = uid;
         state.schemaVersion = 2;
-        state.recordCount = records.size();
+        state.recordCount = migrationRecordCount;
         state.orderCount = orders.size();
         state.customerCount = customers.size();
         state.inventoryCount = inventory.size();
@@ -1250,14 +1269,27 @@ public class NativeDataMigrationPlugin extends Plugin {
         db.runInTransaction(() -> {
             // Re-check under the same Room write lock as publication. Native CRUD
             // may have committed after the earlier staging preflight; never let a
-            // legacy snapshot clear records that were published in the meantime.
+            // legacy snapshot clear business data that was published in the meantime.
             assertRoomHasNoPublishedData(uid);
-            dao.clearRecords(uid); dao.insertRecords(records);
+            List<NativeRecordEntity> retainedSideRecords = new ArrayList<>();
+            for (NativeRecordEntity existing : dao.getRecords(uid)) {
+                if (existing != null && isPreMigrationSideRecordKey(existing.recordKey)) {
+                    // Preserve the already-encrypted Native notification/history copy.
+                    // A staged legacy alias must never overwrite a newer Native row.
+                    if (existing.payloadIv != null && !existing.payloadIv.isEmpty()) {
+                        NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
+                    }
+                    retainedSideRecords.add(existing);
+                }
+            }
+            dao.clearRecords(uid);
+            dao.insertRecords(records);
+            if (!retainedSideRecords.isEmpty()) dao.insertRecords(retainedSideRecords);
             dao.clearOrders(uid); dao.insertOrders(orders);
             dao.clearCustomers(uid); dao.insertCustomers(customers);
             dao.clearInventory(uid); dao.insertInventory(inventory);
             try {
-                verifyPublishedSnapshot(uid, dao, records.size(), orders.size(),
+                verifyPublishedSnapshot(uid, dao, migrationRecordCount, orders.size(),
                     customers.size(), inventory.size(), checksum);
             } catch (Exception verificationError) {
                 throw new IllegalStateException(
@@ -1273,7 +1305,7 @@ public class NativeDataMigrationPlugin extends Plugin {
 
         JSObject result = new JSObject();
         result.put("saved", true);
-        result.put("count", records.size());
+        result.put("count", migrationRecordCount);
         result.put("orderCount", orders.size());
         result.put("customerCount", customers.size());
         result.put("inventoryCount", inventory.size());
@@ -1297,7 +1329,11 @@ public class NativeDataMigrationPlugin extends Plugin {
         String expectedChecksum
     ) throws Exception {
         List<NativeRecordEntity> published = dao.getRecords(uid);
-        if (published.size() != expectedRecordCount
+        List<NativeRecordEntity> migrationRecords = new ArrayList<>();
+        for (NativeRecordEntity row : published) {
+            if (row != null && !isPreMigrationSideRecordKey(row.recordKey)) migrationRecords.add(row);
+        }
+        if (migrationRecords.size() != expectedRecordCount
                 || dao.countOrders(uid) != expectedOrderCount
                 || dao.countCustomers(uid) != expectedCustomerCount
                 || dao.countInventory(uid) != expectedInventoryCount) {
@@ -1306,7 +1342,7 @@ public class NativeDataMigrationPlugin extends Plugin {
 
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         String previousKey = null;
-        for (NativeRecordEntity row : published) {
+        for (NativeRecordEntity row : migrationRecords) {
             if (row == null || row.recordKey == null || row.recordKey.trim().isEmpty()
                     || row.recordKey.equals(previousKey)) {
                 throw new IllegalStateException("Room read-back chứa khóa dữ liệu rỗng hoặc trùng.");
@@ -1353,10 +1389,12 @@ public class NativeDataMigrationPlugin extends Plugin {
         record.updatedAt = System.currentTimeMillis();
         records.add(record);
 
-        digest.update(key.getBytes(StandardCharsets.UTF_8));
-        digest.update((byte) 0);
-        digest.update(raw.getBytes(StandardCharsets.UTF_8));
-        digest.update((byte) 0);
+        if (!isPreMigrationSideRecordKey(key)) {
+            digest.update(key.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(raw.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+        }
 
         if ("vl_orders".equals(key)) parseOrders(uid, raw, orders, allowKeyInitialization);
         else if ("vl_customers".equals(key)) parseCustomers(uid, raw, customers, allowKeyInitialization);
