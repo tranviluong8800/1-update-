@@ -93,7 +93,8 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                 try {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("Không đọc được ảnh đã chọn.")
-                    val encoded = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    val mimeType = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                    val encoded = "data:$mimeType;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
                     main.post {
                         productImageOverride = encoded
                         includeImage = true
