@@ -294,34 +294,6 @@ public final class EmbeddedBrowserManager {
         ViLuongBridgePlugin.emitEmbeddedBrowserEvent(payload);
     }
 
-    /**
-     * Search result pages (Google Search/News and YouTube results) contain many
-     * horizontally scrollable chips/carousels. Their generic overflow containers
-     * must not swallow the app-level tab gesture. These pages are navigation results,
-     * so a deliberate full-width horizontal swipe belongs to the app tab pager.
-     */
-    private boolean isSearchResultsPage() {
-        try {
-            Uri uri = Uri.parse(currentUrl == null ? "" : currentUrl);
-            String host = uri.getHost();
-            String path = uri.getPath();
-            if (host == null) return false;
-            host = host.toLowerCase(Locale.ROOT);
-            path = path == null ? "" : path.toLowerCase(Locale.ROOT);
-            boolean googleHost = host.equals("google.com")
-                || host.endsWith(".google.com")
-                || host.equals("google.com.vn")
-                || host.endsWith(".google.com.vn")
-                || host.equals("news.google.com");
-            if (googleHost && (path.equals("/search") || path.startsWith("/search/"))) return true;
-            return (host.equals("youtube.com") || host.endsWith(".youtube.com")
-                || host.equals("m.youtube.com"))
-                && (path.equals("/results") || path.startsWith("/results/"));
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
     private void dispatchAppTabSwipe(float dx) {
         if (!isVisible || Math.abs(dx) < 1f) return;
         JSObject payload = new JSObject();
@@ -834,22 +806,17 @@ public final class EmbeddedBrowserManager {
                     final float edgeGuard = 24f * density;
                     if (Math.abs(dx) >= 64f * density && Math.abs(dx) > Math.abs(dy) * 1.25f
                         && tabSwipeStartX > edgeGuard && tabSwipeStartX < width - edgeGuard) {
-                        // Google/YouTube search results use horizontal filter chips and
-                        // carousels (e.g. AI Mode, All, Shopping, Images, Videos). Keep every
-                        // horizontal gesture on these pages inside the webpage; app navigation
-                        // remains available through the fixed bottom navigation bar.
-                        if (!isSearchResultsPage()) {
-                            // On ordinary websites, only switch app tabs when the touched
-                            // element and its horizontal ancestors cannot scroll this way.
-                            // Fail open if the page hook is absent or throws.
-                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
-                            evaluateJavascript(canSwitchExpression, value -> {
-                                if (Boolean.TRUE.toString().equals(value)) {
-                                    tabSwipeDispatched = true;
-                                    dispatchAppTabSwipe(dx);
-                                }
-                            });
-                        }
+                        // Use the page's actual touch target and scroll position on every site,
+                        // including Google/YouTube search results. Horizontal chips/carousels
+                        // keep the gesture when they can still scroll in the requested direction;
+                        // otherwise the native app pager receives it.
+                        final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
+                        evaluateJavascript(canSwitchExpression, value -> {
+                            if (Boolean.TRUE.toString().equals(value)) {
+                                tabSwipeDispatched = true;
+                                dispatchAppTabSwipe(dx);
+                            }
+                        });
                     }
                 } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
                     // Multi-touch gestures belong entirely to the webpage; never convert them

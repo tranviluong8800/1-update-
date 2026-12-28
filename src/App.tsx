@@ -1364,6 +1364,12 @@ export default function App() {
   };
 
   const hideBottomNav = () => {
+    // The Web tab keeps its seven-tab navigation visible while browsing.
+    if (activeTabRef.current === 'web') {
+      clearBottomNavIdleTimer();
+      setBottomNavAutoHidden(false);
+      return;
+    }
     clearBottomNavIdleTimer();
     setBottomNavAutoHidden(true);
   };
@@ -1371,6 +1377,8 @@ export default function App() {
   const showBottomNavTemporarily = () => {
     setBottomNavAutoHidden(false);
     clearBottomNavIdleTimer();
+    // Do not auto-hide navigation while the user is reading or scrolling a website.
+    if (activeTabRef.current === 'web') return;
     bottomNavIdleTimerRef.current = window.setTimeout(() => {
       setBottomNavAutoHidden(true);
       bottomNavIdleTimerRef.current = null;
