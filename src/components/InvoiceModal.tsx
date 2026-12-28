@@ -445,8 +445,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               : null;
       const pdfFormat: string | number[] = thermalWidthMm
         ? [thermalWidthMm, Math.max(60, thermalWidthMm * ratio + 8)]
-        : printOptions.paperSize === 'A5' ? 'a5'
-          : printOptions.paperSize === '100x150mm' ? [100, 150] : 'a4';
+        : printOptions.paperSize === 'A7' ? 'a7'
+          : printOptions.paperSize === 'A6' ? 'a6'
+            : printOptions.paperSize === 'A5' ? 'a5'
+              : printOptions.paperSize === '100x150mm' ? [100, 150] : 'a4';
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: pdfFormat });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
@@ -710,7 +712,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="app-card p-3.5 space-y-2.5 border border-white/80">
             <div className="text-xs font-extrabold">Khổ giấy và mẫu in</div>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-              {(['58mm', '80mm', '110mm', 'A5', 'A4', '100x150mm'] as PrintOptionsConfig['paperSize'][]).map((size) => (
+              {(['58mm', '80mm', '110mm', 'A7', 'A6', 'A5', 'A4', '100x150mm'] as PrintOptionsConfig['paperSize'][]).map((size) => (
                 <button key={size} type="button" onClick={() => handleSelectPaperSize(size)}
                   className={`min-h-[38px] rounded-xl border px-2 text-[11px] font-black ${printOptions.paperSize === size ? 'btn-glass-3d border-violet-300' : 'btn-glass-secondary bg-white/85 text-slate-800'}`}>
                   {size}
