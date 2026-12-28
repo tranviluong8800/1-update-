@@ -104,18 +104,22 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(context);
         String cleanRem = remainder != null ? remainder.trim() : "";
         String cleanTrig = (triggerSource != null && !triggerSource.isEmpty()) ? triggerSource : "system_assist";
-        long sessionId = hasOverlay
-            ? FloatingBubbleService.startWakeSession(context, cleanRem, locked, cleanTrig)
-            : 0L;
-
-        NativeWakeRouter.launch(
-            context,
-            cleanRem,
-            locked,
-            cleanTrig,
-            sessionId,
-            !hasOverlay
+        // Always route through the existing overlay service. It owns the one
+        // shared recognition session and posts a tap-to-open fallback if overlay
+        // permission is unavailable or Android rejects the background service start.
+        long sessionId = FloatingBubbleService.startWakeSession(
+            context, cleanRem, locked, cleanTrig
         );
+
+        // With a working overlay, never foreground MainActivity: the caller may be
+        // ChatGPT, Zalo, Chrome, or any other app and must remain visible underneath.
+        // If overlay permission is missing, only use the Activity fallback while
+        // unlocked; never expose app content over the device's secure lock screen.
+        if (!hasOverlay && !locked) {
+            NativeWakeRouter.launch(
+                context, cleanRem, false, cleanTrig, sessionId, true
+            );
+        }
         ViLuongBridgePlugin.emitLockScreenWakeEvent(
             locked,
             !hasOverlay,
