@@ -107,3 +107,48 @@ console.log('React-to-Media3 direct video transport bridge: 4 assertions passed.
 assert.ok(fgs.includes('if (micFgsActive) {') &&
   fgs.includes('FloatingBubbleService.postWakeTapNotification('),
   'The lock-screen bubble must not start a second mic owner when Android denied the microphone foreground-service type.');
+
+
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const assistantMediaStart = assistant.indexOf('const runAssistantMediaRequest = async (');
+const assistantMediaEnd = assistant.indexOf('\n  const speakAndGlow =', assistantMediaStart);
+assert.ok(assistantMediaStart >= 0 && assistantMediaEnd > assistantMediaStart,
+  'Assistant must keep one shared media request path for voice and AI media actions.');
+const assistantMedia = assistant.slice(assistantMediaStart, assistantMediaEnd);
+assert.ok(assistantMedia.includes('playOrSearchMedia(query, kind'),
+  'Assistant music and video requests must enter the shared media search/player router.');
+assert.ok(assistantMedia.includes("kind === 'movie'") && assistantMedia.includes("setMediaViewMode('full')"),
+  'Assistant must preserve video navigation and full music-player opening behavior.');
+
+const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
+const playSearchStart = mediaStore.indexOf('export async function playOrSearchMedia(');
+const playSearchEnd = mediaStore.indexOf('\nexport ', playSearchStart + 10);
+const playSearch = mediaStore.slice(playSearchStart, playSearchEnd > playSearchStart ? playSearchEnd : undefined);
+assert.ok(playSearch.includes('playVideoTrackList(result.playableItems, 0)'),
+  'Assistant video requests with playable results must enter the app video track queue.');
+assert.ok(playSearch.includes('playMusicTrackList(result.playableItems, 0'),
+  'Assistant music requests with playable results must enter the app music track queue.');
+
+const musicEngine = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
+assert.ok(musicEngine.includes('if (isNativeAndroid() && track.fullTrackAudioUrl)') &&
+  musicEngine.includes('nativeStartMusicPlayback({'),
+  'Android assistant music with a verified full audio stream must enter Native Media3.');
+assert.ok(musicEngine.includes('else if (track.youtubeVideoId)') &&
+  musicEngine.includes('official, visible IFrame'),
+  'YouTube-only music must remain on the official IFrame path, not be mislabeled as Media3.');
+
+const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+assert.ok(videoEngine.includes('if (isNativeAndroid() && track.directPlaybackUrl)') &&
+  videoEngine.includes('nativeOpenVideoPlayer({'),
+  'Android assistant video with a verified direct stream must enter Native Media3.');
+assert.ok(videoEngine.includes('if (!track.youtubeVideoId)') &&
+  videoEngine.includes('loadYouTubeIframeApi()'),
+  'YouTube-only video must use the official IFrame fallback and not claim Native Media3 playback.');
+
+const nativeMedia = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+assert.ok(nativeMedia.includes('ACTION_START_VIDEO') && nativeMedia.includes('startDirectVideo(intent)'),
+  'Direct video must be accepted by the shared Native Media3 service.');
+assert.ok(nativeMedia.includes('startMusicQueue(intent)') &&
+  nativeMedia.includes('replaceQueue(accepted, mediaItems, queueIndex, "music", true)'),
+  'Authorized full music tracks must be started by the shared Native Media3 service.');
+console.log('Assistant music/video to Media3 routing: 8 assertions passed.');
