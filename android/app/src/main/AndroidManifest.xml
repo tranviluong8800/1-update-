@@ -160,10 +160,6 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
@@ -174,14 +170,19 @@
             </intent-filter>
         </activity>
 
-        <!-- Native Google/Firebase sign-in entry for the native-only migration. -->
+        <!-- Native Google/Firebase sign-in is the APK entry point. React remains the business UI after authentication. -->
         <activity
             android:name=".NativeLoginActivity"
             android:label="VĨ LƯƠNG BUSINESS · Đăng nhập"
             android:theme="@style/AppTheme.NoActionBar"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
-            android:exported="false" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!-- One-time invisible localStorage-to-Room migration; never used after success. -->
         <activity
