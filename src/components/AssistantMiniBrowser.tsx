@@ -1730,7 +1730,7 @@ export const AssistantMiniBrowser = forwardRef<
       try {
         voiceRecRef.current?.stop();
       } catch {
-        // Ignore stop errors
+        // Ignore stop errors; the native coordinator still owns final cleanup.
       }
       voiceRecRef.current = null;
       setVoiceListening(false);
@@ -1739,25 +1739,31 @@ export const AssistantMiniBrowser = forwardRef<
       audioTaskManager.releaseSpeechSession('web-search');
       return;
     }
-    const audioState = audioTaskManager.getSnapshot();
-    if (audioState.isListening || audioState.isAssistantSpeaking || audioState.isNotificationSpeaking || audioState.isAlertTtsSpeaking) {
-      showFloatingToast({ severity: 'warning', title: 'Micro đang bận', message: 'Trợ lý hoặc đọc thông báo đang sử dụng âm thanh. Hãy đợi xong rồi tìm kiếm bằng giọng nói.' });
-      return;
-    }
+
+    // The native AudioCoordinator is the single microphone arbiter on Android.
+    // Do not reject merely because the background wake recorder or a TTS channel
+    // is active: native recognition safely pauses/releases wake capture, stops
+    // assistant TTS, and waits for notification TTS + its echo tail before start.
     if (!audioTaskManager.tryAcquireSpeechSession('web-search')) {
-      showFloatingToast({ severity: 'warning', title: 'Micro đang được sử dụng', message: 'Hãy kết thúc phiên nghe hiện tại trước khi tìm kiếm Web.' });
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Micro đang được sử dụng',
+        message: 'Trợ lý đang có phiên nghe lệnh. Hãy kết thúc phiên đó rồi thử lại.',
+      });
       return;
     }
+
     const Ctor = createUnifiedSpeechRecCtor();
     if (!Ctor) {
       audioTaskManager.releaseSpeechSession('web-search');
       showFloatingToast({
         severity: 'warning',
-        title: 'Chưa hỗ trợ micro trình duyệt',
-        message: 'Hãy dùng nút Mic chính của Trợ lý hoặc nhập từ khóa bằng bàn phím.',
+        title: 'Không khởi tạo được micro',
+        message: 'Thiết bị chưa có dịch vụ nhận dạng giọng nói. Kiểm tra quyền Micro và dịch vụ Speech Recognition của Android.',
       });
       return;
     }
+
     try {
       addressInputRef.current?.blur();
       setKeyboardInputFocused(false);
@@ -1766,49 +1772,68 @@ export const AssistantMiniBrowser = forwardRef<
       rec.continuous = false;
       rec.interimResults = true;
       let latest = '';
-      audioTaskManager.beginListening(true);
-      audioTaskManager.setVoiceMicStage('MIC_STARTED');
+      let finalTranscript = '';
+      let finishedWithError = false;
+
       rec.onresult = (ev) => {
-        let txt = '';
+        let transcript = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          txt += ev.results[i]?.[0]?.transcript || '';
-          if (ev.results[i]?.isFinal) {
-            latest = txt.trim();
-          }
+          const item = ev.results[i];
+          transcript += item?.[0]?.transcript || '';
+          if (item?.isFinal) finalTranscript = transcript.trim();
         }
-        if (txt.trim()) {
-          latest = txt.trim();
+        if (transcript.trim()) {
+          latest = transcript.trim();
           const cur = activeTabRef.current;
-          if (cur) {
-            updateTab(cur.id, (prev) => ({ ...prev, inputValue: latest }));
-          }
+          if (cur) updateTab(cur.id, (prev) => ({ ...prev, inputValue: latest }));
         }
       };
-      rec.onerror = () => {
+      rec.onerror = (event) => {
+        finishedWithError = true;
         setVoiceListening(false);
         voiceRecRef.current = null;
         audioTaskManager.endListening();
         audioTaskManager.setVoiceMicStage('IDLE');
         audioTaskManager.releaseSpeechSession('web-search');
+        const code = String(event?.error || 'unknown');
+        const message =
+          code === 'not-allowed'
+            ? 'Chưa được cấp quyền Micro cho ứng dụng. Hãy cấp quyền Micro trong Cài đặt Android.'
+            : code === 'audio-capture'
+              ? 'Micro đang bị ứng dụng khác chiếm dụng. Hãy đóng phiên ghi âm khác rồi thử lại.'
+              : code === 'no-speech'
+                ? 'Chưa nghe rõ giọng nói. Anh thử nói gần micro và nói lại.'
+                : code === 'aborted'
+                  ? 'Phiên nghe bị dừng do xung đột micro. Hãy thử lại.'
+                  : (event?.message || 'Không thể nhận dạng giọng nói. Kiểm tra dịch vụ Speech Recognition.');
+        showFloatingToast({ severity: 'warning', title: 'Tìm kiếm bằng giọng nói', message });
       };
       rec.onend = () => {
         setVoiceListening(false);
-        voiceRecRef.current = null;
+        if (voiceRecRef.current === rec) voiceRecRef.current = null;
         audioTaskManager.endListening();
         audioTaskManager.setVoiceMicStage('IDLE');
         audioTaskManager.releaseSpeechSession('web-search');
-        if (latest.trim()) {
-          runSearch(latest.trim());
-        }
+        const query = finalTranscript || (!finishedWithError ? latest : '');
+        if (query.trim()) runSearch(query.trim());
       };
+
       voiceRecRef.current = rec;
       setVoiceListening(true);
+      audioTaskManager.beginListening(true);
+      audioTaskManager.setVoiceMicStage('MIC_STARTED');
       rec.start();
-    } catch {
+    } catch (error) {
       setVoiceListening(false);
+      voiceRecRef.current = null;
       audioTaskManager.endListening();
       audioTaskManager.setVoiceMicStage('IDLE');
       audioTaskManager.releaseSpeechSession('web-search');
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Không mở được micro',
+        message: error instanceof Error && error.message ? error.message : 'Khởi động nhận dạng giọng nói thất bại. Hãy thử lại.',
+      });
     }
   }, [runSearch, updateTab, voiceListening]);
 
