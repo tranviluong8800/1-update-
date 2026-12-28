@@ -29,10 +29,13 @@ assert.match(engine, /if \(!track\.youtubeVideoId\)[\s\S]*?return;[\s\S]*?loadYo
   'YouTube IDs must remain on the official IFrame path rather than being converted to unsupported ExoPlayer URLs.');
 assert.match(bridge, /export async function nativeOpenVideoPlayer[\s\S]*?ViLuongBridge\.openNativeVideoPlayer\(options\)/,
   'React must launch native video through the typed Capacitor bridge.');
-assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?new Intent\(activity, NativeVideoPlayerActivity\.class\)[\s\S]*?activity\.startActivity\(playerIntent\)/,
-  'The bridge must launch the full Native Media3 player Activity for direct video.');
-assert.match(activity, /openIncomingDirectMedia\(getIntent\(\)\)[\s\S]*?vl\.media\.URL[\s\S]*?startForegroundService\(serviceIntent\)/,
-  'The Native Activity must start the shared Media3 service from the direct stream metadata.');
+assert.match(plugin, /public void openNativeVideoPlayer\(PluginCall call\)[\s\S]*?startForegroundService\(serviceIntent\)[\s\S]*?call\.resolve\(result\)/,
+  'The bridge must start the native Media3 service while keeping the existing React player screen.');
+assert.doesNotMatch(
+  plugin.slice(plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)'), plugin.indexOf('public void updateNativeVideoSurface(PluginCall call)')),
+  /NativeVideoPlayerActivity\.class|startActivity\(/,
+  'In-app playback must not replace the existing React UI with a separate Activity.'
+);
 assert.match(plugin, /public void updateNativeVideoSurface\(PluginCall call\)[\s\S]*?updateNativeVideoSurface\(/,
   'The bridge must position the native video texture over the current React viewport.');
 assert.match(surfaceLayout, /app:surface_type="texture_view"[\s\S]*?app:use_controller="false"/,
@@ -57,10 +60,8 @@ assert.match(service, /ACTION_TRANSLATION_SETTINGS[\s\S]*?applyTranslationSettin
   'Translation enablement and translated-voice gain must be controlled by the running background service.');
 assert.match(translation, /NativeAssistantEngine\.completeConfiguredSlot[\s\S]*?translateWebTextToVietnamese[\s\S]*?synthesizeToFile[\s\S]*?MediaPlayer[\s\S]*?setVolume\(voiceVolume, voiceVolume\)/,
   'Subtitle translation must use the configured AI provider, Vietnamese TTS and an independently adjustable voice output.');
-assert.match(activity, /Dịch phụ đề sang tiếng Việt[\s\S]*?addMixVolumeControl\("Tiếng gốc"[\s\S]*?addMixVolumeControl\("Giọng dịch"/,
-  'The native player must expose a translation toggle and separate original/translated audio sliders.');
-assert.match(activity, /showSubtitleMenu\(\)[\s\S]*?TRACK_TYPE_TEXT[\s\S]*?setTrackSelectionParameters/,
-  'Users must be able to select an embedded subtitle track for translation.');
+assert.doesNotMatch(activity, /Dịch phụ đề sang tiếng Việt|addMixVolumeControl\(/,
+  'The standalone file player appearance must remain unchanged by the in-app Media3 integration.');
 assert.match(service, /videoTranslationEngine\.release\(\)[\s\S]*?oldPlayer\.release\(\)/,
   'The translation TTS pipeline must be released with the Media3 service lifecycle.');
 
