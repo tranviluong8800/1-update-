@@ -51,7 +51,12 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
             boolean shouldRun = assistantNeedsService || notificationReaderNeedsService;
             if (shouldRun) {
                 Intent svc = new Intent(this, AiForegroundService.class);
-                svc.setAction(AiForegroundService.ACTION_KEEP_NOTIF_ALIVE);
+                // onReady() is invoked by Android for the currently selected VoiceInteractionService.
+                // Use the voice-interaction start path so Android 14+ can grant the microphone
+                // FGS while-in-use exemption; ACTION_KEEP_NOTIF_ALIVE intentionally starts only
+                // the mediaPlayback type and therefore cannot keep the wake-word mic alive.
+                svc.setAction(AiForegroundService.ACTION_START_MIC_FROM_VOICE_INTERACTION);
+                svc.putExtra("vl_voice_wake_start_bubble", false);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(svc);
                 } else {
