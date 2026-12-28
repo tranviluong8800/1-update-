@@ -788,7 +788,8 @@ public class NativeDataMigrationPlugin extends Plugin {
         state.inventoryCount = inventory.size();
         state.checksum = checksum;
         state.updatedAt = System.currentTimeMillis();
-        state.verified = true;
+        // verified remains false until encrypted Room rows have been read back
+        // and the complete snapshot checksum and typed row counts match.
 
         db.runInTransaction(() -> {
             // Re-check under the same Room write lock as publication. Native CRUD
@@ -799,6 +800,16 @@ public class NativeDataMigrationPlugin extends Plugin {
             dao.clearOrders(uid); dao.insertOrders(orders);
             dao.clearCustomers(uid); dao.insertCustomers(customers);
             dao.clearInventory(uid); dao.insertInventory(inventory);
+            try {
+                verifyPublishedSnapshot(uid, dao, records.size(), orders.size(),
+                    customers.size(), inventory.size(), checksum);
+            } catch (Exception verificationError) {
+                throw new IllegalStateException(
+                    "Room read-back verification failed; migration transaction rolled back.",
+                    verificationError
+                );
+            }
+            state.verified = true;
             dao.saveMigrationState(state);
             dao.clearStaging(uid);
         });
@@ -813,6 +824,61 @@ public class NativeDataMigrationPlugin extends Plugin {
         result.put("checksum", checksum);
         result.put("updatedAt", state.updatedAt);
         return result;
+    }
+
+    /**
+     * Verify encrypted Room rows before marking the one-time migration complete.
+     * A successful insert/transaction alone does not prove that payloads decrypt
+     * or that the published snapshot is complete.
+     */
+    private void verifyPublishedSnapshot(
+        String uid,
+        NativeMigrationDao dao,
+        int expectedRecordCount,
+        int expectedOrderCount,
+        int expectedCustomerCount,
+        int expectedInventoryCount,
+        String expectedChecksum
+    ) throws Exception {
+        List<NativeRecordEntity> published = dao.getRecords(uid);
+        if (published.size() != expectedRecordCount
+                || dao.countOrders(uid) != expectedOrderCount
+                || dao.countCustomers(uid) != expectedCustomerCount
+                || dao.countInventory(uid) != expectedInventoryCount) {
+            throw new IllegalStateException("Số lượng bản ghi Room sau ghi không khớp snapshot nguồn.");
+        }
+
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        String previousKey = null;
+        for (NativeRecordEntity row : published) {
+            if (row == null || row.recordKey == null || row.recordKey.trim().isEmpty()
+                    || row.recordKey.equals(previousKey)) {
+                throw new IllegalStateException("Room read-back chứa khóa dữ liệu rỗng hoặc trùng.");
+            }
+            String raw = row.payloadIv == null || row.payloadIv.isEmpty()
+                ? row.payloadJson
+                : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+            digest.update(row.recordKey.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(raw.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            previousKey = row.recordKey;
+        }
+        if (!expectedChecksum.equals(toHex(digest.digest()))) {
+            throw new IllegalStateException("Checksum Room read-back không khớp snapshot nguồn.");
+        }
+
+        // Authenticate every typed business payload as well, not only its generic
+        // snapshot copy, so a corrupt typed ciphertext rolls back the transaction.
+        for (NativeOrderEntity row : dao.getOrders(uid)) {
+            NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+        }
+        for (NativeCustomerEntity row : dao.getCustomers(uid)) {
+            NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+        }
+        for (NativeInventoryEntity row : dao.getInventory(uid)) {
+            NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+        }
     }
 
     private void addCompletedRecord(String uid, String key, String raw,
