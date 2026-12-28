@@ -2,6 +2,9 @@ package com.viluong.ai.business
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -74,6 +77,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     var showFragileNotice by remember { mutableStateOf(true) }
     var includeSignature by remember { mutableStateOf(true) }
     var includeImage by remember { mutableStateOf(true) }
+    var productImageOverride by remember { mutableStateOf("") }
     var includeBankLogo by remember { mutableStateOf(true) }
     var wifiPrinterName by remember { mutableStateOf("") }
     var wifiPrinterIp by remember { mutableStateOf("") }
@@ -83,6 +87,24 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     var printStatus by remember { mutableStateOf("") }
     var templateMenuOpen by remember { mutableStateOf(false) }
     var lastResultToken by remember { mutableStateOf("") }
+    val productImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            executor.execute {
+                try {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Không đọc được ảnh đã chọn.")
+                    val encoded = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    main.post {
+                        productImageOverride = encoded
+                        includeImage = true
+                        printStatus = "Đã chọn ảnh máy thay thế cho đơn này."
+                    }
+                } catch (failure: Exception) {
+                    main.post { printStatus = failure.message ?: "Không đọc được ảnh đã chọn." }
+                }
+            }
+        }
+    }
 
     fun loadOrders() {
         loading = true
@@ -212,6 +234,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             .put("customWidthMm", when (paperSize) { "58mm" -> 58; "110mm" -> 110; else -> 80 })
             .put("copies", copies)
             .put("includeImage", includeImage)
+            .put("productImageOverride", productImageOverride)
             .put("includeSignature", includeSignature)
             .put("includeBankLogo", includeBankLogo)
             .put("fields", fields)
@@ -369,6 +392,16 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                         .put("includeImage", includeImage)
                                         .put("includeBankLogo", includeBankLogo))
                                 })
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(onClick = { productImagePicker.launch("image/*") }) {
+                                    Text("Chọn ảnh máy khác")
+                                }
+                                if (productImageOverride.isNotBlank()) {
+                                    OutlinedButton(onClick = { productImageOverride = "" }) {
+                                        Text("Dùng ảnh trong đơn")
+                                    }
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Logo ngân hàng", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
