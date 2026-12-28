@@ -1300,6 +1300,15 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
         }
+        try {
+            // Android edge-swipe Back must navigate the active in-app WebView
+            // before the Activity is allowed to close.
+            if (EmbeddedBrowserManager.getInstance().goBackSyncState()) {
+                return;
+            }
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Could not route Back to embedded browser", error);
+        }
         super.onBackPressed();
     }
 }
