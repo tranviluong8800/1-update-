@@ -49,6 +49,9 @@ assert.ok(app.includes('.template-shipping_cod_label .invoice-copy'), 'COD shipp
 assert.ok(app.includes('.template-showroom_luxury .invoice-header h1,.template-modern_gradient .invoice-header h1,.template-dark_monochrome .invoice-header h1{color:#fff}'), 'Dark and gradient invoice templates must keep the title readable on dark headers.');
 
 assert.ok(bridge.includes('copies?: number;'), 'The Native Wi-Fi bridge must accept a copy count.');
+
+const invoiceModal = readFileSync('src/components/InvoiceModal.tsx', 'utf8');
+const bluetoothModal = readFileSync('src/components/BluetoothPrintModal.tsx', 'utf8');
 assert.ok(printer.includes("id: 'thermal_k58_bold'") && printer.includes("id: 'thermal_k58_photo'") && printer.includes("id: 'thermal_k110_photo'"), 'Web invoice library must include bold K58, photo K58 and photo K110 templates.');
 assert.ok(printer.includes('0x1d, 0x76, 0x30'), 'Thermal image templates must encode product photos as ESC/POS raster data.');
 assert.ok(printer.includes('k58EmphasisOn'), 'K58 thermal output must enable bold and increased text height.');
@@ -57,9 +60,6 @@ assert.ok(bluetoothModal.includes("id: '110mm'"), 'Printer setup must expose the
 assert.ok(invoiceModal.includes('Chọn ảnh khác') && invoiceModal.includes('productImageOverride'), 'Invoice preview must allow replacing the order product photo.');
 assert.ok(invoiceModal.includes('Mẫu tự thiết kế của anh') && printer.includes('vl_custom_invoice_layouts_v1'), 'Users must be able to save and reuse custom invoice layouts.');
 assert.ok(invoiceModal.includes("paperSize === '110mm'") && app.includes("options.paperSize === '110mm'"), 'The 110mm paper size must be respected by preview and Android Print Manager.');
-
-const invoiceModal = readFileSync('src/components/InvoiceModal.tsx', 'utf8');
-const bluetoothModal = readFileSync('src/components/BluetoothPrintModal.tsx', 'utf8');
 assert.ok(invoiceModal.includes('h-[100dvh]') && invoiceModal.includes('flex flex-col overflow-hidden'), 'Invoice preview must occupy the full device viewport.');
 assert.ok(invoiceModal.includes('pt-[var(--content-safe-top,44px)]'), 'Invoice preview content must start below the Android status-bar safe area.');
 const filePrintModal = readFileSync('src/components/FilePrintModal.tsx', 'utf8');
