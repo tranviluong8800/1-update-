@@ -89,9 +89,9 @@ assert.ok(nativeLoginActivity.includes('android.intent.category.LAUNCHER')
 const openTabAt = shell.indexOf('fun openMainAppTab(');
 const openTabEnd = shell.indexOf('\n    }', openTabAt);
 const openTab = shell.slice(openTabAt, openTabEnd);
-assert.ok(openTab.includes('else MainActivity::class.java')
-  && !openTab.includes('else NativeLoginActivity::class.java'),
-  'Unauthenticated notification/deep-link entry must open React login/onboarding instead of the parallel Compose login UI.');
+assert.ok(openTab.includes('else NativeLoginActivity::class.java')
+  && !openTab.includes('else MainActivity::class.java'),
+  'Unauthenticated notification/deep-link entry must open Native Google/Firebase login.');
 const migrationActivity = activityBlocks.find(block => block.includes('android:name=".NativeDataMigrationActivity"')) || '';
 assert.ok(migrationActivity.includes('android:exported="false"'),
   'The legacy data migration trampoline must remain non-exported.');
