@@ -721,46 +721,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </button>
           </div>
 
-          {showTemplatePicker && (
-          {/* Selectable 20 Invoice Templates Strip */}
-          <div className="app-card p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold">
-                Chọn mẫu đơn in ({Math.max(1, INVOICE_TEMPLATES.findIndex((t) => t.id === activeTemplateId) + 1)}/20):
-              </span>
-              <span className="text-[11px] font-bold app-text-muted truncate">
-                {INVOICE_TEMPLATES.find((t) => t.id === activeTemplateId)?.description}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              {INVOICE_TEMPLATES.map((tpl) => {
-                const isSelected = activeTemplateId === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => handleSelectTemplate(tpl.id)}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-extrabold whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-all ${
-                      isSelected
-                        ? 'btn-glass-3d shadow-md ring-2 ring-white/90'
-                        : 'btn-glass-secondary bg-white/85 text-slate-900'
-                    }`}
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/80"
-                      style={{ backgroundColor: tpl.accentHex }}
-                    />
-                    <span>{tpl.shortLabel}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-900/10 text-[9px] font-black">
-                      {tpl.paperBadge}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
-          )}
 
           {savedPdfName && (
             <div className="app-card p-3 flex items-center justify-between gap-2 border border-emerald-300/70">
@@ -880,6 +841,47 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           )}
         </div>
         )}
+
+                  {showTemplatePicker && (
+            <>
+          <div className="app-card p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold">
+                Chọn mẫu đơn in ({Math.max(1, INVOICE_TEMPLATES.findIndex((t) => t.id === activeTemplateId) + 1)}/20):
+              </span>
+              <span className="text-[11px] font-bold app-text-muted truncate">
+                {INVOICE_TEMPLATES.find((t) => t.id === activeTemplateId)?.description}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {INVOICE_TEMPLATES.map((tpl) => {
+                const isSelected = activeTemplateId === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => handleSelectTemplate(tpl.id)}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-extrabold whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-all ${
+                      isSelected
+                        ? 'btn-glass-3d shadow-md ring-2 ring-white/90'
+                        : 'btn-glass-secondary bg-white/85 text-slate-900'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/80"
+                      style={{ backgroundColor: tpl.accentHex }}
+                    />
+                    <span>{tpl.shortLabel}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-900/10 text-[9px] font-black">
+                      {tpl.paperBadge}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            </div>
+            </>
+          )}
 
         {/* Exact A4 / A5 / Thermal Print Sheet (Captured by html2canvas & window.print, crisp white background) */}
         <div
