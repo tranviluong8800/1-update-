@@ -75,6 +75,8 @@ assert.ok(database.includes('APP_CONTEXT = context.getApplicationContext()'),
   'Room singleton must retain application context for safe worker scheduling.');
 assert.ok(repository.includes('NativeDriveSyncScheduler.requestSync(NativeBusinessDatabase.applicationContext())'),
   'Successful native CRUD persistence must enqueue a Drive backup.');
+assert.ok(drivePlugin.includes('NativeDriveSyncScheduler.requestSync(getContext())'),
+  'Restoring a valid existing token must queue the current Room snapshot immediately after upgrade.');
 assert.ok(drivePlugin.includes('if (!token.isEmpty())') && drivePlugin.includes('NativeDriveSyncScheduler.schedulePeriodic(getContext())'),
   'Existing users with a restored valid Keystore token must receive periodic sync after upgrade.');
 assert.ok(drivePlugin.includes('NativeDriveSyncScheduler.schedulePeriodic(getContext())')
@@ -83,4 +85,4 @@ assert.ok(drivePlugin.includes('NativeDriveSyncScheduler.schedulePeriodic(getCon
 assert.ok(migration.includes('NativeDriveSyncScheduler.requestSync(getContext())'),
   'Successful legacy Room migration and localStorage-to-Room sync must enqueue backup.');
 
-console.log('Native WorkManager Drive backup: 32 assertions passed.');
+console.log('Native WorkManager Drive backup: 33 assertions passed.');
