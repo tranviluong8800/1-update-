@@ -127,7 +127,12 @@ jobs:
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
-          echo "no" | avdmanager create avd -n media3-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
+          # avdmanager and emulator must resolve the AVD from the same directory.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd -n media3-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2 -p "$ANDROID_AVD_HOME/media3-api35.avd" --force
+          test -s "$ANDROID_AVD_HOME/media3-api35.ini"
+          emulator -list-avds | grep -Fx media3-api35
           adb start-server
           emulator -avd media3-api35 -port 5554 -no-window -gpu swiftshader_indirect \
             -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none \
