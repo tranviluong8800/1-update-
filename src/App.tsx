@@ -1773,7 +1773,6 @@ export default function App() {
         }
       } finally {
         refreshInFlight = false;
-        nativeShellOpeningRef.current = false;
       }
     };
     window.addEventListener('vl:native-shell-open', handleNativeShellOpen);
