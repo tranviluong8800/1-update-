@@ -3401,7 +3401,6 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     if (micPaused) {
       onResumeMic?.();
     }
-    if (!audioTaskManager.tryAcquireSpeechSession('assistant')) return;
     const SpeechRec = createUnifiedSpeechRecCtor();
 
     if (!SpeechRec) {
@@ -3425,6 +3424,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       await requestAecMicrophone();
     }
 
+    if (!audioTaskManager.tryAcquireSpeechSession('assistant')) return;
     audioTaskManager.beginListening(Boolean(opts?.fromWakeWord) || true);
     audioTaskManager.setVoiceMicStage('MIC_STARTED');
 
