@@ -58,14 +58,23 @@ public final class NativeDriveBackupWorker extends Worker {
 
             NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getApplicationContext());
             NativeMigrationDao dao = database.migrationDao();
-            List<NativeRecordEntity> records = dao.getRecords(uid);
             if (dao.countOrders(uid) == 0 && dao.countCustomers(uid) == 0
-                && dao.countInventory(uid) == 0 && records.isEmpty()) {
+                && dao.countInventory(uid) == 0 && dao.getRecords(uid).isEmpty()) {
                 Log.i(TAG, "Skipping Drive backup because this account has no published Room snapshot yet.");
                 return Result.success();
             }
             NativeSalesRepository repository = new NativeSalesRepository(database);
-            JSONObject snapshot = buildSnapshot(uid, repository, records);
+            // Read every dataset under one Room transaction to avoid mixed-version snapshots.
+            final JSONObject[] snapshotHolder = new JSONObject[1];
+            database.runInTransaction(() -> {
+                try {
+                    snapshotHolder[0] = buildSnapshot(uid, repository, dao.getRecords(uid));
+                } catch (Exception error) {
+                    throw new IllegalStateException("Could not create a consistent Room backup snapshot.", error);
+                }
+            });
+            JSONObject snapshot = snapshotHolder[0];
+            if (snapshot == null) throw new IllegalStateException("Room backup snapshot was not created.");
             byte[] bytes = snapshot.toString().getBytes(StandardCharsets.UTF_8);
             if (bytes.length == 0 || bytes.length > MAX_BACKUP_BYTES) {
                 Log.w(TAG, "Background backup skipped: snapshot is empty or exceeds the 24 MB limit.");
