@@ -26,6 +26,9 @@ public class BootCompletedReceiver extends BroadcastReceiver {
                 // Run the one-time legacy notification-cache migration immediately after
                 // package replacement, before Android's next scheduled app-data backup.
                 if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                    // In-place APK updates kill the old process without the AudioRecord worker's
+                    // normal finally block. Do not mistake that expected shutdown for a crash.
+                    AiForegroundService.prepareForPackageReplacement(safeContext);
                     NotificationReaderService.migrateLegacyRecentNotificationPrefs(safeContext);
                 }
 
