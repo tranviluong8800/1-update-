@@ -75,10 +75,9 @@ public final class NativeBrowserCommandRouter {
 
     private static double money(String raw, String unit) {
         if (raw == null) return 0;
-        String digits = raw.replaceAll("[^0-9]", "");
-        if (digits.isEmpty()) return 0;
+        String cleaned = raw.replace(".", "").replace(",", ".").trim();
         try {
-            double value = Double.parseDouble(digits);
+            double value = Double.parseDouble(cleaned);
             String u = unit == null ? "" : norm(unit);
             if (u.startsWith("tr") || u.equals("cu")) value *= 1_000_000d;
             else if (u.equals("k") || u.startsWith("ngh") || u.startsWith("ngan")) value *= 1_000d;
