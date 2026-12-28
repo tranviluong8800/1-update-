@@ -17,7 +17,7 @@ const shell = readFileSync(
 );
 
 const tabHandlerStart = app.indexOf('const handleNativeTabSelect = (tabId: TabId) =>');
-const tabHandlerEnd = app.indexOf('// Android\\'s native service is the sole owner', tabHandlerStart);
+const tabHandlerEnd = app.indexOf("// Android's native service is the sole owner", tabHandlerStart);
 const tabHandler = app.slice(tabHandlerStart, tabHandlerEnd);
 assert.ok(tabHandler.includes('handleSelectTab(tabId);'),
   'Web and Assistant navigation must select tabs inside the original React shell.');
