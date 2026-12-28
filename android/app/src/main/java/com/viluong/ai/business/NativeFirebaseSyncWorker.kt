@@ -72,10 +72,12 @@ internal class NativeFirebaseSyncWorker(
         val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val lastSyncAt = prefs.getLong("last_sync_$uid", 0L)
         if (!remote.exists()) {
-            if (localHasData) {
+            val uploadedAt = if (localHasData) {
                 upload(document, uid, localOrders, localCustomers, localInventory, null)
+            } else {
+                System.currentTimeMillis()
             }
-            markSynced(uid, System.currentTimeMillis(), "Đã hoàn tất lượt đồng bộ Firebase đầu tiên.")
+            markSynced(uid, uploadedAt, "Đã hoàn tất lượt đồng bộ Firebase đầu tiên.")
             return
         }
 
@@ -102,11 +104,10 @@ internal class NativeFirebaseSyncWorker(
             return
         }
         if (localChanged) {
-            upload(document, uid, localOrders, localCustomers, localInventory, remoteUpdatedAt)
-            // Persist the version actually uploaded, not wall-clock time after upload.
-            // A local edit made during the network request then remains newer and is
-            // detected by the next worker instead of being accidentally marked synced.
-            markSynced(uid, localUpdatedAt, "Đã tải dữ liệu Room lên Firebase.")
+            val uploadedAt = upload(document, uid, localOrders, localCustomers, localInventory, remoteUpdatedAt)
+            // Record Firestore's exact version timestamp. Using the older Room write
+            // time would make our own upload look like a remote-only change next run.
+            markSynced(uid, uploadedAt, "Đã tải dữ liệu Room lên Firebase.")
         } else if (remoteChanged || !localHasData) {
             val orders = readArray(remote.get("orders"))
             val customers = readArray(remote.get("customers"))
@@ -130,11 +131,12 @@ internal class NativeFirebaseSyncWorker(
         customers: List<JSONObject>,
         inventory: List<JSONObject>,
         expectedRemoteUpdatedAt: Long?
-    ) {
+    ): Long {
+        val uploadedAt = System.currentTimeMillis()
         val payload = hashMapOf<String, Any?>(
             "schemaVersion" to 1,
             "uid" to uid,
-            "updatedAt" to System.currentTimeMillis(),
+            "updatedAt" to uploadedAt,
             "orders" to orders.map { jsonObjectToMap(it) },
             "customers" to customers.map { jsonObjectToMap(it) },
             "inventory" to inventory.map { jsonObjectToMap(it) }
@@ -158,6 +160,7 @@ internal class NativeFirebaseSyncWorker(
             null
         }
         Tasks.await(transaction, 60, TimeUnit.SECONDS)
+        return uploadedAt
     }
 
     private fun readArray(value: Any?): JSONArray {
