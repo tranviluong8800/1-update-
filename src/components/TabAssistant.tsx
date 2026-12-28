@@ -1217,7 +1217,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
     return {
       customerName: draft.customerName || 'Khách mới',
-      phone: draft.phone || '0900000000',
+      phone: draft.phone || '',
       address: draft.address || '',
       productName: draft.productName || 'Máy',
       productImage: draft.productImage,
