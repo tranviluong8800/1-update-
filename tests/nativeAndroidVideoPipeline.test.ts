@@ -71,7 +71,7 @@ assert.match(translation, /pendingSynthesizedFiles[\s\S]*?onSynthesisCompleted\(
 assert.match(service, /case "volume":[\s\S]*?originalVideoVolume = nextVolume[\s\S]*?case "duck":[\s\S]*?originalVideoVolume : 1f[\s\S]*?case "unduck":[\s\S]*?originalVideoVolume : 1f/,
   'Ducking and volume changes must preserve the independent original-video gain.');
 assert.ok(tabWeb.includes('nativeSetVideoTranslationSettings')
-  && tabWeb.includes('Dịch phụ đề sang tiếng Việt')
+  && tabWeb.includes('Dịch lời thoại sang tiếng Việt')
   && tabWeb.includes('Tiếng gốc')
   && tabWeb.includes('Giọng dịch'),
   'Expose translation enablement and independent original/translated gains inside the existing React video menu.');
