@@ -83,6 +83,94 @@ public final class NativeAssistantPlugin extends Plugin {
         }
     }
 
+    /**
+     * Build assistant context from verified, UID-scoped encrypted Room data.
+     * If the first migration snapshot is not verified, React keeps its existing
+     * context path rather than treating an incomplete Room mirror as authoritative.
+     */
+    @PluginMethod
+    public void buildAssistantTurnPromptFromRoom(PluginCall call) {
+        String requestedUid = call.getString("uid", "").trim();
+        String authenticatedUid = currentFirebaseUid();
+        String message = call.getString("message", "");
+        if (requestedUid.isEmpty() || authenticatedUid.isEmpty()
+            || !authenticatedUid.equals(requestedUid)) {
+            JSObject unavailable = new JSObject();
+            unavailable.put("ready", false);
+            call.resolve(unavailable);
+            return;
+        }
+        NativeSalesRepository.sharedExecutor().execute(() -> {
+            try {
+                NativeBusinessDatabase db = NativeBusinessDatabase.getInstance(getContext().getApplicationContext());
+                NativeMigrationDao dao = db.migrationDao();
+                NativeMigrationStateEntity migration = dao.getMigrationState(requestedUid);
+                if (migration == null || !migration.verified || dao.countStaging(requestedUid) != 0) {
+                    JSObject unavailable = new JSObject();
+                    unavailable.put("ready", false);
+                    call.resolve(unavailable);
+                    return;
+                }
+
+                NativeSalesRepository repository = new NativeSalesRepository(db);
+                java.text.SimpleDateFormat utcDate = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+                utcDate.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                String todayUtc = utcDate.format(new java.util.Date());
+
+                long revenueToday = 0L;
+                long totalDebt = 0L;
+                for (JSONObject order : repository.orders(requestedUid)) {
+                    String createdAt = order.optString("createdAt", "");
+                    if (createdAt.length() >= 10 && todayUtc.equals(createdAt.substring(0, 10))) {
+                        revenueToday += Math.round(order.optDouble("totalPrice", 0d));
+                    }
+                    totalDebt += Math.round(Math.max(0d, order.optDouble("remainingAmount", 0d)));
+                }
+
+                long stockCount = 0L;
+                for (JSONObject item : repository.inventory(requestedUid)) {
+                    stockCount += Math.round(item.optDouble("stock", 0d));
+                }
+
+                org.json.JSONArray customerRows = new org.json.JSONArray();
+                for (JSONObject customer : repository.customers(requestedUid)) {
+                    if (customerRows.length() >= 30) break;
+                    customerRows.put(new JSONObject()
+                        .put("name", customer.optString("name", ""))
+                        .put("phone", customer.optString("phone", "")));
+                }
+
+                JSONObject request = new JSONObject()
+                    .put("message", message)
+                    .put("totalRevenueToday", revenueToday)
+                    .put("totalDebt", totalDebt)
+                    .put("stockCount", stockCount)
+                    .put("customers", customerRows);
+                JSONObject result = NativeAssistantTurnPromptBuilder.build(request);
+                result.put("ready", true);
+                call.resolve(new JSObject(result.toString()));
+            } catch (Throwable error) {
+                android.util.Log.w("NativeAssistant", "Room context unavailable (" + error.getClass().getSimpleName() + ").");
+                JSObject unavailable = new JSObject();
+                unavailable.put("ready", false);
+                call.resolve(unavailable);
+            }
+        });
+    }
+
+    /** Match caller-supplied UID to the native Firebase Authentication session. */
+    private String currentFirebaseUid() {
+        try {
+            Class<?> authClass = Class.forName("com.google.firebase.auth.FirebaseAuth");
+            Object auth = authClass.getMethod("getInstance").invoke(null);
+            Object user = authClass.getMethod("getCurrentUser").invoke(auth);
+            Object value = user == null ? null : user.getClass().getMethod("getUid").invoke(user);
+            return value instanceof String ? ((String) value).trim() : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
     /** Parse and normalize model action JSON in Native Android before it reaches React. */
     @PluginMethod
     public void parseAssistantResponse(PluginCall call) {
