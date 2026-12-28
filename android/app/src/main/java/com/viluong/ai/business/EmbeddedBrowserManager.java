@@ -2216,6 +2216,26 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    /** Release WebView cache under memory pressure without clearing cookies or navigation history. */
+    public void onTrimMemory(int level) {
+        mainHandler.post(() -> {
+            try {
+                if (webView == null) return;
+                if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
+                    saveNativeShellTabStateInternal(nativeShellActiveTabId);
+                }
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                    && !isVisible && !mediaFullscreenSuppressed) {
+                    // Clear only WebView's memory/disk cache; preserve cookies, DOM storage,
+                    // URL, back-forward list and the encrypted Room browser history.
+                    webView.clearCache(false);
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "WebView memory trim skipped safely.", error);
+            }
+        });
+    }
+
     public void onActivityResume() {
         mainHandler.post(() -> {
             try {
