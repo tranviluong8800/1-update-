@@ -33,6 +33,7 @@ interface InvoiceModalProps {
   settings: AppSettings;
   initialOpenBluetooth?: boolean;
   autoSaveJpg?: boolean;
+  autoSavePdf?: boolean;
   onClose: () => void;
   onSpeakAction: (text: string) => void;
   onSpeakUrgent?: (text: string) => void;
@@ -150,6 +151,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   settings,
   initialOpenBluetooth = false,
   autoSaveJpg = false,
+  autoSavePdf = false,
   onClose,
   onSpeakAction,
   onSpeakUrgent,
@@ -208,6 +210,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [showJpgPreview, setShowJpgPreview] = useState(false);
   const [showShareFallback, setShowShareFallback] = useState(false);
   const autoJpgTriggeredRef = useRef(false);
+  const autoPdfTriggeredRef = useRef(false);
 
   useEffect(() => {
     if (!savedJpg?.dataUrl?.startsWith('blob:')) return;
@@ -490,6 +493,16 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       return () => window.clearTimeout(t);
     }
   }, [autoSaveJpg]);
+  
+  useEffect(() => {
+    if (autoSavePdf && !autoPdfTriggeredRef.current) {
+      autoPdfTriggeredRef.current = true;
+      const t = window.setTimeout(() => {
+        void handleSavePdf();
+      }, 360);
+      return () => window.clearTimeout(t);
+    }
+  }, [autoSavePdf]);
 
   const handleShareJpg = async () => {
     if (!savedJpg) return;
