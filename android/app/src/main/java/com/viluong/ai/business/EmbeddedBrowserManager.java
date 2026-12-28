@@ -2224,6 +2224,32 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    public void stopLoading() {
+        mainHandler.post(() -> {
+            try {
+                if (webView != null) {
+                    webView.stopLoading();
+                    // Publish a settled state so the address-bar control returns
+                    // from Stop to Reload even when WebView omits onPageFinished.
+                    currentUrl = webView.getUrl() != null ? webView.getUrl() : currentUrl;
+                    currentTitle = webView.getTitle() != null ? webView.getTitle() : currentTitle;
+                    NativeShellBrowserListener listener = nativeShellBrowserListener;
+                    if (listener != null && nativeShellBrowserActive) {
+                        listener.onBrowserStateChanged(
+                            currentUrl != null ? currentUrl : "",
+                            currentTitle != null ? currentTitle : "",
+                            100,
+                            webView.canGoBack(),
+                            webView.canGoForward()
+                        );
+                    }
+                }
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Unable to stop page loading", error);
+            }
+        });
+    }
+
     public void reload() {
         mainHandler.post(() -> {
             try {
