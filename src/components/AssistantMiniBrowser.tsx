@@ -108,6 +108,7 @@ import {
   nativeCancelEmbeddedBrowserTranslation,
   nativeGetBrowserState,
   nativeSaveBrowserState,
+  nativeFetchPublicWebUrl,
   supportsNativeEmbeddedBrowser,
 } from '../utils/capacitorBridge';
 import { pauseMusicForExternalWebMedia } from '../services/mediaPlayerStore';
@@ -908,11 +909,21 @@ export const AssistantMiniBrowser = forwardRef<
             apiSource
           )}`
         );
-        const resp = await fetch(endpoint, { signal: ctrl.signal });
-        if (!resp.ok) {
-          throw new Error(`HTTP ${resp.status}`);
+        let data: BrowserSearchApiResponse;
+        if (useNativeWv) {
+          // APK requests go through HttpURLConnection in Native Android; React
+          // receives JSON only and continues rendering the existing result UI.
+          const nativeResponse = await nativeFetchPublicWebUrl(endpoint, 12000);
+          if (ctrl.signal.aborted) return;
+          if (!nativeResponse.ok || !nativeResponse.body) {
+            throw new Error(nativeResponse.error || `HTTP ${nativeResponse.status}`);
+          }
+          data = JSON.parse(nativeResponse.body) as BrowserSearchApiResponse;
+        } else {
+          const resp = await fetch(endpoint, { signal: ctrl.signal });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          data = (await resp.json()) as BrowserSearchApiResponse;
         }
-        const data = (await resp.json()) as BrowserSearchApiResponse;
         window.clearTimeout(requestTimeoutId);
         if (ctrl.signal.aborted) return;
 
