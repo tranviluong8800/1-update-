@@ -751,7 +751,12 @@ internal fun NativeCreateOrderScreen(
                     FilterChip(selected=shippingPaymentMethod=="transfer",onClick={shippingPaymentMethod="transfer"},label={Text("Chuyển khoản")})
                 }
             }
-            val remaining=(total+(if(shippingPaidBy=="customer") ship else 0.0)-dep).coerceAtLeast(0.0)
+            val alreadyCollected = editingSnapshot?.optJSONArray("paymentTransactions")?.let { rows ->
+                (0 until rows.length()).sumOf { index ->
+                    rows.optJSONObject(index)?.optDouble("amount", 0.0)?.coerceAtLeast(0.0) ?: 0.0
+                }
+            } ?: 0.0
+            val remaining=(total+(if(shippingPaidBy=="customer") ship else 0.0)-dep-alreadyCollected).coerceAtLeast(0.0)
             Text("Thanh toán còn lại: ${moneyText(remaining)}",color=GlassCyan,fontWeight=FontWeight.Bold,fontSize=14.sp)
             if (remaining > 0) {
                 Text("Hình thức thu khoản còn lại",color=TextMuted,fontSize=11.sp)
@@ -789,6 +794,10 @@ internal fun NativeCreateOrderScreen(
                 if(parsedDeliveryDate==null) { error="Ngày giao không hợp lệ. Dùng định dạng YYYY-MM-DD."; return@Button }
                 if(parsedDeliveryDate.isBefore(java.time.LocalDate.now()) && editingId.isEmpty()) { error="Ngày giao đã qua. Hãy chọn ngày hôm nay hoặc ngày tương lai."; return@Button }
                 val expectedTotal=total+(if(shippingPaidBy=="customer") ship else 0.0)
+                if (alreadyCollected > expectedTotal - dep + 0.0001) {
+                    error="Tổng thanh toán mới không được thấp hơn số tiền đã thu trước đó."
+                    return@Button
+                }
                 if(dep>expectedTotal) { error="Tiền cọc không được lớn hơn tổng thanh toán."; return@Button }
                 val existingStockOrder = orders.firstOrNull { it.string("id") == editingId }
                 val returnedStock = if (existingStockOrder != null && inventoryId.isNotEmpty()) {
