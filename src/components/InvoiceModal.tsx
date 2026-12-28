@@ -406,7 +406,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const captureSheetCanvas = async (): Promise<HTMLCanvasElement> => {
     const el = sheetRef.current;
     if (!el) throw new Error('Không tìm thấy khung phiếu.');
-    const cacheKey = `${order.id}:${JSON.stringify(order)}:${JSON.stringify(printOptions)}:${activeTemplateId}:${JSON.stringify(activeFields)}`;
+    const cacheKey = `${order.id}:${JSON.stringify(order)}:${JSON.stringify(printOptions)}:${settings.businessLogoUrl || ''}:${settings.signatureImageUrl || ''}:${activeTemplateId}:${JSON.stringify(activeFields)}`;
     if (captureCanvasCacheRef.current?.key === cacheKey) return captureCanvasCacheRef.current.canvas;
     // A 1.35–1.5 capture scale keeps A4 text sharp while avoiding the large
     // 2x canvases that make Android WebView spend several seconds rasterizing.
