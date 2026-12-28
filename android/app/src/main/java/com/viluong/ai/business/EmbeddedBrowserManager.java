@@ -160,6 +160,7 @@ public final class EmbeddedBrowserManager {
     private float tabSwipeStartY = 0f;
     private boolean tabSwipeTracking = false;
     private boolean tabSwipeDispatched = false;
+    private volatile boolean browserFullscreenMode = false;
     private Window unifiedFullscreenWindow;
     private Drawable previousDecorBackground;
     private Drawable previousContentBackground;
@@ -169,6 +170,22 @@ public final class EmbeddedBrowserManager {
     private boolean unifiedFullscreenStateSaved = false;
 
     private EmbeddedBrowserManager() {
+    }
+
+    public void setBrowserFullscreenMode(boolean enabled) {
+        mainHandler.post(() -> {
+            browserFullscreenMode = enabled;
+            tabSwipeTracking = false;
+            tabSwipeDispatched = false;
+        });
+    }
+
+    private void dispatchBrowserEdgeBack() {
+        if (!isVisible) return;
+        JSObject payload = new JSObject();
+        payload.put("event", "browser_edge_back");
+        payload.put("visible", true);
+        emitEventPayload(payload);
     }
 
     /**
@@ -803,20 +820,35 @@ public final class EmbeddedBrowserManager {
                     final float dy = event.getY() - tabSwipeStartY;
                     final int width = Math.max(1, getWidth());
                     final float density = getResources().getDisplayMetrics().density;
-                    final float edgeGuard = 24f * density;
-                    if (Math.abs(dx) >= 64f * density && Math.abs(dx) > Math.abs(dy) * 1.25f
-                        && tabSwipeStartX > edgeGuard && tabSwipeStartX < width - edgeGuard) {
-                        // Use the page's actual touch target and scroll position on every site,
-                        // including Google/YouTube search results. Horizontal chips/carousels
-                        // keep the gesture when they can still scroll in the requested direction;
-                        // otherwise the native app pager receives it.
-                        final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
-                        evaluateJavascript(canSwitchExpression, value -> {
-                            if (Boolean.TRUE.toString().equals(value)) {
-                                tabSwipeDispatched = true;
-                                dispatchAppTabSwipe(dx);
-                            }
-                        });
+                    final float edgeGuard = 28f * density;
+                    final float edgeZone = 76f * density;
+                    final boolean leftSafeRail = tabSwipeStartX >= edgeGuard
+                        && tabSwipeStartX <= edgeGuard + edgeZone;
+                    final boolean rightSafeRail = tabSwipeStartX <= width - edgeGuard
+                        && tabSwipeStartX >= width - edgeGuard - edgeZone;
+                    final boolean deliberateHorizontalSwipe = Math.abs(dx) >= 96f * density
+                        && Math.abs(dx) > Math.abs(dy) * 1.6f;
+                    if (deliberateHorizontalSwipe && (leftSafeRail || rightSafeRail)) {
+                        // The left safe rail is browser Back, never an app-tab swipe.
+                        // In browser fullscreen, all other horizontal gestures stay with the page.
+                        if (leftSafeRail && dx > 0f) {
+                            final String canUseEdgeBackExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
+                            evaluateJavascript(canUseEdgeBackExpression, value -> {
+                                if (Boolean.TRUE.toString().equals(value)) {
+                                    tabSwipeDispatched = true;
+                                    dispatchBrowserEdgeBack();
+                                }
+                            });
+                        } else if (!browserFullscreenMode) {
+                            // Keep native page carousels/sideways scroll regions in control.
+                            final String canSwitchExpression = "(function(){try{return typeof window.__vlCanSwitchTab==='function' ? window.__vlCanSwitchTab(" + dx + ") : true;}catch(e){return true;}})()";
+                            evaluateJavascript(canSwitchExpression, value -> {
+                                if (Boolean.TRUE.toString().equals(value)) {
+                                    tabSwipeDispatched = true;
+                                    dispatchAppTabSwipe(dx);
+                                }
+                            });
+                        }
                     }
                 } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
                     // Multi-touch gestures belong entirely to the webpage; never convert them
