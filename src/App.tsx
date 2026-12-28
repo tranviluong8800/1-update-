@@ -7984,7 +7984,7 @@ export default function App() {
           autoSaveJpg={previewOpts.autoSaveJpg}
           autoSavePdf={previewOpts.autoSavePdf}
           initialPrintOptions={previewOpts.printOptions}
-          onClose={() => {}
+          onClose={() => {
             setPreviewOrder(null);
             setPreviewOpts({});
           }}
