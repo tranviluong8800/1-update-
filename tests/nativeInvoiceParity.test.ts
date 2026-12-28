@@ -11,6 +11,8 @@ const nativeIds = [...native.matchAll(/NativeInvoiceTemplateOption\("([^"]+)"/g)
 const reactIds = [...react.matchAll(/\{\s*id:\s*'([^']+)'/g)].map((match) => match[1]);
 assert.equal(nativeIds.length, 20, 'Native invoice screen must expose all 20 templates.');
 assert.deepEqual(nativeIds, reactIds, 'Native and original React invoice template IDs must remain in exact parity.');
+assert.ok(react.includes('const remainingAmt = order.remainingAmount'), 'Invoice output must use the live balance after partial receipts, not stale payment metadata.');
+assert.ok(react.includes('order.paymentTransactions') && react.includes('Cac lan thu no:'), 'Printed invoices must include the partial receipt history.');
 for (const action of ['invoice:printBluetooth', 'invoice:printWifi', 'invoice:printAndroid', 'invoice:exportPdf', 'invoice:exportJpg']) {
   assert.ok(native.includes(action), 'Native invoice UI is missing action: ' + action);
   assert.ok(app.includes("'" + action + "'"), 'App bridge is missing action handler: ' + action);
