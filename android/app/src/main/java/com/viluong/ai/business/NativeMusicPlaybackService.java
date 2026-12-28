@@ -176,13 +176,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             protected AudioSink buildAudioSink(
                 Context context,
                 boolean enableFloatOutput,
-                boolean enableAudioTrackPlaybackParams,
-                boolean enableOffload
+                boolean enableAudioOutputPlaybackParameters
             ) {
                 return new DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
-                    .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
                     .setAudioProcessors(new AudioProcessor[] { videoPcmTap })
                     .build();
             }
