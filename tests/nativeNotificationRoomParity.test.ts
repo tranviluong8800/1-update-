@@ -32,10 +32,12 @@ assert.ok(service.includes('database.runInTransaction('), 'Notification snapshot
 assert.ok(service.indexOf('database.runInTransaction(') < service.indexOf('NativeDriveSyncScheduler.requestSync(appContext)'), 'Drive backup must only be scheduled after the Room transaction commits.');
 assert.ok(worker.includes('case "vl_notifications": return "notifications";'), 'Native Drive backup must include the canonical notification snapshot.');
 const recordNotification = service.indexOf('private void recordRecentNotification(');
+const cacheWriteStart = service.indexOf('prefs.edit()', recordNotification);
 const roomPersist = service.indexOf('persistRecentNotificationsToRoom(next)', recordNotification);
-const cacheWrite = service.slice(recordNotification, roomPersist);
-assert.ok(cacheWrite.includes('KEY_RECENT_NOTIF_JSON') && cacheWrite.includes('next.toString()')
-  && cacheWrite.indexOf('KEY_RECENT_NOTIF_JSON') < cacheWrite.indexOf('persistRecentNotificationsToRoom(next)'),
+const cacheWrite = service.slice(cacheWriteStart, roomPersist);
+assert.ok(cacheWriteStart > recordNotification && roomPersist > cacheWriteStart
+  && cacheWrite.includes('KEY_RECENT_NOTIF_JSON') && cacheWrite.includes('next.toString()')
+  && service.indexOf('next.toString()', cacheWriteStart) < roomPersist,
   'The existing local notification cache must remain updated before the encrypted Room mirror for immediate reads and backward compatibility.');
 assert.ok(mediaWorkflow.includes('NativeMedia3PlaybackInstrumentedTest.java') && mediaWorkflow.includes('LiquidMediaPlayer.tsx'), 'Media3 emulator tests must run when Media3/player source changes.');
 assert.ok(!mediaWorkflow.includes('NotificationReaderService.java'), 'Unrelated Notification Reader changes must not launch an Android emulator job.');
