@@ -4265,55 +4265,6 @@ public class ViLuongBridgePlugin extends Plugin {
         });
     }
 
-    private void persistBrowserDownloadRecord(long downloadId, String rawUrl, String fileName, String mediaType) {
-        BG_IO_EXECUTOR.execute(() -> {
-            synchronized (BROWSER_DOWNLOAD_STATE_LOCK) {
-                try {
-                    NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
-                    String uid = getBrowserStorageUid();
-                    NativeBrowserStateEntity existing = database.browserStateDao().get(uid, "downloads");
-                    JSONArray items = new JSONArray();
-                    if (existing != null) {
-                        String payload = existing.payloadJson == null ? "" : existing.payloadJson;
-                        if (payload.isEmpty() && existing.payloadIv != null && !existing.payloadIv.isEmpty()
-                            && existing.payloadCiphertext != null && !existing.payloadCiphertext.isEmpty()) {
-                            payload = NativePayloadCipher.decrypt(existing.payloadIv, existing.payloadCiphertext);
-                        } else if ((existing.payloadIv == null || existing.payloadIv.isEmpty())
-                            != (existing.payloadCiphertext == null || existing.payloadCiphertext.isEmpty())) {
-                            throw new IllegalStateException("Download history encryption metadata is incomplete.");
-                        }
-                        if (!payload.isEmpty()) items = new JSONArray(payload);
-                    }
-                    JSONObject record = new JSONObject();
-                    record.put("downloadId", downloadId);
-                    record.put("url", rawUrl == null ? "" : rawUrl);
-                    record.put("fileName", fileName == null ? "" : fileName);
-                    record.put("mediaType", mediaType == null ? "media" : mediaType);
-                    record.put("startedAt", System.currentTimeMillis());
-                    record.put("status", "pending");
-                    JSONArray next = new JSONArray();
-                    next.put(record);
-                    for (int i = 0; i < items.length() && next.length() < 100; i++) {
-                        JSONObject item = items.optJSONObject(i);
-                        if (item != null && item.optLong("downloadId", -1) != downloadId) next.put(item);
-                    }
-                    boolean allowKeyInitialization = !database.hasEncryptedPayloadRows();
-                    String[] encrypted = NativePayloadCipher.encryptForStore(next.toString(), allowKeyInitialization);
-                    NativeBrowserStateEntity row = new NativeBrowserStateEntity();
-                    row.uid = uid;
-                    row.stateKey = "downloads";
-                    row.payloadJson = "";
-                    row.payloadIv = encrypted[0];
-                    row.payloadCiphertext = encrypted[1];
-                    row.updatedAt = System.currentTimeMillis();
-                    database.browserStateDao().upsert(row);
-                } catch (Throwable error) {
-                    Log.w(TAG, "Could not persist browser download history; Android DownloadManager remains authoritative.", error);
-                }
-            }
-        });
-    }
-
     @PluginMethod
     public void getBrowserDownloadHistory(PluginCall call) {
         BG_IO_EXECUTOR.execute(() -> {
@@ -4425,7 +4376,7 @@ public class ViLuongBridgePlugin extends Plugin {
             request.setDescription("Đang tải media về thư mục Download/ViLuongAI");
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ViLuongAI/" + safeName);
             long downloadId = manager.enqueue(request);
-            persistBrowserDownloadRecord(downloadId, rawUrl, safeName, mediaType);
+            EmbeddedBrowserManager.recordBrowserDownload(getContext(), downloadId, rawUrl, safeName, mediaType);
             ret.put("started", true); ret.put("downloadId", downloadId); ret.put("fileName", safeName);
             call.resolve(ret);
         } catch (Exception error) {
