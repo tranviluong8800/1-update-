@@ -260,6 +260,9 @@ export const AssistantMiniBrowser = forwardRef<
   const [menuOpen, setMenuOpen] = useState(false);
   const [browserFullScreen, setBrowserFullScreen] = useState(false);
   const [dismissedProductControlsQuery, setDismissedProductControlsQuery] = useState<string | null>(null);
+  // A restored tab may contain an old product query. Marketplace controls are
+  // enabled only by a fresh search action in this tab (typed or dispatched by AI).
+  const [productControlsIntent, setProductControlsIntent] = useState<{ tabId: string; query: string } | null>(null);
   const edgeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const exhaustedEdgeSwipeRef = useRef(false);
   useEffect(() => {
@@ -1158,6 +1161,7 @@ export const AssistantMiniBrowser = forwardRef<
       // native downloader will only accept an actual direct media file URL.
       const directUrl = looksLikeDirectUrl(trimmed);
       if (directUrl) {
+        setProductControlsIntent(null);
         setPendingDownloadUrl(directUrl);
         const ytId = extractYouTubeVideoId(directUrl);
         const domain = extractDomainFromUrl(directUrl);
@@ -1190,6 +1194,10 @@ export const AssistantMiniBrowser = forwardRef<
         );
         return;
       }
+
+      // This is deliberately transient: a saved/restored query must never
+      // reveal marketplace controls until the user or Assistant starts a new search.
+      setProductControlsIntent(isProductSearchIntent(trimmed) ? { tabId: tab.id, query: trimmed } : null);
 
       const defaultRoutedSource: BrowserSourceId =
         tab.source === 'more' || tab.source === 'all'
@@ -2303,8 +2311,13 @@ export const AssistantMiniBrowser = forwardRef<
     activeTab.navIndex < activeTab.navStack.length - 1 ||
     (useNativeWv && Boolean(activeTab.pageUrl) && nativeCanGoForward);
   const activeFilterChips = describeActiveFilters(activeTab.filters);
-  const showProductSearchControls = isProductSearchIntent(activeTab.query)
-    && dismissedProductControlsQuery !== activeTab.query;
+  const showProductSearchControls = Boolean(
+    productControlsIntent &&
+    productControlsIntent.tabId === activeTab.id &&
+    productControlsIntent.query === activeTab.query &&
+    isProductSearchIntent(activeTab.query) &&
+    dismissedProductControlsQuery !== activeTab.query
+  );
   const pageIsLoading = Boolean(activeTab.loadingSearch || iframeLoading || (nativeProgress > 0 && nativeProgress < 100));
 
   const sortOptions: Array<{ id: BrowserSortMode; label: string }> = [
