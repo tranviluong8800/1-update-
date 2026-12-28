@@ -724,6 +724,72 @@ public class NativeDataMigrationPlugin extends Plugin {
      * treated as an authoritative multi-device write. Order mutations run first;
      * their stock/customer aggregates are then kept from NativeSalesRepository.
      */
+    private void collectDeltaWriteConflict(String uid, String type, JSONObject incoming, JSONArray conflicts) throws Exception {
+        String id = requiredId(incoming, 0, type);
+        JSONObject current = readTypedRowById(uid, type, id);
+        if (current == null) return;
+        JSONObject currentPayload = new JSONObject(current.toString());
+        JSONObject incomingPayload = new JSONObject(incoming.toString());
+        for (String key : new String[] {"baseVersion", "version", "updatedAt", "updatedBy"}) {
+            currentPayload.remove(key);
+            incomingPayload.remove(key);
+        }
+        if (NativeJsonComparator.areEqual(currentPayload, incomingPayload)) return;
+
+        long currentVersion = Math.max(1L, current.optLong("version", 1L));
+        boolean hasBaseline = incoming.has("baseVersion") || incoming.has("version");
+        long expectedVersion = incoming.has("baseVersion")
+            ? incoming.optLong("baseVersion", -1L)
+            : incoming.optLong("version", -1L);
+        String reason = null;
+        if (currentVersion > 1L && !hasBaseline) reason = "missing_base_version";
+        else if (hasBaseline && expectedVersion != currentVersion) reason = "base_version_mismatch";
+        if (reason == null) return;
+
+        JSONObject conflict = new JSONObject();
+        conflict.put("conflictId", java.util.UUID.randomUUID().toString());
+        conflict.put("uid", uid);
+        conflict.put("type", type);
+        conflict.put("recordId", id);
+        conflict.put("reason", reason);
+        conflict.put("localRecord", current);
+        conflict.put("incomingRecord", incoming);
+        conflict.put("deviceId", nativeDeviceId());
+        conflict.put("detectedAt", System.currentTimeMillis());
+        conflict.put("status", "pending");
+        conflicts.put(conflict);
+    }
+
+    private void collectDeltaDeleteConflict(String uid, String type, JSONObject request, JSONArray conflicts) throws Exception {
+        String id = request.optString("id", "").trim();
+        if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã bản ghi cần xóa: " + type + ".");
+        long expected = request.optLong("expectedVersion", request.optLong("version", -1L));
+        if (expected < 0L) return;
+        JSONObject current = readTypedRowById(uid, type, id);
+        if (current == null) return;
+        long currentVersion = Math.max(1L, current.optLong("version", 1L));
+        if (expected == currentVersion) return;
+
+        JSONObject requested = new JSONObject().put("id", id).put("baseVersion", expected);
+        JSONObject conflict = new JSONObject();
+        conflict.put("conflictId", java.util.UUID.randomUUID().toString());
+        conflict.put("uid", uid);
+        conflict.put("type", type);
+        conflict.put("recordId", id);
+        conflict.put("reason", "delete_base_version_mismatch");
+        conflict.put("localRecord", current);
+        conflict.put("incomingRecord", requested);
+        conflict.put("deviceId", nativeDeviceId());
+        conflict.put("detectedAt", System.currentTimeMillis());
+        conflict.put("status", "pending");
+        conflicts.put(conflict);
+    }
+
+    /**
+     * Applies only changed Room rows. The complete delta is preflighted first,
+     * then committed as one Room transaction. Conflicts are persisted before the
+     * write transaction so a rejected batch never loses its conflict ledger.
+     */
     @PluginMethod
     public void applyNativeBusinessDelta(PluginCall call) {
         String uid = normalizedUid(call);
@@ -733,7 +799,8 @@ public class NativeDataMigrationPlugin extends Plugin {
             return;
         }
         runDatabaseTask(call, () -> {
-            NativeSalesRepository repository = new NativeSalesRepository(database());
+            NativeBusinessDatabase db = database();
+            NativeSalesRepository repository = new NativeSalesRepository(db);
             JSONArray orderUpserts = deltaArray(delta, "orders", "upserts");
             JSONArray orderDeletes = deltaArray(delta, "orders", "deletes");
             JSONArray customerUpserts = deltaArray(delta, "customers", "upserts");
@@ -742,78 +809,108 @@ public class NativeDataMigrationPlugin extends Plugin {
             JSONArray inventoryDeletes = deltaArray(delta, "inventory", "deletes");
             boolean orderMutated = orderUpserts.length() > 0 || orderDeletes.length() > 0;
 
-            for (int i = 0; i < orderUpserts.length(); i++) {
-                JSONObject row = orderUpserts.optJSONObject(i);
-                if (row == null) throw new IllegalArgumentException("Bản ghi đơn hàng không hợp lệ.");
-                repository.saveOrder(uid, row);
-            }
-            for (int i = 0; i < orderDeletes.length(); i++) {
-                JSONObject row = orderDeletes.optJSONObject(i);
-                if (row == null) throw new IllegalArgumentException("Yêu cầu xóa đơn hàng không hợp lệ.");
-                String id = row.optString("id", "").trim();
-                long expected = row.optLong("expectedVersion", row.optLong("version", -1L));
-                if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã đơn hàng cần xóa.");
-                repository.deleteOrder(uid, id, expected);
-            }
-
-            if (orderMutated) {
-                List<JSONObject> currentCustomers = repository.customers(uid);
-                for (int i = 0; i < customerUpserts.length(); i++) {
-                    JSONObject incoming = customerUpserts.optJSONObject(i);
-                    if (incoming == null) throw new IllegalArgumentException("Bản ghi khách hàng không hợp lệ.");
-                    JSONObject current = findBusinessRow(currentCustomers, incoming.optString("id", ""));
-                    if (current != null && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
-                        && sameBusinessFieldsExcept(current, incoming,
-                            "totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate")) {
-                        // The only difference is the aggregate recalculated by the changed order.
-                        continue;
-                    }
-                    repository.saveCustomer(uid, incoming);
-                }
-                List<JSONObject> currentInventory = repository.inventory(uid);
-                for (int i = 0; i < inventoryUpserts.length(); i++) {
-                    JSONObject incoming = inventoryUpserts.optJSONObject(i);
-                    if (incoming == null) throw new IllegalArgumentException("Bản ghi kho hàng không hợp lệ.");
-                    JSONObject current = findBusinessRow(currentInventory, incoming.optString("id", ""));
-                    if (current != null && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
-                        && sameBusinessFieldsExcept(current, incoming, "stock")) {
-                        // OrderRepository already applied the stock delta in Room.
-                        continue;
-                    }
-                    repository.saveInventory(uid, incoming);
-                }
-            } else {
-                for (int i = 0; i < customerUpserts.length(); i++) {
-                    JSONObject row = customerUpserts.optJSONObject(i);
-                    if (row == null) throw new IllegalArgumentException("Bản ghi khách hàng không hợp lệ.");
-                    repository.saveCustomer(uid, row);
-                }
-                for (int i = 0; i < inventoryUpserts.length(); i++) {
-                    JSONObject row = inventoryUpserts.optJSONObject(i);
-                    if (row == null) throw new IllegalArgumentException("Bản ghi kho hàng không hợp lệ.");
-                    repository.saveInventory(uid, row);
-                }
+            // Validate the entire optimistic-concurrency envelope before any CRUD
+            // call can persist a row. This also keeps conflicts durable on rejection.
+            JSONArray pendingConflicts = new JSONArray();
+            collectDeltaUpsertConflicts(uid, "orders", orderUpserts, pendingConflicts);
+            collectDeltaDeleteConflicts(uid, "orders", orderDeletes, pendingConflicts);
+            collectDeltaUpsertConflicts(uid, "customers", customerUpserts, pendingConflicts);
+            collectDeltaDeleteConflicts(uid, "customers", customerDeletes, pendingConflicts);
+            collectDeltaUpsertConflicts(uid, "inventory", inventoryUpserts, pendingConflicts);
+            collectDeltaDeleteConflicts(uid, "inventory", inventoryDeletes, pendingConflicts);
+            if (pendingConflicts.length() > 0) {
+                persistUniqueConflicts(uid, pendingConflicts);
+                JSObject blocked = new JSObject();
+                blocked.put("uid", uid);
+                blocked.put("applied", false);
+                blocked.put("conflict", true);
+                blocked.put("conflicts", pendingConflicts);
+                blocked.put("conflictCount", pendingConflicts.length());
+                blocked.put("message", "Delta có bản ghi đã thay đổi trên thiết bị khác. Không có thay đổi nào trong lô được áp dụng.");
+                call.resolve(blocked);
+                return;
             }
 
-            for (int i = 0; i < customerDeletes.length(); i++) {
-                JSONObject row = customerDeletes.optJSONObject(i);
-                if (row == null) throw new IllegalArgumentException("Yêu cầu xóa khách hàng không hợp lệ.");
-                String id = row.optString("id", "").trim();
-                long expected = row.optLong("expectedVersion", row.optLong("version", -1L));
-                if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã khách hàng cần xóa.");
-                repository.deleteCustomer(uid, id, expected);
-            }
-            for (int i = 0; i < inventoryDeletes.length(); i++) {
-                JSONObject row = inventoryDeletes.optJSONObject(i);
-                if (row == null) throw new IllegalArgumentException("Yêu cầu xóa máy trong kho không hợp lệ.");
-                String id = row.optString("id", "").trim();
-                long expected = row.optLong("expectedVersion", row.optLong("version", -1L));
-                if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã máy cần xóa.");
-                repository.deleteInventory(uid, id, expected);
-            }
+            // Business validation can still fail (stock underflow, duplicate phone,
+            // linked deletes, invalid values). Enclose every mutation in one outer
+            // Room transaction so such failures roll back the entire delta.
+            db.runInTransaction(() -> {
+                try {
+                    for (int i = 0; i < orderUpserts.length(); i++) {
+                        JSONObject row = orderUpserts.optJSONObject(i);
+                        if (row == null) throw new IllegalArgumentException("Bản ghi đơn hàng không hợp lệ.");
+                        repository.saveOrder(uid, row);
+                    }
+                    for (int i = 0; i < orderDeletes.length(); i++) {
+                        JSONObject row = orderDeletes.optJSONObject(i);
+                        if (row == null) throw new IllegalArgumentException("Yêu cầu xóa đơn hàng không hợp lệ.");
+                        String id = row.optString("id", "").trim();
+                        long expected = row.optLong("expectedVersion", row.optLong("version", -1L));
+                        if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã đơn hàng cần xóa.");
+                        repository.deleteOrder(uid, id, expected);
+                    }
+
+                    if (orderMutated) {
+                        List<JSONObject> currentCustomers = repository.customers(uid);
+                        for (int i = 0; i < customerUpserts.length(); i++) {
+                            JSONObject incoming = customerUpserts.optJSONObject(i);
+                            if (incoming == null) throw new IllegalArgumentException("Bản ghi khách hàng không hợp lệ.");
+                            JSONObject current = findBusinessRow(currentCustomers, incoming.optString("id", ""));
+                            if (current != null && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
+                                && sameBusinessFieldsExcept(current, incoming,
+                                    "totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate")) {
+                                continue;
+                            }
+                            repository.saveCustomer(uid, incoming);
+                        }
+                        List<JSONObject> currentInventory = repository.inventory(uid);
+                        for (int i = 0; i < inventoryUpserts.length(); i++) {
+                            JSONObject incoming = inventoryUpserts.optJSONObject(i);
+                            if (incoming == null) throw new IllegalArgumentException("Bản ghi kho hàng không hợp lệ.");
+                            JSONObject current = findBusinessRow(currentInventory, incoming.optString("id", ""));
+                            if (current != null && current.optLong("version", 1L) > incoming.optLong("baseVersion", incoming.optLong("version", 1L))
+                                && sameBusinessFieldsExcept(current, incoming, "stock")) {
+                                continue;
+                            }
+                            repository.saveInventory(uid, incoming);
+                        }
+                    } else {
+                        for (int i = 0; i < customerUpserts.length(); i++) {
+                            JSONObject row = customerUpserts.optJSONObject(i);
+                            if (row == null) throw new IllegalArgumentException("Bản ghi khách hàng không hợp lệ.");
+                            repository.saveCustomer(uid, row);
+                        }
+                        for (int i = 0; i < inventoryUpserts.length(); i++) {
+                            JSONObject row = inventoryUpserts.optJSONObject(i);
+                            if (row == null) throw new IllegalArgumentException("Bản ghi kho hàng không hợp lệ.");
+                            repository.saveInventory(uid, row);
+                        }
+                    }
+
+                    for (int i = 0; i < customerDeletes.length(); i++) {
+                        JSONObject row = customerDeletes.optJSONObject(i);
+                        if (row == null) throw new IllegalArgumentException("Yêu cầu xóa khách hàng không hợp lệ.");
+                        String id = row.optString("id", "").trim();
+                        long expected = row.optLong("expectedVersion", row.optLong("version", -1L));
+                        if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã khách hàng cần xóa.");
+                        repository.deleteCustomer(uid, id, expected);
+                    }
+                    for (int i = 0; i < inventoryDeletes.length(); i++) {
+                        JSONObject row = inventoryDeletes.optJSONObject(i);
+                        if (row == null) throw new IllegalArgumentException("Yêu cầu xóa máy trong kho không hợp lệ.");
+                        String id = row.optString("id", "").trim();
+                        long expected = row.optLong("expectedVersion", row.optLong("version", -1L));
+                        if (id.isEmpty()) throw new IllegalArgumentException("Thiếu mã máy cần xóa.");
+                        repository.deleteInventory(uid, id, expected);
+                    }
+                } catch (Exception error) {
+                    throw new IllegalStateException("Delta Native thất bại; toàn bộ giao dịch đã bị hủy.", error);
+                }
+            });
 
             JSObject response = new JSObject();
             response.put("uid", uid);
+            response.put("applied", true);
             response.put("orders", new JSONArray(repository.orders(uid)));
             response.put("customers", new JSONArray(repository.customers(uid)));
             response.put("inventory", new JSONArray(repository.inventory(uid)));
@@ -825,6 +922,22 @@ public class NativeDataMigrationPlugin extends Plugin {
             response.put("appliedInventoryDeletes", inventoryDeletes.length());
             call.resolve(response);
         });
+    }
+
+    private void collectDeltaUpsertConflicts(String uid, String type, JSONArray rows, JSONArray conflicts) throws Exception {
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) throw new IllegalArgumentException("Bản ghi " + type + " không hợp lệ.");
+            collectDeltaWriteConflict(uid, type, row, conflicts);
+        }
+    }
+
+    private void collectDeltaDeleteConflicts(String uid, String type, JSONArray rows, JSONArray conflicts) throws Exception {
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) throw new IllegalArgumentException("Yêu cầu xóa " + type + " không hợp lệ.");
+            collectDeltaDeleteConflict(uid, type, row, conflicts);
+        }
     }
 
     @PluginMethod
