@@ -352,6 +352,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   onSetAssistantMediaSafeMode,
 }) => {
   const [input, setInput] = useState('');
+  useEffect(() => {
+    const handleWebSelectedText = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string }>).detail;
+      const selected = typeof detail?.text === 'string' ? detail.text.trim().slice(0, 500) : '';
+      if (!selected) return;
+      setInput(`Hãy giải thích và phân tích nội dung sau, nếu có sản phẩm hoặc máy móc thì cho biết thông tin liên quan: ${selected}`);
+    };
+    window.addEventListener('vl-web-text-to-assistant', handleWebSelectedText);
+    return () => window.removeEventListener('vl-web-text-to-assistant', handleWebSelectedText);
+  }, []);
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   useEffect(() => {
