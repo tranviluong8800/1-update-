@@ -884,6 +884,34 @@ public final class EmbeddedBrowserManager {
                         return true;
                     }
                 }
+                // Text long-press: let WebView keep its native text-selection behavior,
+                // then expose the selected text to the app's own Web search action.
+                final String pageUrlAtTextPress = wv.getUrl();
+                final long textGenerationAtPress = nativeShellPageGeneration;
+                wv.postDelayed(() -> {
+                    if (webView != wv || textGenerationAtPress != nativeShellPageGeneration
+                        || !java.util.Objects.equals(pageUrlAtTextPress, wv.getUrl())) return;
+                    wv.evaluateJavascript(
+                        "(function(){try{return (window.getSelection&&window.getSelection().toString()||'').trim().slice(0,500)}catch(e){return ''}})()",
+                        raw -> {
+                            if (webView != wv || textGenerationAtPress != nativeShellPageGeneration
+                                || !java.util.Objects.equals(pageUrlAtTextPress, wv.getUrl())) return;
+                            String selectedText = "";
+                            try {
+                                Object parsed = new JSONTokener(raw == null ? "null" : raw).nextValue();
+                                if (parsed instanceof String) selectedText = ((String) parsed).trim();
+                            } catch (Throwable ignored) { }
+                            if (selectedText.isEmpty()) return;
+                            JSObject payload = new JSObject();
+                            payload.put("event", "text_long_press");
+                            payload.put("selectedText", selectedText);
+                            payload.put("url", pageUrlAtTextPress != null ? pageUrlAtTextPress : "");
+                            payload.put("title", currentTitle != null ? currentTitle : "");
+                            payload.put("visible", isVisible);
+                            emitEventPayload(payload);
+                        }
+                    );
+                }, 250L);
             } catch (Throwable error) {
                 android.util.Log.w("ViLuongWebView", "Image context detection failed", error);
             }
