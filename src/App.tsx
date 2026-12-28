@@ -1356,7 +1356,12 @@ export default function App() {
 
   // Hybrid navigation: upward content movement hides the bar; downward movement
   // reveals it for 3 seconds. Reaching the bottom while moving down keeps it hidden.
-  const handleBottomNavContentScroll = (event: Event) => {
+  const handleBottomNavContentScroll = (event?: Event) => {
+    // TabWeb also reports scrolling through its no-argument callback.
+    if (!event) {
+      hideBottomNav();
+      return;
+    }
     const eventTarget = event.target;
     const scrollTarget = eventTarget instanceof HTMLElement
       ? eventTarget
