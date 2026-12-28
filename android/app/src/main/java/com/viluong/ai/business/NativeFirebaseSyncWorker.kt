@@ -248,6 +248,7 @@ internal object NativeCloudSyncScheduler {
             .build()
         val periodic = PeriodicWorkRequestBuilder<NativeFirebaseSyncWorker>(15, TimeUnit.MINUTES)
             .setConstraints(constraints)
+            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, periodic
@@ -259,6 +260,7 @@ internal object NativeCloudSyncScheduler {
     fun syncNow(context: Context) {
         val request = OneTimeWorkRequestBuilder<NativeFirebaseSyncWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context.applicationContext)
             .enqueueUniqueWork(UNIQUE_NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
