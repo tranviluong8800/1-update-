@@ -3970,6 +3970,7 @@ public class ViLuongBridgePlugin extends Plugin {
     public void printEscPos(PluginCall call) {
         String address = call.getString("address", "");
         String text = call.getString("text", "");
+        String escPosBase64 = call.getString("escPosBase64", "");
         if (address.trim().isEmpty()) {
             JSObject ret = new JSObject();
             ret.put("printed", false);
@@ -3994,7 +3995,10 @@ public class ViLuongBridgePlugin extends Plugin {
                     socket = device.createRfcommSocketToServiceRecord(SPP_UUID);
                     socket.connect();
                     OutputStream os = socket.getOutputStream();
-                    os.write((text + "\n\n\n").getBytes(StandardCharsets.UTF_8));
+                    byte[] payload = escPosBase64 != null && !escPosBase64.isEmpty()
+                        ? Base64.decode(escPosBase64, Base64.DEFAULT)
+                        : (text + "\n\n\n").getBytes(StandardCharsets.UTF_8);
+                    os.write(payload);
                     os.flush();
                     printed = true;
                 }
