@@ -1,4 +1,5 @@
 import { stripAccentsLower } from './assistantEngine';
+import { isNativeAndroid } from './capacitorBridge';
 
 export type BuiltInSearchSourceId =
   | 'all'
@@ -810,7 +811,7 @@ export function loadBrowserHistory(): BrowserHistoryEntry[] {
 }
 
 export function saveBrowserHistory(items: BrowserHistoryEntry[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isNativeAndroid()) return;
   try {
     window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(0, MAX_HISTORY_ITEMS)));
   } catch {
@@ -841,7 +842,7 @@ export function appendBrowserHistory(
 }
 
 export function clearBrowserHistoryStorage(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isNativeAndroid()) return;
   try {
     window.localStorage.removeItem(HISTORY_STORAGE_KEY);
   } catch {
@@ -882,7 +883,7 @@ export function loadCustomBrowserSources(): CustomBrowserSource[] {
 }
 
 export function saveCustomBrowserSources(sources: CustomBrowserSource[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isNativeAndroid()) return;
   try {
     window.localStorage.setItem(CUSTOM_SOURCES_STORAGE_KEY, JSON.stringify(sources));
   } catch {
