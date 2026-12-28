@@ -103,6 +103,7 @@ public final class NativeBrowserCommandRouter {
         else if (n.contains("dat nhat") || n.contains("gia cao")) sort = "price_desc";
         else if (n.contains("ban chay")) sort = "sales";
         filters.put("sort", sort);
+        filters.put("mallOnly", n.contains("chinh hang") || n.contains("mall"));
         Matcher range = Pattern.compile("(?i)(?:tu|khoang)\\s+([0-9][0-9.,]*)\\s*(trieu|tr|cu|nghin|ngan|k|dong|vnd|d)?\\s*(?:den|toi|-)\\s*([0-9][0-9.,]*)\\s*(trieu|tr|cu|nghin|ngan|k|dong|vnd|d)?").matcher(n);
         if (range.find()) {
             String rightUnit = range.group(4);
