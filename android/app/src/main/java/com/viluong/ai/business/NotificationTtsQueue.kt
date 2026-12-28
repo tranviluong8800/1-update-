@@ -11,7 +11,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
-import java.util.ArrayDeque
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.Locale
 import java.util.UUID
 
@@ -29,7 +29,7 @@ object NotificationTtsQueue {
     private const val FOCUS_RETRY_MS = 1200L
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val pending = ArrayDeque<String>()
+    private val pending = ConcurrentLinkedDeque<String>()
 
     // Match AudioCoordinator exactly: notification speech uses the same
     // Android media stream as assistant speech and ordinary media playback.
