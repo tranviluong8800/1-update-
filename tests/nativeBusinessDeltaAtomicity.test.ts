@@ -30,9 +30,11 @@ assert.ok(body.indexOf('repository.deleteInventory(uid, id, expected)') > transa
   'Inventory deletes must execute inside the same outer transaction.');
 assert.ok(body.includes('response.put("applied", true)'),
   'Successful response must explicitly report a committed batch.');
+assert.ok(!body.includes('orderMutated &&'),
+  'Preflight must not mistake a pre-existing stale stock/customer revision for a change caused by this batch.');
 assert.ok(source.includes('sameBusinessFieldsExcept(current, incoming, "stock")'),
   'Order-derived inventory stock must retain its existing reconciliation exception.');
 assert.ok(source.includes('"totalSpent", "totalDebt", "orderCount", "lastProduct", "lastOrderCode", "lastOrderDate"'),
   'Order-derived customer aggregates must retain their existing reconciliation exception.');
 
-console.log('Native business delta atomicity contract: 11 assertions passed.');
+console.log('Native business delta atomicity contract: 12 assertions passed.');
