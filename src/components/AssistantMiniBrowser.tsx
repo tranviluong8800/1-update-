@@ -103,7 +103,9 @@ import {
   nativeReloadEmbeddedBrowser,
   nativeSetEmbeddedBrowserBounds,
   nativeEvaluateEmbeddedBrowserJavaScript,
-  nativeTranslateWebTexts,
+  nativeTranslateEmbeddedBrowserPage,
+  nativeRestoreEmbeddedBrowserTranslation,
+  nativeCancelEmbeddedBrowserTranslation,
   nativeGetBrowserState,
   nativeSaveBrowserState,
   supportsNativeEmbeddedBrowser,
@@ -183,9 +185,6 @@ interface WebViewAlertBanner {
 const MAX_OPEN_TABS = 6;
 
 const WEB_TRANSLATE_DETECT_SCRIPT = `(function(){try{var root=document.body||document.documentElement;if(!root)return false;var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return false;var lang=(document.documentElement.lang||'').toLowerCase();if(lang)return !/^vi(?:-|$)/i.test(lang);var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return latin>35&&vi<Math.max(2,latin*0.008)}catch(e){return false}})()`;
-const WEB_TRANSLATE_PAGE_SCRIPT = "(function(){try{var old=window.__vlTranslateState;if(old&&old.status==='collecting')return JSON.stringify({status:'collecting'});if(/^vi(?:-|$)/i.test((document.documentElement.lang||'').toLowerCase()))return JSON.stringify({status:'already_vi'});var root=document.body||document.documentElement;if(!root)return JSON.stringify({status:'no_text'});var s=window.__vlTranslateState={status:'collecting',nodes:[],texts:[],originals:new WeakMap(),done:0,failed:0,total:0,stopped:false};var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT|SELECT|OPTION|BUTTON|CODE|PRE|KBD|SAMP|SVG|MATH|CANVAS|IFRAME|OBJECT|VIDEO|AUDIO)$/;var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n;while((n=walker.nextNode())&&s.nodes.length<120){var p=n.parentElement;if(!p||skip.test(p.tagName)||p.closest('input,textarea,select,button,script,style,pre,code,[type=password],[contenteditable=true],[translate=no],[aria-hidden=true],.notranslate,[hidden],[aria-live=assertive]'))continue;if(p.getClientRects&&p.getClientRects().length===0)continue;var original=n.nodeValue||'';if(original.trim().length<2||!/[A-Za-zÀ-ÿ]/.test(original))continue;s.nodes.push(n);s.texts.push(original.trim());s.originals.set(n,original)}s.total=s.nodes.length;if(!s.total){s.status='empty';return JSON.stringify({status:'no_text',texts:[]})}s.status='ready';return JSON.stringify({status:'collected',texts:s.texts})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})()";
-const WEB_TRANSLATE_APPLY_SCRIPT = "(function(start,values){try{var s=window.__vlTranslateState;if(!s||s.stopped)return JSON.stringify({status:'missing'});var applied=0,failed=0;for(var i=0;i<s.nodes.length&&i<values.length+start;i++){if(i<start||i>=start+values.length)continue;var n=s.nodes[i],original=s.originals.get(n),value=values[i-start];if(typeof original!=='string'||!n||!n.isConnected||n.nodeValue!==original||typeof value!=='string'||!value.trim()){s.failed++;failed++;continue}var lead=(original.match(/^\\s*/)||[''])[0],tail=(original.match(/\\s*$/)||[''])[0];n.nodeValue=lead+value.trim()+tail;s.done++;applied++}if(s.done+s.failed>=s.total)s.status=s.done>0?(s.failed>0?'partial':'complete'):'blocked';return JSON.stringify({status:s.status,done:s.done,failed:s.failed,total:s.total,applied:applied})}catch(e){return JSON.stringify({status:'error',message:String(e&&e.message||e)})}})";
-const WEB_RESTORE_ORIGINAL_SCRIPT = "(function(){try{var s=window.__vlTranslateState;if(!s)return 'original';s.stopped=true;for(var i=0;i<s.nodes.length;i++){var n=s.nodes[i],o=s.originals.get(n);if(n&&n.isConnected&&typeof o==='string')n.nodeValue=o}window.__vlTranslateState=null;return 'restored'}catch(e){return 'error'}})()";
 const WEB_READER_CONTENT_SCRIPT = `(function(){try{var m=document.querySelector('article,[role="main"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)})}catch(e){return ''}})()`;
 const WEB_HIGHEST_RES_IMAGE_SCRIPT = `(function(){try{var a=[].slice.call(document.images||[]).filter(function(i){return i.currentSrc||i.src}).map(function(i){return {url:i.currentSrc||i.src,area:(i.naturalWidth||0)*(i.naturalHeight||0)}}).sort(function(x,y){return y.area-x.area});return a.length?a[0].url:''}catch(e){return ''}})()`;
 const WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT = `(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src'].forEach(function(k){add(img.getAttribute(k),0)});['data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),1000000000)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?Math.pow(parseFloat(d),2):d.endsWith('x')?Math.pow(parseFloat(d),2)*(img.naturalWidth||1)*(img.naturalHeight||1):0;add(b[0],score)})});c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})`;
@@ -570,73 +569,17 @@ export const AssistantMiniBrowser = forwardRef<
       return translationRunRef.current === runId && current?.id === tabId && current?.pageUrl === expectedUrl;
     };
     notifyTranslation('Đang dịch trang sang tiếng Việt…');
-    const start = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_TRANSLATE_PAGE_SCRIPT);
+    const result = await nativeTranslateEmbeddedBrowserPage(expectedUrl);
     if (!isCurrentPage()) return false;
-    if (!start) {
-      notifyTranslation('Trang chặn dịch hoặc WebView không phản hồi.', 'warning');
-      setPageTranslated(false);
-      return false;
-    }
-
-    let collected: { status?: string; texts?: string[]; message?: string };
-    try { collected = JSON.parse(start); } catch {
-      notifyTranslation('Trang chặn dịch hoặc không thể đọc nội dung.', 'warning');
-      setPageTranslated(false);
-      return false;
-    }
-    if (collected.status === 'already_vi') {
-      notifyTranslation('Trang này đã là tiếng Việt.');
-      return false;
-    }
-    if (collected.status !== 'collected' || !Array.isArray(collected.texts) || !collected.texts.length) {
-      notifyTranslation(collected.status === 'no_text'
-        ? 'Không tìm thấy văn bản cần dịch.'
-        : 'Trang chặn dịch hoặc không cho phép đọc nội dung.', 'warning');
-      setPageTranslated(false);
-      return false;
-    }
-
-    let translatedTotal = 0;
-    let failedTotal = 0;
-    for (let offset = 0; offset < collected.texts.length; offset += 20) {
-      if (!isCurrentPage()) return false;
-      const batchTexts = collected.texts.slice(offset, offset + 20);
-      const batch = await nativeTranslateWebTexts(batchTexts);
-      if (!isCurrentPage()) return false;
-      const values = batch?.translated || [];
-      const applyScript = `(${WEB_TRANSLATE_APPLY_SCRIPT})(${offset},${JSON.stringify(values)})`;
-      const appliedRaw = await nativeEvaluateEmbeddedBrowserJavaScript(applyScript);
-      if (!isCurrentPage()) return false;
-      let applied: { status?: string; done?: number; failed?: number; applied?: number };
-      try { applied = JSON.parse(appliedRaw); } catch {
-        notifyTranslation('Trang chặn chèn bản dịch vào nội dung.', 'warning');
-        setPageTranslated(false);
-        return false;
-      }
-      if (applied.status === 'missing' || applied.status === 'error') {
-        notifyTranslation('Trang đã thay đổi hoặc chặn thao tác dịch.', 'warning');
-        setPageTranslated(false);
-        return false;
-      }
-      translatedTotal = applied.done || translatedTotal;
-      failedTotal = applied.failed || failedTotal;
-    }
-
-    if (translatedTotal > 0) {
+    if (result.ok) {
       setPageTranslated(true);
       setTranslationSuggested(false);
       pausedAutoTranslateTabsRef.current.delete(tabId);
-      notifyTranslation(
-        failedTotal > 0
-          ? `Đã dịch ${translatedTotal} đoạn; ${failedTotal} đoạn không dịch được.`
-          : `Đã dịch ${translatedTotal} đoạn sang tiếng Việt.`,
-        failedTotal > 0 ? 'warning' : 'success'
-      );
+      notifyTranslation(result.message || 'Đã dịch nội dung trang sang tiếng Việt.', 'success');
       return true;
     }
     setPageTranslated(false);
-    if (!isOnline) notifyTranslation('Mất mạng — không thể tải dữ liệu dịch.', 'warning');
-    else notifyTranslation('Máy chủ dịch không phản hồi hoặc trang chặn dịch.', 'warning');
+    notifyTranslation(result.message || 'Trang không thể dịch hoặc không có nội dung phù hợp.', 'warning');
     return false;
   }, [isOnline, notifyTranslation, useNativeWv]);
 
@@ -657,6 +600,7 @@ export const AssistantMiniBrowser = forwardRef<
           nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
           if (autoTranslateVi || pageTranslated) {
             translationRunRef.current++;
+            nativeCancelEmbeddedBrowserTranslation();
             setPageTranslated(false);
             setTranslationSuggested(false);
             notifyTranslation('Mất mạng — đã dừng dịch trang.', 'warning');
@@ -813,6 +757,7 @@ export const AssistantMiniBrowser = forwardRef<
   // A tab or URL change invalidates pending translation work from the previous page.
   useEffect(() => {
     translationRunRef.current++;
+    nativeCancelEmbeddedBrowserTranslation();
     setPageTranslated(false);
     setTranslationSuggested(false);
     lastFinishedUrlRef.current = activeTab?.pageUrl || '';
@@ -1438,11 +1383,9 @@ export const AssistantMiniBrowser = forwardRef<
       translationRunRef.current++;
       setTranslationSuggested(false);
       if (pageTranslated) {
-        void nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT).then((result) => {
-          if (result === 'restored' || result === 'original') setPageTranslated(false);
-          notifyTranslation(result === 'restored' || result === 'original'
-            ? 'Đã tắt dịch và khôi phục trang gốc.'
-            : 'Đã tắt tự động dịch.');
+        void nativeRestoreEmbeddedBrowserTranslation(activeTabRef.current?.pageUrl || undefined).then((result) => {
+          if (result.ok) setPageTranslated(false);
+          notifyTranslation(result.message || (result.ok ? 'Đã tắt dịch và khôi phục trang gốc.' : 'Đã tắt tự động dịch.'), result.ok ? 'success' : 'warning');
         });
       } else {
         notifyTranslation('Đã tắt tự động dịch.');
@@ -1470,14 +1413,14 @@ export const AssistantMiniBrowser = forwardRef<
     }
     if (pageTranslated) {
       translationRunRef.current++;
-      const result = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_RESTORE_ORIGINAL_SCRIPT);
-      if (result === 'restored' || result === 'original') {
+      const result = await nativeRestoreEmbeddedBrowserTranslation(tab.pageUrl);
+      if (result.ok) {
         setPageTranslated(false);
         pausedAutoTranslateTabsRef.current.add(tab.id);
         setTranslationSuggested(false);
-        notifyTranslation('Đã khôi phục nội dung gốc.');
+        notifyTranslation(result.message || 'Đã khôi phục nội dung gốc.');
       } else {
-        notifyTranslation('Không khôi phục được nội dung trang.', 'warning');
+        notifyTranslation(result.message || 'Không khôi phục được nội dung trang.', 'warning');
       }
     } else {
       await runPageTranslation(tab.id, tab.pageUrl);
