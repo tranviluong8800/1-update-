@@ -50,7 +50,7 @@ public final class NativeYouTubePlayerManager {
         if (videoId == null || !VIDEO_ID.matcher(videoId).matches()) {
             throw new IllegalArgumentException("YouTube videoId không hợp lệ.");
         }
-        stop();
+        stopInternal();
         View content = activity.findViewById(android.R.id.content);
         if (!(content instanceof FrameLayout)) throw new IllegalStateException("Không tìm thấy vùng nội dung Android.");
         parent = (FrameLayout) content;
@@ -129,7 +129,7 @@ public final class NativeYouTubePlayerManager {
             + "setInterval(function(){if(vlReady)vlEmit('time');},500);</script></body></html>";
     }
 
-    private final class PlayerJavascriptBridge {
+    public final class PlayerJavascriptBridge {
         private final WebView owner;
         PlayerJavascriptBridge(WebView owner) { this.owner = owner; }
         @JavascriptInterface public void onPlayerEvent(String json) {
@@ -205,20 +205,23 @@ public final class NativeYouTubePlayerManager {
     }
 
     public void stop() {
-        main.post(() -> {
-            PassthroughWebView old = webView;
-            webView = null;
-            pageReady = false;
-            listener = null;
-            activeVideoId = "";
-            if (old != null) {
-                try { old.stopLoading(); old.loadUrl("about:blank"); old.removeJavascriptInterface("VLYouTubeNative"); }
-                catch (Throwable ignored) {}
-                try { if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
-                catch (Throwable ignored) {}
-                try { old.destroy(); } catch (Throwable ignored) {}
-            }
-            parent = null;
-        });
+        if (Looper.myLooper() == Looper.getMainLooper()) stopInternal();
+        else main.post(this::stopInternal);
+    }
+
+    private void stopInternal() {
+        PassthroughWebView old = webView;
+        webView = null;
+        pageReady = false;
+        listener = null;
+        activeVideoId = "";
+        if (old != null) {
+            try { old.stopLoading(); old.loadUrl("about:blank"); old.removeJavascriptInterface("VLYouTubeNative"); }
+            catch (Throwable ignored) {}
+            try { if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old); }
+            catch (Throwable ignored) {}
+            try { old.destroy(); } catch (Throwable ignored) {}
+        }
+        parent = null;
     }
 }
