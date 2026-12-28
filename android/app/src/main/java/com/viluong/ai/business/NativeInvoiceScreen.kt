@@ -41,7 +41,10 @@ private val nativeInvoiceTemplateOptions = listOf(
     NativeInvoiceTemplateOption("two_copy_carbon", "Mẫu 17 · Hóa đơn 2 liên"),
     NativeInvoiceTemplateOption("dark_monochrome", "Mẫu 18 · Đen trắng"),
     NativeInvoiceTemplateOption("gift_vip_care", "Mẫu 19 · Tri ân VIP"),
-    NativeInvoiceTemplateOption("bilingual_en_vi", "Mẫu 20 · Song ngữ Việt - Anh")
+    NativeInvoiceTemplateOption("bilingual_en_vi", "Mẫu 20 · Song ngữ Việt - Anh"),
+    NativeInvoiceTemplateOption("thermal_k58_bold", "Mẫu 21 · K58 chữ đậm rõ"),
+    NativeInvoiceTemplateOption("thermal_k58_photo", "Mẫu 22 · K58 có hình máy"),
+    NativeInvoiceTemplateOption("thermal_k110_photo", "Mẫu 23 · K110 hình máy lớn")
 )
 
 private fun nativeInvoiceMoney(value: Double): String =
@@ -206,7 +209,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
         val options = JSONObject()
             .put("templateId", templateId)
             .put("paperSize", paperSize)
-            .put("customWidthMm", if (paperSize == "58mm") 58 else 80)
+            .put("customWidthMm", when (paperSize) { "58mm" -> 58; "110mm" -> 110; else -> 80 })
             .put("copies", copies)
             .put("includeImage", includeImage)
             .put("includeSignature", includeSignature)
@@ -306,6 +309,13 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                 nativeInvoiceTemplateOptions.forEach { template ->
                                     DropdownMenuItem(text = { Text(template.label) }, onClick = {
                                         templateId = template.id
+                                        paperSize = when (template.id) {
+                                            "thermal_k58", "thermal_k58_bold", "thermal_k58_photo" -> "58mm"
+                                            "thermal_k80" -> "80mm"
+                                            "thermal_k110_photo" -> "110mm"
+                                            "a5_compact" -> "A5"
+                                            else -> paperSize
+                                        }
                                         templateMenuOpen = false
                                         sendInvoiceAction("settings:saveInvoiceTemplate", JSONObject().put("templateId", template.id))
                                     })
@@ -313,7 +323,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                             }
                             Text("Khổ giấy", color = TextMuted, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                listOf("58mm", "80mm", "A4", "A5").forEach { size ->
+                                listOf("58mm", "80mm", "110mm", "A4", "A5").forEach { size ->
                                     FilterChip(selected = paperSize == size, onClick = { paperSize = size }, label = { Text(size) })
                                 }
                             }
@@ -369,7 +379,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                                         .put("includeBankLogo", includeBankLogo))
                                 })
                             }
-                            Text("Ảnh máy và logo áp dụng với Android Print Manager. Máy in nhiệt Bluetooth/Wi-Fi dùng ESC/POS chữ.", color = TextMuted, fontSize = 10.sp)
+                            Text("Ảnh máy áp dụng với Android Print Manager và mẫu ESC/POS có ảnh (K58/K110), tùy khả năng máy in.", color = TextMuted, fontSize = 10.sp)
                             Text("XEM TRƯỚC", color = GlassCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text("Mã đơn: ${selected.optString("orderCode")}", color = TextPrimary, fontSize = 12.sp)
                             Text("Khách: ${selected.optString("customerName")} · ${selected.optString("phone")}", color = TextMuted, fontSize = 11.sp)
