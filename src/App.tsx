@@ -1070,6 +1070,8 @@ export default function App() {
   const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [bottomNavAutoHidden, setBottomNavAutoHidden] = useState(false);
   const bottomNavIdleTimerRef = useRef<number | null>(null);
+  const bottomNavLastScrollTopRef = useRef<WeakMap<EventTarget, number>>(new WeakMap());
+  const bottomNavTouchStartRef = useRef<{ x: number; y: number; target: EventTarget | null } | null>(null);
 
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
@@ -1331,32 +1333,103 @@ export default function App() {
     window.setTimeout(() => setTabSlideDir(null), 240);
   };
 
-  const handleBottomNavContentScroll = () => {
-    setBottomNavAutoHidden(true);
+  const clearBottomNavIdleTimer = () => {
     if (bottomNavIdleTimerRef.current !== null) {
       window.clearTimeout(bottomNavIdleTimerRef.current);
-    }
-    bottomNavIdleTimerRef.current = window.setTimeout(() => {
-      setBottomNavAutoHidden(false);
       bottomNavIdleTimerRef.current = null;
-    }, 800);
+    }
   };
 
-  // Capture scrolls from the main page and nested scroll containers on every tab.
-  // The fixed navigation reappears after scrolling settles; keyboard handling remains independent.
-  useEffect(() => {
+  const hideBottomNav = () => {
+    clearBottomNavIdleTimer();
+    setBottomNavAutoHidden(true);
+  };
+
+  const showBottomNavTemporarily = () => {
     setBottomNavAutoHidden(false);
-    if (bottomNavIdleTimerRef.current !== null) {
-      window.clearTimeout(bottomNavIdleTimerRef.current);
+    clearBottomNavIdleTimer();
+    bottomNavIdleTimerRef.current = window.setTimeout(() => {
+      setBottomNavAutoHidden(true);
       bottomNavIdleTimerRef.current = null;
+    }, 3000);
+  };
+
+  // Hybrid navigation: upward content movement hides the bar; downward movement
+  // reveals it for 3 seconds. Reaching the bottom while moving down keeps it hidden.
+  const handleBottomNavContentScroll = (event: Event) => {
+    const eventTarget = event.target;
+    const scrollTarget = eventTarget instanceof HTMLElement
+      ? eventTarget
+      : document.scrollingElement as HTMLElement | null;
+    if (!scrollTarget) return;
+
+    const currentTop = scrollTarget.scrollTop;
+    const previousTop = bottomNavLastScrollTopRef.current.get(scrollTarget);
+    bottomNavLastScrollTopRef.current.set(scrollTarget, currentTop);
+    if (previousTop === undefined) return;
+
+    const delta = currentTop - previousTop;
+    if (delta > 2) {
+      const reachedBottom = scrollTarget.scrollHeight > scrollTarget.clientHeight + 2
+        && scrollTarget.scrollHeight - scrollTarget.clientHeight - currentTop <= 3;
+      if (reachedBottom) hideBottomNav();
+      else hideBottomNav();
+    } else if (delta < -2) {
+      showBottomNavTemporarily();
     }
-    const onScroll = () => handleBottomNavContentScroll();
+  };
+
+  // Touch direction also handles edge cases where the page cannot scroll further
+  // (especially a downward swipe while already at the bottom).
+  useEffect(() => {
+    bottomNavLastScrollTopRef.current = new WeakMap();
+    showBottomNavTemporarily();
+
+    const ignoredTouchTarget = (target: EventTarget | null) => {
+      const element = target instanceof Element ? target : null;
+      return Boolean(element?.closest(
+        'input, textarea, select, [type="range"], [role="slider"], [role="dialog"], canvas, iframe, video, audio, .leaflet-container, [data-no-tab-swipe="true"], [contenteditable="true"]'
+      ));
+    };
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1 || isScreenLocked || ignoredTouchTarget(event.target)) {
+        bottomNavTouchStartRef.current = null;
+        return;
+      }
+      const touch = event.touches[0];
+      bottomNavTouchStartRef.current = { x: touch.clientX, y: touch.clientY, target: event.target };
+    };
+
+    const onTouchEnd = (event: TouchEvent) => {
+      const start = bottomNavTouchStartRef.current;
+      bottomNavTouchStartRef.current = null;
+      if (!start || event.changedTouches.length !== 1) return;
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dy) < 32 || Math.abs(dy) < Math.abs(dx) * 1.2) return;
+      if (dy < 0) hideBottomNav();
+      else showBottomNavTemporarily();
+    };
+
+    const onScroll = (event: Event) => handleBottomNavContentScroll(event);
     window.addEventListener('scroll', onScroll, true);
-    return () => window.removeEventListener('scroll', onScroll, true);
+    window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+    window.addEventListener('touchcancel', () => { bottomNavTouchStartRef.current = null; }, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('touchend', onTouchEnd, true);
+      clearBottomNavIdleTimer();
+      bottomNavTouchStartRef.current = null;
+    };
   }, [activeTab]);
 
   useEffect(() => () => {
-    if (bottomNavIdleTimerRef.current !== null) window.clearTimeout(bottomNavIdleTimerRef.current);
+    clearBottomNavIdleTimer();
   }, []);
 
   useEffect(() => {
@@ -1399,6 +1472,7 @@ export default function App() {
     else if (tabId === 'inventory') { setSalesSection('inventory'); tabId = 'orders'; }
     else if (tabId === 'orders') { setSalesSection('create'); }
     setSessionTabRestored(true);
+    showBottomNavTemporarily();
     const prevTab = activeTabRef.current;
     if (options?.assistantMovieSession && prevTab === 'assistant' && tabId === 'web') {
       assistantMovieSessionRef.current = { sourceTab: prevTab, startedAt: Date.now() };
