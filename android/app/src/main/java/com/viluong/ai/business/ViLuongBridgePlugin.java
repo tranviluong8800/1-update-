@@ -1188,6 +1188,68 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    private NativeYouTubePlayerManager nativeYouTubePlayerManager;
+
+    @PluginMethod
+    public void startNativeYouTubePlayer(PluginCall call) {
+        Activity activity = getActivity();
+        String videoId = call.getString("videoId", "").trim();
+        boolean autoplay = call.getBoolean("autoplay", true);
+        int volume = Math.max(0, Math.min(100, call.getInt("volume", 100)));
+        boolean muted = call.getBoolean("muted", false);
+        float rate = (float) call.getDouble("playbackRate", 1.0);
+        double startSeconds = Math.max(0, call.getDouble("startSeconds", 0.0));
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("Activity Android không còn hoạt động."); return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                if (nativeYouTubePlayerManager == null) nativeYouTubePlayerManager = new NativeYouTubePlayerManager();
+                nativeYouTubePlayerManager.start(activity, videoId, autoplay, volume, muted, rate, startSeconds,
+                    state -> notifyListeners("nativeYouTubeState", new JSObject(state.toString())));
+                JSObject result = new JSObject();
+                result.put("ok", true); result.put("player", "YouTube IFrame API"); result.put("surface", "Native Android WebView");
+                call.resolve(result);
+            } catch (Throwable error) {
+                JSObject result = new JSObject(); result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không khởi chạy được YouTube Native WebView." : error.getMessage());
+                call.resolve(result);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void controlNativeYouTubePlayer(PluginCall call) {
+        String action = call.getString("action", "");
+        double value = call.getDouble("value", 0.0);
+        String quality = call.getString("quality", "default");
+        NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+        if (manager != null) manager.control(action, value, quality);
+        JSObject result = new JSObject(); result.put("ok", manager != null);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void updateNativeYouTubeSurfaceBounds(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            JSObject result = new JSObject(); result.put("ok", false); result.put("error", "Activity Android không còn hoạt động."); call.resolve(result); return;
+        }
+        NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+        if (manager == null) { JSObject result = new JSObject(); result.put("ok", false); call.resolve(result); return; }
+        manager.setBounds(activity, call.getDouble("x", 0.0), call.getDouble("y", 0.0),
+            call.getDouble("width", 0.0), call.getDouble("height", 0.0), call.getBoolean("visible", false));
+        JSObject result = new JSObject(); result.put("ok", true); result.put("visible", call.getBoolean("visible", false)); call.resolve(result);
+    }
+
+    @PluginMethod
+    public void stopNativeYouTubePlayer(PluginCall call) {
+        NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+        nativeYouTubePlayerManager = null;
+        if (manager != null) manager.stop();
+        JSObject result = new JSObject(); result.put("ok", true); call.resolve(result);
+    }
+
     @PluginMethod
     public void openNativeVideoPlayer(PluginCall call) {
         String url = call.getString("url", "").trim();

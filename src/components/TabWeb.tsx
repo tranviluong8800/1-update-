@@ -56,6 +56,7 @@ import {
   nativeGetVideoScreenBrightness,
   nativeSetVideoScreenBrightness,
   nativeSetVideoSurfaceBounds,
+  nativeSetYouTubeSurfaceBounds,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
@@ -207,9 +208,10 @@ export const TabWeb: React.FC<TabWebProps> = ({
       && !assistantMediaSafeMode
       && isTabActive
       && playerState.activeChannel === 'video'
-      && Boolean(track?.directPlaybackUrl);
+      && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
     const hideSurface = () => {
       void nativeSetVideoSurfaceBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+      void nativeSetYouTubeSurfaceBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
     };
     if (!shouldShowNativeSurface) {
       hideSurface();
@@ -250,10 +252,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
             height -= bottomInset;
           }
         }
-        void nativeSetVideoSurfaceBounds({
-          x, y, width, height,
-          visible: width > 1 && height > 1,
-        });
+        const bounds = { x, y, width, height, visible: width > 1 && height > 1 };
+        if (track?.directPlaybackUrl) void nativeSetVideoSurfaceBounds(bounds);
+        else void nativeSetYouTubeSurfaceBounds(bounds);
       });
     };
     syncBounds();
@@ -281,6 +282,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState.activeChannel,
     playerState.video.currentTrack?.id,
     playerState.video.currentTrack?.directPlaybackUrl,
+    playerState.video.currentTrack?.youtubeVideoId,
     isTabActive,
     videoFullscreen,
     videoFullscreenControlsVisible,

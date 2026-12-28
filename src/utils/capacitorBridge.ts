@@ -291,6 +291,10 @@ export interface ViLuongBridgePlugin {
   openNativeVideoPlayer?: (options: {
     url: string; title: string; artist?: string; mimeType?: string;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
+  startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
+  controlNativeYouTubePlayer?: (options: { action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality'; value?: number; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
+  updateNativeYouTubeSurfaceBounds?: (options: { x: number; y: number; width: number; height: number; visible: boolean }) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
+  stopNativeYouTubePlayer?: () => Promise<{ ok: boolean }>;
   updateNativeVideoSurfaceBounds?: (options: {
     x: number; y: number; width: number; height: number; visible: boolean;
   }) => Promise<{ ok: boolean; visible?: boolean; error?: string }>;
@@ -2714,6 +2718,33 @@ export async function nativeOpenVideoPlayer(options: {
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
   }
+}
+
+export async function nativeStartYouTubePlayer(options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number }): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.startNativeYouTubePlayer) return { ok: false, error: 'Native YouTube chỉ khả dụng trong APK Android.' };
+  try {
+    const result = await ViLuongBridge.startNativeYouTubePlayer(options);
+    return { ok: Boolean(result?.ok), error: result?.error };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được YouTube Native WebView.' };
+  }
+}
+
+export async function nativeControlYouTubePlayer(action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality', options: { value?: number; quality?: string } = {}): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.controlNativeYouTubePlayer) return false;
+  try { return Boolean((await ViLuongBridge.controlNativeYouTubePlayer({ action, ...options }))?.ok); }
+  catch { return false; }
+}
+
+export async function nativeSetYouTubeSurfaceBounds(options: { x: number; y: number; width: number; height: number; visible: boolean }): Promise<boolean> {
+  if (!isNativeAndroid() || !ViLuongBridge?.updateNativeYouTubeSurfaceBounds) return false;
+  try { return Boolean((await ViLuongBridge.updateNativeYouTubeSurfaceBounds(options))?.ok); }
+  catch { return false; }
+}
+
+export async function nativeStopYouTubePlayer(): Promise<void> {
+  if (!isNativeAndroid() || !ViLuongBridge?.stopNativeYouTubePlayer) return;
+  try { await ViLuongBridge.stopNativeYouTubePlayer(); } catch { /* Native teardown is best effort. */ }
 }
 
 export async function nativeSetVideoSurfaceBounds(options: {
