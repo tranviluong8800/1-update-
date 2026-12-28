@@ -6960,6 +6960,46 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void translateEmbeddedBrowserPage(PluginCall call) {
+        String expectedUrl = call.getString("url", "").trim();
+        if (expectedUrl.isEmpty() || expectedUrl.length() > 4096) {
+            call.reject("Địa chỉ trang cần dịch không hợp lệ.");
+            return;
+        }
+        EmbeddedBrowserManager.getInstance().translateNativeShellPage(expectedUrl, message -> {
+            JSObject result = new JSObject();
+            String safeMessage = message == null ? "Không nhận được kết quả dịch trang." : message;
+            result.put("ok", safeMessage.startsWith("Đã dịch "));
+            result.put("message", safeMessage);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void restoreEmbeddedBrowserTranslation(PluginCall call) {
+        String expectedUrl = call.getString("url", "").trim();
+        EmbeddedBrowserManager.getInstance().restoreNativeShellPageTranslation(
+            expectedUrl.isEmpty() ? null : expectedUrl,
+            message -> {
+                JSObject result = new JSObject();
+                String safeMessage = message == null ? "Không có bản dịch cần khôi phục." : message;
+                result.put("ok", safeMessage.equals("Đã khôi phục nội dung gốc.")
+                    || safeMessage.equals("Không có bản dịch cần khôi phục."));
+                result.put("message", safeMessage);
+                call.resolve(result);
+            }
+        );
+    }
+
+    @PluginMethod
+    public void cancelEmbeddedBrowserTranslation(PluginCall call) {
+        EmbeddedBrowserManager.getInstance().cancelNativeShellPageTranslation();
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void evaluateEmbeddedBrowserJavaScript(PluginCall call) {
         String script = call.getString("script", "");
         if (script == null || script.trim().isEmpty() || script.length() > 120000) {
