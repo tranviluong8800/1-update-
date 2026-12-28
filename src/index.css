@@ -1,0 +1,1761 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --cutout-top: env(safe-area-inset-top, 0px);
+    --cutout-height: 0px;
+    --cutout-width: 0px;
+    --cutout-center-x: 50vw;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --content-safe-top: max(var(--safe-top), 44px);
+    --pill-top: 8px;
+    --pill-height: 34px;
+    --notice-top: calc(var(--pill-top) + var(--pill-height) + 8px);
+  }
+
+  html, body, #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background-color: #ffffff;
+    color: #0f172a;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Liquid Glass Primary & Theme Variations */
+.theme-liquid,
+.theme-white,
+.theme-sky {
+  --app-bg: linear-gradient(135deg, #ede9fe 0%, #dbeafe 42%, #f0f9ff 72%, #ffffff 100%);
+  --app-surface: rgba(255, 255, 255, 0.35);
+  --app-surface-muted: rgba(255, 255, 255, 0.28);
+  --app-input-bg: rgba(255, 255, 255, 0.55);
+  --app-text: #0f172a;
+  --app-text-muted: #334155;
+  --app-border: rgba(255, 255, 255, 0.65);
+  --app-accent: #7c3aed;
+}
+
+.theme-white {
+  --app-bg: linear-gradient(135deg, #f3e8ff 0%, #e0f2fe 50%, #ffffff 100%);
+}
+
+.theme-sky {
+  --app-bg: linear-gradient(135deg, #ddd6fe 0%, #bae6fd 50%, #f8fafc 100%);
+}
+
+.theme-cobalt,
+.theme-frosted {
+  --app-bg: linear-gradient(135deg, #1e1b4b 0%, #172554 45%, #0f172a 100%);
+  --app-surface: rgba(255, 255, 255, 0.14);
+  --app-surface-muted: rgba(255, 255, 255, 0.09);
+  --app-input-bg: rgba(255, 255, 255, 0.14);
+  --app-text: #f8fafc;
+  --app-text-muted: #cbd5e1;
+  --app-border: rgba(255, 255, 255, 0.32);
+  --app-accent: #a855f7;
+}
+
+@layer components {
+  .app-canvas {
+    background: var(--app-bg, #ffffff);
+    background-attachment: fixed;
+    color: var(--app-text, #0f172a);
+    min-height: 100vh;
+    min-height: 100dvh;
+    position: relative;
+    padding-top: var(--content-safe-top, 44px);
+  }
+
+  /* Specular Liquid Glass Card */
+  .app-card {
+    position: relative;
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
+    border-radius: 24px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow:
+      0 8px 32px rgba(0, 0, 0, 0.12),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.78),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.18);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease;
+  }
+
+  .app-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.08) 38%,
+      rgba(255, 255, 255, 0) 65%
+    );
+    pointer-events: none;
+  }
+
+  .app-card-interactive:active {
+    transform: scale(0.985) skewX(-0.6deg);
+  }
+
+  .app-card-muted {
+    background: var(--app-surface-muted);
+    border: 1px solid var(--app-border);
+    border-radius: 20px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow:
+      0 4px 18px rgba(0, 0, 0, 0.07),
+      inset 0 1px 1px rgba(255, 255, 255, 0.65);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .app-input {
+    background: var(--app-input-bg);
+    color: var(--app-text);
+    border: 1px solid var(--app-border);
+    border-radius: 16px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow:
+      inset 0 2px 6px rgba(15, 23, 42, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    transition: all 0.25s ease;
+  }
+
+  .app-input:focus {
+    outline: none;
+    border-color: rgba(139, 92, 246, 0.75);
+    box-shadow:
+      0 0 0 3px rgba(139, 92, 246, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+
+  .app-text-muted {
+    color: var(--app-text-muted);
+  }
+
+  /* 3D Glass Primary Button (Purple -> Pink Gloss) */
+  .btn-glass-3d {
+    position: relative;
+    background: linear-gradient(135deg, #6366f1 0%, #9333ea 52%, #ec4899 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: 18px;
+    box-shadow:
+      0 10px 24px -4px rgba(147, 51, 234, 0.48),
+      0 4px 10px rgba(0, 0, 0, 0.14),
+      inset 0 2px 3px rgba(255, 255, 255, 0.68),
+      inset 0 -3px 6px rgba(88, 28, 135, 0.38);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, filter 0.25s ease;
+  }
+
+  .btn-glass-3d:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  .btn-glass-3d:active {
+    transform: translateY(2px) scale(0.96, 0.94);
+    box-shadow:
+      0 3px 10px rgba(147, 51, 234, 0.35),
+      inset 0 3px 8px rgba(46, 16, 101, 0.45);
+  }
+
+  /* 3D Frosted Secondary Glass Button */
+  .btn-glass-secondary {
+    position: relative;
+    background: rgba(255, 255, 255, 0.42);
+    color: var(--app-text);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 18px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.08),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.85);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+  }
+
+  .theme-cobalt .btn-glass-secondary,
+  .theme-frosted .btn-glass-secondary {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+
+  .btn-glass-secondary:active {
+    transform: scale(0.95) skewX(-0.8deg);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.14);
+  }
+
+  /* 3D Glass Volume Slider */
+  .liquid-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 14px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(59, 130, 246, 0.35), rgba(168, 85, 247, 0.42));
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    box-shadow:
+      inset 0 2px 5px rgba(15, 23, 42, 0.18),
+      0 2px 8px rgba(0, 0, 0, 0.08);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .liquid-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e0e7ff 45%, #8b5cf6 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+    box-shadow:
+      0 6px 14px rgba(109, 40, 217, 0.45),
+      inset 0 2px 4px rgba(255, 255, 255, 0.95);
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .liquid-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+  }
+
+  .liquid-slider::-moz-range-thumb {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e0e7ff 45%, #8b5cf6 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 6px 14px rgba(109, 40, 217, 0.45);
+  }
+
+  /* 3D Assistant Bubble & Waveform */
+  .voice-bar {
+    animation: voicePulse 0.85s ease-in-out infinite;
+    transform-origin: center;
+  }
+
+  .bubble-3d-purple {
+    background: radial-gradient(circle at 30% 25%, #f5d0fe 0%, #a855f7 45%, #581c87 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      0 14px 30px -4px rgba(147, 51, 234, 0.55),
+      inset 0 3px 6px rgba(255, 255, 255, 0.72),
+      inset 0 -6px 12px rgba(46, 16, 101, 0.5);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .input-error-shake {
+    border-color: rgba(239, 68, 68, 0.9) !important;
+    box-shadow:
+      0 0 0 3px rgba(239, 68, 68, 0.25),
+      inset 0 1px 0 rgba(255, 255, 255, 0.7) !important;
+    animation: fieldShake 0.42s ease-in-out;
+  }
+
+  .btn-glass-danger {
+    position: relative;
+    background: linear-gradient(135deg, #fb7185 0%, #e11d48 55%, #be123c 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: 18px;
+    box-shadow:
+      0 10px 22px -4px rgba(225, 29, 72, 0.45),
+      0 4px 10px rgba(0, 0, 0, 0.14),
+      inset 0 2px 3px rgba(255, 255, 255, 0.65),
+      inset 0 -3px 6px rgba(136, 19, 55, 0.4);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, filter 0.2s ease;
+  }
+
+  .btn-glass-danger:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  .btn-glass-danger:active {
+    transform: translateY(2px) scale(0.96, 0.94);
+    box-shadow:
+      0 3px 10px rgba(225, 29, 72, 0.35),
+      inset 0 3px 8px rgba(136, 19, 55, 0.48);
+  }
+
+  .order-bubble-pop {
+    animation: bubblePopIn 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  }
+}
+
+@keyframes voicePulse {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes fieldShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes bubblePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes tabSlideFromRight {
+  0% {
+    opacity: 0.86;
+    transform: translate3d(14px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tabSlideFromLeft {
+  0% {
+    opacity: 0.86;
+    transform: translate3d(-14px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.toast-slide-in {
+  animation: toastSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tab-slide-left {
+  animation: tabSlideFromRight 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  backface-visibility: hidden;
+}
+
+.tab-slide-right {
+  animation: tabSlideFromLeft 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  backface-visibility: hidden;
+}
+
+@keyframes islandNudge {
+  0% { transform: translateX(0) scale(0.92); }
+  18% { transform: translateX(-3px) scale(1.06); }
+  36% { transform: translateX(3px) scale(1.06); }
+  54% { transform: translateX(-2px) scale(1.04); }
+  72% { transform: translateX(2px) scale(1.03); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+.island-nudge {
+  animation: islandNudge 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@layer utilities {
+  .touch-callout-none {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .pt-safe {
+    padding-top: max(0.625rem, env(safe-area-inset-top));
+  }
+
+  .pt-safe-screen {
+    padding-top: max(1rem, env(safe-area-inset-top));
+  }
+
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Print 1/1 Single Page Invoice (A4 White Background, Black Ink) */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  #invoice-print-sheet,
+  #invoice-print-sheet * {
+    visibility: visible !important;
+  }
+  #invoice-print-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 8mm 10mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    page-break-inside: avoid !important;
+  }
+}
+
+
+/* Android system PiP: keep only the active video surface visible in the PiP window. */
+body.vl-video-pip-mode {
+  background: #000 !important;
+  overflow: hidden !important;
+}
+body.vl-video-pip-mode #root {
+  visibility: hidden !important;
+}
+body.vl-video-pip-mode .vl-video-pip-player {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  transform: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  box-shadow: none !important;
+}
+body.vl-video-pip-mode .vl-video-pip-player > div:first-child,
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(3),
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(4),
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(5) {
+  display: none !important;
+}
+body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  aspect-ratio: auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+
+/* Video fullscreen viewport: keep the player edge-to-edge and prevent parent
+   transforms, popup sizing and the previous fixed 16:9 host from exposing gaps. */
+.vl-video-fullscreen-shell {
+  position: fixed !important;
+  inset: 0 !important;
+  /* Follow VisualViewport after Android WebView orientation/immersive changes. */
+  left: var(--vl-video-viewport-left, 0px) !important;
+  top: var(--vl-video-viewport-top, 0px) !important;
+  right: var(--vl-video-viewport-right, 0px) !important;
+  bottom: var(--vl-video-viewport-bottom, 0px) !important;
+  z-index: 2147483000 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  /* inset:0 is the sizing source of truth. Avoid 100vw/100dvh conflicts
+     when Android WebView recomputes its viewport after a landscape rotation. */
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  transform: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+.vl-video-fullscreen-shell > .vl-video-fullscreen-stage {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #000 !important;
+}
+
+.vl-video-fullscreen-host,
+.vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage > iframe {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: #000 !important;
+}
+
+/* Real fullscreen display modes: size the YouTube iframe viewport, not just a label. */
+.vl-video-fullscreen-stage[data-video-display="fit"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="fit"] > iframe {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(100vw, 177.7778dvh) !important;
+  height: min(56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  transform: translate(-50%, -50%) !important;
+}
+.vl-video-fullscreen-stage[data-video-display="fill"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="fill"] > iframe {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: max(100vw, 177.7778dvh) !important;
+  height: max(56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  transform: translate(-50%, -50%) !important;
+}
+.vl-video-fullscreen-stage[data-video-display="stretch"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="stretch"] > iframe {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  aspect-ratio: auto !important;
+  transform: none !important;
+}
+.vl-video-fullscreen-stage[data-video-display="original"] .vl-video-fullscreen-host > iframe,
+.vl-video-fullscreen-stage[data-video-display="original"] > iframe {
+  inset: auto !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: min(1280px, 100vw, 177.7778dvh) !important;
+  height: min(720px, 56.25vw, 100dvh) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  aspect-ratio: 16 / 9 !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+.vl-video-fullscreen-shell > div:first-child {
+  position: absolute !important;
+  top: max(8px, env(safe-area-inset-top)) !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  z-index: 30 !important;
+  width: auto !important;
+}
+
+@media (orientation: portrait) {
+  .vl-video-fullscreen-shell .vl-video-fullscreen-host > iframe {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
+
+
+/* Fullscreen video owns a black edge-to-edge viewport; controls stay inside device safe areas. */
+html.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active #root {
+  background: #000 !important;
+  overscroll-behavior: none !important;
+}
+body.vl-video-fullscreen-active {
+  overflow: hidden !important;
+}
+
+/* Fullscreen player is reparented to body. Hide the app/browser surface and every
+   other body-level portal rather than relying on a higher z-index to cover them. */
+body.vl-video-fullscreen-active > :not([data-vl-video-player="true"]) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.vl-video-fullscreen-active > [data-vl-video-player="true"] {
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+.vl-video-fullscreen-shell > div:nth-child(3) {
+  left: max(0px, env(safe-area-inset-left)) !important;
+  right: max(0px, env(safe-area-inset-right)) !important;
+  padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+}
+
+
+/* Fullscreen video paints the complete WebView/root surface black. */
+html.vl-video-fullscreen-active,
+html.vl-video-fullscreen-active body,
+html.vl-video-fullscreen-active #root,
+html.vl-video-fullscreen-active .app-canvas,
+body.vl-video-fullscreen-active,
+body.vl-video-fullscreen-active #root,
+body.vl-video-fullscreen-active .app-canvas,
+.vl-video-fullscreen-stage,
+.vl-video-fullscreen-host {
+  background: #000000 !important;
+  background-color: #000000 !important;
+}
+
+
+/* Saved order cards: stable responsive layouts for 1 / 2 / 3 columns. */
+.saved-orders-grid {
+  display: grid;
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+.saved-order-card {
+  box-sizing: border-box;
+  height: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.saved-order-image {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+.saved-order-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.saved-order-image-one {
+  width: 112px;
+  height: 112px;
+  aspect-ratio: 1 / 1;
+}
+.saved-order-image-two {
+  aspect-ratio: 16 / 10;
+}
+.saved-order-image-three {
+  aspect-ratio: 1 / 1;
+}
+.saved-order-customer,
+.saved-order-area,
+.saved-order-phone,
+.saved-order-product,
+.saved-order-price {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.saved-order-customer-one,
+.saved-order-area,
+.saved-order-phone,
+.saved-order-product-one {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-order-customer-two,
+.saved-order-product-two {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+}
+.saved-order-customer-three {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+}
+.saved-order-price {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.saved-order-actions-full {
+  align-items: stretch;
+  justify-content: flex-start;
+  row-gap: 8px;
+  column-gap: 8px;
+}
+.saved-order-actions-full > button {
+  flex: 1 1 76px;
+  max-width: 100%;
+}
+.saved-order-actions-compact > button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.saved-order-actions-compact > details {
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
+}
+.saved-order-more {
+  display: block;
+}
+.saved-order-more > summary {
+  list-style: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.saved-order-more > summary::-webkit-details-marker {
+  display: none;
+}
+.saved-order-menu {
+  max-height: min(260px, 45dvh);
+  overflow-y: auto;
+}
+.saved-order-menu > button {
+  min-height: 38px;
+  border-radius: 10px;
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+}
+.saved-order-menu > button:active {
+  background: rgba(99, 102, 241, 0.14);
+}
+.saved-orders-grid-1 .saved-order-card {
+  min-height: 150px;
+}
+.saved-orders-grid-2 .saved-order-card {
+  min-height: 290px;
+}
+.saved-orders-grid-3 .saved-order-card {
+  min-height: 174px;
+}
+.saved-orders-grid-3 .saved-order-card > .saved-order-image-three {
+  width: 100%;
+}
+@media (max-width: 380px) {
+  .saved-order-image-one {
+    width: 96px;
+    height: 96px;
+  }
+  .saved-order-actions-full > button {
+    flex-basis: 68px;
+  }
+  .saved-orders-grid-2 .saved-order-card {
+    min-height: 270px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .saved-order-card {
+    transition: none !important;
+  }
+}
+
+
+/* VĨ LƯƠNG — nine-slot blue/violet Liquid Glass navigation. */
+.vl-bottom-nav {
+  box-sizing: border-box;
+  min-height: 98px;
+  padding: 7px 5px max(8px, env(safe-area-inset-bottom));
+  overflow: visible;
+  isolation: isolate;
+  border: 1px solid rgba(157, 190, 255, 0.66);
+  border-bottom: 0;
+  border-radius: 27px 27px 0 0;
+  color: #f4f5ff;
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(173, 99, 255, 0.38), transparent 48%),
+    linear-gradient(112deg, rgba(8, 24, 91, 0.94), rgba(27, 19, 105, 0.94) 48%, rgba(7, 35, 103, 0.96));
+  box-shadow:
+    0 -7px 28px rgba(39, 65, 210, 0.34),
+    0 -1px 0 rgba(255,255,255,0.68) inset,
+    0 0 18px rgba(124, 82, 255, 0.28),
+    inset 0 1px 1px rgba(255,255,255,0.32);
+  -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  backdrop-filter: blur(24px) saturate(1.55);
+  transition: transform 180ms ease-out, opacity 120ms ease-out;
+}
+.vl-bottom-nav::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 26px 26px 0 0;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0.17), transparent 28%, transparent 70%, rgba(119,93,255,0.18)),
+    radial-gradient(ellipse at 50% 0%, rgba(90,155,255,0.18), transparent 62%);
+}
+.vl-bottom-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.18fr) repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.vl-bottom-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  height: 78px;
+  padding: 5px 1px 2px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 17px;
+  color: #eef2ff;
+  background: linear-gradient(150deg, rgba(255,255,255,0.075), rgba(86,104,255,0.035));
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.vl-bottom-nav-item.is-active {
+  border-color: rgba(210, 183, 255, 0.86);
+  color: #ffffff;
+  background: linear-gradient(160deg, rgba(98, 130, 255, 0.34), rgba(123, 53, 220, 0.36) 58%, rgba(53, 30, 133, 0.42));
+  box-shadow: 0 0 13px rgba(143, 99, 255, 0.56), inset 0 1px 2px rgba(255,255,255,0.46), inset 0 -5px 12px rgba(24,12,83,0.25);
+}
+.vl-bottom-nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  min-width: 0;
+  filter: drop-shadow(0 2px 5px rgba(0,0,0,0.4));
+}
+.vl-bottom-nav-label {
+  display: -webkit-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 23px;
+  overflow: hidden;
+  color: inherit;
+  font-size: clamp(9px, 2.65vw, 11px);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-align: center;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.vl-bottom-nav-center {
+  height: 91px;
+  margin-top: -15px;
+  padding-top: 0;
+  gap: 1px;
+  overflow: visible;
+  background: transparent;
+}
+.vl-bottom-nav-center.is-active {
+  border-color: rgba(213, 173, 255, 0.48);
+  background: linear-gradient(180deg, rgba(128, 74, 255, 0.18), transparent 76%);
+  box-shadow: 0 0 18px rgba(156, 81, 255, 0.34), inset 0 1px rgba(255,255,255,0.28);
+}
+.vl-bottom-nav-orb-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 66px;
+  width: 66px;
+  height: 66px;
+  margin-top: -5px;
+}
+.vl-bottom-nav-orb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border: 2px solid rgba(224, 204, 255, 0.98);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 24%, rgba(255,255,255,0.54), transparent 20%),
+    radial-gradient(circle at 50% 38%, #6844ed 0%, #3217a4 48%, #101b71 78%, #081344 100%);
+  box-shadow:
+    0 0 7px 2px rgba(224, 173, 255, 0.98),
+    0 0 19px 5px rgba(142, 73, 255, 0.78),
+    0 8px 16px rgba(0,0,0,0.48),
+    inset 0 2px 5px rgba(255,255,255,0.66),
+    inset 0 -7px 12px rgba(4, 8, 54, 0.6);
+}
+.vl-bottom-nav-center.is-active .vl-bottom-nav-orb {
+  box-shadow: 0 0 8px 3px rgba(235,196,255,1), 0 0 25px 8px rgba(157,83,255,0.94), 0 9px 17px rgba(0,0,0,0.52), inset 0 2px 5px rgba(255,255,255,0.7);
+}
+.vl-bottom-nav-center .vl-bottom-nav-label {
+  min-height: 18px;
+  color: #d8b7ff;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.vl-bottom-nav-hidden {
+  pointer-events: none !important;
+}
+@media (max-width: 380px) {
+  .vl-bottom-nav { padding-left: 3px; padding-right: 3px; }
+  .vl-bottom-nav-grid { gap: 1px; }
+  .vl-bottom-nav-item { border-radius: 13px; padding-left: 0; padding-right: 0; }
+  .vl-bottom-nav-icon { width: 30px; height: 32px; }
+  .vl-bottom-nav-label { font-size: 9px; letter-spacing: -0.045em; }
+  .vl-bottom-nav-orb-wrap { width: 60px; height: 62px; flex-basis: 62px; }
+  .vl-bottom-nav-orb { width: 57px; height: 57px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-bottom-nav, .vl-bottom-nav-item { transition: none !important; }
+}
+/* Selected-tab icon motion only. Layout, hit targets and assistant orb remain untouched. */
+.vl-nav-motion svg {
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+.vl-nav-motion-orders svg {
+  animation: vl-nav-book-flip 1.15s cubic-bezier(.42,0,.25,1) infinite;
+}
+.vl-nav-motion-web svg {
+  animation: vl-nav-globe-turn 2.8s ease-in-out infinite;
+}
+.vl-nav-motion-notifications svg {
+  animation: vl-nav-bell-rock 1.05s ease-in-out infinite;
+}
+.vl-nav-motion-history svg {
+  animation: vl-nav-history-turn 2.4s ease-in-out infinite;
+}
+.vl-nav-motion-settings svg {
+  animation: vl-nav-gear-turn 5s linear infinite;
+}
+.vl-nav-motion-overview svg {
+  animation: vl-nav-overview-pulse 1.8s ease-in-out infinite;
+}
+@keyframes vl-nav-book-flip {
+  0%, 100% { transform: perspective(220px) rotateY(0deg); }
+  48%, 62% { transform: perspective(220px) rotateY(-24deg); }
+}
+@keyframes vl-nav-globe-turn {
+  0%, 100% { transform: perspective(240px) rotateY(-12deg); }
+  50% { transform: perspective(240px) rotateY(18deg); }
+}
+@keyframes vl-nav-bell-rock {
+  0%, 100% { transform: rotate(0deg); }
+  12%, 36%, 60% { transform: rotate(-10deg); }
+  24%, 48%, 72% { transform: rotate(10deg); }
+  84% { transform: rotate(0deg); }
+}
+@keyframes vl-nav-history-turn {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(18deg); }
+}
+@keyframes vl-nav-gear-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes vl-nav-overview-pulse {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1px) scale(1.055); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-nav-motion svg { animation: none !important; will-change: auto; }
+}
+
+/* Fullscreen video must own the complete viewport without the app tab bar. */
+html.vl-video-fullscreen-active .vl-bottom-nav,
+body.vl-video-fullscreen-active .vl-bottom-nav,
+.vl-video-fullscreen-active .vl-bottom-nav {
+  display: none !important;
+}
+
+/* Keep the notification tab label readable inside its narrow ninth-slot cell. */
+.vl-bottom-nav-notifications-label {
+  display: block !important;
+  min-height: 23px;
+  overflow: visible !important;
+  white-space: normal;
+  text-overflow: clip !important;
+  -webkit-line-clamp: unset !important;
+  line-height: 1.05;
+}
+
+
+/* HONOR/MagicOS camera capsule: coordinates are supplied by Android WindowInsets. */
+.vl-camera-capsule-collapsed,
+.vl-camera-capsule-expanded {
+  isolation: isolate;
+  background: linear-gradient(115deg, rgba(10, 17, 54, .96), rgba(42, 38, 112, .94) 54%, rgba(72, 43, 133, .95));
+  -webkit-tap-highlight-color: transparent;
+}
+.vl-camera-capsule-expanded {
+  background: linear-gradient(115deg, rgba(255,255,255,.97), rgba(230,246,255,.96) 52%, rgba(245,237,255,.97));
+  color: #1e293b;
+}
+.vl-camera-capsule-collapsed::before,
+.vl-camera-capsule-expanded::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(110deg, rgba(83, 220, 255, .7), rgba(177, 119, 255, .85), rgba(83, 220, 255, .7));
+  opacity: .22;
+  transform: translateZ(0);
+}
+.vl-camera-capsule-collapsed.is-playing::before,
+.vl-camera-capsule-expanded.is-playing::before {
+  opacity: .55;
+  animation: vl-capsule-glow 5.5s ease-in-out infinite alternate;
+}
+.vl-camera-capsule-collapsed::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: inherit;
+  border: 1px solid rgba(255,255,255,.14);
+  pointer-events: none;
+}
+@keyframes vl-capsule-glow {
+  from { opacity: .28; transform: scale(.985) translateZ(0); }
+  to { opacity: .72; transform: scale(1.015) translateZ(0); }
+}
+.vl-capsule-equalizer {
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.vl-capsule-equalizer i {
+  display: block;
+  width: 3px;
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #8be9ff, #b89aff);
+  transform-origin: center;
+  animation: vl-capsule-eq .78s ease-in-out infinite alternate;
+}
+.vl-capsule-equalizer i:nth-child(2) { animation-delay: -.24s; }
+.vl-capsule-equalizer i:nth-child(3) { animation-delay: -.48s; }
+.vl-capsule-equalizer i:nth-child(4) { animation-delay: -.12s; }
+.vl-camera-capsule-collapsed.is-paused::before,
+.vl-camera-capsule-expanded.is-paused::before {
+  opacity: .16;
+  animation-play-state: paused;
+}
+.vl-camera-capsule-collapsed.is-paused .vl-capsule-equalizer i {
+  animation-play-state: paused;
+  opacity: .38;
+}
+@keyframes vl-capsule-marquee {
+  0%, 8% { transform: translateX(0); }
+  92%, 100% { transform: translateX(-50%); }
+}
+@keyframes vl-capsule-eq {
+  from { transform: scaleY(.35) translateZ(0); opacity: .62; }
+  to { transform: scaleY(1.65) translateZ(0); opacity: 1; }
+}
+.vl-capsule-marquee {
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 800;
+  color: #202044;
+}
+.vl-capsule-marquee-track {
+  display: inline-flex;
+  width: max-content;
+  max-width: none !important;
+  gap: 32px;
+  white-space: nowrap;
+}
+.vl-capsule-marquee-track > span {
+  display: inline-block;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.vl-capsule-marquee.is-overflowing .vl-capsule-marquee-track {
+  animation: vl-capsule-marquee 13s linear infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-camera-capsule-collapsed::before,
+  .vl-camera-capsule-expanded::before,
+  .vl-capsule-equalizer i { animation: none !important; }
+}
+
+html.vl-video-fullscreen-active .app-canvas,
+body.vl-video-fullscreen-active .app-canvas {
+  padding-top: 0 !important;
+}
+
+
+/* Liquid Glass flip clock — shared visual language with the Android home widget. */
+.vl-flip-card{position:relative;border-radius:30px;padding:16px;background:linear-gradient(155deg,rgba(255,255,255,.34),rgba(140,185,255,.16));backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1.5px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 1px rgba(255,255,255,.8),0 14px 34px rgba(18,42,88,.28);color:#fff;overflow:hidden}
+.vl-flip-top{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);align-items:center;gap:10px}
+.vl-flip-tile{position:relative;height:clamp(92px,17vw,118px);border-radius:22px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(248,251,255,.92) 49.5%,rgba(212,224,248,.88) 50.5%);color:#161b26;font-size:clamp(52px,11vw,68px);font-weight:700;letter-spacing:-2px;box-shadow:0 10px 22px rgba(15,23,42,.22);animation:vlFlipIn 340ms cubic-bezier(.22,1,.36,1)}
+.vl-flip-tile:after{content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(15,23,42,.18)}
+.vl-ruby-mic{position:relative;z-index:4;width:58px;height:58px;border-radius:999px;border:2px solid rgba(255,225,235,.85);background:radial-gradient(circle at 30% 25%,#ff5c8a,#b91c4c 68%,#730d2d 100%);box-shadow:0 0 0 5px rgba(225,29,72,.22),0 10px 24px rgba(136,19,55,.55);display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
+.vl-ruby-mic:active{transform:scale(.94)}
+.vl-wx-overlay{position:absolute;left:50%;top:96px;transform:translateX(-50%);z-index:5;pointer-events:auto;filter:drop-shadow(0 8px 14px rgba(15,23,42,.32));border:0;background:transparent;padding:0;cursor:pointer}
+.vl-wx-overlay:disabled{opacity:.65}
+.vl-wx-ico{font-size:clamp(30px,7vw,46px);line-height:1}
+.vl-flip-bottom{margin-top:16px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.vl-meta-col{min-width:0;font-size:14px;line-height:1.35}
+.vl-solar{font-weight:600}.vl-lunar{opacity:.92}
+.vl-place-btn{margin-top:2px;padding:0;border:0;background:transparent;color:inherit;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:195px;cursor:pointer}
+.vl-temp-col{display:flex;align-items:center;gap:8px;flex-shrink:0;max-width:48%}
+.vl-temp-now{font-size:46px;font-weight:300;line-height:1}
+.vl-temp-range{display:flex;flex-direction:column;font-size:12px;line-height:1.25;max-width:110px;overflow-wrap:anywhere}
+@keyframes vlFlipIn{0%{transform:perspective(600px) rotateX(-55deg);opacity:.65}100%{transform:perspective(600px) rotateX(0);opacity:1}}
+@media(max-width:380px){.vl-flip-card{padding:12px}.vl-flip-top{gap:7px;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr)}.vl-ruby-mic{width:52px;height:52px}.vl-flip-bottom{gap:6px}.vl-temp-now{font-size:38px}}
+
+
+/* HONOR/MagicOS: reserve the camera/pill band for the app and chat content. */
+.app-canvas::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--content-safe-top, 44px);
+  z-index: 998;
+  pointer-events: none;
+  background: var(--app-bg, #ffffff);
+  background-attachment: fixed;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.vl-camera-pill {
+  position: fixed;
+  top: var(--notice-top, calc(var(--pill-top, 8px) + var(--pill-height, 34px) + 8px));
+  z-index: 999;
+  overflow: visible;
+  contain: layout paint;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: min(94vw, 460px);
+  max-width: 94vw;
+}
+.vl-camera-pill .vl-camera-capsule-expanded {
+  max-height: min(42dvh, 420px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--pill-height, 34px);
+  min-height: var(--pill-height, 34px);
+  max-height: var(--pill-height, 34px);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > img,
+.vl-camera-pill .vl-camera-capsule-collapsed > svg,
+.vl-camera-pill .vl-camera-capsule-collapsed > .vl-capsule-equalizer {
+  flex: 0 0 auto;
+}
+
+.vl-camera-pill .vl-camera-capsule-collapsed > span.vl-capsule-equalizer,
+.vl-camera-pill .vl-camera-capsule-collapsed > span.h-1\.5 {
+  flex: 0 0 auto;
+}
+
+.vl-camera-pill,
+.vl-camera-pill .vl-camera-capsule-collapsed,
+.vl-camera-pill .vl-camera-capsule-collapsed > span {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html.vl-video-fullscreen-active .app-canvas::before,
+body.vl-video-fullscreen-active .app-canvas::before {
+  display: none !important;
+}
+
+
+/* VĨ LƯƠNG BUSINESS — Liquid Glass Settings Hub */
+.settings-screen {
+  scroll-padding-top: 18px;
+}
+.settings-screen [id^="settings-"] {
+  scroll-margin-top: 18px;
+}
+.settings-screen .settings-hub {
+  isolation: isolate;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(125, 211, 252, 0.25), transparent 52%),
+    radial-gradient(110% 130% at 100% 0%, rgba(196, 181, 253, 0.28), transparent 50%),
+    linear-gradient(135deg, rgba(255,255,255,0.66), rgba(226,232,255,0.30) 48%, rgba(219,234,254,0.42));
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  backdrop-filter: blur(28px) saturate(1.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.88), 0 18px 44px rgba(45, 55, 110, 0.10);
+}
+.settings-screen .settings-category-tile {
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(22px) saturate(1.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82), 0 8px 22px rgba(45,55,110,0.08);
+}
+.settings-screen .settings-category-tile:focus-visible {
+  outline: 3px solid rgba(99,102,241,0.55);
+  outline-offset: 3px;
+}
+.settings-screen .settings-glass-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.64);
+  background:
+    linear-gradient(145deg, rgba(255,255,255,0.66), rgba(255,255,255,0.24) 54%, rgba(191,219,254,0.18));
+  -webkit-backdrop-filter: blur(24px) saturate(1.42);
+  backdrop-filter: blur(24px) saturate(1.42);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.82), 0 14px 34px rgba(30,41,90,0.08);
+}
+.settings-screen .settings-glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent);
+  pointer-events: none;
+}
+.dark .settings-screen .settings-hub {
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(56,189,248,0.18), transparent 52%),
+    radial-gradient(110% 130% at 100% 0%, rgba(139,92,246,0.22), transparent 50%),
+    linear-gradient(135deg, rgba(30,41,75,0.78), rgba(15,23,42,0.72) 55%, rgba(30,41,75,0.62));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 44px rgba(0,0,0,0.22);
+}
+.dark .settings-screen .settings-category-tile {
+  border-color: rgba(255,255,255,0.22);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 10px 26px rgba(0,0,0,0.18);
+}
+.dark .settings-screen .settings-glass-card {
+  border-color: rgba(255,255,255,0.18);
+  background: linear-gradient(145deg, rgba(30,41,75,0.72), rgba(15,23,42,0.58) 58%, rgba(49,46,129,0.24));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 14px 34px rgba(0,0,0,0.18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-screen .settings-category-tile {
+    transition: none;
+  }
+}
+
+
+/* Compact single-column order actions: four primary glass controls + overflow menu. */
+.saved-order-actions-slim {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 38px;
+  gap: 6px !important;
+  align-items: center;
+}
+.saved-order-actions-slim > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 5px 2px;
+  border: 1px solid rgba(255,255,255,.76);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(255,255,255,.72), rgba(190,220,255,.34));
+  color: #253b75;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.82), 0 3px 10px rgba(54,83,160,.10);
+  font-size: 10px;
+  font-weight: 800;
+}
+.saved-order-actions-slim > button:active {
+  transform: scale(.96);
+}
+.saved-order-actions-slim .saved-order-more {
+  width: 38px;
+  height: 38px;
+}
+.saved-order-actions-slim .saved-order-more > summary {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(168,143,255,.55);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(174,150,255,.28), rgba(255,255,255,.72));
+  color: #6334bd;
+  font-size: 20px;
+  font-weight: 900;
+}
+.saved-order-actions-slim .saved-order-more > summary::-webkit-details-marker { display: none; }
+.saved-order-actions-slim .saved-order-menu { min-width: 142px; }
+@media (max-width: 360px) {
+  .saved-order-actions-slim { gap: 4px !important; grid-template-columns: repeat(4, minmax(0, 1fr)) 34px; }
+  .saved-order-actions-slim .saved-order-more,
+  .saved-order-actions-slim .saved-order-more > summary { width: 34px; }
+}
+
+
+/* Bottom navigation refinement — larger glass icons, strict single-line labels,
+   balanced seven-column spacing and a compact safe-area-aware footer. */
+.vl-bottom-nav {
+  min-height: 110px;
+  padding: 7px 2px max(7px, env(safe-area-inset-bottom));
+}
+.vl-bottom-nav-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.12fr) repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+.vl-bottom-nav-item {
+  height: 84px;
+  min-width: 0;
+  padding: 4px 0 3px;
+  gap: 3px;
+  overflow: hidden;
+}
+.vl-bottom-nav-icon {
+  flex: 0 1 40px;
+  width: min(40px, 100%);
+  height: 40px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vl-bottom-nav-icon > *,
+.vl-bottom-nav-icon svg {
+  max-width: 100%;
+}
+.vl-bottom-nav-label {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 13px;
+  max-height: 14px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-overflow: clip;
+  font-size: clamp(8px, 2.35vw, 10px);
+  line-height: 1;
+  letter-spacing: -0.045em;
+  -webkit-line-clamp: unset;
+}
+.vl-bottom-nav-center {
+  height: 96px;
+  margin-top: -12px;
+  padding-top: 0;
+  gap: 0;
+}
+.vl-bottom-nav-orb-wrap {
+  flex: 0 0 70px;
+  width: 70px;
+  height: 70px;
+  max-width: 100%;
+  margin-top: -3px;
+}
+.vl-bottom-nav-orb {
+  width: 66px;
+  height: 66px;
+}
+.vl-bottom-nav-center .vl-bottom-nav-label,
+.vl-bottom-nav-center-label {
+  display: block;
+  min-height: 13px;
+  max-height: 14px;
+  white-space: nowrap;
+  font-size: clamp(8px, 2.2vw, 9px);
+  line-height: 1;
+}
+.vl-bottom-nav-notifications-label {
+  display: block !important;
+  min-height: 13px;
+  max-height: 14px;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+}
+@media (max-width: 380px) {
+  .vl-bottom-nav {
+    min-height: 106px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .vl-bottom-nav-grid { gap: 3px; }
+  .vl-bottom-nav-item {
+    height: 82px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .vl-bottom-nav-icon {
+    flex-basis: 38px;
+    width: 38px;
+    height: 38px;
+  }
+  .vl-bottom-nav-label {
+    font-size: 8px;
+    letter-spacing: -0.055em;
+  }
+  .vl-bottom-nav-orb-wrap {
+    flex-basis: 66px;
+    width: 66px;
+    height: 66px;
+  }
+  .vl-bottom-nav-orb {
+    width: 62px;
+    height: 62px;
+  }
+}
+@media (max-width: 340px) {
+  .vl-bottom-nav-grid { gap: 2px; }
+  .vl-bottom-nav-label { font-size: 7.5px; }
+  .vl-bottom-nav-icon {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* Shared transparent Vĩ Lương assistant orb + blue/red electric listening state. */
+.vl-assistant-logo {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+}
+.vl-assistant-logo-image {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  height: 88%;
+  object-fit: contain;
+  transform: translateX(-50%);
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px rgba(74, 150, 255, .16));
+}
+.vl-assistant-electric {
+  position: absolute;
+  z-index: 20;
+  inset: -5% -5% 5%;
+  width: 110%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.vl-electric-arc,
+.vl-electric-highlight,
+.vl-electric-branch {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.vl-electric-arc {
+  stroke-width: 2.15;
+  stroke-dasharray: 13 4 3 7;
+  opacity: .62;
+  animation: vl-electric-flow 2.8s linear infinite, vl-electric-flicker 1.8s ease-in-out infinite;
+}
+.vl-electric-blue {
+  stroke: #39baff;
+  filter: drop-shadow(0 0 2px #168bff) drop-shadow(0 0 5px rgba(0, 126, 255, .8));
+}
+.vl-electric-red {
+  stroke: #ff5c6d;
+  filter: drop-shadow(0 0 2px #ff334e) drop-shadow(0 0 5px rgba(255, 35, 75, .75));
+}
+.vl-electric-highlight {
+  stroke-width: 1;
+  stroke-dasharray: 5 8 2 10;
+  opacity: .52;
+  animation: vl-electric-flow 1.5s linear infinite reverse;
+}
+.vl-electric-branch {
+  stroke-width: 1.45;
+  stroke-dasharray: 8 5 2 6;
+  opacity: .58;
+  animation: vl-electric-flicker 1.1s steps(2, end) infinite;
+}
+.vl-electric-spark {
+  opacity: .35;
+  filter: drop-shadow(0 0 3px currentColor);
+  animation: vl-electric-spark 1.2s ease-in-out infinite alternate;
+}
+.vl-electric-spark.vl-electric-blue { fill: #73dcff; }
+.vl-electric-spark.vl-electric-red { fill: #ff9aa8; }
+.vl-assistant-wave {
+  position: absolute;
+  z-index: 30;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  width: 47%;
+  height: 14%;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.vl-assistant-wave-bar {
+  display: block;
+  width: 2.8%;
+  min-height: 2px;
+  border-radius: 999px;
+  transform: scaleY(.58);
+  transform-origin: 50% 100%;
+  opacity: .78;
+  box-shadow: 0 0 4px currentColor, 0 0 7px rgba(91, 112, 255, .28);
+  animation: vl-assistant-wave-pulse .68s ease-in-out infinite alternate;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-arc {
+  stroke-width: 2.8;
+  opacity: .98;
+  animation-duration: .72s, .54s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-highlight {
+  stroke-width: 1.5;
+  opacity: .9;
+  animation-duration: .54s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-branch {
+  stroke-width: 1.9;
+  opacity: .98;
+  animation-duration: .48s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-electric-spark {
+  opacity: 1;
+  animation-duration: .32s;
+}
+.vl-assistant-logo[data-assistant-state="listening"] .vl-assistant-wave-bar {
+  opacity: 1;
+  animation-duration: .38s;
+}
+.vl-assistant-logo[data-assistant-state="idle"] .vl-assistant-wave-bar {
+  animation-duration: 1.1s;
+}
+@keyframes vl-electric-flow {
+  to { stroke-dashoffset: -54; }
+}
+@keyframes vl-electric-flicker {
+  0%, 100% { opacity: .52; }
+  42% { opacity: 1; }
+  57% { opacity: .68; }
+}
+@keyframes vl-electric-spark {
+  from { opacity: .25; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1.25); }
+}
+@keyframes vl-assistant-wave-pulse {
+  from { transform: scaleY(.38); }
+  to { transform: scaleY(1.08); }
+}
+
+
+/* Center assistant navigation: tactile 3D listening feedback, without a second mic control. */
+.vl-bottom-nav-center .vl-bottom-nav-orb-wrap { position: relative; isolation: isolate; perspective: 700px; }
+.vl-bottom-nav-center.is-listening .vl-bottom-nav-orb {
+  transform: translateY(-3px) scale(1.06) rotateX(7deg);
+  filter: saturate(1.35) brightness(1.12);
+  box-shadow: 0 0 0 2px rgba(125,211,252,.72), 0 0 0 7px rgba(99,102,241,.24),
+    0 0 24px rgba(56,189,248,.85), 0 0 38px rgba(139,92,246,.58),
+    inset 0 2px 8px rgba(255,255,255,.7);
+  animation: vl-nav-assistant-3d-pulse .9s ease-in-out infinite alternate;
+}
+.vl-nav-listening-ripple {
+  position: absolute; z-index: -1; inset: -10px; border: 2px solid rgba(125,211,252,.9);
+  border-radius: 50%; pointer-events: none; animation: vl-nav-assistant-ripple 1.25s ease-out infinite;
+}
+.vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after {
+  content: ""; position: absolute; inset: -7px; border: 1px solid rgba(196,181,253,.85);
+  border-radius: inherit; animation: vl-nav-assistant-ripple 1.25s ease-out .42s infinite;
+}
+.vl-bottom-nav-center.is-listening .vl-bottom-nav-center-label {
+  color: #2563eb; text-shadow: 0 0 8px rgba(96,165,250,.55); font-weight: 900;
+}
+@keyframes vl-nav-assistant-3d-pulse {
+  from { transform: translateY(-1px) scale(1.02) rotateX(2deg); }
+  to { transform: translateY(-4px) scale(1.09) rotateX(10deg); }
+}
+@keyframes vl-nav-assistant-ripple {
+  0% { transform: scale(.72); opacity: .9; }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-bottom-nav-center.is-listening .vl-bottom-nav-orb, .vl-nav-listening-ripple,
+  .vl-bottom-nav-center.is-listening .vl-nav-listening-ripple::after { animation: none !important; }
+}
+
+/* Global mobile viewport contract:
+   the 7-tab bar owns a measured bottom strip and the shared tab viewport ends
+   above it. This protects every tab and every nested scroll region, not only
+   the Orders screen. */
+@media (max-width: 1023px) {
+  .app-canvas {
+    --vl-bottom-nav-height: calc(110px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-canvas > main.app-main-scroll-region {
+    box-sizing: border-box;
+    flex: 1 1 0%;
+    min-height: 0;
+    max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height));
+  }
+
+  .app-canvas > nav.vl-bottom-nav {
+    position: fixed !important;
+    top: auto !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: var(--vl-bottom-nav-height);
+    min-height: var(--vl-bottom-nav-height);
+    max-height: var(--vl-bottom-nav-height);
+    flex: 0 0 var(--vl-bottom-nav-height);
+    z-index: 40;
+  }
+}
+
+/* When the mobile tab bar is hidden (scroll or keyboard), release its reserved
+   viewport strip as well as moving the fixed bar off-screen. The content then
+   expands into the same space instead of leaving an empty bottom panel. */
+@media (max-width: 1023px) {
+  .app-canvas.vl-bottom-nav-reserved-hidden {
+    --vl-bottom-nav-height: 0px;
+  }
+
+  .app-canvas.vl-bottom-nav-reserved-hidden > main.app-main-scroll-region {
+    max-height: calc(100dvh - var(--content-safe-top, 44px));
+  }
+
+  .app-canvas.vl-bottom-nav-reserved-hidden > nav.vl-bottom-nav {
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-canvas > main.app-main-scroll-region {
+    max-height: none;
+  }
+}
+
+/* Fullscreen Web video hides the bottom bar, so reclaim its reserved strip. */
+html.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region,
+body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
+  max-height: 100dvh !important;
+}
+
+
+/* Floating controls must never occupy the 7-tab navigation hit area. */
+@media (max-width: 1023px) {
+  .vl-float-above-bottom-nav {
+    bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;
+  }
+}

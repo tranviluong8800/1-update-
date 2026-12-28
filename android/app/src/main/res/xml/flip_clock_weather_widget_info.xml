@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="280dp"
+    android:minHeight="150dp"
+    android:minResizeWidth="230dp"
+    android:minResizeHeight="135dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_weather_calendar_flip"
+    android:previewImage="@drawable/widget_flip_clock_preview"
+    android:previewLayout="@layout/widget_weather_calendar_flip"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_flip_clock_description" />

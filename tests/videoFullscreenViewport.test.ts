@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+const tabWeb = readFileSync(resolve(process.cwd(), 'src/components/TabWeb.tsx'), 'utf8');
+
+const shellMatch = css.match(/\.vl-video-fullscreen-shell\s*\{([\s\S]*?)\n\}/);
+assert.ok(shellMatch, 'Fullscreen shell CSS must exist');
+const shell = shellMatch[1];
+
+for (const declaration of [
+  'position: fixed !important;',
+  'inset: 0 !important;',
+  'width: auto !important;',
+  'height: auto !important;',
+  'min-width: 0 !important;',
+  'min-height: 0 !important;',
+  'overflow: hidden !important;',
+]) {
+  assert.ok(shell.includes(declaration), `Fullscreen shell must include ${declaration}`);
+}
+
+assert.doesNotMatch(shell, /\b(?:min-)?width:\s*100vw\b/,
+  'Fullscreen shell must not force a vw width in addition to left/right insets');
+assert.doesNotMatch(shell, /\b(?:min-)?height:\s*100(?:svh|dvh|vh)\b/,
+  'Fullscreen shell must not force a viewport height in addition to top/bottom insets');
+
+const stageMatch = css.match(/\.vl-video-fullscreen-shell\s*>\s*\.vl-video-fullscreen-stage\s*\{([\s\S]*?)\n\}/);
+assert.ok(stageMatch, 'Fullscreen stage CSS must exist');
+assert.ok(stageMatch[1].includes('position: absolute !important;')
+  && stageMatch[1].includes('inset: 0 !important;'),
+  'Video stage must fill the shell from all four edges');
+assert.ok(tabWeb.includes('vl-video-fullscreen-shell'),
+  'TabWeb must continue to apply the fullscreen shell to the active player');
+const popupClass = tabWeb.match(/: videoPopupOpen\s*\?\s*'([^']+)'/);
+assert.ok(popupClass, 'The Popup button must have a dedicated floating-player layout.');
+assert.ok(popupClass[1].includes('fixed left-1/2 top-[46%]')
+  && popupClass[1].includes('w-[min(92vw,440px)]')
+  && popupClass[1].includes('max-h-[76dvh]')
+  && popupClass[1].includes('rounded-[24px]'),
+  'Popup must open as a bounded floating mini-player, not a full-screen panel.');
+assert.doesNotMatch(popupClass[1], /inset-0|w-screen|h-\[100dvh\]/,
+  'Popup must never occupy the full app viewport.');
+assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px))'),
+  'The floating popup must remain draggable while preserving its centered anchor.');
+
+
+assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
+  'Fullscreen video stage must expose the selected display mode to its real rendering surface.');
+for (const [mode, label] of [
+  ['fit', 'Vừa màn hình'],
+  ['fill', 'Lấp đầy'],
+  ['stretch', 'Kéo giãn'],
+  ['original', 'Nguyên tỷ lệ'],
+] as const) {
+  assert.ok(tabWeb.includes(`<option value="${mode}"`),
+    `Fullscreen display menu must offer ${label}.`);
+  assert.ok(css.includes(`data-video-display="${mode}"`),
+    `Fullscreen ${label} mode must have an actual iframe sizing rule.`);
+}
+assert.ok(tabWeb.includes('livePlayer.seekTo(next, true)'),
+  'Horizontal seek gesture must call the ready YouTube player directly rather than relying only on an asynchronous store command.');
+assert.ok(tabWeb.includes('gesture.duration <= 0 && videoYtPlayerRef.current && videoYtReadyRef.current'),
+  'Horizontal seek must recover the live duration if the first gesture sample arrived before duration telemetry.');
+
+console.log('Video fullscreen viewport edge-sizing regression: 12 assertions passed.');

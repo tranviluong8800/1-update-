@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
+const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
+const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+
+const localStart = assistant.indexOf("if (localIntent?.kind === 'play_movie' || localIntent?.kind === 'search_media')");
+const localEnd = assistant.indexOf("if (localIntent?.kind === 'stop_music')", localStart);
+assert.ok(localStart >= 0 && localEnd > localStart, 'Direct movie/music intent branch must exist.');
+const localFlow = assistant.slice(localStart, localEnd);
+assert.ok(localFlow.includes('await runAssistantMediaRequest('), 'Direct movie and video search must use the shared guarded handler.');
+assert.ok(!localFlow.includes('openMovieInApp('), 'Direct media commands must not route through the old browser-only path.');
+
+const musicStart = assistant.indexOf("if (localIntent?.kind === 'play_music') {");
+const musicEnd = assistant.indexOf('// Multi-platform product / website search', musicStart);
+assert.ok(musicStart >= 0 && musicEnd > musicStart, 'Standalone play_music intent must exist.');
+assert.ok(assistant.slice(musicStart, musicEnd).includes("runAssistantMediaRequest('music'"), 'Standalone music command must use the shared handler.');
+
+const aiStart = assistant.indexOf("if (action.type === 'play_music' || action.type === 'play_movie' ||");
+const aiEnd = assistant.indexOf("} else if (action.type === 'shopping') {", aiStart);
+assert.ok(aiStart >= 0 && aiEnd > aiStart, 'AI media action branch must exist.');
+assert.ok(assistant.slice(aiStart, aiEnd).includes('runAssistantMediaRequest(mediaKind, title, artist, \'ai-action\')'), 'AI media action must use the shared handler.');
+
+const handlerStart = assistant.indexOf('const runAssistantMediaRequest = async');
+const handlerEnd = assistant.indexOf('const speakAndGlow =', handlerStart);
+const handler = assistant.slice(handlerStart, handlerEnd);
+assert.ok(handler.includes('try {') && handler.includes('} catch (error)') && handler.includes('} finally {'), 'The full media request must be guarded.');
+assert.ok(handler.includes('[VL-MEDIA-REQUEST-START]') && handler.includes('[VL-MEDIA-REQUEST-ERROR]') && handler.includes('[VL-MEDIA-REQUEST-RESULT]'), 'Media lifecycle diagnostics must record start, error and outcome.');
+assert.ok(handler.includes('playOrSearchMedia(query, kind'), 'Both kinds must invoke the real shared playback router.');
+assert.ok(handler.includes("onSetWebMediaPlayerVisible(kind === 'movie')"), 'Video surface visibility must follow media kind.');
+assert.ok(!handler.includes('onSetAssistantMediaSafeMode(true)'), 'The request must not tear down the player/WebView tree.');
+
+assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb must remain mounted to retain Native WebView ownership.');
+assert.ok(app.includes('assistantMediaSafeMode={assistantMediaSafeMode}'), 'TabWeb must receive explicit suspension state.');
+assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The YouTube iframe engine must suspend separately.');
+assert.ok(engine.includes('if (!enabled) {') && engine.includes('stopEngine();'), 'The iframe engine must release safely while disabled.');
+
+const nativeStart = bridge.slice(bridge.indexOf('export async function nativeStartMusicPlayback('), bridge.indexOf('export async function nativeControlMusicPlayback('));
+assert.ok(nativeStart.includes('ViLuongBridge.startNativeMusicPlayback('), 'Native music must start through its service entry point.');
+assert.ok(!nativeStart.includes("controlNativeMusicPlayback({ action: 'stop' })"), 'Native start must not race an unnecessary foreground-service STOP before START.');
+console.log('Assistant media crash-containment regression: 21 assertions passed.');
