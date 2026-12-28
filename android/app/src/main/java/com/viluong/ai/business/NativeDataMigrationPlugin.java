@@ -519,6 +519,39 @@ public class NativeDataMigrationPlugin extends Plugin {
         });
     }
 
+    /** Preflight a Drive/backup restore against current Room before React replaces local data. */
+    @PluginMethod
+    public void checkIncomingSnapshotConflicts(PluginCall call) {
+        final String uid = currentFirebaseUid();
+        JSObject records = call.getObject("records");
+        if (uid.isEmpty() || records == null) {
+            call.reject("Cần đăng nhập Firebase và gửi snapshot để kiểm tra xung đột."); return;
+        }
+        runDatabaseTask(call, () -> {
+            String orders = records.getString("vl_orders");
+            String customers = records.getString("vl_customers");
+            String inventory = records.getString("vl_inventory");
+            if (orders == null || customers == null || inventory == null) {
+                throw new IllegalArgumentException("Snapshot thiếu đơn hàng, khách hàng hoặc kho.");
+            }
+            JSONArray conflicts = new JSONArray();
+            collectSnapshotConflicts(uid, "orders", orders, conflicts);
+            collectSnapshotConflicts(uid, "customers", customers, conflicts);
+            collectSnapshotConflicts(uid, "inventory", inventory, conflicts);
+            if (conflicts.length() > 0) {
+                JSONArray all = readRawArrayRecord(uid, "vl_data_conflicts");
+                for (int i = 0; i < conflicts.length(); i++) all.put(conflicts.getJSONObject(i));
+                upsertRawRecord(uid, "vl_data_conflicts", all.toString());
+            }
+            JSObject result = new JSObject();
+            result.put("safeToRestore", conflicts.length() == 0);
+            result.put("conflict", conflicts.length() > 0);
+            result.put("conflicts", conflicts);
+            result.put("conflictCount", conflicts.length());
+            call.resolve(result);
+        });
+    }
+
     /** Returns pending and resolved multi-device conflicts for the signed-in UID. */
     @PluginMethod
     public void getDataConflicts(PluginCall call) {
