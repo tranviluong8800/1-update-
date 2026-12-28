@@ -574,8 +574,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       audioTaskManager.releaseSpeechSession('assistant');
     };
 
+    const syncBackgroundAnimationState = (backgrounded: boolean) => {
+      document.documentElement.classList.toggle('vl-app-backgrounded', backgrounded);
+    };
+
+    syncBackgroundAnimationState(document.hidden);
+
     const handleVisibility = () => {
-      if (document.hidden) {
+      const backgrounded = document.hidden;
+      syncBackgroundAnimationState(backgrounded);
+      if (backgrounded) {
         isAppForegroundRef.current = false;
         forceStopMicOnly();
       } else {
@@ -584,6 +592,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     };
 
     const handlePageHide = () => {
+      syncBackgroundAnimationState(true);
       isAppForegroundRef.current = false;
       forceStopMicOnly();
     };
@@ -593,6 +602,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
 
     let appHandle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('appStateChange', ({ isActive }) => {
+      syncBackgroundAnimationState(!isActive);
       isAppForegroundRef.current = isActive;
       if (!isActive) {
         forceStopMicOnly();
@@ -607,6 +617,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
       void appHandle?.remove().catch(() => {});
+      document.documentElement.classList.remove('vl-app-backgrounded');
       forceStopMicOnly();
     };
   }, [clearFollowUpTimer]);
