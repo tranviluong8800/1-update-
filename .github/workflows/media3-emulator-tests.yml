@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/media3-emulator-tests.yml'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/NativeMedia3PlaybackInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/AppLaunchSmokeInstrumentedTest.java'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WindowInsetsFullscreenInstrumentedTest.java'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WebTabGestureInstrumentedTest.java'
       - 'tests/webTabGestureRegression.test.ts'
@@ -15,6 +16,9 @@ on:
       - 'android/app/src/main/java/com/viluong/ai/business/NativeVideo*.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeYouTube*.java'
       - 'android/app/src/main/res/layout/vl_native_media3_surface.xml'
+      - 'src/App.tsx'
+      - 'src/components/InvoiceModal.tsx'
+      - 'android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt'
       - 'src/components/LiquidMediaPlayer.tsx'
       - 'src/components/VideoPlayerSurface.tsx'
       - 'src/components/useVideoPlayerEngine.ts'
