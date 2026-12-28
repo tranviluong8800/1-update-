@@ -202,23 +202,25 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
     return () => unsub();
   }, []);
 
-  const refreshFiles = async (targetFolder = folderName) => {
+  const refreshFiles = async (targetFolder = folderName): Promise<DriveBackupFile[]> => {
     if (!getGoogleAccessToken()) {
       setNeedsAuth(true);
-      return;
+      return [];
     }
     setLoadingList(true);
     setStatusMessage(null);
     try {
       const res = await listDriveBackups(targetFolder);
       setFiles(res.files);
+      return res.files;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lỗi tải danh sách file Google Drive';
       if (msg === 'AUTH_REQUIRED') {
         setNeedsAuth(true);
       } else {
-        setStatusMessage({ kind: 'err', text: msg });
+        setStatusMessage({ kind: 'err', text: formatGoogleDriveStatusText(msg) });
       }
+      return [];
     } finally {
       setLoadingList(false);
     }
@@ -236,7 +238,13 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
       onSignedInProfile?.(res.profile);
       if (hasDriveToken) {
         onSpeakText('Đăng nhập thành công rồi anh Lương ơi');
-        await refreshFiles(folderName);
+        const backups = await refreshFiles(folderName);
+        // Offer the newest full JSON backup after an explicit sign-in.
+        // CSV exports are reports and cannot restore the complete database.
+        const latestJsonBackup = backups.find((file) => /\.json$/i.test(file.name));
+        if (latestJsonBackup) {
+          await handlePrepareRestore(latestJsonBackup);
+        }
       } else {
         setStatusMessage({
           kind: 'err',
@@ -370,7 +378,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           </div>
         </div>
 
-        {(!needsAuth || savedProfile) && (googleUser || savedProfile) && (
+        {!needsAuth && (googleUser || savedProfile) && (
           <div className="flex items-center gap-2 shrink-0">
             {(googleUser?.photoURL || savedProfile?.photoURL) && (
               <img
@@ -723,7 +731,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
               <Icon3D name={confirmModal.type === 'delete' ? 'trash' : 'shield'} size={36} />
               <h3 className="text-base font-extrabold">
                 {confirmModal.type === 'restore'
-                  ? 'Xác nhận Khôi phục & Ghi đè dữ liệu máy?'
+                  ? 'Bạn có muốn khôi phục dữ liệu lần trước?'
                   : confirmModal.type === 'overwrite'
                     ? 'Xác nhận cập nhật file trên Google Drive?'
                     : 'Xác nhận xóa file trên Google Drive?'}
@@ -733,8 +741,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
             {confirmModal.type === 'restore' && (
               <div className="text-xs space-y-2 leading-relaxed">
                 <p>
-                  Thao tác này sẽ lấy dữ liệu từ file <strong>{confirmModal.file.name}</strong> và{' '}
-                  <strong>ghi đè toàn bộ cơ sở dữ liệu hiện tại</strong> trên thiết bị:
+                  Khôi phục từ file <strong>{confirmModal.file.name}</strong>. Dữ liệu hiện tại trên thiết bị sẽ được thay thế. Hãy kiểm tra bản xem trước trước khi tiếp tục:
                 </p>
                 <div className="app-card-muted p-3 font-mono space-y-1">
                   <p>Đơn hàng: {confirmModal.preview.orders.length} đơn</p>
@@ -764,7 +771,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 onClick={() => setConfirmModal(null)}
                 className="btn-glass-secondary min-h-[42px] px-4 text-xs font-bold cursor-pointer"
               >
-                Hủy
+                {confirmModal.type === 'restore' ? 'Để sau' : 'Hủy'}
               </button>
               <button
                 type="button"
@@ -772,7 +779,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
                 className="btn-glass-3d min-h-[42px] px-4 text-xs font-bold cursor-pointer"
               >
                 {confirmModal.type === 'restore'
-                  ? 'Xác nhận ghi đè & Khôi phục'
+                  ? 'Khôi phục ngay'
                   : confirmModal.type === 'overwrite'
                     ? 'Xác nhận ghi đè Drive'
                     : 'Xóa file'}
