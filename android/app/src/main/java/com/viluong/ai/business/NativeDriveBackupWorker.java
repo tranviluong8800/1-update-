@@ -1,0 +1,288 @@
+package com.viluong.ai.business;
+
+import android.content.Context;
+import android.net.Uri;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * Uploads the latest UID-scoped Room snapshot to the app-owned Drive backup folder.
+ * It never downloads into or overwrites Room; restore remains an explicit user action.
+ */
+public final class NativeDriveBackupWorker extends Worker {
+    private static final String TAG = "ViLuongDriveSync";
+    private static final int CONNECT_TIMEOUT_MS = 15000;
+    private static final int READ_TIMEOUT_MS = 30000;
+    private static final int MAX_BACKUP_BYTES = 24 * 1024 * 1024;
+    private static final String DRIVE_FILES = "https://www.googleapis.com/drive/v3/files";
+    private static final String DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+
+    public NativeDriveBackupWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+        super(context, params);
+    }
+
+    @NonNull
+    @Override
+    public Result doWork() {
+        String uid = NativeGoogleDriveTokenReader.currentFirebaseUid();
+        if (uid.isEmpty()) {
+            Log.i(TAG, "Skipping background backup: no Firebase account is signed in.");
+            return Result.failure();
+        }
+        try {
+            String token = NativeGoogleDriveTokenReader.readValidToken(getApplicationContext(), uid);
+            if (token.isEmpty()) {
+                Log.i(TAG, "Background backup needs a fresh Google authorization for the active Firebase account.");
+                return Result.failure();
+            }
+
+            NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getApplicationContext());
+            NativeSalesRepository repository = new NativeSalesRepository(database);
+            JSONObject snapshot = buildSnapshot(uid, repository, database.migrationDao().getRecords(uid));
+            byte[] bytes = snapshot.toString().getBytes(StandardCharsets.UTF_8);
+            if (bytes.length == 0 || bytes.length > MAX_BACKUP_BYTES) {
+                Log.w(TAG, "Background backup skipped: snapshot is empty or exceeds the 24 MB limit.");
+                return Result.failure();
+            }
+
+            String folderId = ensureFolder(token, uid, "ViLuongBUSINESS", "");
+            folderId = ensureFolder(token, uid, "Backup", folderId);
+            String date = utcDate();
+            String fileName = "ViLuongBUSINESS Native Backup " + date + ".json";
+            String fileId = findFile(token, uid, folderId, fileName);
+            if (fileId.isEmpty()) {
+                JSONObject metadata = new JSONObject();
+                metadata.put("name", fileName);
+                metadata.put("mimeType", "application/json");
+                JSONArray parents = new JSONArray();
+                parents.put(folderId);
+                metadata.put("parents", parents);
+                JSONObject created = requestJson(token, uid, DRIVE_FILES, "POST",
+                    metadata.toString(), "application/json; charset=utf-8");
+                fileId = created.optString("id", "");
+                if (fileId.isEmpty()) throw new java.io.IOException("Google Drive did not return a backup file ID.");
+            }
+
+            String uploadUrl = DRIVE_UPLOAD + "/" + Uri.encode(fileId) + "?uploadType=media";
+            requestBytes(token, uid, uploadUrl, "PATCH", bytes, "application/json; charset=utf-8");
+            Log.i(TAG, "Native Room backup uploaded successfully; bytes=" + bytes.length);
+            return Result.success();
+        } catch (AuthRequiredException error) {
+            Log.w(TAG, "Background backup paused until Google authorization is refreshed.");
+            return Result.failure();
+        } catch (RetryableSyncException error) {
+            Log.w(TAG, "Temporary Drive backup failure; WorkManager will retry.", error);
+            return Result.retry();
+        } catch (Throwable error) {
+            Log.e(TAG, "Native Drive backup failed.", error);
+            return Result.failure();
+        }
+    }
+
+    private JSONObject buildSnapshot(
+        String uid,
+        NativeSalesRepository repository,
+        List<NativeRecordEntity> records
+    ) throws Exception {
+        JSONObject root = new JSONObject();
+        root.put("app", "VĨ LƯƠNG BUSINESS");
+        root.put("version", "1.0.3");
+        root.put("exportedAt", new java.text.SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US
+        ) {{ setTimeZone(TimeZone.getTimeZone("UTC")); }}.format(new Date()));
+        root.put("orders", new JSONArray(repository.orders(uid)));
+        root.put("customers", new JSONArray(repository.customers(uid)));
+        root.put("inventory", new JSONArray(repository.inventory(uid)));
+
+        JSONObject generic = new JSONObject();
+        for (NativeRecordEntity row : records) {
+            String raw = row.payloadIv == null || row.payloadIv.isEmpty()
+                ? (row.payloadJson == null ? "" : row.payloadJson)
+                : NativePayloadCipher.decrypt(row.payloadIv, row.payloadCiphertext);
+            if (raw.isEmpty()) continue;
+            Object value;
+            try { value = new JSONTokener(raw).nextValue(); }
+            catch (Exception ignored) { value = raw; }
+            generic.put(row.recordKey, sanitize(value));
+            String field = snapshotField(row.recordKey);
+            if (!field.isEmpty()) root.put(field, sanitize(value));
+        }
+        root.put("records", generic);
+        return root;
+    }
+
+    private String snapshotField(String key) {
+        if (key == null) return "";
+        switch (key) {
+            case "vl_settings": return "settings";
+            case "vl_saved_bank": return "savedBank";
+            case "vl_monitored_apps": return "monitoredApps";
+            case "vl_notifications": return "notifications";
+            case "vl_notification_logs": return "notificationLogs";
+            case "vl_chat_messages": return "chatMessages";
+            case "vl_learned_habits": return "learnedHabits";
+            case "vl_cleared_habit_keys": return "clearedHabitKeys";
+            case "vl_calendar_reminders": return "calendarReminders";
+            case "vl_classification_config": return "classification";
+            default: return "";
+        }
+    }
+
+    private Object sanitize(Object value) throws JSONException {
+        if (value instanceof JSONObject) {
+            JSONObject source = (JSONObject) value;
+            JSONObject clean = new JSONObject();
+            java.util.Iterator<String> keys = source.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (isCredentialField(key)) continue;
+                clean.put(key, sanitize(source.get(key)));
+            }
+            return clean;
+        }
+        if (value instanceof JSONArray) {
+            JSONArray source = (JSONArray) value;
+            JSONArray clean = new JSONArray();
+            for (int i = 0; i < source.length(); i++) clean.put(sanitize(source.get(i)));
+            return clean;
+        }
+        return value;
+    }
+
+    private boolean isCredentialField(String key) {
+        String normalized = key == null ? "" : key.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.US);
+        if ("googlepasswordmasked".equals(normalized) || "passwordmasked".equals(normalized)
+            || "maskedpassword".equals(normalized)) return false;
+        return normalized.contains("apikey") || normalized.endsWith("token")
+            || normalized.equals("firebaseconfig") || normalized.equals("credential")
+            || normalized.equals("credentials") || normalized.equals("secret")
+            || normalized.endsWith("secret") || normalized.endsWith("password")
+            || normalized.equals("privatekey");
+    }
+
+    private String ensureFolder(String token, String uid, String name, String parentId) throws Exception {
+        String query = "name='" + name.replace("'", "\\'") + "'"
+            + " and mimeType='application/vnd.google-apps.folder' and trashed=false";
+        if (!parentId.isEmpty()) query += " and '" + parentId + "' in parents";
+        String url = DRIVE_FILES + "?q=" + URLEncoder.encode(query, "UTF-8")
+            + "&pageSize=10&fields=files(id,name,mimeType)";
+        JSONObject response = requestJson(token, uid, url, "GET", null, null);
+        JSONArray files = response.optJSONArray("files");
+        if (files != null && files.length() > 0) {
+            String id = files.getJSONObject(0).optString("id", "");
+            if (!id.isEmpty()) return id;
+        }
+
+        JSONObject metadata = new JSONObject();
+        metadata.put("name", name);
+        metadata.put("mimeType", "application/vnd.google-apps.folder");
+        if (!parentId.isEmpty()) {
+            JSONArray parents = new JSONArray();
+            parents.put(parentId);
+            metadata.put("parents", parents);
+        }
+        JSONObject created = requestJson(token, uid, DRIVE_FILES, "POST",
+            metadata.toString(), "application/json; charset=utf-8");
+        String id = created.optString("id", "");
+        if (id.isEmpty()) throw new java.io.IOException("Google Drive did not return a folder ID.");
+        return id;
+    }
+
+    private String findFile(String token, String uid, String parentId, String name) throws Exception {
+        String query = "name='" + name.replace("'", "\\'") + "' and '" + parentId + "' in parents and trashed=false";
+        String url = DRIVE_FILES + "?q=" + URLEncoder.encode(query, "UTF-8")
+            + "&pageSize=10&fields=files(id,name)";
+        JSONObject response = requestJson(token, uid, url, "GET", null, null);
+        JSONArray files = response.optJSONArray("files");
+        return files == null || files.length() == 0 ? "" : files.getJSONObject(0).optString("id", "");
+    }
+
+    private JSONObject requestJson(
+        String token, String uid, String url, String method, String body, String contentType
+    ) throws Exception {
+        byte[] bytes = body == null ? null : body.getBytes(StandardCharsets.UTF_8);
+        byte[] response = requestBytes(token, uid, url, method, bytes, contentType);
+        return response.length == 0 ? new JSONObject() : new JSONObject(new String(response, StandardCharsets.UTF_8));
+    }
+
+    private byte[] requestBytes(
+        String token, String uid, String url, String method, byte[] body, String contentType
+    ) throws Exception {
+        if (!uid.equals(NativeGoogleDriveTokenReader.currentFirebaseUid())) throw new AuthRequiredException();
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod(method);
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("Accept", "application/json");
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", contentType == null ? "application/json" : contentType);
+                connection.setFixedLengthStreamingMode(body.length);
+                try (OutputStream output = connection.getOutputStream()) { output.write(body); }
+            }
+            int status = connection.getResponseCode();
+            if (status == 401 || status == 403) throw new AuthRequiredException();
+            if (status == 408 || status == 429 || status >= 500) {
+                throw new RetryableSyncException("Google Drive HTTP " + status);
+            }
+            if (status < 200 || status >= 300) {
+                throw new IllegalStateException("Google Drive HTTP " + status);
+            }
+            if (!uid.equals(NativeGoogleDriveTokenReader.currentFirebaseUid())) throw new AuthRequiredException();
+            try (java.io.InputStream input = connection.getInputStream();
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    if (output.size() > 1024 * 1024) {
+                        throw new IllegalStateException("Google Drive response exceeded the 1 MB limit.");
+                    }
+                }
+                return output.toByteArray();
+            }
+        } catch (java.net.SocketTimeoutException | java.net.ConnectException error) {
+            throw new RetryableSyncException("Google Drive network timeout.", error);
+        } catch (java.io.IOException error) {
+            throw new RetryableSyncException("Google Drive network error.", error);
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    private String utcDate() {
+        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.US);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format.format(new Date());
+    }
+
+    private static final class AuthRequiredException extends Exception {}
+    private static final class RetryableSyncException extends Exception {
+        RetryableSyncException(String message) { super(message); }
+        RetryableSyncException(String message, Throwable cause) { super(message, cause); }
+    }
+}
