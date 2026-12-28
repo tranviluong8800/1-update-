@@ -47,18 +47,25 @@ public final class NativeDriveBackupWorker extends Worker {
         String uid = NativeGoogleDriveTokenReader.currentFirebaseUid();
         if (uid.isEmpty()) {
             Log.i(TAG, "Skipping background backup: no Firebase account is signed in.");
-            return Result.failure();
+            return authRequiredResult();
         }
         try {
             String token = NativeGoogleDriveTokenReader.readValidToken(getApplicationContext(), uid);
             if (token.isEmpty()) {
                 Log.i(TAG, "Background backup needs a fresh Google authorization for the active Firebase account.");
-                return Result.failure();
+                return authRequiredResult();
             }
 
             NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getApplicationContext());
+            NativeMigrationDao dao = database.migrationDao();
+            List<NativeRecordEntity> records = dao.getRecords(uid);
+            if (dao.countOrders(uid) == 0 && dao.countCustomers(uid) == 0
+                && dao.countInventory(uid) == 0 && records.isEmpty()) {
+                Log.i(TAG, "Skipping Drive backup because this account has no published Room snapshot yet.");
+                return Result.success();
+            }
             NativeSalesRepository repository = new NativeSalesRepository(database);
-            JSONObject snapshot = buildSnapshot(uid, repository, database.migrationDao().getRecords(uid));
+            JSONObject snapshot = buildSnapshot(uid, repository, records);
             byte[] bytes = snapshot.toString().getBytes(StandardCharsets.UTF_8);
             if (bytes.length == 0 || bytes.length > MAX_BACKUP_BYTES) {
                 Log.w(TAG, "Background backup skipped: snapshot is empty or exceeds the 24 MB limit.");
@@ -89,7 +96,7 @@ public final class NativeDriveBackupWorker extends Worker {
             return Result.success();
         } catch (AuthRequiredException error) {
             Log.w(TAG, "Background backup paused until Google authorization is refreshed.");
-            return Result.failure();
+            return authRequiredResult();
         } catch (RetryableSyncException error) {
             Log.w(TAG, "Temporary Drive backup failure; WorkManager will retry.", error);
             return Result.retry();
@@ -97,6 +104,11 @@ public final class NativeDriveBackupWorker extends Worker {
             Log.e(TAG, "Native Drive backup failed.", error);
             return Result.failure();
         }
+    }
+
+    private Result authRequiredResult() {
+        // Periodic work remains eligible after the user reauthorizes.
+        return getTags().contains("vl-native-drive-backup-periodic") ? Result.retry() : Result.failure();
     }
 
     private JSONObject buildSnapshot(
