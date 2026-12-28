@@ -200,7 +200,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         }
 
         try {
-            if (ACTION_START.equals(action)) {
+            if ("vl.media.OPEN_LOCAL".equals(action)) {
+                startLocalMedia(intent);
+            } else if (ACTION_START.equals(action)) {
                 startMusicQueue(intent);
             } else if (ACTION_START_VIDEO.equals(action)) {
                 startDirectVideo(intent);
@@ -275,6 +277,72 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         player.setVolume(normalizeVolumePercent(requestedVolumePercent));
         saveState();
         publish(false);
+    }
+
+    /**
+     * Plays an audio/video document selected in Android's file manager.
+     * Access is limited to the content URI permission granted by the caller.
+     */
+    private void startLocalMedia(Intent intent) throws Exception {
+        Uri uri = intent.getData();
+        if (uri == null) throw new IllegalArgumentException("Không nhận được đường dẫn tệp.");
+
+        String mimeType = intent.getType();
+        if (mimeType == null || mimeType.trim().isEmpty()) {
+            mimeType = getContentResolver().getType(uri);
+        }
+        if (mimeType == null || (!mimeType.startsWith("video/") && !mimeType.startsWith("audio/"))) {
+            throw new IllegalArgumentException("Định dạng tệp không được hỗ trợ.");
+        }
+
+        String displayName = "Tệp trên điện thoại";
+        android.database.Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(
+                uri,
+                new String[] { android.provider.OpenableColumns.DISPLAY_NAME },
+                null, null, null
+            );
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (nameIndex >= 0) {
+                    String queriedName = cursor.getString(nameIndex);
+                    if (queriedName != null && !queriedName.trim().isEmpty()) displayName = queriedName;
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not read local media display name", error);
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+
+        MediaMetadata metadata = new MediaMetadata.Builder()
+            .setTitle(displayName)
+            .setArtist("Bộ nhớ điện thoại")
+            .setAlbumTitle("Vĩ Lương Business")
+            .build();
+        MediaItem mediaItem = new MediaItem.Builder()
+            .setMediaId("local-" + android.os.SystemClock.elapsedRealtime())
+            .setUri(uri)
+            .setMimeType(mimeType)
+            .setMediaMetadata(metadata)
+            .build();
+
+        JSONArray localQueue = new JSONArray();
+        JSONObject queueEntry = new JSONObject();
+        queueEntry.put("id", mediaItem.mediaId);
+        queueEntry.put("title", displayName);
+        queueEntry.put("mimeType", mimeType);
+        queueEntry.put("localUri", uri.toString());
+        localQueue.put(queueEntry);
+
+        replaceQueue(
+            localQueue,
+            java.util.Collections.singletonList(mediaItem),
+            0,
+            mimeType.startsWith("video/") ? "video" : "music",
+            true
+        );
     }
 
     private void startDirectVideo(Intent intent) throws Exception {

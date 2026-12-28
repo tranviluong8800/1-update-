@@ -130,10 +130,48 @@ public final class NativeVideoPlayerActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         buildPlayerUi();
+        openIncomingLocalMedia(getIntent());
         refreshPictureInPictureParams();
         connectSession();
         enterImmersiveMode();
         handler.postDelayed(this::updateProgress, 400L);
+    }
+
+    private void openIncomingLocalMedia(@Nullable Intent incoming) {
+        if (incoming == null) return;
+        String action = incoming.getAction();
+        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) return;
+
+        android.net.Uri uri = incoming.getData();
+        if (uri == null && Intent.ACTION_SEND.equals(action)) {
+            android.os.Parcelable shared = incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (shared instanceof android.net.Uri) uri = (android.net.Uri) shared;
+        }
+        if (uri == null) return;
+
+        String mimeType = incoming.getType();
+        if (mimeType == null || mimeType.trim().isEmpty()) {
+            mimeType = getContentResolver().getType(uri);
+        }
+        if (mimeType == null || (!mimeType.startsWith("video/") && !mimeType.startsWith("audio/"))) {
+            showGestureHint("Định dạng tệp không được hỗ trợ");
+            return;
+        }
+
+        try {
+            Intent serviceIntent = new Intent(this, NativeMusicPlaybackService.class);
+            serviceIntent.setAction("vl.media.OPEN_LOCAL");
+            serviceIntent.setDataAndType(uri, mimeType);
+            serviceIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
+        } catch (Throwable error) {
+            android.util.Log.e("VLNativeVideo", "Could not open local media", error);
+            showGestureHint("Không mở được tệp trên điện thoại");
+        }
     }
 
     private void buildPlayerUi() {
