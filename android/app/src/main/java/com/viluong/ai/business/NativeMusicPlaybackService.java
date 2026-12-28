@@ -478,6 +478,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
 
         List<MediaItem> items = new ArrayList<>();
         items.add(mediaItem.build());
+        if (videoTranslationEngine != null) videoTranslationEngine.resetForNewVideo();
         replaceQueue(singleQueue, items, 0, "video", true);
         player.setVolume(appDucked ? originalVideoVolume * 0.2f : originalVideoVolume);
         if (subtitleTranslationEnabled && videoTranslationEngine != null) {
