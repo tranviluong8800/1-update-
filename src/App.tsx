@@ -1173,6 +1173,7 @@ export default function App() {
   const TAB_SWIPE_DIRECTION_RATIO = 1.6;
   const TAB_SWIPE_LOCK_DISTANCE_PX = 18;
   const SYSTEM_EDGE_GUARD_PX = 28;
+  const TAB_SWIPE_EDGE_ZONE_PX = 104;
 
   const [assistantVolumeHydrated, setAssistantVolumeHydrated] = useState(false);
 
@@ -1254,11 +1255,13 @@ export default function App() {
     }
     const touch = e.touches[0];
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
-    // Leave left/right system gesture edges untouched to avoid colliding with Android Back gesture
-    if (
-      viewportWidth > 0 &&
-      (touch.clientX < SYSTEM_EDGE_GUARD_PX || touch.clientX > viewportWidth - SYSTEM_EDGE_GUARD_PX)
-    ) {
+    // Only the two narrow safe rails can start an app-tab swipe.
+    // The outer Android system-gesture strip and the center content stay untouched.
+    const inLeftSafeRail = touch.clientX >= SYSTEM_EDGE_GUARD_PX
+      && touch.clientX <= TAB_SWIPE_EDGE_ZONE_PX;
+    const inRightSafeRail = touch.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX
+      && touch.clientX >= viewportWidth - TAB_SWIPE_EDGE_ZONE_PX;
+    if (viewportWidth > 0 && !inLeftSafeRail && !inRightSafeRail) {
       resetSwipeGesture();
       return;
     }
