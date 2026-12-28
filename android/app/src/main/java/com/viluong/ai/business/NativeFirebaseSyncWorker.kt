@@ -32,7 +32,7 @@ internal class NativeFirebaseSyncWorker(
         val uid = FirebaseAuth.getInstance().currentUser?.uid?.trim().orEmpty()
         if (uid.isBlank()) return Result.success()
         return try {
-            reconcile(uid)
+            synchronized(SYNC_LOCK) { reconcile(uid) }
             Result.success()
         } catch (error: Throwable) {
             Log.w(TAG, "Native Firebase sync will retry.", error)
@@ -182,6 +182,7 @@ internal class NativeFirebaseSyncWorker(
         private const val TAG = "ViluongFirebaseSync"
         private const val PREFS = "vl_native_firebase_sync_v1"
         private const val MAX_DOCUMENT_BYTES = 700 * 1024
+        private val SYNC_LOCK = Any()
         private val SYNC_KEYS = setOf(
             "vl_orders", "vl_customers", "vl_inventory",
             "vl_deleted_orders", "vl_deleted_customers", "vl_deleted_inventory"
@@ -203,6 +204,7 @@ internal object NativeCloudSyncScheduler {
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, periodic
         )
+        syncNow(context)
     }
 
     fun syncNow(context: Context) {
@@ -210,6 +212,6 @@ internal object NativeCloudSyncScheduler {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(context.applicationContext)
-            .enqueueUniqueWork(UNIQUE_NOW, ExistingWorkPolicy.REPLACE, request)
+            .enqueueUniqueWork(UNIQUE_NOW, ExistingWorkPolicy.KEEP, request)
     }
 }
