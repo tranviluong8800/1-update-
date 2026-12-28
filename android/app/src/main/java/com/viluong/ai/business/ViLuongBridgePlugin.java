@@ -6895,6 +6895,92 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void syncBrowserBookmarks(PluginCall call) {
+        String bookmarksJson = call.getString("bookmarksJson", "[]");
+        if (bookmarksJson == null || bookmarksJson.length() > 512 * 1024) {
+            call.reject("Danh sách dấu trang vượt giới hạn lưu trữ.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray incoming = new JSONArray(bookmarksJson);
+                JSONArray safe = new JSONArray();
+                java.util.HashSet<String> urls = new java.util.HashSet<>();
+                for (int i = 0; i < incoming.length() && safe.length() < 100; i++) {
+                    JSONObject item = incoming.optJSONObject(i);
+                    if (item == null) continue;
+                    String url = item.optString("url", "").trim();
+                    if (!(url.startsWith("https://") || url.startsWith("http://")) || url.length() > 4096 || !urls.add(url)) continue;
+                    JSONObject row = new JSONObject();
+                    row.put("id", item.optString("id", "bookmark-" + i));
+                    row.put("title", item.optString("title", ""));
+                    row.put("url", url);
+                    safe.put(row);
+                }
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                String[] encrypted = NativePayloadCipher.encryptForStore(safe.toString(), !database.hasEncryptedPayloadRows());
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid(); row.stateKey = "bookmarks"; row.payloadJson = "";
+                row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1]; row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true); result.put("count", safe.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không đồng bộ được dấu trang native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void syncBrowserCustomSources(PluginCall call) {
+        String sourcesJson = call.getString("sourcesJson", "[]");
+        if (sourcesJson == null || sourcesJson.length() > 512 * 1024) {
+            call.reject("Danh sách nguồn tìm kiếm vượt giới hạn lưu trữ.");
+            return;
+        }
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            try {
+                JSONArray incoming = new JSONArray(sourcesJson);
+                JSONArray safe = new JSONArray();
+                java.util.HashSet<String> ids = new java.util.HashSet<>();
+                for (int i = 0; i < incoming.length() && safe.length() < 50; i++) {
+                    JSONObject item = incoming.optJSONObject(i);
+                    if (item == null) continue;
+                    String id = item.optString("id", "").trim();
+                    String name = item.optString("name", "").trim();
+                    String domain = item.optString("domain", "").trim();
+                    String template = item.optString("searchUrlTemplate", "").trim();
+                    if (!id.startsWith("custom:") || id.length() > 100 || !ids.add(id)
+                        || name.length() < 2 || name.length() > 80
+                        || domain.isEmpty() || domain.length() > 255
+                        || !template.startsWith("https://") || !template.contains("{query}") || template.length() > 4096) continue;
+                    JSONObject row = new JSONObject();
+                    row.put("id", id); row.put("name", name); row.put("domain", domain);
+                    row.put("searchUrlTemplate", template);
+                    if (item.has("packageName")) row.put("packageName", item.optString("packageName", ""));
+                    row.put("enabled", item.optBoolean("enabled", true));
+                    row.put("builtin", item.optBoolean("builtin", false));
+                    safe.put(row);
+                }
+                NativeBusinessDatabase database = NativeBusinessDatabase.getInstance(getContext());
+                String[] encrypted = NativePayloadCipher.encryptForStore(safe.toString(), !database.hasEncryptedPayloadRows());
+                NativeBrowserStateEntity row = new NativeBrowserStateEntity();
+                row.uid = getBrowserStorageUid(); row.stateKey = "custom_sources"; row.payloadJson = "";
+                row.payloadIv = encrypted[0]; row.payloadCiphertext = encrypted[1]; row.updatedAt = System.currentTimeMillis();
+                database.browserStateDao().upsert(row);
+                result.put("ok", true); result.put("count", safe.length());
+            } catch (Throwable error) {
+                result.put("ok", false);
+                result.put("error", error.getMessage() == null ? "Không đồng bộ được nguồn tìm kiếm native." : error.getMessage());
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
     public void syncBrowserTabs(PluginCall call) {
         String tabsJson = call.getString("tabsJson", "[]");
         String requestedActiveId = call.getString("activeTabId", "");
