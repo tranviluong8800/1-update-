@@ -1557,7 +1557,7 @@ export function isInformationalWebQuery(rawQuery: string): boolean {
 const PRODUCT_CATEGORY_KEYWORDS = [
   'giay dep', 'giay', 'tui xach', 'balo', 'ba lo', 'vali',
   'may moc', 'may ep', 'may may', 'may cat', 'may dap', 'may dong',
-  'may go', 'may chan', 'may be', 'may chong', 'may in', 'may hut',
+  'may go', 'may chan', 'may chat', 'may lang da', 'may gap nep', 'may dan', 'may mai', 'may cha', 'may dinh', 'may be', 'may chong', 'may in', 'may hut',
   'may nen khi', 'may lam giay', 'may lam tui', 'may lam de',
   'thiet bi', 'phu kien', 'vat tu', 'de giay', 'khuon giay',
   'da pu', 'da microfiber', 'da cong nghiep', 'keo dan', 'day keo',
