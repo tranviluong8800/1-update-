@@ -610,43 +610,76 @@ export const AssistantMiniBrowser = forwardRef<
     return false;
   }, [isOnline, notifyTranslation, useNativeWv]);
 
-  // Verify actual connectivity instead of treating WebView navigator.onLine
-  // as authoritative (it can be false while Android Wi-Fi/5G has Internet).
+  // Verify real Internet reachability during Wi-Fi/4G/5G handover.
+  // HONOR may omit or delay browser online/offline events, so keep a lightweight
+  // foreground poll and reload the current WebView once connectivity is restored.
+  const networkWasOfflineRef = useRef(false);
   useEffect(() => {
+    if (!open || !isTabActive) return;
     let mounted = true;
-    let checkSequence = 0;
-    const verifyNetwork = (reportedOnline?: boolean) => {
-      const sequence = ++checkSequence;
-      void (async () => {
-        if (reportedOnline === false) await new Promise((resolve) => window.setTimeout(resolve, 700));
-        const online = reportedOnline === true || await isNetworkConnected();
-        if (!mounted || sequence !== checkSequence) return;
-        setIsOnline(online);
-        if (!online && useNativeWv) {
-          lastSyncedBoundsRef.current = '';
-          nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
-          if (autoTranslateVi || pageTranslated) {
-            translationRunRef.current++;
-            nativeCancelEmbeddedBrowserTranslation();
-            setPageTranslated(false);
-            setTranslationSuggested(false);
-            notifyTranslation('Mất mạng — đã dừng dịch trang.', 'warning');
+    let checking = false;
+
+    const verifyNetwork = async () => {
+      if (checking || !mounted || document.visibilityState === 'hidden') return;
+      checking = true;
+      try {
+        const online = await isNetworkConnected();
+        if (!mounted) return;
+        const wasOffline = networkWasOfflineRef.current;
+        if (!online) {
+          if (!wasOffline) {
+            networkWasOfflineRef.current = true;
+            setIsOnline(false);
+            if (useNativeWv) {
+              lastSyncedBoundsRef.current = '';
+              nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+            }
+            if (autoTranslateVi || pageTranslated) {
+              translationRunRef.current++;
+              nativeCancelEmbeddedBrowserTranslation();
+              setPageTranslated(false);
+              setTranslationSuggested(false);
+              notifyTranslation('Mất mạng — đã dừng dịch trang.', 'warning');
+            }
+          }
+          return;
+        }
+
+        setIsOnline(true);
+        if (wasOffline) {
+          networkWasOfflineRef.current = false;
+          if (useNativeWv && activeTabRef.current?.pageUrl) {
+            lastSyncedBoundsRef.current = '';
+            // Let React restore the WebView viewport before reloading its page.
+            window.setTimeout(() => {
+              if (mounted && document.visibilityState !== 'hidden') {
+                nativeReloadEmbeddedBrowser();
+              }
+            }, 350);
           }
         }
-      })();
+      } finally {
+        checking = false;
+      }
     };
-    const handleOnline = () => verifyNetwork(true);
-    const handleOffline = () => verifyNetwork(false);
-    verifyNetwork();
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
+
+    void verifyNetwork();
+    const interval = window.setInterval(() => { void verifyNetwork(); }, 3000);
+    const handleNetworkChange = () => { void verifyNetwork(); };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void verifyNetwork();
+    };
+    window.addEventListener('online', handleNetworkChange);
+    window.addEventListener('offline', handleNetworkChange);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       mounted = false;
-      checkSequence += 1;
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
+      window.clearInterval(interval);
+      window.removeEventListener('online', handleNetworkChange);
+      window.removeEventListener('offline', handleNetworkChange);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [useNativeWv, autoTranslateVi, pageTranslated, notifyTranslation]);
+  }, [open, isTabActive, useNativeWv, autoTranslateVi, pageTranslated, notifyTranslation]);
 
   // Listen to native Android EmbeddedBrowserManager events
   useEffect(() => {
