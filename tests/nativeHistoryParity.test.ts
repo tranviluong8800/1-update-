@@ -95,4 +95,8 @@ assert.ok(detail.includes('if (group == "bank_transfer" || group == "deposit_deb
 assert.ok(web.includes('Xem thông báo gốc'), 'Native detail action must match the React history detail feature.');
 assert.ok(web.includes('sug.group === \'bank_transfer\' || sug.group === \'deposit_debt\''), 'Native quick order condition must match React suggestion groups.');
 
-console.log('Native History detail, encrypted Room state and Native order routing parity: 69 assertions passed.');
+assert.ok(screen.includes('NativeDriveSyncScheduler.requestSync(context.applicationContext)'), 'A committed Native History update must enqueue the existing Drive backup worker.');
+assert.ok(screen.indexOf('database.runInTransaction { dao.insertRecords(listOf(record)) }') < screen.indexOf('NativeDriveSyncScheduler.requestSync(context.applicationContext)'), 'History backup must be scheduled only after the Room transaction commits.');
+assert.ok(screen.includes('NativePayloadCipher.encryptForStore('), 'History backup scheduling must not bypass encrypted Room persistence.');
+
+console.log('Native History detail, encrypted Room state and Native order routing parity: 72 assertions passed.');
