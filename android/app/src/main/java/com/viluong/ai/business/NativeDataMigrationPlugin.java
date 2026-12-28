@@ -713,7 +713,7 @@ public class NativeDataMigrationPlugin extends Plugin {
         }
     }
 
-    private JSONArray deltaArray(JSObject delta, String type, String key) {
+    private JSONArray deltaArray(JSObject delta, String type, String key) throws Exception {
         JSObject bucket = delta == null ? null : delta.getJSObject(type);
         JSONArray rows = bucket == null ? null : bucket.getJSONArray(key);
         return rows == null ? new JSONArray() : rows;
