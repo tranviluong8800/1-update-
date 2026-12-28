@@ -52,6 +52,8 @@ assert.ok(worker.includes('markSynced(uid, uploadedAt'));
 assert.ok(worker.includes('return uploadedAt'));
 assert.ok(!worker.includes('runAttemptCount < 5'));
 assert.ok(worker.includes('ExistingWorkPolicy.APPEND_OR_REPLACE'));
+assert.ok(worker.includes('setRequiredNetworkType(NetworkType.CONNECTED)'));
+assert.ok(worker.includes('BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS'));
 assert.ok(salesRepository.includes('NativeCloudSyncScheduler.syncNow(NativeBusinessDatabase.getApplicationContext())'));
 assert.ok(salesRepository.includes('persist(safeUid, nextOrders, nextCustomers, nextInventory, false)'));
 assert.ok(database.includes('public static Context getApplicationContext()'));
