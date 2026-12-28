@@ -84,7 +84,8 @@ internal data class NativeCustomerPrefill(
     val notes: String = "",
     val totalPrice: Double? = null,
     val shippingFee: Double? = null,
-    val warranty: String = ""
+    val warranty: String = "",
+    val quantity: Int? = null
 )
 internal data class NativeInventoryPrefill(
     val inventoryId: String,
@@ -626,7 +627,7 @@ internal fun NativeCreateOrderScreen(
             shipping = prefill.shippingFee?.takeIf { it > 0.0 && it.isFinite() }?.let {
                 java.math.BigDecimal.valueOf(it).stripTrailingZeros().toPlainString()
             } ?: "0"
-            quantity = "1"; shippingPaidBy = "customer"
+            quantity = prefill.quantity?.coerceIn(1, 9999)?.toString() ?: "1"; shippingPaidBy = "customer"
             deliveryDate = prefill.deliveryDate.ifBlank { currentOrderDate() }
             depositMethod = prefill.depositMethod
             remainingMethod = ""; shippingPaymentMethod = ""
