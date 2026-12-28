@@ -21,6 +21,10 @@ check(interaction.includes('NEVER start a duplicate SpeechRecognizer or AudioRec
   'VoiceInteraction must not create a second recognition or capture engine.');
 check(interaction.includes('FloatingBubbleService.startWakeSession('),
   'VoiceInteraction must hand off into the existing bubble session.');
+check(interaction.includes('AiForegroundService.startMicForegroundFromVoiceInteraction(this)'),
+  'The active default assistant must use the dedicated Android microphone-FGS exemption path on service ready.');
+check(interaction.indexOf('AiForegroundService.loadConfig(context);') < interaction.indexOf('boolean locked = km != null && km.isKeyguardLocked();'),
+  'Persisted lock-screen preference must be loaded before evaluating keyguard access.');
 check(recognition.includes('AudioCoordinator.getInstance(this).startSystemRecognitionBridge('),
   'RecognitionService must delegate through the single AudioCoordinator.');
 check(!recognition.includes('SpeechRecognizer.createSpeechRecognizer('),
