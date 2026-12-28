@@ -18,6 +18,11 @@ const firebase = JSON.parse(readFileSync('firebase.json', 'utf8'));
 assert.ok(gradle.includes("implementation 'com.google.firebase:firebase-firestore'"));
 assert.ok(gradle.includes("implementation 'androidx.work:work-runtime:2.10.5'"));
 assert.ok(worker.includes('FirebaseAuth.getInstance().currentUser?.uid'));
+const doWorkStart = worker.indexOf('override fun doWork(): Result');
+const authLookup = worker.indexOf('uid = FirebaseAuth.getInstance().currentUser?.uid?.trim().orEmpty()', doWorkStart);
+const retryBoundary = worker.indexOf('return try {', doWorkStart);
+assert.ok(doWorkStart >= 0 && retryBoundary > doWorkStart && authLookup > retryBoundary,
+  'Firebase initialization and UID lookup must be inside WorkManager retry boundary');
 assert.ok(worker.includes('.collection("users").document(uid)'));
 assert.ok(worker.includes('.collection("native_sync").document("business_snapshot")'));
 assert.ok(worker.includes('localChanged && remoteChanged'));
