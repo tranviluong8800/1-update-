@@ -44,6 +44,11 @@ assert.ok(worker.includes('status == 408 || status == 429 || status >= 500'),
   'Temporary server and throttling responses must be retried.');
 assert.ok(worker.includes('return Result.retry()'),
   'Transient network failures must be handed back to WorkManager retry.');
+assert.ok(worker.includes('X-HTTP-Method-Override') && worker.includes('overridePatch'),
+  'Drive media updates must not rely on HttpURLConnection accepting PATCH directly.');
+assert.ok(worker.includes('getTags().contains("vl-native-drive-backup-periodic")')
+  && worker.includes('return Result.retry()'),
+  'Periodic backup must remain retryable when the short-lived Google access token expires.');
 assert.ok(worker.includes('DRIVE_UPLOAD + "/"') && worker.includes('uploadType=media'),
   'Worker must upload the JSON snapshot to the Drive backup file.');
 assert.ok(worker.includes('private Object sanitize(Object value)'),
@@ -72,4 +77,4 @@ assert.ok(drivePlugin.includes('NativeDriveSyncScheduler.schedulePeriodic(getCon
 assert.ok(migration.includes('NativeDriveSyncScheduler.requestSync(getContext())'),
   'Successful legacy Room migration and localStorage-to-Room sync must enqueue backup.');
 
-console.log('Native WorkManager Drive backup: 27 assertions passed.');
+console.log('Native WorkManager Drive backup: 29 assertions passed.');
