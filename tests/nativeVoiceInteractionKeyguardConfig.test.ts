@@ -89,6 +89,21 @@ assert.equal(createDirectVideoTrack('javascript:alert(1)'), null);
 assert.equal(createDirectVideoTrack('https://user:pass@cdn.example.com/video.mp4'), null);
 console.log('Native Media3 direct stream routing: 6 assertions passed.');
 
+const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+const directNativeCommandStart = videoEngine.indexOf('if (directNativeVideoRef.current) {', videoEngine.indexOf('subscribeMediaPlayerCommands((command)'));
+const directNativeCommandEnd = videoEngine.indexOf('\n    if (command.type === \'play\' || command.type === \'pause\') {', directNativeCommandStart);
+assert.ok(directNativeCommandStart >= 0 && directNativeCommandEnd > directNativeCommandStart,
+  'Direct Media3 playback must have its own command-routing branch before the iframe-only handler.');
+const directNativeCommandBlock = videoEngine.slice(directNativeCommandStart, directNativeCommandEnd);
+assert.ok(directNativeCommandBlock.includes('nativeControlMusicPlayback(command.type'),
+  'React play/pause controls must reach the shared Media3 session for direct video.');
+assert.ok(directNativeCommandBlock.includes("nativeControlMusicPlayback('seek'") &&
+  directNativeCommandBlock.includes('positionMs: Math.max(0, Math.round(command.seconds * 1000))'),
+  'React seek controls must reach the shared Media3 session for direct video.');
+assert.ok(directNativeCommandBlock.includes('audioTaskManager.notifyMediaPlaybackState'),
+  'React play/pause controls must keep audio interruption state synchronized with Media3.');
+console.log('React-to-Media3 direct video transport bridge: 4 assertions passed.');
+
 assert.ok(fgs.includes('if (micFgsActive) {') &&
   fgs.includes('FloatingBubbleService.postWakeTapNotification('),
   'The lock-screen bubble must not start a second mic owner when Android denied the microphone foreground-service type.');
