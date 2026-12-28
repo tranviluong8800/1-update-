@@ -52,7 +52,7 @@ assert.match(launcher, /NativeMusicPlaybackService::class\.java[\s\S]*?action = 
   'Native shell launch must share the same native video service and Activity.');
 assert.match(service, /private void startDirectVideo\(Intent intent\)[\s\S]*?replaceQueue\(singleQueue, items, 0, "video", true\)/,
   'Direct video must be prepared and played by the shared Media3 service.');
-assert.match(service, /new ExoPlayer\.Builder\(this\)[\s\S]*?new MediaSession\.Builder\(this, player\)/,
+assert.match(service, /new ExoPlayer\.Builder\(this, renderersFactory\)[\s\S]*?new MediaSession\.Builder\(this, player\)/,
   'Exactly one service-owned ExoPlayer must back the MediaSession.');
 assert.match(activity, /new MediaController\.Builder\(this, token\)\.buildAsync\(\)[\s\S]*?playerView\.setPlayer\(controller\)/,
   'The native video Activity must attach a MediaController to the service-owned player, not create a second player.');
