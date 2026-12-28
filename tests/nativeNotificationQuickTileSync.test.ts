@@ -62,7 +62,8 @@ assert.ok(!/AssistantWork|createOrder|OrderRepository|analyzeNotificationForProa
 
 assert.ok(activity.includes('NotificationReaderTileService.requestTileSync(getApplicationContext())'));
 assert.ok(app.includes('quickSettingsStateHydratedRef.current = true'), 'Native reader state must hydrate before app settings can write to it.');
-assert.ok(app.includes('bridge.setNotificationReaderEnabled({ enabled: desired })'), 'App switch changes must update the same native reader state used by the Tile.');
+assert.ok(app.includes('const setReaderEnabled = bridge.setNotificationReaderEnabled.bind(bridge)'), 'The app must bind the native reader setter before invoking it.');
+assert.ok(app.includes('return setReaderEnabled({ enabled: desired })'), 'App switch changes must update the same native reader state used by the Tile.');
 assert.ok(app.includes('state.notificationReaderEnabled !== desired'), 'App/native reconciliation must compare state before writing to avoid feedback loops.');
 assert.ok(app.includes("addListener?.('quickSettingsFeatureStateChanged'"), 'Tile changes must be observed while the app is open.');
 assert.ok(app.includes('applyReaderState(state.notificationReaderEnabled)'), 'Tile changes must be mirrored into persisted AppSettings.');
