@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const bridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const launcher = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMediaLauncher.kt', 'utf8');
@@ -16,6 +17,13 @@ const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8'
 // Android direct streams must enter the Native Bridge before the YouTube iframe path.
 assert.match(engine, /if \(isNativeAndroid\(\) && track\.directPlaybackUrl\)[\s\S]*?nativeOpenVideoPlayer\(/,
   'Android direct video sources must be routed to the native Media3 player.');
+
+assert.match(tabWeb, /nativeSetVideoPictureInPictureEligible\(eligible\)[\s\S]*?playerState\.video\.isPlaying/,
+  'Android system PiP eligibility must follow active YouTube video playback.');
+assert.match(tabWeb, /const minimizeVideoToSystemPip = async \(\) => \{[\s\S]*?nativeEnterVideoPictureInPicture\(\)[\s\S]*?setVideoPopupOpen\(true\)/,
+  'The minimize action must request system PiP instead of only shrinking the in-app card.');
+assert.match(mainActivity, /onUserLeaveHint\(\)[\s\S]*?AiForegroundService\.shouldAutoEnterVideoPictureInPicture\(\)[\s\S]*?enterVideoPictureInPicture\(\)/,
+  'Pressing Home during active Web video must request Android system PiP.');
 assert.match(engine, /if \(!track\.youtubeVideoId\)[\s\S]*?return;[\s\S]*?loadYouTubeIframeApi/,
   'YouTube IDs must remain on the official IFrame path rather than being converted to unsupported ExoPlayer URLs.');
 assert.match(bridge, /export async function nativeOpenVideoPlayer[\s\S]*?ViLuongBridge\.openNativeVideoPlayer\(options\)/,
