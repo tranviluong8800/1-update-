@@ -46,6 +46,7 @@ final class NativeVideoTranslationEngine {
     private final ByteArrayOutputStream asrAudioBuffer = new ByteArrayOutputStream(320000);
     private volatile boolean asrEnabled = false;
     private final ConcurrentLinkedQueue<String> pendingCues = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<String> pendingSpeechTexts = new ConcurrentLinkedQueue<>();
     private final ConcurrentLinkedQueue<File> readySynthesizedFiles = new ConcurrentLinkedQueue<>();
     private final Map<String, File> pendingSynthesizedFiles = new ConcurrentHashMap<>();
     private final AtomicLong utteranceIds = new AtomicLong(0L);
@@ -78,6 +79,7 @@ final class NativeVideoTranslationEngine {
                             main.post(() -> onSynthesisCompleted(utteranceId, false));
                         }
                     });
+                    main.post(this::drainPendingSpeechTexts);
                 }
             } else {
                 Log.w(TAG, "Vietnamese TextToSpeech initialization failed: " + status);
@@ -90,6 +92,7 @@ final class NativeVideoTranslationEngine {
         voiceVolume = clamp(volume);
         if (!enabled) {
             pendingCues.clear();
+            pendingSpeechTexts.clear();
             stopVoice();
         }
     }
@@ -237,8 +240,20 @@ final class NativeVideoTranslationEngine {
         }
     }
 
+    private void drainPendingSpeechTexts() {
+        if (!ttsReady || !enabled || destroyed) return;
+        String text;
+        while ((text = pendingSpeechTexts.poll()) != null) {
+            synthesizeVietnamese(text);
+        }
+    }
+
     private void synthesizeVietnamese(String text) {
-        if (!ttsReady || tts == null || destroyed || !enabled) return;
+        if (destroyed || !enabled) return;
+        if (!ttsReady || tts == null) {
+            if (pendingSpeechTexts.size() < 20) pendingSpeechTexts.offer(text);
+            return;
+        }
         long sequence = utteranceIds.incrementAndGet();
         String utteranceId = "vl-video-vi-" + sequence;
         File output = new File(appContext.getCacheDir(), utteranceId + ".wav");
@@ -369,6 +384,7 @@ final class NativeVideoTranslationEngine {
         destroyed = true;
         enabled = false;
         pendingCues.clear();
+        pendingSpeechTexts.clear();
         translator.shutdownNow();
         asrExecutor.shutdownNow();
         synchronized (asrAudioLock) { asrAudioBuffer.reset(); }
