@@ -284,6 +284,14 @@ export const DEFAULT_CUSTOM_SOURCES: CustomBrowserSource[] = [
     builtin: true,
   },
   {
+    id: 'custom:google-shopping',
+    name: 'Google Shopping',
+    domain: 'www.google.com',
+    searchUrlTemplate: 'https://www.google.com/search?tbm=shop&q={query}',
+    enabled: false,
+    builtin: true,
+  },
+  {
     id: 'custom:amazon',
     name: 'Amazon',
     domain: 'www.amazon.com',
