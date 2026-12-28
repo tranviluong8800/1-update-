@@ -1527,14 +1527,22 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 String triggerForWake = intent.getStringExtra(EXTRA_VOICE_WAKE_TRIGGER);
                 String safeRemainder = remainderForWake == null ? "" : remainderForWake;
                 if (micFgsActive) {
-                    long bubbleSessionId = FloatingBubbleService.startWakeSession(
-                        this,
-                        safeRemainder,
-                        lockedForWake,
-                        triggerForWake == null ? "system_assist" : triggerForWake
+                    // Match the native wake-word greeting, then hand the single microphone
+                    // owner to the floating bubble only after TTS completes.
+                    AudioCoordinator.getInstance(this).enqueueAssistantSpeech(
+                        "Trợ lý AI Vĩ Lương Business xin nghe",
+                        true,
+                        () -> {
+                            long bubbleSessionId = FloatingBubbleService.startWakeSession(
+                                AiForegroundService.this,
+                                safeRemainder,
+                                lockedForWake,
+                                triggerForWake == null ? "system_assist" : triggerForWake
+                            );
+                            Log.i(TAG, "VOICE_INTERACTION_BUBBLE_QUEUED_AFTER_GREETING session="
+                                + bubbleSessionId + " locked=" + lockedForWake);
+                        }
                     );
-                    Log.i(TAG, "VOICE_INTERACTION_BUBBLE_QUEUED session=" + bubbleSessionId
-                        + " locked=" + lockedForWake);
                 } else {
                     // Do not let a bubble create a second mic owner when Android only
                     // granted the mediaPlayback fallback. Keep a visible, honest tap path.
