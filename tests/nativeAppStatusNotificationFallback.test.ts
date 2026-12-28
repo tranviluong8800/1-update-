@@ -22,7 +22,11 @@ assert.ok(liveUpdate.includes('"error".equals(severity) || "warning".equals(seve
 assert.ok(liveUpdate.includes('builder.setTimeoutAfter(timeout)'),
   'Informational and success fallback notices must expire after their reading window.');
 assert.ok(liveUpdate.includes('manager.cancel(LIVE_UPDATE_ID)'),
-  'Dismissing the in-app queue must only clear the Live Update, not erase fallback errors.');
+  'The previous Live Update must be cleared before posting a fallback notice.');
+const fallbackPosition = liveUpdate.indexOf('postFallback(manager, app');
+const liveUpdateCancelPosition = liveUpdate.lastIndexOf('manager.cancel(LIVE_UPDATE_ID)', fallbackPosition);
+assert.ok(liveUpdateCancelPosition >= 0 && liveUpdateCancelPosition < fallbackPosition,
+  'A stale promoted card must not remain when the next notice falls back to a normal notification.');
 assert.ok(dismissReceiver.includes('cancelNotification(context, notificationId)'),
   'The close action must dismiss only the selected fallback or Live Update.');
 assert.ok(bridge.includes('AppNoticeLiveUpdate.show(getContext(), title, message, severity, durationMs)'),

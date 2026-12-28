@@ -75,11 +75,11 @@ public final class AppNoticeLiveUpdate {
                 } catch (Throwable ignored) {
                     // Promotion is optional. Continue with the ordinary notification.
                 }
-                // A permission check is not proof of promotion. Remove any rejected
-                // ongoing candidate before posting the ordinary notification fallback.
-                try { manager.cancel(LIVE_UPDATE_ID); } catch (Throwable ignored) {}
             }
 
+            // Clear a previous promoted card even when promotion is no longer available.
+            // Fallback notifications use separate IDs and are deliberately preserved.
+            try { manager.cancel(LIVE_UPDATE_ID); } catch (Throwable ignored) {}
             postFallback(manager, app, cleanTitle, cleanMessage, cleanSeverity, timeout);
             return true;
         } catch (SecurityException denied) {
