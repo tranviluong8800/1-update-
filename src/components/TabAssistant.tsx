@@ -43,6 +43,7 @@ import {
   getBrowserSpeechRecCtor,
   isNativeAndroid,
   nativeGetCurrentGps,
+  nativeGetRecentNotifications,
   nativeLookupContactPhone,
   nativeOpenApp,
   nativeOpenZalo,
@@ -1971,15 +1972,61 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       }
 
       if (localIntent?.kind === 'read_today_notifications') {
-        const todayIso = new Date().toISOString().slice(0, 10);
-        const todayItems = [...notifications]
-          .filter((n) => n.timestamp.slice(0, 10) === todayIso)
-          .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+        const nativeHistory = await nativeGetRecentNotifications();
+        const nativeItems: NotificationItem[] = nativeHistory
+          .map((item) => {
+            const timestampMs = Number(item.postTime || item.timestamp || 0);
+            if (!Number.isFinite(timestampMs) || timestampMs <= 0) return null;
+            return {
+              id: item.uniqueKey || `${item.packageName}|${timestampMs}|${item.sender}|${item.message}`,
+              profileId: item.profileId,
+              packageName: item.packageName || '',
+              appName: item.appName || item.packageName || 'Thông báo',
+              sender: item.sender || '',
+              message: item.message || '',
+              timestamp: new Date(timestampMs).toISOString(),
+              readAloud: false,
+            } satisfies NotificationItem;
+          })
+          .filter((item): item is NotificationItem => item !== null);
 
-        if (todayItems.length === 0) {
-          const emptyMsg = 'Hôm nay chưa có thông báo mới nào anh Lương nhé.';
+        // Merge the live UI list with the persisted native history; native IDs deduplicate
+        // notifications already loaded in the current session without losing older Zalo items.
+        const mergedById = new Map<string, NotificationItem>();
+        [...notifications, ...nativeItems].forEach((item) => mergedById.set(item.id, item));
+        const allHistory = [...mergedById.values()];
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const appFilter = localIntent.app;
+        const senderFilter = stripAccentsLower(localIntent.sender || '');
+        const matchesApp = (item: NotificationItem) => {
+          if (!appFilter) return true;
+          const source = stripAccentsLower(`${item.appName} ${item.packageName}`);
+          if (appFilter === 'zalo') return source.includes('zalo') || source.includes('com.zing.zalo');
+          if (appFilter === 'messenger') return source.includes('messenger') || source.includes('com.facebook.orca');
+          if (appFilter === 'facebook') return source.includes('facebook') || source.includes('com.facebook.katana');
+          if (appFilter === 'sms') return source.includes('sms') || source.includes('message') || source.includes('tin nhan');
+          return /ngan hang|bank|acb|mbmobile|vietcombank|techcombank|bidv|vietinbank|vpbank|sacombank|agribank/.test(source);
+        };
+        const filteredHistory = allHistory.filter((item) => {
+          const itemTime = new Date(item.timestamp).getTime();
+          if (!Number.isFinite(itemTime) || !matchesApp(item)) return false;
+          if (localIntent.todayOnly && itemTime < todayStart.getTime()) return false;
+          if (senderFilter && !stripAccentsLower(item.sender).includes(senderFilter)) return false;
+          return true;
+        });
+        const limit = Math.max(1, Math.min(50, localIntent.limit || 10));
+        const selectedItems = filteredHistory
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+          .slice(0, limit)
+          .reverse();
+        const scopeLabel = localIntent.todayOnly ? 'Hôm nay' : 'Trong lịch sử đã lưu';
+        const appLabel = appFilter === 'zalo' ? ' Zalo' : appFilter === 'messenger' ? ' Messenger' : appFilter === 'facebook' ? ' Facebook' : appFilter === 'sms' ? ' SMS' : appFilter === 'bank' ? ' ngân hàng' : '';
+
+        if (selectedItems.length === 0) {
+          const emptyMsg = `Không tìm thấy thông báo${appLabel} ${localIntent.todayOnly ? 'hôm nay' : 'trong lịch sử đã lưu'}.${nativeHistory.length === 0 ? ' Ứng dụng chưa có dữ liệu lịch sử thông báo native để đọc lại.' : ''}`;
           onAddMessage({
-            id: `msg-${Date.now()}-todaynotif`,
+            id: `msg-${Date.now()}-todaynotif-empty`,
             role: 'assistant',
             text: emptyMsg,
             timestamp: new Date().toISOString(),
@@ -1988,33 +2035,30 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           return;
         }
 
-        const totalBankIn = todayItems.reduce((sum, n) => {
+        const totalBankIn = selectedItems.reduce((sum, n) => {
           const parsedTx = parseIncomingTransferNotification(n, customers);
           return sum + (parsedTx && parsedTx.source === 'bank' ? parsedTx.amount : 0);
         }, 0);
-
-        const spokenList = todayItems
+        const spokenList = selectedItems
           .map((n, idx) => {
-            const timeStr = new Date(n.timestamp).toLocaleTimeString('vi-VN', {
-              hour: '2-digit',
-              minute: '2-digit',
+            const timeStr = new Date(n.timestamp).toLocaleString('vi-VN', {
+              day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
             });
             return `Thông báo ${idx + 1}, lúc ${timeStr}, từ ${n.appName}, ${n.sender}: ${n.message}.`;
           })
           .join(' ');
-        const totalSpeech =
-          totalBankIn > 0
-            ? ` Tổng tiền chuyển khoản nhận được hôm nay là ${formatVNMoneySpeech(totalBankIn)}.`
-            : '';
-        const fullSpeech = `Hôm nay anh có ${todayItems.length} thông báo. ${spokenList}${totalSpeech}`;
+        const totalSpeech = totalBankIn > 0
+          ? ` Tổng tiền chuyển khoản nhận được trong các thông báo này là ${formatVNMoneySpeech(totalBankIn)}.`
+          : '';
+        const fullSpeech = `${scopeLabel} anh có ${selectedItems.length} thông báo${appLabel}. ${spokenList}${totalSpeech}`;
 
         onAddMessage({
           id: `msg-${Date.now()}-todaynotif`,
           role: 'assistant',
-          text: `Tổng hợp ${todayItems.length} thông báo hôm nay${totalBankIn > 0 ? ` · Tổng tiền CK nhận: ${formatVND(totalBankIn)}` : ''}:`,
+          text: `Tìm thấy ${selectedItems.length} thông báo${appLabel} ${localIntent.todayOnly ? 'hôm nay' : 'trong lịch sử'}${totalBankIn > 0 ? ` · Tổng tiền CK nhận: ${formatVND(totalBankIn)}` : ''}:`,
           timestamp: new Date().toISOString(),
           todayNotificationsSummary: {
-            items: todayItems,
+            items: selectedItems,
             totalBankIn,
           },
         });
