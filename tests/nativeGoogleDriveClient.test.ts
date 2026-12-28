@@ -34,6 +34,19 @@ assert.ok(client.includes('setRequestProperty("Authorization", "Bearer $token")'
 assert.ok(client.includes('"www.googleapis.com".equals(uri.host, true)')
   && client.includes('"https".equals(uri.scheme, true)'),
   'Google access tokens must only be sent to the HTTPS Google API host.');
+
+assert.ok(client.includes('instanceFollowRedirects = false'),
+  'Drive bearer-token requests must never forward credentials through redirects.');
+assert.ok(client.includes('uri.port == -1 || uri.port == 443')
+  && client.includes('uri.userInfo == null')
+  && client.includes('uri.fragment == null'),
+  'Drive bearer-token requests must reject non-standard ports and ambiguous URL components.');
+assert.ok(client.includes('nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)')
+  && client.includes('pageToken=${Uri.encode(pageToken)}')
+  && client.includes('MAX_LIST_PAGES = 20'),
+  'Drive backup listing must paginate safely instead of silently hiding backups after the first 100.');
+assert.ok(client.includes('seenIds.add(id)'),
+  'Drive backup listing must de-duplicate files returned across pages.');
 assert.ok(client.includes('MAX_JSON_BYTES = 24 * 1024 * 1024'),
   'Native backup downloads and uploads must enforce a size ceiling.');
 assert.ok(client.includes('JSONObject(jsonContent)'),
