@@ -119,6 +119,22 @@ public final class NativeSalesRepository {
         persist(uid, orders, customers, inventory);
     }
 
+    /** Record a separate receipt against the remaining order balance. */
+    public synchronized JSONObject recordPayment(String uid, String orderId, JSONObject receipt) throws Exception {
+        if (uid == null || uid.trim().isEmpty()) throw new IllegalArgumentException("Thiếu UID tài khoản.");
+        if (orderId == null || orderId.trim().isEmpty()) throw new IllegalArgumentException("Thiếu mã đơn hàng.");
+        if (receipt == null) throw new IllegalArgumentException("Thiếu thông tin khoản thu.");
+        List<JSONObject> orders = orders(uid);
+        List<JSONObject> customers = customers(uid);
+        List<JSONObject> inventory = inventory(uid);
+        JSONObject order = find(orders, orderId.trim());
+        if (order == null) throw new IllegalStateException("Không tìm thấy đơn hàng cần thu tiền.");
+        NativePaymentLedger.apply(order, receipt);
+        recalculateCustomer(customers, orders, order, false);
+        persist(uid, orders, customers, inventory);
+        return new JSONObject(order.toString());
+    }
+
     public synchronized void deleteOrder(String uid, String id) throws Exception {
         List<JSONObject> orders = orders(uid);
         List<JSONObject> customers = customers(uid);
