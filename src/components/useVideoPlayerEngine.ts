@@ -340,6 +340,21 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       return;
     }
     if (!track) return;
+    // Direct Media3 video has no YouTube IFrame instance. Route the existing
+    // React player controls to the shared native MediaSession instead of
+    // falling through to the iframe-only command handler.
+    if (directNativeVideoRef.current) {
+      if (command.type === 'play' || command.type === 'pause') {
+        audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
+        void nativeControlMusicPlayback(command.type, { byUser: Boolean(command.byUser) });
+      } else if (command.type === 'seek') {
+        void nativeControlMusicPlayback('seek', {
+          positionMs: Math.max(0, Math.round(command.seconds * 1000)),
+          byUser: false,
+        });
+      }
+      return;
+    }
     if (command.type === 'play' || command.type === 'pause') {
       pendingPlaybackCommandRef.current = command.type;
       audioTaskManager.notifyMediaPlaybackState(command.type === 'play', Boolean(command.byUser));
