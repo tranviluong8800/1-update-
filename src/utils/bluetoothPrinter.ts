@@ -907,7 +907,12 @@ async function buildEscPosRasterImage(source: string, maxWidthDots: number): Pro
       image.onerror = () => reject(new Error('Không đọc được ảnh máy để in nhiệt.'));
     });
     image.src = source;
-    if (!image.complete || image.naturalWidth <= 0) await loaded;
+    if (!image.complete || image.naturalWidth <= 0) {
+      await Promise.race([
+        loaded,
+        new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Hết thời gian tải ảnh máy.')), 6000)),
+      ]);
+    }
     const maxHeightDots = maxWidthDots >= 800 ? 900 : maxWidthDots <= 384 ? 420 : 620;
     const scale = Math.min(1, maxWidthDots / Math.max(1, image.naturalWidth), maxHeightDots / Math.max(1, image.naturalHeight));
     const width = Math.max(8, Math.floor((image.naturalWidth * scale) / 8) * 8);
@@ -977,9 +982,11 @@ export async function buildOrderEscPosPayload(
   const k58EmphasisOn = new Uint8Array([0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01]);
   const emphasisOff = new Uint8Array([0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00]);
   const cut = new Uint8Array([0x1d, 0x56, 0x41, 0x10]);
+  const centerImage = new Uint8Array([0x1b, 0x61, 0x01]);
+  const leftAlign = new Uint8Array([0x1b, 0x61, 0x00]);
   const pieces = [
     init,
-    ...(raster ? [raster] : []),
+    ...(raster ? [centerImage, raster, leftAlign] : []),
     ...(isK58 ? [k58EmphasisOn] : []),
     text,
     ...(isK58 ? [emphasisOff] : []),
