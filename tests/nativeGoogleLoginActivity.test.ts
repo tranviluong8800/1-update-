@@ -63,17 +63,21 @@ const launcherActivities = activityBlocks.filter(block =>
 assert.equal(launcherActivities.length, 1,
   'The APK must expose exactly one MAIN/LAUNCHER Activity (ignoring <queries> intent visibility declarations).');
 const launcherActivityBlock = activityBlocks.find(block =>
-  block.includes('android:name=".MainActivity"')
+  block.includes('android:name=".NativeLoginActivity"')
 ) || '';
 assert.ok(launcherActivityBlock.includes('android.intent.action.MAIN')
   && launcherActivityBlock.includes('android.intent.category.LAUNCHER')
   && launcherActivityBlock.includes('android:exported="true"'),
-  'The app launcher must open the original React/Capacitor MainActivity.');
-const nativeLoginActivityBlock = activityBlocks.find(block =>
-  block.includes('android:name=".NativeLoginActivity"')
+  'The APK must launch directly into the Native Google/Firebase sign-in Activity.');
+const mainActivityBlock = activityBlocks.find(block =>
+  block.includes('android:name=".MainActivity"')
 ) || '';
-assert.ok(nativeLoginActivityBlock.includes('android:exported="false"')
-  && !nativeLoginActivityBlock.includes('android.intent.category.LAUNCHER'),
-  'Native Google/Firebase login remains an internal optional flow and must not replace the original React login/onboarding UI.');
+assert.ok(mainActivityBlock.includes('android.intent.action.ASSIST')
+  && mainActivityBlock.includes('android.intent.action.VOICE_COMMAND')
+  && !mainActivityBlock.includes('android.intent.category.LAUNCHER'),
+  'The original React/Capacitor MainActivity must remain available for the existing business UI and assistant entry points.');
+assert.ok(login.includes('openCompatibilityLogin')
+  && login.includes('Intent(this, MainActivity::class.java)'),
+  'Devices without Google Play services must retain the explicit compatibility login route.');
 
-console.log('Native Google/Firebase sign-in source contract: 19 assertions passed.');
+console.log('Native Google/Firebase sign-in source contract: launcher and compatibility checks passed.');
