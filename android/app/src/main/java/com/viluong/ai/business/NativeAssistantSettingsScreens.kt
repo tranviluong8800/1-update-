@@ -413,8 +413,12 @@ internal fun NativeAssistantScreen(
                 // Order extraction is a separate bounded Native request. It only
                 // prepares a preview; the user must confirm before the sales form is filled.
                 val answer = if (result.action.optString("type") == "create_order") {
+                    val extractionContext = historyWithUser.takeLast(12).joinToString("\n") { row ->
+                        val speaker = if (row.role == "assistant") "Trợ lý" else "Khách"
+                        "$speaker: ${row.text.take(2_000)}"
+                    }.take(24_000)
                     val extracted = withContext(Dispatchers.IO) {
-                        NativeAssistantEngine.extractOrder(context, command)
+                        NativeAssistantEngine.extractOrder(context, extractionContext)
                     }
                     pendingOrderPrefill = NativeCustomerPrefill(
                         name = extracted.optString("customerName"),
@@ -430,7 +434,8 @@ internal fun NativeAssistantScreen(
                             .takeIf { it > 0.0 && it.isFinite() },
                         shippingFee = extracted.optDouble("shippingFee", 0.0)
                             .takeIf { it > 0.0 && it.isFinite() },
-                        warranty = extracted.optString("warranty")
+                        warranty = extracted.optString("warranty"),
+                        quantity = extracted.optInt("quantity", 1).coerceIn(1, 9999)
                     )
                     "Đã phân tích đơn hàng. Anh kiểm tra thông tin trong hộp xác nhận trước khi chuyển sang biểu mẫu."
                 } else {
@@ -615,6 +620,7 @@ internal fun NativeAssistantScreen(
                     Text("Khách hàng: ${order.name.ifBlank { "Chưa rõ" }}", color = TextPrimary)
                     Text("Điện thoại: ${order.phone.ifBlank { "Chưa có" }}", color = TextPrimary)
                     Text("Sản phẩm: ${order.productName.ifBlank { "Chưa rõ" }}", color = TextPrimary)
+                    Text("Số lượng: ${order.quantity ?: 1}", color = TextPrimary)
                     Text("Tổng tiền: ${order.totalPrice?.toLong()?.toString() ?: "Chưa rõ"} đ", color = TextPrimary)
                     Text("Đặt cọc: ${order.depositAmount?.toLong()?.toString() ?: "0"} đ", color = TextPrimary)
                     if (order.shippingFee != null) Text("Phí giao: ${order.shippingFee.toLong()} đ", color = TextPrimary)
