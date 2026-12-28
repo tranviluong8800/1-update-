@@ -109,6 +109,7 @@ import {
   nativeGetBrowserState,
   nativeSaveBrowserState,
   nativeFetchPublicWebUrl,
+  nativeFilterBrowserResults,
   supportsNativeEmbeddedBrowser,
 } from '../utils/capacitorBridge';
 import { pauseMusicForExternalWebMedia } from '../services/mediaPlayerStore';
@@ -876,17 +877,20 @@ export const AssistantMiniBrowser = forwardRef<
                 }))
               : []),
           ];
+          const nativeFilteredWeb = useNativeWv
+            ? await nativeFilterBrowserResults(mappedWeb, filters)
+            : mappedWeb;
           updateTab(tabId, (prev) => ({
             ...prev,
             loadingSearch: false,
             searchError: null,
-            webStatus: mappedWeb.length > 0 ? 'live' : 'unavailable',
+            webStatus: nativeFilteredWeb.length > 0 ? 'live' : 'unavailable',
             webSummary: prodRes.ttsSummary,
             webNotice:
               prodRes.items.length > 0
                 ? 'Đã tra cứu trực tiếp từ nguồn thương mại công khai (không cần API key).'
                 : 'Chưa trích xuất được danh sách trực tiếp — anh mở nhanh từng sàn bên dưới.',
-            webResults: mappedWeb,
+            webResults: nativeFilteredWeb,
           }));
           if (pendingAutoSpeakQueryRef.current) {
             const targetQ = pendingAutoSpeakQueryRef.current;
@@ -926,6 +930,10 @@ export const AssistantMiniBrowser = forwardRef<
         }
         window.clearTimeout(requestTimeoutId);
         if (ctrl.signal.aborted) return;
+
+        if (useNativeWv && apiSource !== 'youtube' && Array.isArray(data.webResults)) {
+          data.webResults = await nativeFilterBrowserResults(data.webResults, filters);
+        }
 
         const needsPublicFallback =
           canUseProductFallback &&
