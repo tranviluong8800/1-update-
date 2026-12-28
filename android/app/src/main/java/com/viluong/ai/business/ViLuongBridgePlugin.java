@@ -2654,7 +2654,7 @@ public class ViLuongBridgePlugin extends Plugin {
             // A one-off calendar date cannot be expressed by ACTION_SET_ALARM.
             // For "tomorrow", show Clock UI so the user can confirm the date rather
             // than silently creating a same-day alarm when the requested time is future.
-            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, dayOffset != 1);
+            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, false);
             int weekday = call.getInt("weekday", 0);
             if (weekday >= 1 && weekday <= 7) {
                 ArrayList<Integer> days = new ArrayList<>();
