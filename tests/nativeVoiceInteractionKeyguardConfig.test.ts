@@ -20,8 +20,8 @@ assert.ok(keyguardLookup > masterGate && lockGate > keyguardLookup,
   'Persisted lockscreen permission must be checked after reading current keyguard state.');
 assert.ok(micStart > lockGate,
   'The native mic foreground service must not start before the persisted lockscreen permission gate.');
-assert.ok(launch.includes('FloatingBubbleService.startWakeSession('),
-  'Explicit voice invocation must continue to route through the single floating assistant session.');
+assert.ok(launch.includes('AiForegroundService.startMicForegroundFromVoiceInteraction(\n            context, cleanRem'),
+  'Explicit voice invocation must route through the foreground service that owns the single floating assistant session.');
 assert.ok(voice.includes('onLaunchVoiceAssistFromKeyguard()'),
   'The Android system lockscreen assistant entry point must remain registered in code.');
 console.log('Native VoiceInteraction cold-start keyguard config: 7 assertions passed.');
