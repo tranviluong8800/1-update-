@@ -1006,6 +1006,11 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       forceLiveTest: true,
       resetCooldown: true,
     });
+    showCapsuleNotice({
+      severity: res.ok ? 'success' : res.errorCategory === 'offline' ? 'warning' : 'error',
+      title: res.ok ? 'AI Online đã kết nối' : 'Kiểm tra API Key thất bại',
+      message: res.message || (res.ok ? 'AI Online hoạt động bình thường.' : 'Không kết nối được AI Online. Kiểm tra API Key và kết nối mạng.'),
+    });
     if (speakResult) {
       onSpeakText(
         res.ok
