@@ -16,6 +16,7 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.common.text.CueGroup;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.session.MediaSession;
@@ -43,6 +44,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     private static final String PREFS = "vl_native_music_state";
     private static final String ACTION_START = "vl.music.START";
     private static final String ACTION_START_VIDEO = "vl.media.START_VIDEO";
+    private static final String ACTION_TRANSLATION_SETTINGS = "vl.media.TRANSLATION_SETTINGS";
+    private static final String TRANSLATION_PREFS = "vl_video_translation";
 
     private static final String KEY_QUEUE = "queue_json";
     private static final String KEY_INDEX = "track_index";
@@ -68,6 +71,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
     private boolean userPaused = false;
     private boolean appDucked = false;
     private boolean publishByUser = false;
+    private NativeVideoTranslationEngine videoTranslationEngine;
+    private boolean subtitleTranslationEnabled = false;
+    private float originalVideoVolume = 1f;
     private long lastPersistAtMs = 0L;
 
     private final Runnable progressTicker = new Runnable() {
@@ -229,6 +235,26 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         return super.onStartCommand(intent, flags, startId);
     }
 
+    private void applyTranslationSettings(Intent intent) {
+        subtitleTranslationEnabled = intent.getBooleanExtra("enabled", subtitleTranslationEnabled);
+        originalVideoVolume = Math.max(0f, Math.min(1f,
+            intent.getFloatExtra("originalVolume", originalVideoVolume)));
+        float translatedVolume = Math.max(0f, Math.min(1f,
+            intent.getFloatExtra("translatedVolume", 1f)));
+        getSharedPreferences(TRANSLATION_PREFS, MODE_PRIVATE).edit()
+            .putBoolean("enabled", subtitleTranslationEnabled)
+            .putFloat("original_volume", originalVideoVolume)
+            .putFloat("translated_volume", translatedVolume)
+            .apply();
+        if (player != null && "video".equals(channel)) player.setVolume(originalVideoVolume);
+        if (videoTranslationEngine != null) {
+            videoTranslationEngine.configure(subtitleTranslationEnabled, translatedVolume);
+        }
+        if (!subtitleTranslationEnabled && videoTranslationEngine != null) {
+            videoTranslationEngine.stopVoice();
+        }
+    }
+
     private void startMusicQueue(Intent intent) throws Exception {
         JSONArray incoming = new JSONArray(intent.getStringExtra("tracksJson") == null
             ? "[]" : intent.getStringExtra("tracksJson"));
@@ -275,6 +301,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         float requestedVolumePercent = intent.getFloatExtra("volume", 100f);
         replaceQueue(accepted, mediaItems, queueIndex, "music", true);
         player.setVolume(normalizeVolumePercent(requestedVolumePercent));
+        originalVideoVolume = player.getVolume();
         saveState();
         publish(false);
     }
@@ -379,6 +406,7 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         List<MediaItem> items = new ArrayList<>();
         items.add(mediaItem.build());
         replaceQueue(singleQueue, items, 0, "video", true);
+        player.setVolume(originalVideoVolume);
     }
 
     private void replaceQueue(JSONArray newQueue, List<MediaItem> mediaItems,
