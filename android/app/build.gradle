@@ -74,6 +74,7 @@ dependencies {
     debugImplementation 'androidx.compose.ui:ui-tooling'
 
     implementation "androidx.room:room-runtime:2.8.5"
+    implementation "androidx.work:work-runtime:2.11.1"
     annotationProcessor "androidx.room:room-compiler:2.8.5"
     implementation project(':capacitor-android')
     implementation 'net.java.dev.jna:jna:5.13.0@aar'
