@@ -31,8 +31,11 @@ private val nativeInvoiceTemplateOptions = listOf(
     NativeInvoiceTemplateOption("warranty_handover", "Mẫu 4 · Bàn giao & bảo hành"),
     NativeInvoiceTemplateOption("minimal_vip", "Mẫu 5 · Tối giản VIP"),
     NativeInvoiceTemplateOption("thermal_k58", "Mẫu 6 · Bill nhiệt K58"),
-    NativeInvoiceTemplateOption("corporate_vat", "Mẫu 7 · Doanh nghiệp"),
-    NativeInvoiceTemplateOption("a5_compact", "Mẫu 8 · Phiếu A5"),
+    NativeInvoiceTemplateOption("thermal_k58_bold", "Mẫu 7 · K58 chữ đậm rõ"),
+    NativeInvoiceTemplateOption("thermal_k58_photo", "Mẫu 8 · K58 có hình máy"),
+    NativeInvoiceTemplateOption("thermal_k110_photo", "Mẫu 9 · K110 hình máy lớn"),
+    NativeInvoiceTemplateOption("corporate_vat", "Mẫu 10 · Doanh nghiệp"),
+    NativeInvoiceTemplateOption("a5_compact", "Mẫu 11 · Phiếu A5"),
     NativeInvoiceTemplateOption("shipping_cod_label", "Mẫu 9 · Tem giao COD"),
     NativeInvoiceTemplateOption("deposit_receipt", "Mẫu 10 · Biên nhận cọc"),
     NativeInvoiceTemplateOption("installment_ledger", "Mẫu 11 · Công nợ / trả góp"),
@@ -44,10 +47,7 @@ private val nativeInvoiceTemplateOptions = listOf(
     NativeInvoiceTemplateOption("two_copy_carbon", "Mẫu 17 · Hóa đơn 2 liên"),
     NativeInvoiceTemplateOption("dark_monochrome", "Mẫu 18 · Đen trắng"),
     NativeInvoiceTemplateOption("gift_vip_care", "Mẫu 19 · Tri ân VIP"),
-    NativeInvoiceTemplateOption("bilingual_en_vi", "Mẫu 20 · Song ngữ Việt - Anh"),
-    NativeInvoiceTemplateOption("thermal_k58_bold", "Mẫu 21 · K58 chữ đậm rõ"),
-    NativeInvoiceTemplateOption("thermal_k58_photo", "Mẫu 22 · K58 có hình máy"),
-    NativeInvoiceTemplateOption("thermal_k110_photo", "Mẫu 23 · K110 hình máy lớn")
+    NativeInvoiceTemplateOption("bilingual_en_vi", "Mẫu 23 · Song ngữ Việt - Anh")
 )
 
 private fun nativeInvoiceMoney(value: Double): String =
