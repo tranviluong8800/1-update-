@@ -115,6 +115,8 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         }
       };
     }
+    if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
+    const resumeSnapshot = resumeSnapshotRef.current;
     if (isNativeAndroid() && track.youtubeVideoId) {
       let cancelled = false;
       let listener: { remove: () => Promise<void> } | null = null;
@@ -259,8 +261,6 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       });
       return;
     }
-    if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
-    const resumeSnapshot = resumeSnapshotRef.current;
     let cancelled = false;
     let playerReadyTimer: number | null = null;
     stopEngine();
