@@ -944,6 +944,10 @@ async function buildEscPosRasterImage(source: string, maxWidthDots: number): Pro
   }
 }
 
+export function escPosPayloadToBase64(payload: Uint8Array): string {
+  return bytesToBase64(payload);
+}
+
 export async function buildOrderEscPosPayload(
   order: Order,
   ownerName: string,
@@ -951,8 +955,7 @@ export async function buildOrderEscPosPayload(
 ): Promise<Uint8Array> {
   const source = options.productImageOverride || order.productImage || '';
   const imageEnabled = options.includeImage && Boolean(source) &&
-    (options.templateId === 'thermal_k58_photo' || options.templateId === 'thermal_k110_photo' ||
-      options.paperSize === '58mm' || options.paperSize === '110mm');
+    (options.templateId === 'thermal_k58_photo' || options.templateId === 'thermal_k110_photo');
   const maxWidthDots =
     options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
     options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo'
