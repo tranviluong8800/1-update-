@@ -664,8 +664,10 @@ export function buildOrderLinesForEscPos(
     lines.push(`${isEn ? 'Warranty/BH' : 'Bao hanh'}: ${order.warranty.trim()}`);
   }
 
-  const depositAmt = order.paymentDeposit ? order.paymentDeposit.amount : order.depositAmount;
-  const remainingAmt = order.paymentRemaining ? order.paymentRemaining.amount : order.remainingAmount;
+  const depositAmt = order.depositAmount;
+  // remainingAmount is the live outstanding balance after all partial receipts.
+  // paymentRemaining.amount is historical payment metadata and may be stale.
+  const remainingAmt = order.remainingAmount;
   const showShippingLine = fields.showMachinePrice && (order.shippingFee || 0) > 0;
   const showPriceLine = fields.showMachinePrice && order.totalPrice > 0;
   const showDepositLine = fields.showDeposit && depositAmt > 0;
@@ -698,6 +700,16 @@ export function buildOrderLinesForEscPos(
       const methodText = order.depositMethod === 'transfer' ? 'Chuyen khoan' : order.depositMethod === 'cash' ? 'Tien mat' : 'Chua chon';
       lines.push(`${isEn ? 'Deposit/Da coc' : 'Da coc'}: ${formatVND(depositAmt).replace('₫', 'd')} (${methodText})`);
     }
+  }
+
+  const partialReceipts = Array.isArray(order.paymentTransactions) ? order.paymentTransactions : [];
+  if (partialReceipts.length > 0) {
+    lines.push('Cac lan thu no:');
+    partialReceipts.forEach((receipt) => {
+      const method = receipt.method === 'transfer' ? 'Chuyen khoan' : 'Tien mat';
+      const date = receipt.paidAt ? new Date(receipt.paidAt).toLocaleString('vi-VN') : '';
+      lines.push(`- ${date ? date + ' · ' : ''}${method}: ${formatVND(receipt.amount).replace('₫', 'd')}`);
+    });
   }
 
   if (showRemainingLine) {
