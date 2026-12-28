@@ -145,6 +145,7 @@ interface AssistantMiniBrowserProps {
   bottomNavHidden?: boolean;
   disableBackHandler?: boolean;
   onContentScroll?: () => void;
+  onFullScreenChange?: (enabled: boolean) => void;
   onClose: () => void;
   onStatusToast?: (msg: string) => void;
 }
@@ -246,7 +247,7 @@ function isDirectWebViewSource(source: BrowserSourceId): boolean {
 export const AssistantMiniBrowser = forwardRef<
   AssistantMiniBrowserHandle,
   AssistantMiniBrowserProps
->(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onClose, onStatusToast }, ref) => {
+>(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onFullScreenChange, onClose, onStatusToast }, ref) => {
   const [tabs, setTabs] = useState<BrowserTabState[]>(() => [createEmptyTab('all')]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [expanded, setExpanded] = useState(true);
@@ -254,6 +255,10 @@ export const AssistantMiniBrowser = forwardRef<
   const [showHistory, setShowHistory] = useState(false);
   const [showWebSettings, setShowWebSettings] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [browserFullScreen, setBrowserFullScreen] = useState(false);
+  const edgeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const exhaustedEdgeSwipeRef = useRef(false);
+  useEffect(() => { onFullScreenChange?.(browserFullScreen); }, [browserFullScreen, onFullScreenChange]);
   const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
   const [addressBarEditing, setAddressBarEditing] = useState(false);
   const addressInputRef = useRef<HTMLInputElement | null>(null);
@@ -2241,20 +2246,48 @@ export const AssistantMiniBrowser = forwardRef<
       aria-label="Trình duyệt web và tìm kiếm đa sàn"
       onTouchStart={(e) => {
         swipeStartYRef.current = e.touches[0]?.clientY ?? null;
+        const touch = e.touches[0];
+        edgeSwipeStartRef.current = touch && touch.clientX <= 30 ? { x: touch.clientX, y: touch.clientY } : null;
       }}
       onTouchEnd={(e) => {
+        const edgeStart = edgeSwipeStartRef.current;
+        edgeSwipeStartRef.current = null;
+        const touch = e.changedTouches[0];
+        if (edgeStart && touch) {
+          const dx = touch.clientX - edgeStart.x;
+          const dy = Math.abs(touch.clientY - edgeStart.y);
+          if (dx >= 76 && dy < 90) {
+            if (browserFullScreen) {
+              setBrowserFullScreen(false);
+              exhaustedEdgeSwipeRef.current = false;
+              return;
+            }
+            if (canGoBack) {
+              exhaustedEdgeSwipeRef.current = false;
+              void handleGoBack();
+              return;
+            }
+            if (exhaustedEdgeSwipeRef.current) {
+              exhaustedEdgeSwipeRef.current = false;
+              onStatusToast?.('Đã thoát trình duyệt Web.');
+              onClose();
+            } else {
+              exhaustedEdgeSwipeRef.current = true;
+              onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
+            }
+            return;
+          }
+          if (dx < 20) exhaustedEdgeSwipeRef.current = false;
+        }
         const startY = swipeStartYRef.current;
         swipeStartYRef.current = null;
-        const endY = e.changedTouches[0]?.clientY ?? null;
+        const endY = touch?.clientY ?? null;
         if (startY === null || endY === null) return;
         const deltaY = endY - startY;
-        if (deltaY < -36 && activeTab.pageUrl && !compactChrome) {
-          setCompactChrome(true);
-        } else if (deltaY > 48 && compactChrome) {
-          setCompactChrome(false);
-        }
+        if (deltaY < -36 && activeTab.pageUrl && !compactChrome) setCompactChrome(true);
+        else if (deltaY > 48 && compactChrome) setCompactChrome(false);
       }}
-      className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-[box-shadow,border-color] duration-200 ${
+      className={`app-card overflow-hidden flex flex-col border border-white/60 shadow-[0_18px_48px_rgba(37,99,235,0.18)] transition-[box-shadow,border-color] duration-200 ${browserFullScreen ? 'fixed inset-0 z-[90] h-[100dvh] w-full min-h-0 rounded-none border-0' : ''} ${
         fullScreenMode
           ? bottomNavHidden ? 'h-[100svh] min-h-[420px]' : 'h-[calc(100svh-112px)] min-h-[420px]'
           : expanded
@@ -2329,6 +2362,7 @@ export const AssistantMiniBrowser = forwardRef<
       {menuOpen && !addressBarCollapsed && (
         <div className="mx-2 my-1 rounded-2xl border border-sky-300/50 bg-white/95 dark:bg-slate-900/95 p-2 shadow-xl shrink-0 grid grid-cols-2 gap-2">
           <button type="button" onClick={() => { setMenuOpen(false); setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Clock className="w-4 h-4" /> Lịch sử ({history.length})</button>
+          <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setBrowserFullScreen((v) => !v); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Maximize2 className="w-4 h-4" /> Toàn màn hình</button>
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Settings2 className="w-4 h-4" /> Cài đặt Web</button>
           <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenExternalUrl(currentExternalUrl); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Mở trình duyệt ngoài</button>
           {currentPackageHint && <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenOfficialAppOrWeb(currentExternalUrl, currentPackageHint); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Smartphone className="w-4 h-4" /> Mở ứng dụng</button>}
