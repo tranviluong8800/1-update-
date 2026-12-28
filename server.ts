@@ -1653,9 +1653,12 @@ async function searchInternetArchiveMedia(query:string,kind:'music'|'movie',limi
       return res.status(400).json({ ok: false, error: 'Thiếu từ khóa tìm kiếm media.' });
     }
 
-    // Prefer direct files whose item metadata carries a verified reusable license.
-    const archiveItems = await searchInternetArchiveMedia(q, kind, limit);
-    if (archiveItems.length > 0) return res.json({ ok: true, source: 'internet_archive', items: archiveItems });
+    // Direct archive streams are reserved for Android, where the app routes them to Native Media3.
+    const platform = String(req.query.platform || 'web').toLowerCase();
+    if (platform === 'android') {
+      const archiveItems = await searchInternetArchiveMedia(q, kind, limit);
+      if (archiveItems.length > 0) return res.json({ ok: true, source: 'internet_archive', items: archiveItems });
+    }
 
     const searchQuery =
       kind === 'movie' && !/phim|movie|trailer|full/i.test(q) ? `${q} phim` : q;

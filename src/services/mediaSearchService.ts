@@ -239,7 +239,7 @@ async function searchBackendMediaEndpoint(
 ): Promise<MediaTrackItem[]> {
   if (isNativeAndroid() && !getApiBaseUrl()) return [];
   const url = resolveApiUrl(
-    `/api/media/search?q=${encodeURIComponent(query)}&kind=${encodeURIComponent(kind)}&limit=${limit}`
+    `/api/media/search?q=${encodeURIComponent(query)}&kind=${encodeURIComponent(kind)}&limit=${limit}&platform=${isNativeAndroid() ? 'android' : 'web'}`
   );
   const data = await fetchJsonWithTimeout<{
     ok?: boolean;
