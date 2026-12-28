@@ -520,8 +520,15 @@ public class AiForegroundService extends Service implements SensorEventListener 
             coord.setWakeListenerPaused(shouldPause);
             if (shouldPause) {
                 svc.wakeCheckInProgress = false;
-                if (micManuallyPaused || !assistantMasterEnabled || !wakeWordMasterEnabled) {
-                    coord.stopCommandRecognition();
+                if (micManuallyPaused || !assistantMasterEnabled || !wakeWordMasterEnabled
+                        || FloatingBubbleService.isSessionActive()) {
+                    // A command bubble takes over the one microphone from the wake-word
+                    // AudioRecord loop. Pausing the wake listener alone leaves that recorder
+                    // open, so SpeechRecognizer waits until it times out and the bubble appears
+                    // to listen without actually receiving speech.
+                    if (micManuallyPaused || !assistantMasterEnabled || !wakeWordMasterEnabled) {
+                        coord.stopCommandRecognition();
+                    }
                     svc.stopWakeAudioLoopAndReleaseMic();
                 }
                 if (!assistantMasterEnabled || !wakeWordMasterEnabled) {
@@ -902,6 +909,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
             AudioCoordinator.getInstance(svc).setWakeListenerPaused(effectivePaused);
             if (effectivePaused) {
                 svc.wakeCheckInProgress = false;
+                // When the bubble owns a command session, release the background
+                // AudioRecord before SpeechRecognizer claims the same physical mic.
+                if (FloatingBubbleService.isSessionActive()) {
+                    svc.stopWakeAudioLoopAndReleaseMic();
+                }
             }
         }
     }
