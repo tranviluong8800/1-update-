@@ -113,4 +113,23 @@ assert.ok(source.includes('redactVerifiedPiiSummaries(database)'),
 assert.ok(source.includes('NativePayloadCipher.decrypt(iv, ciphertext)'),
   'PII summary cleanup must authenticate the encrypted payload before redacting old summary values.');
 
-console.log(`Native Room schema migration contract: ${assertions + 3} assertions passed.`);
+
+assert.ok(source.includes('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()'),
+  'Migration must read back the published Room snapshot before setting verified=true.');
+assert.ok(source.includes('state.verified = true;'),
+  'Migration verified state must be assigned only after read-back succeeds.');
+const publishIndex = source.indexOf('verifyPublishedSnapshot(uid, dao, records.size(), orders.size()');
+const verifiedIndex = source.indexOf('state.verified = true;', publishIndex);
+const saveStateIndex = source.indexOf('dao.saveMigrationState(state);', publishIndex);
+assert.ok(publishIndex >= 0 && verifiedIndex > publishIndex && saveStateIndex > verifiedIndex,
+  'Read-back verification must precede the verified flag and migration-state commit.');
+assert.ok(source.includes('expectedChecksum.equals(toHex(digest.digest()))'),
+  'Room read-back must authenticate the full source checksum.');
+assert.ok(source.includes('dao.countOrders(uid) != expectedOrderCount')
+  && source.includes('dao.countCustomers(uid) != expectedCustomerCount')
+  && source.includes('dao.countInventory(uid) != expectedInventoryCount'),
+  'Room read-back must compare typed business record counts.');
+assert.ok(source.includes('Room read-back verification failed; migration transaction rolled back.'),
+  'Any failed read-back must abort the migration transaction instead of publishing a false success.');
+
+console.log(`Native Room schema migration contract: ${assertions + 10} assertions passed.`);
