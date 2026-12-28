@@ -39,4 +39,15 @@ assert.ok(nativeSettings.includes('vl_native_firebase_sync_status'));
 assert.equal(firebase.firestore.rules, 'firestore.rules');
 assert.ok(rules.includes('request.auth.uid == userId'));
 assert.ok(rules.includes('allow read, write: if false'));
+
+const salesRepository = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeSalesRepository.java', 'utf8');
+const database = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeBusinessDatabase.java', 'utf8');
+assert.ok(worker.includes('NativeSalesRepository.sharedExecutor()'));
+assert.ok(worker.includes('markSynced(uid, localUpdatedAt'));
+assert.ok(!worker.includes('runAttemptCount < 5'));
+assert.ok(worker.includes('ExistingWorkPolicy.APPEND_OR_REPLACE'));
+assert.ok(salesRepository.includes('NativeCloudSyncScheduler.syncNow(NativeBusinessDatabase.getApplicationContext())'));
+assert.ok(salesRepository.includes('persist(safeUid, nextOrders, nextCustomers, nextInventory, false)'));
+assert.ok(database.includes('public static Context getApplicationContext()'));
+
 console.log('Native Firebase Room sync guard contracts passed.');
