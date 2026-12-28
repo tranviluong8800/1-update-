@@ -50,15 +50,23 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
                 && AiForegroundService.isBackgroundAssistantToggleActive();
             boolean notificationReaderNeedsService = NotificationReaderService.isReaderEnabled(this)
                 && NotificationReaderService.isNotificationAccessGranted(this);
-            boolean shouldRun = assistantNeedsService || notificationReaderNeedsService;
-            if (shouldRun) {
-                Intent svc = new Intent(this, AiForegroundService.class);
-                svc.setAction(AiForegroundService.ACTION_KEEP_NOTIF_ALIVE);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(svc);
-                } else {
-                    startService(svc);
+            if (assistantNeedsService) {
+                // onReady() runs inside the system-bound default VoiceInteractionService.
+                // Use the dedicated assistant-start path so Android 14+ can evaluate
+                // its voice-interaction microphone exemption instead of starting a
+                // media-only keep-alive service that can never capture wake audio.
+                boolean micStarted = AiForegroundService.startMicForegroundFromVoiceInteraction(this);
+                if (!micStarted && notificationReaderNeedsService) {
+                    Intent readerSvc = new Intent(this, AiForegroundService.class);
+                    readerSvc.setAction(AiForegroundService.ACTION_KEEP_NOTIF_ALIVE);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(readerSvc);
+                    else startService(readerSvc);
                 }
+            } else if (notificationReaderNeedsService) {
+                Intent readerSvc = new Intent(this, AiForegroundService.class);
+                readerSvc.setAction(AiForegroundService.ACTION_KEEP_NOTIF_ALIVE);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(readerSvc);
+                else startService(readerSvc);
             }
         } catch (Throwable error) {
             Log.w(TAG, "Deferred background-service reconciliation skipped safely", error);
