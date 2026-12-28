@@ -9,6 +9,7 @@ import android.webkit.WebView;
 import android.widget.FrameLayout;
 
 import androidx.core.content.ContextCompat;
+import androidx.media3.common.util.UnstableApi;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 import androidx.media3.ui.AspectRatioFrameLayout;
@@ -21,6 +22,7 @@ import com.google.common.util.concurrent.ListenableFuture;
  * The React/WebView UI remains the owner of all playback controls. The shared
  * ExoPlayer and MediaSession remain owned by NativeMusicPlaybackService.
  */
+@UnstableApi
 final class NativeVideoSurfaceHost {
     private static final String TAG = "VLVideoSurface";
     private final MainActivity activity;
