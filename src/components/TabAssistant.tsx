@@ -361,6 +361,9 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const [assistantControlsOpen, setAssistantControlsOpen] = useState(false);
   const [backgroundToggleBusy, setBackgroundToggleBusy] = useState(false);
   const assistantControlsTimerRef = useRef<number | null>(null);
+  const assistantLongPressTimerRef = useRef<number | null>(null);
+  const assistantLongPressTriggeredRef = useRef(false);
+  const suppressAssistantHeaderClickRef = useRef(false);
 
   const clearAssistantControlsTimer = useCallback(() => {
     if (assistantControlsTimerRef.current !== null) {
@@ -380,6 +383,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const toggleAssistantControlsBubble = useCallback(() => {
     setAssistantControlsOpen((prev) => !prev);
   }, []);
+
+  const clearAssistantLongPressTimer = useCallback(() => {
+    if (assistantLongPressTimerRef.current !== null) {
+      window.clearTimeout(assistantLongPressTimerRef.current);
+      assistantLongPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearAssistantLongPressTimer(), [clearAssistantLongPressTimer]);
 
   useEffect(() => {
     if (assistantControlsOpen) {
@@ -3472,6 +3484,35 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     launchRecognizer();
   };
 
+  const handleAssistantHeaderPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!settings.assistantEnabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    clearAssistantLongPressTimer();
+    assistantLongPressTriggeredRef.current = false;
+    suppressAssistantHeaderClickRef.current = false;
+    assistantLongPressTimerRef.current = window.setTimeout(() => {
+      assistantLongPressTimerRef.current = null;
+      assistantLongPressTriggeredRef.current = true;
+      suppressAssistantHeaderClickRef.current = true;
+      void startListeningWithAnimation();
+    }, 500);
+  };
+
+  const handleAssistantHeaderPointerEnd = () => {
+    clearAssistantLongPressTimer();
+    if (assistantLongPressTriggeredRef.current) {
+      // Keep the click suppressed until the synthetic click following pointerup arrives.
+      suppressAssistantHeaderClickRef.current = true;
+    }
+  };
+
+  const handleAssistantHeaderClick = () => {
+    if (suppressAssistantHeaderClickRef.current) {
+      suppressAssistantHeaderClickRef.current = false;
+      return;
+    }
+    toggleAssistantControlsBubble();
+  };
+
   const stopListeningNow = (opts?: { manual?: boolean }) => {
     const pendingCmd = extractAfterWakeWord(interimTranscript) || interimTranscript.trim();
     stopListening(opts);
@@ -3573,10 +3614,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={toggleAssistantControlsBubble}
+            onPointerDown={handleAssistantHeaderPointerDown}
+            onPointerUp={handleAssistantHeaderPointerEnd}
+            onPointerLeave={handleAssistantHeaderPointerEnd}
+            onPointerCancel={handleAssistantHeaderPointerEnd}
+            onContextMenu={(event) => event.preventDefault()}
+            onClick={handleAssistantHeaderClick}
             aria-expanded={assistantControlsOpen}
-            aria-label="Mở hoặc thu gọn bảng điều khiển Micro và kết nối AI"
-            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer rounded-2xl py-0.5 pr-1 transition-transform duration-200 active:scale-[0.98]"
+            aria-label="Chạm để mở bảng điều khiển; nhấn giữ để gọi trợ lý nghe lệnh"
+            title="Chạm để mở bảng điều khiển · Nhấn giữ để gọi trợ lý nghe lệnh"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer rounded-2xl py-0.5 pr-1 transition-transform duration-200 active:scale-[0.98] touch-manipulation select-none"
           >
             <div className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bubble-3d-purple flex items-center justify-center shrink-0">
               <div className="flex items-center gap-0.5 h-5">
