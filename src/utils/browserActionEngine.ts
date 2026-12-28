@@ -1522,6 +1522,55 @@ export function isInformationalWebQuery(rawQuery: string): boolean {
   return INFORMATIONAL_WEB_KEYWORDS.some((kw) => q.includes(kw));
 }
 
+const PRODUCT_CATEGORY_KEYWORDS = [
+  'giay dep', 'giay', 'dep', 'tui xach', 'balo', 'ba lo', 'vali',
+  'may moc', 'may ep', 'may may', 'may cat', 'may dap', 'may dong',
+  'may go', 'may chan', 'may be', 'may chong', 'may in', 'may hut',
+  'may nen khi', 'may lam giay', 'may lam tui', 'may lam de',
+  'thiet bi', 'phu kien', 'vat tu', 'de giay', 'khuon giay',
+  'da pu', 'da microfiber', 'da cong nghiep', 'keo dan', 'day keo',
+  'khoa tui', 'day deo', 'vai lot', 'phu lieu',
+  'dien thoai', 'iphone', 'samsung', 'laptop', 'may tinh',
+  'may giat', 'tu lanh', 'may lanh', 'camera', 'xe may', 'o to',
+  'ban ghe', 'noi that', 'san pham',
+];
+
+const PRODUCT_INFORMATION_ONLY_KEYWORDS = [
+  'tin tuc', 'thoi su', 'diem tin', 'ban tin', 'bao chi', 'news',
+  'lich su', 'la gi', 'nghia la gi', 'huong dan', 'cach lam',
+  'cach su dung', 'nguyen nhan', 'tai sao', 'quy trinh san xuat',
+  'phan tich nganh', 'du bao nganh',
+];
+
+const EXPLICIT_PRODUCT_PURCHASE_KEYWORDS = [
+  'mua', 'tim mua', 'dat mua', 'dat hang', 'noi ban', 'cho ban',
+  'ban o dau', 'mua o dau', 'cua hang', 'nha cung cap', 'bao gia',
+  'gia ban', 'gia si', 'mua si', 'san pham', 'shop', 'shopee',
+  'lazada', 'tiktok shop', 'tiki', 'sendo', 'so sanh gia',
+];
+
+/**
+ * Shows marketplace/filter controls only for product discovery or purchase intent.
+ * News, tutorials and general information about an industry must stay on plain Web.
+ */
+export function isProductSearchIntent(rawQuery: string): boolean {
+  const q = stripAccentsLower(rawQuery || '').replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!q) return false;
+
+  const hasProductCategory = PRODUCT_CATEGORY_KEYWORDS.some((keyword) =>
+    q.includes(keyword)
+  );
+  const hasExplicitPurchaseIntent = EXPLICIT_PRODUCT_PURCHASE_KEYWORDS.some((keyword) =>
+    q.includes(keyword)
+  );
+  const isInformationOnly = PRODUCT_INFORMATION_ONLY_KEYWORDS.some((keyword) =>
+    q.includes(keyword)
+  );
+
+  if (isInformationOnly && !hasExplicitPurchaseIntent) return false;
+  return hasProductCategory || (hasExplicitPurchaseIntent && hasProductCategory);
+}
+
 export function shouldAutoSpeakBrowserResult(rawText: string): boolean {
   const q = stripAccentsLower(rawText || '');
   return (
