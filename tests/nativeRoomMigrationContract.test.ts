@@ -132,4 +132,4 @@ assert.ok(source.includes('dao.countOrders(uid) != expectedOrderCount')
 assert.ok(source.includes('Room read-back verification failed; migration transaction rolled back.'),
   'Any failed read-back must abort the migration transaction instead of publishing a false success.');
 
-console.log(`Native Room schema migration contract: ${assertions + 10} assertions passed.`);
+console.log(`Native Room schema migration contract: ${assertions + 6} assertions passed.`);
