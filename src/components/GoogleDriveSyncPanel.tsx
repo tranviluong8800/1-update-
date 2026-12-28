@@ -379,7 +379,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           <Icon3D name="drive" size={48} />
           <div>
             <h2 className="text-base font-extrabold">
-              Tài khoản Google · Gmail · Drive · Calendar
+              1. TÀI KHOẢN GOOGLE · GMAIL · DRIVE · CALENDAR
             </h2>
             <p className="text-xs app-text-muted mt-0.5">
               Một tài khoản Google dùng chung; mỗi dịch vụ giữ quyền truy cập và trạng thái đồng bộ riêng.
@@ -452,8 +452,8 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
             <p className="text-[11px] app-text-muted">Tự tạo/cập nhật sự kiện ngày giao máy và ngày hết hạn bảo hành theo từng đơn hàng.</p>
           </div>
           <LiquidToggle
-            checked={settings.calendarWarrantySync}
-            onChange={() => onUpdateSettings({ calendarWarrantySync: !settings.calendarWarrantySync })}
+            checked={settings?.calendarWarrantySync === true}
+            onChange={() => onUpdateSettings?.({ calendarWarrantySync: settings?.calendarWarrantySync !== true })}
             ariaLabel="Bật hoặc tắt đồng bộ lịch giao máy và bảo hành lên Google Calendar"
           />
         </div>
