@@ -392,7 +392,7 @@ public class NativeDataMigrationPlugin extends Plugin {
             if (incoming == null) continue;
             String id = requiredId(incoming, i, type);
             JSONObject current = readTypedRowById(uid, type, id);
-            NativeRecordConflictPolicy.Decision decision = NativeRecordConflictPolicy.inspect(current, incoming);
+            NativeRecordConflictPolicy.Decision decision = NativeRecordConflictPolicy.inspectSnapshot(current, incoming);
             if (!decision.conflict) continue;
             JSONObject conflict = new JSONObject();
             conflict.put("conflictId", java.util.UUID.randomUUID().toString());
