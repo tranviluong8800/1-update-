@@ -6853,7 +6853,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private boolean isAllowedBrowserStateKey(String key) {
         return "history".equals(key) || "bookmarks".equals(key) || "tabs".equals(key)
             || "custom_sources".equals(key) || "settings".equals(key) || "downloads".equals(key)
-            || "search_cache".equals(key) || "ai_commands".equals(key);
+            || "search_cache".equals(key) || "ai_commands".equals(key) || "visits".equals(key);
     }
 
     @PluginMethod
