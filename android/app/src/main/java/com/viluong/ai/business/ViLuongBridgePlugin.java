@@ -6957,7 +6957,8 @@ public class ViLuongBridgePlugin extends Plugin {
                     if (!id.startsWith("custom:") || id.length() > 100 || !ids.add(id)
                         || name.length() < 2 || name.length() > 80
                         || domain.isEmpty() || domain.length() > 255
-                        || !template.startsWith("https://") || !template.contains("{query}") || template.length() > 4096) continue;
+                        || !(template.startsWith("https://") || template.startsWith("http://"))
+                        || !template.contains("{query}") || template.length() > 4096) continue;
                     JSONObject row = new JSONObject();
                     row.put("id", id); row.put("name", name); row.put("domain", domain);
                     row.put("searchUrlTemplate", template);
