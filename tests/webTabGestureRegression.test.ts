@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const app = readFileSync('src/App.tsx', 'utf8');
+const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
+const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+assert.match(app, /if \(activeTabRef\.current === 'web'\) \{[\s\S]*?setBottomNavAutoHidden\(false\);[\s\S]*?return;/, 'Web tab must bypass bottom-navigation auto-hide.');
+assert.match(app, /if \(activeTabRef\.current === 'web'\) return;/, 'Web tab must not schedule a timer that hides the seven-tab bar.');
+assert.match(app, /vl-native-web-tab-swipe/, 'React must receive native WebView horizontal swipe events.');
+assert.match(app, /handleSelectTab\(tabs\[nextIndex\]\.id\)/, 'Native swipes must use the existing seven-tab router.');
+assert.match(browser, /Math\.abs\(dx\) >= 64f \* density && Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.25f/, 'Only deliberate horizontal swipes qualify for app navigation.');
+assert.match(browser, /tabSwipeStartX > edgeGuard && tabSwipeStartX < width - edgeGuard/, 'System gesture edges must remain excluded.');
+assert.match(browser, /window\.__vlCanSwitchTab\(/, 'The webpage must decide whether it retains horizontal swipes.');
+assert.match(browser, /st\.overflowX === 'auto' \|\| st\.overflowX === 'scroll'/, 'Horizontal scroll containers must retain available swipes.');
+assert.match(browser, /dx < 0 && n\.scrollLeft < max-3/, 'A carousel that can still scroll left must retain the swipe.');
+assert.match(browser, /dx > 0 && n\.scrollLeft > 3/, 'A carousel that can still scroll right must retain the swipe.');
+assert.match(activity, /if \(EmbeddedBrowserManager\.getInstance\(\)\.goBackSyncState\(\)\) \{\s*return;/, 'Android Back must be routed through the embedded browser.');
+console.log('Web tab navigation regression contract: 11 assertions passed.');

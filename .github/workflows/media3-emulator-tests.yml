@@ -8,6 +8,8 @@ on:
       - '.github/workflows/media3-emulator-tests.yml'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/NativeMedia3PlaybackInstrumentedTest.java'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WindowInsetsFullscreenInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/WebTabGestureInstrumentedTest.java'
+      - 'tests/webTabGestureRegression.test.ts'
       - 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'
       - 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeVideo*.java'
@@ -53,6 +55,9 @@ jobs:
           test -s bun.lock
           bun install --frozen-lockfile
           test -d node_modules/@capacitor/splash-screen/android
+
+      - name: Run Web tab gesture regression checks
+        run: bun test tests/webTabGestureRegression.test.ts tests/bottomNavigationHybrid.test.ts tests/appViewportNavigationRegression.test.ts
 
       - name: Run fullscreen viewport regression checks
         run: bun test tests/videoFullscreenViewport.test.ts
