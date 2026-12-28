@@ -121,8 +121,23 @@ final class NativeVideoTranslationEngine {
                 asrAudioBuffer.reset();
             }
         }
-        if (chunk == null) return;
-        // Bound outstanding cloud requests so a slow network cannot grow memory indefinitely.
+        if (chunk != null) submitAsrChunk(chunk);
+    }
+
+    void flushAsrAudio() {
+        if (!enabled || !asrEnabled || destroyed) return;
+        byte[] chunk = null;
+        synchronized (asrAudioLock) {
+            if (asrAudioBuffer.size() >= 16000) {
+                chunk = asrAudioBuffer.toByteArray();
+                asrAudioBuffer.reset();
+            }
+        }
+        if (chunk != null) submitAsrChunk(chunk);
+    }
+
+    private void submitAsrChunk(byte[] chunk) {
+        if (chunk == null || chunk.length < 16000 || destroyed || !enabled || !asrEnabled) return;
         if (pendingAsrChunks.incrementAndGet() > 2) {
             pendingAsrChunks.decrementAndGet();
             return;
