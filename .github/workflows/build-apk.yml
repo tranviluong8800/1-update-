@@ -377,6 +377,8 @@ jobs:
           java -cp "$test_classes" com.viluong.ai.business.NativeDatabaseBackupCaptureGuardTest
           bun run tests/vietnamesePhoneFormat.test.ts
           bun run tests/orderStockReconciliation.test.ts
+          bun run tests/nativePaymentLedger.test.ts
+          bun run tests/nativeInvoiceParity.test.ts
           bun run tests/businessDataValidation.test.ts
           bun run tests/inventoryStock.test.ts
           bun run tests/backupSnapshotFields.test.ts
