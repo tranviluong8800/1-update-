@@ -192,18 +192,21 @@ public final class NativeAssistantPlugin extends Plugin {
     ) throws Exception {
         if (uid == null || uid.trim().isEmpty() || dao.countStaging(uid) != 0) return false;
         return matchesAssistantSnapshot(
+                uid, "vl_orders",
                 dao.getRecordByKey(uid, "vl_orders"),
                 repository.orders(uid),
                 new String[] {"createdAt"},
                 new String[] {"totalPrice", "remainingAmount"}
             )
             && matchesAssistantSnapshot(
+                uid, "vl_customers",
                 dao.getRecordByKey(uid, "vl_customers"),
                 repository.customers(uid),
                 new String[] {"name", "phone"},
                 new String[0]
             )
             && matchesAssistantSnapshot(
+                uid, "vl_inventory",
                 dao.getRecordByKey(uid, "vl_inventory"),
                 repository.inventory(uid),
                 new String[0],
@@ -212,12 +215,18 @@ public final class NativeAssistantPlugin extends Plugin {
     }
 
     private boolean matchesAssistantSnapshot(
+        String expectedUid,
+        String expectedRecordKey,
         NativeRecordEntity snapshot,
         java.util.List<JSONObject> roomRows,
         String[] textFields,
         String[] numericFields
     ) throws Exception {
-        if (snapshot == null || snapshot.recordKey == null || snapshot.uid == null) return false;
+        if (snapshot == null
+            || expectedUid == null || expectedUid.trim().isEmpty()
+            || expectedRecordKey == null || expectedRecordKey.trim().isEmpty()
+            || !expectedUid.equals(snapshot.uid)
+            || !expectedRecordKey.equals(snapshot.recordKey)) return false;
         String raw;
         if (snapshot.payloadIv != null && !snapshot.payloadIv.isEmpty()) {
             if (snapshot.payloadCiphertext == null || snapshot.payloadCiphertext.isEmpty()) return false;
