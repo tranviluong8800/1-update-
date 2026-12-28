@@ -89,12 +89,22 @@ final class NativeVideoTranslationEngine {
 
     void configure(boolean isEnabled, float volume) {
         enabled = isEnabled;
-        voiceVolume = clamp(volume);
+        setVoiceVolume(volume);
         if (!enabled) {
             pendingCues.clear();
             pendingSpeechTexts.clear();
+            setAsrEnabled(false);
             stopVoice();
         }
+    }
+
+    void resetForNewVideo() {
+        lastCue = "";
+        pendingCues.clear();
+        pendingSpeechTexts.clear();
+        synchronized (asrAudioLock) { asrAudioBuffer.reset(); }
+        setAsrEnabled(false);
+        stopVoice();
     }
 
     void onSubtitleCue(String sourceText) {
