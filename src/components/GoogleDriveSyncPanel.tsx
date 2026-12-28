@@ -248,10 +248,22 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
       if (hasDriveToken) {
         onSpeakText('Đăng nhập thành công rồi anh Lương ơi');
         const backups = await refreshFiles(folderName);
-        // Offer the newest full JSON backup after an explicit sign-in.
+        // Ask once per Google account when its first full backup is found.
         // CSV exports are reports and cannot restore the complete database.
+        const restorePromptKey = `vl_restore_prompt_shown_${res.profile.uid}`;
+        let restorePromptShown = false;
+        try {
+          restorePromptShown = localStorage.getItem(restorePromptKey) === '1';
+        } catch {
+          // If storage is unavailable, retain the safe ask-before-restore flow.
+        }
         const latestJsonBackup = backups.find((file) => /\.json$/i.test(file.name));
-        if (latestJsonBackup) {
+        if (latestJsonBackup && !restorePromptShown) {
+          try {
+            localStorage.setItem(restorePromptKey, '1');
+          } catch {
+            // The prompt still appears for this sign-in even if it cannot be remembered.
+          }
           await handlePrepareRestore(latestJsonBackup);
         }
       } else {
@@ -581,7 +593,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
       </div>
 
       {/* Google Sign-In or Connected Drive Folder Controls */}
-      {needsAuth ? (
+      {needsAuth ? null : (
         <div className="app-card-muted p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Icon3D name="google" size={36} />
