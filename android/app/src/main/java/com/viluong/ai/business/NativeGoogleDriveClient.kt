@@ -27,6 +27,7 @@ internal object NativeGoogleDriveClient {
     private const val LEGACY_FOLDER = "VĨ LƯƠNG BUSINESS Backups"
     private const val MAX_JSON_BYTES = 24 * 1024 * 1024
     private const val MAX_RESPONSE_BYTES = 24 * 1024 * 1024
+    private const val MAX_LIST_PAGES = 20
 
     data class BackupFile(
         val id: String,
@@ -186,14 +187,37 @@ internal object NativeGoogleDriveClient {
 
     private fun listFolderFiles(token: String, folderId: String): JSONArray {
         val query = "'${escapeQuery(folderId)}' in parents and trashed = false"
-        val url = "$FILES_API?q=${Uri.encode(query)}&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,mimeType,size,modifiedTime,webViewLink)"
-        val response = request(token, url, "GET", null, null)
-        return response.optJSONArray("files") ?: JSONArray()
+        val files = JSONArray()
+        val seenIds = LinkedHashSet<String>()
+        var pageToken: String? = null
+        var pageCount = 0
+        do {
+            val url = buildString {
+                append("$FILES_API?q=${Uri.encode(query)}")
+                append("&orderBy=modifiedTime%20desc&pageSize=100")
+                append("&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)")
+                if (!pageToken.isNullOrBlank()) append("&pageToken=${Uri.encode(pageToken)}")
+            }
+            val response = request(token, url, "GET", null, null)
+            val pageFiles = response.optJSONArray("files") ?: JSONArray()
+            for (index in 0 until pageFiles.length()) {
+                val file = pageFiles.optJSONObject(index) ?: continue
+                val id = file.optString("id")
+                if (id.isNotBlank() && seenIds.add(id)) files.put(file)
+            }
+            pageToken = response.optString("nextPageToken").takeIf { it.isNotBlank() }
+            pageCount += 1
+        } while (!pageToken.isNullOrBlank() && pageCount < MAX_LIST_PAGES)
+
+        check(pageToken.isNullOrBlank()) {
+            "Danh sách bản sao Google Drive quá lớn; chưa tải hết các trang. Hãy thử lại."
+        }
+        return files
     }
 
     private fun findFileByName(token: String, folderId: String, name: String): String {
         val query = "'${escapeQuery(folderId)}' in parents and name = '${escapeQuery(name)}' and trashed = false"
-        val response = request(token, "$FILES_API?q=${Uri.encode(query)}&fields=files(id,name)&pageSize=10", "GET", null, null)
+        val response = request(token, "$FILES_API?q=${Uri.encode(query)}&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=10", "GET", null, null)
         return response.optJSONArray("files")?.optJSONObject(0)?.optString("id").orEmpty()
     }
 
@@ -229,8 +253,14 @@ internal object NativeGoogleDriveClient {
         allowEmpty: Boolean = false
     ): ByteArray {
         val uri = Uri.parse(endpoint)
-        require("https".equals(uri.scheme, true) && "www.googleapis.com".equals(uri.host, true)) {
-            "Từ chối gửi token Google đến máy chủ không nằm trong danh sách cho phép."
+        require(
+            "https".equals(uri.scheme, true) &&
+                "www.googleapis.com".equals(uri.host, true) &&
+                (uri.port == -1 || uri.port == 443) &&
+                uri.userInfo == null &&
+                uri.fragment == null
+        ) {
+            "Từ chối gửi token Google đến URL không an toàn hoặc không nằm trong danh sách cho phép."
         }
         var connection: HttpURLConnection? = null
         try {
@@ -239,6 +269,8 @@ internal object NativeGoogleDriveClient {
                 connectTimeout = 15000
                 readTimeout = 55000
                 useCaches = false
+                // Google API calls must never forward a bearer token through an HTTP redirect.
+                instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Authorization", "Bearer $token")
                 if (contentType != null) setRequestProperty("Content-Type", contentType)
