@@ -1205,6 +1205,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        try {
+            EmbeddedBrowserManager.getInstance().onTrimMemory(level);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongMainActivity", "Embedded browser memory trim failed safely.", error);
+        }
+    }
+
+    @Override
     public void onDestroy() {
         ValueCallback<Uri[]> pendingFileCallback = pendingEmbeddedBrowserFileChooser;
         pendingEmbeddedBrowserFileChooser = null;
