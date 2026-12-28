@@ -198,7 +198,8 @@ internal object NativeShellActionRouter {
             }
             "settings:smartBackup" -> runHistoryAction(context, action) {
                 val snapshot = buildNativeBackupSnapshot(context)
-                val uploaded = NativeGoogleDriveClient.uploadBackup(context, snapshot.toString())
+                val local = NativeLocalBackupArchive.save(context, snapshot)
+                val uploaded = NativeGoogleDriveClient.uploadBackup(context, snapshot.toString(), local.fileName)
                 val files = NativeGoogleDriveClient.listBackups(context).optJSONArray("files") ?: JSONArray()
                 NativeSettingsStore.put(context, "vl_native_settings_drive_files", files.toString())
                 JSONObject()
