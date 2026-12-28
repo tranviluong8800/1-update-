@@ -8,6 +8,9 @@ const nativePlugin = readFileSync(resolve(root, 'android/app/src/main/java/com/v
 const bridge = readFileSync(resolve(root, 'src/utils/capacitorBridge.ts'), 'utf8');
 const apiManager = readFileSync(resolve(root, 'src/services/apiKeyManager.ts'), 'utf8');
 const salesRepository = readFileSync(resolve(root, 'android/app/src/main/java/com/viluong/ai/business/NativeSalesRepository.java'), 'utf8');
+const nativeRoomContext = readFileSync(resolve(root, 'android/app/src/main/java/com/viluong/ai/business/NativeAssistantRoomContext.kt'), 'utf8');
+const nativeEngine = readFileSync(resolve(root, 'android/app/src/main/java/com/viluong/ai/business/NativeAssistantEngine.kt'), 'utf8');
+const nativeAssistantUi = readFileSync(resolve(root, 'android/app/src/main/java/com/viluong/ai/business/NativeAssistantSettingsScreens.kt'), 'utf8');
 
 describe('Native assistant turn prompt builder', () => {
   test('bounds the user message and customer preview before prompt construction', () => {
@@ -65,6 +68,29 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativePlugin).toContain('uid, "vl_inventory",');
     expect(nativePlugin).toContain('!expectedUid.equals(snapshot.uid)');
     expect(nativePlugin).toContain('!expectedRecordKey.equals(snapshot.recordKey)');
+  });
+
+
+  test('runs Native Compose assistant directly and persists chat outside WebView', () => {
+    expect(nativeAssistantUi).toContain('NativeSettingsStore.get(context, "vl_chat_messages")');
+    expect(nativeAssistantUi).toContain('NativeSettingsStore.put(context, "vl_chat_messages", json.toString())');
+    expect(nativeAssistantUi).toContain('NativeAssistantEngine.reply(');
+    expect(nativeAssistantUi).not.toContain('ViLuongBridgePlugin.emitNativeVoiceCommand');
+    expect(nativeEngine).toContain('NativeAssistantRoomContext.build(context, uid, latestUserMessage)');
+  });
+
+  test('loads business context only from verified Room snapshots belonging to the signed-in UID', () => {
+    expect(nativeRoomContext).toContain('FirebaseAuth.getInstance().currentUser?.uid');
+    expect(nativeRoomContext).toContain('authUid != uid');
+    expect(nativeRoomContext).toContain('migration.verified && dao.countStaging(uid) == 0');
+    expect(nativeRoomContext).toContain('matchesSnapshot(uid, "vl_orders"');
+    expect(nativeRoomContext).toContain('matchesSnapshot(uid, "vl_customers"');
+    expect(nativeRoomContext).toContain('matchesSnapshot(uid, "vl_inventory"');
+    expect(nativeRoomContext).toContain('NativePayloadCipher.decrypt');
+    expect(nativeRoomContext).toContain('if (FirebaseAuth.getInstance().currentUser?.uid.orEmpty().trim() != uid) return null');
+    expect(nativeRoomContext).toContain('orders.take(15)');
+    expect(nativeRoomContext).toContain('inventory.take(20)');
+    expect(nativeEngine).toContain('requestProvider(slot, history, activeSystemPrompt)');
   });
 
   test('preserves existing aggregate truncation semantics for fractional Room values', () => {
