@@ -2969,16 +2969,15 @@ public class ViLuongBridgePlugin extends Plugin {
             return;
         }
 
-        Uri profileUri = Uri.parse("https://zalo.me/" + phone);
-        Intent zaloIntent = new Intent(Intent.ACTION_VIEW, profileUri);
-        zaloIntent.setPackage("com.zing.zalo");
-        zaloIntent.addCategory(Intent.CATEGORY_BROWSABLE);
-        zaloIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-
         try {
-            // Ưu tiên mở liên kết hồ sơ ngay trong ứng dụng Zalo đã cài.
-            if (zaloIntent.resolveActivity(getContext().getPackageManager()) != null) {
-                getContext().startActivity(zaloIntent);
+            // Ưu tiên deep link của Zalo để mở thẳng cuộc trò chuyện theo số.
+            Uri conversationUri = Uri.parse("zalo://conversation?phone=" + phone);
+            Intent conversationIntent = new Intent(Intent.ACTION_VIEW, conversationUri);
+            conversationIntent.setPackage("com.zing.zalo");
+            conversationIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            conversationIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (conversationIntent.resolveActivity(getContext().getPackageManager()) != null) {
+                getContext().startActivity(conversationIntent);
                 JSObject ret = new JSObject();
                 ret.put("opened", true);
                 ret.put("target", "zalo");
@@ -2986,23 +2985,25 @@ public class ViLuongBridgePlugin extends Plugin {
                 return;
             }
 
-            // Nếu máy chưa cài Zalo hoặc bản Zalo không nhận liên kết hồ sơ,
-            // chuyển liên kết ra trình duyệt hệ thống thay vì làm treo bridge.
-            Intent browserIntent = new Intent(Intent.ACTION_VIEW, profileUri);
-            browserIntent.addCategory(Intent.CATEGORY_BROWSABLE);
-            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (browserIntent.resolveActivity(getContext().getPackageManager()) != null) {
-                getContext().startActivity(browserIntent);
+            // Một số phiên bản Zalo chỉ nhận universal link; vẫn giới hạn
+            // đích đến đúng package Zalo, tuyệt đối không mở trình duyệt/App Market.
+            Uri profileUri = Uri.parse("https://zalo.me/" + phone);
+            Intent profileIntent = new Intent(Intent.ACTION_VIEW, profileUri);
+            profileIntent.setPackage("com.zing.zalo");
+            profileIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            profileIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (profileIntent.resolveActivity(getContext().getPackageManager()) != null) {
+                getContext().startActivity(profileIntent);
                 JSObject ret = new JSObject();
                 ret.put("opened", true);
-                ret.put("target", "browser");
+                ret.put("target", "zalo");
                 call.resolve(ret);
                 return;
             }
 
             JSObject ret = new JSObject();
             ret.put("opened", false);
-            ret.put("error", "Không tìm thấy Zalo hoặc trình duyệt để mở hồ sơ.");
+            ret.put("error", "Zalo chưa cài hoặc phiên bản Zalo không hỗ trợ mở hồ sơ theo số điện thoại.");
             call.resolve(ret);
         } catch (Exception e) {
             JSObject ret = new JSObject();
