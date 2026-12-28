@@ -276,7 +276,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
       window.removeEventListener('orientationchange', syncBounds);
       window.visualViewport?.removeEventListener('resize', syncBounds);
       window.visualViewport?.removeEventListener('scroll', syncBounds);
-      hideSurface();
     };
   }, [
     playerState.activeChannel,
@@ -288,6 +287,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
     videoFullscreenControlsVisible,
     assistantMediaSafeMode,
   ]);
+
+  // A controls/fullscreen state change rebinds the bounds observer; it must
+  // not hide the native surface during that handoff. Hide both native surfaces
+  // only when the owning TabWeb component is actually unmounted.
+  useEffect(() => () => {
+    void nativeSetVideoSurfaceBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+    void nativeSetYouTubeSurfaceBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+  }, []);
 
   useEffect(() => {
     const bridge = getBridge();
