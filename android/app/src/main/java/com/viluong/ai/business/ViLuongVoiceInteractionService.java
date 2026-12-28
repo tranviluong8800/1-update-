@@ -104,14 +104,15 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
         } catch (Exception ignored) {
         }
 
-        AiForegroundService.startMicForegroundFromVoiceInteraction(context);
-        AiForegroundService.setWakeListenerPaused(true);
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(context);
         String cleanRem = remainder != null ? remainder.trim() : "";
         String cleanTrig = (triggerSource != null && !triggerSource.isEmpty()) ? triggerSource : "system_assist";
-        long sessionId = hasOverlay
-            ? FloatingBubbleService.startWakeSession(context, cleanRem, locked, cleanTrig)
-            : 0L;
+        AiForegroundService.setWakeListenerPaused(true);
+        boolean micServiceQueued = AiForegroundService.startMicForegroundFromVoiceInteraction(
+            context, cleanRem, locked, cleanTrig, hasOverlay
+        );
+        if (!micServiceQueued) hasOverlay = false;
+        long sessionId = 0L;
 
         Intent wakeIntent = new Intent(context, MainActivity.class);
         wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);

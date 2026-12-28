@@ -70,6 +70,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
     public static final String ACTION_HIDE_BUBBLE = "com.viluong.ai.business.ACTION_HIDE_BUBBLE";
     public static final String ACTION_KEEP_NOTIF_ALIVE = "com.viluong.ai.business.ACTION_KEEP_NOTIF_ALIVE";
     public static final String ACTION_START_MIC_FROM_VOICE_INTERACTION = "com.viluong.ai.business.ACTION_START_MIC_FROM_VOICE_INTERACTION";
+    private static final String EXTRA_VOICE_WAKE_START_BUBBLE = "vl_voice_wake_start_bubble";
+    private static final String EXTRA_VOICE_WAKE_LOCKED = "vl_voice_wake_locked";
+    private static final String EXTRA_VOICE_WAKE_REMAINDER = "vl_voice_wake_remainder";
+    private static final String EXTRA_VOICE_WAKE_TRIGGER = "vl_voice_wake_trigger";
     public static final String ACTION_MEDIA_PREV = "com.viluong.ai.business.ACTION_MEDIA_PREV";
     public static final String ACTION_MEDIA_PLAY_PAUSE = "com.viluong.ai.business.ACTION_MEDIA_PLAY_PAUSE";
     public static final String ACTION_MEDIA_NEXT = "com.viluong.ai.business.ACTION_MEDIA_NEXT";
@@ -209,6 +213,17 @@ public class AiForegroundService extends Service implements SensorEventListener 
      * while-in-use microphone path when it is started by the current assistant.
      */
     public static boolean startMicForegroundFromVoiceInteraction(Context context) {
+        return startMicForegroundFromVoiceInteraction(context, "", false, "system_assist", false);
+    }
+
+    /**
+     * Queue the lock-screen bubble on the already-promoted microphone foreground service.
+     * Starting FloatingBubbleService directly from VoiceInteractionSession can race Android's
+     * background-service restrictions before the microphone FGS has entered foreground state.
+     */
+    public static boolean startMicForegroundFromVoiceInteraction(
+        Context context, String remainder, boolean locked, String trigger, boolean startBubble
+    ) {
         if (context == null) return false;
         Context app = context.getApplicationContext();
         loadConfig(app);
@@ -220,6 +235,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
         try {
             Intent intent = new Intent(app, AiForegroundService.class);
             intent.setAction(ACTION_START_MIC_FROM_VOICE_INTERACTION);
+            intent.putExtra(EXTRA_VOICE_WAKE_START_BUBBLE, startBubble);
+            intent.putExtra(EXTRA_VOICE_WAKE_LOCKED, locked);
+            intent.putExtra(EXTRA_VOICE_WAKE_REMAINDER, remainder == null ? "" : remainder.trim());
+            intent.putExtra(EXTRA_VOICE_WAKE_TRIGGER,
+                trigger == null || trigger.trim().isEmpty() ? "system_assist" : trigger.trim());
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(intent);
             else app.startService(intent);
             return true;
@@ -1496,6 +1516,24 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 return START_NOT_STICKY;
             }
             ensureKeepAliveWakeLockHeld();
+            if (ACTION_START_MIC_FROM_VOICE_INTERACTION.equals(action)
+                    && intent != null
+                    && intent.getBooleanExtra(EXTRA_VOICE_WAKE_START_BUBBLE, false)) {
+                // This call now runs only after ensureForegroundStartedSafely promoted this
+                // service, so Android no longer sees it as an unqualified background service start.
+                setWakeListenerPaused(true);
+                boolean lockedForWake = intent.getBooleanExtra(EXTRA_VOICE_WAKE_LOCKED, false);
+                String remainderForWake = intent.getStringExtra(EXTRA_VOICE_WAKE_REMAINDER);
+                String triggerForWake = intent.getStringExtra(EXTRA_VOICE_WAKE_TRIGGER);
+                long bubbleSessionId = FloatingBubbleService.startWakeSession(
+                    this,
+                    remainderForWake == null ? "" : remainderForWake,
+                    lockedForWake,
+                    triggerForWake == null ? "system_assist" : triggerForWake
+                );
+                Log.i(TAG, "VOICE_INTERACTION_BUBBLE_QUEUED session=" + bubbleSessionId
+                    + " locked=" + lockedForWake);
+            }
             if (isBackgroundAssistantToggleActive()
                     && isWakeWordListeningActive()
                     && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE

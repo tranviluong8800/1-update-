@@ -52,3 +52,39 @@ const signedWake = sessionShow.indexOf('MainActivity.authorizeInternalWakeIntent
 const voiceActivityLaunch = sessionShow.indexOf('startVoiceActivity(wakeIntent)');
 assert.ok(signedWake >= 0 && voiceActivityLaunch > signedWake,
   'The VoiceInteractionSession must sign its internal lock-screen wake Intent before launching MainActivity.');
+
+
+const fgs = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/AiForegroundService.java',
+  'utf8',
+);
+const queuedStart = fgs.indexOf('public static boolean startMicForegroundFromVoiceInteraction(\n        Context context, String remainder');
+const queuedBubble = fgs.indexOf('FloatingBubbleService.startWakeSession(\n                    this,', fgs.indexOf('public int onStartCommand'));
+const foregroundPromotion = fgs.indexOf('ensureForegroundStartedSafely(fromBoot, action)', fgs.indexOf('public int onStartCommand'));
+assert.ok(queuedStart >= 0, 'VoiceInteraction must pass bubble launch data through the existing microphone FGS.');
+assert.ok(foregroundPromotion >= 0 && queuedBubble > foregroundPromotion,
+  'The bubble service must start only after AiForegroundService has been promoted to foreground.');
+assert.ok(sessionShow.indexOf('AiForegroundService.startMicForegroundFromVoiceInteraction(\n            ctx, prefilledQuery') >= 0,
+  'VoiceInteractionSession must queue the bubble through AiForegroundService, not start it directly.');
+assert.ok(!sessionShow.includes('FloatingBubbleService.startWakeSession('),
+  'VoiceInteractionSession must not race a background start of FloatingBubbleService.');
+assert.ok(launch.includes('AiForegroundService.startMicForegroundFromVoiceInteraction(\n            context, cleanRem'),
+  'The legacy keyguard entry point must use the same foreground-service handoff.');
+assert.ok(!launch.includes('FloatingBubbleService.startWakeSession('),
+  'The legacy keyguard entry point must not start the bubble service before microphone FGS promotion.');
+console.log('VoiceInteraction foreground-service bubble handoff: 6 assertions passed.');
+
+
+import { createDirectVideoTrack } from '../src/services/mediaSearchService';
+
+const mp4Track = createDirectVideoTrack('https://cdn.example.com/video/test.mp4?token=abc');
+assert.ok(mp4Track && mp4Track.directPlaybackUrl?.includes('test.mp4?token=abc'));
+assert.equal(mp4Track?.mediaMimeType, 'video/mp4');
+const hlsTrack = createDirectVideoTrack('https://cdn.example.com/live/master.m3u8');
+assert.equal(hlsTrack?.mediaMimeType, 'application/x-mpegURL');
+const dashTrack = createDirectVideoTrack('https://cdn.example.com/vod/manifest.mpd');
+assert.equal(dashTrack?.mediaMimeType, 'application/dash+xml');
+assert.equal(createDirectVideoTrack('https://www.youtube.com/watch?v=abcdefghijk'), null);
+assert.equal(createDirectVideoTrack('javascript:alert(1)'), null);
+assert.equal(createDirectVideoTrack('https://user:pass@cdn.example.com/video.mp4'), null);
+console.log('Native Media3 direct stream routing: 6 assertions passed.');

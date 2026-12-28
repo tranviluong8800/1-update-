@@ -9,7 +9,7 @@ import { getApiBaseUrl, resolveApiUrl } from '../utils/aiDiagnostics';
 import { loadServiceApiKeys } from './serviceKeys';
 
 export type MediaItemKind = 'music' | 'movie';
-export type MediaSourceId = 'youtube' | 'youtube_music' | 'itunes_preview' | 'external_search';
+export type MediaSourceId = 'youtube' | 'youtube_music' | 'itunes_preview' | 'external_search' | 'direct_stream';
 
 export interface MediaExternalOption {
   id: 'youtube' | 'youtube_music' | 'zing_mp3' | 'nhaccuatui' | 'browser';
@@ -337,6 +337,57 @@ async function searchItunesMusicPreviews(query: string, limit = 6): Promise<Medi
  * in-app native music service. YouTube video IDs are not audio stream URLs.
  * Apple's iTunes fallback is clearly labeled as a 30-second preview.
  */
+/**
+ * Build a Media3 track only from an explicit direct media URL supplied by the user
+ * or a trusted source. YouTube watch/embed URLs are intentionally excluded: they
+ * must stay on YouTube's official IFrame player and are not ExoPlayer stream URLs.
+ */
+export function createDirectVideoTrack(rawUrl: string): MediaTrackItem | null {
+  const candidate = String(rawUrl || "").trim();
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:")
+        || !parsed.hostname || parsed.username || parsed.password) return null;
+    const extension = parsed.pathname.toLowerCase().match(/\.(mp4|m4v|mov|webm|m3u8|mpd)$/)?.[1];
+    if (!extension) return null;
+    const mimeByExtension: Record<string, string> = {
+      mp4: "video/mp4",
+      m4v: "video/x-m4v",
+      mov: "video/quicktime",
+      webm: "video/webm",
+      m3u8: "application/x-mpegURL",
+      mpd: "application/dash+xml",
+    };
+    const directUrl = parsed.toString();
+    const lastSegment = parsed.pathname.split("/").filter(Boolean).pop() || "Video trực tiếp";
+    let title = lastSegment;
+    try { title = decodeURIComponent(lastSegment); } catch { /* Keep the encoded filename. */ }
+    title = decodeHtmlEntities(title.replace(/\.[^.]+$/, "")) || "Video trực tiếp";
+    const externalOptions: MediaExternalOption[] = [{
+      id: "browser",
+      label: "Mở nguồn gốc",
+      url: directUrl,
+    }];
+    return {
+      id: `direct-video-${encodeURIComponent(parsed.hostname + parsed.pathname).slice(0, 120)}`,
+      kind: "movie",
+      title,
+      artist: parsed.hostname,
+      sourceId: "direct_stream",
+      sourceLabel: "Video trực tiếp · Native Media3",
+      playableInApp: true,
+      isSearchOnly: false,
+      directPlaybackUrl: directUrl,
+      mediaMimeType: mimeByExtension[extension],
+      externalUrl: directUrl,
+      externalOptions,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function searchLegalMedia(
   rawQuery: string,
   kind: MediaItemKind = 'music',
@@ -361,6 +412,22 @@ export async function searchLegalMedia(
       externalOptions,
       note: 'Vui lòng nói hoặc nhập tên bài hát hoặc bộ phim cần tìm.',
     };
+  }
+
+  if (kind === 'movie') {
+    const directVideo = createDirectVideoTrack(query);
+    if (directVideo) {
+      return {
+        ok: true,
+        query,
+        kind,
+        items: [directVideo],
+        playableItems: [directVideo],
+        fallbackSearchUrl: directVideo.externalUrl,
+        externalOptions: directVideo.externalOptions,
+        note: 'Đã nhận diện URL video trực tiếp. Video sẽ mở bằng Native Media3; hỗ trợ MP4, HLS và DASH nếu nguồn không khóa DRM.',
+      };
+    }
   }
 
   let items: MediaTrackItem[] = [];

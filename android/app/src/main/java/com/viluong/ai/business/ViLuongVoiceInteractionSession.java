@@ -52,12 +52,15 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
             }
         }
 
-        AiForegroundService.startMicForegroundFromVoiceInteraction(ctx);
-        AiForegroundService.setWakeListenerPaused(true);
         boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(ctx);
-        long sessionId = hasOverlay
-            ? FloatingBubbleService.startWakeSession(ctx, prefilledQuery, locked, "system_assist")
-            : 0L;
+        AiForegroundService.setWakeListenerPaused(true);
+        boolean micServiceQueued = AiForegroundService.startMicForegroundFromVoiceInteraction(
+            ctx, prefilledQuery, locked, "system_assist", hasOverlay
+        );
+        // If Android refuses the mic foreground service, let MainActivity own the
+        // fallback listen path instead of waiting for a bubble that cannot start.
+        if (!micServiceQueued) hasOverlay = false;
+        long sessionId = 0L;
 
         // When unlocked and overlay permission exists, keep the user's current app visible.
         // startWakeSession starts the overlay service asynchronously, so checking isServiceActive()
