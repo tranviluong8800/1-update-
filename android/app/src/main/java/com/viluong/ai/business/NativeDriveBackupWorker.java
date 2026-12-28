@@ -24,6 +24,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Uploads the latest UID-scoped Room snapshot to the app-owned Drive backup folder.
@@ -36,6 +37,9 @@ public final class NativeDriveBackupWorker extends Worker {
     private static final int MAX_BACKUP_BYTES = 24 * 1024 * 1024;
     private static final String DRIVE_FILES = "https://www.googleapis.com/drive/v3/files";
     private static final String DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+    // One process-wide gate prevents one-time and periodic workers from racing to create
+    // duplicate same-day Drive files. Existing duplicate files are never deleted.
+    private static final ReentrantLock BACKUP_LOCK = new ReentrantLock();
 
     public NativeDriveBackupWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -44,6 +48,15 @@ public final class NativeDriveBackupWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
+        if (!BACKUP_LOCK.tryLock()) return Result.retry();
+        try {
+            return runBackup();
+        } finally {
+            BACKUP_LOCK.unlock();
+        }
+    }
+
+    private Result runBackup() {
         String uid = NativeGoogleDriveTokenReader.currentFirebaseUid();
         if (uid.isEmpty()) {
             Log.i(TAG, "Skipping background backup: no Firebase account is signed in.");
@@ -131,11 +144,12 @@ public final class NativeDriveBackupWorker extends Worker {
         root.put("exportedAt", new java.text.SimpleDateFormat(
             "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US
         ) {{ setTimeZone(TimeZone.getTimeZone("UTC")); }}.format(new Date()));
-        root.put("orders", new JSONArray(repository.orders(uid)));
-        root.put("customers", new JSONArray(repository.customers(uid)));
-        root.put("inventory", new JSONArray(repository.inventory(uid)));
+        List<JSONObject> typedOrders = repository.orders(uid);
+        List<JSONObject> typedCustomers = repository.customers(uid);
+        List<JSONObject> typedInventory = repository.inventory(uid);
 
         JSONObject generic = new JSONObject();
+        JSONObject rawRecords = new JSONObject();
         for (NativeRecordEntity row : records) {
             String raw = row.payloadIv == null || row.payloadIv.isEmpty()
                 ? (row.payloadJson == null ? "" : row.payloadJson)
@@ -145,11 +159,49 @@ public final class NativeDriveBackupWorker extends Worker {
             try { value = new JSONTokener(raw).nextValue(); }
             catch (Exception ignored) { value = raw; }
             generic.put(row.recordKey, sanitize(value));
+            rawRecords.put(row.recordKey, value);
             String field = snapshotField(row.recordKey);
             if (!field.isEmpty()) root.put(field, sanitize(value));
         }
+
+        // The restore contract requires all three business arrays. Prefer the canonical
+        // encrypted vl_* snapshots (also populated during legacy migration); typed Room
+        // tables may legitimately be empty on an upgraded device that has not yet
+        // completed its first native CRUD write. If both stores contain rows, counts
+        // must agree or the backup is rejected rather than publishing a partial copy.
+        root.put("orders", validatedBusinessArray(rawRecords, "vl_orders", typedOrders, "đơn hàng"));
+        root.put("customers", validatedBusinessArray(rawRecords, "vl_customers", typedCustomers, "khách hàng"));
+        root.put("inventory", validatedBusinessArray(rawRecords, "vl_inventory", typedInventory, "kho hàng"));
         root.put("records", generic);
         return root;
+    }
+
+    private JSONArray validatedBusinessArray(JSONObject rawRecords, String key,
+                                              List<JSONObject> typedRows, String label) throws Exception {
+        if (!rawRecords.has(key) || rawRecords.isNull(key)) {
+            if (typedRows == null || typedRows.isEmpty()) {
+                throw new IllegalStateException("Thiếu snapshot Room đầy đủ cho " + label + ". Từ chối tải bản sao lưu.");
+            }
+            return new JSONArray(typedRows);
+        }
+        Object raw = rawRecords.get(key);
+        if (!(raw instanceof JSONArray)) {
+            throw new IllegalStateException("Snapshot " + key + " không phải JSON array hợp lệ.");
+        }
+        JSONArray source = (JSONArray) raw;
+        if (typedRows != null && !typedRows.isEmpty() && typedRows.size() != source.length()) {
+            throw new IllegalStateException("Số lượng " + label + " giữa Room typed và snapshot không khớp; từ chối tải bản sao lưu thiếu dữ liệu.");
+        }
+        java.util.HashSet<String> ids = new java.util.HashSet<>();
+        for (int i = 0; i < source.length(); i++) {
+            JSONObject item = source.optJSONObject(i);
+            if (item == null) throw new IllegalStateException("Bản ghi " + label + " không hợp lệ tại vị trí " + i + ".");
+            String id = item.optString("id", "").trim();
+            if (id.isEmpty() || !ids.add(id)) {
+                throw new IllegalStateException("ID " + label + " bị thiếu hoặc trùng; từ chối tải bản sao lưu.");
+            }
+        }
+        return source;
     }
 
     private String snapshotField(String key) {
@@ -165,6 +217,7 @@ public final class NativeDriveBackupWorker extends Worker {
             case "vl_cleared_habit_keys": return "clearedHabitKeys";
             case "vl_calendar_reminders": return "calendarReminders";
             case "vl_classification_config": return "classification";
+            case "vl_proactive_suggestions": return "proactiveSuggestions";
             default: return "";
         }
     }
@@ -232,10 +285,31 @@ public final class NativeDriveBackupWorker extends Worker {
     private String findFile(String token, String uid, String parentId, String name) throws Exception {
         String query = "name='" + name.replace("'", "\\'") + "' and '" + parentId + "' in parents and trashed=false";
         String url = DRIVE_FILES + "?q=" + URLEncoder.encode(query, "UTF-8")
-            + "&pageSize=10&fields=files(id,name)";
+            + "&pageSize=100&fields=files(id,name,size,modifiedTime)";
         JSONObject response = requestJson(token, uid, url, "GET", null, null);
         JSONArray files = response.optJSONArray("files");
-        return files == null || files.length() == 0 ? "" : files.getJSONObject(0).optString("id", "");
+        if (files == null || files.length() == 0) return "";
+        // If older app versions already created duplicate same-day names, reuse the
+        // largest existing file so a tiny partial backup cannot displace the fuller copy.
+        String selectedId = "";
+        long selectedSize = -1L;
+        long selectedModified = -1L;
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject file = files.optJSONObject(i);
+            if (file == null) continue;
+            long size = file.optLong("size", 0L);
+            String modified = file.optString("modifiedTime", "");
+            long modifiedValue = 0L;
+            try { modifiedValue = javax.xml.datatype.DatatypeFactory.newInstance()
+                .newXMLGregorianCalendar(modified).toGregorianCalendar().getTimeInMillis(); }
+            catch (Exception ignored) {}
+            if (size > selectedSize || (size == selectedSize && modifiedValue > selectedModified)) {
+                selectedSize = size;
+                selectedModified = modifiedValue;
+                selectedId = file.optString("id", "");
+            }
+        }
+        return selectedId;
     }
 
     private JSONObject requestJson(
