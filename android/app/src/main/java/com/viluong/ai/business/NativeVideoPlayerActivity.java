@@ -130,7 +130,11 @@ public final class NativeVideoPlayerActivity extends Activity {
     @Override protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);\n        android.content.SharedPreferences translationPrefs = getSharedPreferences("vl_video_translation", MODE_PRIVATE);\n        subtitleTranslationEnabled = translationPrefs.getBoolean("enabled", false);\n        originalVolumePercent = Math.round(translationPrefs.getFloat("original_volume", 1f) * 100f);\n        translatedVolumePercent = Math.round(translationPrefs.getFloat("translated_volume", 1f) * 100f);
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        android.content.SharedPreferences translationPrefs = getSharedPreferences("vl_video_translation", MODE_PRIVATE);
+        subtitleTranslationEnabled = translationPrefs.getBoolean("enabled", false);
+        originalVolumePercent = Math.round(translationPrefs.getFloat("original_volume", 1f) * 100f);
+        translatedVolumePercent = Math.round(translationPrefs.getFloat("translated_volume", 1f) * 100f);
         initialScreenBrightness = getWindow().getAttributes().screenBrightness;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
