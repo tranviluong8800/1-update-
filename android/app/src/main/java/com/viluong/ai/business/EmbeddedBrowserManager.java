@@ -1234,7 +1234,7 @@ public final class EmbeddedBrowserManager {
                     try {
                         Activity owner = activityRef.get();
                         if (owner != null) {
-                            InputMethodManager imm = (InputMethodManager) owner.getSystemService(Context.INPUT_METHOD_SERVICE);
+                            InputMethodManager imm = (InputMethodManager) owner.getSystemService("input_method");
                             View focused = owner.getCurrentFocus();
                             if (imm != null && focused != null) {
                                 imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
