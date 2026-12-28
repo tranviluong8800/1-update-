@@ -170,16 +170,29 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [savedCustomLayouts, setSavedCustomLayouts] = useState<SavedInvoiceLayout[]>(() => getSavedInvoiceLayouts());
   const [customLayoutName, setCustomLayoutName] = useState('');
   const [customLayoutMessage, setCustomLayoutMessage] = useState('');
-  const [printOptions, setPrintOptions] = useState<PrintOptionsConfig>(() => ({
-    paperSize: 'A4',
-    customWidthMm: 80,
-    copies: 1,
-    includeImage: true,
-    includeSignature: true,
-    includeBankLogo: true,
-    templateId: getSavedInvoiceTemplateId(settings.defaultInvoiceTemplate),
-    fields: getSavedPrintFields(),
-  }));
+  const [printOptions, setPrintOptions] = useState<PrintOptionsConfig>(() => {
+    const templateId = getSavedInvoiceTemplateId(settings.defaultInvoiceTemplate);
+    const paperSize: PrintOptionsConfig['paperSize'] =
+      templateId === 'thermal_k58' || templateId === 'thermal_k58_bold' || templateId === 'thermal_k58_photo'
+        ? '58mm'
+        : templateId === 'thermal_k80'
+          ? '80mm'
+          : templateId === 'thermal_k110_photo'
+            ? '110mm'
+            : templateId === 'a5_compact'
+              ? 'A5'
+              : 'A4';
+    return {
+      paperSize,
+      customWidthMm: paperSize === '110mm' ? 110 : 80,
+      copies: 1,
+      includeImage: true,
+      includeSignature: true,
+      includeBankLogo: true,
+      templateId,
+      fields: getSavedPrintFields(),
+    };
+  });
 
   const activeTemplateId: InvoiceTemplateId = printOptions.templateId || 'standard';
   const activeFields: PrintFieldsSelection = {
