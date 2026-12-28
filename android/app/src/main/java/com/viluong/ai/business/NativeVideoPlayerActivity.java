@@ -591,6 +591,19 @@ public final class NativeVideoPlayerActivity extends Activity {
         refreshPictureInPictureParams();
     }
 
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // The manifest handles orientation/screen-size changes without recreating
+        // this Activity. Reattach the existing service-owned controller so the
+        // video surface cannot remain detached after an OEM rotation transition.
+        if (playerView != null && controller != null
+                && !isInPictureInPictureMode()
+                && playerView.getPlayer() != controller) {
+            playerView.setPlayer(controller);
+        }
+        refreshPictureInPictureParams();
+    }
+
     @Override protected void onStop() {
         // The MediaSessionService keeps direct-stream audio alive when this
         // Activity is backgrounded or the screen locks. PiP keeps the video
