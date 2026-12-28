@@ -242,8 +242,6 @@ public final class OfflineKwsEngine {
         phrases.add("okê trợ lý");
         phrases.add("hey vĩ lương");
         phrases.add("hây vĩ lương");
-        phrases.add("vĩ lương ơi");
-        phrases.add("chào vĩ lương");
         if (customWakeKey != null && customWakeKey.length() >= 2) {
             phrases.add(customWakeKey);
         }
