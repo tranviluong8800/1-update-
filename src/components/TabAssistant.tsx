@@ -3167,11 +3167,21 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             : contactRes && !contactRes.hasPermission
               ? 'Chưa được cấp quyền đọc danh bạ để tìm ' + query + '.'
               : query + ' không có trong danh bạ, anh vui lòng kiểm tra lại.';        } else if (action.type === 'send_message') {
-          const query = action.contactName || '';
-          const matched = customers.find((c) => c.name.toLowerCase().includes(query.toLowerCase()));
-          if (matched?.phone || action.phone) {
-            await nativeOpenZalo(action.phone || matched?.phone || '');
-            actionSummary = `Đã mở Zalo nhắn tin tới ${matched?.name || query}`;
+          const query = String(action.contactName || '').trim();
+          // AI output and cached customer data are not trusted as phone-number sources.
+          // Resolve the named recipient against Android Contacts before opening Zalo.
+          const contactRes = isNativeAndroid() && query
+            ? await nativeLookupContactPhone(query)
+            : null;
+          const verifiedPhone = contactRes?.found ? String(contactRes.phone || '').trim() : '';
+          const verifiedName = contactRes?.found && contactRes.name ? contactRes.name : query;
+          if (verifiedPhone) {
+            await nativeOpenZalo(verifiedPhone);
+            actionSummary = `Đã mở Zalo tới liên hệ ${verifiedName}; anh kiểm tra người nhận và nội dung trước khi gửi.`;
+          } else {
+            actionSummary = contactRes && !contactRes.hasPermission
+              ? `Chưa được cấp quyền Danh bạ để tìm ${query || 'người nhận'}.`
+              : `${query || 'Người nhận'} chưa được xác minh trong danh bạ; em chưa mở Zalo.`;
           }
         } else if (action.type === 'open_app' && action.appName) {
           const appRes = await nativeOpenApp(action.appName);
