@@ -78,7 +78,6 @@ final class NativeVideoSurfaceHost {
                 try {
                     controller = controllerFuture.get();
                     playerView.setPlayer(controller);
-                    playerView.setVisibility(View.VISIBLE);
                 } catch (Throwable error) {
                     android.util.Log.e(TAG, "Could not connect inline Media3 surface", error);
                     playerView.setVisibility(View.GONE);
@@ -142,10 +141,7 @@ final class NativeVideoSurfaceHost {
         released = true;
         try {
             playerView.setPlayer(null);
-            if (controller != null) {
-                controller.release();
-                controller = null;
-            }
+            controller = null;
         } catch (Throwable error) {
             android.util.Log.w(TAG, "Could not detach inline Media3 surface", error);
         }
