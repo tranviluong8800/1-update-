@@ -7,6 +7,9 @@ on:
     paths:
       - '.github/workflows/media3-emulator-tests.yml'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/NativeMedia3PlaybackInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/WindowInsetsFullscreenInstrumentedTest.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'
+      - 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeVideo*.java'
       - 'android/app/src/main/java/com/viluong/ai/business/NativeYouTube*.java'
       - 'android/app/src/main/res/layout/vl_native_media3_surface.xml'
@@ -50,6 +53,9 @@ jobs:
           test -s bun.lock
           bun install --frozen-lockfile
           test -d node_modules/@capacitor/splash-screen/android
+
+      - name: Run fullscreen viewport regression checks
+        run: bun test tests/videoFullscreenViewport.test.ts
 
       - name: Set up Java 21
         uses: actions/setup-java@v6
