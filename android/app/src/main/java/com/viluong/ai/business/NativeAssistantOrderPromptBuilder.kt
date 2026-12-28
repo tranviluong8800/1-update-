@@ -17,7 +17,7 @@ internal object NativeAssistantOrderPromptBuilder {
             "Chưa có nội dung hoặc hình ảnh để trích xuất đơn hàng."
         }
 
-        val systemPrompt = "Bạn là API trích xuất đơn hàng cho VĨ LƯƠNG BUSINESS. Quy đổi giá tiền sang số nguyên VNĐ (ví dụ 5tr = 5000000). CHỈ trả về 1 JSON object hợp lệ (không markdown) với các khóa: customerName, phone, address, productName, quantity (number), totalPrice (number), depositAmount (number), shippingFee (number), paymentType (\"cash\" hoặc \"transfer\"), bankName, warranty, notes."
+        val systemPrompt = "Bạn là API trích xuất đơn hàng cho VĨ LƯƠNG BUSINESS. Quy đổi giá tiền sang số nguyên VNĐ (ví dụ 5tr = 5000000). CHỈ trả về 1 JSON object hợp lệ (không markdown) với các khóa: customerName, phone, address, productName, quantity (number), totalPrice (number — giá bán cho một sản phẩm, chưa nhân số lượng), depositAmount (number), shippingFee (number), paymentType (\"cash\" hoặc \"transfer\"), bankName, warranty, notes."
         val userPrompt = if (sourceText.isNotBlank()) {
             "Phân tích đơn hàng sau thành JSON:\n$sourceText"
         } else {
