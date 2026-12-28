@@ -76,7 +76,7 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativeEngine).toContain('fun replyWithAction(');
     expect(nativeEngine).toContain('action = JSONObject(normalized.optJSONObject("action")?.toString() ?: "{}")');
     expect(nativeAssistantUi).toContain('NativeAssistantEngine.replyWithAction(');
-    expect(nativeAssistantUi).toContain('dispatchNativeAssistantAction(result.action)');
+    expect(nativeAssistantUi).toContain('dispatchNativeAssistantAction(action)');
     expect(nativeAssistantUi).toContain('"open_app"');
     expect(nativeAssistantUi).toContain('"search_web"');
     expect(nativeAssistantUi).toContain('"read_notifications"');
