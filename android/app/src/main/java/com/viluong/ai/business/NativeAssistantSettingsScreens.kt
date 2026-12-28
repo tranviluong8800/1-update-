@@ -381,6 +381,7 @@ internal fun NativeAssistantScreen(uid: String) {
                 val answer = withContext(Dispatchers.IO) {
                     NativeAssistantEngine.reply(
                         context,
+                        uid,
                         historyWithUser.map { NativeAssistantEngine.ChatMessage(it.role, it.text) }
                     )
                 }
