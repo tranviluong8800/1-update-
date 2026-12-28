@@ -109,6 +109,8 @@ import {
   nativeGetBrowserState,
   nativeSaveBrowserState,
   nativeSyncBrowserTabs,
+  nativeSyncBrowserBookmarks,
+  nativeSyncBrowserCustomSources,
   nativeFetchPublicWebUrl,
   nativeFilterBrowserResults,
   supportsNativeEmbeddedBrowser,
@@ -391,7 +393,7 @@ export const AssistantMiniBrowser = forwardRef<
           .filter((item) => item && typeof item.url === 'string' && /^https?:\/\//i.test(item.url))
           .slice(0, 100));
       } else if (legacyBookmarks.length) {
-        void nativeSaveBrowserState('bookmarks', legacyBookmarks);
+        void nativeSyncBrowserBookmarks(legacyBookmarks);
       }
 
       const customRow = rows[2];
@@ -405,7 +407,7 @@ export const AssistantMiniBrowser = forwardRef<
           ...saved.filter((source) => !defaultIds.has(source.id)),
         ]);
       } else {
-        void nativeSaveBrowserState('custom_sources', loadCustomBrowserSources());
+        void nativeSyncBrowserCustomSources(loadCustomBrowserSources());
       }
 
       const settingsRow = rows[3];
@@ -482,7 +484,7 @@ export const AssistantMiniBrowser = forwardRef<
   useEffect(() => {
     if (!useNativeWv || !browserStateHydratedRef.current) return;
     const timer = window.setTimeout(() => {
-      void nativeSaveBrowserState('bookmarks', savedPages.slice(0, 100));
+      void nativeSyncBrowserBookmarks(savedPages.slice(0, 100));
     }, 250);
     return () => window.clearTimeout(timer);
   }, [savedPages, useNativeWv]);
@@ -490,7 +492,7 @@ export const AssistantMiniBrowser = forwardRef<
   useEffect(() => {
     if (!useNativeWv || !browserStateHydratedRef.current) return;
     const timer = window.setTimeout(() => {
-      void nativeSaveBrowserState('custom_sources', customSources);
+      void nativeSyncBrowserCustomSources(customSources);
     }, 250);
     return () => window.clearTimeout(timer);
   }, [customSources, useNativeWv]);
