@@ -7656,6 +7656,7 @@ export default function App() {
       {/* Part 1, 2 & 3: Google Sign-In Onboarding & Full Backup Restore Modal */}
       {loginRestoreModal && (
         <GoogleLoginRestoreModal
+          uid={googleProfile?.uid || ''}
           initialStep={loginRestoreModal.step}
           onClose={() => setLoginRestoreModal(null)}
           onDeferLogin={() => {
