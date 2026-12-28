@@ -6786,7 +6786,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region flex-1 min-h-0 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'app-main-scroll-region-nav-hidden' : ''} ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`app-main-scroll-region flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
@@ -7439,18 +7439,17 @@ export default function App() {
           bottom: 0,
           width: '100%',
           flexShrink: 0,
-          height: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          minHeight: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          padding: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          borderWidth: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : undefined,
-          overflow: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
+          // Keep the navigation's layout box stable while it hides. Animating
+          // height/padding here resized the main scroll viewport during touch scroll,
+          // which can produce intermittent frame drops on Android WebView.
+          overflow: 'visible',
           transform: keyboardOffset > 100 || bottomNavAutoHidden
             ? 'translate3d(0, 100%, 0)'
             : 'translate3d(0, 0, 0)',
           opacity: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
           visibility: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
-          transition: 'height 180ms ease-out, min-height 180ms ease-out, padding 180ms ease-out, transform 180ms ease-out, opacity 120ms ease-out',
-          willChange: 'height, transform, opacity',
+          transition: 'transform 180ms ease-out, opacity 120ms ease-out',
+          willChange: 'transform, opacity',
           pointerEvents: keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
         }}
         aria-hidden={keyboardOffset > 100 || bottomNavAutoHidden || undefined}
