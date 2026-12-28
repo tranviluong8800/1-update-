@@ -109,7 +109,7 @@ final class NativeVideoSurfaceHost {
             return;
         }
 
-        float scale = webView.getScale();
+        float scale = activity.getResources().getDisplayMetrics().density * webView.getScale();
         int[] webLocation = new int[2];
         int[] decorLocation = new int[2];
         webView.getLocationOnScreen(webLocation);
