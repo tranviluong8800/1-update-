@@ -89,18 +89,73 @@ jobs:
           ffprobe -v error -show_entries stream=codec_type,codec_name -of compact \
             android/app/src/androidTest/assets/media3-smoke.mp4
 
-      - name: Run real Media3 playback tests on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 900
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            cd android && bash ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+      - name: Create and boot Android emulator with ADB recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
+          echo "no" | avdmanager create avd -n media3-api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_2 --force
+          adb start-server
+          emulator -avd media3-api35 -port 5554 -no-window -gpu swiftshader_indirect \
+            -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none \
+            -memory 2048 -cores 2 -wipe-data > "$RUNNER_TEMP/media3-emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/media3-emulator.pid"
+          ready=0
+          for attempt in $(seq 1 180); do
+            state="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
+            if [ "$state" = "device" ]; then
+              boot="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot" = "1" ]; then
+                ready=1
+                break
+              fi
+            else
+              adb reconnect offline >/dev/null 2>&1 || true
+              adb start-server >/dev/null 2>&1 || true
+            fi
+            sleep 5
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::Android emulator did not become ADB-ready within 15 minutes."
+            adb devices -l || true
+            tail -n 200 "$RUNNER_TEMP/media3-emulator.log" || true
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          echo "Android emulator is online and fully booted."
+
+      - name: Run real Media3 playback tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          bash ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Capture emulator diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
+          adb devices -l || true
+          adb -s emulator-5554 logcat -d -t 4000 || true
+          if [ -f "$RUNNER_TEMP/media3-emulator.log" ]; then
+            tail -n 300 "$RUNNER_TEMP/media3-emulator.log"
+          fi
+
+      - name: Stop Android emulator
+        if: always()
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
+          adb -s emulator-5554 emu kill || true
+          if [ -f "$RUNNER_TEMP/media3-emulator.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/media3-emulator.pid")" 2>/dev/null || true
+          fi
 
       - name: Upload Media3 emulator test results
         if: always()
