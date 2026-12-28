@@ -25,8 +25,8 @@ assert.match(tabWeb, /className=\{videoPopupCollapsed \? 'hidden' : videoFullscr
   'Fullscreen playback controls must be placed in the z-30 control layer above the z-20 swipe layer.');
 assert.match(tabWeb, /aria-label=\{video\.isPlaying \? 'Tạm dừng video' : 'Phát video'\}[\s\S]*?toggleVideoPlayPause\(true\)/,
   'The fullscreen Play/Pause control must remain tappable and use the shared playback action.');
-assert.match(tabWeb, /aria-label="Thu nhỏ trình phát video"/,
-  'Fullscreen must retain its explicit minimize control.');
+assert.match(tabWeb, /aria-label="Thu nhỏ video nổi bằng PiP hệ thống"/,
+  'Fullscreen minimize must request the Android system PiP window.');
 assert.match(tabWeb, /const videoUiOwnsFullscreen = videoFullscreen;/,
   'The floating Popup must not activate Android immersive fullscreen or landscape orientation.');
 assert.doesNotMatch(tabWeb, /const videoUiOwnsFullscreen = videoPopupOpen \|\| videoFullscreen/,
