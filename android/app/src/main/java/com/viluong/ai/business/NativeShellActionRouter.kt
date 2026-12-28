@@ -148,6 +148,17 @@ internal object NativeShellActionRouter {
             "settings:getFirebaseDiagnostics" -> {
                 publishActionResult(context, action, firebaseDiagnostics(context))
             }
+            "settings:syncFirebaseNow" -> {
+                NativeCloudSyncScheduler.syncNow(context)
+                publishActionResult(context, action, JSONObject()
+                    .put("ok", true)
+                    .put("message", "Đã đưa yêu cầu đồng bộ Firebase Native vào hàng đợi.")
+                )
+            }
+            "settings:getFirebaseSyncStatus" -> {
+                val status = NativeSettingsStore.getJson(context, "vl_native_firebase_sync_status")
+                publishActionResult(context, action, status.put("ok", status.optBoolean("ok", false)))
+            }
             "settings:saveWifiPrinter" -> {
                 NativeSettingsStore.putJson(context, "vl_saved_wifi_printer_v1", payload)
                 publishActionResult(context, action, JSONObject().put("ok", true).put("message", "Đã lưu máy in trên Android."))
