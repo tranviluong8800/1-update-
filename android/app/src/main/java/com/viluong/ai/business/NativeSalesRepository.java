@@ -113,6 +113,7 @@ public final class NativeSalesRepository {
         adjustStock(inventory, oldInventoryId, oldQuantity);
         adjustStock(inventory, inventoryId, -quantity);
         order.put("stockDeducted", !inventoryId.isEmpty());
+        NativePaymentLedger.recalculateRemaining(order);
         replace(orders, order);
         if (previous != null) recalculateCustomer(customers, orders, previous, false);
         recalculateCustomer(customers, orders, order, true);
@@ -166,7 +167,12 @@ public final class NativeSalesRepository {
 
     public synchronized void saveCustomer(String uid, JSONObject customer) throws Exception {
         String id = required(customer, "id");
+        String customerName = customer.optString("name", "").trim();
+        if (customerName.isEmpty()) throw new IllegalArgumentException("Thiếu tên khách hàng.");
         String newPhone = customer.optString("phone", "").trim();
+        if (newPhone.isEmpty() || !NativeCustomerPhoneMatcher.isRealVietnameseNumber(newPhone)) {
+            throw new IllegalArgumentException("Số điện thoại khách hàng chưa hợp lệ.");
+        }
         List<JSONObject> customers = customers(uid);
         List<JSONObject> orders = orders(uid);
         JSONObject saved = find(customers, id);
@@ -232,6 +238,14 @@ public final class NativeSalesRepository {
 
     public synchronized void saveInventory(String uid, JSONObject item) throws Exception {
         required(item, "id");
+        String name = item.optString("name", "").trim();
+        double price = item.optDouble("price", Double.NaN);
+        double stock = item.optDouble("stock", Double.NaN);
+        if (name.isEmpty()) throw new IllegalArgumentException("Thiếu tên sản phẩm trong kho.");
+        if (!Double.isFinite(price) || price < 0.0) throw new IllegalArgumentException("Giá sản phẩm không hợp lệ.");
+        if (!Double.isFinite(stock) || stock < 0.0 || stock > 999999.0) {
+            throw new IllegalArgumentException("Số lượng tồn kho phải từ 0 đến 999999.");
+        }
         List<JSONObject> inventory = inventory(uid);
         replace(inventory, item);
         persist(uid, orders(uid), customers(uid), inventory);
