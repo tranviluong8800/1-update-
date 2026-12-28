@@ -27,6 +27,14 @@ import java.util.List;
 public abstract class NativeBusinessDatabase extends RoomDatabase {
     private static final String TAG = "NativeBusinessDatabase";
     private static volatile NativeBusinessDatabase INSTANCE;
+    private static volatile Context APP_CONTEXT;
+
+    /** Application context for native repositories that schedule durable background work. */
+    public static Context getApplicationContext() {
+        Context context = APP_CONTEXT;
+        if (context == null) throw new IllegalStateException("Native Room context has not been initialized.");
+        return context;
+    }
 
     public abstract NativeMigrationDao migrationDao();
 
@@ -53,6 +61,7 @@ public abstract class NativeBusinessDatabase extends RoomDatabase {
     };
 
     public static NativeBusinessDatabase getInstance(Context context) {
+        APP_CONTEXT = context.getApplicationContext();
         NativeBusinessDatabase instance = INSTANCE;
         if (instance == null) {
             synchronized (NativeBusinessDatabase.class) {
