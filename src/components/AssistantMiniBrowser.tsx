@@ -255,6 +255,8 @@ export const AssistantMiniBrowser = forwardRef<
   const [menuOpen, setMenuOpen] = useState(false);
   const [addressBarCollapsed, setAddressBarCollapsed] = useState(false);
   const [addressBarEditing, setAddressBarEditing] = useState(false);
+  const addressInputRef = useRef<HTMLInputElement | null>(null);
+  const skipAddressFocusPrefillRef = useRef(false);
   const [desktopMode, setDesktopMode] = useState<boolean>(() => {
     try { return localStorage.getItem('vl_web_desktop_mode_v1') === 'true'; } catch { return false; }
   });
@@ -2229,11 +2231,13 @@ export const AssistantMiniBrowser = forwardRef<
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-white/60 bg-white/65 dark:bg-slate-900/60 px-2.5 py-2 shadow-inner">
             {activeTab.pageUrl ? <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
             <input
+              ref={addressInputRef}
               type="text"
               value={activeTab.pageUrl && !addressBarEditing ? activeDomainLabel : activeTab.inputValue}
               onFocus={() => {
                 setAddressBarEditing(true);
-                if (activeTab.pageUrl) updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: currentExternalUrl }));
+                if (skipAddressFocusPrefillRef.current) skipAddressFocusPrefillRef.current = false;
+                else if (activeTab.pageUrl) updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: currentExternalUrl }));
               }}
               onBlur={() => setAddressBarEditing(false)}
               onChange={(e) => updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: e.target.value }))}
@@ -2241,16 +2245,22 @@ export const AssistantMiniBrowser = forwardRef<
               aria-label="Địa chỉ hoặc tìm kiếm"
               className="min-w-0 w-full bg-transparent text-xs font-semibold outline-none placeholder:opacity-65"
             />
-            {activeTab.pageUrl && (
+            {activeTab.inputValue.length > 0 && (
               <button type="button" onClick={() => {
-                const snap: NavSnapshot = { source: isDirectWebViewSource(activeTab.source) ? 'all' : activeTab.source, query: activeTab.query, pageUrl: null, pageTitle: activeTab.query || 'Kết quả', videoId: null, compareMode: false };
-                const nav = pushSnapshot(activeTab, snap);
-                setNativeAlert(null);
-                updateTab(activeTab.id, (prev) => ({ ...prev, ...snap, inputValue: prev.query, ...nav }));
-              }} className="shrink-0 rounded-lg px-1.5 py-1 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                Kết quả
+                skipAddressFocusPrefillRef.current = true;
+                setAddressBarEditing(true);
+                updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: '' }));
+                addressInputRef.current?.focus();
+              }} aria-label="Xóa nội dung tìm kiếm" title="Xóa nội dung"
+                className="shrink-0 rounded-full p-1.5 text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-700/70">
+                <X className="h-4 w-4" />
               </button>
             )}
+            <button type="submit" aria-label="Tìm kiếm" title="Tìm kiếm"
+              disabled={!activeTab.inputValue.trim()}
+              className="shrink-0 rounded-xl bg-sky-600 px-2.5 py-2 text-white shadow-sm hover:bg-sky-700 disabled:opacity-35">
+              <Search className="h-4 w-4" />
+            </button>
           </div>
           <button type="button" onClick={handleAddTab} aria-label="Mở tab mới" disabled={tabs.length >= MAX_OPEN_TABS} className="p-2 rounded-xl border border-white/45 bg-white/45 disabled:opacity-30 shrink-0">
             <Plus className="w-4 h-4" />

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync('src/App.tsx', 'utf8');
 const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
 const activity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 assert.match(app, /if \(activeTabRef\.current === 'web'\) \{[\s\S]*?setBottomNavAutoHidden\(false\);[\s\S]*?return;/, 'Web tab must bypass bottom-navigation auto-hide.');
 assert.match(app, /if \(activeTabRef\.current === 'web'\) return;/, 'Web tab must not schedule a timer that hides the seven-tab bar.');
 assert.match(app, /vl-native-web-tab-swipe/, 'React must receive native WebView horizontal swipe events.');
@@ -14,4 +15,10 @@ assert.match(browser, /st\.overflowX==='auto'\|\|st\.overflowX==='scroll'/, 'Hor
 assert.match(browser, /dx<0&&n\.scrollLeft<max-3/, 'A carousel that can still scroll left must retain the swipe.');
 assert.match(browser, /dx>0&&n\.scrollLeft>3/, 'A carousel that can still scroll right must retain the swipe.');
 assert.match(activity, /if \(EmbeddedBrowserManager\.getInstance\(\)\.goBackSyncState\(\)\) \{\s*return;/, 'Android Back must be routed through the embedded browser.');
-console.log('Web tab navigation regression contract: 11 assertions passed.');
+
+assert.match(miniBrowser, /aria-label="Xóa nội dung tìm kiếm"/, 'Address bar must expose a clear-text X control.');
+assert.match(miniBrowser, /inputValue: ''/, 'Clear control must empty the input without closing the page.');
+assert.match(miniBrowser, /type="submit"[\\s\\S]*?aria-label="Tìm kiếm"/, 'Address bar must provide an explicit search submit control.');
+assert.match(miniBrowser, /<Search className="h-4 w-4" \/>/, 'Search submit control must show a magnifier icon.');
+assert.doesNotMatch(miniBrowser, /rounded-lg px-1\.5 py-1 text-\[10px\].*Kết quả/, 'Old Kết quả shortcut must be removed.');
+console.log('Web tab navigation and address-bar regression contract: 16 assertions passed.');
