@@ -293,19 +293,12 @@ public final class NativeDriveBackupWorker extends Worker {
         // largest existing file so a tiny partial backup cannot displace the fuller copy.
         String selectedId = "";
         long selectedSize = -1L;
-        long selectedModified = -1L;
         for (int i = 0; i < files.length(); i++) {
             JSONObject file = files.optJSONObject(i);
             if (file == null) continue;
             long size = file.optLong("size", 0L);
-            String modified = file.optString("modifiedTime", "");
-            long modifiedValue = 0L;
-            try { modifiedValue = javax.xml.datatype.DatatypeFactory.newInstance()
-                .newXMLGregorianCalendar(modified).toGregorianCalendar().getTimeInMillis(); }
-            catch (Exception ignored) {}
-            if (size > selectedSize || (size == selectedSize && modifiedValue > selectedModified)) {
+            if (size > selectedSize) {
                 selectedSize = size;
-                selectedModified = modifiedValue;
                 selectedId = file.optString("id", "");
             }
         }
