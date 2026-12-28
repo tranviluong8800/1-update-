@@ -689,6 +689,9 @@ export interface ViLuongBridgePlugin {
   getCurrentEmbeddedVideoUrl?: () => Promise<{ url?: string }>;
   evaluateEmbeddedBrowserJavaScript?: (options: { script: string }) => Promise<{ value?: string; ok?: boolean }>;
   translateWebTexts?: (options: { texts: string[] }) => Promise<{ ok?: boolean; translated?: string[]; translatedCount?: number; error?: string }>;
+  translateEmbeddedBrowserPage?: (options: { url: string }) => Promise<{ ok: boolean; message?: string }>;
+  restoreEmbeddedBrowserTranslation?: (options: { url?: string }) => Promise<{ ok: boolean; message?: string }>;
+  cancelEmbeddedBrowserTranslation?: () => Promise<{ ok: boolean }>;
   closeEmbeddedBrowser?: () => Promise<{ closed: boolean }>;
   pauseEmbeddedBrowserMedia?: () => Promise<{ paused: boolean }>;
   openOfficialAppOrWeb?: (options: {
@@ -2348,6 +2351,35 @@ export async function nativeTranslateWebTexts(texts: string[]): Promise<{
       error: error instanceof Error ? error.message : 'Không gọi được dịch vụ dịch native.',
     };
   }
+}
+
+export async function nativeTranslateEmbeddedBrowserPage(url: string): Promise<{ ok: boolean; message: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.translateEmbeddedBrowserPage || !/^https?:\/\//i.test(url)) {
+    return { ok: false, message: 'Dịch trang native chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    const result = await ViLuongBridge.translateEmbeddedBrowserPage({ url });
+    return { ok: Boolean(result?.ok), message: String(result?.message || '') };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Không gọi được dịch vụ dịch trang native.' };
+  }
+}
+
+export async function nativeRestoreEmbeddedBrowserTranslation(url?: string): Promise<{ ok: boolean; message: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.restoreEmbeddedBrowserTranslation) {
+    return { ok: false, message: 'Khôi phục bản dịch native không khả dụng.' };
+  }
+  try {
+    const result = await ViLuongBridge.restoreEmbeddedBrowserTranslation(url ? { url } : {});
+    return { ok: Boolean(result?.ok), message: String(result?.message || '') };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Không khôi phục được nội dung gốc.' };
+  }
+}
+
+export function nativeCancelEmbeddedBrowserTranslation(): void {
+  if (!isNativeAndroid() || !ViLuongBridge?.cancelEmbeddedBrowserTranslation) return;
+  void ViLuongBridge.cancelEmbeddedBrowserTranslation().catch(() => {});
 }
 
 export async function nativeEvaluateEmbeddedBrowserJavaScript(script: string): Promise<string> {
