@@ -13,10 +13,12 @@ import {
   nativeExecuteAssistantProvider,
   nativeParseAssistantResponse,
   nativeBuildAssistantTurnPrompt,
+  nativeBuildAssistantTurnPromptFromRoom,
   nativeParseOrderExtraction,
   nativeBuildOrderExtractionPrompt,
   nativeGetInternetConnectivity,
 } from '../utils/capacitorBridge';
+import { getCurrentGoogleUser } from './googleAuth';
 import {
   AI_MAX_TRANSIENT_RETRIES,
   AiErrorCategory,
@@ -1533,7 +1535,13 @@ export async function executeUnifiedAssistantTurn(params: {
     askTonight?: boolean;
   };
 }> {
-  const nativePrompt = await nativeBuildAssistantTurnPrompt({
+  const nativeRoomPrompt = isNativeAndroid()
+    ? await nativeBuildAssistantTurnPromptFromRoom(
+        getCurrentGoogleUser()?.uid || '',
+        params.message,
+      )
+    : null;
+  const nativePrompt = nativeRoomPrompt ?? await nativeBuildAssistantTurnPrompt({
     message: params.message,
     totalRevenueToday: params.totalRevenueToday,
     totalDebt: params.totalDebt,
