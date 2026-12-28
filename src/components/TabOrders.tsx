@@ -1336,6 +1336,11 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       });
       return;
     }
+    showCapsuleNotice({
+      severity: 'success',
+      title: wasEdit ? 'Đã cập nhật đơn hàng' : 'Đã lưu đơn hàng',
+      message: `Đơn hàng ${saved.orderCode ? '#' + saved.orderCode : ''} đã được ${wasEdit ? 'cập nhật' : 'lưu'} thành công.`,
+    });
 
     resetOrderForm();
 

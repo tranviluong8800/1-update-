@@ -14,6 +14,7 @@ import {
   nativePrintWithAndroidPrintManager,
 } from '../utils/capacitorBridge';
 import { Icon3D } from './Icon3D';
+import { showCapsuleNotice } from '../services/toastBus';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -297,10 +298,13 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         });
         if (res.started) {
           setStatusMsg(`Đã mở hộp thoại In hệ thống Android (${paperSize}, ${copies} bản).`);
+          showCapsuleNotice({ severity: 'success', title: 'Đã mở trình in', message: `Đã chuyển ${fileName || 'tệp'} sang trình in Android.` });
           onSpeakAction?.('Đã gửi tệp sang trình in hệ thống Android');
           return;
         }
-        setErrorMsg(res.error || 'Không mở được trình in Android.');
+        const message = res.error || 'Không mở được trình in Android.';
+        setErrorMsg(message);
+        showCapsuleNotice({ severity: 'error', title: 'Không mở được trình in', message });
         return;
       }
 
@@ -366,11 +370,11 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
         }
       }, 250);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Không thể dựng toàn bộ tệp để in. Vui lòng thử lại.'
-      );
+      const message = err instanceof Error && err.message
+        ? err.message
+        : 'Không thể dựng toàn bộ tệp để in. Vui lòng thử lại.';
+      setErrorMsg(message);
+      showCapsuleNotice({ severity: 'error', title: 'In file thất bại', message });
     } finally {
       setPrinting(false);
     }
@@ -398,9 +402,12 @@ export const FilePrintModal: React.FC<FilePrintModalProps> = ({
       });
       if (res.printed) {
         setStatusMsg(`Đã in thành công qua Wi-Fi (${activeWifi.ip}:${activeWifi.port})`);
+        showCapsuleNotice({ severity: 'success', title: 'In file qua Wi-Fi thành công', message: `Đã gửi ${copies} bản tới ${activeWifi.ip}.` });
         onSpeakAction?.('Đã in tệp qua máy in Wi-Fi');
       } else {
-        setErrorMsg(res.error || 'In qua máy in Wi-Fi chưa thành công.');
+        const message = res.error || 'In qua máy in Wi-Fi chưa thành công.';
+        setErrorMsg(message);
+        showCapsuleNotice({ severity: 'error', title: 'In file qua Wi-Fi thất bại', message });
       }
     } finally {
       setPrinting(false);

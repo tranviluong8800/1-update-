@@ -1332,26 +1332,39 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   };
 
   const handleExportJsonBackup = () => {
-    const payload = {
-      app: 'VĨ LƯƠNG BUSINESS',
-      version: '1.0.0',
-      exportedAt: new Date().toISOString(),
-      orders,
-      customers,
-      inventory,
-      settings,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `vi-luong-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    dispatchActionTtsEvent('save', {
-      entity: 'file sao lưu',
-      message: 'Đã xuất file sao lưu toàn bộ dữ liệu',
-    });
+    try {
+      const payload = {
+        app: 'VĨ LƯƠNG BUSINESS',
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        orders,
+        customers,
+        inventory,
+        settings,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vi-luong-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showCapsuleNotice({
+        severity: 'success',
+        title: 'Xuất JSON thành công',
+        message: 'Đã tạo file sao lưu JSON. Kiểm tra thư mục Tải xuống của thiết bị.',
+      });
+      dispatchActionTtsEvent('save', {
+        entity: 'file sao lưu',
+        message: 'Đã xuất file sao lưu toàn bộ dữ liệu',
+      });
+    } catch (error) {
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Xuất JSON thất bại',
+        message: error instanceof Error ? error.message : 'Không thể tạo file sao lưu JSON.',
+      });
+    }
   };
 
   const handleImportJsonBackup = (e: React.ChangeEvent<HTMLInputElement>) => {

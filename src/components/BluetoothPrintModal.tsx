@@ -24,6 +24,7 @@ import {
 import { Icon3D } from './Icon3D';
 import { LiquidToggle } from './LiquidControls';
 import { audioTaskManager } from '../services/audioTaskManager';
+import { showCapsuleNotice } from '../services/toastBus';
 import {
   createUnifiedSpeechRecCtor,
   isNativeAndroid,
@@ -268,10 +269,13 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
       };
       saveWifiPrinter(saved);
       setStatusMsg(`Đã gửi lệnh in qua Wi-Fi (${cleanIp}:${wifiPort}) ✓`);
+      showCapsuleNotice({ severity: 'success', title: 'Gửi lệnh in thành công', message: `Đã gửi ${printOptions.copies} bản qua Wi-Fi tới ${cleanIp}.` });
       if (speakPrompts) onSpeakAction('Đã gửi lệnh in qua Wi-Fi thành công rồi anh');
     } else {
       setStatusMsg('');
-      setErrorMsg(res.error || 'Chưa gửi được lệnh in qua Wi-Fi. Kiểm tra IP và cổng 9100.');
+      const message = res.error || 'Chưa gửi được lệnh in qua Wi-Fi. Kiểm tra IP và cổng 9100.';
+      setErrorMsg(message);
+      showCapsuleNotice({ severity: 'error', title: 'In Wi-Fi thất bại', message });
     }
   };
 
@@ -455,7 +459,9 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     setPrinting(false);
 
     if (!result.ok) {
-      setErrorMsg(result.message || 'Em không tìm thấy máy in, anh kiểm tra máy in đã bật chưa?');
+      const message = result.message || 'Em không tìm thấy máy in, anh kiểm tra máy in đã bật chưa?';
+      setErrorMsg(message);
+      showCapsuleNotice({ severity: 'error', title: 'In Bluetooth thất bại', message });
       onSpeakAction('Em không tìm thấy máy in, anh kiểm tra máy in đã bật chưa?');
       if (result.reason === 'NO_PRINTER') {
         setConnectedPrinter(null);
@@ -465,6 +471,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     }
 
     setStatusMsg(`${result.message} ✓`);
+    showCapsuleNotice({ severity: 'success', title: 'In Bluetooth thành công', message: result.message || 'Đã gửi lệnh in qua Bluetooth.' });
     if (speakPrompts) {
       onSpeakAction('Đã in xong rồi anh');
     }

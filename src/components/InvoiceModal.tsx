@@ -27,6 +27,7 @@ import { formatVND } from '../utils/format';
 import { BluetoothPrintModal } from './BluetoothPrintModal';
 import { FilePrintModal } from './FilePrintModal';
 import { Icon3D } from './Icon3D';
+import { showCapsuleNotice } from '../services/toastBus';
 
 interface InvoiceModalProps {
   order: Order;
@@ -373,6 +374,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       }
 
       setSavedPdfName(savedDisplayName);
+      showCapsuleNotice({ severity: 'success', title: 'Lưu phiếu PDF thành công', message: `Đã tạo file: ${savedDisplayName}` });
       onSpeakAction('Đã lưu phiếu bán hàng dạng PDF');
     } catch (err: unknown) {
       const msg =
@@ -380,6 +382,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           ? err.message
           : 'Lưu PDF chưa thành công, anh thử kiểm tra lại bộ nhớ máy giúp em nhé.';
       setJpgError(msg);
+      showCapsuleNotice({ severity: 'error', title: 'Lưu phiếu PDF thất bại', message: msg });
       (onSpeakUrgent || onSpeakAction)(msg);
     } finally {
       setSavingPdf(false);
@@ -474,6 +477,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       // large base64 data URL in Android WebView memory.
       const dataUrl = URL.createObjectURL(jpegBlob);
       setSavedJpg({ dataUrl, fileName });
+      showCapsuleNotice({ severity: 'success', title: 'Lưu phiếu JPG thành công', message: `Đã tạo file: ${fileName}` });
       onSpeakAction('Đã lưu đơn dạng JPG');
     } catch (err: unknown) {
       const msg =
@@ -481,6 +485,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           ? err.message
           : 'Lưu JPG chưa được, anh kiểm tra quyền Bộ nhớ / Ảnh giúp em nhé.';
       setJpgError(msg);
+      showCapsuleNotice({ severity: 'error', title: 'Lưu phiếu JPG thất bại', message: msg });
       (onSpeakUrgent || onSpeakAction)(msg);
     } finally {
       setSavingJpg(false);
