@@ -1413,7 +1413,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                         {isNativeAndroid() && !videoTrack.youtubeVideoId && (
                           <div className="mt-1 border-t border-white/15 pt-2">
                             <button type="button" onClick={() => updateVideoTranslationSettings({ enabled: !videoTranslationEnabled })} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs font-bold hover:bg-white/10">
-                              <span>🇻🇳 Dịch phụ đề sang tiếng Việt</span>
+                              <span>🇻🇳 Dịch lời thoại sang tiếng Việt</span>
                               <span className={videoTranslationEnabled ? 'text-emerald-300' : 'text-white/60'}>{videoTranslationEnabled ? 'BẬT' : 'TẮT'}</span>
                             </button>
                             <button type="button" onClick={() => setVideoTranslationSettingsOpen((value) => !value)} className="block w-full rounded-lg px-2 py-1.5 text-left text-[11px] font-semibold text-white/75 hover:bg-white/10">
@@ -1429,7 +1429,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
                                   <span>Giọng dịch</span><span className="tabular-nums">{translatedVoiceGain}%</span>
                                 </label>
                                 <input aria-label="Âm lượng giọng dịch" type="range" min="0" max="100" step="1" value={translatedVoiceGain} onChange={(event) => updateVideoTranslationSettings({ translatedVolume: Number(event.target.value) })} className="w-full accent-fuchsia-400" />
-                                <p className="text-[10px] leading-relaxed text-white/60">Dịch phụ đề có sẵn của video. Video không có phụ đề cần bổ sung ASR.</p>
+                                <p className="text-[10px] leading-relaxed text-white/60">Có phụ đề: dịch phụ đề. Không có phụ đề: AI nhận dạng âm thanh rồi dịch; cần mạng và API Key Gemini, OpenAI hoặc Groq.</p>
                               </div>
                             )}
                           </div>
