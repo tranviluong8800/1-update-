@@ -1966,10 +1966,15 @@ export const AssistantMiniBrowser = forwardRef<
       Boolean(activeTab?.videoId) ||
       nativeCanGoBack ||
       (activeTab?.navIndex ?? 0) > 0 ||
-      Boolean(showHistory);
+      Boolean(showHistory) ||
+      browserFullScreen;
     if (!hasInnerNav) return;
 
     return registerBackModalHandler('assistant-mini-browser-inner', () => {
+      if (browserFullScreen) {
+        setBrowserFullScreen(false);
+        return true;
+      }
       if (typeof document !== 'undefined' && document.fullscreenElement) {
         void document.exitFullscreen().catch(() => {});
         return true;
@@ -1981,7 +1986,7 @@ export const AssistantMiniBrowser = forwardRef<
       void handleGoBack();
       return true;
     });
-  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, handleGoBack]);
+  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, handleGoBack]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(
@@ -2362,7 +2367,7 @@ export const AssistantMiniBrowser = forwardRef<
       {menuOpen && !addressBarCollapsed && (
         <div className="mx-2 my-1 rounded-2xl border border-sky-300/50 bg-white/95 dark:bg-slate-900/95 p-2 shadow-xl shrink-0 grid grid-cols-2 gap-2">
           <button type="button" onClick={() => { setMenuOpen(false); setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Clock className="w-4 h-4" /> Lịch sử ({history.length})</button>
-          <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setBrowserFullScreen((v) => !v); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Maximize2 className="w-4 h-4" /> Toàn màn hình</button>
+          <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setBrowserFullScreen((v) => !v); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2">{browserFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />} {browserFullScreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Settings2 className="w-4 h-4" /> Cài đặt Web</button>
           <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenExternalUrl(currentExternalUrl); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Mở trình duyệt ngoài</button>
           {currentPackageHint && <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenOfficialAppOrWeb(currentExternalUrl, currentPackageHint); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Smartphone className="w-4 h-4" /> Mở ứng dụng</button>}
