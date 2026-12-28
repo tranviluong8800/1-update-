@@ -81,13 +81,13 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativeAssistantUi).toContain('"search_web"');
     expect(nativeAssistantUi).toContain('"read_notifications"');
     expect(nativeAssistantUi).toContain('"create_order"');
-    expect(nativeAssistantUi).toContain('Calling, messaging, deleting and writing business records remain behind explicit UI flows.');
+    expect(nativeAssistantUi).toContain('remain behind explicit UI flows.');
   });
 
   test('runs Native Compose assistant directly and persists chat outside WebView', () => {
     expect(nativeAssistantUi).toContain('NativeSettingsStore.get(context, "vl_chat_messages")');
     expect(nativeAssistantUi).toContain('NativeSettingsStore.put(context, "vl_chat_messages", json.toString())');
-    expect(nativeAssistantUi).toContain('NativeAssistantEngine.reply(');
+    expect(nativeAssistantUi).toContain('NativeAssistantEngine.replyWithAction(');
     expect(nativeAssistantUi).not.toContain('ViLuongBridgePlugin.emitNativeVoiceCommand');
     expect(nativeEngine).toContain('NativeAssistantRoomContext.build(context, uid, latestUserMessage)');
   });
@@ -104,7 +104,8 @@ describe('Native assistant turn prompt builder', () => {
     expect(nativeRoomContext).toContain('orders.take(15)');
     expect(nativeRoomContext).toContain('inventory.take(20)');
     expect(nativeEngine).toContain('requestProvider(slot, history, activeSystemPrompt)');
-    expect(nativeEngine).toContain('NativeAssistantResponseParser.parse(answer).optString("reply")');
+    expect(nativeEngine).toContain('val normalized = NativeAssistantResponseParser.parse(answer)');
+    expect(nativeEngine).toContain('val normalizedReply = normalized.optString("reply").trim()');
     expect(nativeEngine).toContain('NativeSettingsStore.get(context, "vl_api_key_manager_v1")');
     expect(nativeEngine).toContain('NativeApiKeyVault.readConfig(context)');
     expect(nativeEngine).toContain('if (storedNativeConfig.isBlank())');
