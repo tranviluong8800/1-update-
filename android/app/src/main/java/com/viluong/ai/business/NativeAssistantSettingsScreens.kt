@@ -612,6 +612,9 @@ internal fun NativeSettingsScreen(uid: String) {
     var firebaseWebStatus by remember { mutableStateOf("Chưa kiểm tra cấu hình Firebase.") }
     var firebaseNativeStatus by remember { mutableStateOf("Chưa kiểm tra Firebase Android.") }
     var firebaseConfigBusy by remember { mutableStateOf(false) }
+    var firebaseSyncStatus by remember { mutableStateOf("Chưa chạy đồng bộ Firebase Native.") }
+    var firebaseSyncBusy by remember { mutableStateOf(false) }
+    var lastFirebaseSyncStatusToken by remember { mutableStateOf("") }
     var invoiceTemplateId by remember { mutableStateOf("standard") }
     var wifiPrinterName by remember { mutableStateOf("") }
     var wifiPrinterIp by remember { mutableStateOf("") }
@@ -1066,6 +1069,17 @@ internal fun NativeSettingsScreen(uid: String) {
                     }
                 }
             }
+            readNativeWebStorage(activity, "vl_native_firebase_sync_status") { raw ->
+                if (raw.isNotBlank()) {
+                    val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
+                    val token = result.optString("updatedAt", "")
+                    if (token.isNotBlank() && token != lastFirebaseSyncStatusToken) {
+                        lastFirebaseSyncStatusToken = token
+                        firebaseSyncStatus = result.optString("message", "Chưa có trạng thái đồng bộ.")
+                        firebaseSyncBusy = false
+                    }
+                }
+            }
             readNativeWebStorage(activity, "vl_native_settings_google_auth_result") { raw ->
                 if (raw.isNotBlank()) {
                     val result = try { JSONObject(raw) } catch (_: Throwable) { JSONObject() }
@@ -1107,6 +1121,11 @@ internal fun NativeSettingsScreen(uid: String) {
                         val payload = result.optJSONObject("payload") ?: JSONObject()
                         when (action) {
                             "settings:getFirebaseDiagnostics",
+                            "settings:syncFirebaseNow",
+                            "settings:getFirebaseSyncStatus" -> {
+                                firebaseSyncBusy = false
+                                firebaseSyncStatus = payload.optString("message", firebaseSyncStatus)
+                            }
                             "settings:saveFirebaseConfig",
                             "settings:clearFirebaseConfig" -> {
                                 firebaseConfigBusy = false
@@ -1432,6 +1451,23 @@ internal fun NativeSettingsScreen(uid: String) {
             ) { Text("Xóa cấu hình Firebase lưu tay") }
             Text(firebaseWebStatus, color = TextMuted, fontSize = 11.sp)
             Text(firebaseNativeStatus, color = TextMuted, fontSize = 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        firebaseSyncBusy = true
+                        firebaseSyncStatus = "Đang đưa yêu cầu đồng bộ lên hàng đợi..."
+                        sendSettingsAction("settings:syncFirebaseNow")
+                    },
+                    enabled = !firebaseSyncBusy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Đồng bộ ngay") }
+                OutlinedButton(
+                    onClick = { sendSettingsAction("settings:getFirebaseSyncStatus") },
+                    enabled = !firebaseSyncBusy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Trạng thái") }
+            }
+            Text(firebaseSyncStatus, color = TextMuted, fontSize = 11.sp)
         }
 
         GlassPanel {
