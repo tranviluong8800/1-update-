@@ -1206,6 +1206,30 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setNativeVideoTranslationSettings(PluginCall call) {
+        boolean enabled = call.getBoolean("enabled", false);
+        double originalVolume = Math.max(0.0, Math.min(1.0, call.getDouble("originalVolume", 1.0)));
+        double translatedVolume = Math.max(0.0, Math.min(1.0, call.getDouble("translatedVolume", 1.0)));
+        try {
+            Context context = getContext();
+            Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
+            serviceIntent.setAction("vl.media.TRANSLATION_SETTINGS");
+            serviceIntent.putExtra("enabled", enabled);
+            serviceIntent.putExtra("originalVolume", (float) originalVolume);
+            serviceIntent.putExtra("translatedVolume", (float) translatedVolume);
+            context.startService(serviceIntent);
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        } catch (Throwable error) {
+            JSObject result = new JSObject();
+            result.put("ok", false);
+            result.put("error", error.getMessage() == null ? "Không cập nhật được cài đặt dịch video." : error.getMessage());
+            call.resolve(result);
+        }
+    }
+
+    @PluginMethod
     public void updateNativeVideoSurface(PluginCall call) {
         Activity activity = getActivity();
         if (!(activity instanceof MainActivity) || activity.isFinishing() || activity.isDestroyed()) {
