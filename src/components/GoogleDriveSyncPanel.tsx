@@ -187,6 +187,11 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
     };
   }, [customers, settings?.autoSyncCustomersToContacts]);
   const [confirmModal, setConfirmModal] = useState<ConfirmAction | null>(null);
+  const onSignedInProfileRef = useRef(onSignedInProfile);
+
+  useEffect(() => {
+    onSignedInProfileRef.current = onSignedInProfile;
+  }, [onSignedInProfile]);
 
   useEffect(() => {
     const unsub = initGoogleAuth(
@@ -194,6 +199,10 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
         setGoogleUser(profile);
         setSavedProfile(profile);
         setNeedsAuth(!token);
+        // Firebase's restored Google identity is also the account used by Drive.
+        // Propagate it to the existing app profile so the Gmail field and all
+        // account-scoped services show the same signed-in account.
+        onSignedInProfileRef.current?.(profile);
       },
       () => {
         setNeedsAuth(!getGoogleAccessToken());
