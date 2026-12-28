@@ -388,6 +388,9 @@ export interface ViLuongBridgePlugin {
   openNativeVideoPlayer?: (options: {
     url: string; title: string; artist?: string; mimeType?: string;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
+  setNativeVideoTranslationSettings?: (options: {
+    enabled: boolean; originalVolume: number; translatedVolume: number;
+  }) => Promise<{ ok: boolean; error?: string }>;
   updateNativeVideoSurface?: (options: {
     left: number; top: number; width: number; height: number; visible: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
@@ -3091,6 +3094,24 @@ export async function nativeOpenVideoPlayer(options: {
     return { ok: Boolean(result?.ok), error: result?.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
+}
+
+export async function nativeSetVideoTranslationSettings(options: {
+  enabled: boolean; originalVolume: number; translatedVolume: number;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setNativeVideoTranslationSettings) {
+    return { ok: false, error: 'Cài đặt dịch video Native chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    const result = await ViLuongBridge.setNativeVideoTranslationSettings({
+      enabled: Boolean(options.enabled),
+      originalVolume: Math.max(0, Math.min(1, options.originalVolume)),
+      translatedVolume: Math.max(0, Math.min(1, options.translatedVolume)),
+    });
+    return { ok: Boolean(result?.ok), error: result?.error };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Không cập nhật được âm lượng dịch video.' };
   }
 }
 
