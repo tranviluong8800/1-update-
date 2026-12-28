@@ -1016,25 +1016,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
               ) : <p className="text-[11px] app-text-muted">Chưa có mẫu riêng. Chọn khổ giấy, nội dung và hình ảnh rồi lưu.</p>}
             </div>
-            <div className="app-card p-3 space-y-2.5">
-              <div className="text-xs font-extrabold">Mẫu tự thiết kế của anh</div>
-              <div className="flex gap-2">
-                <input value={customLayoutName} onChange={(event) => setCustomLayoutName(event.target.value)} placeholder="Đặt tên mẫu riêng" className="app-input min-w-0 flex-1 px-3 py-2 text-xs"/>
-                <button type="button" onClick={handleSaveCustomLayout} className="btn-glass-3d min-h-[38px] px-3 text-xs font-extrabold">Lưu mẫu</button>
-              </div>
-              {customLayoutMessage && <p className="text-[11px] app-text-muted">{customLayoutMessage}</p>}
-              {savedCustomLayouts.length > 0 ? (
-                <div className="space-y-1.5">
-                  {savedCustomLayouts.map((layout) => (
-                    <div key={layout.id} className="flex items-center gap-2 rounded-xl bg-white/65 p-2">
-                      <span className="min-w-0 flex-1 truncate text-xs font-bold">{layout.name}</span>
-                      <button type="button" onClick={() => handleApplyCustomLayout(layout)} className="btn-glass-secondary min-h-[32px] px-2.5 text-[11px] font-bold">Dùng mẫu</button>
-                      <button type="button" onClick={() => setSavedCustomLayouts(deleteInvoiceLayout(layout.id))} className="btn-glass-secondary min-h-[32px] px-2.5 text-[11px] font-bold text-rose-600">Xóa</button>
-                    </div>
-                  ))}
-                </div>
-              ) : <p className="text-[11px] app-text-muted">Chưa có mẫu riêng. Chọn khổ giấy, nội dung và hình ảnh rồi lưu.</p>}
-            </div>
             </div>
             </>
           )}
