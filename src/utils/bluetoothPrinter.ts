@@ -372,6 +372,47 @@ export interface PrintOptionsConfig {
   includeBankLogo: boolean;
   templateId?: InvoiceTemplateId;
   fields?: PrintFieldsSelection;
+  /** Per-order alternate product photo; excluded from saved layout presets. */
+  productImageOverride?: string;
+}
+
+export interface SavedInvoiceLayout {
+  id: string;
+  name: string;
+  savedAt: string;
+  options: PrintOptionsConfig;
+}
+
+export function getSavedInvoiceLayouts(): SavedInvoiceLayout[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_INVOICE_LAYOUTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is SavedInvoiceLayout =>
+      Boolean(item && typeof item.id === 'string' && typeof item.name === 'string' &&
+        item.options && typeof item.options === 'object')
+    ).slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+export function saveInvoiceLayout(layout: SavedInvoiceLayout): SavedInvoiceLayout[] {
+  const layouts = getSavedInvoiceLayouts().filter((item) => item.id !== layout.id);
+  const next = [layout, ...layouts].slice(0, 30);
+  try {
+    localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next));
+  } catch {
+    throw new Error('Không thể lưu mẫu riêng. Bộ nhớ ứng dụng có thể đã đầy.');
+  }
+  return next;
+}
+
+export function deleteInvoiceLayout(id: string): SavedInvoiceLayout[] {
+  const next = getSavedInvoiceLayouts().filter((item) => item.id !== id);
+  try { localStorage.setItem(CUSTOM_INVOICE_LAYOUTS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  return next;
 }
 
 export interface SavedInvoiceLayout {
