@@ -15,14 +15,16 @@ assert.ok(openMethod.includes('vl.media.START_VIDEO'));
 assert.ok(!openMethod.includes('NativeVideoPlayerActivity'));
 assert.ok(!openMethod.includes('startActivity('));
 
-const boundsEnd = plugin.indexOf('private void ensureNativeVideoSurface', boundsStart);
-const boundsMethod = plugin.slice(boundsStart, boundsEnd);
+const surfaceStart = plugin.indexOf('private void ensureNativeVideoSurface', boundsStart);
+const surfaceEnd = plugin.indexOf('private void releaseNativeVideoSurface', surfaceStart);
+const boundsMethod = plugin.slice(boundsStart, surfaceStart);
+const surfaceMethod = plugin.slice(surfaceStart, surfaceEnd);
 assert.ok(boundsMethod.includes('getLocationOnScreen'));
 assert.ok(boundsMethod.includes('webView.getScale()'));
 assert.ok(boundsMethod.includes('setLayoutParams'));
-assert.ok(boundsMethod.includes('PlayerView.SURFACE_TYPE_TEXTURE_VIEW'));
-assert.ok(boundsMethod.includes('new MediaController.Builder'));
-assert.ok(boundsMethod.includes('NativeMusicPlaybackService.class'));
+assert.ok(surfaceMethod.includes('PlayerView.SURFACE_TYPE_TEXTURE_VIEW'));
+assert.ok(surfaceMethod.includes('new MediaController.Builder'));
+assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
 
 assert.ok(tabWeb.includes('nativeSetVideoSurfaceBounds'));
 assert.ok(tabWeb.includes('videoYtHostRef.current'));
