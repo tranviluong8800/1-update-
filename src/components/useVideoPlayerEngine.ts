@@ -183,6 +183,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
               setVideoPlaybackRate(snapshot.playbackRate);
               if (snapshot.duration > 0) _updateChannelTelemetry('video', { durationSec: snapshot.duration });
               applyVolume(audioTaskManager.getEffectiveMediaVolume());
+              const pendingCommand = pendingPlaybackCommandRef.current;
+              pendingPlaybackCommandRef.current = null;
+              if (pendingCommand === 'pause') adapter.pauseVideo();
+              else if (pendingCommand === 'play') adapter.playVideo();
               if (resumeSnapshot?.trackId === track.id) resumeSnapshotRef.current = null;
             } else if (event === 'error') {
               snapshot.ready = false;
@@ -201,7 +205,9 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
                 _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: snapshot.currentTime, durationSec: snapshot.duration || undefined, errorMessage: null, endedAtMs: null });
               } else if (state === 2 || state === 5 || state === -1) {
                 isPlayingRef.current = false;
-                audioTaskManager.notifyMediaPlaybackState(false, !pauseRequestedByInterruptRef.current);
+                const interrupted = pauseRequestedByInterruptRef.current;
+                pauseRequestedByInterruptRef.current = false;
+                audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
                 _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, currentTimeSec: snapshot.currentTime, durationSec: snapshot.duration || undefined });
               } else if (state === 3) {
                 _updateChannelTelemetry('video', { isLoading: true, currentTimeSec: snapshot.currentTime, durationSec: snapshot.duration || undefined });
