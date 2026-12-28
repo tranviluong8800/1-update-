@@ -1962,14 +1962,6 @@ export const AssistantMiniBrowser = forwardRef<
   // Ensure Android hardware Back / swipe-back exits fullscreen video cleanly or steps back without black screen
   useEffect(() => {
     if (!open || !isTabActive || disableBackHandler) return;
-    const hasInnerNav =
-      Boolean(activeTab?.videoId) ||
-      nativeCanGoBack ||
-      (activeTab?.navIndex ?? 0) > 0 ||
-      Boolean(showHistory) ||
-      browserFullScreen;
-    if (!hasInnerNav) return;
-
     return registerBackModalHandler('assistant-mini-browser-inner', () => {
       if (browserFullScreen) {
         setBrowserFullScreen(false);
@@ -1983,10 +1975,22 @@ export const AssistantMiniBrowser = forwardRef<
         setShowHistory(false);
         return true;
       }
-      void handleGoBack();
+      if (canGoBack) {
+        exhaustedEdgeSwipeRef.current = false;
+        void handleGoBack();
+        return true;
+      }
+      if (exhaustedEdgeSwipeRef.current) {
+        exhaustedEdgeSwipeRef.current = false;
+        onStatusToast?.('Đã thoát trình duyệt Web.');
+        onClose();
+      } else {
+        exhaustedEdgeSwipeRef.current = true;
+        onStatusToast?.('Không còn trang trước. Vuốt cạnh trái lần nữa để thoát trình duyệt.');
+      }
       return true;
     });
-  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, handleGoBack]);
+  }, [open, isTabActive, disableBackHandler, activeTab?.videoId, activeTab?.navIndex, nativeCanGoBack, showHistory, browserFullScreen, canGoBack, handleGoBack, onClose, onStatusToast]);
 
   // Imperative AI Action Dispatcher API for TabAssistant
   useImperativeHandle(
