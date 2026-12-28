@@ -363,22 +363,43 @@ internal object NativeAssistantEngine {
         )
     }
 
-    fun extractOrder(context: Context, sourceText: String): JSONObject {
+    fun extractOrder(
+        context: Context,
+        sourceText: String,
+        imageBase64: String = "",
+        mimeType: String = "image/jpeg"
+    ): JSONObject {
+        val safeImage = imageBase64.trim()
+        require(safeImage.length <= MAX_IMAGE_BASE64_CHARS) {
+            "Ảnh đơn hàng vượt giới hạn an toàn 12 MB."
+        }
+        val safeMimeType = mimeType.lowercase().takeIf {
+            it in setOf("image/jpeg", "image/png", "image/webp")
+        } ?: "image/jpeg"
         val prompt = NativeAssistantOrderPromptBuilder.build(
-            JSONObject().put("text", sourceText).put("hasImage", false)
+            JSONObject().put("text", sourceText).put("hasImage", safeImage.isNotBlank())
         )
-        val history = listOf(ChatMessage("user", prompt.optString("userPrompt")))
+        val systemPrompt = prompt.optString("systemPrompt")
+        val userPrompt = prompt.optString("userPrompt")
+        validateRequestText(systemPrompt, userPrompt)
+        val history = JSONArray()
         val failures = ArrayList<String>()
         for (slot in enabledCandidates(context)) {
+            val provider = slot.optString("provider", "gemini").lowercase()
+            val apiKey = slot.optString("apiKey").trim()
+            val model = slot.optString("model").trim().ifBlank { defaultModel(provider) }
             try {
-                val raw = requestProvider(slot, history, prompt.optString("systemPrompt"))
+                val raw = requestConfiguredProvider(
+                    slot, provider, apiKey, model, systemPrompt, userPrompt, history,
+                    true, 0.2, READ_TIMEOUT_MS, safeImage, safeMimeType
+                )
                 return NativeAssistantOrderParser.parse(raw)
             } catch (error: Throwable) {
                 val label = slot.optString("label", slot.optString("provider", "AI"))
-                val safeMessage = redactCredential(error.message.orEmpty(), slot.optString("apiKey"))
+                val safeMessage = redactCredential(error.message.orEmpty(), apiKey)
                     .take(180).ifBlank { "không trích xuất được dữ liệu đơn" }
                 failures.add("$label: $safeMessage")
-                Log.w(TAG, "Order extraction provider ${slot.optString("provider")} failed (${error.javaClass.simpleName}); trying next configured key.")
+                Log.w(TAG, "Order extraction provider $provider failed (${error.javaClass.simpleName}); trying next configured key.")
             }
         }
         throw IllegalStateException(
