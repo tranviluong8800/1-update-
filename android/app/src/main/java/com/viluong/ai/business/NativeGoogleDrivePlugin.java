@@ -155,8 +155,9 @@ public class NativeGoogleDrivePlugin extends Plugin {
             result.put("accountUid", uid);
             call.resolve(result);
             if (!token.isEmpty()) {
-                // Existing users upgrading with a valid Keystore token also get periodic sync.
+                // Existing users upgrading with a valid Keystore token get immediate and periodic sync.
                 NativeDriveSyncScheduler.schedulePeriodic(getContext());
+                NativeDriveSyncScheduler.requestSync(getContext());
             }
         } catch (Exception error) {
             call.reject("Không thể đọc Google token từ Android Keystore: " + error.getMessage(), error);
