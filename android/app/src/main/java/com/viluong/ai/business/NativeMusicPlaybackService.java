@@ -263,7 +263,9 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             .putFloat("original_volume", originalVideoVolume)
             .putFloat("translated_volume", translatedVolume)
             .apply();
-        if (player != null && "video".equals(channel)) player.setVolume(originalVideoVolume);
+        if (player != null && "video".equals(channel)) {
+            player.setVolume(appDucked ? originalVideoVolume * 0.2f : originalVideoVolume);
+        }
         if (videoTranslationEngine != null) {
             videoTranslationEngine.configure(subtitleTranslationEnabled, translatedVolume);
         }
@@ -496,15 +498,17 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
                 }
                 break;
             case "volume":
-                player.setVolume(normalizeVolumePercent(requestedVolume));
+                float nextVolume = normalizeVolumePercent(requestedVolume);
+                if ("video".equals(channel)) originalVideoVolume = nextVolume;
+                player.setVolume(appDucked ? nextVolume * 0.2f : nextVolume);
                 break;
             case "duck":
                 appDucked = true;
-                player.setVolume(0.2f);
+                player.setVolume(("video".equals(channel) ? originalVideoVolume : 1f) * 0.2f);
                 break;
             case "unduck":
                 appDucked = false;
-                player.setVolume(1f);
+                player.setVolume("video".equals(channel) ? originalVideoVolume : 1f);
                 break;
             case "stop":
                 stopAndClear(byUser);
