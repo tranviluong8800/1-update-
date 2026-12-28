@@ -54,6 +54,16 @@ assert.ok(assistantUi.includes('historyWithUser.takeLast(12)'));
 assert.ok(assistantUi.includes('quantity = extracted.optInt("quantity", 1).coerceIn(1, 9999)'));
 assert.ok(salesUi.includes('val quantity: Int? = null'));
 assert.ok(salesUi.includes('quantity = prefill.quantity?.coerceIn(1, 9999)?.toString() ?: "1"'));
+assert.ok(engine.includes('imageBase64: String = ""'));
+assert.ok(engine.includes('MAX_IMAGE_BASE64_CHARS'));
+assert.ok(engine.includes('requestConfiguredProvider('));
+assert.ok(engine.includes('safeImage, safeMimeType'));
+assert.ok(assistantUi.includes('compressNativeOrderImage(context, uri)'));
+assert.ok(assistantUi.includes('orderImagePicker.launch("image/*")'));
+assert.ok(assistantUi.includes('NativeAssistantEngine.extractOrder('));
+assert.ok(assistantUi.includes('attachedOrderImage, "image/jpeg"'));
+assert.ok(assistantUi.includes('orderImageBase64.isNotBlank()'));
+
 
 assert.ok(engine.includes('for (slot in enabledCandidates(context))'));
 assert.ok(assistantUi.includes('result.action.optString("type") == "create_order"'));
