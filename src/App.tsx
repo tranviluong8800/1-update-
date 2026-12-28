@@ -1770,103 +1770,73 @@ export default function App() {
         const room = await nativeReadBusinessRecordsFromRoom(uid);
         if (disposed) return;
         if (!room?.records) throw new Error('Không đọc được dữ liệu Room sau khi đóng Native Shell.');
-        const mergeRefreshRows = <T extends { id?: string }>(
-          localRows: unknown,
-          roomRows: unknown,
-          deletedIds: Set<string>,
-          preferLatestLocal: boolean
-        ): T[] => {
-          const merged = new Map<string, T>();
-          const addRows = (source: unknown) => {
-            safeArray<unknown>(source).forEach((candidate, index) => {
-              if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return;
-              const row = candidate as T;
-              const id = String(row.id || 'row-' + index);
-              if (!deletedIds.has(id)) merged.set(id, row);
-            });
-          };
-          if (preferLatestLocal) {
-            addRows(roomRows);
-            addRows(localRows);
-          } else {
-            addRows(roomRows);
-          }
-          return Array.from(merged.values());
+        const nativeBaseline = nativeSessionBaseline || {
+          orders: normalizeOrderRecords(room.records.vl_orders),
+          customers: normalizeCustomerRecords(room.records.vl_customers),
+          inventory: normalizeInventoryRecords(room.records.vl_inventory),
         };
-        const roomDeletedIds = room.businessDeletedIds;
-        let localDeletedIds = readBusinessDeletionMarkers(uid);
-        const getDeletedSets = (markers: BusinessDeletionMarkers) => ({
-          orders: new Set([...(roomDeletedIds?.orders || []), ...markers.orders]),
-          customers: new Set([...(roomDeletedIds?.customers || []), ...markers.customers]),
-          inventory: new Set([...(roomDeletedIds?.inventory || []), ...markers.inventory]),
-        });
-        let deletedIds = getDeletedSets(localDeletedIds);
-        let nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
-          ordersRef.current, room.records.vl_orders, deletedIds.orders,
-          ordersChangedDuringNativeSession || ordersRef.current !== ordersAtRefreshStart
-        ));
-        let nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
-          customersRef.current, room.records.vl_customers, deletedIds.customers,
-          customersChangedDuringNativeSession || customersRef.current !== customersAtRefreshStart
-        ));
-        let nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
-          inventoryRef.current, room.records.vl_inventory, deletedIds.inventory,
-          inventoryChangedDuringNativeSession || inventoryRef.current !== inventoryAtRefreshStart
-        ));
-
+        let deltaBase = nativeBaseline;
+        let lastResult: Awaited<ReturnType<typeof nativeApplyBusinessDelta>> = null;
         let snapshotStable = false;
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const ordersBeforeSync = ordersRef.current;
-          const customersBeforeSync = customersRef.current;
-          const inventoryBeforeSync = inventoryRef.current;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const before = nativeSessionBaseline ? {
+            orders: ordersRef.current,
+            customers: customersRef.current,
+            inventory: inventoryRef.current,
+          } : {
+            orders: nativeBaseline.orders,
+            customers: nativeBaseline.customers,
+            inventory: nativeBaseline.inventory,
+          };
           const markersBeforeSync = readBusinessDeletionMarkers(uid);
-          const synced = await nativeSyncBusinessRecordsToRoom(uid, {
-            vl_orders: nextOrders,
-            vl_customers: nextCustomers,
-            vl_inventory: nextInventory,
-          }, true);
-          if (!synced) throw new Error('Không thể hợp nhất dữ liệu Native và các dấu xóa còn chờ.');
+          const result = await nativeApplyBusinessDelta(uid, {
+            orders: buildNativeBusinessDeltaBucket(deltaBase.orders, before.orders, markersBeforeSync.orders),
+            customers: buildNativeBusinessDeltaBucket(deltaBase.customers, before.customers, markersBeforeSync.customers),
+            inventory: buildNativeBusinessDeltaBucket(deltaBase.inventory, before.inventory, markersBeforeSync.inventory),
+          });
+          if (!result) throw new Error('Không thể áp dụng thay đổi React vào Room sau khi đóng Native Shell.');
           if (disposed) return;
-          localDeletedIds = readBusinessDeletionMarkers(uid);
-          deletedIds = getDeletedSets(localDeletedIds);
-          const liveOrders = ordersRef.current;
-          const liveCustomers = customersRef.current;
-          const liveInventory = inventoryRef.current;
-          const changedDuringSync =
-            liveOrders !== ordersBeforeSync
-            || liveCustomers !== customersBeforeSync
-            || liveInventory !== inventoryBeforeSync
-            || JSON.stringify(markersBeforeSync) !== JSON.stringify(localDeletedIds);
-          if (!changedDuringSync) {
+          lastResult = result;
+
+          const markersAfterSync = readBusinessDeletionMarkers(uid);
+          const changedDuringSync = nativeSessionBaseline && (
+            ordersRef.current !== before.orders
+            || customersRef.current !== before.customers
+            || inventoryRef.current !== before.inventory
+          );
+          const markersChanged = JSON.stringify(markersBeforeSync) !== JSON.stringify(markersAfterSync);
+          if (!changedDuringSync && !markersChanged) {
             snapshotStable = true;
             break;
           }
-          nextOrders = normalizeOrderRecords(mergeRefreshRows<Order>(
-            liveOrders, nextOrders, deletedIds.orders, true
-          ));
-          nextCustomers = normalizeCustomerRecords(mergeRefreshRows<Customer>(
-            liveCustomers, nextCustomers, deletedIds.customers, true
-          ));
-          nextInventory = normalizeInventoryRecords(mergeRefreshRows<InventoryItem>(
-            liveInventory, nextInventory, deletedIds.inventory, true
-          ));
+          // The last request is already committed. Only compare newer React edits
+          // against the local arrays captured immediately before that request.
+          deltaBase = before;
         }
-        if (!snapshotStable) {
-          throw new Error('Dữ liệu bán hàng đang thay đổi liên tục; chưa thể đồng bộ Native an toàn. Hãy thử lại.');
+        if (!snapshotStable || !lastResult) {
+          throw new Error('Dữ liệu bán hàng tiếp tục thay đổi; chưa thể hoàn tất đồng bộ Native an toàn.');
         }
         if (disposed) return;
         if (!clearBusinessDeletionMarkers(uid)) {
           throw new Error('Không thể xóa dấu xóa cục bộ sau khi đồng bộ Room; giữ nguyên trạng thái để thử lại.');
         }
+        const authoritative = {
+          orders: normalizeOrderRecords(lastResult.orders),
+          customers: normalizeCustomerRecords(lastResult.customers),
+          inventory: normalizeInventoryRecords(lastResult.inventory),
+        };
         nativeShellSessionBaselineRef.current = null;
-        setOrders(nextOrders);
-        setCustomers(nextCustomers);
-        setInventory(nextInventory);
-        saveStorageSafe('vl_orders', nextOrders);
-        saveStorageSafe('vl_customers', nextCustomers);
-        saveStorageSafe('vl_inventory', nextInventory);
+        nativeBusinessBaselineRef.current = { uid, ...authoritative };
+        ordersRef.current = authoritative.orders;
+        customersRef.current = authoritative.customers;
+        inventoryRef.current = authoritative.inventory;
+        setOrders(authoritative.orders);
+        setCustomers(authoritative.customers);
+        setInventory(authoritative.inventory);
+        saveStorageSafe('vl_orders', authoritative.orders);
+        saveStorageSafe('vl_customers', authoritative.customers);
+        saveStorageSafe('vl_inventory', authoritative.inventory);
         setBusinessHydrationReady(true);
-        setBusinessHydrationError('');
       } catch (error) {
         if (!disposed) {
           setBusinessHydrationReady(false);
