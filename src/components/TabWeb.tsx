@@ -400,6 +400,12 @@ export const TabWeb: React.FC<TabWebProps> = ({
 
   // 10-second auto-hide timer when Music finishes and receives no new command
   useEffect(() => {
+    // This tab remains mounted after first visit. Do not poll or re-render it while hidden.
+    // Recalculate elapsed time immediately when the user returns to Web.
+    if (!isTabActive) {
+      setMusicHideCountdownSec(null);
+      return;
+    }
     const endedAt = playerState.music.endedAtMs;
     if (!endedAt || !playerState.music.currentTrack || playerState.music.isPlaying || playerState.music.isLoading) {
       setMusicHideCountdownSec(null);
@@ -425,10 +431,15 @@ export const TabWeb: React.FC<TabWebProps> = ({
       }
     }, 500);
     return () => window.clearInterval(interval);
-  }, [playerState.music.endedAtMs, playerState.music.currentTrack, playerState.music.isPlaying, playerState.music.isLoading]);
+  }, [isTabActive, playerState.music.endedAtMs, playerState.music.currentTrack, playerState.music.isPlaying, playerState.music.isLoading]);
 
   // 10-second auto-hide timer when Video finishes and receives no new command
   useEffect(() => {
+    // Hidden Web tabs must not keep a 500 ms React countdown running in the background.
+    if (!isTabActive) {
+      setVideoHideCountdownSec(null);
+      return;
+    }
     const endedAt = playerState.video.endedAtMs;
     if (!endedAt || !playerState.video.currentTrack || playerState.video.isPlaying || playerState.video.isLoading) {
       setVideoHideCountdownSec(null);
@@ -454,7 +465,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       }
     }, 500);
     return () => window.clearInterval(interval);
-  }, [playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
+  }, [isTabActive, playerState.video.endedAtMs, playerState.video.currentTrack, playerState.video.isPlaying, playerState.video.isLoading]);
 
   // System PiP is intentionally opt-in only through the explicit player menu.
   useEffect(() => {
