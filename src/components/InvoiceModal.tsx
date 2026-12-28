@@ -814,54 +814,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSavePdf}
-              disabled={savingPdf}
-              className="btn-glass-secondary min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer bg-white/85 text-slate-900 disabled:opacity-60"
-            >
-              <Icon3D name="pdf" size={28} />
-              <span>{savingPdf ? 'Đang tạo PDF...' : 'Lưu PDF (.pdf)'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPrintModalOpen(true)}
-              className="btn-glass-secondary min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer bg-white/85 text-slate-900"
-            >
-              <Icon3D name="print" size={28} />
-              <span>In phiếu (BT / Wi-Fi)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFilePrintOpen(true)}
-              className="btn-glass-secondary min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer bg-white/85 text-slate-900"
-            >
-              <Icon3D name="pdf" size={28} />
-              <span>Chọn file để in</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSaveJpg}
-              disabled={savingJpg}
-              className="btn-glass-3d min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              <Icon3D name="camera" size={28} />
-              <span>{savingJpg ? 'Đang chụp JPG...' : 'Lưu đơn JPG'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-glass-secondary min-h-[42px] px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer bg-white/85 text-slate-900"
-            >
-              Đóng
+          <div className="flex justify-end">
+            <button type="button" onClick={() => setFilePrintOpen(true)} className="btn-glass-secondary min-h-[34px] px-3 text-[11px] font-bold">
+              Chọn file khác để in
             </button>
           </div>
-
 
 
           {savedPdfName && (
