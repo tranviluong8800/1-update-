@@ -194,6 +194,7 @@ internal object NativeCloudSyncScheduler {
     private const val UNIQUE_PERIODIC = "viluong-native-firestore-periodic"
     private const val UNIQUE_NOW = "viluong-native-firestore-now"
 
+    @JvmStatic
     fun schedule(context: Context) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -207,6 +208,7 @@ internal object NativeCloudSyncScheduler {
         syncNow(context)
     }
 
+    @JvmStatic
     fun syncNow(context: Context) {
         val request = OneTimeWorkRequestBuilder<NativeFirebaseSyncWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
