@@ -3086,15 +3086,20 @@ export async function nativeControlMusicPlayback(
 export async function nativeOpenVideoPlayer(options: {
   url: string; title: string; artist?: string; mimeType?: string;
 }): Promise<{ ok: boolean; error?: string }> {
-  if (!isNativeAndroid() || !ViLuongBridge?.openNativeVideoPlayer) {
-    return { ok: false, error: 'Trình phát Media3 native chỉ khả dụng trong APK Android.' };
-  }
-  try {
-    const result = await ViLuongBridge.openNativeVideoPlayer(options);
-    return { ok: Boolean(result?.ok), error: result?.error };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
-  }
+  // Video starts must share the exact same serialized command lane as music
+  // starts and transport controls. Otherwise a late video start can overtake
+  // a newer music/Stop command and leave the service playing the wrong item.
+  return runNativeMusicOperation(async () => {
+    if (!isNativeAndroid() || !ViLuongBridge?.openNativeVideoPlayer) {
+      return { ok: false, error: 'Trình phát Media3 native chỉ khả dụng trong APK Android.' };
+    }
+    try {
+      const result = await ViLuongBridge.openNativeVideoPlayer(options);
+      return { ok: Boolean(result?.ok), error: result?.error };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+    }
+  });
 }
 
 export async function nativeSetVideoTranslationSettings(options: {
