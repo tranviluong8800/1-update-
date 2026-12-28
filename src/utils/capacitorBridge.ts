@@ -1287,6 +1287,17 @@ export async function nativeLookupContactPhone(
   }
 }
 
+export async function nativeGetRecentNotifications() {
+  if (!isNativeAndroid() || !ViLuongBridge?.getRecentNativeNotifications) return [];
+  try {
+    const result = await ViLuongBridge.getRecentNativeNotifications();
+    return Array.isArray(result?.items) ? result.items : [];
+  } catch (error) {
+    console.warn('[VL-NOTIFICATION-HISTORY] Could not read native notification history', error);
+    return [];
+  }
+}
+
 export async function nativeRequestWriteContactsPermission(): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.requestWriteContactsPermission) return false;
   try {
