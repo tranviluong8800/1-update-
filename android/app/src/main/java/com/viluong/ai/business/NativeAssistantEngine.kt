@@ -344,7 +344,8 @@ internal object NativeAssistantEngine {
         for (slot in candidates) {
             try {
                 val answer = requestProvider(slot, history, activeSystemPrompt)
-                if (answer.isNotBlank()) return answer
+                val normalizedReply = NativeAssistantResponseParser.parse(answer).optString("reply").trim()
+                if (normalizedReply.isNotBlank()) return normalizedReply
                 failures.add("${slot.optString("label", slot.optString("provider"))}: phản hồi rỗng")
             } catch (error: Throwable) {
                 val label = slot.optString("label", slot.optString("provider", "AI"))
