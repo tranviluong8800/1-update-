@@ -43,6 +43,10 @@ assert.ok(setter.includes('startedOk = false;'),
   'A background start that cannot legally promote microphone FGS must return failure to the caller.');
 assert.ok(setter.includes('Cần mở ứng dụng để Android cấp quyền chạy dịch vụ Microphone nền.'),
   'The user must receive an honest explanation instead of a false enabled state.');
+assert.ok(setter.includes('Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE\n                && !ViLuongBridgePlugin.isAppInForeground()'),
+  'A missing service must not be created as a microphone FGS from a hidden app on Android 14+.');
+assert.ok(setter.includes('Android chưa cho phép khởi động Microphone nền từ ứng dụng đang ẩn.'),
+  'The hidden-app start must return an actionable error instead of reporting success.');
 
 const reconcileStart = service.indexOf('public static void reconcileBackgroundService');
 const reconcileEnd = service.indexOf('\n    public static JSONObject getBackgroundAssistantStatusJson', reconcileStart);
