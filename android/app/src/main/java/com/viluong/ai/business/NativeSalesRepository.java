@@ -530,6 +530,8 @@ public final class NativeSalesRepository {
             dao.clearInventory(uid); dao.insertInventory(inventoryRows);
             dao.insertRecords(rawRows);
         });
+        try { NativeDriveSyncScheduler.requestSync(NativeBusinessDatabase.applicationContext()); }
+        catch (Throwable error) { android.util.Log.w("ViLuongDriveSync", "Room save completed; background backup enqueue deferred.", error); }
     }
 
     private void appendDeletionSnapshot(String uid, List<NativeRecordEntity> rawRows,
