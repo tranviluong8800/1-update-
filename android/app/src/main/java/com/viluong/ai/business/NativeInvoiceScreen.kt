@@ -354,7 +354,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                             }
                             Text("Khổ giấy", color = TextMuted, fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                listOf("58mm", "80mm", "110mm", "A4", "A5").forEach { size ->
+                                listOf("58mm", "80mm", "110mm", "A4", "A5", "A6", "A7").forEach { size ->
                                     FilterChip(selected = paperSize == size, onClick = {
                                         paperSize = size
                                         templateId = when (size) {
