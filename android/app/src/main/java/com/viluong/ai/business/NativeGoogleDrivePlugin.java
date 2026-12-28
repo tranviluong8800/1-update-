@@ -125,6 +125,8 @@ public class NativeGoogleDrivePlugin extends Plugin {
             result.put("expiresAt", expiry);
             result.put("accountUid", cleanUid);
             call.resolve(result);
+            NativeDriveSyncScheduler.schedulePeriodic(getContext());
+            NativeDriveSyncScheduler.requestSync(getContext());
         } catch (Exception error) {
             call.reject("Không thể lưu Google token trong Android Keystore: " + error.getMessage(), error);
         }
