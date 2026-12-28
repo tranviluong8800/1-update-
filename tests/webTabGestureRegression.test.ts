@@ -10,7 +10,7 @@ assert.match(app, /handleSelectTab\(tabs\[nextIndex\]\.id\)/, 'Native swipes mus
 assert.match(browser, /Math\.abs\(dx\) >= 64f \* density && Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.25f/, 'Only deliberate horizontal swipes qualify for app navigation.');
 assert.match(browser, /tabSwipeStartX > edgeGuard && tabSwipeStartX < width - edgeGuard/, 'System gesture edges must remain excluded.');
 assert.match(browser, /window\.__vlCanSwitchTab\(/, 'The webpage must decide whether it retains horizontal swipes.');
-assert.match(browser, /st\.overflowX === 'auto' \|\| st\.overflowX === 'scroll'/, 'Horizontal scroll containers must retain available swipes.');
+assert.match(browser, /st\.overflowX==='auto'\|\|st\.overflowX==='scroll'/, 'Horizontal scroll containers must retain available swipes.');
 assert.match(browser, /dx < 0 && n\.scrollLeft < max-3/, 'A carousel that can still scroll left must retain the swipe.');
 assert.match(browser, /dx > 0 && n\.scrollLeft > 3/, 'A carousel that can still scroll right must retain the swipe.');
 assert.match(activity, /if \(EmbeddedBrowserManager\.getInstance\(\)\.goBackSyncState\(\)\) \{\s*return;/, 'Android Back must be routed through the embedded browser.');
