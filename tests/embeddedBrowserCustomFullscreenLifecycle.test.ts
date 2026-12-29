@@ -14,8 +14,8 @@ assert.match(nativeBrowser,
   /showCustomViewInternal\(view, requestedOrientation, callback\)/,
   'Both WebChromeClient fullscreen overloads must use the same custom-view lifecycle.');
 assert.match(nativeBrowser,
-  /targetOrientation = ActivityInfo\.SCREEN_ORIENTATION_LANDSCAPE[\s\S]*?previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\)[\s\S]*?act\.setRequestedOrientation\(targetOrientation\)/,
-  'Fullscreen without an orientation hint must force landscape even when system auto-rotate is disabled.');
+  /previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\)[\s\S]*?targetOrientation = requestedOrientation[\s\S]*?SCREEN_ORIENTATION_SENSOR_LANDSCAPE[\s\S]*?mainHandler\.post\(\(\) -> \{[\s\S]*?act\.setRequestedOrientation\(targetOrientation\)/,
+  'Fullscreen must save orientation, select sensor landscape when no hint exists, and rotate only after the custom surface is attached.');
 assert.match(nativeBrowser,
   /if \(customViewRequestedOrientationSaved\)[\s\S]*?act\.setRequestedOrientation\(restoreOrientation\)/,
   'The Activity orientation must be restored when the custom video surface exits.');
@@ -31,6 +31,13 @@ assert.match(nativeBrowser,
 assert.match(nativeBrowser,
   /previousContentRoot\.setPadding\([\s\S]*?previousFullscreenContentPaddingBottom/,
   'The original content padding must be restored after fullscreen exit.');
+
+assert.match(nativeBrowser,
+  /container\.setFitsSystemWindows\(false\)[\s\S]*?view\.setFitsSystemWindows\(false\)/,
+  'Fullscreen container and Chromium custom surface must not inherit stale system-window fitting.');
+assert.match(nativeBrowser,
+  /current\.width != ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?current\.height != ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?view\.setLayoutParams/,
+  'The custom surface must be restored to MATCH_PARENT on every fullscreen layout change.');
 
 assert.match(nativeBrowser,
   /container\.addOnLayoutChangeListener\([\s\S]*?view\.requestLayout\(\)[\s\S]*?ViewCompat\.requestApplyInsets\(view\)/,
