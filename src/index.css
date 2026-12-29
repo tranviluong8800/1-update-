@@ -1743,3 +1743,52 @@ body.vl-video-fullscreen-active .app-canvas > main.app-main-scroll-region {
     bottom: calc(var(--vl-bottom-nav-height, 110px) + 12px) !important;
   }
 }
+
+
+/* One Play fullscreen controls: compact MX Player-style seek bar and control dock. */
+.vl-video-fullscreen-shell [data-vl-oneplay-controls] {
+  padding-top: 12px !important;
+  padding-bottom: max(5px, env(safe-area-inset-bottom)) !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+.vl-video-fullscreen-shell [data-vl-oneplay-controls] input[type="range"] {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  height: 3px !important;
+  min-height: 3px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: rgba(255,255,255,.38) !important;
+  accent-color: #fff !important;
+}
+.vl-video-fullscreen-shell [data-vl-oneplay-controls] input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px !important;
+  border-radius: 999px !important;
+  background: rgba(255,255,255,.48) !important;
+}
+.vl-video-fullscreen-shell [data-vl-oneplay-controls] input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  width: 10px !important;
+  height: 10px !important;
+  margin-top: -3.5px !important;
+  border: 1px solid rgba(255,255,255,.95) !important;
+  border-radius: 50% !important;
+  background: #fff !important;
+  box-shadow: 0 1px 5px rgba(0,0,0,.45) !important;
+}
+.vl-video-fullscreen-shell [data-vl-oneplay-controls] input[type="range"]::-moz-range-track {
+  height: 3px !important;
+  border-radius: 999px !important;
+  background: rgba(255,255,255,.48) !important;
+}
+.vl-video-fullscreen-shell [data-vl-oneplay-controls] input[type="range"]::-moz-range-thumb {
+  width: 10px !important;
+  height: 10px !important;
+  border: 1px solid rgba(255,255,255,.95) !important;
+  border-radius: 50% !important;
+  background: #fff !important;
+  box-shadow: 0 1px 5px rgba(0,0,0,.45) !important;
+}
