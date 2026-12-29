@@ -528,6 +528,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
       return () => { cancelled = true; };
     } else if (track.youtubeVideoId) {
       // YouTube IFrame music remains available on non-Android web builds only.
+      // Background playback remains subject to YouTube's platform restrictions; do not promise unrestricted IFrame background playback.
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
       ytStartupTimer = window.setTimeout(() => {
