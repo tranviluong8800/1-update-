@@ -13,11 +13,11 @@ assert.match(source,
 assert.match(source,
   /if \(hiddenForMediaFullscreen\) orbView\.stopAnimationLoop\(\)[\s\S]*?else orbView\.startAnimationLoop\(\)/,
   'Reattaching an existing overlay must not restart animation during fullscreen video.');
+assert.doesNotMatch(source,
+  /MIN_ANIMATION_INVALIDATE_INTERVAL_MS|lastFrameInvalidateUptimeMs/,
+  'The assistant Liquid Glass animation must not be throttled to a lower frame rate.');
 assert.match(source,
-  /MIN_ANIMATION_INVALIDATE_INTERVAL_MS = 33L/,
-  'The decorative orb must cap custom Canvas invalidations at approximately 30 fps.');
-assert.match(source,
-  /now - lastFrameInvalidateUptimeMs[\s\S]*?postInvalidateOnAnimation\(\)/,
-  'The animation loop must throttle redraws instead of invalidating on every display tick.');
+  /loopAnimator\.addUpdateListener\(anim -> \{[\s\S]*?phase = \(float\) anim\.getAnimatedValue\(\)[\s\S]*?smoothLevel \+=[\s\S]*?invalidate\(\);/,
+  'The full Liquid Glass animation must continue invalidating at the original animator frame rate.');
 
 console.log('Assistant overlay rendering budget regression: all assertions passed.');
