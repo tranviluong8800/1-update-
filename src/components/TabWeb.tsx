@@ -1568,7 +1568,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               )}
             </div>
 
-            <div data-vl-video-controls-bottom="true" data-vl-oneplay-controls="true" className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-[#081638]/98 via-[#18265f]/80 to-transparent px-3 pb-3 pt-12 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : 'relative mt-2 overflow-hidden rounded-[22px] border border-white/65 bg-gradient-to-br from-white/75 via-sky-50/65 to-violet-100/70 p-3 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,.85),0_8px_24px_rgba(59,76,190,.12)] backdrop-blur-2xl'}>
+            <div data-vl-video-controls-bottom="true" data-vl-oneplay-controls="true" className={videoPopupCollapsed ? 'hidden' : videoFullscreen ? `absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/90 via-slate-950/55 to-transparent px-3 pb-[calc(env(safe-area-inset-bottom)+8px)] pt-8 transition-opacity duration-300 ${videoFullscreenControlsVisible ? 'opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}` : 'relative mt-2 overflow-hidden rounded-[22px] border border-white/65 bg-gradient-to-br from-white/75 via-sky-50/65 to-violet-100/70 p-3 text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,.85),0_8px_24px_rgba(59,76,190,.12)] backdrop-blur-2xl'}>
               <div
                 onPointerDown={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
                 onPointerUp={() => endVideoControlsInteraction()}
@@ -1577,6 +1577,59 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 onTouchStart={() => { if (videoFullscreen) beginVideoControlsInteraction(); }}
                 onTouchEnd={() => endVideoControlsInteraction()}
               >
+                {videoFullscreen ? (
+                  <div className="w-full space-y-1.5 text-white">
+                    <div className="flex items-center gap-2 text-[11px] font-semibold tabular-nums">
+                      <span className="w-10 shrink-0 text-left">{formatMediaClock(video.currentTimeSec)}</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={video.durationSec ?? 0}
+                        step={0.5}
+                        value={video.durationSec ? Math.min(videoSeekDraft ?? video.currentTimeSec, video.durationSec) : 0}
+                        disabled={!video.durationSec}
+                        onPointerDown={(event) => { event.stopPropagation(); beginVideoControlsInteraction(); setVideoSeekDraft(video.currentTimeSec); }}
+                        onTouchStart={(event) => event.stopPropagation()}
+                        onChange={(event) => { const next = Number(event.target.value); setVideoSeekDraft(next); seekVideoTo(next); }}
+                        onPointerUp={(event) => { event.stopPropagation(); setVideoSeekDraft(null); endVideoControlsInteraction(); }}
+                        onPointerCancel={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }}
+                        onBlur={() => { setVideoSeekDraft(null); endVideoControlsInteraction(); }}
+                        aria-label="Thanh tiến trình video"
+                        className="h-1 min-w-0 flex-1 cursor-pointer rounded-full accent-white"
+                      />
+                      <span className="w-10 shrink-0 text-right">{formatMediaClock(video.durationSec)}</span>
+                    </div>
+                    <div className="flex min-h-9 items-center justify-end gap-2.5">
+                      <button type="button" onClick={() => seekVideoTo(Math.max(0, video.currentTimeSec - 10))} aria-label="Lùi 10 giây" title="Lùi 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">−10</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => prevVideoTrack()} aria-label="Video trước" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipBack className="h-4 w-4" /></button>
+                      <button type="button" disabled={video.isLoading} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.preventDefault(); event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? "Tạm dừng video" : "Phát video"} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/15 text-white shadow-sm active:bg-white/30 disabled:opacity-60">{video.isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}</button>
+                      <button type="button" disabled={!hasMultipleVideo} onClick={() => nextVideoTrack()} aria-label="Video tiếp theo" className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95 disabled:opacity-40"><SkipForward className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => seekVideoTo(Math.min(video.durationSec || video.currentTimeSec + 10, video.currentTimeSec + 10))} aria-label="Tiến 10 giây" title="Tiến 10 giây" className="flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[11px] font-bold text-white/95 active:bg-white/20">+10</button>
+                      <label className="flex h-8 items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-bold text-white">
+                        <span className="sr-only">Tốc độ phát</span>
+                        <select value={videoPlaybackRate} onPointerDown={(event) => event.stopPropagation()} onChange={(event) => applyVideoPlaybackRate(Number(event.target.value))} aria-label="Tốc độ phát video" className="max-w-[58px] bg-transparent text-white outline-none">
+                          {availableVideoPlaybackRates.map((rate) => <option key={rate} value={rate} className="bg-slate-900 text-white">{rate.toFixed(2).replace(/0$/, '')}x</option>)}
+                        </select>
+                      </label>
+                      <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => {
+                        const nextMuted = !(videoMuted || savedVolume <= 0);
+                        if (nextMuted) {
+                          if (savedVolume > 0) videoLastAudibleVolumeRef.current = savedVolume;
+                          videoMutedRef.current = true;
+                          setVideoMuted(true);
+                          audioTaskManager.setUserMediaVolume(0);
+                        } else {
+                          const restored = Math.max(0, Math.min(100, Math.round(videoLastAudibleVolumeRef.current)));
+                          videoMutedRef.current = false;
+                          setVideoMuted(false);
+                          audioTaskManager.setUserMediaVolume(restored);
+                        }
+                      }} aria-label={videoMuted || savedVolume <= 0 ? "Bật tiếng video" : "Tắt tiếng video"} title={videoMuted || savedVolume <= 0 ? "Bật tiếng" : "Tắt tiếng"} className="flex h-8 w-8 items-center justify-center rounded-lg text-white/95">{videoMuted || savedVolume <= 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+
             <div className="px-1 pt-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -1682,6 +1735,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                 <button type="button" onClick={() => void openChannelInExternal('video', 'youtube')} className="rounded-full border border-cyan-100/30 bg-white/10 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg backdrop-blur-xl"><ExternalLink className="mr-1 inline h-3 w-3" />Mở trên YouTube</button>
               </div>
             )}
+                  </>
+                )}
               </div>
             </div>
           </VideoPlayerSurface>
