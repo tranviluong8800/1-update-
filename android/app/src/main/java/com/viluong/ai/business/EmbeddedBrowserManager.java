@@ -1485,12 +1485,63 @@ public final class EmbeddedBrowserManager {
         return wv;
     }
 
-    private void applyBoundsInternal(int x, int y, int width, int height) {
-        boundX = Math.max(0, x);
-        boundY = Math.max(0, y);
-        boundWidth = Math.max(0, width);
-        boundHeight = Math.max(0, height);
+    private void applyBoundsInternal(Activity activity, double x, double y,
+                                     double width, double height, double pixelRatio) {
         if (webView == null) return;
+        ViewGroup parent = webView.getParent() instanceof ViewGroup
+            ? (ViewGroup) webView.getParent()
+            : null;
+        WebView appWebView = null;
+        try {
+            if (activity instanceof MainActivity && ((MainActivity) activity).getBridge() != null) {
+                appWebView = ((MainActivity) activity).getBridge().getWebView();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (parent == null || appWebView == null || width <= 0.5d || height <= 0.5d) {
+            boundWidth = 0;
+            boundHeight = 0;
+            webView.setVisibility(View.GONE);
+            return;
+        }
+
+        int[] webLocation = new int[2];
+        int[] parentLocation = new int[2];
+        appWebView.getLocationOnScreen(webLocation);
+        parent.getLocationOnScreen(parentLocation);
+
+        float scale = (float) pixelRatio;
+        if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
+            scale = activity.getResources().getDisplayMetrics().density;
+        }
+
+        // The DOMRect belongs to the Capacitor WebView's viewport, not the
+        // android.R.id.content origin. Translate through screen coordinates and
+        // remove the root's actual position/padding (status bar, cutout, insets).
+        int requestedLeft = Math.round(
+            webLocation[0] - parentLocation[0] - parent.getPaddingLeft() + (float) x * scale
+        );
+        int requestedTop = Math.round(
+            webLocation[1] - parentLocation[1] - parent.getPaddingTop() + (float) y * scale
+        );
+        int requestedWidth = Math.max(1, Math.round((float) width * scale));
+        int requestedHeight = Math.max(1, Math.round((float) height * scale));
+
+        // A stale or transient DOM measurement must never let the native sibling
+        // cover browser chrome or escape the app content root.
+        int availableWidth = Math.max(0, parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight());
+        int availableHeight = Math.max(0, parent.getHeight() - parent.getPaddingTop() - parent.getPaddingBottom());
+        if (availableWidth <= 0 || availableHeight <= 0) {
+            boundWidth = 0;
+            boundHeight = 0;
+            webView.setVisibility(View.GONE);
+            return;
+        }
+        boundX = Math.max(0, Math.min(requestedLeft, availableWidth));
+        boundY = Math.max(0, Math.min(requestedTop, availableHeight));
+        boundWidth = Math.max(0, Math.min(requestedWidth, availableWidth - boundX));
+        boundHeight = Math.max(0, Math.min(requestedHeight, availableHeight - boundY));
+
         ViewGroup.LayoutParams rawLp = webView.getLayoutParams();
         if (rawLp instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rawLp;
@@ -1501,8 +1552,6 @@ public final class EmbeddedBrowserManager {
             webView.setLayoutParams(lp);
         }
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
-            // Bounds updates from the covered React tree cannot reveal the browser.
-            // Only the Native Shell's explicit host may display the same WebView.
             webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
@@ -2269,7 +2318,7 @@ public final class EmbeddedBrowserManager {
         });
     }
 
-    public boolean open(Activity activity, String rawUrl, int x, int y, int width, int height) {
+    public boolean open(Activity activity, String rawUrl, double x, double y, double width, double height, double pixelRatio) {
         if (nativeShellBrowserActive) return false;
         String safeUrl = normalizeSafeWebUrl(rawUrl);
         if (activity == null || activity.isFinishing() || safeUrl == null) {
@@ -2279,7 +2328,7 @@ public final class EmbeddedBrowserManager {
             try {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 WebView wv = ensureWebView(activity);
-                applyBoundsInternal(x, y, width, height);
+                applyBoundsInternal(activity, x, y, width, height, pixelRatio);
                 setVisibilityInternal(true);
                 if (!safeUrl.equals(currentUrl)) {
                     currentUrl = safeUrl;
@@ -2295,13 +2344,16 @@ public final class EmbeddedBrowserManager {
         return true;
     }
 
-    public void setBounds(int x, int y, int width, int height, boolean visible) {
+    public void setBounds(Activity activity, double x, double y, double width, double height,
+                          double pixelRatio, boolean visible) {
         mainHandler.post(() -> {
             try {
                 if (nativeShellBrowserActive) return;
-                applyBoundsInternal(x, y, width, height);
+                applyBoundsInternal(activity, x, y, width, height, pixelRatio);
                 setVisibilityInternal(visible);
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongWebView", "Could not apply native browser viewport bounds", error);
+                if (webView != null) webView.setVisibility(View.GONE);
             }
         });
     }
