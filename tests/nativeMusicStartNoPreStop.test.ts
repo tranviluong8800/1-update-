@@ -47,7 +47,8 @@ assert.ok(bridge.includes('nativeOpenVideoPlayer('), 'TypeScript exposes native 
 assert.ok(bridge.includes("'nativeMediaState'"), 'TypeScript registers the shared media state event.');
 
 assert.ok(activity.includes('setPlaybackSpeed(2f)'), 'Long press switches to 2x.');
-assert.ok(activity.includes('setPlaybackSpeed(1f)'), 'Release restores 1x.');
+assert.ok(activity.includes('downPlaybackSpeed = controller == null ? 1f : controller.getPlaybackParameters().speed'), 'Long press snapshots the existing playback speed.');
+assert.ok(activity.includes('controller.setPlaybackSpeed(downPlaybackSpeed)'), 'Release restores the speed that was active before long press.');
 assert.ok(activity.includes('setWindowBrightness(value)'), 'Left-side swipe adjusts per-window brightness.');
 assert.ok(activity.includes('setStreamVolume(AudioManager.STREAM_MUSIC'), 'Right-side swipe adjusts system media volume.');
 assert.ok(activity.includes('controller.seekTo(previewPositionMs)'), 'Horizontal swipe commits a seek.');
