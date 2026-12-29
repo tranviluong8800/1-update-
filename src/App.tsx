@@ -1417,7 +1417,7 @@ export default function App() {
 
   // Directional navigation: upward content movement hides the bar; downward
   // movement reveals it until the next upward gesture, including at scroll boundaries.
-  const handleBottomNavContentScroll = (event?: Event) => {
+  const handleBottomNavContentScroll = (event?: React.UIEvent<HTMLElement>) => {
     // Native WebView scroll notifications do not identify finger direction.
     // Directional touch gestures are forwarded separately by EmbeddedBrowserManager.
     if (!event) return;
