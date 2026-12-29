@@ -769,41 +769,12 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const video = playerState.video;
   const hasMultipleMusic = music.queue.length > 1;
 
-  const showVisibleYouTubePlayer = Boolean(
-    isNativeAndroid()
-      && playerState.activeChannel === 'music'
-      && music.currentTrack?.youtubeVideoId
-      && music.currentTrack.playableInApp
-      && !music.currentTrack.isSearchOnly
-  );
-
   return (
     <>
-      {/* Audio elements remain mounted for the browser preview path. */}
-      <audio ref={audioRef} preload="none" className="hidden" />
 
-      {/* YouTube requires a visible player surface. Do not create an invisible
-          iframe: Android WebView can otherwise leave voice-started playback
-          stuck before the player reports READY/PLAYING. */}
-      {showVisibleYouTubePlayer ? (
-        <section
-          className="fixed right-3 z-[90] w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-white/20 bg-slate-950/95 shadow-2xl"
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}
-          aria-label="Trình phát nhạc YouTube"
-        >
-          <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-white">
-            <span className="min-w-0 truncate">{music.currentTrack?.title || 'Đang phát nhạc'}</span>
-            <span className="shrink-0 opacity-70">YouTube</span>
-          </div>
-          <div
-            ref={ytHostRef}
-            className="w-full overflow-hidden bg-black"
-            style={{ aspectRatio: '16 / 9' }}
-          />
-        </section>
-      ) : (
-        <div ref={ytHostRef} className="hidden" aria-hidden="true" />
-      )}
+      {/* System MediaSession is the only playback popup; no in-app media capsule. */}
+      {/* Optional Full Music Modal if triggered when navigating isn't wired */}
+
     </>
   );
 };
