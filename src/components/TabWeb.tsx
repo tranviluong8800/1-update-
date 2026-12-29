@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import {
   ExternalLink,
   Download,
@@ -59,6 +60,8 @@ import {
   nativeSetYouTubeSurfaceBounds,
   nextNativeVideoSurfaceLayoutGeneration,
   isNativeAndroid,
+  nativeOpenSiluBrowser,
+  supportsNativeSiluBrowser,
 } from '../utils/capacitorBridge';
 import {
   AssistantMiniBrowser,
@@ -142,6 +145,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
   const [videoQualityNote, setVideoQualityNote] = useState('');
   const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
   const [availableVideoPlaybackRates, setAvailableVideoPlaybackRates] = useState<number[]>([1]);
+  const [nativeSiluActivityActive, setNativeSiluActivityActive] = useState(false);
+  const nativeSiluLaunchRequestedRef = useRef(false);
   const videoLongPressRef = useRef<{ timer: number; activated: boolean; previousRate: number } | null>(null);
   const videoFullscreenHideTimerRef = useRef<number | null>(null);
   // Keep fullscreen controls visible for the entire duration of an active drag.
@@ -430,10 +435,47 @@ export const TabWeb: React.FC<TabWebProps> = ({
     };
   }, [isTabActive]);
 
-  // Assistant movie sessions must never auto-open the legacy embedded browser.
-  // This also protects older navigation callers that still enter Tab Web.
+  // SiLu Browser is the primary native Android browser. Keep the React browser
+  // only as the web/PWA fallback; it is not rendered in the Android APK.
   useEffect(() => {
-    if (isTabActive && !showMiniBrowser && !assistantMovieSessionActive) {
+    if (!supportsNativeSiluBrowser()) return;
+    let disposed = false;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+    void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      setNativeSiluActivityActive(!isActive);
+    }).then((handle) => {
+      if (disposed) void handle.remove();
+      else appStateHandle = handle;
+    }).catch(() => {
+      // Keep the explicit browser launch button available if lifecycle events fail.
+    });
+    return () => {
+      disposed = true;
+      if (appStateHandle) void appStateHandle.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!supportsNativeSiluBrowser()) return;
+    if (!isTabActive) {
+      nativeSiluLaunchRequestedRef.current = false;
+      setNativeSiluActivityActive(false);
+      return;
+    }
+    if (assistantMovieSessionActive || nativeSiluLaunchRequestedRef.current) return;
+    nativeSiluLaunchRequestedRef.current = true;
+    setNativeSiluActivityActive(true);
+    void nativeOpenSiluBrowser('').then((opened) => {
+      if (!opened) {
+        nativeSiluLaunchRequestedRef.current = false;
+        setNativeSiluActivityActive(false);
+      }
+    });
+  }, [isTabActive, assistantMovieSessionActive]);
+
+  // On web/PWA, preserve the original embedded-browser fallback.
+  useEffect(() => {
+    if (!supportsNativeSiluBrowser() && isTabActive && !showMiniBrowser && !assistantMovieSessionActive) {
       onOpenMiniBrowser();
     }
   }, [isTabActive, showMiniBrowser, assistantMovieSessionActive, onOpenMiniBrowser]);
@@ -1402,6 +1444,25 @@ export const TabWeb: React.FC<TabWebProps> = ({
               <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
             </div>
           )}
+          {isNativeAndroid() && videoTrack.youtubeVideoId ? (
+            <section className="app-card flex flex-col items-center gap-3 p-5 text-center">
+              <div className="text-base font-black">Video YouTube</div>
+              <p className="max-w-md text-sm opacity-75">
+                Video YouTube trên Android được phát bằng ứng dụng YouTube chính thức.
+                Phát nền tuân theo gói Premium và cài đặt của tài khoản YouTube.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `https://www.youtube.com/watch?v=${encodeURIComponent(videoTrack.youtubeVideoId || '')}`;
+                  void openDeepLink(url, url);
+                }}
+                className="btn-glass-3d min-h-[42px] rounded-full px-5 text-sm font-extrabold"
+              >
+                Mở video trong YouTube
+              </button>
+            </section>
+          ) : (
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
@@ -1671,6 +1732,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               </div>
             </div>
           </VideoPlayerSurface>
+          )}
         </>
       )}
 
@@ -1866,24 +1928,51 @@ export const TabWeb: React.FC<TabWebProps> = ({
       )}
 
       {/* ======================== 4. TRÌNH DUYỆT WEB TOÀN MÀN HÌNH (MẶC ĐỊNH) ======================== */}
-      <AssistantMiniBrowser
-        ref={miniBrowserRef}
-        open={showMiniBrowser}
-        isTabActive={isTabActive}
-        fullScreenMode
-        bottomNavHidden={bottomNavHidden}
-        onFullScreenChange={onBrowserFullScreenChange}
-        disableBackHandler={assistantMovieSessionActive}
-        onContentScroll={onUserScroll}
-        onClose={onCloseMiniBrowser}
-        onStatusToast={(msg) =>
-          showFloatingToast({
-            severity: 'info',
-            title: 'Trình duyệt Web',
-            message: msg,
-          })
-        }
-      />
+      {supportsNativeSiluBrowser() ? (
+        <section className="app-card flex flex-col items-center gap-3 p-6 text-center">
+          <div className="text-lg font-black">SiLu Browser · Native Android</div>
+          <p className="max-w-md text-sm opacity-75">
+            Trình duyệt SiLu đã được tích hợp vào Vĩ Lương BUSINESS. Khi quay lại ứng dụng,
+            chạm nút bên dưới để mở lại trình duyệt.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              nativeSiluLaunchRequestedRef.current = true;
+              setNativeSiluActivityActive(true);
+              void nativeOpenSiluBrowser('').then((opened) => {
+                if (!opened) {
+                  nativeSiluLaunchRequestedRef.current = false;
+                  setNativeSiluActivityActive(false);
+                  showFloatingToast({ severity: 'warning', title: 'SiLu Browser', message: 'Không mở được trình duyệt native.' });
+                }
+              });
+            }}
+            className="btn-glass-3d min-h-[44px] rounded-full px-5 text-sm font-extrabold"
+          >
+            {nativeSiluActivityActive ? 'Đang mở SiLu Browser…' : 'Mở SiLu Browser'}
+          </button>
+        </section>
+      ) : (
+        <AssistantMiniBrowser
+          ref={miniBrowserRef}
+          open={showMiniBrowser}
+          isTabActive={isTabActive}
+          fullScreenMode
+          bottomNavHidden={bottomNavHidden}
+          onFullScreenChange={onBrowserFullScreenChange}
+          disableBackHandler={assistantMovieSessionActive}
+          onContentScroll={onUserScroll}
+          onClose={onCloseMiniBrowser}
+          onStatusToast={(msg) =>
+            showFloatingToast({
+              severity: 'info',
+              title: 'Trình duyệt Web',
+              message: msg,
+            })
+          }
+        />
+      )}
     </div>
   );
 };

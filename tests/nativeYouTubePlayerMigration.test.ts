@@ -42,10 +42,14 @@ assert.ok(tabWeb.includes('!nativeVideoActivityActive'));
 assert.ok(tabWeb.includes('MainActivity-owned PiP still needs the active surface'));
 assert.ok(bridge.includes('nativeVideoSurfaceView.setVisibility(View.GONE)'));
 
-// The Android React hook must route YouTube IDs to the native host, not load the JS API in React.
+// Android YouTube is handed to the official app; Vĩ Lương does not extract streams
+// or keep the previous in-app YouTube WebView player active.
 assert.ok(engine.includes('isNativeAndroid() && track.youtubeVideoId'));
-assert.ok(engine.includes('nativeStartYouTubePlayer'));
-assert.ok(engine.includes('nativeControlYouTubePlayer'));
+assert.ok(engine.includes('nativeOpenOfficialAppOrWeb'));
+assert.ok(engine.includes('com.google.android.youtube'));
+assert.ok(engine.includes('externalYouTubeRef'));
+assert.ok(!engine.includes('nativeStartYouTubePlayer'));
+assert.ok(!engine.includes('nativeControlYouTubePlayer'));
 assert.ok(tabWeb.includes('nativeSetYouTubeSurfaceBounds'));
 
 // The existing React UI and direct-media Media3 path remain present.

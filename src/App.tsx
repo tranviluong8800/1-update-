@@ -74,6 +74,8 @@ import {
   nativeRequestWriteContactsPermission,
   nativeSyncCustomerToPhoneContacts,
   nativeOpenZalo,
+  nativeOpenSiluBrowser,
+  supportsNativeSiluBrowser,
   nativeGetPocketDetectionState,
   nativeGetRecentNativeNotifications,
   nativeReplayLastNotificationTenTimes,
@@ -7449,6 +7451,13 @@ export default function App() {
               assistantMediaSafeMode={assistantMediaSafeMode}
               showMiniBrowser={showMiniBrowser}
               onOpenMiniBrowser={(q) => {
+                if (supportsNativeSiluBrowser()) {
+                  const target = q
+                    ? `https://www.google.com/search?q=${encodeURIComponent(q)}`
+                    : '';
+                  void nativeOpenSiluBrowser(target);
+                  return;
+                }
                 setShowMiniBrowser(true);
                 if (q) {
                   miniBrowserRef.current?.dispatchAction({

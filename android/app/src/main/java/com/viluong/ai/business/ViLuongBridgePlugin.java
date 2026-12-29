@@ -7428,9 +7428,9 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void openSiluBrowser(PluginCall call) {
         String rawUrl = call.getString("url", "").trim();
-        Uri uri = Uri.parse(rawUrl);
-        String scheme = uri.getScheme();
-        if (uri.getHost() == null || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
+        Uri uri = rawUrl.isEmpty() ? null : Uri.parse(rawUrl);
+        String scheme = uri == null ? null : uri.getScheme();
+        if (!rawUrl.isEmpty() && (uri.getHost() == null || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)))) {
             JSObject invalid = new JSObject();
             invalid.put("opened", false);
             invalid.put("error", "SiLu Browser chỉ mở địa chỉ HTTP/HTTPS hợp lệ.");
@@ -7448,7 +7448,7 @@ public class ViLuongBridgePlugin extends Plugin {
         activity.runOnUiThread(() -> {
             try {
                 Intent intent = new Intent(activity, id.silu.browser.SiluBrowserActivity.class);
-                intent.setData(uri);
+                if (uri != null) intent.setData(uri);
                 activity.startActivity(intent);
                 JSObject result = new JSObject();
                 result.put("opened", true);

@@ -2323,9 +2323,9 @@ export function supportsNativeSiluBrowser(): boolean {
   return isNativeAndroid() && Boolean(ViLuongBridge?.openSiluBrowser);
 }
 
-export async function nativeOpenSiluBrowser(url: string): Promise<boolean> {
+export async function nativeOpenSiluBrowser(url: string = ''): Promise<boolean> {
   const safeUrl = String(url || '').trim();
-  if (!supportsNativeSiluBrowser() || !ViLuongBridge?.openSiluBrowser || !/^https?:\/\//i.test(safeUrl)) {
+  if (!supportsNativeSiluBrowser() || !ViLuongBridge?.openSiluBrowser || (safeUrl !== '' && !/^https?:\/\//i.test(safeUrl))) {
     return false;
   }
   try {

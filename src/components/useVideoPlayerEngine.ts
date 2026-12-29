@@ -5,7 +5,7 @@ import {
   MediaPlayerState, nextVideoTrack, subscribeMediaPlayerCommands,
 } from '../services/mediaPlayerStore';
 import { loadYouTubeIframeApi, YTPlayerInstance } from './LiquidMediaPlayer';
-import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStartYouTubePlayer, nativeControlYouTubePlayer, nativeStopYouTubePlayer, getBridge } from '../utils/capacitorBridge';
+import { isNativeAndroid, nativeOpenVideoPlayer, nativeControlMusicPlayback, nativeStopYouTubePlayer, nativeOpenOfficialAppOrWeb, getBridge } from '../utils/capacitorBridge';
 import { reportMediaPlaybackError } from '../services/mediaCrashDiagnostics';
 
 const VIDEO_PLAYBACK_RATES = [1, 1.25, 1.5, 1.75, 2] as const;
@@ -31,7 +31,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
   const isPlayingRef = useRef(false);
   const pauseRequestedByInterruptRef = useRef(false);
   const directNativeVideoRef = useRef(false);
-  const nativeYouTubeSnapshotRef = useRef({ ready: false, playing: false, currentTime: 0, duration: 0, playbackRate: 1, playbackRates: [1] as number[], qualityLevels: [] as string[], quality: 'auto', playerState: -1 });
+  const externalYouTubeRef = useRef(false);
   const configRef = useRef({ savedVolume, videoMuted, videoPlaybackRate });
   configRef.current = { savedVolume, videoMuted, videoPlaybackRate };
   activeTrackRef.current = playerState.video.currentTrack;
@@ -123,136 +123,31 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     const resumeSnapshot = resumeSnapshotRef.current;
     if (isNativeAndroid() && track.youtubeVideoId) {
       let cancelled = false;
-      let listener: { remove: () => Promise<void> } | null = null;
-      const snapshot = nativeYouTubeSnapshotRef.current;
-      snapshot.ready = false;
-      snapshot.playing = false;
-      snapshot.currentTime = resumeSnapshot?.currentTimeSec || 0;
-      snapshot.duration = 0;
-      snapshot.playbackRate = configRef.current.videoPlaybackRate || 1;
-      snapshot.playbackRates = [1];
-      snapshot.qualityLevels = [];
-      snapshot.playerState = -1;
+      stopEngine();
+      void nativeStopYouTubePlayer();
+      externalYouTubeRef.current = true;
       readyRef.current = false;
       isPlayingRef.current = false;
-      const adapter = {
-        playVideo: () => { void nativeControlYouTubePlayer('play'); },
-        pauseVideo: () => { void nativeControlYouTubePlayer('pause'); },
-        stopVideo: () => { void nativeControlYouTubePlayer('stop'); },
-        destroy: () => { void nativeStopYouTubePlayer(); },
-        seekTo: (seconds: number) => { snapshot.currentTime = Math.max(0, seconds); void nativeControlYouTubePlayer('seek', { value: snapshot.currentTime }); },
-        setVolume: (volume: number) => { void nativeControlYouTubePlayer('volume', { value: Math.max(0, Math.min(100, volume)) }); },
-        mute: () => { void nativeControlYouTubePlayer('mute'); },
-        unMute: () => { void nativeControlYouTubePlayer('unmute'); },
-        setPlaybackRate: (rate: number) => { void nativeControlYouTubePlayer('rate', { value: rate }); },
-        getPlaybackRate: () => snapshot.playbackRate,
-        getAvailablePlaybackRates: () => snapshot.playbackRates,
-        getCurrentTime: () => snapshot.currentTime,
-        getDuration: () => snapshot.duration,
-        getAvailableQualityLevels: () => snapshot.qualityLevels,
-        getPlaybackQuality: () => snapshot.quality,
-        setPlaybackQuality: (quality: string) => { void nativeControlYouTubePlayer('quality', { quality }); },
-        getPlayerState: () => snapshot.playerState,
-        getIframe: () => null,
-      } as unknown as YTPlayerInstance;
-      playerRef.current = adapter;
-      const nativeController: MediaPlaybackController = {
-        kind: 'movie',
-        isPlaying: () => snapshot.playing,
-        pauseForInterrupt: () => { pauseRequestedByInterruptRef.current = true; void nativeControlYouTubePlayer('pause'); },
-        resumeFromInterrupt: () => { pauseRequestedByInterruptRef.current = false; void nativeControlYouTubePlayer('play'); },
-        applyEffectiveVolume: applyVolume,
-        stopAndRelease: stopEngine,
-      };
-      audioTaskManager.registerMediaController(nativeController);
-      _updateChannelTelemetry('video', { isLoading: true, isPlaying: false, errorMessage: null });
-      const attachListenerAndStart = async () => {
-        try {
-          const bridge = getBridge();
-          if (!bridge) throw new Error('Không kết nối được Native Android Bridge.');
-          listener = await bridge.addListener('nativeYouTubeState', (data: any) => {
-            if (cancelled || data?.videoId !== track.youtubeVideoId) return;
-            const event = String(data?.event || '');
-            snapshot.currentTime = Math.max(0, Number(data?.currentTime) || 0);
-            snapshot.duration = Math.max(0, Number(data?.duration) || 0);
-            snapshot.playbackRate = Number(data?.playbackRate) || 1;
-            snapshot.playbackRates = Array.isArray(data?.playbackRates) && data.playbackRates.length ? data.playbackRates.map(Number).filter(Number.isFinite) : [1];
-            snapshot.qualityLevels = Array.isArray(data?.qualityLevels) ? data.qualityLevels.map(String) : [];
-            snapshot.quality = String(data?.quality || 'auto');
-            snapshot.playerState = Number.isFinite(Number(data?.playerState)) ? Number(data.playerState) : snapshot.playerState;
-            snapshot.playing = Boolean(data?.playing) || snapshot.playerState === 1;
-            if (event === 'ready') {
-              snapshot.ready = true;
-              readyRef.current = true;
-              const rates = VIDEO_PLAYBACK_RATES.filter((rate) => snapshot.playbackRates.includes(rate));
-              setAvailableVideoPlaybackRates(rates.length ? rates : [1]);
-              setVideoPlaybackRate(snapshot.playbackRate);
-              if (snapshot.duration > 0) _updateChannelTelemetry('video', { durationSec: snapshot.duration });
-              applyVolume(audioTaskManager.getEffectiveMediaVolume());
-              const pendingCommand = pendingPlaybackCommandRef.current;
-              pendingPlaybackCommandRef.current = null;
-              if (pendingCommand === 'pause') adapter.pauseVideo();
-              else if (pendingCommand === 'play') adapter.playVideo();
-              if (resumeSnapshot?.trackId === track.id) resumeSnapshotRef.current = null;
-            } else if (event === 'error') {
-              snapshot.ready = false;
-              readyRef.current = false;
-              const error = new Error('YouTube IFrame native error ' + String(data?.errorCode ?? 'unknown'));
-              reportMediaPlaybackError(error, 'useVideoPlayerEngine.nativeYouTube');
-              audioTaskManager.notifyMediaPlaybackState(false, false);
-              _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: 'YouTube không phát được video này trong WebView Android.' });
-              return;
-            }
-            if (event === 'state' || event === 'ready' || event === 'time') {
-              const state = snapshot.playerState;
-              if (state === 1 || snapshot.playing) {
-                isPlayingRef.current = true;
-                audioTaskManager.notifyMediaPlaybackState(true, false);
-                _updateChannelTelemetry('video', { isPlaying: true, isLoading: false, currentTimeSec: snapshot.currentTime, durationSec: snapshot.duration || undefined, errorMessage: null, endedAtMs: null });
-              } else if (state === 2 || state === 5 || state === -1) {
-                isPlayingRef.current = false;
-                const interrupted = pauseRequestedByInterruptRef.current;
-                pauseRequestedByInterruptRef.current = false;
-                audioTaskManager.notifyMediaPlaybackState(false, !interrupted);
-                _updateChannelTelemetry('video', { isPlaying: false, isLoading: false, currentTimeSec: snapshot.currentTime, durationSec: snapshot.duration || undefined });
-              } else if (state === 3) {
-                _updateChannelTelemetry('video', { isLoading: true, currentTimeSec: snapshot.currentTime, durationSec: snapshot.duration || undefined });
-              } else if (state === 0) {
-                isPlayingRef.current = false;
-                audioTaskManager.notifyMediaPlaybackState(false, false);
-                const current = getMediaPlayerState().video;
-                if (current.queue.length > 1 && current.currentIndex < current.queue.length - 1) {
-                  _updateChannelTelemetry('video', { isPlaying: false, isLoading: false });
-                  nextVideoTrack();
-                } else markChannelPlaybackEnded('video');
-              }
-            }
-            if (event === 'rate') setVideoPlaybackRate(snapshot.playbackRate);
-          });
-          const startResult = await nativeStartYouTubePlayer({
-            videoId: track.youtubeVideoId!,
-            autoplay: pendingPlaybackCommandRef.current !== 'pause',
-            volume: audioTaskManager.getEffectiveMediaVolume(),
-            muted: configRef.current.videoMuted,
-            playbackRate: configRef.current.videoPlaybackRate,
-            startSeconds: resumeSnapshot?.trackId === track.id ? resumeSnapshot.currentTimeSec : 0,
-          });
-          if (!cancelled && !startResult.ok) {
-            throw new Error(startResult.error || 'Không mở được YouTube Native WebView.');
-          }
-        } catch (error) {
-          if (cancelled) return;
-          reportMediaPlaybackError(error, 'useVideoPlayerEngine.nativeYouTube.start');
-          _updateChannelTelemetry('video', { isLoading: false, isPlaying: false, errorMessage: error instanceof Error ? error.message : 'Không khởi chạy được YouTube Native WebView.' });
-        }
-      };
-      void attachListenerAndStart();
+      pendingPlaybackCommandRef.current = null;
+      const youtubeUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtubeVideoId)}`;
+      _updateChannelTelemetry('video', {
+        isLoading: true,
+        isPlaying: false,
+        errorMessage: null,
+      });
+      void nativeOpenOfficialAppOrWeb(youtubeUrl, 'com.google.android.youtube').then((opened) => {
+        if (cancelled) return;
+        _updateChannelTelemetry('video', {
+          isLoading: false,
+          isPlaying: false,
+          errorMessage: opened
+            ? 'Video đã được chuyển sang YouTube chính thức. Điều khiển phát và phát nền do ứng dụng YouTube quản lý.'
+            : 'Không mở được ứng dụng YouTube hoặc trang video chính thức.',
+        });
+      });
       return () => {
         cancelled = true;
-        if (listener) void listener.remove();
-        audioTaskManager.unregisterMediaController(nativeController);
-        void nativeStopYouTubePlayer();
-        if (playerRef.current === adapter) playerRef.current = null;
+        externalYouTubeRef.current = false;
         readyRef.current = false;
         isPlayingRef.current = false;
       };
@@ -481,6 +376,13 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       return;
     }
     if (!track) return;
+    if (externalYouTubeRef.current && track.youtubeVideoId) {
+      if (command.type === 'play') {
+        const url = `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtubeVideoId)}`;
+        void nativeOpenOfficialAppOrWeb(url, 'com.google.android.youtube');
+      }
+      return;
+    }
     // Direct Media3 video has no YouTube IFrame instance. Route the existing
     // React player controls to the shared native MediaSession instead of
     // falling through to the iframe-only command handler.
