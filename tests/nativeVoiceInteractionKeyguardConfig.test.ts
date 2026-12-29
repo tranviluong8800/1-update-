@@ -126,10 +126,10 @@ const assistantMediaEnd = assistant.indexOf('\n  const speakAndGlow =', assistan
 assert.ok(assistantMediaStart >= 0 && assistantMediaEnd > assistantMediaStart,
   'Assistant must keep one shared media request path for voice and AI media actions.');
 const assistantMedia = assistant.slice(assistantMediaStart, assistantMediaEnd);
-assert.ok(assistantMedia.includes('playOrSearchMedia(query, kind'),
-  'Assistant music and video requests must enter the shared media search/player router.');
-assert.ok(assistantMedia.includes("kind === 'movie'") && assistantMedia.includes("setMediaViewMode('full')"),
-  'Assistant must preserve video navigation and full music-player opening behavior.');
+assert.ok(assistantMedia.includes('https://www.youtube.com/results?search_query=') && assistantMedia.includes("type: 'open_url'"),
+  'Assistant music and video requests must open YouTube search results in the embedded browser.');
+assert.ok(assistantMedia.includes("kind === 'movie'") && assistantMedia.includes("onSetWebMediaPlayerVisible(false)"),
+  'Assistant music and video requests must route to YouTube without opening the in-app player UI.');
 
 const mediaStore = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const playSearchStart = mediaStore.indexOf('export async function playOrSearchMedia(');
