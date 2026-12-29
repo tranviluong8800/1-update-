@@ -7458,7 +7458,7 @@ public class ViLuongBridgePlugin extends Plugin {
         double y = call.getDouble("y", 0.0);
         double width = call.getDouble("width", 0.0);
         double height = call.getDouble("height", 0.0);
-        double pixelRatio = call.getDouble("pixelRatio", getContext().getResources().getDisplayMetrics().density);
+        double pixelRatio = call.getDouble("pixelRatio", (double) getContext().getResources().getDisplayMetrics().density);
         boolean opened = EmbeddedBrowserManager.getInstance().open(getActivity(), url, x, y, width, height, pixelRatio);
         JSObject ret = new JSObject();
         ret.put("opened", opened);
@@ -7471,7 +7471,7 @@ public class ViLuongBridgePlugin extends Plugin {
         double y = call.getDouble("y", 0.0);
         double width = call.getDouble("width", 0.0);
         double height = call.getDouble("height", 0.0);
-        double pixelRatio = call.getDouble("pixelRatio", getContext().getResources().getDisplayMetrics().density);
+        double pixelRatio = call.getDouble("pixelRatio", (double) getContext().getResources().getDisplayMetrics().density);
         boolean visible = Boolean.TRUE.equals(call.getBoolean("visible", true));
         EmbeddedBrowserManager.getInstance().setBounds(getActivity(), x, y, width, height, pixelRatio, visible);
         JSObject ret = new JSObject();
