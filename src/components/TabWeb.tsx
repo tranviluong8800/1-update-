@@ -248,22 +248,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
         let y = rect.top;
         let width = rect.width;
         let height = rect.height;
-        if (videoFullscreen && videoFullscreenControlsVisible) {
-          const shell = host.closest<HTMLElement>('[data-vl-video-player="true"]');
-          const topControls = shell?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
-          const bottomControls = shell?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
-          if (topControls) {
-            const controlsRect = topControls.getBoundingClientRect();
-            const topInset = Math.max(0, Math.min(height, controlsRect.bottom - y));
-            y += topInset;
-            height -= topInset;
-          }
-          if (bottomControls) {
-            const controlsRect = bottomControls.getBoundingClientRect();
-            const bottomInset = Math.max(0, Math.min(height, y + height - controlsRect.top));
-            height -= bottomInset;
-          }
-        }
+        // Keep the native video surface covering the complete measured player host.
+        // React controls are transparent overlays above this surface; shrinking the
+        // native WebView around them leaves a permanent black band after auto-hide.
         const generation = nextNativeVideoSurfaceLayoutGeneration();
         // DOMRect coordinates are CSS pixels. Pass the browser's actual CSS-to-device
         // pixel ratio instead of multiplying Android density by deprecated WebView.getScale().
