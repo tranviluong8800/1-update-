@@ -48,6 +48,18 @@ assert.ok(trackMenu.includes('Tắt phụ đề') && trackMenu.includes('Tự đ
 assert.ok(activity.includes('new int[]{0xE62D55A4, 0xE65B3CBF}'),
   'Native player controls must use the app blue-violet glass palette.');
 console.log('One Play-inspired Vietnamese track controls and Liquid Glass theme: 5 assertions passed.');
+assert.ok(activity.includes('gestureHint.setMinWidth(dp(176))'),
+  'Fullscreen gestures must show a stable, readable on-screen feedback panel.');
+assert.ok(activity.includes('"☀  ĐỘ SÁNG\\\\n"'),
+  'Left-side brightness swipes must show a brightness icon and live percentage.');
+assert.ok(activity.includes('"🔊  ÂM LƯỢNG\\\\n"'),
+  'Right-side volume swipes must show a volume icon and live percentage.');
+assert.ok(activity.includes('"⏩  " + deltaLabel + "\\\\n"'),
+  'Horizontal seek gestures must show seek direction, seconds, and target timestamp.');
+assert.ok(activity.includes('"⏩  ĐÃ TUA ĐẾN\\\\n"'),
+  'Seek completion must visibly confirm the target playback position.');
+console.log('Fullscreen gesture feedback regression: 5 assertions passed.');
+
 
 const downloader = bridge.slice(
   bridge.indexOf('public void sendMediaUrlToExternalDownloader'),
