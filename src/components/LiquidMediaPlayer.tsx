@@ -771,48 +771,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
   return (
     <>
-      {/* Headless real <audio> element for Music AAC previews */}
-      <audio
-        className="hidden"
-        ref={audioRef}
-        preload="metadata"
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration;
-          _updateChannelTelemetry('music', {
-            durationSec: Number.isFinite(d) && d > 0 ? d : null,
-          });
-        }}
-        onTimeUpdate={(e) => {
-          _updateChannelTelemetry('music', { currentTimeSec: e.currentTarget.currentTime || 0 });
-        }}
-        onPlay={() => {
-          pauseVideo(false);
-          _updateChannelTelemetry('music', { isPlaying: true, isLoading: false, errorMessage: null });
-          audioTaskManager.notifyMediaPlaybackState(true, false);
-        }}
-        onPause={() => {
-          _updateChannelTelemetry('music', { isPlaying: false, isLoading: false });
-          audioTaskManager.notifyMediaPlaybackState(false, false);
-        }}
-        onWaiting={() => _updateChannelTelemetry('music', { isLoading: true })}
-        onEnded={() => {
-          audioTaskManager.notifyMediaPlaybackState(false, false);
-          const curM = getMediaPlayerState().music;
-          if (curM.queue.length > 1 && curM.currentIndex < curM.queue.length - 1) {
-            nextMusicTrack();
-          } else {
-            markChannelPlaybackEnded('music');
-          }
-        }}
-        onError={() => {
-          _updateChannelTelemetry('music', {
-            isPlaying: false,
-            isLoading: false,
-            errorMessage: 'Không thể tải luồng âm thanh. Vui lòng thử mở trên YouTube.',
-          });
-          audioTaskManager.notifyMediaPlaybackState(false, false);
-        }}
-      />
 
       {/* System MediaSession is the only playback popup; no in-app media capsule. */}
       {/* Optional Full Music Modal if triggered when navigating isn't wired */}
