@@ -76,13 +76,13 @@ assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct vide
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 assert.ok(musicPlayer.includes('} else if (track.youtubeVideoId) {'), 'YouTube-only music uses the official IFrame playback path on Android and Web.');
-assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The official YouTube IFrame mounts in the visible music-player surface.');
+assert.ok(!musicPlayer.includes('ref={ytHostRef}'), 'The in-app music player no longer mounts a visible YouTube iframe.');
 assert.ok(musicPlayer.includes('Background playback remains subject to YouTube'), 'YouTube IFrame playback does not claim unrestricted background playback.');
 assert.ok(!musicPlayer.includes('-left-[9999px]') && !musicPlayer.includes('h-[2px] w-[2px]'), 'YouTube music is not hidden off-screen or reduced to an invisible 2px player.');
 assert.ok(musicPlayer.includes('stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());'), 'User Stop always reaches the native service on Android.');
 assert.ok(musicPlayer.includes('(forceNativeStop || nativeSessionMayExist)'), 'Explicit Stop does not depend on a stale JS readiness flag.');
-assert.ok(assistant.includes("onClick={() => setMediaViewMode('full')}") && assistant.includes('Mở trình phát'), 'Assistant exposes the actual full music player from its mini-player strip.');
-assert.ok(assistant.includes('nowPlaying.title') && assistant.includes("musicPlaying ? pauseMedia() : resumeMedia()"), 'Assistant mini-player shows the current song and playback control.');
+assert.ok(!assistant.includes("onClick={() => setMediaViewMode('full')}") && !assistant.includes('Mở trình phát'), 'Assistant no longer exposes the in-app music player.');
+assert.ok(!assistant.includes('nowPlaying.title') && !assistant.includes("musicPlaying ? pauseMedia() : resumeMedia()"), 'Assistant mini-player strip is removed.');
 assert.ok(!assistant.includes('stopMusic(true, true)'), 'Assistant bottom controls are not replaced by a standalone Stop button.');
 assert.ok(mediaStore.includes('stopMusic(clearTrack = false, byUser = false)'), 'Music stop can distinguish explicit user Stop from automatic source replacement.');
 assert.ok(mediaStore.includes("emitCommand({ target: 'music', type: 'stop', byUser });"), 'Explicit user Stop is carried through the single music controller.');
