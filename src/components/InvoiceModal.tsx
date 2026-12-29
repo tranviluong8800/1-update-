@@ -94,18 +94,20 @@ async function writeInvoiceFileAndroidScoped(
   fileName: string,
   base64Data: string
 ): Promise<{ displayPath: string }> {
+  const nativeRes = await nativeSaveBinaryFileToDevice({
+    fileName,
+    base64: base64Data,
+    mimeType: fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+    collection: 'downloads',
+  });
+  if (nativeRes.saved) {
+    return { displayPath: nativeRes.path || `Download/ViLuongAI/${fileName}` };
+  }
+
   if (!Capacitor.isPluginAvailable('Filesystem')) {
-    const nativeRes = await nativeSaveBinaryFileToDevice({
-      fileName,
-      base64: base64Data,
-      mimeType: fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
-    });
-    if (nativeRes.saved) {
-      return { displayPath: nativeRes.path || `Download/ViLuongAI/${fileName}` };
-    }
     throw new Error(
       nativeRes.error ||
-        'Plugin Filesystem chưa sẵn sàng trên Android. Anh vui lòng đồng bộ lại bản build APK mới nhất.'
+        'Không thể lưu file trên Android. Anh vui lòng kiểm tra bộ nhớ thiết bị.'
     );
   }
 
@@ -116,36 +118,22 @@ async function writeInvoiceFileAndroidScoped(
       directory,
       recursive: true,
     });
-    const stat = await Filesystem.stat({
-      path: relPath,
-      directory,
-    });
+    const stat = await Filesystem.stat({ path: relPath, directory });
     if (!stat || Number(stat.size || 0) <= 0) {
       throw new Error('Không xác minh được dung lượng tệp vừa lưu.');
     }
   };
-
-  try {
-    const perm = await Filesystem.checkPermissions();
-    if (perm?.publicStorage === 'prompt' || perm?.publicStorage === 'prompt-with-rationale') {
-      await Filesystem.requestPermissions().catch(() => undefined);
-    }
-  } catch {
-    // Android 10+ Scoped Storage does not require legacy storage prompt for Documents/External
-  }
 
   const primaryRelPath = `ViLuongBusiness/${fileName}`;
   try {
     await writeAndVerify(Directory.Documents, primaryRelPath);
     return { displayPath: `Documents/${primaryRelPath}` };
   } catch {
-    // On Android 11+ Scoped Storage, overwriting a file owned by an earlier app install can fail with EACCES
     const uniqueRelPath = `ViLuongBusiness/${makeTimestampedFileName(fileName)}`;
     try {
       await writeAndVerify(Directory.Documents, uniqueRelPath);
       return { displayPath: `Documents/${uniqueRelPath}` };
     } catch {
-      // Fall back cleanly to app-scoped external storage (no runtime storage permission needed on Android 7-15)
       await writeAndVerify(Directory.External, primaryRelPath);
       return { displayPath: `Android/data/com.viluong.ai.business/files/${primaryRelPath}` };
     }
@@ -402,10 +390,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const isCustomUploadedLogo =
     /^(data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,|https:\/\/|http:\/\/|blob:)/i.test(shopLogoSrc);
 
+  const captureSheetCacheKey = `${order.id}:${JSON.stringify(order)}:${JSON.stringify(printOptions)}:${settings.businessLogoUrl || ''}:${settings.signatureImageUrl || ''}:${activeTemplateId}:${JSON.stringify(activeFields)}`;
+
   const captureSheetCanvas = async (): Promise<HTMLCanvasElement> => {
     const el = sheetRef.current;
     if (!el) throw new Error('Không tìm thấy khung phiếu.');
-    const cacheKey = `${order.id}:${JSON.stringify(order)}:${JSON.stringify(printOptions)}:${settings.businessLogoUrl || ''}:${settings.signatureImageUrl || ''}:${activeTemplateId}:${JSON.stringify(activeFields)}`;
+    const cacheKey = captureSheetCacheKey;
     if (captureCanvasCacheRef.current?.key === cacheKey) return captureCanvasCacheRef.current.canvas;
     // A 1.35–1.5 capture scale keeps A4 text sharp while avoiding the large
     // 2x canvases that make Android WebView spend several seconds rasterizing.
@@ -433,6 +423,19 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       return fallbackCanvas;
     }
   };
+
+  // Prepare the expensive invoice raster during idle time, so Save JPG/PDF can
+  // reuse the cached canvas instead of starting html2canvas after the tap.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (!cancelled) void captureSheetCanvas().catch(() => undefined);
+    }, 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [captureSheetCacheKey]);
 
   const handleSavePdf = async () => {
     if (savingPdf) return;
@@ -525,41 +528,38 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           throw new Error('Không tạo được dữ liệu ảnh JPG.');
         }
 
-        if (!Capacitor.isPluginAvailable('Filesystem')) {
+        const gallerySave = await nativeSaveBinaryFileToDevice({
+          fileName,
+          base64: base64Data,
+          mimeType: 'image/jpeg',
+          collection: 'images',
+        });
+        if (gallerySave.saved) {
+          // One native MediaStore operation replaces cache write, stat, URI lookup,
+          // album lookup/create and the separate Media.savePhoto bridge calls.
+        } else if (!Capacitor.isPluginAvailable('Filesystem')) {
           await writeInvoiceFileAndroidScoped(fileName, base64Data);
         } else {
+          // Compatibility fallback for older APKs without the direct gallery writer.
           await Filesystem.writeFile({
             path: fileName,
             data: base64Data,
             directory: Directory.Cache,
             recursive: true,
           });
-          const cacheStat = await Filesystem.stat({
-            path: fileName,
-            directory: Directory.Cache,
-          });
-          if (!cacheStat || Number(cacheStat.size || 0) <= 0) {
-            throw new Error('Không ghi được tệp ảnh JPG tạm trên thiết bị.');
-          }
-
           const cacheUri = await Filesystem.getUri({
             path: fileName,
             directory: Directory.Cache,
           });
-
           let savedToGallery = false;
           if (Capacitor.isPluginAvailable('Media')) {
             try {
               const albumsRes = await Media.getAlbums();
-              let targetAlbum = albumsRes.albums.find(
-                (a) => a.name === 'ViLuongBusiness'
-              );
+              let targetAlbum = albumsRes.albums.find((a) => a.name === 'ViLuongBusiness');
               if (!targetAlbum) {
                 await Media.createAlbum({ name: 'ViLuongBusiness' });
                 const refreshed = await Media.getAlbums();
-                targetAlbum = refreshed.albums.find(
-                  (a) => a.name === 'ViLuongBusiness'
-                );
+                targetAlbum = refreshed.albums.find((a) => a.name === 'ViLuongBusiness');
               }
               if (targetAlbum?.identifier) {
                 await Media.savePhoto({
@@ -573,10 +573,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               savedToGallery = false;
             }
           }
-
-          if (!savedToGallery) {
-            await writeInvoiceFileAndroidScoped(fileName, base64Data);
-          }
+          if (!savedToGallery) await writeInvoiceFileAndroidScoped(fileName, base64Data);
         }
       } else {
         const objectUrl = URL.createObjectURL(jpegBlob);
