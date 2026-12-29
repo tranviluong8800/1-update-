@@ -1339,7 +1339,7 @@ public class ViLuongBridgePlugin extends Plugin {
         final double width = call.getDouble("width", 0.0);
         final double height = call.getDouble("height", 0.0);
         final double pixelRatio = call.getDouble("pixelRatio",
-            activity.getResources().getDisplayMetrics().density);
+            (double) activity.getResources().getDisplayMetrics().density);
         final boolean visible = call.getBoolean("visible", false);
         activity.runOnUiThread(() -> {
             JSObject result = new JSObject();
@@ -1471,7 +1471,7 @@ public class ViLuongBridgePlugin extends Plugin {
         final long generation = call.getData().optLong("generation", -1L);
         Activity activity = getActivity();
         final double pixelRatio = activity == null ? 1.0 : call.getDouble("pixelRatio",
-            activity.getResources().getDisplayMetrics().density);
+            (double) activity.getResources().getDisplayMetrics().density);
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             JSObject result = new JSObject();
             result.put("ok", false);
