@@ -20,7 +20,7 @@ assert.match(nativeBrowser,
   /if \(customViewRequestedOrientationSaved\)[\s\S]*?act\.setRequestedOrientation\(restoreOrientation\)/,
   'The Activity orientation must be restored when the custom video surface exits.');
 assert.match(nativeBrowser,
-  /container\.addView\(view, surfaceParams\)[\s\S]*?ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?ViewGroup\.LayoutParams\.MATCH_PARENT/,
+  /FrameLayout\.LayoutParams surfaceParams = new FrameLayout\.LayoutParams\([\s\S]*?ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?container\.addView\(view, surfaceParams\)/,
   'The custom video surface must receive full-window layout dimensions.');
 assert.match(nativeBrowser,
   /container\.addOnLayoutChangeListener\([\s\S]*?view\.requestLayout\(\)[\s\S]*?ViewCompat\.requestApplyInsets\(view\)/,
