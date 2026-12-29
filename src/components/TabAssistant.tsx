@@ -122,7 +122,6 @@ import {
   nextTrack,
   openCurrentInExternal,
   pauseMedia,
-  playOrSearchMedia,
   prevTrack,
   resumeMedia,
   setMediaViewMode,
