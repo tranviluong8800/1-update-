@@ -1126,48 +1126,73 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       return;
     }
 
-    // Keep the existing movie-search behavior unchanged.
+    // Movie requests use the same verified search/playback router as every other
+    // media request. A YouTube search URL is not a playable video and must never
+    // be reported as a successful "open movie" action.
     try {
+      console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
-      setShowMiniBrowser(true);
-      onSetWebMediaPlayerVisible(false);
+      onSetAssistantMediaSafeMode(false);
+      stopMusicCompletely();
       setActiveEmbed(null);
+      setShowMiniBrowser(false);
+      onSetWebMediaPlayerVisible(true);
       onNavigateTab('web');
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
-      const youtubeUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
-      const opened = miniBrowserRef.current?.dispatchAction({
-        type: 'open_url',
-        url: youtubeUrl,
-        label: 'YouTube: ' + query,
-        speechReply: '',
-        actionLabel: 'Mở YouTube để tìm video: ' + query,
+
+      const outcome = await playOrSearchMedia(query, 'movie', {
+        openSearchAutomatically: false,
+        openFull: true,
       });
-      const reply = opened?.ok
-        ? 'Đã chuyển sang YouTube để tìm video: ' + query + '. Anh chọn nội dung trực tiếp trên YouTube để phát.'
-        : 'Chưa mở được YouTube trong tab Web. Anh mở tab Web rồi thử lại.';
+      const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+      const fallbackOptions = started
+        ? []
+        : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
+            id: 'assistant-movie-' + Date.now() + '-' + index,
+            label: 'Mở ' + option.label,
+            url: option.url,
+          }));
+      const reply = started
+        ? outcome.spokenReply
+        : (outcome.chatReply || 'Chưa tìm được video có nguồn phát hợp lệ.')
+          + (fallbackOptions.length ? ' Anh có thể chọn nguồn xem bên dưới.' : '');
+
+      console.info('[VL-MEDIA-REQUEST-RESULT]', {
+        kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
+      });
       onAddMessage({
-        id: 'msg-' + Date.now() + '-youtube-movie',
+        id: 'msg-' + Date.now() + '-media-movie',
         role: 'assistant',
         text: reply,
         timestamp: new Date().toISOString(),
-        mediaOptions: [{ id: 'assistant-youtube-movie', label: 'YouTube', url: youtubeUrl }],
-        actionSummary: 'Mở YouTube: ' + query,
+        ...(fallbackOptions.length ? { mediaOptions: fallbackOptions } : {}),
+        actionSummary: started
+          ? 'Phát phim: ' + (outcome.track?.title || query)
+          : 'Tìm nguồn video: ' + query,
       });
-      if (settings.assistantReadAloud) speakAndGlow(reply, false);
-      if (!opened?.ok) {
+      if (!started) {
         showCapsuleNotice({
           severity: 'warning',
-          title: 'Chưa mở được YouTube',
-          message: 'Anh vào tab Web và thử mở YouTube lại giúp em.',
+          title: 'Chưa có nguồn video phát được',
+          message: 'Không tự mở trang tìm kiếm rồi coi như phim đã phát. Anh có thể chọn nguồn xem trong tin nhắn.',
         });
       }
+      if (settings.assistantReadAloud) speakAndGlow(reply, false);
     } catch (error) {
       console.error('[VL-MEDIA-REQUEST-ERROR]', context, error);
+      const reply = 'Không tìm hoặc khởi chạy được video lúc này. Anh thử lại sau.';
+      onAddMessage({
+        id: 'msg-' + Date.now() + '-media-movie-error',
+        role: 'assistant',
+        text: reply,
+        timestamp: new Date().toISOString(),
+        actionSummary: 'Lỗi phát phim: ' + query,
+      });
       showCapsuleNotice({
         severity: 'warning',
-        title: 'Không mở được YouTube',
-        message: 'Anh vào tab Web và thử mở YouTube lại giúp em.',
+        title: 'Không phát được phim',
+        message: error instanceof Error ? error.message : 'Bộ phát video chưa khởi chạy được.',
       });
+      if (settings.assistantReadAloud) speakAndGlow(reply, false);
     } finally {
       setLoading(false);
     }
