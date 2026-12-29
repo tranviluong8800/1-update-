@@ -2637,8 +2637,6 @@ public class FloatingBubbleService extends Service {
 
         private ValueAnimator loopAnimator;
         private float phase = 0f;
-        private long lastFrameInvalidateUptimeMs = 0L;
-        private static final long MIN_ANIMATION_INVALIDATE_INTERVAL_MS = 33L;
         private float targetLevel = 0f;
         private float smoothLevel = 0f;
         private BubbleState state = BubbleState.IDLE;
@@ -2829,16 +2827,9 @@ public class FloatingBubbleService extends Service {
                 smoothLevel +=
                     (targetLevel - smoothLevel) * 0.28f;
 
-                // Keep the Liquid Glass motion fluid while avoiding a full custom
-                // gradient/shadow redraw on every 60/120 Hz display tick. The native
-                // assistant orb is decorative; 30 fps is sufficient and leaves more
-                // GPU time for WebView/Media3 video composition.
-                long now = android.os.SystemClock.uptimeMillis();
-                if (now - lastFrameInvalidateUptimeMs
-                    >= MIN_ANIMATION_INVALIDATE_INTERVAL_MS) {
-                    lastFrameInvalidateUptimeMs = now;
-                    postInvalidateOnAnimation();
-                }
+                // Preserve the original full-rate Liquid Glass animation. Do not
+                // throttle its gradients, reflections, rings, electric arcs or pulse.
+                invalidate();
             });
 
             loopAnimator.start();
