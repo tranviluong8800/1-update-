@@ -1651,7 +1651,11 @@ public final class EmbeddedBrowserManager {
                 window.setStatusBarColor(Color.BLACK);
                 window.setNavigationBarColor(Color.BLACK);
                 if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
-                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("landscape");
+                // Do not force a configuration/orientation change for WebView custom-view
+                // fullscreen. YouTube's player can lose its fullscreen surface and return
+                // to the channel home when HONOR dispatches Activity pause/resume during
+                // the forced landscape transition. Keep the current device orientation;
+                // immersive system bars and the MATCH_PARENT custom view provide fullscreen.
             } else {
                 if (!unifiedFullscreenStateSaved) return;
                 Window window = unifiedFullscreenWindow;
@@ -1670,7 +1674,8 @@ public final class EmbeddedBrowserManager {
                     if (previousContentBackground != null) previousContentRoot.setBackground(previousContentBackground);
                     else previousContentRoot.setBackgroundColor(Color.TRANSPARENT);
                 }
-                if (act instanceof MainActivity) ((MainActivity) act).setVideoOrientationMode("auto");
+                // WebView fullscreen never changed the requested orientation, so do not
+                // request another configuration change while restoring the browser page.
                 unifiedFullscreenWindow = null;
                 previousDecorBackground = null;
                 previousContentBackground = null;
