@@ -1173,7 +1173,6 @@ export default function App() {
   const TAB_SWIPE_DIRECTION_RATIO = 1.6;
   const TAB_SWIPE_LOCK_DISTANCE_PX = 18;
   const SYSTEM_EDGE_GUARD_PX = 28;
-  const TAB_SWIPE_EDGE_ZONE_PX = 104;
 
   const [assistantVolumeHydrated, setAssistantVolumeHydrated] = useState(false);
 
@@ -1255,13 +1254,11 @@ export default function App() {
     }
     const touch = e.touches[0];
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
-    // Only the two narrow safe rails can start an app-tab swipe.
-    // The outer Android system-gesture strip and the center content stay untouched.
-    const inLeftSafeRail = touch.clientX >= SYSTEM_EDGE_GUARD_PX
-      && touch.clientX <= TAB_SWIPE_EDGE_ZONE_PX;
-    const inRightSafeRail = touch.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX
-      && touch.clientX >= viewportWidth - TAB_SWIPE_EDGE_ZONE_PX;
-    if (viewportWidth > 0 && !inLeftSafeRail && !inRightSafeRail) {
+    // App-tab paging works across the content surface. Only the outer Android
+    // system-gesture strips remain reserved for system navigation.
+    const inSafeGestureArea = touch.clientX >= SYSTEM_EDGE_GUARD_PX
+      && touch.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX;
+    if (viewportWidth > 0 && !inSafeGestureArea) {
       resetSwipeGesture();
       return;
     }
@@ -1286,6 +1283,7 @@ export default function App() {
     const target = e.target as HTMLElement | null;
     if (
       !target ||
+      (activeTabRef.current === 'web' && target.closest('[aria-label="Trình duyệt web và tìm kiếm đa sàn"]')) ||
       target.closest(
         'input, textarea, select, [type="range"], [role="slider"], [role="dialog"], canvas, iframe, video, audio, .leaflet-container, [data-no-tab-swipe="true"], [contenteditable="true"]'
       )
@@ -1391,20 +1389,20 @@ export default function App() {
   };
 
   const hideBottomNav = () => {
-    // The Web tab keeps its seven-tab navigation visible while browsing.
-    if (activeTabRef.current === 'web') {
-      clearBottomNavIdleTimer();
-      setBottomNavAutoHidden(false);
-      return;
-    }
     clearBottomNavIdleTimer();
     setBottomNavAutoHidden(true);
   };
 
-  const showBottomNavTemporarily = () => {
-    setBottomNavAutoHidden(false);
+  // A downward gesture explicitly reveals the dock and keeps it visible until
+  // the next upward gesture. Tab changes may still use the timed reveal below.
+  const showBottomNav = () => {
     clearBottomNavIdleTimer();
-    // Do not auto-hide navigation while the user is reading or scrolling a website.
+    setBottomNavAutoHidden(false);
+  };
+
+  const showBottomNavTemporarily = () => {
+    showBottomNav();
+    // Do not auto-hide navigation while browsing the Web tab.
     if (activeTabRef.current === 'web') return;
     bottomNavIdleTimerRef.current = window.setTimeout(() => {
       setBottomNavAutoHidden(true);
@@ -1412,14 +1410,17 @@ export default function App() {
     }, 3000);
   };
 
+  const handleBottomNavVerticalSwipe = (direction: 'up' | 'down') => {
+    if (direction === 'up') hideBottomNav();
+    else showBottomNav();
+  };
+
   // Hybrid navigation: upward content movement hides the bar; downward movement
   // reveals it for 3 seconds. Reaching the bottom while moving down keeps it hidden.
   const handleBottomNavContentScroll = (event?: Event) => {
-    // TabWeb also reports scrolling through its no-argument callback.
-    if (!event) {
-      hideBottomNav();
-      return;
-    }
+    // Native WebView scroll notifications do not identify finger direction.
+    // Directional touch gestures are forwarded separately by EmbeddedBrowserManager.
+    if (!event) return;
     const eventTarget = event.target;
     const scrollTarget = eventTarget instanceof HTMLElement
       ? eventTarget
@@ -1436,7 +1437,7 @@ export default function App() {
       // This also hides immediately when the downward content scroll reaches the page end.
       hideBottomNav();
     } else if (delta < -2) {
-      showBottomNavTemporarily();
+      showBottomNav();
     }
   };
 
@@ -1471,7 +1472,7 @@ export default function App() {
       const dy = touch.clientY - start.y;
       if (Math.abs(dy) < 32 || Math.abs(dy) < Math.abs(dx) * 1.2) return;
       if (dy < 0) hideBottomNav();
-      else showBottomNavTemporarily();
+      else showBottomNav();
     };
 
     const onTouchCancel = () => { bottomNavTouchStartRef.current = null; };
@@ -7468,6 +7469,7 @@ export default function App() {
               bottomNavHidden={bottomNavAutoHidden}
               assistantMovieSessionActive={Boolean(assistantMovieSessionRef.current)}
               onUserScroll={handleBottomNavContentScroll}
+              onContentSwipe={handleBottomNavVerticalSwipe}
               onBrowserFullScreenChange={setWebBrowserFullScreen}
             />
             </MediaPlaybackErrorBoundary>
