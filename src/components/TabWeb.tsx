@@ -211,7 +211,9 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const shouldShowNativeSurface = isNativeAndroid()
       && !assistantMediaSafeMode
       && isTabActive
-      && !systemPipActive
+      // MainActivity-owned PiP still needs the active surface (notably the
+      // native YouTube WebView). Only a separate NativeVideoPlayerActivity
+      // temporarily takes ownership of the Media3 output and hides this one.
       && !nativeVideoActivityActive
       && playerState.activeChannel === 'video'
       && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);

@@ -25,7 +25,8 @@ assert.ok(bridge.includes('nativeVideoSurfaceOwner'));
 assert.ok(bridge.includes('VIDEO_SURFACE_YOUTUBE'));
 assert.ok(bridge.includes('stopPreviousMedia.putExtra("control", "stop")'));
 assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitVideoPipModeChanged(inPictureInPictureMode)'));
-assert.ok(tabWeb.includes('!systemPipActive'));
+assert.ok(tabWeb.includes('!nativeVideoActivityActive'));
+assert.ok(tabWeb.includes('MainActivity-owned PiP still needs the active surface'));
 assert.ok(bridge.includes('nativeVideoSurfaceView.setVisibility(View.GONE)'));
 
 // The Android React hook must route YouTube IDs to the native host, not load the JS API in React.
