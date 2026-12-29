@@ -31,6 +31,7 @@ import java.util.concurrent.Executors;
 public class QuickAssistantTileService extends TileService {
     private static final String TAG = "QuickAssistantTile";
     private static final ExecutorService TILE_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static volatile Boolean pendingTileState;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public static void requestTileSync(Context context) {
@@ -116,20 +117,27 @@ public class QuickAssistantTileService extends TileService {
         boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
 
         if (!hasMic) {
+            pendingTileState = true;
             Tile tile = getQsTile();
             if (tile != null) {
                 tile.setState(Tile.STATE_UNAVAILABLE);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.setSubtitle("Cần cấp quyền Mic");
                 tile.updateTile();
             }
-            TILE_EXECUTOR.execute(() ->
-                AiForegroundService.setBackgroundAssistantEnabled(this, true, "quick_tile_need_mic_perm")
-            );
+            TILE_EXECUTOR.execute(() -> {
+                AiForegroundService.setBackgroundAssistantEnabled(getApplicationContext(), true, "quick_tile_need_mic_perm");
+                pendingTileState = null;
+                QuickAssistantTileService.requestTileSync(getApplicationContext());
+            });
             launchMainForTileAction(false, "quick_tile_need_mic");
             return;
         }
 
-        boolean nextEnabled = !AiForegroundService.isBackgroundAssistantToggleActive();
+        boolean current = pendingTileState != null
+                ? pendingTileState
+                : AiForegroundService.isBackgroundAssistantToggleActive();
+        boolean nextEnabled = !current;
+        pendingTileState = nextEnabled;
         showOptimisticState(nextEnabled, nextEnabled ? "Đang khởi động trợ lý..." : "Đang tắt micro nền...");
 
         TILE_EXECUTOR.execute(() -> {
@@ -138,6 +146,9 @@ public class QuickAssistantTileService extends TileService {
                 nextEnabled,
                 nextEnabled ? "quick_tile_toggle_on" : "quick_tile_toggle_off"
             );
+            synchronized (QuickAssistantTileService.class) {
+                if (pendingTileState != null && pendingTileState == nextEnabled) pendingTileState = null;
+            }
             QuickAssistantTileService.requestTileSync(getApplicationContext());
             if (nextEnabled && !startedOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 mainHandler.post(() -> launchMainForTileAction(false, "quick_tile_enable_bg"));
