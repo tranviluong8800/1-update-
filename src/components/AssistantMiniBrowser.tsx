@@ -99,6 +99,7 @@ import {
   nativePauseEmbeddedBrowserMedia,
   nativeEnterVideoPictureInPicture,
   nativeDownloadDirectMediaUrl,
+  nativeSendMediaUrlToExternalDownloader,
   nativeOpenWebDownloads,
   nativeSetEmbeddedBrowserAdBlockEnabled,
   nativeGetCurrentEmbeddedVideoUrl,
@@ -1668,6 +1669,18 @@ export const AssistantMiniBrowser = forwardRef<
     onStatusToast?.(result.started ? `Đã bắt đầu tải ${result.fileName || fileName}.` : (result.error || 'Nguồn này không cung cấp tệp media trực tiếp để tải.'));
   }, [pendingDownloadUrl, onStatusToast]);
 
+  const handleSendToExternalDownloader = useCallback(async (mediaType: 'audio' | 'video') => {
+    const url = pendingDownloadUrl || activeTabRef.current?.pageUrl || '';
+    if (!url || !/^https?:\/\//i.test(url)) {
+      onStatusToast?.('Chưa có liên kết trang hợp lệ để chuyển sang ứng dụng tải ngoài.');
+      return;
+    }
+    const result = await nativeSendMediaUrlToExternalDownloader({ url, mediaType });
+    onStatusToast?.(result.opened
+      ? (result.target === 'ytdlnis' ? 'Đã chuyển liên kết sang YTDLnis.' : 'Đã mở danh sách ứng dụng tải tương thích.')
+      : (result.error || 'Không mở được ứng dụng tải ngoài.'));
+  }, [pendingDownloadUrl, onStatusToast]);
+
   const handleSaveSelectedImage = useCallback(async () => {
     if (!pendingImageUrl) return;
     let fileName = `web-image-${Date.now()}.jpg`;
@@ -2637,7 +2650,11 @@ export const AssistantMiniBrowser = forwardRef<
             <div className="text-[10px] app-text-muted truncate">{pendingDownloadUrl}</div>
             <div className="text-[10px] app-text-muted">Tải được khi liên kết trỏ thẳng tới tệp media công khai; trang YouTube/Facebook/TikTok hoặc luồng bảo vệ có thể bị từ chối.</div>
           </div>
-          <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-amber-500 px-3 py-2 text-[10px] font-black text-white">Thử tải</button>
+          <div className="flex flex-col gap-1 shrink-0">
+            <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} className="rounded-xl bg-violet-600 px-3 py-2 text-[10px] font-black text-white">Tải MP3</button>
+            <button type="button" onClick={() => void handleSendToExternalDownloader('video')} className="rounded-xl bg-blue-600 px-3 py-2 text-[10px] font-black text-white">Tải MP4</button>
+            <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-amber-500 px-3 py-2 text-[10px] font-black text-white">Tải trực tiếp</button>
+          </div>
           <button type="button" onClick={() => setPendingDownloadUrl(null)} aria-label="Đóng thông báo tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
         </div>
       )}
