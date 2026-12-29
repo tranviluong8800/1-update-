@@ -19,7 +19,7 @@ assert.ok(browser.includes("p.unMute()") && browser.includes("p.setVolume(100)")
 assert.ok(browser.includes("v.addEventListener(name,function()"),
   'Late muted-autoplay changes are corrected on video startup and volume events.');
 assert.ok(browser.includes('var vlUntil=Date.now()+12000'),
-  'Unmute enforcement is limited to startup so the user's later mute action remains available.');
+  "Unmute enforcement is limited to startup so the user's later mute action remains available.");
 assert.ok(browser.includes('new MutationObserver(vlUnmute)'),
   'Dynamically inserted YouTube video elements receive the startup audio correction.');
 const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
@@ -33,4 +33,4 @@ assert.ok(player.includes('showVisibleYouTubePlayer') && player.includes('ref={y
   'The existing music MediaSession player has a real YouTube iframe host to load the selected track.');
 assert.ok(engine.includes('nativeStartYouTubePlayer('),
   'The existing native YouTube video engine remains in place.');
-console.log('YouTube default audio and assistant media routing: 9 assertions passed.');
+console.log('YouTube default audio and assistant media routing: 13 assertions passed.');
