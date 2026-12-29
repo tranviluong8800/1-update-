@@ -138,7 +138,7 @@ class NativeOnePlayerActivity : ComponentActivity() {
             finish()
             return
         }
-        val scheme = source.scheme?.lowercase(Locale.ROOT)
+        val scheme = source.scheme?.lowercase(Locale.ROOT) ?: ""
         if (scheme !in setOf("content", "file", "http", "https")) {
             Toast.makeText(this, "Định dạng video không được hỗ trợ.", Toast.LENGTH_SHORT).show()
             finish()
@@ -192,7 +192,7 @@ class NativeOnePlayerActivity : ComponentActivity() {
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture?.addListener({
             if (isFinishing || isDestroyed) {
-                controllerFuture?.let(MediaController::releaseFuture)
+                controllerFuture?.let { MediaController.releaseFuture(it) }
                 controllerFuture = null
                 return@addListener
             }
