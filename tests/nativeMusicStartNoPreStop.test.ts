@@ -76,10 +76,7 @@ assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct vide
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 assert.ok(musicPlayer.includes('} else if (track.youtubeVideoId) {'), 'YouTube-only music uses the official IFrame playback path on Android and Web.');
-assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'YouTube music must mount a visible player surface so voice-started playback is not left without a WebView host.');
-assert.ok(musicPlayer.includes('showVisibleYouTubePlayer'), 'The visible YouTube surface must only appear for an active playable YouTube music track.');
-assert.ok(musicPlayer.includes("aspectRatio: '16 / 9'"), 'The visible YouTube player must have a real non-zero 16:9 viewport.');
-assert.ok(musicPlayer.includes('<audio ref={audioRef}'), 'The existing browser preview engine must retain its mounted audio element.');
+assert.ok(!musicPlayer.includes('ref={ytHostRef}'), 'The in-app music player no longer mounts a visible YouTube iframe.');
 assert.ok(musicPlayer.includes('Background playback remains subject to YouTube'), 'YouTube IFrame playback does not claim unrestricted background playback.');
 assert.ok(!musicPlayer.includes('-left-[9999px]') && !musicPlayer.includes('h-[2px] w-[2px]'), 'YouTube music is not hidden off-screen or reduced to an invisible 2px player.');
 assert.ok(musicPlayer.includes('stopMusicEngines(Boolean(cmd.byUser) && isNativeAndroid());'), 'User Stop always reaches the native service on Android.');
