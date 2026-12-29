@@ -17,6 +17,14 @@ assert.ok(tabWeb.includes('TỐC ĐỘ PHÁT') && tabWeb.includes('applyVideoPla
   'One Play speed selection must be available in the normal Web-tab player, not only fullscreen.');
 assert.ok(tabWeb.includes('VideoPlayerSurface'));
 
+assert.ok(tabWeb.includes('Vuốt xuống để thu gọn video'),
+  'A downward swipe from the top edge of the video must collapse it into the mini-player.');
+assert.ok(tabWeb.includes('w-[min(94vw,560px)]') && tabWeb.includes('Mở lại video đang phát'),
+  'Collapsed playback must become a compact bottom mini-player with a reopen action.');
+assert.ok(tabWeb.includes('i.ytimg.com/vi/'),
+  'The YouTube mini-player must retain its video thumbnail.');
+
+
 assert.ok(tabWeb.includes('Thanh tiến trình video') && tabWeb.includes('min-h-9 items-center justify-end gap-2.5'),
   'Fullscreen controls must use a compact bottom row with the seek bar at the bottom edge.');
 assert.ok(tabWeb.includes('videoFullscreen ? (') && tabWeb.includes('rounded-full border border-white/70 bg-white/15'),
