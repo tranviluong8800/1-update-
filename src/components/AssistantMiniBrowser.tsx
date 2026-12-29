@@ -102,7 +102,6 @@ import {
   nativeSendMediaUrlToExternalDownloader,
   nativeOpenWebDownloads,
   nativeSetEmbeddedBrowserAdBlockEnabled,
-  nativeGetCurrentEmbeddedVideoUrl,
   nativeSetEmbeddedBrowserDesktopMode,
   nativeReloadEmbeddedBrowser,
   nativeStopEmbeddedBrowserLoading,
@@ -1701,7 +1700,7 @@ export const AssistantMiniBrowser = forwardRef<
     try {
       const parsed = JSON.parse(raw || '[]');
       const options = Array.isArray(parsed) ? parsed.filter((item) =>
-        item && typeof item.url === 'string' && /^https?:\\/\\//i.test(item.url)
+        item && typeof item.url === 'string' && /^https?:\/\//i.test(item.url)
         && (item.kind === 'audio' || item.kind === 'video')
         && typeof item.fileName === 'string'
       ).slice(0, 12) : [];
@@ -1710,7 +1709,7 @@ export const AssistantMiniBrowser = forwardRef<
         onStatusToast?.(`Tìm thấy ${options.length} tệp media trực tiếp có thể tải.`);
       } else {
         const currentUrl = activeTabRef.current?.pageUrl || '';
-        const isYouTube = /(^|\\.)youtube\\.com|youtu\\.be|googlevideo\\.com/i.test(currentUrl);
+        const isYouTube = /(^|\.)youtube\.com|youtu\.be|googlevideo\.com/i.test(currentUrl);
         onStatusToast?.(isYouTube
           ? 'YouTube không công khai URL tệp tải trực tiếp trong trang. Ứng dụng không trích xuất hoặc vượt cơ chế bảo vệ của YouTube.'
           : 'Trang không công khai URL MP4/MP3 trực tiếp. Nguồn có thể dùng blob, HLS/DASH hoặc cơ chế bảo vệ.');
@@ -2755,7 +2754,7 @@ export const AssistantMiniBrowser = forwardRef<
             <button type="button" onClick={() => setDetectedMediaCandidates([])} aria-label="Đóng danh sách nguồn tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
           </div>
           <div className="space-y-1.5 max-h-48 overflow-y-auto">
-            {detectedMediaCandidates.map((item, index) => (
+            {detectedMediaCandidates.map((item) => (
               <div key={item.url} className="flex items-center gap-2 rounded-xl border border-white/50 bg-white/60 dark:bg-slate-900/35 px-2.5 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-extrabold">{item.label}{item.kind === 'audio' ? ' · Audio' : ''}</div>
