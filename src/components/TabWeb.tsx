@@ -433,7 +433,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   // Assistant movie sessions must never auto-open the legacy embedded browser.
   // This also protects older navigation callers that still enter Tab Web.
   useEffect(() => {
-    if (isTabActive && !isNativeAndroid() && !showMiniBrowser && !assistantMovieSessionActive) {
+    if (isTabActive && !showMiniBrowser && !assistantMovieSessionActive) {
       onOpenMiniBrowser();
     }
   }, [isTabActive, showMiniBrowser, assistantMovieSessionActive, onOpenMiniBrowser]);

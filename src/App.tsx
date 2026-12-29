@@ -66,7 +66,6 @@ import {
   nativeNotifyWebUiReady,
   nativeConsumePendingNativeShellTab,
   nativeReadBusinessRecordsFromRoom,
-  nativeOpenNativeShell,
   nativeSyncBusinessRecordsToRoom,
   nativeApplyBusinessDelta,
   nativeGetCurrentGps,
@@ -504,8 +503,7 @@ export default function App() {
   const [visitedTabs, setVisitedTabs] = useState<TabId[]>(['overview']);
   const [salesSection, setSalesSection] = useState<'create' | 'customers' | 'inventory'>('create');
 
-  // Android uses the native browser shell by default; the React mini-browser remains for Assistant sessions.
-  const [showMiniBrowser, setShowMiniBrowser] = useState(false);
+  const [showMiniBrowser, setShowMiniBrowser] = useState(true);
   const [showWebMediaPlayer, setShowWebMediaPlayer] = useState(false);
   // Diagnostic isolation switch: disconnect both Assistant music and movie commands from all in-app player trees.
   const [assistantMediaSafeMode, setAssistantMediaSafeMode] = useState(false);
@@ -546,7 +544,6 @@ export default function App() {
     customers: Customer[];
     inventory: InventoryItem[];
   } | null>(null);
-  const nativeWebShellOpenRef = useRef(false);
   useEffect(() => { ordersRef.current = orders; }, [orders]);
   useEffect(() => { customersRef.current = customers; }, [customers]);
   useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
@@ -1561,34 +1558,6 @@ export default function App() {
       mainScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
-
-  // Entering the Android Web tab mounts the existing Native Shell browser directly.
-  // Assistant-owned mini-browser sessions are kept separate and are never replaced.
-  useEffect(() => {
-    if (!isNativeAndroid()) return;
-    if (activeTab !== 'web') {
-      nativeWebShellOpenRef.current = false;
-      return;
-    }
-    if (!appReady || showMiniBrowser || assistantMovieSessionRef.current || nativeWebShellOpenRef.current) return;
-    const uid = String(googleProfile?.uid || '').trim();
-    if (!uid) return;
-    const timer = window.setTimeout(() => {
-      if (activeTabRef.current !== 'web' || showMiniBrowser || assistantMovieSessionRef.current) return;
-      nativeWebShellOpenRef.current = true;
-      void nativeOpenNativeShell(uid, {
-        vl_orders: safeArray<Order>(ordersRef.current),
-        vl_customers: safeArray<Customer>(customersRef.current),
-        vl_inventory: safeArray<InventoryItem>(inventoryRef.current),
-      }).then((opened) => {
-        if (!opened) nativeWebShellOpenRef.current = false;
-      }).catch((error: unknown) => {
-        nativeWebShellOpenRef.current = false;
-        console.warn('[NativeShell] Không thể tự mở trình duyệt khi vào tab Web:', error);
-      });
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [activeTab, appReady, showMiniBrowser, googleProfile?.uid]);
 
   // Android's native service is the sole owner of the floating assistant overlay and mic session.
   const triggerAssistantWakeSession = (remainder = '', trigger = 'manual_trigger') => {
