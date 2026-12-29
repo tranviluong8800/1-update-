@@ -12,6 +12,10 @@ import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Android System Quick Settings Tile ("OK Trợ lý AI").
@@ -26,6 +30,8 @@ import android.util.Log;
 @TargetApi(Build.VERSION_CODES.N)
 public class QuickAssistantTileService extends TileService {
     private static final String TAG = "QuickAssistantTile";
+    private static final ExecutorService TILE_EXECUTOR = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public static void requestTileSync(Context context) {
         if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
@@ -95,39 +101,48 @@ public class QuickAssistantTileService extends TileService {
         syncTileState();
     }
 
+    private void showOptimisticState(boolean enabled, String subtitle) {
+        Tile tile = getQsTile();
+        if (tile == null) return;
+        tile.setState(enabled ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.setSubtitle(subtitle);
+        tile.updateTile();
+    }
+
     @Override
     public void onClick() {
         super.onClick();
         AiForegroundService.loadConfig(this);
         boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
 
-        // If user hasn't granted RECORD_AUDIO yet, collapse shade & open app to grant permission cleanly
         if (!hasMic) {
-            AiForegroundService.setBackgroundAssistantEnabled(this, true, "quick_tile_need_mic_perm");
-            syncTileState();
+            Tile tile = getQsTile();
+            if (tile != null) {
+                tile.setState(Tile.STATE_UNAVAILABLE);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.setSubtitle("Cần cấp quyền Mic");
+                tile.updateTile();
+            }
+            TILE_EXECUTOR.execute(() ->
+                AiForegroundService.setBackgroundAssistantEnabled(this, true, "quick_tile_need_mic_perm")
+            );
             launchMainForTileAction(false, "quick_tile_need_mic");
             return;
         }
 
-        boolean currentlyEnabled = AiForegroundService.isBackgroundAssistantToggleActive();
-        boolean nextEnabled = !currentlyEnabled;
+        boolean nextEnabled = !AiForegroundService.isBackgroundAssistantToggleActive();
+        showOptimisticState(nextEnabled, nextEnabled ? "Đang khởi động trợ lý..." : "Đang tắt micro nền...");
 
-        if (!nextEnabled) {
-            // Turning OFF: release mic + AudioRecord immediately, NEVER launch MainActivity,
-            // keep NotificationReaderService untouched, and sync UI/Tile.
-            AiForegroundService.setBackgroundAssistantEnabled(this, false, "quick_tile_toggle_off");
-            syncTileState();
-            return;
-        }
-
-        // Turning ON: enable persistent wake state & try starting/updating foreground service immediately.
-        // If Android 14+ blocks background FGS microphone start while app isn't in foreground,
-        // gracefully bring MainActivity forward once so FGS microphone type is permitted.
-        boolean startedOk = AiForegroundService.setBackgroundAssistantEnabled(this, true, "quick_tile_toggle_on");
-        syncTileState();
-        if (!startedOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            launchMainForTileAction(false, "quick_tile_enable_bg");
-        }
+        TILE_EXECUTOR.execute(() -> {
+            boolean startedOk = AiForegroundService.setBackgroundAssistantEnabled(
+                getApplicationContext(),
+                nextEnabled,
+                nextEnabled ? "quick_tile_toggle_on" : "quick_tile_toggle_off"
+            );
+            QuickAssistantTileService.requestTileSync(getApplicationContext());
+            if (nextEnabled && !startedOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                mainHandler.post(() -> launchMainForTileAction(false, "quick_tile_enable_bg"));
+            }
+        });
     }
 
     private void launchMainForTileAction(boolean openVoiceImmediately, String trigger) {
