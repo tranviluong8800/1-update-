@@ -4831,6 +4831,7 @@ public class ViLuongBridgePlugin extends Plugin {
             return;
         }
         BG_IO_EXECUTOR.execute(() -> {
+            Uri insertedUri = null;
             try {
                 String cleanBase64 = base64.contains(",") ? base64.substring(base64.indexOf(",") + 1) : base64;
                 byte[] bytes = Base64.decode(cleanBase64, Base64.DEFAULT);
@@ -4853,6 +4854,7 @@ public class ViLuongBridgePlugin extends Plugin {
                         collectionUri = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                     }
                     Uri uri = ctx.getContentResolver().insert(collectionUri, values);
+                    insertedUri = uri;
                     if (uri != null) {
                         try (OutputStream os = ctx.getContentResolver().openOutputStream(uri)) {
                             if (os == null) throw new IllegalStateException("Không mở được tệp đích để ghi.");
@@ -4885,6 +4887,9 @@ public class ViLuongBridgePlugin extends Plugin {
                 ret.put("path", savedPath);
                 call.resolve(ret);
             } catch (Exception e) {
+                if (insertedUri != null) {
+                    try { getContext().getContentResolver().delete(insertedUri, null, null); } catch (Exception ignored) {}
+                }
                 JSObject ret = new JSObject();
                 ret.put("saved", false);
                 ret.put("error", e.getMessage() != null ? e.getMessage() : "Không thể lưu tệp vào bộ nhớ máy.");
