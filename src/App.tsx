@@ -6144,6 +6144,7 @@ export default function App() {
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
             productImageOverride: rawOptions.productImageOverride,
+            businessLogoUrl: settings.businessLogoUrl || '',
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
