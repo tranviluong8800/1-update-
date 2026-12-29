@@ -11,6 +11,10 @@ import android.provider.Settings;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Shared Quick Settings control for notification reading and hourly announcements.
@@ -20,6 +24,9 @@ import android.util.Log;
 public class NotificationReaderTileService extends TileService {
 
     private static final String TAG = "NotifReaderTile";
+    private static final ExecutorService TILE_EXECUTOR = Executors.newSingleThreadExecutor();
+    private static volatile Boolean pendingTileState;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final int REQUEST_SETTINGS = 3022;
 
     private static final String REASON_PERMISSION =
@@ -111,55 +118,55 @@ public class NotificationReaderTileService extends TileService {
         syncTileState();
     }
 
+    private void showOptimisticState(boolean enabled, String subtitle) {
+        Tile tile = getQsTile();
+        if (tile == null) return;
+        tile.setState(enabled ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.setSubtitle(subtitle);
+        tile.updateTile();
+    }
+
     @Override
     public void onClick() {
         super.onClick();
 
-        boolean nextEnabled =
-                !NotificationReaderService.isReaderEnabled(this);
-
-        // OFF must always be available, even if Notification Access was revoked.
-        if (!nextEnabled) {
-            NotificationReaderService.setReaderEnabled(
-                    this,
-                    false,
-                    REASON_TILE
-            );
-            Log.i(TAG, "Shared notification + hourly reader changed: OFF");
-            syncTileState();
-            return;
-        }
+        boolean current = pendingTileState != null
+                ? pendingTileState
+                : NotificationReaderService.isReaderEnabled(this);
+        boolean nextEnabled = !current;
+        pendingTileState = nextEnabled;
 
         boolean permissionGranted =
                 NotificationReaderService.isNotificationAccessGranted(this);
 
-        if (!permissionGranted) {
-            // Preserve the user's intent: hourly announcements turn ON now;
-            // Notification Access is requested separately for incoming messages.
-            NotificationReaderService.setReaderEnabled(
-                    this,
-                    true,
-                    REASON_PERMISSION
-            );
-            openNotificationAccessSettings();
-            syncTileState();
-            return;
-        }
-
-        NotificationReaderService.setReaderEnabled(
-                this,
+        showOptimisticState(
                 nextEnabled,
-                REASON_TILE
+                nextEnabled
+                        ? (permissionGranted ? "Đang bật đọc thông báo..." : "Đang bật giờ · cần cấp quyền đọc tin")
+                        : "Đang tắt đọc thông báo..."
         );
 
-        if (nextEnabled && !NotificationReaderService.isListenerConnected()) {
-            NotificationReaderService.ensureRebindIfPermitted(this);
-        }
+        TILE_EXECUTOR.execute(() -> {
+            if (!nextEnabled) {
+                NotificationReaderService.setReaderEnabled(this, false, REASON_TILE);
+            } else if (!permissionGranted) {
+                NotificationReaderService.setReaderEnabled(this, true, REASON_PERMISSION);
+                mainHandler.post(this::openNotificationAccessSettings);
+            } else {
+                NotificationReaderService.setReaderEnabled(this, true, REASON_TILE);
+                if (!NotificationReaderService.isListenerConnected()) {
+                    NotificationReaderService.ensureRebindIfPermitted(this);
+                }
+            }
 
-        Log.i(TAG, "Shared notification + hourly reader changed: "
-                + (nextEnabled ? "ON" : "OFF"));
-
-        syncTileState();
+            synchronized (NotificationReaderTileService.class) {
+                if (pendingTileState != null && pendingTileState == nextEnabled) {
+                    pendingTileState = null;
+                }
+            }
+            NotificationReaderTileService.requestTileSync(getApplicationContext());
+            Log.i(TAG, "Quick tile action completed: " + (nextEnabled ? "ON" : "OFF"));
+        });
     }
 
     private void openNotificationAccessSettings() {
