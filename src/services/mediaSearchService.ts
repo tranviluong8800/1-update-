@@ -458,9 +458,7 @@ export async function searchLegalMedia(
     const backendItems = await searchBackendMediaEndpoint(query, kind, limit);
     const nativeFullTracks = backendItems.filter((item) => Boolean(
       item.fullTrackAudioUrl &&
-      /^https?:\/\//i.test(item.fullTrackAudioUrl) &&
-      Number.isFinite(item.durationSec) &&
-      Number(item.durationSec) >= 60
+      /^https?:\/\//i.test(item.fullTrackAudioUrl)
     ));
 
     if (nativeFullTracks.length > 0) {
