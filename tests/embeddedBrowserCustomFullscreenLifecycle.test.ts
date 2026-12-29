@@ -14,8 +14,8 @@ assert.match(nativeBrowser,
   /showCustomViewInternal\(view, requestedOrientation, callback\)/,
   'Both WebChromeClient fullscreen overloads must use the same custom-view lifecycle.');
 assert.match(nativeBrowser,
-  /previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\)[\s\S]*?act\.setRequestedOrientation\(requestedOrientation\)/,
-  'The requested video orientation must be applied only after the previous Activity orientation is saved.');
+  /targetOrientation = ActivityInfo\.SCREEN_ORIENTATION_LANDSCAPE[\s\S]*?previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\)[\s\S]*?act\.setRequestedOrientation\(targetOrientation\)/,
+  'Fullscreen without an orientation hint must force landscape even when system auto-rotate is disabled.');
 assert.match(nativeBrowser,
   /if \(customViewRequestedOrientationSaved\)[\s\S]*?act\.setRequestedOrientation\(restoreOrientation\)/,
   'The Activity orientation must be restored when the custom video surface exits.');
