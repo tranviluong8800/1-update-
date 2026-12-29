@@ -675,7 +675,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       if (prefill.remainingMethod) setRemainingMethod(prefill.remainingMethod);
       if (prefill.deliveryDate) {
          setDeliveryDate(prefill.deliveryDate);
-         setDeliveryDateManuallySet(true);
+        setDeliveryDateManuallySet(true);
        }
       if (prefill.bankAccountNumber !== undefined) setBankAccountNumber(prefill.bankAccountNumber);
       if (prefill.bankAccountOwner !== undefined) setBankAccountOwner(prefill.bankAccountOwner);
