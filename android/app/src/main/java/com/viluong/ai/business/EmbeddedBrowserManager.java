@@ -140,6 +140,11 @@ public final class EmbeddedBrowserManager {
     private FrameLayout fullscreenContainer;
     private int previousCustomViewRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private boolean customViewRequestedOrientationSaved = false;
+    private int previousFullscreenContentPaddingLeft = -1;
+    private int previousFullscreenContentPaddingTop = -1;
+    private int previousFullscreenContentPaddingRight = -1;
+    private int previousFullscreenContentPaddingBottom = -1;
+    private int previousFullscreenCutoutMode = -1;
     private String currentUrl = "";
     private String currentTitle = "";
     // Invalidates queued translations as soon as the active document navigates.
@@ -1612,16 +1617,21 @@ public final class EmbeddedBrowserManager {
         // Save and apply the orientation requested by the page's video element. MainActivity
         // declares orientation/screenSize configChanges, so the existing Activity and WebView
         // session remain alive while Android lays out the fullscreen surface for the new size.
-        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            && requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_BEHIND) {
-            previousCustomViewRequestedOrientation = act.getRequestedOrientation();
-            customViewRequestedOrientationSaved = true;
-            try {
-                act.setRequestedOrientation(requestedOrientation);
-            } catch (Throwable orientationError) {
-                customViewRequestedOrientationSaved = false;
-                android.util.Log.w("ViLuongWebView", "Could not apply video-requested orientation", orientationError);
-            }
+        // YouTube's mobile HTML5 fullscreen frequently uses the two-argument callback,
+        // which carries no orientation hint. Default that path to landscape explicitly:
+        // it must work even when the phone's system auto-rotate switch is disabled.
+        int targetOrientation = requestedOrientation;
+        if (targetOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            || targetOrientation == ActivityInfo.SCREEN_ORIENTATION_BEHIND) {
+            targetOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        }
+        previousCustomViewRequestedOrientation = act.getRequestedOrientation();
+        customViewRequestedOrientationSaved = true;
+        try {
+            act.setRequestedOrientation(targetOrientation);
+        } catch (Throwable orientationError) {
+            customViewRequestedOrientationSaved = false;
+            android.util.Log.w("ViLuongWebView", "Could not apply video fullscreen orientation", orientationError);
         }
 
         customView = view;
@@ -1686,6 +1696,15 @@ public final class EmbeddedBrowserManager {
                 previousDecorBackground = decor.getBackground();
                 previousContentRoot = root instanceof ViewGroup ? (ViewGroup) root : null;
                 previousContentBackground = root != null ? root.getBackground() : null;
+                if (root != null) {
+                    previousFullscreenContentPaddingLeft = root.getPaddingLeft();
+                    previousFullscreenContentPaddingTop = root.getPaddingTop();
+                    previousFullscreenContentPaddingRight = root.getPaddingRight();
+                    previousFullscreenContentPaddingBottom = root.getPaddingBottom();
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    previousFullscreenCutoutMode = window.getAttributes().layoutInDisplayCutoutMode;
+                }
                 previousStatusBarColor = window.getStatusBarColor();
                 previousNavigationBarColor = window.getNavigationBarColor();
                 WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(window, decor);
@@ -1701,7 +1720,19 @@ public final class EmbeddedBrowserManager {
                 );
                 insetsController.hide(WindowInsetsCompat.Type.systemBars());
                 decor.setBackgroundColor(Color.BLACK);
-                if (root != null) root.setBackgroundColor(Color.BLACK);
+                if (root != null) {
+                    root.setBackgroundColor(Color.BLACK);
+                    // The content root can retain portrait safe-area padding after the
+                    // Activity rotates. Remove it for the fullscreen video surface.
+                    root.setPadding(0, 0, 0, 0);
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    android.view.WindowManager.LayoutParams params = window.getAttributes();
+                    params.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                    window.setAttributes(params);
+                }
                 window.setStatusBarColor(Color.BLACK);
                 window.setNavigationBarColor(Color.BLACK);
                 if (fullscreenContainer != null) fullscreenContainer.setBackgroundColor(Color.BLACK);
@@ -1727,9 +1758,27 @@ public final class EmbeddedBrowserManager {
                 if (previousContentRoot != null) {
                     if (previousContentBackground != null) previousContentRoot.setBackground(previousContentBackground);
                     else previousContentRoot.setBackgroundColor(Color.TRANSPARENT);
+                    if (previousFullscreenContentPaddingLeft >= 0) {
+                        previousContentRoot.setPadding(
+                            previousFullscreenContentPaddingLeft,
+                            previousFullscreenContentPaddingTop,
+                            previousFullscreenContentPaddingRight,
+                            previousFullscreenContentPaddingBottom
+                        );
+                    }
                 }
-                // WebView fullscreen never changed the requested orientation, so do not
-                // request another configuration change while restoring the browser page.
+                if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    && previousFullscreenCutoutMode >= 0) {
+                    android.view.WindowManager.LayoutParams params = window.getAttributes();
+                    params.layoutInDisplayCutoutMode = previousFullscreenCutoutMode;
+                    window.setAttributes(params);
+                }
+                previousFullscreenContentPaddingLeft = -1;
+                previousFullscreenContentPaddingTop = -1;
+                previousFullscreenContentPaddingRight = -1;
+                previousFullscreenContentPaddingBottom = -1;
+                previousFullscreenCutoutMode = -1;
+                // Restore the Activity's original requested orientation in exitCustomViewInternal.
                 unifiedFullscreenWindow = null;
                 previousDecorBackground = null;
                 previousContentBackground = null;
