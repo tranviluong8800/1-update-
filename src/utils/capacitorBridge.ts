@@ -508,6 +508,7 @@ export interface ViLuongBridgePlugin {
     mimeType?: string;
   }) => Promise<{ saved: boolean; path?: string; error?: string }>;
   downloadDirectMediaUrl: (options: { url: string; fileName: string; mediaType?: 'image' | 'media'; referer?: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
+  sendMediaUrlToExternalDownloader?: (options: { url: string; mediaType: 'audio' | 'video' }) => Promise<{ opened: boolean; target?: string; error?: string }>; 
   openWebDownloads?: () => Promise<{ opened: boolean; error?: string }>;
   openAppNotificationDetails: () => Promise<{ opened: boolean }>;
   isGpsEnabled: () => Promise<{ enabled: boolean }>;
@@ -3132,6 +3133,17 @@ export async function nativeDownloadDirectMediaUrl(options: { url: string; fileN
     return await ViLuongBridge.downloadDirectMediaUrl(options);
   } catch (error) {
     return { started: false, error: error instanceof Error ? error.message : 'Không thể bắt đầu tải media.' };
+  }
+}
+
+export async function nativeSendMediaUrlToExternalDownloader(options: { url: string; mediaType: 'audio' | 'video' }): Promise<{ opened: boolean; target?: string; error?: string }> {
+  if (!isNativeAndroid() || !ViLuongBridge?.sendMediaUrlToExternalDownloader) {
+    return { opened: false, error: 'Chuyển liên kết sang ứng dụng tải ngoài chỉ khả dụng trong APK Android.' };
+  }
+  try {
+    return await ViLuongBridge.sendMediaUrlToExternalDownloader(options);
+  } catch (error) {
+    return { opened: false, error: error instanceof Error ? error.message : 'Không mở được ứng dụng tải ngoài.' };
   }
 }
 
