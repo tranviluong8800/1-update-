@@ -250,6 +250,15 @@
         </service>
 
         <activity
+            android:name=".NativeOnePlayerActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:supportsPictureInPicture="true"
+            android:screenOrientation="unspecified" />
+
+        <activity
             android:name=".NativeVideoPlayerActivity"
             android:exported="true"
             android:launchMode="singleTop"

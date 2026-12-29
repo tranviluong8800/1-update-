@@ -1432,12 +1432,18 @@ public class ViLuongBridgePlugin extends Plugin {
                         applyNativeVideoSurfaceBounds(activity);
                     }
 
-                    // Keep the existing React/Liquid Glass screen visible. The native
-                    // owner is now Media3; YouTube's separate WebView is stopped/removed.
+                    // Open the integrated OnePlayer-inspired native UI. Playback remains
+                    // owned by the existing MediaSession service; this Activity does not
+                    // create a second ExoPlayer.
+                    Intent playerIntent = new Intent(activity, NativeOnePlayerActivity.class);
+                    playerIntent.putExtra("title", title);
+                    playerIntent.putExtra("artist", artist);
+                    activity.startActivity(playerIntent);
+
                     JSObject result = new JSObject();
                     result.put("ok", true);
-                    result.put("player", "Media3");
-                    result.put("surface", "React");
+                    result.put("player", "OnePlayer Native");
+                    result.put("surface", "Jetpack Compose + shared Media3 session");
                     call.resolve(result);
                 } catch (Throwable error) {
                     JSObject result = new JSObject();
