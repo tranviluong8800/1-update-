@@ -233,6 +233,9 @@ jobs:
       - name: Test Internet Archive licensed Media3 source routing
         run: bun test tests/internetArchiveMediaSource.test.ts
 
+      - name: Test browser viewport and assistant song autoplay routing
+        run: bun test tests/browserFullscreenViewportTouchParity.test.ts
+
       - name: Test assistant tab press-and-hold mic activation
         run: bun test tests/assistantHeaderLongPress.test.ts
 
