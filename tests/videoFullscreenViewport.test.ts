@@ -48,7 +48,7 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
 
 assert.ok(tabWeb.includes('Keep the native video surface covering the complete measured player host.'),
   'Native video surface must remain full-size beneath overlay controls to prevent a black band after controls auto-hide.');
-assert.doesNotMatch(tabWeb, /topControls\\?\.getBoundingClientRect|bottomControls\\?\.getBoundingClientRect/,
+assert.doesNotMatch(tabWeb, /topControls.*getBoundingClientRect|bottomControls.*getBoundingClientRect/,
   'Fullscreen controls must not shrink the native video surface bounds.');
 
 assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
