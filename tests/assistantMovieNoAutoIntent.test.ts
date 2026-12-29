@@ -7,27 +7,25 @@ const lookup = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 const store = readFileSync('src/services/mediaPlayerStore.ts', 'utf8');
 const web = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+const player = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 
-assert.ok(assistant.includes('playOrSearchMedia,'), 'Assistant must import the shared media playback router.');
-assert.ok(assistant.includes('const runAssistantMediaRequest = async'), 'A single guarded media request handler must exist.');
-assert.ok(assistant.includes('playOrSearchMedia(query, kind'), 'Assistant media handler must start real playback when a playable result exists.');
-assert.ok(assistant.includes("onSetWebMediaPlayerVisible(kind === 'movie')"), 'Movie requests must show the TabWeb player surface.');
-assert.ok(!assistant.includes('buildMovieTextOnlyReply(') && !assistant.includes('buildMusicTextOnlyReply('), 'Assistant media commands must not be replaced by text-only diagnostic replies.');
-assert.ok(!assistant.includes('CHẾ ĐỘ KIỂM TRA AN TOÀN'), 'Assistant must not leave automatic media playback disabled.');
-assert.ok(store.includes('export async function playOrSearchMedia('), 'Shared player router must remain available.');
-assert.ok(lookup.includes('export async function searchLegalMedia('), 'Legal media lookup must remain available.');
-assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"), 'Local music command must use the shared handler.');
-assert.ok(assistant.includes('runAssistantMediaRequest(mediaKind, localIntent.query'), 'Local movie/search command must use the shared handler.');
-assert.ok(assistant.includes("runAssistantMediaRequest(mediaKind, title, artist, 'ai-action')"), 'AI-returned music/movie action must use the shared handler.');
-assert.ok(
-  assistant.includes("if (isNativeAndroid()) {")
-    && assistant.includes("https://www.youtube.com/results?search_query=\u0024{encodeURIComponent(query)}")
-    && assistant.includes("type: 'open_url'")
-    && assistant.includes("onSetWebMediaPlayerVisible(false)"),
-  'Android assistant music/movie requests must open the official YouTube results page in the native browser instead of the overlapping custom player surface.',
-);
-
-assert.ok(app.includes("visitedTabs.includes('web') && ("), 'Web tab must stay mounted through assistant media handoff.');
-assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The video engine must suspend only when explicitly isolated.');
-assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.mount\')'), 'Normal player error reporting must remain.');
-console.log('Assistant music/movie playback routing regression: 13 assertions passed.');
+assert.ok(assistant.includes('const runAssistantMediaRequest = async'), 'A single assistant media request handler must exist.');
+const start = assistant.indexOf('const runAssistantMediaRequest = async');
+const end = assistant.indexOf('\n  const ', start + 20);
+assert.ok(start >= 0 && end > start, 'Assistant media request handler must have a bounded implementation.');
+const flow = assistant.slice(start, end);
+assert.ok(flow.includes('https://www.youtube.com/results?search_query='), 'Music and video commands must always open YouTube search.');
+assert.ok(flow.includes("type: 'open_url'"), 'Assistant must navigate directly to the YouTube results page.');
+assert.ok(flow.includes('setShowMiniBrowser(true)'), 'Assistant must open the embedded browser for media requests.');
+assert.ok(flow.includes("onNavigateTab('web')"), 'Assistant must navigate to the Web tab for music and video.');
+assert.ok(flow.includes('onSetWebMediaPlayerVisible(false)'), 'Assistant must not open the in-app media overlay.');
+assert.ok(!flow.includes('playOrSearchMedia(query, kind'), 'Assistant must not start in-app music or video playback.');
+assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"), 'Local music commands must use the YouTube handoff.');
+assert.ok(assistant.includes("runAssistantMediaRequest(mediaKind, title, artist, 'ai-action')"), 'AI music/movie actions must use the YouTube handoff.');
+assert.ok(lookup.includes('export async function searchLegalMedia('), 'Shared media lookup remains available to other app workflows.');
+assert.ok(store.includes('export async function playOrSearchMedia('), 'The shared media router remains available to non-assistant workflows.');
+assert.ok(app.includes('visitedTabs.includes(\'web\') && ('), 'Web tab must remain mounted after assistant navigation.');
+assert.ok(web.includes('VideoPlayerSurface'), 'The existing video surface must remain available.');
+assert.ok(engine.includes('nativeOpenVideoPlayer'), 'Native video playback from local files must remain available.');
+assert.ok(player.includes('false && musicTrack && playerState.musicViewMode === \'full\''), 'The in-app full-screen music player UI must not render.');
+console.log('Assistant media YouTube handoff regression: all assertions passed.');
