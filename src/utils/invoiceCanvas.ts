@@ -86,7 +86,7 @@ export async function exportOrderInvoiceJpg(
 
   ctx.fillStyle = '#E2E8F0';
   ctx.font = '20px "Manrope", sans-serif';
-  ctx.fillText(`Chủ cửa hàng: ${settings.ownerName || 'Trần Vĩ Lương'}   ·   Mã đơn: ${order.orderCode}`, 235, 204);
+  ctx.fillText(`Mã đơn: ${order.orderCode}`, 235, 204);
 
   // Order metadata
   let y = 290;
