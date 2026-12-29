@@ -7420,6 +7420,47 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openSiluBrowser(PluginCall call) {
+        String rawUrl = call.getString("url", "").trim();
+        Uri uri = Uri.parse(rawUrl);
+        String scheme = uri.getScheme();
+        if (uri.getHost() == null || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
+            JSObject invalid = new JSObject();
+            invalid.put("opened", false);
+            invalid.put("error", "SiLu Browser chỉ mở địa chỉ HTTP/HTTPS hợp lệ.");
+            call.resolve(invalid);
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            JSObject unavailable = new JSObject();
+            unavailable.put("opened", false);
+            unavailable.put("error", "Ứng dụng không còn ở trạng thái có thể mở trình duyệt.");
+            call.resolve(unavailable);
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(activity, id.silu.browser.SiluBrowserActivity.class);
+                intent.setData(uri);
+                activity.startActivity(intent);
+                JSObject result = new JSObject();
+                result.put("opened", true);
+                result.put("browser", "SiLu Browser");
+                result.put("surface", "Android native Activity");
+                call.resolve(result);
+            } catch (Throwable error) {
+                JSObject result = new JSObject();
+                result.put("opened", false);
+                result.put("error", error.getMessage() == null
+                    ? "Không mở được SiLu Browser trong Vĩ Lương Business."
+                    : error.getMessage());
+                call.resolve(result);
+            }
+        });
+    }
+
+    @PluginMethod
     public void openEmbeddedBrowser(PluginCall call) {
         String url = call.getString("url", "");
         int x = call.getInt("x", 0);

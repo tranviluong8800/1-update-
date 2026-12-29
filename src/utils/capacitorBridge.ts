@@ -682,6 +682,7 @@ export interface ViLuongBridgePlugin {
   }>;
   openDefaultAssistantSettings: () => Promise<{ opened: boolean; isDefault: boolean }>;
   openHonorBackgroundSettings: () => Promise<{ opened: boolean; target?: string }>;
+  openSiluBrowser?: (options: { url: string }) => Promise<{ opened: boolean; error?: string }>;
   openEmbeddedBrowser?: (options: {
     url: string;
     x: number;
@@ -2316,6 +2317,23 @@ export interface EmbeddedBrowserEventPayload {
   packageHint?: string;
   direction?: 'next' | 'previous';
   selectedText?: string;
+}
+
+export function supportsNativeSiluBrowser(): boolean {
+  return isNativeAndroid() && Boolean(ViLuongBridge?.openSiluBrowser);
+}
+
+export async function nativeOpenSiluBrowser(url: string): Promise<boolean> {
+  const safeUrl = String(url || '').trim();
+  if (!supportsNativeSiluBrowser() || !ViLuongBridge?.openSiluBrowser || !/^https?:\/\//i.test(safeUrl)) {
+    return false;
+  }
+  try {
+    const result = await ViLuongBridge.openSiluBrowser({ url: safeUrl });
+    return Boolean(result?.opened);
+  } catch {
+    return false;
+  }
 }
 
 export function supportsNativeEmbeddedBrowser(): boolean {

@@ -94,6 +94,8 @@ import {
   nativeGoBackEmbeddedBrowser,
   nativeGoForwardEmbeddedBrowser,
   nativeOpenEmbeddedBrowser,
+  nativeOpenSiluBrowser,
+  supportsNativeSiluBrowser,
   nativeOpenExternalUrl,
   nativeOpenOfficialAppOrWeb,
   nativePauseEmbeddedBrowserMedia,
@@ -2468,6 +2470,11 @@ export const AssistantMiniBrowser = forwardRef<
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setBrowserFullScreen((v) => !v); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2">{browserFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />} {browserFullScreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}</button>
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(true); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Settings2 className="w-4 h-4" /> Cài đặt Web</button>
           <button type="button" onClick={() => { setMenuOpen(false); void handleQuickTranslate(); }} disabled={!activeTab.pageUrl} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2 disabled:opacity-35"><Languages className="w-4 h-4" /> {pageTranslated ? 'Hiện bản gốc' : 'Dịch sang tiếng Việt'}</button>
+          {supportsNativeSiluBrowser() && <button type="button" onClick={async () => {
+            setMenuOpen(false);
+            const opened = await nativeOpenSiluBrowser(currentExternalUrl);
+            if (!opened) onStatusToast?.('Không mở được trình duyệt SiLu trên thiết bị này.');
+          }} disabled={!/^https?:\/\//i.test(currentExternalUrl)} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2 disabled:opacity-35"><Globe className="w-4 h-4" /> Mở SiLu Browser</button>}
           <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenExternalUrl(currentExternalUrl); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Mở trình duyệt ngoài</button>
           {currentPackageHint && <button type="button" onClick={() => { setMenuOpen(false); void nativeOpenOfficialAppOrWeb(currentExternalUrl, currentPackageHint); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Smartphone className="w-4 h-4" /> Mở ứng dụng</button>}
           <button type="button" onClick={() => { setMenuOpen(false); setShowHistory(false); setShowWebSettings(false); setTabs((prev) => prev.length > 1 ? prev : [createEmptyTab('all')]); }} className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-xs font-bold flex items-center gap-2"><Globe className="w-4 h-4" /> Tab đang mở: {tabs.length}</button>
