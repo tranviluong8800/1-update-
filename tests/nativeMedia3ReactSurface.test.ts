@@ -64,6 +64,15 @@ const acceptBounds = plugin.slice(
 assert.ok(acceptBounds.includes('nativeVideoSurfaceLayoutGeneration'));
 assert.ok(!/nativeVideoSurfaceOwnerGeneration\\s*(?:=|\\+\\+|--)/.test(acceptBounds),
   'Resize requests must never write or advance the player start/stop generation.');
+assert.ok(!/nativeVideoSurfaceOwner\\s*=/.test(acceptBounds),
+  'Resize requests must never claim or release the active player owner.');
+assert.ok(!acceptBounds.includes('stopNativeYouTubeSurfaceForMedia3'),
+  'A Media3 resize must never stop the YouTube player.');
+assert.ok(plugin.includes('nativeMedia3BoundsVisible = show'));
+assert.ok(plugin.includes('if (nativeMedia3BoundsVisible) {\\n                        applyNativeVideoSurfaceBounds(activity);'));
+assert.ok(plugin.includes('nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3'));
+assert.ok(plugin.includes('nativeYouTubeBoundsVisible = requestedVisible'),
+  'YouTube geometry must be cached without claiming YouTube ownership.');
 assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceGeneration'));
 assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceLayoutGeneration'));
 assert.ok(tabWeb.includes('nextNativeVideoSurfaceLayoutGeneration()'));
