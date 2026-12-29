@@ -2320,6 +2320,11 @@ export const AssistantMiniBrowser = forwardRef<
     : activeTab.videoId
       ? 'youtube.com'
       : getSourceLabel(activeTab.source, customSources);
+  // Use the actual search term in the idle address bar for search-result pages.
+  // Ordinary content pages continue to show their domain.
+  const addressSearchQuery = activeTab.pageUrl
+    ? extractBrowserSearchQueryFromUrl(activeTab.pageUrl)?.trim() || ''
+    : '';
   const canGoBack = activeTab.navIndex > 0 || (useNativeWv && Boolean(activeTab.pageUrl) && nativeCanGoBack);
   const canGoForward =
     activeTab.navIndex < activeTab.navStack.length - 1 ||
@@ -2401,7 +2406,7 @@ export const AssistantMiniBrowser = forwardRef<
       {/* Compact mobile-browser address bar: one row only. */}
       {!addressBarCollapsed && (
         <form
-          onSubmit={(e) => { e.preventDefault(); addressInputRef.current?.blur(); setKeyboardInputFocused(false); runSearch(activeTab.inputValue); }}
+          onSubmit={(e) => { e.preventDefault(); addressInputRef.current?.blur(); setKeyboardInputFocused(false); runSearch(activeTab.inputValue, { source: 'web' }); }}
           className="vl-web-address-bar shrink-0 flex items-center gap-1.5 px-2 py-2 border-b border-white/35 bg-gradient-to-r from-sky-500/15 via-indigo-500/10 to-violet-500/15"
         >
           <button type="button" onClick={() => void handleGoBack()} disabled={!canGoBack} aria-label="Quay lại" className="p-2 rounded-xl hover:bg-white/55 disabled:opacity-30 shrink-0">
@@ -2421,15 +2426,26 @@ export const AssistantMiniBrowser = forwardRef<
             <input
               ref={addressInputRef}
               type="text"
-              value={activeTab.pageUrl && !addressBarEditing ? activeDomainLabel : activeTab.inputValue}
-              onFocus={() => {
+              value={addressBarEditing ? activeTab.inputValue : (addressSearchQuery || (activeTab.pageUrl ? activeDomainLabel : activeTab.inputValue))}
+              onFocus={(event) => {
                 setAddressBarEditing(true);
-                if (skipAddressFocusPrefillRef.current) skipAddressFocusPrefillRef.current = false;
-                else if (activeTab.pageUrl) updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: currentExternalUrl }));
+                if (skipAddressFocusPrefillRef.current) {
+                  skipAddressFocusPrefillRef.current = false;
+                  return;
+                }
+                if (activeTab.pageUrl) {
+                  // Search pages show their query in the idle address bar, not
+                  // the fixed host name (for example, "google.com"). On focus,
+                  // select the whole query so the next search replaces it cleanly.
+                  const prefill = extractBrowserSearchQueryFromUrl(activeTab.pageUrl) ?? currentExternalUrl;
+                  updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: prefill }));
+                  const input = event.currentTarget;
+                  window.requestAnimationFrame(() => input.select());
+                }
               }}
               onBlur={() => setAddressBarEditing(false)}
               onChange={(e) => updateTab(activeTab.id, (prev) => ({ ...prev, inputValue: e.target.value }))}
-              placeholder={activeDomainLabel || "Tìm kiếm hoặc nhập địa chỉ"}
+              placeholder="Tìm kiếm hoặc nhập địa chỉ"
               aria-label="Địa chỉ hoặc tìm kiếm"
               className="min-w-0 w-full bg-transparent text-xs font-semibold outline-none placeholder:opacity-65"
             />
