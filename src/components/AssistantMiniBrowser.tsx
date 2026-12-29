@@ -148,7 +148,7 @@ interface AssistantMiniBrowserProps {
   fullScreenMode?: boolean;
   bottomNavHidden?: boolean;
   disableBackHandler?: boolean;
-  onContentScroll?: (event?: Event) => void;
+  onContentScroll?: React.UIEventHandler<HTMLDivElement>;
   onContentSwipe?: (direction: 'up' | 'down') => void;
   onFullScreenChange?: (enabled: boolean) => void;
   onClose: () => void;
