@@ -144,7 +144,8 @@ public final class NativeYouTubePlayerManager {
         }
     }
 
-    public void setBounds(Activity activity, double x, double y, double width, double height, boolean visible) {
+    public void setBounds(Activity activity, double x, double y, double width, double height,
+                          double pixelRatio, boolean visible) {
         main.post(() -> {
             try {
                 if (webView == null || parent == null) return;
@@ -162,8 +163,13 @@ public final class NativeYouTubePlayerManager {
                 int[] webLocation = new int[2], hostLocation = new int[2];
                 appWebView.getLocationOnScreen(webLocation);
                 parent.getLocationOnScreen(hostLocation);
-                float scale = activity.getResources().getDisplayMetrics().density * appWebView.getScale();
-                if (!Float.isFinite(scale) || scale <= 0f) scale = activity.getResources().getDisplayMetrics().density;
+                // x/y/width/height came from DOMRect in CSS pixels. The caller
+                // supplies window.devicePixelRatio (plus visual viewport zoom),
+                // which maps them directly to Android physical screen pixels.
+                float scale = (float) pixelRatio;
+                if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
+                    scale = activity.getResources().getDisplayMetrics().density;
+                }
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     Math.max(1, Math.round((float) width * scale)),
                     Math.max(1, Math.round((float) height * scale)));

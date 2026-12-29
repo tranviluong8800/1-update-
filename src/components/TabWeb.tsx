@@ -263,8 +263,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
           }
         }
         const generation = nextNativeVideoSurfaceGeneration();
-        const bounds = { x, y, width, height, visible: width > 1 && height > 1, generation };
-        const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
+        // DOMRect coordinates are CSS pixels. Pass the browser's actual CSS-to-device
+        // pixel ratio instead of multiplying Android density by deprecated WebView.getScale().
+        const pixelRatio = Math.max(
+          0.5,
+          Math.min(10, (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1)),
+        );
+        const bounds = { x, y, width, height, visible: width > 1 && height > 1, generation, pixelRatio };
+        const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation, pixelRatio };
         if (track?.directPlaybackUrl) {
           // Hide the previously active native player surface before placing Media3.
           void nativeSetYouTubeSurfaceBounds(hidden);

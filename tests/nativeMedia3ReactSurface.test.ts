@@ -22,8 +22,12 @@ const surfaceEnd = plugin.indexOf('private void releaseNativeVideoSurface', surf
 const boundsMethod = plugin.slice(boundsStart, surfaceStart);
 const surfaceMethod = plugin.slice(surfaceStart, surfaceEnd);
 assert.ok(boundsMethod.includes('getLocationOnScreen'));
-assert.ok(boundsMethod.includes('webView.getScale()'));
-assert.ok(boundsMethod.includes('getDisplayMetrics().density'));
+assert.ok(boundsMethod.includes('call.getDouble("pixelRatio"'));
+assert.ok(boundsMethod.includes('final double pixelRatio'));
+assert.ok(boundsMethod.includes('float scale = (float) pixelRatio'));
+assert.ok(!boundsMethod.includes('webView.getScale()'));
+assert.ok(tabWeb.includes('window.devicePixelRatio'));
+assert.ok(tabWeb.includes('window.visualViewport?.scale'));
 assert.ok(boundsMethod.includes('setLayoutParams'));
 assert.ok(surfaceMethod.includes('inflate(R.layout.vl_native_media3_surface'));
 assert.ok(surfaceMethod.includes('surface.setPlayer(controller)'));

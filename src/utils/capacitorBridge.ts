@@ -300,10 +300,10 @@ export interface ViLuongBridgePlugin {
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
   startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number; generation?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
   controlNativeYouTubePlayer?: (options: { action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality'; value?: number; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
-  updateNativeYouTubeSurfaceBounds?: (options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
+  updateNativeYouTubeSurfaceBounds?: (options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
   stopNativeYouTubePlayer?: (options?: { generation?: number }) => Promise<{ ok: boolean; stale?: boolean }>;
   updateNativeVideoSurfaceBounds?: (options: {
-    x: number; y: number; width: number; height: number; visible: boolean; generation?: number;
+    x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number;
   }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
   controlNativeMusicPlayback?: (options: {
     action: 'play' | 'pause' | 'next' | 'previous' | 'stop' | 'seek' | 'volume' | 'duck' | 'unduck';
@@ -2913,7 +2913,7 @@ export async function nativeControlYouTubePlayer(action: 'play' | 'pause' | 'sto
   catch { return false; }
 }
 
-export async function nativeSetYouTubeSurfaceBounds(options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number }): Promise<boolean> {
+export async function nativeSetYouTubeSurfaceBounds(options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number }): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.updateNativeYouTubeSurfaceBounds) return false;
   try { return Boolean((await ViLuongBridge.updateNativeYouTubeSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceGeneration() }))?.ok); }
   catch { return false; }
@@ -2925,7 +2925,7 @@ export async function nativeStopYouTubePlayer(): Promise<void> {
 }
 
 export async function nativeSetVideoSurfaceBounds(options: {
-  x: number; y: number; width: number; height: number; visible: boolean; generation?: number;
+  x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number;
 }): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.updateNativeVideoSurfaceBounds) return false;
   try {

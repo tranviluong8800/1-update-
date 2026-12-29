@@ -229,6 +229,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private volatile double nativeYouTubeBoundsY = 0.0;
     private volatile double nativeYouTubeBoundsWidth = 0.0;
     private volatile double nativeYouTubeBoundsHeight = 0.0;
+    private volatile double nativeYouTubeBoundsPixelRatio = 1.0;
     private volatile boolean nativeYouTubeBoundsVisible = false;
 
     /** Must run on the main thread. Geometry and owner changes have independent generations. */
@@ -1301,7 +1302,8 @@ public class ViLuongBridgePlugin extends Plugin {
                         && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
                     activeManager.setBounds(activity,
                         nativeYouTubeBoundsX, nativeYouTubeBoundsY,
-                        nativeYouTubeBoundsWidth, nativeYouTubeBoundsHeight, true);
+                        nativeYouTubeBoundsWidth, nativeYouTubeBoundsHeight,
+                        nativeYouTubeBoundsPixelRatio, true);
                 }
                 JSObject result = new JSObject();
                 result.put("ok", true); result.put("player", "YouTube IFrame API"); result.put("surface", "Native Android WebView");
@@ -1336,6 +1338,8 @@ public class ViLuongBridgePlugin extends Plugin {
         final double y = call.getDouble("y", 0.0);
         final double width = call.getDouble("width", 0.0);
         final double height = call.getDouble("height", 0.0);
+        final double pixelRatio = call.getDouble("pixelRatio",
+            activity.getResources().getDisplayMetrics().density);
         final boolean visible = call.getBoolean("visible", false);
         activity.runOnUiThread(() -> {
             JSObject result = new JSObject();
@@ -1353,6 +1357,7 @@ public class ViLuongBridgePlugin extends Plugin {
             nativeYouTubeBoundsY = y;
             nativeYouTubeBoundsWidth = width;
             nativeYouTubeBoundsHeight = height;
+            nativeYouTubeBoundsPixelRatio = pixelRatio;
             nativeYouTubeBoundsVisible = show;
             NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
             if (manager == null) {
@@ -1364,7 +1369,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.resolve(result);
                 return;
             }
-            manager.setBounds(activity, x, y, width, height, show);
+            manager.setBounds(activity, x, y, width, height, pixelRatio, show);
             result.put("ok", true);
             result.put("visible", show);
             call.resolve(result);
@@ -1465,6 +1470,8 @@ public class ViLuongBridgePlugin extends Plugin {
         final boolean visible = call.getBoolean("visible", false);
         final long generation = call.getData().optLong("generation", -1L);
         Activity activity = getActivity();
+        final double pixelRatio = activity == null ? 1.0 : call.getDouble("pixelRatio",
+            activity.getResources().getDisplayMetrics().density);
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             JSObject result = new JSObject();
             result.put("ok", false);
@@ -1501,8 +1508,11 @@ public class ViLuongBridgePlugin extends Plugin {
                 int[] hostLocation = new int[2];
                 webView.getLocationOnScreen(webLocation);
                 host.getLocationOnScreen(hostLocation);
-                float scale = activity.getResources().getDisplayMetrics().density * webView.getScale();
-                if (!Float.isFinite(scale) || scale <= 0f) {
+                // DOMRect values are CSS pixels. Convert using the actual ratio
+                // reported by the same WebView runtime, not WebView.getScale():
+                // that API is deprecated and can race renderer/UI scale updates.
+                float scale = (float) pixelRatio;
+                if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
                     scale = activity.getResources().getDisplayMetrics().density;
                 }
                 int left = Math.round(webLocation[0] - hostLocation[0] - host.getPaddingLeft() + (float) x * scale);
