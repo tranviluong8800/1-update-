@@ -1958,12 +1958,15 @@ export const AssistantMiniBrowser = forwardRef<
     const pageUrl = activeTab.pageUrl;
     const reloadKey = `${activeTab.id}|${pageUrl}|${activeTab.reloadNonce}`;
     let raf2 = 0;
+    let settledSyncTimer = 0;
 
     const syncRect = (forceOpen: boolean) => {
       const el = viewportRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const dpr = Math.max(1, window.devicePixelRatio || 1);
+      // Native WebView is a sibling of the Capacitor WebView inside android.R.id.content.
+      // Keep its hit-test rectangle exactly on the page viewport, never over browser chrome.
       const x = Math.round(rect.left * dpr);
       const y = Math.round(rect.top * dpr);
       const width = Math.round(rect.width * dpr);
@@ -1990,16 +1993,35 @@ export const AssistantMiniBrowser = forwardRef<
     });
     const el = viewportRef.current;
     const ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => syncRect(false)) : null;
-    if (el && ro) ro.observe(el);
+    if (el && ro) {
+      ro.observe(el);
+      // The parent flex shell changes size when fullscreen/browser chrome changes.
+      if (el.parentElement) ro.observe(el.parentElement);
+    }
     const onScrollOrResize = () => syncRect(false);
+    const onViewportChange = () => syncRect(false);
+    // Android immersive/inset updates can land after React's first layout frame.
+    // Re-measure after the transition settles so the native hit area cannot cover the address bar.
+    settledSyncTimer = window.setTimeout(() => syncRect(false), browserFullScreen ? 240 : 220);
     window.addEventListener('scroll', onScrollOrResize, true);
     window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('orientationchange', onScrollOrResize);
+    window.addEventListener('pageshow', onScrollOrResize);
+    window.visualViewport?.addEventListener('resize', onViewportChange);
+    window.visualViewport?.addEventListener('scroll', onViewportChange);
+    document.addEventListener('transitionend', onScrollOrResize, true);
     return () => {
       window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
+      if (settledSyncTimer) window.clearTimeout(settledSyncTimer);
       ro?.disconnect();
       window.removeEventListener('scroll', onScrollOrResize, true);
       window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('orientationchange', onScrollOrResize);
+      window.removeEventListener('pageshow', onScrollOrResize);
+      window.visualViewport?.removeEventListener('resize', onViewportChange);
+      window.visualViewport?.removeEventListener('scroll', onViewportChange);
+      document.removeEventListener('transitionend', onScrollOrResize, true);
     };
   }, [shouldDisplayNativeWebView, activeTab?.id, activeTab?.pageUrl, activeTab?.reloadNonce, compactChrome, expanded, browserFullScreen, addressBarCollapsed, menuOpen, showHistory, readerMode, useNativeWv]);
 
