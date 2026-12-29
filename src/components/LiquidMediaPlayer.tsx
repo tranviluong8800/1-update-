@@ -378,8 +378,8 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     );
     stopMusicEngines(false, reuseExistingNativeTrack);
 
-    // Android direct audio streams are played by a dedicated native Foreground Service.
-    // YouTube iframe tracks remain on the existing embedded path (subject to YouTube background policy).
+    // Android background music is exclusively an authorized direct stream handled
+    // by the existing NativeMusicPlaybackService / Media3 MediaSession.
     if (isNativeAndroid() && track.fullTrackAudioUrl) {
       const nativeQueue = playerState.music.queue
         .filter((item) => Boolean(item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl)))
@@ -511,10 +511,19 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           });
         }
       });
+    } else if (track.youtubeVideoId && isNativeAndroid()) {
+      // Safety guard for legacy/restored Android state: a YouTube video ID is not
+      // an authorized direct audio URL. Never mount an IFrame mini-player for
+      // music on Android; only Media3 fullTrackAudioUrl may own background audio.
+      _updateChannelTelemetry('music', {
+        isPlaying: false,
+        isLoading: false,
+        errorMessage: 'Nguồn YouTube không phải luồng âm thanh trực tiếp. Hãy chọn nguồn có URL âm thanh hợp lệ để phát nền bằng Media3.',
+      });
+      audioTaskManager.notifyMediaPlaybackState(false, false);
+      return () => { cancelled = true; };
     } else if (track.youtubeVideoId) {
-      // YouTube-only music uses the official, visible IFrame surface below on
-      // Android and Web. It is never extracted into a native Media3 stream.
-      // Background playback remains subject to YouTube's own playback policy.
+      // YouTube IFrame music remains available on non-Android web builds only.
       const videoId = track.youtubeVideoId;
       let startedPlayback = false;
       ytStartupTimer = window.setTimeout(() => {
