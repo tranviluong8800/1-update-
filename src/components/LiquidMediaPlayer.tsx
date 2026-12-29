@@ -818,7 +818,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
       {/* System MediaSession is the only playback popup; no in-app media capsule. */}
       {/* Optional Full Music Modal if triggered when navigating isn't wired */}
-      {musicTrack && playerState.musicViewMode === 'full' && typeof document !== 'undefined' && createPortal(
+      {false && musicTrack && playerState.musicViewMode === 'full' && typeof document !== 'undefined' && createPortal(
         <div
           data-no-tab-swipe="true"
           className="fixed inset-0 z-[2147483000] flex h-auto min-h-0 max-h-none w-auto flex-col overflow-hidden bg-slate-950/95 p-0 backdrop-blur-xl"
