@@ -67,7 +67,7 @@ assert.match(tabWeb, /aria-label="Tốc độ phát video"/,
   'Fullscreen must retain the playback speed selector.');
 assert.match(tabWeb, /videoPopupCollapsed[\s\S]*?w-\[min\(94vw,560px\)\]/,
   'Minimized video must remain visible as a compact bottom mini-player, not collapse to a hidden node.');
-assert.match(tabWeb, /videoPopupCollapsed \? \(\s*<div data-no-tab-swipe="true" className="flex min-w-0 flex-1 items-center gap-2"/,
+assert.match(tabWeb, /videoPopupCollapsed && \(\s*<div data-no-tab-swipe="true" className="flex min-w-0 flex-1 items-center gap-2"/,
   'The collapsed player must show the thumbnail, title, channel, play/pause and close controls in one compact row.');
 assert.match(tabWeb, /aria-label="Vuốt xuống để thu gọn video"/,
   'The expanded player must expose a dedicated downward-swipe handle without covering YouTube iframe controls.');
