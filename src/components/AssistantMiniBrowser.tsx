@@ -3015,7 +3015,7 @@ export const AssistantMiniBrowser = forwardRef<
       )}
 
       {/* 6. Main content viewport */}
-      <div onScroll={onContentScroll} className="flex-1 min-h-0 overflow-y-auto relative bg-white/35 dark:bg-slate-950/35">
+      <div onScroll={onContentScroll} className="flex flex-col flex-1 min-h-0 overflow-y-auto relative bg-white/35 dark:bg-slate-950/35">
         {/* Offline recovery state */}
         {!isOnline ? (
           <div className="p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[260px]">
