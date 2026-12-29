@@ -16,7 +16,7 @@ assert.ok(bridge.includes("collection?: 'downloads' | 'images'"), 'Native bridge
 assert.ok(native.includes('MediaStore.Images.Media.EXTERNAL_CONTENT_URI'), 'JPG must be inserted directly into Android MediaStore Images.');
 assert.ok(native.includes('Environment.DIRECTORY_PICTURES + "/ViLuongBusiness"'), 'JPG must remain in the ViLuongBusiness gallery folder.');
 assert.ok(native.includes('MediaStore.Downloads.EXTERNAL_CONTENT_URI'), 'PDF must remain in the ViLuongAI Downloads folder.');
-assert.ok(native.includes('MediaStore.Images.Media.IS_PENDING'), 'MediaStore image writes must be published only after completion.');
+assert.ok(native.includes('MediaStore.MediaColumns.IS_PENDING'), 'MediaStore image writes must be published only after completion.');
 assert.ok(standaloneJpg.includes('Promise.all(['), 'Standalone JPG export must load logo, product and signature images concurrently.');
 assert.ok(standaloneJpg.includes("collection: 'images'"), 'Standalone JPG export must save directly to the image gallery.');
 assert.ok(standaloneJpg.includes("collection: 'downloads'"), 'Standalone JPG export must retain a Downloads fallback.');
