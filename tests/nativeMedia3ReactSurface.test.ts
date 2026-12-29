@@ -5,6 +5,7 @@ const plugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/V
 const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 const mediaService = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
+const bridgeHelper = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
 
 const openStart = plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)');
 const boundsStart = plugin.indexOf('public void updateNativeVideoSurfaceBounds(PluginCall call)');
@@ -39,6 +40,9 @@ assert.ok(plugin.includes('VIDEO_SURFACE_MEDIA3'));
 assert.ok(plugin.includes('VIDEO_SURFACE_YOUTUBE'));
 assert.ok(plugin.includes('acceptNativeVideoSurfaceRequest'));
 assert.ok(plugin.includes('generation < nativeVideoSurfaceGeneration'));
+assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceGeneration'));
+assert.ok(plugin.includes('call.getData().optLong("generation", -1L)'));
+assert.ok(tabWeb.includes('nextNativeVideoSurfaceGeneration()'));
 assert.ok(plugin.includes('youtube.stop()'));
 assert.ok(tabWeb.includes('videoYtHostRef.current'));
 assert.ok(tabWeb.includes('host.getBoundingClientRect()'));

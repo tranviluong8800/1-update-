@@ -57,6 +57,7 @@ import {
   nativeSetVideoScreenBrightness,
   nativeSetVideoSurfaceBounds,
   nativeSetYouTubeSurfaceBounds,
+  nextNativeVideoSurfaceGeneration,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
@@ -176,7 +177,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   });
   const [videoPopupOpen, setVideoPopupOpen] = useState(false);
   const [videoPopupCollapsed, setVideoPopupCollapsed] = useState(false);
-  const nativeVideoSurfaceGenerationRef = useRef(0);
   const videoPopupDragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0, x: 0, y: 0 });
   const videoPopupRef = useRef<HTMLElement | null>(null);
   const browserFullscreenOwnedRef = useRef(false);
@@ -213,7 +213,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       && playerState.activeChannel === 'video'
       && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
     const hideSurface = () => {
-      const generation = ++nativeVideoSurfaceGenerationRef.current;
+      const generation = nextNativeVideoSurfaceGeneration();
       const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
       void nativeSetVideoSurfaceBounds(hidden);
       void nativeSetYouTubeSurfaceBounds(hidden);
@@ -257,7 +257,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             height -= bottomInset;
           }
         }
-        const generation = ++nativeVideoSurfaceGenerationRef.current;
+        const generation = nextNativeVideoSurfaceGeneration();
         const bounds = { x, y, width, height, visible: width > 1 && height > 1, generation };
         const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
         if (track?.directPlaybackUrl) {
@@ -306,7 +306,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   // not hide the native surface during that handoff. Hide both native surfaces
   // only when the owning TabWeb component is actually unmounted.
   useEffect(() => () => {
-    const generation = ++nativeVideoSurfaceGenerationRef.current;
+    const generation = nextNativeVideoSurfaceGeneration();
     const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
     void nativeSetVideoSurfaceBounds(hidden);
     void nativeSetYouTubeSurfaceBounds(hidden);

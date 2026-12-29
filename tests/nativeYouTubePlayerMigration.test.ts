@@ -16,6 +16,8 @@ assert.ok(nativeManager.includes('setMediaPlaybackRequiresUserGesture(false)'));
 assert.ok(nativeManager.includes('setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW)'));
 assert.ok(bridge.includes('startNativeYouTubePlayer'));
 assert.ok(bridge.includes('nativeYouTubeState'));
+assert.ok(bridge.includes('nextNativeVideoSurfaceGeneration'));
+assert.ok(bridge.includes('generation: nextNativeVideoSurfaceGeneration()'));
 assert.ok(bridge.includes('generation?: number'));
 assert.ok(bridge.includes('nativeVideoSurfaceOwner'));
 assert.ok(bridge.includes('VIDEO_SURFACE_YOUTUBE'));

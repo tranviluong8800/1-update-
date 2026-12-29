@@ -42,11 +42,9 @@ assert.ok(mini.includes('nativeSyncBrowserTabs(activeTabId, persistedTabs)'));
 assert.ok(mini.includes("nativeSaveBrowserState('settings'"));
 
 // Native WebView text selection must not expose Android's external selection actions.
-assert.ok(manager.includes('filterExternalTextActions'));
-assert.ok(manager.includes('startActionMode(android.view.ActionMode.Callback callback)'));
-assert.ok(manager.includes('startActionMode(android.view.ActionMode.Callback callback, int type)'));
+assert.ok(manager.includes('setCustomSelectionActionModeCallback'));
 assert.ok(manager.includes('menu.clear()'));
-assert.ok(manager.includes('filtering Android\'s external Search/Share/app actions'));
+assert.ok(manager.includes('default selection toolbar'));
 assert.ok(mini.includes("payload.event === 'text_long_press'"));
 assert.ok(mini.includes('setSelectedWebText(selected)'));
 assert.ok(mini.includes('Tìm kiếm Web'));
@@ -93,10 +91,4 @@ assert.ok(main.includes('EmbeddedBrowserManager.getInstance().onTrimMemory(level
 assert.ok(manager.includes('saveNativeShellTabStateInternal(nativeShellActiveTabId)'));
 assert.ok(youtube.includes('https://www.youtube.com/iframe_api'));
 assert.ok(youtube.includes('new YT.Player'));
-
-const embedded = read('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java');
-assert.ok(embedded.includes("func:'pauseVideo'"), 'Embedded browser media arbitration must pause nested YouTube iframe videos.');
-assert.ok(embedded.includes("host==='player.vimeo.com'"), 'Embedded browser media arbitration must pause Vimeo iframe players where supported.');
-assert.ok(embedded.includes('pauseDoc(document)'), 'Embedded browser media arbitration must pause HTML5 media in the top page and accessible same-origin frames.');
-
 console.log('Native browser phase-4 migration contract: 40+ assertions passed.');

@@ -1238,11 +1238,17 @@ public class ViLuongBridgePlugin extends Plugin {
         Double playbackRate = call.getDouble("playbackRate", 1.0);
         float rate = playbackRate == null ? 1.0f : playbackRate.floatValue();
         double startSeconds = Math.max(0, call.getDouble("startSeconds", 0.0));
+        final long generation = call.getData().optLong("generation", -1L);
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             call.reject("Activity Android không còn hoạt động."); return;
         }
         activity.runOnUiThread(() -> {
             try {
+                if (generation >= 0L && generation < nativeVideoSurfaceGeneration) {
+                    JSObject stale = new JSObject(); stale.put("ok", false); stale.put("stale", true);
+                    stale.put("error", "Phiên video YouTube đã được thay thế."); call.resolve(stale); return;
+                }
+                if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
                 nativeVideoSurfaceOwner = VIDEO_SURFACE_YOUTUBE;
                 if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
                 if (nativeYouTubePlayerManager == null) nativeYouTubePlayerManager = new NativeYouTubePlayerManager();
@@ -1326,7 +1332,12 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void stopNativeYouTubePlayer(PluginCall call) {
         Activity activity = getActivity();
+        final long generation = call.getData().optLong("generation", -1L);
         Runnable stop = () -> {
+            if (generation >= 0L && generation < nativeVideoSurfaceGeneration) {
+                JSObject stale = new JSObject(); stale.put("ok", true); stale.put("stale", true); call.resolve(stale); return;
+            }
+            if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
             NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
             nativeYouTubePlayerManager = null;
             if (manager != null) manager.stop();
@@ -1348,6 +1359,7 @@ public class ViLuongBridgePlugin extends Plugin {
         String artist = call.getString("artist", "Vĩ Lương Business");
         String mimeType = call.getString("mimeType", "");
         Activity activity = getActivity();
+        final long generation = call.getData().optLong("generation", -1L);
         try {
             Uri uri = Uri.parse(url);
             String scheme = uri.getScheme();
@@ -1361,6 +1373,11 @@ public class ViLuongBridgePlugin extends Plugin {
             }
             activity.runOnUiThread(() -> {
                 try {
+                    if (generation >= 0L && generation < nativeVideoSurfaceGeneration) {
+                        JSObject stale = new JSObject(); stale.put("ok", false); stale.put("stale", true);
+                        stale.put("error", "Phiên Media3 đã được thay thế."); call.resolve(stale); return;
+                    }
+                    if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
                     nativeVideoSurfaceOwner = VIDEO_SURFACE_MEDIA3;
                     stopNativeYouTubeSurfaceForMedia3();
                     if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);

@@ -766,38 +766,6 @@ public final class EmbeddedBrowserManager {
         });
     }
 
-    // Keep WebView's native text selection and handles, while filtering
-    // Android's external Search/Share/app actions from its selection toolbar.
-    private android.view.ActionMode.Callback filterExternalTextActions(
-        android.view.ActionMode.Callback original
-    ) {
-        return new android.view.ActionMode.Callback() {
-            @Override
-            public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
-                boolean created = original.onCreateActionMode(mode, menu);
-                menu.clear();
-                return created;
-            }
-
-            @Override
-            public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
-                boolean prepared = original.onPrepareActionMode(mode, menu);
-                menu.clear();
-                return prepared;
-            }
-
-            @Override
-            public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
-                return original.onActionItemClicked(mode, item);
-            }
-
-            @Override
-            public void onDestroyActionMode(android.view.ActionMode mode) {
-                original.onDestroyActionMode(mode);
-            }
-        };
-    }
-
     private WebView ensureWebView(Activity activity) {
         Activity prev = activityRef.get();
         if (webView != null && prev == activity && webView.getParent() != null) {
@@ -836,16 +804,6 @@ public final class EmbeddedBrowserManager {
         }
 
         WebView wv = new WebView(activity) {
-            @Override
-            public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback) {
-                return super.startActionMode(filterExternalTextActions(callback));
-            }
-
-            @Override
-            public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback, int type) {
-                return super.startActionMode(filterExternalTextActions(callback), type);
-            }
-
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 final int action = event.getActionMasked();
@@ -918,6 +876,32 @@ public final class EmbeddedBrowserManager {
         wv.setHorizontalScrollBarEnabled(false);
         wv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // Keep WebView's native text selection handles, but suppress Android's
+        // default selection toolbar (Web Search / Share / app chooser). The app
+        // presents its own in-app actions after the selected text is reported below.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            wv.setCustomSelectionActionModeCallback(new android.view.ActionMode.Callback() {
+                @Override
+                public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                    menu.clear();
+                    return true;
+                }
+
+                @Override
+                public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                    menu.clear();
+                    return true;
+                }
+
+                @Override
+                public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                    return true;
+                }
+
+                @Override
+                public void onDestroyActionMode(android.view.ActionMode mode) { }
+            });
+        }
         // Expose website login fields through Android's Autofill Framework.
         // The selected system provider (for example Google Password Manager) owns
         // credential suggestions and save prompts; this app never reads or stores passwords.
@@ -1565,18 +1549,7 @@ public final class EmbeddedBrowserManager {
         if (webView == null) return;
         try {
             webView.evaluateJavascript(
-                "(function(){try{" +
-                    "function pauseDoc(doc){if(!doc)return;" +
-                    "try{doc.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});}catch(e){}" +
-                    "try{doc.querySelectorAll('iframe').forEach(function(frame){try{" +
-                    "var src=frame.src||'';var parsed=new URL(src,doc.location.href);var host=parsed.hostname.toLowerCase();var origin=parsed.origin;" +
-                    "if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtube-nocookie.com'||host.endsWith('.youtube-nocookie.com')){" +
-                    "frame.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}),origin);" +
-                    "}else if(host==='player.vimeo.com'){" +
-                    "frame.contentWindow.postMessage({method:'pause'},origin);" +
-                    "}else{try{if(frame.contentDocument)pauseDoc(frame.contentDocument);}catch(crossOrigin){}}" +
-                    "}catch(frameError){}});}catch(e){}}pauseDoc(document);" +
-                    "}catch(e){}})();",
+                "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});}catch(e){}})();",
                 null
             );
         } catch (Throwable ignored) {

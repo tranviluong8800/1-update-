@@ -111,7 +111,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
         audioTaskManager.unregisterMediaController(nativeController);
         if (directNativeVideoRef.current) {
           directNativeVideoRef.current = false;
-          void nativeControlMusicPlayback('stop', { byUser: false });
+          const latest = getMediaPlayerState();
+          // Never let an old hook cleanup STOP a replacement video session.
+          if (latest.video.currentTrack?.id === track.id && latest.activeChannel !== 'video') {
+            void nativeControlMusicPlayback('stop', { byUser: false });
+          }
         }
       };
     }

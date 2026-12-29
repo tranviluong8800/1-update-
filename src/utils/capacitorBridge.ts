@@ -184,6 +184,13 @@ export interface NativeGoogleDrivePlugin {
   request(options: { url: string; method?: string; contentType?: string; body?: string }): Promise<{ status: number; ok: boolean; body: string; contentType?: string; error?: string }>;
 }
 
+let nativeVideoSurfaceGeneration = Date.now();
+
+export function nextNativeVideoSurfaceGeneration(): number {
+  nativeVideoSurfaceGeneration = Math.max(Date.now(), nativeVideoSurfaceGeneration + 1);
+  return nativeVideoSurfaceGeneration;
+}
+
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
@@ -289,12 +296,12 @@ export interface ViLuongBridgePlugin {
     volume: number;
   }) => Promise<{ ok: boolean; service?: string; error?: string }>;
   openNativeVideoPlayer?: (options: {
-    url: string; title: string; artist?: string; mimeType?: string;
+    url: string; title: string; artist?: string; mimeType?: string; generation?: number;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
-  startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
+  startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number; generation?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
   controlNativeYouTubePlayer?: (options: { action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality'; value?: number; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
   updateNativeYouTubeSurfaceBounds?: (options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
-  stopNativeYouTubePlayer?: () => Promise<{ ok: boolean }>;
+  stopNativeYouTubePlayer?: (options?: { generation?: number }) => Promise<{ ok: boolean; stale?: boolean }>;
   updateNativeVideoSurfaceBounds?: (options: {
     x: number; y: number; width: number; height: number; visible: boolean; generation?: number;
   }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
@@ -2882,7 +2889,7 @@ export async function nativeOpenVideoPlayer(options: {
     return { ok: false, error: 'Trình phát Media3 native chỉ khả dụng trong APK Android.' };
   }
   try {
-    const result = await ViLuongBridge.openNativeVideoPlayer(options);
+    const result = await ViLuongBridge.openNativeVideoPlayer({ ...options, generation: nextNativeVideoSurfaceGeneration() });
     return { ok: Boolean(result?.ok), error: result?.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
@@ -2892,7 +2899,7 @@ export async function nativeOpenVideoPlayer(options: {
 export async function nativeStartYouTubePlayer(options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number }): Promise<{ ok: boolean; error?: string }> {
   if (!isNativeAndroid() || !ViLuongBridge?.startNativeYouTubePlayer) return { ok: false, error: 'Native YouTube chỉ khả dụng trong APK Android.' };
   try {
-    const result = await ViLuongBridge.startNativeYouTubePlayer(options);
+    const result = await ViLuongBridge.startNativeYouTubePlayer({ ...options, generation: nextNativeVideoSurfaceGeneration() });
     return { ok: Boolean(result?.ok), error: result?.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được YouTube Native WebView.' };
@@ -2907,13 +2914,13 @@ export async function nativeControlYouTubePlayer(action: 'play' | 'pause' | 'sto
 
 export async function nativeSetYouTubeSurfaceBounds(options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number }): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.updateNativeYouTubeSurfaceBounds) return false;
-  try { return Boolean((await ViLuongBridge.updateNativeYouTubeSurfaceBounds(options))?.ok); }
+  try { return Boolean((await ViLuongBridge.updateNativeYouTubeSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceGeneration() }))?.ok); }
   catch { return false; }
 }
 
 export async function nativeStopYouTubePlayer(): Promise<void> {
   if (!isNativeAndroid() || !ViLuongBridge?.stopNativeYouTubePlayer) return;
-  try { await ViLuongBridge.stopNativeYouTubePlayer(); } catch { /* Native teardown is best effort. */ }
+  try { await ViLuongBridge.stopNativeYouTubePlayer({ generation: nextNativeVideoSurfaceGeneration() }); } catch { /* Native teardown is best effort. */ }
 }
 
 export async function nativeSetVideoSurfaceBounds(options: {
@@ -2921,7 +2928,7 @@ export async function nativeSetVideoSurfaceBounds(options: {
 }): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.updateNativeVideoSurfaceBounds) return false;
   try {
-    const result = await ViLuongBridge.updateNativeVideoSurfaceBounds(options);
+    const result = await ViLuongBridge.updateNativeVideoSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceGeneration() });
     return Boolean(result?.ok);
   } catch {
     return false;
