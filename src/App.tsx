@@ -6932,8 +6932,7 @@ export default function App() {
               : activeTab === 'assistant'
                 ? 'pt-2 sm:pt-3'
                 : 'pt-2.5 sm:pt-3.5'
-        } ${activeTab === 'web' ? 'lg:py-0' : 'lg:py-7'} ${
-        } ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
+        } ${activeTab === 'web' ? 'lg:py-0' : 'lg:py-7'} ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
       >
         {/* Part 2: Non-intrusive Top Customer Habit Suggestion */}
         {activeTab === 'overview' &&
