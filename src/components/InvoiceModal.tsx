@@ -441,7 +441,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         const set = (element: HTMLElement | null, styles: Record<string, string>) => {
           if (!element) return;
           Object.entries(styles).forEach(([property, value]) => {
-            element.style.setProperty(property, value, 'important');
+            const cssProperty = property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+          element.style.setProperty(cssProperty, value, 'important');
           });
         };
 
