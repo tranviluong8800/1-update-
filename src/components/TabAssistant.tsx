@@ -1032,6 +1032,48 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     try {
       console.info('[VL-MEDIA-REQUEST-START]', context);
 
+      // On Android, assistant-requested music and movies use the real YouTube
+      // website as the primary player. This delegates playback/fullscreen to
+      // Android WebView + WebChromeClient custom-view handling, rather than
+      // layering the separate in-app IFrame/Media3 surface over the 7-tab shell.
+      if (isNativeAndroid()) {
+        setLoading(true);
+        onSetAssistantMediaSafeMode(false);
+        setShowMiniBrowser(true);
+        onSetWebMediaPlayerVisible(false);
+        setActiveEmbed(null);
+        onNavigateTab('web', kind === 'movie' ? { assistantMovieSession: true } : undefined);
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+        const youtubeUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+        const opened = miniBrowserRef.current?.dispatchAction({
+          type: 'open_url',
+          url: youtubeUrl,
+          label: `YouTube: ${query}`,
+          speechReply: '',
+          actionLabel: `Mở YouTube để phát ${kind === 'movie' ? 'phim' : 'nhạc'}: ${query}`,
+        });
+        const reply = opened?.ok
+          ? `Đã mở YouTube để tìm ${kind === 'movie' ? 'phim' : 'nhạc'}: ${query}. Anh chọn video trực tiếp trên YouTube để phát.`
+          : 'Chưa mở được trang YouTube trong trình duyệt nội bộ. Anh vào tab Web và thử lại.';
+        onAddMessage({
+          id: `msg-${Date.now()}-youtube-${kind}`,
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          mediaOptions: [{ id: `assistant-youtube-${kind}`, label: 'YouTube', url: youtubeUrl }],
+          actionSummary: `YouTube là nguồn phát chính: ${query}`,
+        });
+        if (settings.assistantReadAloud) speakAndGlow(reply, false);
+        if (!opened?.ok) {
+          showCapsuleNotice({
+            severity: 'warning',
+            title: 'Chưa mở được YouTube',
+            message: 'Anh vào tab Web và mở lại YouTube giúp em.',
+          });
+        }
+        return;
+      }
+
       // Keep the Native WebView owner mounted. Closing it during an Assistant
       // request used to run AssistantMiniBrowser's unmount cleanup and race
       // EmbeddedBrowserManager.close()/about:blank against the media handoff.
