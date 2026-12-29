@@ -94,7 +94,7 @@ interface TabWebProps {
   bottomNavHidden?: boolean;
   assistantMovieSessionActive?: boolean;
   assistantMediaSafeMode?: boolean;
-  onUserScroll?: (event?: Event) => void;
+  onUserScroll?: (event?: React.UIEvent<HTMLElement>) => void;
   onContentSwipe?: (direction: 'up' | 'down') => void;
   onBrowserFullScreenChange?: (enabled: boolean) => void;
 }
