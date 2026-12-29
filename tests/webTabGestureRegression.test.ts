@@ -45,7 +45,7 @@ assert.match(audioManager, /speechSessionOwner: 'assistant' \| 'web-search' \| n
 assert.match(miniBrowser, /Native AudioCoordinator is the single microphone arbiter/, 'Web voice search must defer mic arbitration to the native single-owner coordinator.');
 assert.match(audioCoordinator, /if \(isNotificationAudioBlockingMicrophone\(\)\)[\s\S]*?notificationTtsWaitRetries \+ 1/, 'Native Web voice recognition must wait for notification TTS and its echo cooldown before opening the mic.');
 assert.match(audioCoordinator, /if \(nativeTtsSpeaking\) \{\s*stopCurrentUtteranceOnlyOnMain\(\);/, 'Native Web voice recognition must stop assistant TTS before capturing speech.');
-assert.match(miniBrowser, /addressInputRef\.current\?\.blur\(\); setKeyboardInputFocused\(false\); runSearch\(activeTab\.inputValue\);/, 'Submitting a search must dismiss the keyboard before navigating.');
+assert.match(miniBrowser, /addressInputRef\.current\?\.blur\(\); setKeyboardInputFocused\(false\); runSearch\(activeTab\.inputValue, \{ source: 'web' \}\);/, 'Submitting an address-bar search must dismiss the keyboard and route to ordinary Web rather than inherit a previous custom-source filter.');
 assert.match(miniBrowser, /!compactChrome && showProductSearchControls && !showHistory/, 'Marketplace category row must be hidden unless a product-search intent is detected.');
 assert.match(miniBrowser, /!compactChrome && showProductSearchControls && \(/, 'Price/sort filters must be hidden unless a product-search intent is detected.');
 assert.match(miniBrowser, /setDismissedProductControlsQuery\(activeTab\.query\)/, 'Users must be able to dismiss marketplace controls for the current query.');
