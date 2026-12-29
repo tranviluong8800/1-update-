@@ -600,8 +600,8 @@ public final class EmbeddedBrowserManager {
             } else {
                 applyDesktopUserAgent(view);
             }
-            settings.setUseWideViewPort(!googleMobilePage && desktopMode || !googleMobilePage);
-            settings.setLoadWithOverviewMode(!googleMobilePage && desktopMode || !googleMobilePage);
+            settings.setUseWideViewPort(!googleMobilePage);
+            settings.setLoadWithOverviewMode(!googleMobilePage);
             settings.setMixedContentMode(
                 isShopeeHost(rawUrl)
                     ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
