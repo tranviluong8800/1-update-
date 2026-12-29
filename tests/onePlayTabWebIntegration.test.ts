@@ -16,6 +16,12 @@ assert.ok(tabWeb.includes('Lùi 10 giây') && tabWeb.includes('Tiến 10 giây')
 assert.ok(tabWeb.includes('TỐC ĐỘ PHÁT') && tabWeb.includes('applyVideoPlaybackRate'),
   'One Play speed selection must be available in the normal Web-tab player, not only fullscreen.');
 assert.ok(tabWeb.includes('VideoPlayerSurface'));
+
+assert.ok(tabWeb.includes('Thanh tiến trình video') && tabWeb.includes('min-h-9 items-center justify-end gap-2.5'),
+  'Fullscreen controls must use a compact bottom row with the seek bar at the bottom edge.');
+assert.ok(tabWeb.includes('videoFullscreen ? (') && tabWeb.includes('rounded-full border border-white/70 bg-white/15'),
+  'Fullscreen playback must use compact controls instead of the oversized normal-player buttons.');
+
 assert.ok(tabWeb.includes('useVideoPlayerEngine'));
 assert.ok(engine.includes('nativeOpenVideoPlayer'));
 assert.ok(service.includes('extends MediaSessionService'));
