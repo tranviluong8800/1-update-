@@ -29,4 +29,13 @@ assert.match(app, /keyboardOffset > 100 \|\| bottomNavAutoHidden/,
 assert.match(app, /className=\{\`vl-bottom-nav lg:hidden z-40/,
   'The existing 7-tab mobile Liquid Glass navigation markup must be retained.');
 
+assert.doesNotMatch(app, /main\.style\.(?:transform|willChange)|requestAnimationFrame\(\(\) => \{[\s\S]{0,180}applySwipeTransform/,
+  'Horizontal tab swipe must not transform the entire heavy main/WebView scroll container.');
+assert.doesNotMatch(app, /tabSlideDir|tab-slide-left|tab-slide-right/,
+  'Tab changes must not animate the entire main scroll viewport.');
+assert.match(app, /const TAB_SWIPE_THRESHOLD_PX = 96[\s\S]*?const handleMainTouchEnd/,
+  'Horizontal swipe recognition and its deliberate threshold must remain active.');
+assert.doesNotMatch(app, /vl-bottom-nav-reserved-hidden/,
+  'Hiding the dock must not resize the shared content viewport and trigger layout reflow.');
+
 console.log('Directional 7-tab navigation behavior: upward hides, downward reveals persistently, native WebView gestures wired.');
