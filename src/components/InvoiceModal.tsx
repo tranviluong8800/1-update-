@@ -152,6 +152,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
   const captureCanvasCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
+  const captureCanvasInFlightRef = useRef<{ key: string; promise: Promise<HTMLCanvasElement> } | null>(null);
 
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [showPrintSettings, setShowPrintSettings] = useState(true);
@@ -397,30 +398,44 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     if (!el) throw new Error('Không tìm thấy khung phiếu.');
     const cacheKey = captureSheetCacheKey;
     if (captureCanvasCacheRef.current?.key === cacheKey) return captureCanvasCacheRef.current.canvas;
-    // A 1.35–1.5 capture scale keeps A4 text sharp while avoiding the large
-    // 2x canvases that make Android WebView spend several seconds rasterizing.
-    const renderScale = Math.min(1.5, Math.max(window.devicePixelRatio || 1.25, 1.25));
+    const pending = captureCanvasInFlightRef.current;
+    if (pending?.key === cacheKey) return pending.promise;
+
+    const promise = (async () => {
+      // A 1.35–1.5 capture scale keeps A4 text sharp while avoiding the large
+      // 2x canvases that make Android WebView spend several seconds rasterizing.
+      const renderScale = Math.min(1.5, Math.max(window.devicePixelRatio || 1.25, 1.25));
+      try {
+        const canvas = await html2canvas(el, {
+          scale: renderScale,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          logging: false,
+        });
+        captureCanvasCacheRef.current = { key: cacheKey, canvas };
+        return canvas;
+      } catch {
+        const fallbackCanvas = await html2canvas(el, {
+          scale: renderScale,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          logging: false,
+          ignoreElements: (node) => node.hasAttribute('data-external-logo'),
+        });
+        captureCanvasCacheRef.current = { key: cacheKey, canvas: fallbackCanvas };
+        return fallbackCanvas;
+      }
+    })();
+
+    captureCanvasInFlightRef.current = { key: cacheKey, promise };
     try {
-      const c = await html2canvas(el, {
-        scale: renderScale,
-        useCORS: true,
-        allowTaint: false,
-        backgroundColor: '#ffffff',
-        logging: false,
-      });
-      captureCanvasCacheRef.current = { key: cacheKey, canvas: c };
-      return c;
-    } catch {
-      const fallbackCanvas = await html2canvas(el, {
-        scale: renderScale,
-        useCORS: true,
-        allowTaint: false,
-        backgroundColor: '#ffffff',
-        logging: false,
-        ignoreElements: (node) => node.hasAttribute('data-external-logo'),
-      });
-      captureCanvasCacheRef.current = { key: cacheKey, canvas: fallbackCanvas };
-      return fallbackCanvas;
+      return await promise;
+    } finally {
+      if (captureCanvasInFlightRef.current?.promise === promise) {
+        captureCanvasInFlightRef.current = null;
+      }
     }
   };
 
