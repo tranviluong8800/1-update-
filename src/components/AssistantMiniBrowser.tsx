@@ -2773,12 +2773,18 @@ export const AssistantMiniBrowser = forwardRef<
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-black">Bạn vừa dán một liên kết</div>
             <div className="text-[10px] app-text-muted truncate">{pendingDownloadUrl}</div>
-            <div className="text-[10px] app-text-muted">Có thể chuyển trang này sang YTDLnis để phân tích MP3/MP4; tải trực tiếp chỉ dùng cho tệp công khai, không DRM.</div>
+            <div className="text-[10px] app-text-muted">Chỉ tải trực tiếp khi trang cung cấp URL tệp media công khai, không DRM. Dùng “Quét nguồn tải được” để xem các tệp MP4/MP3 mà trang công khai.</div>
           </div>
           <div className="flex flex-col gap-1 shrink-0">
-            <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải MP3</button>
-            <button type="button" onClick={() => void handleSendToExternalDownloader('video')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải MP4</button>
-            <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải trực tiếp</button>
+            {/(^|\\.)youtube\\.com|youtu\\.be|googlevideo\\.com/i.test(pendingDownloadUrl) ? (
+              <span className="max-w-32 text-[9px] font-semibold text-amber-700 dark:text-amber-300">YouTube không có URL tệp tải trực tiếp trong trang này.</span>
+            ) : (
+              <>
+                <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Chuyển link MP3</button>
+                <button type="button" onClick={() => void handleSendToExternalDownloader('video')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Chuyển link MP4</button>
+                <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải tệp trực tiếp</button>
+              </>
+            )}
           </div>
           <button type="button" onClick={() => setPendingDownloadUrl(null)} aria-label="Đóng thông báo tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
         </div>
