@@ -29,3 +29,18 @@ assert.ok(service.includes('extends MediaSessionService'),
 assert.ok(service.includes('new ExoPlayer.Builder(this)'),
   'Media3 video UI must continue using the single shared native ExoPlayer service.');
 console.log('Media3 hardware volume and immersive focus regression: 7 assertions passed.');
+
+const trackMenuStart = activity.indexOf('private void showAudioSubtitleMenu()');
+const trackMenuEnd = activity.indexOf('private void toggleResizeMode', trackMenuStart);
+assert.ok(trackMenuStart >= 0 && trackMenuEnd > trackMenuStart,
+  'One Play-inspired native player must expose Vietnamese audio/subtitle track selection.');
+const trackMenu = activity.slice(trackMenuStart, trackMenuEnd);
+assert.ok(trackMenu.includes('"Chọn âm thanh"') && trackMenu.includes('"Chọn phụ đề"'),
+  'Audio and subtitle track menus must be labeled in Vietnamese.');
+assert.ok(trackMenu.includes('clearOverridesOfType(trackType)') && trackMenu.includes('setTrackTypeDisabled'),
+  'Track selection must use the existing shared Media3 controller rather than a second player.');
+assert.ok(trackMenu.includes('Tắt phụ đề') && trackMenu.includes('Tự động'),
+  'Subtitle-off and adaptive audio choices must be available.');
+assert.ok(activity.includes('new int[]{0xE62D55A4, 0xE65B3CBF}'),
+  'Native player controls must use the app blue-violet glass palette.');
+console.log('One Play-inspired Vietnamese track controls and Liquid Glass theme: 5 assertions passed.');

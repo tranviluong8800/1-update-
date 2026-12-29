@@ -301,6 +301,11 @@ public final class NativeVideoPlayerActivity extends Activity {
         quality.setOnClickListener(v -> showQualityMenu());
         row.addView(quality);
 
+        TextView tracks = button("Âm thanh / phụ đề");
+        tracks.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tracks.setOnClickListener(v -> showAudioSubtitleMenu());
+        row.addView(tracks);
+
         bottomPanel.addView(row, new LinearLayout.LayoutParams(-1, -2));
         root.addView(bottomPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     }
@@ -582,6 +587,76 @@ public final class NativeVideoPlayerActivity extends Activity {
             .setNegativeButton("Hủy", null).show();
     }
 
+    private void showAudioSubtitleMenu() {
+        if (controller == null) return;
+        new AlertDialog.Builder(this)
+            .setTitle("Âm thanh và phụ đề")
+            .setItems(new String[]{"Chọn âm thanh", "Chọn phụ đề"}, (dialog, which) -> {
+                if (which == 0) showTrackTypeMenu(C.TRACK_TYPE_AUDIO, "Chọn âm thanh");
+                else showTrackTypeMenu(C.TRACK_TYPE_TEXT, "Chọn phụ đề");
+            })
+            .setNegativeButton("Đóng", null)
+            .show();
+    }
+
+    private void showTrackTypeMenu(int trackType, String title) {
+        if (controller == null) return;
+        List<TrackChoice> choices = new ArrayList<>();
+        for (Tracks.Group group : controller.getCurrentTracks().getGroups()) {
+            if (group.getType() != trackType) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue;
+                Format format = group.getTrackFormat(i);
+                String label = format.label;
+                if (label == null || label.trim().isEmpty()) label = format.language;
+                if (label == null || label.trim().isEmpty()) {
+                    label = (trackType == C.TRACK_TYPE_AUDIO ? "Âm thanh " : "Phụ đề ") + (choices.size() + 1);
+                }
+                if (trackType == C.TRACK_TYPE_AUDIO && format.channelCount > 0) {
+                    label += " · " + format.channelCount + " kênh";
+                }
+                if (group.isTrackSelected(i)) label += " · Đang chọn";
+                choices.add(new TrackChoice(group, i, label));
+            }
+        }
+        if (choices.isEmpty()) {
+            new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(trackType == C.TRACK_TYPE_AUDIO
+                    ? "Nguồn video không cung cấp lựa chọn âm thanh riêng."
+                    : "Nguồn video không có phụ đề tích hợp. Bạn vẫn có thể dùng phụ đề ngoài nếu nguồn hỗ trợ.")
+                .setPositiveButton("Đóng", null)
+                .show();
+            return;
+        }
+
+        boolean subtitles = trackType == C.TRACK_TYPE_TEXT;
+        String[] labels = new String[choices.size() + 1];
+        labels[0] = subtitles ? "Tắt phụ đề" : "Tự động";
+        for (int i = 0; i < choices.size(); i++) labels[i + 1] = choices.get(i).label;
+
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(labels, (dialog, which) -> {
+                if (controller == null) return;
+                androidx.media3.common.TrackSelectionParameters.Builder builder =
+                    controller.getTrackSelectionParameters().buildUpon()
+                        .clearOverridesOfType(trackType)
+                        .setTrackTypeDisabled(trackType, subtitles && which == 0);
+                if (which > 0) {
+                    TrackChoice selected = choices.get(which - 1);
+                    builder.setTrackTypeDisabled(trackType, false);
+                    builder.addOverride(new TrackSelectionOverride(
+                        selected.group.getMediaTrackGroup(), Collections.singletonList(selected.trackIndex)
+                    ));
+                }
+                controller.setTrackSelectionParameters(builder.build());
+                setControlsVisible(true);
+            })
+            .setNegativeButton("Hủy", null)
+            .show();
+    }
+
     private void toggleResizeMode(TextView button) {
         zoomMode = !zoomMode;
         playerView.setResizeMode(zoomMode
@@ -820,10 +895,12 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private GradientDrawable panelBackground() {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0xCC121722);
-        shape.setCornerRadius(dp(14));
-        shape.setStroke(dp(1), 0x554F6F92);
+        GradientDrawable shape = new GradientDrawable(
+            GradientDrawable.Orientation.BL_TR,
+            new int[]{0xE62D55A4, 0xE65B3CBF}
+        );
+        shape.setCornerRadius(dp(16));
+        shape.setStroke(dp(1), 0x77FFFFFF);
         return shape;
     }
 
