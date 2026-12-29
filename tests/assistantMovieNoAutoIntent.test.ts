@@ -19,6 +19,14 @@ assert.ok(lookup.includes('export async function searchLegalMedia('), 'Legal med
 assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"), 'Local music command must use the shared handler.');
 assert.ok(assistant.includes('runAssistantMediaRequest(mediaKind, localIntent.query'), 'Local movie/search command must use the shared handler.');
 assert.ok(assistant.includes("runAssistantMediaRequest(mediaKind, title, artist, 'ai-action')"), 'AI-returned music/movie action must use the shared handler.');
+assert.ok(
+  assistant.includes("if (isNativeAndroid()) {")
+    && assistant.includes("https://www.youtube.com/results?search_query=\u0024{encodeURIComponent(query)}")
+    && assistant.includes("type: 'open_url'")
+    && assistant.includes("onSetWebMediaPlayerVisible(false)"),
+  'Android assistant music/movie requests must open the official YouTube results page in the native browser instead of the overlapping custom player surface.',
+);
+
 assert.ok(app.includes("visitedTabs.includes('web') && ("), 'Web tab must stay mounted through assistant media handoff.');
 assert.ok(web.includes('enabled: !assistantMediaSafeMode'), 'The video engine must suspend only when explicitly isolated.');
 assert.ok(engine.includes('reportMediaPlaybackError(error, \'useVideoPlayerEngine.mount\')'), 'Normal player error reporting must remain.');
