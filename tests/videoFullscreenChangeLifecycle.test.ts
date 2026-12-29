@@ -77,7 +77,7 @@ assert.match(tabWeb, /onClick=\{\(\) => prevVideoTrack\(\)\}/,
   'The previous-video button must route to the previous track action.');
 assert.match(tabWeb, /onClick=\{\(\) => nextVideoTrack\(\)\}/,
   'The next-video button must route to the next track action.');
-assert.match(tabWeb, /onClick=\{\(\) => toggleVideoPlayPause\(true\)\}/,
+assert.match(tabWeb, /onClick=\{\(event\) => \{ event\.preventDefault\(\); event\.stopPropagation\(\); toggleVideoPlayPause\(true\); \}\}/,
   'The video play/pause button must route to the shared playback controller.');
 
 
