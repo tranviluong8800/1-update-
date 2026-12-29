@@ -4706,30 +4706,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           <div ref={chatEndRef} />
         </div>
 
-        {nowPlaying && (
-          <div className="mx-1 flex items-center gap-3 rounded-2xl border border-white/50 bg-white/45 px-3 py-2 shadow-lg backdrop-blur-xl">
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">{musicPlaying ? 'ĐANG PHÁT NHẠC' : 'TRÌNH PHÁT NHẠC'}</div>
-              <div className="truncate text-sm font-bold text-slate-800">{nowPlaying.title}</div>
-              {nowPlaying.artist && <div className="truncate text-[11px] text-slate-600">{nowPlaying.artist}</div>}
-            </div>
-            <button
-              type="button"
-              onClick={() => musicPlaying ? pauseMedia() : resumeMedia()}
-              className="btn-glass-secondary min-h-[38px] shrink-0 rounded-xl px-3 text-xs font-bold"
-              aria-label={musicPlaying ? 'Tạm dừng nhạc' : 'Tiếp tục phát nhạc'}
-            >
-              {musicPlaying ? 'Tạm dừng' : 'Phát'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMediaViewMode('full')}
-              className="btn-glass-3d min-h-[38px] shrink-0 rounded-xl px-3 text-xs font-extrabold"
-            >
-              Mở trình phát
-            </button>
-          </div>
-        )}
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
