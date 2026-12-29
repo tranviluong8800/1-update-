@@ -165,7 +165,7 @@ public class NotificationReaderTileService extends TileService {
                 }
             }
             NotificationReaderTileService.requestTileSync(getApplicationContext());
-            Log.i(TAG, "Quick tile action completed: " + (nextEnabled ? "ON" : "OFF"));
+            Log.i(TAG, "Shared notification + hourly reader changed: " + (nextEnabled ? "ON" : "OFF"));
         });
     }
 
