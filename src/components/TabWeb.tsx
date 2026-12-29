@@ -1394,14 +1394,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
       {/* Video player stays in the Web tab by default. Popup is shown only after the user taps "Popup". */}
       {showMediaPlayer && videoTrack && playerState.activeChannel === 'video' && (
         <>
-          {videoPopupOpen && videoPopupCollapsed && (
-            <div data-no-tab-swipe="true" className="fixed left-1/2 top-2 z-[120] -translate-x-1/2 flex items-center gap-2 rounded-full border border-white/50 bg-slate-950/85 px-3 py-2 text-white shadow-[0_8px_32px_rgba(0,0,0,.45)] backdrop-blur-2xl">
-              <span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_10px_#67e8f9]" />
-              <span className="max-w-[42vw] truncate text-[11px] font-bold">{videoTrack.title}</span>
-              <button type="button" onClick={() => setVideoPopupCollapsed(false)} aria-label="Mở lại popup video" className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-cyan-100"><Headphones className="h-4 w-4" /></button>
-              <button type="button" onClick={() => toggleVideoPlayPause(true)} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-500 text-white">{video.isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}</button>
-            </div>
-          )}
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
@@ -1412,11 +1404,50 @@ export const TabWeb: React.FC<TabWebProps> = ({
             className={videoFullscreen
               ? 'vl-video-fullscreen-shell fixed inset-0 z-[2147483000] m-0 flex h-[100dvh] w-[100vw] max-h-[100dvh] max-w-none flex-col overflow-hidden rounded-none border-0 bg-black p-0 text-white shadow-none'
               : videoPopupCollapsed
-                ? 'fixed bottom-24 vl-float-above-bottom-nav right-3 z-[2147483000] m-0 flex w-[min(48vw,220px)] flex-col overflow-hidden rounded-2xl border border-white/50 bg-black p-1 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)]'
+                ? 'fixed bottom-24 vl-float-above-bottom-nav left-1/2 z-[2147483000] m-0 flex w-[min(94vw,560px)] -translate-x-1/2 flex-row items-center gap-2 overflow-hidden rounded-2xl border border-white/55 bg-gradient-to-r from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-2 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)] backdrop-blur-2xl'
                 : videoPopupOpen
                   ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(92vw,440px)] max-h-[76dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[24px] border border-white/60 bg-gradient-to-br from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-3 text-white shadow-[0_22px_70px_rgba(20,30,100,.55)] backdrop-blur-2xl'
                   : "relative w-full overflow-hidden rounded-[28px] border border-white/70 bg-gradient-to-br from-sky-400/20 via-indigo-500/20 to-violet-500/25 p-3 text-slate-900 shadow-[0_16px_44px_rgba(58,75,180,.16)] backdrop-blur-2xl"}
           >
+
+            {videoPopupCollapsed && (
+              <div data-no-tab-swipe="true" className="flex min-w-0 flex-1 items-center gap-2" onClick={() => setVideoPopupCollapsed(false)} role="button" tabIndex={0} aria-label="Mở lại video đang phát" onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setVideoPopupCollapsed(false); }}>
+                {videoTrack.youtubeVideoId ? <img src={`https://i.ytimg.com/vi/${videoTrack.youtubeVideoId}/hqdefault.jpg`} alt="" className="h-12 w-[76px] shrink-0 rounded-lg object-cover" /> : <div className="flex h-12 w-[76px] shrink-0 items-center justify-center rounded-lg bg-white/15"><Film className="h-5 w-5" /></div>}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold">{videoTrack.title}</div>
+                  <div className="truncate text-[10px] text-blue-100/80">{videoTrack.artist || videoTrack.sourceLabel || 'Đang phát'}</div>
+                </div>
+                <button type="button" onClick={(event) => { event.stopPropagation(); toggleVideoPlayPause(true); }} aria-label={video.isPlaying ? 'Tạm dừng video' : 'Phát video'} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15">{video.isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</button>
+                <button type="button" onClick={(event) => { event.stopPropagation(); setVideoPopupOpen(false); setVideoPopupCollapsed(false); }} aria-label="Đóng mini-player" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15"><X className="h-4 w-4" /></button>
+              </div>
+            )}
+            {!videoPopupCollapsed && !videoFullscreen && (
+              <div
+                data-no-tab-swipe="true"
+                aria-label="Vuốt xuống để thu gọn video"
+                title="Vuốt xuống để thu gọn"
+                className="absolute left-0 right-0 top-0 z-40 h-5 touch-pan-y"
+                onPointerDown={(event) => {
+                  if (event.pointerType !== 'touch') return;
+                  videoPopupDragRef.current.active = true;
+                  videoPopupDragRef.current.startX = event.clientX;
+                  videoPopupDragRef.current.startY = event.clientY;
+                  try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+                }}
+                onPointerUp={(event) => {
+                  if (!videoPopupDragRef.current.active) return;
+                  const deltaY = event.clientY - videoPopupDragRef.current.startY;
+                  const deltaX = Math.abs(event.clientX - videoPopupDragRef.current.startX);
+                  videoPopupDragRef.current.active = false;
+                  try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+                  if (deltaY > 56 && deltaY > deltaX * 1.2) {
+                    setVideoPopupOpen(true);
+                    setVideoPopupCollapsed(true);
+                  }
+                }}
+                onPointerCancel={() => { videoPopupDragRef.current.active = false; }}
+              />
+            )}
             <div
               onPointerDown={videoPopupOpen ? handleVideoPopupPointerDown : undefined}
               onPointerMove={videoPopupOpen ? handleVideoPopupPointerMove : undefined}
@@ -1500,7 +1531,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               data-video-display={videoDisplayMode}
               className={videoFullscreen
                 ? 'vl-video-fullscreen-stage absolute inset-0 flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-none border-0 bg-black shadow-none'
-                : 'relative aspect-video overflow-hidden rounded-[22px] border border-white/85 bg-black shadow-[0_12px_34px_rgba(15,23,70,.32),inset_0_0_20px_rgba(0,0,0,.6)] ring-1 ring-blue-300/30'}
+                : videoPopupCollapsed ? 'absolute left-0 top-0 h-px w-px overflow-hidden opacity-0 pointer-events-none' : 'relative aspect-video overflow-hidden rounded-[22px] border border-white/85 bg-black shadow-[0_12px_34px_rgba(15,23,70,.32),inset_0_0_20px_rgba(0,0,0,.6)] ring-1 ring-blue-300/30'}
             >
               <div
                 ref={videoYtHostRef}
