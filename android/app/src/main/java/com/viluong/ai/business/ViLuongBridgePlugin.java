@@ -4845,7 +4845,7 @@ public class ViLuongBridgePlugin extends Plugin {
                         values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
                         values.put(MediaStore.Images.Media.MIME_TYPE, mimeType);
                         values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ViLuongBusiness");
-                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
                         collectionUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
                     } else {
                         values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
