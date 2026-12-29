@@ -118,6 +118,8 @@ public final class EmbeddedBrowserManager {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final ExecutorService BROWSER_HISTORY_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Object BROWSER_HISTORY_LOCK = new Object();
+    // Keep mobile pages comfortably readable while showing slightly more content by default.
+    private static final int DEFAULT_BROWSER_INITIAL_SCALE_PERCENT = 90;
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
     private volatile NativeShellBrowserListener nativeShellBrowserListener;
@@ -564,6 +566,9 @@ public final class EmbeddedBrowserManager {
         if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
             WebSettings settings = view.getSettings();
+            // Apply a modest 90% page zoom to the whole webpage (text, images and layout),
+            // not text-only scaling. Built-in pinch zoom remains enabled for user adjustment.
+            view.setInitialScale(DEFAULT_BROWSER_INITIAL_SCALE_PERCENT);
             settings.setLoadsImagesAutomatically(true);
             settings.setBlockNetworkImage(false);
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
