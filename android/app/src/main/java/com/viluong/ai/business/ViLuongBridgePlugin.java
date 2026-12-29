@@ -1249,6 +1249,13 @@ public class ViLuongBridgePlugin extends Plugin {
                     stale.put("error", "Phiên video YouTube đã được thay thế."); call.resolve(stale); return;
                 }
                 if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
+                // YouTube runs in its own WebView rather than the shared Media3
+                // ExoPlayer. Stop the old Media3 queue first so an invisible
+                // direct-video surface cannot keep audio playing underneath it.
+                Intent stopPreviousMedia = new Intent(getContext(), NativeMusicPlaybackService.class);
+                stopPreviousMedia.putExtra("control", "stop");
+                stopPreviousMedia.putExtra("byUser", false);
+                getContext().startService(stopPreviousMedia);
                 nativeVideoSurfaceOwner = VIDEO_SURFACE_YOUTUBE;
                 if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
                 if (nativeYouTubePlayerManager == null) nativeYouTubePlayerManager = new NativeYouTubePlayerManager();

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 const root = process.cwd();
 const nativeManager = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java'), 'utf8');
+const nativeActivity = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java'), 'utf8');
 const bridge = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
 const capacitorBridge = readFileSync(join(root, 'src/utils/capacitorBridge.ts'), 'utf8');
 const engine = readFileSync(join(root, 'src/components/useVideoPlayerEngine.ts'), 'utf8');
@@ -22,6 +23,9 @@ assert.ok(capacitorBridge.includes('generation: nextNativeVideoSurfaceGeneration
 assert.ok(capacitorBridge.includes('generation?: number'));
 assert.ok(bridge.includes('nativeVideoSurfaceOwner'));
 assert.ok(bridge.includes('VIDEO_SURFACE_YOUTUBE'));
+assert.ok(bridge.includes('stopPreviousMedia.putExtra("control", "stop")'));
+assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitVideoPipModeChanged(inPictureInPictureMode)'));
+assert.ok(tabWeb.includes('!systemPipActive'));
 assert.ok(bridge.includes('nativeVideoSurfaceView.setVisibility(View.GONE)'));
 
 // The Android React hook must route YouTube IDs to the native host, not load the JS API in React.

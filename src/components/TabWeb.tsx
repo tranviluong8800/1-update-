@@ -210,6 +210,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     const shouldShowNativeSurface = isNativeAndroid()
       && !assistantMediaSafeMode
       && isTabActive
+      && !systemPipActive
       && playerState.activeChannel === 'video'
       && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
     const hideSurface = () => {
@@ -297,6 +298,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState.video.currentTrack?.directPlaybackUrl,
     playerState.video.currentTrack?.youtubeVideoId,
     isTabActive,
+    systemPipActive,
     videoFullscreen,
     videoFullscreenControlsVisible,
     assistantMediaSafeMode,

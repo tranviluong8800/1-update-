@@ -693,6 +693,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     @Override public void onPictureInPictureModeChanged(
             boolean inPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig);
+        ViLuongBridgePlugin.emitVideoPipModeChanged(inPictureInPictureMode);
         if (inPictureInPictureMode) {
             setControlsVisible(false);
             if (gestureLayer != null) gestureLayer.setVisibility(View.GONE);

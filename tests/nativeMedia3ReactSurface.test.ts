@@ -31,11 +31,14 @@ assert.ok(surfaceMethod.includes('new MediaController.Builder'));
 assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
 
 assert.ok(tabWeb.includes('nativeSetVideoSurfaceBounds'));
+assert.ok(tabWeb.includes('!systemPipActive'));
 assert.ok(tabWeb.includes('nextNativeVideoSurfaceGeneration'));
 assert.ok(tabWeb.includes('const generation = nextNativeVideoSurfaceGeneration()'));
 assert.ok(tabWeb.includes('void nativeSetYouTubeSurfaceBounds(hidden)'));
 assert.ok(tabWeb.includes('void nativeSetVideoSurfaceBounds(hidden)'));
 assert.ok(plugin.includes('nativeVideoSurfaceOwner'));
+assert.ok(plugin.includes('stopPreviousMedia.putExtra("control", "stop")'));
+assert.ok(plugin.includes('nativeYouTubePlayerManager.start(activity'));
 assert.ok(plugin.includes('VIDEO_SURFACE_MEDIA3'));
 assert.ok(plugin.includes('VIDEO_SURFACE_YOUTUBE'));
 assert.ok(plugin.includes('acceptNativeVideoSurfaceRequest'));
