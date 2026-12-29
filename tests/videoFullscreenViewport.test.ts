@@ -46,6 +46,11 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
   'The floating popup must remain draggable while preserving its centered anchor.');
 
 
+assert.ok(tabWeb.includes('Keep the native video surface covering the complete measured player host.'),
+  'Native video surface must remain full-size beneath overlay controls to prevent a black band after controls auto-hide.');
+assert.doesNotMatch(tabWeb, /topControls\\?\.getBoundingClientRect|bottomControls\\?\.getBoundingClientRect/,
+  'Fullscreen controls must not shrink the native video surface bounds.');
+
 assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
   'Fullscreen video stage must expose the selected display mode to its real rendering surface.');
 for (const [mode, label] of [
