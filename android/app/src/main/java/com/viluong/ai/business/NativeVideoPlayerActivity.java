@@ -200,8 +200,11 @@ public final class NativeVideoPlayerActivity extends Activity {
         root.addView(speedBadge, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         gestureHint = label("", 17);
-        gestureHint.setPadding(dp(18), dp(10), dp(18), dp(10));
+        gestureHint.setGravity(Gravity.CENTER);
+        gestureHint.setPadding(dp(22), dp(14), dp(22), dp(14));
+        gestureHint.setMinWidth(dp(176));
         gestureHint.setBackground(panelBackground());
+        gestureHint.setElevation(dp(12));
         gestureHint.setVisibility(View.GONE);
         root.addView(gestureHint, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
@@ -471,17 +474,21 @@ public final class NativeVideoPlayerActivity extends Activity {
                     previewPositionMs = clamp(downPositionMs
                         + (long) (dx / Math.max(1f, view.getWidth()) * scale),
                         0L, duration > 0L ? duration : Long.MAX_VALUE);
-                    showGestureHint((dx >= 0 ? "+ " : "− ") + formatTime(previewPositionMs));
+                    long deltaSeconds = Math.round((previewPositionMs - downPositionMs) / 1000f);
+                    String deltaLabel = (deltaSeconds >= 0 ? "+" : "−")
+                        + Math.abs(deltaSeconds) + " giây";
+                    showGestureHint("⏩  " + deltaLabel + "\\n" + formatTime(previewPositionMs)
+                        + " / " + formatTime(duration > 0L ? duration : previewPositionMs));
                 } else if (gestureMode == 2) {
                     float value = clampFloat(downBrightness - dy / Math.max(1f, view.getHeight()), 0.03f, 1f);
                     setWindowBrightness(value);
-                    showGestureHint("Độ sáng " + Math.round(value * 100f) + "%");
+                    showGestureHint("☀  ĐỘ SÁNG\\n" + Math.round(value * 100f) + "%");
                 } else if (gestureMode == 3 && audioManager != null) {
                     int max = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
                     int value = Math.round(downVolume - dy / Math.max(1f, view.getHeight()) * max);
                     value = Math.max(0, Math.min(max, value));
                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
-                    showGestureHint("Âm lượng " + Math.round(value * 100f / max) + "%");
+                    showGestureHint("🔊  ÂM LƯỢNG\\n" + Math.round(value * 100f / max) + "%");
                 }
                 return true;
             }
@@ -503,7 +510,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                 }
                 if (gestureMode == 1 && event.getActionMasked() == MotionEvent.ACTION_UP && controller != null) {
                     controller.seekTo(previewPositionMs);
-                    showGestureHint("Đã tua đến " + formatTime(previewPositionMs));
+                    showGestureHint("⏩  ĐÃ TUA ĐẾN\\n" + formatTime(previewPositionMs));
                 }
                 gestureMode = 0;
                 handler.postDelayed(() -> gestureHint.setVisibility(View.GONE), 900L);
