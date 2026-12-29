@@ -2300,6 +2300,7 @@ export interface EmbeddedBrowserEventPayload {
     | 'scroll'
     | 'tab_swipe'
     | 'browser_edge_back'
+    | 'browser_vertical_swipe'
     | 'image_long_press'
     | 'text_long_press'
     | 'download_started'
@@ -2314,7 +2315,7 @@ export interface EmbeddedBrowserEventPayload {
   errorCode?: number;
   description?: string;
   packageHint?: string;
-  direction?: 'next' | 'previous';
+  direction?: 'next' | 'previous' | 'up' | 'down';
   selectedText?: string;
 }
 
