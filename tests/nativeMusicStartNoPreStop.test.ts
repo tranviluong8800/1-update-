@@ -99,7 +99,9 @@ assert.ok(androidMusicStart >= 0 && androidMusicEnd > androidMusicStart, 'Androi
 const androidMusicBranch = mediaSearch.slice(androidMusicStart, androidMusicEnd);
 assert.ok(!androidMusicBranch.includes('searchItunesMusicPreviews'), 'Android full-song requests must never fall back to Apple 30-second previews.');
 assert.ok(androidMusicBranch.includes('item.fullTrackAudioUrl') && !androidMusicBranch.includes('item.audioPreviewUrl &&'), 'Android accepts only explicit full-track URLs, never preview URLs.');
-assert.ok(service.includes('item.optString("fullTrackAudioUrl"') && service.includes('durationSec < 60L'), 'Native Media3 rejects preview-only queue entries even if a caller bypasses the TypeScript filter.');
+assert.ok(service.includes('item.optString("fullTrackAudioUrl"') && service.includes('if (!isHttpUrl(url)) continue;'), 'Native Media3 accepts only explicit HTTP full-track URLs; it does not depend on optional duration metadata.');
+assert.ok(!service.includes('durationSec < 60L'), 'Missing duration metadata must not block a valid full-track stream.');
+assert.ok(musicPlayer.includes('item.fullTrackAudioUrl && /^https?:\\/\\//i.test(item.fullTrackAudioUrl)'), 'Native queue eligibility depends on an explicit HTTP full-track URL, not optional duration metadata.');
 assert.ok(androidMusicBranch.includes('searchBackendMediaEndpoint(query, kind, limit)') && androidMusicBranch.includes('Number(item.durationSec) >= 60'), 'Android full-song playback must require a backend-supplied audio stream.');
 assert.ok(mediaSearch.includes("if (items.length === 0 && kind === 'music') {") && mediaSearch.includes('items = await searchItunesMusicPreviews(query, limit);'), 'The Apple preview fallback remains available only in the non-Android search branch.');
 assert.ok(mediaStore.includes("const keepAndroidMusicInsideApp = isNativeAndroid() && kind === 'music';"), 'Android voice music requests never hand off automatically to an external music app.');
