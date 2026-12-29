@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.PowerManager;
+import android.os.Bundle;
 import android.service.voice.VoiceInteractionService;
 import android.util.Log;
 
@@ -21,6 +22,34 @@ import android.util.Log;
 public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     private static final String TAG = "ViLuongVoiceInteract";
     private static volatile boolean serviceConnected = false;
+    private static volatile ViLuongVoiceInteractionService activeInstance;
+
+    /**
+     * Route a lock-screen wake from the background microphone worker through
+     * Android's active VoiceInteractionSession. This avoids a blocked
+     * background startActivity() while preserving the existing bubble session
+     * and single microphone owner.
+     */
+    public static boolean showLockScreenWakeSession(
+        String remainder,
+        long sessionId
+    ) {
+        ViLuongVoiceInteractionService service = activeInstance;
+        if (service == null || !serviceConnected) return false;
+        try {
+            Bundle args = new Bundle();
+            args.putBoolean("vl_native_wake_session_handoff", true);
+            args.putLong(MainActivity.EXTRA_WAKE_SESSION_ID, sessionId);
+            args.putString(MainActivity.EXTRA_ASSISTANT_TRIGGER, "wake_word");
+            args.putString(MainActivity.EXTRA_WAKE_REMAINDER, remainder == null ? "" : remainder.trim());
+            service.showSession(args, 0);
+            Log.i(TAG, "LOCK_SCREEN_WAKE_SESSION_REQUESTED session=" + sessionId);
+            return true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not request system lock-screen voice session", error);
+            return false;
+        }
+    }
 
     public static boolean isServiceConnected() {
         return serviceConnected;
@@ -30,6 +59,7 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     public void onReady() {
         super.onReady();
         serviceConnected = true;
+        activeInstance = this;
         Log.i(TAG, "VoiceInteractionService ready as Android Digital Assistant");
 
         // Keep existing NotificationListenerService bound cleanly without touching mic or TTS queues.
@@ -75,6 +105,7 @@ public class ViLuongVoiceInteractionService extends VoiceInteractionService {
     @Override
     public void onShutdown() {
         serviceConnected = false;
+        if (activeInstance == this) activeInstance = null;
         super.onShutdown();
     }
 
