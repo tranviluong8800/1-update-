@@ -126,6 +126,7 @@ import {
   resumeMedia,
   setMediaViewMode,
   subscribeMediaPlayerState,
+  playOrSearchMedia,
 } from '../services/mediaPlayerStore';
 import {
   lookupLotteryPublic,
@@ -1035,46 +1036,116 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     artist = '',
     source: 'local-intent' | 'ai-action' = 'local-intent'
   ): Promise<void> => {
-    const query = `${String(title || '').trim()}${artist.trim() ? ` ${artist.trim()}` : ''}`.trim()
+    const query = (String(title || '').trim() + (artist.trim() ? ' ' + artist.trim() : '')).trim()
       || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
-    const context = `kind=${kind}; source=${source}; query=${query}`;
+    const context = 'kind=' + kind + '; source=' + source + '; query=' + query;
+
+    // Song requests must use the existing search + in-app player pipeline.
+    // Opening YouTube search results is navigation, not playback.
+    if (kind === 'music') {
+      try {
+        console.info('[VL-MEDIA-REQUEST-START]', context);
+        setLoading(true);
+        onSetAssistantMediaSafeMode(false);
+        stopMusicCompletely();
+        setActiveEmbed(null);
+        setShowMiniBrowser(false);
+        onSetWebMediaPlayerVisible(true);
+        onNavigateTab('web');
+
+        const outcome = await playOrSearchMedia(query, 'music', {
+          openSearchAutomatically: false,
+          openFull: true,
+        });
+        const started = outcome.status === 'playing_in_app' && Boolean(outcome.track);
+        const fallbackOptions = started
+          ? []
+          : outcome.searchResult.externalOptions.slice(0, 3).map((option, index) => ({
+              id: 'assistant-media-' + Date.now() + '-' + index,
+              label: 'Mở ' + option.label,
+              url: option.url,
+            }));
+        const reply = started
+          ? outcome.spokenReply
+          : (outcome.chatReply || 'Chưa tìm được nguồn phát trực tiếp cho bài này.')
+            + (fallbackOptions.length ? ' Anh có thể chọn nguồn nghe bên dưới.' : '');
+
+        console.info('[VL-MEDIA-REQUEST-RESULT]', {
+          kind, source, query, status: outcome.status, trackId: outcome.track?.id || null,
+        });
+        onAddMessage({
+          id: 'msg-' + Date.now() + '-media-' + kind,
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          ...(fallbackOptions.length ? { mediaOptions: fallbackOptions } : {}),
+          actionSummary: started
+            ? 'Phát nhạc: ' + (outcome.track?.title || query)
+            : 'Tìm nguồn phát: ' + query,
+        });
+        if (!started) {
+          showCapsuleNotice({
+            severity: 'warning',
+            title: 'Chưa có nguồn phát trực tiếp',
+            message: 'Không tự mở trang tìm kiếm rồi coi như đã phát. Anh có thể chọn nguồn nghe trong tin nhắn.',
+          });
+        }
+        if (settings.assistantReadAloud) speakAndGlow(reply, false);
+      } catch (error) {
+        console.error('[VL-MEDIA-REQUEST-ERROR]', context, error);
+        const reply = 'Không tìm hoặc khởi chạy được nguồn nhạc lúc này. Anh thử lại sau.';
+        onAddMessage({
+          id: 'msg-' + Date.now() + '-media-error',
+          role: 'assistant',
+          text: reply,
+          timestamp: new Date().toISOString(),
+          actionSummary: 'Lỗi phát nhạc: ' + query,
+        });
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Không phát được nhạc',
+          message: error instanceof Error ? error.message : 'Bộ phát media chưa khởi chạy được.',
+        });
+        if (settings.assistantReadAloud) speakAndGlow(reply, false);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // Keep the existing movie-search behavior unchanged.
     try {
-      // Stop any legacy in-app music session before handing the request to YouTube.
-      stopMusicCompletely();
-      console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
-      onSetAssistantMediaSafeMode(false);
       setShowMiniBrowser(true);
       onSetWebMediaPlayerVisible(false);
       setActiveEmbed(null);
       onNavigateTab('web');
       await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
-      const youtubeUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+      const youtubeUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
       const opened = miniBrowserRef.current?.dispatchAction({
         type: 'open_url',
         url: youtubeUrl,
-        label: `YouTube: ${query}`,
+        label: 'YouTube: ' + query,
         speechReply: '',
-        actionLabel: `Mở YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}`,
+        actionLabel: 'Mở YouTube để tìm video: ' + query,
       });
-      console.info('[VL-MEDIA-REQUEST-RESULT]', { kind, source, query, opened: Boolean(opened?.ok) });
       const reply = opened?.ok
-        ? `Đã chuyển sang YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}. Anh chọn nội dung trực tiếp trên YouTube để phát.`
+        ? 'Đã chuyển sang YouTube để tìm video: ' + query + '. Anh chọn nội dung trực tiếp trên YouTube để phát.'
         : 'Chưa mở được YouTube trong tab Web. Anh mở tab Web rồi thử lại.';
       onAddMessage({
-        id: `msg-${Date.now()}-youtube-${kind}`,
+        id: 'msg-' + Date.now() + '-youtube-movie',
         role: 'assistant',
         text: reply,
         timestamp: new Date().toISOString(),
-        mediaOptions: [{ id: `assistant-youtube-${kind}`, label: 'YouTube', url: youtubeUrl }],
-        actionSummary: `Mở YouTube: ${query}`,
+        mediaOptions: [{ id: 'assistant-youtube-movie', label: 'YouTube', url: youtubeUrl }],
+        actionSummary: 'Mở YouTube: ' + query,
       });
       if (settings.assistantReadAloud) speakAndGlow(reply, false);
       if (!opened?.ok) {
         showCapsuleNotice({
           severity: 'warning',
           title: 'Chưa mở được YouTube',
-          message: 'Anh vào tab Web và mở lại YouTube giúp em.',
+          message: 'Anh vào tab Web và thử mở YouTube lại giúp em.',
         });
       }
     } catch (error) {
