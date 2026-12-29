@@ -1047,6 +1047,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         speechReply: '',
         actionLabel: `Mở YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}`,
       });
+      console.info('[VL-MEDIA-REQUEST-RESULT]', { ...context, opened: Boolean(opened?.ok) });
       const reply = opened?.ok
         ? `Đã chuyển sang YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}. Anh chọn nội dung trực tiếp trên YouTube để phát.`
         : 'Chưa mở được YouTube trong tab Web. Anh mở tab Web rồi thử lại.';
@@ -1067,7 +1068,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         });
       }
     } catch (error) {
-      console.error('[VL-MEDIA-REQUEST-YOUTUBE-FAILED]', context, error);
+      console.error('[VL-MEDIA-REQUEST-ERROR]', context, error);
       showCapsuleNotice({
         severity: 'warning',
         title: 'Không mở được YouTube',
