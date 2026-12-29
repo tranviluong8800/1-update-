@@ -38,6 +38,41 @@ public class ViLuongVoiceInteractionSession extends VoiceInteractionSession {
             return;
         }
 
+        // A native KWS wake has already stopped the wake-word recorder, spoken
+        // the greeting and started the single floating-bubble command session.
+        // Re-enter through this system-owned session so Android permits the
+        // lock-screen Activity launch; do not start another microphone/TTS session.
+        if (args != null && args.getBoolean("vl_native_wake_session_handoff", false)) {
+            long sessionId = args.getLong(MainActivity.EXTRA_WAKE_SESSION_ID, 0L);
+            String remainder = args.getString(MainActivity.EXTRA_WAKE_REMAINDER, "");
+            Intent wakeIntent = new Intent(ctx, MainActivity.class);
+            wakeIntent.putExtra(MainActivity.EXTRA_LOCK_SCREEN_WAKE, true);
+            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_WORD_DETECTED, false);
+            wakeIntent.putExtra(MainActivity.EXTRA_SKIP_AUTO_LISTEN, true);
+            wakeIntent.putExtra(MainActivity.EXTRA_WAKE_SESSION_ID, sessionId);
+            wakeIntent.putExtra(MainActivity.EXTRA_ASSISTANT_TRIGGER, "wake_word");
+            if (remainder != null && !remainder.trim().isEmpty()) {
+                wakeIntent.putExtra(MainActivity.EXTRA_WAKE_REMAINDER, remainder.trim());
+            }
+            wakeIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+            );
+            MainActivity.authorizeInternalWakeIntent(wakeIntent);
+            try {
+                startVoiceActivity(wakeIntent);
+                ViLuongBridgePlugin.emitLockScreenWakeEvent(true, false, remainder, "wake_word");
+            } catch (Throwable error) {
+                android.util.Log.w("ViLuongVoiceSession", "System lock-screen Activity handoff failed", error);
+                FloatingBubbleService.postWakeTapNotification(
+                    ctx, remainder, "Chạm để mở giao diện Trợ lý Vĩ Lương"
+                );
+            }
+            finish();
+            return;
+        }
+
         String prefilledQuery = "";
         if (args != null) {
             String q = args.getString(SearchManager.QUERY);
