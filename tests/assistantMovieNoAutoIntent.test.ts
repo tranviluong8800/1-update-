@@ -11,7 +11,7 @@ const player = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 
 assert.ok(assistant.includes('const runAssistantMediaRequest = async'), 'A single assistant media request handler must exist.');
 const start = assistant.indexOf('const runAssistantMediaRequest = async');
-const end = assistant.indexOf('\n  const ', start + 20);
+const end = assistant.indexOf('const speakAndGlow =', start);
 assert.ok(start >= 0 && end > start, 'Assistant media request handler must have a bounded implementation.');
 const flow = assistant.slice(start, end);
 assert.ok(flow.includes('https://www.youtube.com/results?search_query='), 'Music and video commands must always open YouTube search.');
