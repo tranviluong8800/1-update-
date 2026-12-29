@@ -1529,9 +1529,13 @@ public class ViLuongBridgePlugin extends Plugin {
         if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
             scale = activity.getResources().getDisplayMetrics().density;
         }
-        int left = Math.round(webLocation[0] - hostLocation[0] - host.getPaddingLeft()
+        // getLocationOnScreen(webLocation) already includes the content host's
+        // padding offset. Subtracting host padding again shifts the native
+        // surface away from the WebView viewport (visible as a black edge after
+        // landscape/inset changes on devices such as HONOR).
+        int left = Math.round(webLocation[0] - hostLocation[0]
             + (float) nativeMedia3BoundsX * scale);
-        int top = Math.round(webLocation[1] - hostLocation[1] - host.getPaddingTop()
+        int top = Math.round(webLocation[1] - hostLocation[1]
             + (float) nativeMedia3BoundsY * scale);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             Math.max(1, Math.round((float) nativeMedia3BoundsWidth * scale)),
