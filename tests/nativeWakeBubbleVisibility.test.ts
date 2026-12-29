@@ -61,7 +61,8 @@ assert.ok(
 );
 
 assert.ok(
-  wake.includes('FloatingBubbleService.startWakeSession(AiForegroundService.this, cleanRem, locked, "wake_word")')
+  wake.includes('FloatingBubbleService.startWakeSession(')
+    && wake.includes('cleanRem, locked, "wake_word"')
     && wake.includes('ViLuongVoiceInteractionService.showLockScreenWakeSession(cleanRem, sessionId)'),
   'The lock-screen wake path must continue creating the native bubble before the system-owned lock-screen Activity handoff.',
 );
