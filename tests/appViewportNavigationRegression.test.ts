@@ -54,8 +54,8 @@ assert.ok(app.includes('vl-float-above-bottom-nav'),
   'The global speech-unlock bubble must remain above the bottom navigation.');
 assert.ok(tabWeb.includes('vl-float-above-bottom-nav'),
   'The minimized Web video player must remain above the bottom navigation.');
-assert.ok(mediaPlayer.includes('<audio\n        className="hidden"'),
-  'The headless audio element must not add an unmeasured flex item to the global app shell.');
+assert.ok(!mediaPlayer.includes('<audio'),
+  'The removed in-app music player must not mount a hidden audio element in the global app shell.');
 assert.ok(lockModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5'),
   'The lock-screen permissions sheet must clear the Android bottom safe area.');
 assert.ok(customerModal.includes('pb-[max(12px,env(safe-area-inset-bottom))] sm:p-5'),
