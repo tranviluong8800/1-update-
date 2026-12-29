@@ -145,7 +145,7 @@ assert.ok(musicEngine.includes('if (isNativeAndroid() && track.fullTrackAudioUrl
   musicEngine.includes('nativeStartMusicPlayback({'),
   'Android assistant music with a verified full audio stream must enter Native Media3.');
 assert.ok(musicEngine.includes('track.youtubeVideoId && isNativeAndroid()') &&
-  musicEngine.includes('Never mount an IFrame mini-player for music on Android'),
+  musicEngine.includes('an authorized direct audio URL') && musicEngine.includes('only Media3 fullTrackAudioUrl may own background audio'),
   'YouTube-only music must not be mislabeled as native background audio or mounted in an Android IFrame.');
 
 const assistantVideoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
