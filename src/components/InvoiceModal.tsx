@@ -402,6 +402,114 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     if (pending?.key === cacheKey) return pending.promise;
 
     const promise = (async () => {
+      // html2canvas re-renders DOM text instead of reusing visible WebView pixels.
+      // Wait for fonts, images and a settled layout before taking that snapshot.
+      const waitForInvoiceCaptureAssets = async () => {
+        if (document.fonts?.ready) {
+          await document.fonts.ready.catch(() => undefined);
+        }
+        const images = Array.from(el.querySelectorAll('img'));
+        await Promise.all(images.map(async (img) => {
+          if (!img.complete) {
+            await new Promise<void>((resolve) => {
+              let settled = false;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timeout);
+                img.removeEventListener('load', finish);
+                img.removeEventListener('error', finish);
+                resolve();
+              };
+              const timeout = window.setTimeout(finish, 2500);
+              img.addEventListener('load', finish, { once: true });
+              img.addEventListener('error', finish, { once: true });
+            });
+          }
+          if (img.naturalWidth > 0 && typeof img.decode === 'function') {
+            await img.decode().catch(() => undefined);
+          }
+        }));
+        await new Promise<void>((resolve) => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+        });
+      };
+
+      // Apply these styles to html2canvas's clone only; the live preview stays unchanged.
+      // Android WebView's html2canvas output clips glyphs in the two constrained flex rows.
+      const prepareInvoiceExportClone = (clonedDocument: Document) => {
+        const set = (element: HTMLElement | null, styles: Record<string, string>) => {
+          if (!element) return;
+          Object.entries(styles).forEach(([property, value]) => {
+            element.style.setProperty(property, value, 'important');
+          });
+        };
+
+        const brandRow = clonedDocument.querySelector<HTMLElement>('[data-invoice-export-brand-row]');
+        const brandText = clonedDocument.querySelector<HTMLElement>('[data-invoice-export-brand-text]');
+        set(brandRow, {
+          overflow: 'visible',
+          height: 'auto',
+          minHeight: '60px',
+          alignItems: 'center',
+        });
+        set(brandText, {
+          display: 'block',
+          height: 'auto',
+          minHeight: '1.4em',
+          maxHeight: 'none',
+          overflow: 'visible',
+          textOverflow: 'clip',
+          whiteSpace: 'normal',
+          overflowWrap: 'anywhere',
+          lineHeight: '1.4',
+          paddingTop: '2px',
+          paddingBottom: '2px',
+          transform: 'none',
+        });
+
+        const noticeFrame = clonedDocument.querySelector<HTMLElement>('[data-invoice-export-fragile-frame]');
+        const noticeText = clonedDocument.querySelector<HTMLElement>('[data-invoice-export-fragile-text]');
+        const noticeIcon = clonedDocument.querySelector<HTMLElement>('[data-invoice-export-fragile-icon]');
+        set(noticeFrame, {
+          display: 'block',
+          position: 'relative',
+          boxSizing: 'border-box',
+          width: '100%',
+          height: 'auto',
+          minHeight: '48px',
+          maxHeight: 'none',
+          overflow: 'visible',
+          padding: '8px 36px 8px 10px',
+          lineHeight: '1.35',
+        });
+        set(noticeText, {
+          display: 'block',
+          width: '100%',
+          height: 'auto',
+          minHeight: '1.35em',
+          maxHeight: 'none',
+          overflow: 'visible',
+          whiteSpace: 'normal',
+          overflowWrap: 'break-word',
+          lineHeight: '1.35',
+          paddingTop: '2px',
+          paddingBottom: '2px',
+          transform: 'none',
+        });
+        set(noticeIcon, {
+          display: 'block',
+          position: 'absolute',
+          right: '10px',
+          top: '50%',
+          width: '1.05em',
+          height: '1.05em',
+          marginTop: '-0.525em',
+          transform: 'none',
+        });
+      };
+
+      await waitForInvoiceCaptureAssets();
       // A 1.35–1.5 capture scale keeps A4 text sharp while avoiding the large
       // 2x canvases that make Android WebView spend several seconds rasterizing.
       const renderScale = Math.min(1.5, Math.max(window.devicePixelRatio || 1.25, 1.25));
@@ -412,6 +520,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           allowTaint: false,
           backgroundColor: '#ffffff',
           logging: false,
+          onclone: prepareInvoiceExportClone,
+          onclone: prepareInvoiceExportClone,
         });
         captureCanvasCacheRef.current = { key: cacheKey, canvas };
         return canvas;
@@ -1053,7 +1163,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           }}
         >
           {activeFields.showBusinessLogo && (
-            <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-[#cbd5e1] pb-3">
+            <div data-invoice-export-brand-row="true" className="mb-3 flex min-w-0 items-center gap-3 border-b border-[#cbd5e1] pb-3">
               {isCustomUploadedLogo ? (
                 <img
                   src={shopLogoSrc}
@@ -1067,7 +1177,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-black uppercase text-[#0f172a]">
+                <p data-invoice-export-brand-text="true" className="truncate text-[15px] font-black uppercase text-[#0f172a]">
                   {settings.businessName || 'VĨ LƯƠNG BUSINESS'}
                 </p>
               </div>
@@ -1125,8 +1235,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       ? 'mt-3 px-2 py-2 text-[13px]'
                       : 'mt-6 px-2.5 py-2.5 text-[clamp(11px,2.95vw,19px)]'
                   } box-border w-full max-w-full min-w-0 overflow-hidden rounded-xl border-2 border-[#dc2626] bg-[#fef2f2] text-[#dc2626] font-black uppercase text-center leading-tight tracking-tight whitespace-normal break-words flex items-center justify-center gap-1.5`}
+                  data-invoice-export-fragile-frame="true"
                 >
-                  <span className="min-w-0 flex-1 text-center">LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY</span>
+                  <span data-invoice-export-fragile-text="true" className="min-w-0 flex-1 text-center">LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY</span>
                   <svg
                     width="1.05em"
                     height="1.05em"
@@ -1134,6 +1245,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     fill="none"
                     xmlns="http://www.w3.org/2000/svg"
                     className="shrink-0 inline-block"
+                    data-invoice-export-fragile-icon="true"
                     aria-hidden="true"
                   >
                     <path
