@@ -1415,8 +1415,8 @@ export default function App() {
     else showBottomNav();
   };
 
-  // Hybrid navigation: upward content movement hides the bar; downward movement
-  // reveals it for 3 seconds. Reaching the bottom while moving down keeps it hidden.
+  // Directional navigation: upward content movement hides the bar; downward
+  // movement reveals it until the next upward gesture, including at scroll boundaries.
   const handleBottomNavContentScroll = (event?: Event) => {
     // Native WebView scroll notifications do not identify finger direction.
     // Directional touch gestures are forwarded separately by EmbeddedBrowserManager.
