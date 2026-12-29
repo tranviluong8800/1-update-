@@ -13,6 +13,8 @@ assert.ok(tabWeb.includes('data-vl-oneplay-ui="true"'));
 assert.ok(tabWeb.includes('data-vl-oneplay-controls="true"'));
 assert.ok(tabWeb.includes('ONE PLAY'));
 assert.ok(tabWeb.includes('Lùi 10 giây') && tabWeb.includes('Tiến 10 giây'));
+assert.ok(tabWeb.includes('TỐC ĐỘ PHÁT') && tabWeb.includes('applyVideoPlaybackRate'),
+  'One Play speed selection must be available in the normal Web-tab player, not only fullscreen.');
 assert.ok(tabWeb.includes('VideoPlayerSurface'));
 assert.ok(tabWeb.includes('useVideoPlayerEngine'));
 assert.ok(engine.includes('nativeOpenVideoPlayer'));
