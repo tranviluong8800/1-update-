@@ -578,6 +578,18 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    private static boolean isYouTubeMediaUrl(String rawUrl) {
+        try {
+            String host = Uri.parse(rawUrl == null ? "" : rawUrl).getHost();
+            String normalized = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            return normalized.equals("youtube.com")
+                || normalized.endsWith(".youtube.com")
+                || normalized.equals("youtu.be");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void applySiteWebSettings(WebView view, String rawUrl) {
         if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
@@ -594,6 +606,12 @@ public final class EmbeddedBrowserManager {
             // wider than a phone screen and clip its right edge.
             String host = Uri.parse(rawUrl == null ? "" : rawUrl).getHost();
             String normalizedHost = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            boolean youtubeMediaPage = normalizedHost.equals("youtube.com")
+                || normalizedHost.endsWith(".youtube.com")
+                || normalizedHost.equals("youtu.be");
+            // YouTube voice-launched videos should use the phone's STREAM_MUSIC
+            // level by default. Other websites keep the existing tap-to-play policy.
+            settings.setMediaPlaybackRequiresUserGesture(!youtubeMediaPage);
             boolean googleMobilePage = normalizedHost.equals("google.com")
                 || normalizedHost.endsWith(".google.com")
                 || normalizedHost.equals("google.com.vn")
@@ -1383,6 +1401,12 @@ public final class EmbeddedBrowserManager {
                     );
                 }
                 view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx){var n=window.__vlTabSwipeTarget;if(!n)return true;if(n.closest&&n.closest('input,textarea,select,[type=range],[role=slider],[contenteditable=true],video,audio'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
+                if (isYouTubeMediaUrl(url)) {
+                    // Set YouTube's own HTML media gain to 100% (not the phone volume).
+                    // Android STREAM_MUSIC remains the real volume control. Initialize
+                    // each video once so a later manual mute by the user is respected.
+                    view.evaluateJavascript("(function(){try{function init(v){if(!v||v.dataset.vlAudioInitialized==='1')return;v.dataset.vlAudioInitialized='1';v.defaultMuted=false;v.muted=false;v.volume=1;}document.querySelectorAll('video').forEach(init);if(!window.__vlYoutubeAudioObserver){window.__vlYoutubeAudioObserver=new MutationObserver(function(){document.querySelectorAll('video').forEach(init);});window.__vlYoutubeAudioObserver.observe(document.documentElement,{childList:true,subtree:true});}}catch(e){}})();", null);
+                }
                 // Refresh the in-memory tab snapshot after each completed navigation;
                 // Activity.onSaveInstanceState later hands it to Android's state manager.
                 if (nativeShellBrowserActive && !nativeShellActiveTabId.isEmpty()) {
