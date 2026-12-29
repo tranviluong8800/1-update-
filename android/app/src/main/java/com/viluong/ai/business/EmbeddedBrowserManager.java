@@ -766,6 +766,38 @@ public final class EmbeddedBrowserManager {
         });
     }
 
+    // Keep WebView's native text selection and handles, while filtering
+    // Android's external Search/Share/app actions from its selection toolbar.
+    private android.view.ActionMode.Callback filterExternalTextActions(
+        android.view.ActionMode.Callback original
+    ) {
+        return new android.view.ActionMode.Callback() {
+            @Override
+            public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                boolean created = original.onCreateActionMode(mode, menu);
+                menu.clear();
+                return created;
+            }
+
+            @Override
+            public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+                boolean prepared = original.onPrepareActionMode(mode, menu);
+                menu.clear();
+                return prepared;
+            }
+
+            @Override
+            public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+                return original.onActionItemClicked(mode, item);
+            }
+
+            @Override
+            public void onDestroyActionMode(android.view.ActionMode mode) {
+                original.onDestroyActionMode(mode);
+            }
+        };
+    }
+
     private WebView ensureWebView(Activity activity) {
         Activity prev = activityRef.get();
         if (webView != null && prev == activity && webView.getParent() != null) {
@@ -886,38 +918,6 @@ public final class EmbeddedBrowserManager {
         wv.setHorizontalScrollBarEnabled(false);
         wv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        // Keep WebView's native text selection and handles, while filtering
-        // Android's external Search/Share/app actions from its selection toolbar.
-        private android.view.ActionMode.Callback filterExternalTextActions(
-            android.view.ActionMode.Callback original
-        ) {
-            return new android.view.ActionMode.Callback() {
-                @Override
-                public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
-                    boolean created = original.onCreateActionMode(mode, menu);
-                    menu.clear();
-                    return created;
-                }
-
-                @Override
-                public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
-                    boolean prepared = original.onPrepareActionMode(mode, menu);
-                    menu.clear();
-                    return prepared;
-                }
-
-                @Override
-                public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
-                    return original.onActionItemClicked(mode, item);
-                }
-
-                @Override
-                public void onDestroyActionMode(android.view.ActionMode mode) {
-                    original.onDestroyActionMode(mode);
-                }
-            };
-        }
-
         // Expose website login fields through Android's Autofill Framework.
         // The selected system provider (for example Google Password Manager) owns
         // credential suggestions and save prompts; this app never reads or stores passwords.
