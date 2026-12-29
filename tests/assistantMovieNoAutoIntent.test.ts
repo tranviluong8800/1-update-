@@ -19,9 +19,9 @@ assert.ok(flow.includes("onSetWebMediaPlayerVisible(true)"), 'Movie requests mus
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Assistant music requests must use the shared media search and playback pipeline.');
 assert.ok(flow.includes('fallbackOptions'), 'Unplayable movie searches must return honest source choices.');
 assert.ok(flow.includes('fallbackOptions'), 'If no playable source is found, assistant must return explicit source choices instead of claiming playback.');
-assert.ok(flow.includes('setShowMiniBrowser(true)'), 'Assistant must open the embedded browser for media requests.');
+assert.ok(flow.includes('setShowMiniBrowser(false)'), 'Assistant media playback must not leave the mini browser covering the in-app player.');
 assert.ok(flow.includes("onNavigateTab('web')"), 'Assistant must navigate to the Web tab for music and video.');
-assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant music playback must expose the existing Web media player surface.');
+assert.ok(flow.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant music and movie playback must expose the existing Web media player surface.');
 assert.ok(flow.includes("playOrSearchMedia(query, 'music'"), 'Assistant must start music only through the existing shared media engine.');
 assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"), 'Local music commands must use the shared media playback path.');
 assert.ok(!flow.includes('youtube.com/results?search_query='), 'Movie requests must not stop at a YouTube search page.');
