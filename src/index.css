@@ -580,12 +580,8 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   width: auto !important;
 }
 
-@media (orientation: portrait) {
-  .vl-video-fullscreen-shell .vl-video-fullscreen-host > iframe {
-    width: 100% !important;
-    height: 100% !important;
-  }
-}
+/* Do not override the selected fullscreen display mode by device orientation.
+   The fit/fill/original rules above must remain authoritative after rotation. */
 
 
 /* Fullscreen video owns a black edge-to-edge viewport; controls stay inside device safe areas. */
