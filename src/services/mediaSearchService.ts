@@ -463,46 +463,13 @@ export async function searchLegalMedia(
 
     if (nativeFullTracks.length > 0) {
       items = nativeFullTracks;
-    } else {
-      // 2) A YouTube watch ID is not an audio URL, but the official IFrame API
-      // can play the complete embeddable track inside the existing app player.
-      // Never send this ID to Media3 and never open an external YouTube app.
-      const backendYouTube = backendItems.filter((item) =>
-        Boolean(item.youtubeVideoId && VALID_YT_ID.test(item.youtubeVideoId))
-      );
-
-      if (backendYouTube.length > 0) {
-        items = backendYouTube;
-      } else {
-        const nativeYt = await nativeResolveYouTubeTrack(query, limit);
-        if (nativeYt.ok && nativeYt.items.length > 0) {
-          items = nativeYt.items
-            .filter((it) => Boolean(it.videoId && VALID_YT_ID.test(it.videoId)))
-            .map((it) => {
-              const vid = String(it.videoId).trim();
-              const title = decodeHtmlEntities(it.title || query);
-              const artist = decodeHtmlEntities(it.artist || 'YouTube');
-              return {
-                id: `yt-native-${vid}`,
-                kind,
-                title,
-                artist,
-                sourceId: 'youtube' as const,
-                sourceLabel: 'YouTube · Phát nhúng trong ứng dụng',
-                thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-                playableInApp: true,
-                isSearchOnly: false,
-                youtubeVideoId: vid,
-                externalUrl: it.externalUrl || `https://www.youtube.com/watch?v=${vid}`,
-                externalOptions: buildOfficialExternalOptions(title, kind, vid),
-              };
-            });
-        }
-      }
     }
 
+    // YouTube IDs are page/video references, not direct audio streams. Do not
+    // route them to an Android IFrame mini-player or label them as background
+    // playback. If no authorized full-track URL exists, return search-only so
+    // the user can explicitly choose an external YouTube destination.
     // Deliberately do not fall back to iTunes 30-second previews on Android.
-    // If no full stream or embeddable YouTube result exists, return search-only.
   } else if (items.length === 0) {
     // Backend/YouTube fallback only when no licensed direct Archive source was found.
     items = await searchBackendMediaEndpoint(query, kind, limit);
