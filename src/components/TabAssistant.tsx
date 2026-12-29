@@ -1031,7 +1031,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     try {
       // Stop any legacy in-app music session before handing the request to YouTube.
       stopMusicCompletely();
-      console.info('[VL-MEDIA-REQUEST-YOUTUBE]', context);
+      console.info('[VL-MEDIA-REQUEST-START]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
       setShowMiniBrowser(true);
