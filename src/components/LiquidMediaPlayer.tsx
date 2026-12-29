@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ExternalLink,
   Film,
@@ -768,7 +767,6 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
   const music = playerState.music;
   const video = playerState.video;
-  const musicTrack = music.currentTrack;
   const hasMultipleMusic = music.queue.length > 1;
 
   return (
@@ -818,165 +816,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
 
       {/* System MediaSession is the only playback popup; no in-app media capsule. */}
       {/* Optional Full Music Modal if triggered when navigating isn't wired */}
-      {musicTrack && false && playerState.musicViewMode === 'full' && typeof document !== 'undefined' && createPortal(
-        <div
-          data-no-tab-swipe="true"
-          className="fixed inset-0 z-[2147483000] flex h-auto min-h-0 max-h-none w-auto flex-col overflow-hidden bg-slate-950/95 p-0 backdrop-blur-xl"
-          onClick={() => setMediaViewMode('mini')}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex min-h-0 flex-1 w-full max-w-none flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-none border-0 bg-gradient-to-b from-slate-900/98 via-slate-900/96 to-slate-950 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between gap-2 pb-3">
-              <button
-                type="button"
-                onClick={() => setMediaViewMode('mini')}
-                className="rounded-xl bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/20"
-              >
-                Thu nhỏ
-              </button>
-              <span className="truncate text-[11px] font-bold uppercase tracking-wider text-sky-300">
-                Trình phát Nhạc · {musicTrack.sourceLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => stopMusic()}
-                aria-label="Dừng nhạc"
-                className="rounded-xl bg-white/10 p-1.5 text-slate-200 hover:bg-rose-500/35"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="mx-auto my-2 aspect-video w-full max-w-[420px] overflow-hidden rounded-2xl border border-white/25 bg-black shadow-2xl">
-              {musicTrack.youtubeVideoId ? (
-                <div
-                  ref={ytHostRef}
-                  className="h-full w-full"
-                  aria-label="Trình phát YouTube chính thức"
-                />
-              ) : musicTrack.thumbnailUrl ? (
-                <img src={musicTrack.thumbnailUrl} alt={musicTrack.title} className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center">
-                  <Music2 className="h-14 w-14 text-sky-200/80" />
-                </div>
-              )}
-            </div>
-
-            <div className="mt-3 text-center">
-              <h3 className="line-clamp-2 text-base font-bold text-white">{musicTrack.title}</h3>
-              <p className="mt-0.5 truncate text-xs text-slate-300">{musicTrack.artist}</p>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              <label htmlFor="vl-music-quality" className="text-xs font-bold text-slate-300">Chất lượng</label>
-              <select id="vl-music-quality" value={musicQuality} onChange={(e) => handleMusicQualityChange(e.target.value as MediaQualityMode)} className="min-h-[36px] rounded-xl border border-white/20 bg-slate-800 px-3 text-xs font-bold text-white">
-                {AUDIO_QUALITY_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </div>
-            {musicQualityNote && <p className="mt-1 text-center text-[10px] text-slate-400">{musicQualityNote}</p>}
-
-            <div className="mt-4">
-              <input
-                type="range"
-                min={0}
-                max={music.durationSec ?? 0}
-                step={0.5}
-                value={music.durationSec ? Math.min(music.currentTimeSec, music.durationSec) : 0}
-                disabled={!music.durationSec}
-                onChange={(e) => seekMusicTo(Number(e.target.value))}
-                aria-label="Tiến độ nhạc"
-                className="h-1.5 w-full cursor-pointer accent-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
-              />
-              <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-slate-400">
-                <span>{formatMediaClock(music.currentTimeSec)}</span>
-                <span>{formatMediaClock(music.durationSec)}</span>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-center justify-center gap-5">
-              <button
-                type="button"
-                disabled={!hasMultipleMusic}
-                onClick={() => prevMusicTrack()}
-                aria-label="Lùi bài"
-                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
-              >
-                <SkipBack className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleMusicPlayPause(true)}
-                aria-label={music.isPlaying ? 'Tạm dừng' : 'Phát'}
-                className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-xl"
-              >
-                {music.isLoading ? (
-                  <Loader2 className="h-6 w-6 animate-spin" />
-                ) : music.isPlaying ? (
-                  <Pause className="h-6 w-6" />
-                ) : (
-                  <Play className="h-6 w-6 ml-0.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                disabled={!hasMultipleMusic}
-                onClick={() => nextMusicTrack()}
-                aria-label="Qua bài"
-                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-white hover:bg-white/20 disabled:opacity-40"
-              >
-                <SkipForward className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => audioTaskManager.setUserMediaVolume(savedVolume > 0 ? 0 : 75)}
-                aria-label="Bật hoặc tắt tiếng nhạc"
-                className="text-sky-300 hover:text-white"
-              >
-                {savedVolume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={savedVolume}
-                onChange={(e) => audioTaskManager.setUserMediaVolume(Number(e.target.value))}
-                aria-label="Âm lượng nhạc"
-                className="h-1.5 flex-1 cursor-pointer accent-sky-400"
-              />
-              <span className="w-10 text-right text-xs font-bold tabular-nums text-white">
-                {savedVolume}%
-              </span>
-            </div>
-
-            {musicTrack.externalOptions.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {musicTrack.externalOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      audioTaskManager.markExternalAppOpened();
-                      void openMediaExternalOption(opt);
-                    }}
-                    className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white"
-                  >
-                    <ExternalLink className="h-3 w-3 text-sky-300" />
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
     </>
   );
 };
