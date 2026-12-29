@@ -578,6 +578,43 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /**
+     * YouTube mobile may apply its muted-autoplay state after onPageFinished,
+     * which leaves the "Tap to unmute" overlay visible even though WebView
+     * allows media playback without a gesture. Clear that initial mute state
+     * during player startup. The HTML media element uses unity gain; Android's
+     * STREAM_MUSIC stream remains the device volume master (never set to 100%).
+     * After the startup window, normal user mute controls are respected.
+     */
+    private void applyYouTubeDefaultAudio(WebView view) {
+        if (view == null) return;
+        final String script =
+            "(function(){try{"
+            + "var vlUntil=Date.now()+12000;"
+            + "function vlUnmute(){"
+            + "try{var p=document.getElementById('movie_player');"
+            + "if(p&&typeof p.isMuted==='function'&&p.isMuted()&&typeof p.unMute==='function')p.unMute();"
+            + "if(p&&typeof p.setVolume==='function')p.setVolume(100);}catch(e){}"
+            + "var videos=document.querySelectorAll('video');"
+            + "for(var i=0;i<videos.length;i++){var v=videos[i];if(!v)continue;"
+            + "try{v.defaultMuted=false;if(v.muted)v.muted=false;if(v.volume===0)v.volume=1;"
+            + "if(v.dataset.vlAudioStartupHook!=='1'){v.dataset.vlAudioStartupHook='1';"
+            + "['loadedmetadata','canplay','play','playing','volumechange'].forEach(function(name){"
+            + "v.addEventListener(name,function(){if(Date.now()<vlUntil){"
+            + "if(this.defaultMuted)this.defaultMuted=false;if(this.muted)this.muted=false;"
+            + "if(this.volume===0)this.volume=1;}},true);});}}catch(e){}}}"
+            + "vlUnmute();"
+            + "if(!window.__vlYoutubeAudioObserver){window.__vlYoutubeAudioObserver=new MutationObserver(vlUnmute);"
+            + "if(document.documentElement)window.__vlYoutubeAudioObserver.observe(document.documentElement,{childList:true,subtree:true});}"
+            + "var vlTimer=setInterval(function(){vlUnmute();if(Date.now()>=vlUntil)clearInterval(vlTimer);},250);"
+            + "}catch(e){}})();";
+        try {
+            view.evaluateJavascript(script, null);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not remove YouTube's initial muted autoplay state", error);
+        }
+    }
+
     private static boolean isYouTubeMediaUrl(String rawUrl) {
         try {
             String host = Uri.parse(rawUrl == null ? "" : rawUrl).getHost();
@@ -1402,10 +1439,7 @@ public final class EmbeddedBrowserManager {
                 }
                 view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx){var n=window.__vlTabSwipeTarget;if(!n)return true;if(n.closest&&n.closest('input,textarea,select,[type=range],[role=slider],[contenteditable=true],video,audio'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
                 if (isYouTubeMediaUrl(url)) {
-                    // Set YouTube's own HTML media gain to 100% (not the phone volume).
-                    // Android STREAM_MUSIC remains the real volume control. Initialize
-                    // each video once so a later manual mute by the user is respected.
-                    view.evaluateJavascript("(function(){try{function init(v){if(!v||v.dataset.vlAudioInitialized==='1')return;v.dataset.vlAudioInitialized='1';v.defaultMuted=false;v.muted=false;v.volume=1;}document.querySelectorAll('video').forEach(init);if(!window.__vlYoutubeAudioObserver){window.__vlYoutubeAudioObserver=new MutationObserver(function(){document.querySelectorAll('video').forEach(init);});window.__vlYoutubeAudioObserver.observe(document.documentElement,{childList:true,subtree:true});}}catch(e){}})();", null);
+                    applyYouTubeDefaultAudio(view);
                 }
                 // Refresh the in-memory tab snapshot after each completed navigation;
                 // Activity.onSaveInstanceState later hands it to Android's state manager.
