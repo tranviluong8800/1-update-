@@ -1047,7 +1047,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         speechReply: '',
         actionLabel: `Mở YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}`,
       });
-      console.info('[VL-MEDIA-REQUEST-RESULT]', { ...context, opened: Boolean(opened?.ok) });
+      console.info('[VL-MEDIA-REQUEST-RESULT]', { kind, source, query, opened: Boolean(opened?.ok) });
       const reply = opened?.ok
         ? `Đã chuyển sang YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}. Anh chọn nội dung trực tiếp trên YouTube để phát.`
         : 'Chưa mở được YouTube trong tab Web. Anh mở tab Web rồi thử lại.';
