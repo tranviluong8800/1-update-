@@ -717,6 +717,18 @@ export const AssistantMiniBrowser = forwardRef<
     bridge
       .addListener('embeddedBrowserEvent', async (payload: EmbeddedBrowserEventPayload) => {
         if (!payload?.event) return;
+        // The official YouTube page enters native HTML5 fullscreen through
+        // WebChromeClient.onShowCustomView, not the browser menu toggle.
+        // Mirror those native lifecycle events into the app shell so the 7-tab
+        // bar and app-level swipe gestures cannot overlap the video surface.
+        if (payload.event === 'fullscreen_enter') {
+          setBrowserFullScreen(true);
+          return;
+        }
+        if (payload.event === 'fullscreen_exit') {
+          setBrowserFullScreen(false);
+          return;
+        }
         if (payload.event === 'download_started') {
           showFloatingToast({
             severity: 'success',
