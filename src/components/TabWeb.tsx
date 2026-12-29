@@ -1414,7 +1414,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
               : videoPopupCollapsed
                 ? 'fixed bottom-24 vl-float-above-bottom-nav right-3 z-[2147483000] m-0 flex w-[min(48vw,220px)] flex-col overflow-hidden rounded-2xl border border-white/50 bg-black p-1 text-white shadow-[0_12px_36px_rgba(0,0,0,.55)]'
                 : videoPopupOpen
-                  ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(92vw,440px)] max-h-[76dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[28px] border border-white/60 bg-gradient-to-br from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-3 text-white shadow-[0_22px_70px_rgba(20,30,100,.55)] backdrop-blur-2xl'
+                  ? 'fixed left-1/2 top-[46%] z-[2147483000] m-0 flex w-[min(92vw,440px)] max-h-[76dvh] -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[24px] border border-white/60 bg-gradient-to-br from-[#102653]/95 via-[#263A8C]/95 to-[#5527A6]/95 p-3 text-white shadow-[0_22px_70px_rgba(20,30,100,.55)] backdrop-blur-2xl'
                   : "relative w-full overflow-hidden rounded-[28px] border border-white/70 bg-gradient-to-br from-sky-400/20 via-indigo-500/20 to-violet-500/25 p-3 text-slate-900 shadow-[0_16px_44px_rgba(58,75,180,.16)] backdrop-blur-2xl"}
           >
             <div
