@@ -31,8 +31,8 @@ assert.ok(surfaceMethod.includes('new MediaController.Builder'));
 assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
 
 assert.ok(tabWeb.includes('nativeSetVideoSurfaceBounds'));
-assert.ok(tabWeb.includes('nativeVideoSurfaceGenerationRef'));
-assert.ok(tabWeb.includes('const generation = ++nativeVideoSurfaceGenerationRef.current'));
+assert.ok(tabWeb.includes('nextNativeVideoSurfaceGeneration'));
+assert.ok(tabWeb.includes('const generation = nextNativeVideoSurfaceGeneration()'));
 assert.ok(tabWeb.includes('void nativeSetYouTubeSurfaceBounds(hidden)'));
 assert.ok(tabWeb.includes('void nativeSetVideoSurfaceBounds(hidden)'));
 assert.ok(plugin.includes('nativeVideoSurfaceOwner'));
