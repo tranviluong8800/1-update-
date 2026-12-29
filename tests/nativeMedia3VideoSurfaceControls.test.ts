@@ -44,3 +44,12 @@ assert.ok(trackMenu.includes('Tắt phụ đề') && trackMenu.includes('Tự đ
 assert.ok(activity.includes('new int[]{0xE62D55A4, 0xE65B3CBF}'),
   'Native player controls must use the app blue-violet glass palette.');
 console.log('One Play-inspired Vietnamese track controls and Liquid Glass theme: 5 assertions passed.');
+
+const downloader = bridge.slice(
+  bridge.indexOf('public void sendMediaUrlToExternalDownloader'),
+  bridge.indexOf('public void downloadDirectMediaUrl'),
+);
+assert.ok(downloader.includes('host.equals("youtube.com")') && downloader.includes('host.equals("youtu.be")'),
+  'YouTube URLs must not be routed to third-party stream extractors.');
+assert.ok(downloader.includes('googlevideo.com') && downloader.includes('không trích xuất luồng tải YouTube'),
+  'YouTube media hosts must be blocked with a Vietnamese explanation.');

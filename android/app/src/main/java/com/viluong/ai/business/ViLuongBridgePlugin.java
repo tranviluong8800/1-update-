@@ -4550,11 +4550,21 @@ public class ViLuongBridgePlugin extends Plugin {
         try {
             Uri parsed = Uri.parse(rawUrl);
             String scheme = parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase(Locale.ROOT);
+            String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase(Locale.ROOT);
             if (rawUrl.isEmpty() || rawUrl.length() > 4096
-                || !("https".equals(scheme) || "http".equals(scheme)) || parsed.getHost() == null
+                || !("https".equals(scheme) || "http".equals(scheme)) || host.isEmpty()
                 || !("audio".equals(mediaType) || "video".equals(mediaType))) {
                 ret.put("opened", false);
                 ret.put("error", "Liên kết hoặc loại tải không hợp lệ.");
+                call.resolve(ret);
+                return;
+            }
+            boolean youtubeHost = host.equals("youtube.com") || host.endsWith(".youtube.com")
+                || host.equals("youtu.be") || host.endsWith(".youtu.be")
+                || host.equals("googlevideo.com") || host.endsWith(".googlevideo.com");
+            if (youtubeHost) {
+                ret.put("opened", false);
+                ret.put("error", "Với YouTube, hãy phát hoặc tải ngoại tuyến bằng ứng dụng YouTube chính thức. Ứng dụng không trích xuất luồng tải YouTube.");
                 call.resolve(ret);
                 return;
             }

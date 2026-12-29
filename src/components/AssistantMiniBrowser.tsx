@@ -2647,16 +2647,16 @@ export const AssistantMiniBrowser = forwardRef<
         </div>
       )}
       {pendingDownloadUrl && (
-        <div className="mx-2.5 my-1 rounded-xl border border-amber-300/60 bg-amber-50/90 dark:bg-amber-950/40 px-3 py-2.5 flex items-center gap-2 shrink-0">
+        <div className="mx-2.5 my-1 rounded-2xl border border-white/65 bg-gradient-to-r from-blue-500/15 via-indigo-500/15 to-violet-500/20 px-3 py-2.5 flex items-center gap-2 shrink-0 shadow-[0_8px_24px_rgba(59,76,190,0.12)] backdrop-blur-xl">
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-black">Bạn vừa dán một liên kết</div>
             <div className="text-[10px] app-text-muted truncate">{pendingDownloadUrl}</div>
             <div className="text-[10px] app-text-muted">Có thể chuyển trang này sang YTDLnis để phân tích MP3/MP4; tải trực tiếp chỉ dùng cho tệp công khai, không DRM.</div>
           </div>
           <div className="flex flex-col gap-1 shrink-0">
-            <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} className="rounded-xl bg-violet-600 px-3 py-2 text-[10px] font-black text-white">Tải MP3</button>
-            <button type="button" onClick={() => void handleSendToExternalDownloader('video')} className="rounded-xl bg-blue-600 px-3 py-2 text-[10px] font-black text-white">Tải MP4</button>
-            <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-amber-500 px-3 py-2 text-[10px] font-black text-white">Tải trực tiếp</button>
+            <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải MP3</button>
+            <button type="button" onClick={() => void handleSendToExternalDownloader('video')} className="rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải MP4</button>
+            <button type="button" onClick={() => void handleDownloadPastedUrl()} className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải trực tiếp</button>
           </div>
           <button type="button" onClick={() => setPendingDownloadUrl(null)} aria-label="Đóng thông báo tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
         </div>
