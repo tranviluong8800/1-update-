@@ -4,6 +4,29 @@ import { readFileSync } from 'node:fs';
 const browser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
 
+const nativeBrowser = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
+const browserBridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+
+assert.ok(
+  browser.includes('const pixelRatio = Math.max(')
+    && browser.includes('pixelRatio });')
+    && browser.includes('visible: true, pixelRatio'),
+  'The native browser viewport must receive the CSS-to-physical pixel ratio on every visible bounds update.',
+);
+assert.ok(
+  nativeBrowser.includes('appWebView.getLocationOnScreen(webLocation)')
+    && nativeBrowser.includes('parent.getLocationOnScreen(parentLocation)')
+    && nativeBrowser.includes('(float) x * scale')
+    && nativeBrowser.includes('(float) y * scale')
+    && nativeBrowser.includes('availableWidth - boundX')
+    && nativeBrowser.includes('availableHeight - boundY'),
+  'The sibling WebView must be translated from the Capacitor WebView screen origin and clipped to android.R.id.content.',
+);
+assert.ok(
+  browserBridge.includes('pixelRatio?: number'),
+  'The native browser bridge must carry the actual display/visual-viewport scale.',
+);
+
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 
