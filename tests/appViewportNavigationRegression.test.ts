@@ -11,6 +11,7 @@ const lockModal = readFileSync('src/components/LockScreenPermissionsModal.tsx', 
 const customerModal = readFileSync('src/components/TabCustomers.tsx', 'utf8');
 const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx', 'utf8');
 const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
+const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
@@ -25,6 +26,10 @@ assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset
   'The mobile navigation height must include the Android safe-area inset.');
 assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height))'),
   'The shared main viewport must end above the bottom navigation strip.');
+assert.match(miniBrowser, /fixed inset-x-0 top-\[var\(--content-safe-top,44px\)\] bottom-0 z-\[90\] h-auto/,
+  'Fullscreen browser chrome must start below the fixed Android safe-top overlay so the address/search bar is never covered.');
+assert.match(miniBrowser, /h-\[calc\(100dvh-var\(--content-safe-top,44px\)-var\(--vl-bottom-nav-height,110px\)\)\] min-h-0/,
+  'The Web browser must match the app content viewport height after safe-top and seven-tab reservations.');
 assert.ok(!css.includes('app-main-scroll-region-nav-hidden'),
   'The hidden navigation must not trigger a max-height layout change in the shared viewport.');
 assert.ok(css.includes('position: fixed !important') && css.includes('bottom: 0 !important'),
