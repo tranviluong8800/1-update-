@@ -2507,6 +2507,8 @@ export const AssistantMiniBrowser = forwardRef<
             <button type="button" onClick={handleReload} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><RotateCw className="mr-1 inline h-3.5 w-3.5" /> Tải lại trang</button>
             <button type="button" onClick={async () => { const result = await nativeOpenWebDownloads(); if (!result.opened) onStatusToast?.(result.error || 'Không mở được trình quản lý tải xuống.'); }} className="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quản lý tải xuống</button>
             <button type="button" onClick={async () => { const url = await nativeGetCurrentEmbeddedVideoUrl(); if (url) setPendingDownloadUrl(url); else onStatusToast?.('Không tìm thấy URL video trực tiếp. Nguồn có thể dùng iframe, blob hoặc luồng streaming.'); }} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Tìm video đang phát</button>
+            <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} disabled={!activeTab.pageUrl} className="rounded-xl bg-violet-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40">Tải trang này MP3</button>
+            <button type="button" onClick={() => void handleSendToExternalDownloader('video')} disabled={!activeTab.pageUrl} className="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40">Tải trang này MP4</button>
           </div>
           <div className="rounded-xl border border-sky-300/50 bg-sky-50/70 dark:bg-sky-950/25 p-2.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -2648,7 +2650,7 @@ export const AssistantMiniBrowser = forwardRef<
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-black">Bạn vừa dán một liên kết</div>
             <div className="text-[10px] app-text-muted truncate">{pendingDownloadUrl}</div>
-            <div className="text-[10px] app-text-muted">Tải được khi liên kết trỏ thẳng tới tệp media công khai; trang YouTube/Facebook/TikTok hoặc luồng bảo vệ có thể bị từ chối.</div>
+            <div className="text-[10px] app-text-muted">Có thể chuyển trang này sang YTDLnis để phân tích MP3/MP4; tải trực tiếp chỉ dùng cho tệp công khai, không DRM.</div>
           </div>
           <div className="flex flex-col gap-1 shrink-0">
             <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} className="rounded-xl bg-violet-600 px-3 py-2 text-[10px] font-black text-white">Tải MP3</button>
