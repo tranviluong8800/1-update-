@@ -5,6 +5,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -137,6 +138,8 @@ public final class EmbeddedBrowserManager {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
     private FrameLayout fullscreenContainer;
+    private int previousCustomViewRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    private boolean customViewRequestedOrientationSaved = false;
     private String currentUrl = "";
     private String currentTitle = "";
     // Invalidates queued translations as soon as the active document navigates.
@@ -1253,48 +1256,17 @@ public final class EmbeddedBrowserManager {
 
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
-                if (view == null) {
-                    if (callback != null) callback.onCustomViewHidden();
-                    return;
-                }
-                if (customView != null) {
-                    exitCustomViewInternal();
-                }
-                Activity act = activityRef.get();
-                if (act == null || act.isFinishing() || act.isDestroyed()) {
-                    if (callback != null) callback.onCustomViewHidden();
-                    return;
-                }
-                ViewGroup contentRoot = act.findViewById(android.R.id.content);
-                if (contentRoot == null) {
-                    if (callback != null) callback.onCustomViewHidden();
-                    return;
-                }
-                customView = view;
-                customViewCallback = callback;
-                setUnifiedMediaFullscreenWindowState(act, true);
-                FrameLayout container = new FrameLayout(act);
-                container.setBackgroundColor(Color.BLACK);
-                container.setClickable(true);
-                container.addView(
-                    view,
-                    new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                );
-                fullscreenContainer = container;
-                contentRoot.addView(
-                    container,
-                    new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                );
-                if (webView != null) {
-                    webView.setVisibility(View.GONE);
-                }
-                emitEvent("fullscreen_enter", currentUrl, currentTitle, 100, 0, null, null);
+                showCustomViewInternal(view, ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, callback);
+            }
+
+            /**
+             * Chromium supplies the orientation requested by the HTML5 video element through
+             * this overload. Respect it so portrait-start playback can enter the actual
+             * landscape video surface instead of showing an empty portrait custom view.
+             */
+            @Override
+            public void onShowCustomView(View view, int requestedOrientation, CustomViewCallback callback) {
+                showCustomViewInternal(view, requestedOrientation, callback);
             }
 
             @Override
@@ -1618,6 +1590,88 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    private void showCustomViewInternal(View view, int requestedOrientation,
+                                        WebChromeClient.CustomViewCallback callback) {
+        if (view == null) {
+            if (callback != null) callback.onCustomViewHidden();
+            return;
+        }
+        if (customView != null || fullscreenContainer != null) exitCustomViewInternal();
+
+        Activity act = activityRef.get();
+        if (act == null || act.isFinishing() || act.isDestroyed()) {
+            if (callback != null) callback.onCustomViewHidden();
+            return;
+        }
+        ViewGroup contentRoot = act.findViewById(android.R.id.content);
+        if (contentRoot == null) {
+            if (callback != null) callback.onCustomViewHidden();
+            return;
+        }
+
+        // Save and apply the orientation requested by the page's video element. MainActivity
+        // declares orientation/screenSize configChanges, so the existing Activity and WebView
+        // session remain alive while Android lays out the fullscreen surface for the new size.
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            && requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_BEHIND) {
+            previousCustomViewRequestedOrientation = act.getRequestedOrientation();
+            customViewRequestedOrientationSaved = true;
+            try {
+                act.setRequestedOrientation(requestedOrientation);
+            } catch (Throwable orientationError) {
+                customViewRequestedOrientationSaved = false;
+                android.util.Log.w("ViLuongWebView", "Could not apply video-requested orientation", orientationError);
+            }
+        }
+
+        customView = view;
+        customViewCallback = callback;
+        setUnifiedMediaFullscreenWindowState(act, true);
+
+        // A WebChromeClient custom view can be a SurfaceView-backed video surface. Give it
+        // a fresh, full-window parent and force a new measure/layout after orientation/insets
+        // settle; retaining stale WebView bounds here causes black portrait or clipped
+        // landscape playback on devices with non-standard display cutouts.
+        if (view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) view.getParent()).removeView(view);
+        }
+        view.setVisibility(View.VISIBLE);
+        view.setAlpha(1f);
+        view.setTranslationX(0f);
+        view.setTranslationY(0f);
+
+        FrameLayout container = new FrameLayout(act);
+        container.setBackgroundColor(Color.BLACK);
+        container.setFocusable(false);
+        container.setClickable(false);
+        container.setClipChildren(false);
+        container.setClipToPadding(false);
+        FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        );
+        container.addView(view, surfaceParams);
+        fullscreenContainer = container;
+
+        FrameLayout.LayoutParams fullscreenParams = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        );
+        contentRoot.addView(container, fullscreenParams);
+        container.addOnLayoutChangeListener((changed, left, top, right, bottom,
+                                             oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (customView != view || fullscreenContainer != container) return;
+            view.requestLayout();
+            ViewCompat.requestApplyInsets(view);
+        });
+        ViewCompat.requestApplyInsets(container);
+        container.requestLayout();
+        view.requestLayout();
+
+        if (webView != null) webView.setVisibility(View.GONE);
+        emitEvent("fullscreen_enter", currentUrl, currentTitle, 100, 0, null, null);
+    }
+
     /** Shared black fullscreen window treatment for popup and WebView custom-view paths. */
     public void setUnifiedMediaFullscreenWindowState(Activity activity, boolean active) {
         mainHandler.post(() -> {
@@ -1707,6 +1761,19 @@ public final class EmbeddedBrowserManager {
         }
         customViewCallback = null;
         customView = null;
+        if (customViewRequestedOrientationSaved) {
+            Activity act = activityRef.get();
+            int restoreOrientation = previousCustomViewRequestedOrientation;
+            customViewRequestedOrientationSaved = false;
+            previousCustomViewRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+            if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+                try {
+                    act.setRequestedOrientation(restoreOrientation);
+                } catch (Throwable orientationError) {
+                    android.util.Log.w("ViLuongWebView", "Could not restore orientation after video fullscreen", orientationError);
+                }
+            }
+        }
         if (webView != null) {
             if (!mediaFullscreenSuppressed
                 && (!nativeShellOverlaySuppressed || nativeShellBrowserActive)
