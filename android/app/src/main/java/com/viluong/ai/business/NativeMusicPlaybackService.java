@@ -235,10 +235,12 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             JSONObject item = incoming.optJSONObject(i);
             if (item == null) continue;
             String url = item.optString("fullTrackAudioUrl", "").trim();
-            long durationSec = item.optLong("durationSec", 0L);
-            // Never accept a preview URL as a requested full song. Require the
-            // explicit full-track field and a plausible duration before Media3 starts.
-            if (!isHttpUrl(url) || durationSec < 60L) continue;
+            long durationSec = Math.max(0L, item.optLong("durationSec", 0L));
+            // The explicit fullTrackAudioUrl field is the source contract. Do not
+            // reject a valid full-track stream merely because search metadata omitted
+            // its duration; ExoPlayer discovers duration from the media itself.
+            // Preview-only URLs remain blocked because audioPreviewUrl is never read here.
+            if (!isHttpUrl(url)) continue;
 
             String id = item.optString("id", "track-" + i);
             String title = item.optString("title", "Âm thanh");
