@@ -7646,16 +7646,16 @@ export default function App() {
           // height/padding here resized the main scroll viewport during touch scroll,
           // which can produce intermittent frame drops on Android WebView.
           overflow: 'visible',
-          transform: keyboardOffset > 100 || bottomNavAutoHidden
+          transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden
             ? 'translate3d(0, 100%, 0)'
             : 'translate3d(0, 0, 0)',
-          opacity: keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
-          visibility: keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
+          opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1,
+          visibility: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible',
           transition: 'transform 180ms ease-out, opacity 120ms ease-out',
           willChange: 'transform, opacity',
-          pointerEvents: keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
+          pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto',
         }}
-        aria-hidden={keyboardOffset > 100 || bottomNavAutoHidden || undefined}
+        aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}
       >
         <div className="vl-bottom-nav-grid">
           {tabs.map((tab) => {
