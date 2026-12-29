@@ -4543,6 +4543,50 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void sendMediaUrlToExternalDownloader(PluginCall call) {
+        String rawUrl = call.getString("url", "").trim();
+        String mediaType = call.getString("mediaType", "video").trim().toLowerCase(Locale.ROOT);
+        JSObject ret = new JSObject();
+        try {
+            Uri parsed = Uri.parse(rawUrl);
+            String scheme = parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase(Locale.ROOT);
+            if (rawUrl.isEmpty() || rawUrl.length() > 4096
+                || !("https".equals(scheme) || "http".equals(scheme)) || parsed.getHost() == null
+                || !("audio".equals(mediaType) || "video".equals(mediaType))) {
+                ret.put("opened", false);
+                ret.put("error", "Liên kết hoặc loại tải không hợp lệ.");
+                call.resolve(ret);
+                return;
+            }
+
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType("text/*");
+            shareIntent.putExtra(Intent.EXTRA_TEXT, rawUrl);
+            shareIntent.putExtra("TYPE", mediaType);
+            shareIntent.putExtra("BACKGROUND", false);
+
+            // Prefer the official YTDLnis package. If it is absent, let Android
+            // offer compatible downloader apps without breaking the browser.
+            Intent ytdlnisIntent = new Intent(shareIntent);
+            ytdlnisIntent.setPackage("com.deniscerri.ytdl");
+            try {
+                getActivity().startActivity(ytdlnisIntent);
+                ret.put("opened", true);
+                ret.put("target", "ytdlnis");
+            } catch (ActivityNotFoundException missingYtdlnis) {
+                getActivity().startActivity(Intent.createChooser(shareIntent, "Chọn ứng dụng tải video/nhạc"));
+                ret.put("opened", true);
+                ret.put("target", "chooser");
+            }
+        } catch (Exception error) {
+            ret.put("opened", false);
+            ret.put("error", error.getMessage() == null
+                ? "Không mở được ứng dụng tải ngoài." : error.getMessage());
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
     public void downloadDirectMediaUrl(PluginCall call) {
         String rawUrl = call.getString("url", "").trim();
         String requestedName = call.getString("fileName", "media-download").trim();
