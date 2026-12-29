@@ -38,7 +38,7 @@ assert.ok(mediaSearch.includes('YouTube IDs are page/video references, not direc
   && !mediaSearch.includes('YouTube · Phát nhúng trong ứng dụng'),
   'Android music search must not promote YouTube IFrame IDs as in-app playable audio.');
 assert.ok(player.includes('track.youtubeVideoId && isNativeAndroid()')
-  && player.includes('Never mount an IFrame mini-player for music on Android'),
+  && player.includes('an authorized direct audio URL') && player.includes('only Media3 fullTrackAudioUrl may own background audio'),
   'Legacy Android YouTube-only music state must not mount an IFrame mini-player.');
 assert.ok(engine.includes('nativeStartYouTubePlayer('),
   'The existing native YouTube video engine remains in place.');
