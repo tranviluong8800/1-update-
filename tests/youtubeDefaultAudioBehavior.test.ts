@@ -10,12 +10,21 @@ assert.ok(browser.includes('settings.setMediaPlaybackRequiresUserGesture(!youtub
   'YouTube pages may start media without an extra browser gesture; other sites retain the previous restriction.');
 assert.ok(browser.includes('private static boolean isYouTubeMediaUrl(String rawUrl)'),
   'Only YouTube and youtu.be pages receive the default-audio behavior.');
-assert.ok(browser.includes("v.muted=false;v.volume=1;"),
-  'YouTube HTML video starts unmuted at full page gain so Android STREAM_MUSIC controls actual loudness.');
-assert.ok(browser.includes("v.dataset.vlAudioInitialized==='1'"),
-  'Each video is initialized once so a later user mute is not continuously overridden.');
-assert.ok(browser.includes('new MutationObserver'),
-  'Dynamically inserted YouTube video elements receive the same initial audio setup.');
+assert.ok(browser.includes('applyYouTubeDefaultAudio(view)'),
+  'Every YouTube browser navigation applies the startup unmute behavior.');
+assert.ok(browser.includes('private void applyYouTubeDefaultAudio(WebView view)'),
+  'The browser has a dedicated YouTube startup-audio correction.');
+assert.ok(browser.includes("p.unMute()") && browser.includes("p.setVolume(100)"),
+  'YouTube player-level mute is cleared when the player exposes its native API.');
+assert.ok(browser.includes("v.addEventListener(name,function()"),
+  'Late muted-autoplay changes are corrected on video startup and volume events.');
+assert.ok(browser.includes('var vlUntil=Date.now()+12000'),
+  'Unmute enforcement is limited to startup so the user's later mute action remains available.');
+assert.ok(browser.includes('new MutationObserver(vlUnmute)'),
+  'Dynamically inserted YouTube video elements receive the startup audio correction.');
+const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
+assert.ok(mainActivity.includes('setVolumeControlStream(AudioManager.STREAM_MUSIC)'),
+  'YouTube playback follows the phone current media-volume stream, not a forced app-wide volume setting.');
 assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.songTitle"),
   'Voice music intent recognition remains intact.');
 assert.ok(assistant.includes("playOrSearchMedia(query, 'music'"),
