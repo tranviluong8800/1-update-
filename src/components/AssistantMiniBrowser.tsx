@@ -148,7 +148,8 @@ interface AssistantMiniBrowserProps {
   fullScreenMode?: boolean;
   bottomNavHidden?: boolean;
   disableBackHandler?: boolean;
-  onContentScroll?: () => void;
+  onContentScroll?: (event?: Event) => void;
+  onContentSwipe?: (direction: 'up' | 'down') => void;
   onFullScreenChange?: (enabled: boolean) => void;
   onClose: () => void;
   onStatusToast?: (msg: string) => void;
@@ -251,7 +252,7 @@ function isDirectWebViewSource(source: BrowserSourceId): boolean {
 export const AssistantMiniBrowser = forwardRef<
   AssistantMiniBrowserHandle,
   AssistantMiniBrowserProps
->(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onFullScreenChange, onClose, onStatusToast }, ref) => {
+>(({ open, isTabActive = true, fullScreenMode = false, bottomNavHidden = false, disableBackHandler = false, onContentScroll, onContentSwipe, onFullScreenChange, onClose, onStatusToast }, ref) => {
   const [tabs, setTabs] = useState<BrowserTabState[]>(() => [createEmptyTab('all')]);
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
   const [expanded, setExpanded] = useState(true);
@@ -367,6 +368,10 @@ export const AssistantMiniBrowser = forwardRef<
   useEffect(() => {
     onContentScrollRef.current = onContentScroll;
   }, [onContentScroll]);
+  const onContentSwipeRef = useRef(onContentSwipe);
+  useEffect(() => {
+    onContentSwipeRef.current = onContentSwipe;
+  }, [onContentSwipe]);
   const voiceRecRef = useRef<BrowserSpeechRecLike | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const lastOpenedUrlKeyRef = useRef<string>('');
@@ -744,6 +749,10 @@ export const AssistantMiniBrowser = forwardRef<
         }
         if (payload.event === 'browser_edge_back') {
           window.dispatchEvent(new Event('vl-native-browser-edge-back'));
+          return;
+        }
+        if (payload.event === 'browser_vertical_swipe' && (payload.direction === 'up' || payload.direction === 'down')) {
+          onContentSwipeRef.current?.(payload.direction);
           return;
         }
         if (payload.event === 'tab_swipe' && (payload.direction === 'next' || payload.direction === 'previous')) {
