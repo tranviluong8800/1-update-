@@ -247,7 +247,7 @@ export async function exportOrderInvoiceJpg(
     canvas.toBlob(
       (blob) => blob ? resolve(blob) : reject(new Error('Không mã hóa được ảnh JPG.')),
       'image/jpeg',
-      0.92,
+      0.95,
     );
   });
   const fileName = `hoa-don-${order.orderCode}.jpg`;
