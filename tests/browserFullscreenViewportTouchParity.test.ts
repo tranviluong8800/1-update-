@@ -60,7 +60,7 @@ assert.ok(
   'Native WebView bounds must be recalculated after fullscreen and browser chrome visibility changes.',
 );
 assert.ok(
-  browser.includes('nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true })'),
+  browser.includes('nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true, pixelRatio })'),
   'The native WebView must continue receiving the measured content-only viewport bounds.',
 );
 
@@ -89,4 +89,43 @@ assert.ok(
   'Native WebView hit bounds must be remeasured after fullscreen/inset/viewport transitions settle.',
 );
 
-console.log('Browser fullscreen viewport/touch regression contract: all assertions passed.');
+
+const audioTaskManager = readFileSync('src/services/audioTaskManager.ts', 'utf8');
+const nativeAudioCoordinator = readFileSync('android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java', 'utf8');
+
+assert.ok(
+  browser.includes("new Event('vl:request-web-search-mic')")
+    && assistant.includes("addEventListener('vl:request-web-search-mic'"),
+  'Browser voice search must request an explicit Assistant microphone hand-off before opening recognition.',
+);
+assert.ok(
+  browser.includes("tryAcquireSpeechSession('web-search')")
+    && browser.includes('snapshot.isAssistantSpeaking')
+    && browser.includes('snapshot.isNotificationSpeaking')
+    && browser.includes('snapshot.isAlertTtsSpeaking'),
+  'Web search must reserve the shared mic and wait for Assistant, Notification Reader and alert TTS output to finish.',
+);
+assert.ok(
+  browser.includes('beginWebSearchListening()')
+    && audioTaskManager.includes('beginWebSearchListening(): void')
+    && audioTaskManager.includes("this.applyInterruptToMedia('duck')"),
+  'Web voice search must duck rather than pause the active music player.',
+);
+assert.ok(
+  audioTaskManager.includes('this.isListening ||')
+    && audioTaskManager.includes('this.notificationQueue.shift()')
+    && browser.includes('audioTaskManager.endListening()'),
+  'Queued notification speech must remain queued during search capture and resume after the mic is released.',
+);
+assert.ok(
+  bridge.includes('startNativeSpeechRecognition')
+    && nativeAudioCoordinator.includes('systemRecognitionBridgePendingOrActive')
+    && nativeAudioCoordinator.includes('commandMicBusy || micMode === MicMode.COMMAND_LISTENING'),
+  'All speech recognition must continue using the single native AudioCoordinator rather than opening a parallel recorder.',
+);
+assert.ok(
+  !browser.includes('audioTaskManager.beginListening(true)'),
+  'Web voice search must not pause music or forcibly stop notification speech.',
+);
+
+console.log('Browser viewport, assistant music and voice-search microphone regression: all assertions passed.');
