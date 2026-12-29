@@ -17,6 +17,7 @@ import android.util.TypedValue;
 import android.util.Rational;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.GestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
@@ -78,6 +79,9 @@ public final class NativeVideoPlayerActivity extends Activity {
     private AudioManager audioManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int touchSlop;
+    private GestureDetector gestureDetector;
+    private float downPlaybackSpeed = 1f;
+    private boolean suppressNextTap = false;
     private boolean controlsVisible = true;
     private boolean scrubbing = false;
     private boolean immersive = true;
@@ -105,6 +109,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         } catch (Throwable error) {
             android.util.Log.w("VLNativeVideo", "2x speed unavailable", error);
         }
+        suppressNextTap = true;
         if (speedBadge != null) speedBadge.setVisibility(View.VISIBLE);
         showGestureHint("Giữ để phát nhanh 2×");
     };
@@ -128,6 +133,31 @@ public final class NativeVideoPlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDoubleTap(MotionEvent event) {
+                if (controller == null || !controller.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+                    return true;
+                }
+                long current = Math.max(0L, controller.getCurrentPosition());
+                long duration = safeDuration();
+                long offset = event.getX() < root.getWidth() / 2f ? -10_000L : 10_000L;
+                long target = Math.max(0L, current + offset);
+                if (duration > 0L) target = Math.min(duration, target);
+                controller.seekTo(target);
+                showGestureHint(offset < 0L ? "Lùi 10 giây" : "Tiến 10 giây");
+                setControlsVisible(true);
+                return true;
+            }
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                if (suppressNextTap) {
+                    suppressNextTap = false;
+                    return true;
+                }
+                if (gestureMode == 0 && !longPressActive) setControlsVisible(!controlsVisible);
+                return true;
+            }
+        });
+        gestureDetector.setIsLongpressEnabled(false);
         // Ensure hardware volume buttons adjust the active Media3 music stream on
         // vendor ROMs that otherwise attach them to the notification/ring stream.
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -400,6 +430,7 @@ public final class NativeVideoPlayerActivity extends Activity {
     }
 
     private boolean onGesture(View view, MotionEvent event) {
+        if (gestureDetector != null) gestureDetector.onTouchEvent(event);
         float x = event.getX();
         float y = event.getY();
         switch (event.getActionMasked()) {
@@ -409,6 +440,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                 gestureMode = 0;
                 longPressActive = false;
                 downPositionMs = controller == null ? 0L : Math.max(0L, controller.getCurrentPosition());
+                downPlaybackSpeed = controller == null ? 1f : controller.getPlaybackParameters().speed;
                 previewPositionMs = downPositionMs;
                 float brightness = getWindow().getAttributes().screenBrightness;
                 downBrightness = brightness < 0f ? 0.5f : brightness;
@@ -455,7 +487,7 @@ public final class NativeVideoPlayerActivity extends Activity {
                     try {
                         if (controller != null
                             && controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
-                            controller.setPlaybackSpeed(1f);
+                            controller.setPlaybackSpeed(downPlaybackSpeed);
                         }
                     } catch (Throwable ignored) {}
                     speedBadge.setVisibility(View.GONE);
@@ -467,8 +499,6 @@ public final class NativeVideoPlayerActivity extends Activity {
                 if (gestureMode == 1 && event.getActionMasked() == MotionEvent.ACTION_UP && controller != null) {
                     controller.seekTo(previewPositionMs);
                     showGestureHint("Đã tua đến " + formatTime(previewPositionMs));
-                } else if (gestureMode == 0) {
-                    setControlsVisible(!controlsVisible);
                 }
                 gestureMode = 0;
                 handler.postDelayed(() -> gestureHint.setVisibility(View.GONE), 900L);
