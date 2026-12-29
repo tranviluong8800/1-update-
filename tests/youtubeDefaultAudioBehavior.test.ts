@@ -5,6 +5,7 @@ const browser = readFileSync('android/app/src/main/java/com/viluong/ai/business/
 const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
 const player = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
 const engine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
+const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 
 assert.ok(browser.includes('settings.setMediaPlaybackRequiresUserGesture(!youtubeMediaPage)'),
   'YouTube pages may start media without an extra browser gesture; other sites retain the previous restriction.');
@@ -29,8 +30,13 @@ assert.ok(assistant.includes("runAssistantMediaRequest('music', localIntent.song
   'Voice music intent recognition remains intact.');
 assert.ok(assistant.includes("playOrSearchMedia(query, 'music'"),
   'Voice music continues through the existing media search/playback pipeline.');
-assert.ok(player.includes('showVisibleYouTubePlayer') && player.includes('ref={ytHostRef}'),
-  'The existing music MediaSession player has a real YouTube iframe host to load the selected track.');
+assert.ok(!player.includes('showVisibleYouTubePlayer') && !player.includes('fixed right-3 z-[90]'),
+  'Android music must not create a floating YouTube mini-player window.');
+assert.ok(player.includes('ref={ytHostRef}'),
+  'The existing non-Android web player host remains available without a floating Android overlay.');
+assert.ok(mediaSearch.includes('YouTube IDs are page/video references, not direct audio streams.')
+  && !mediaSearch.includes('YouTube · Phát nhúng trong ứng dụng'),
+  'Android music search must not promote YouTube IFrame IDs as in-app playable audio.');
 assert.ok(engine.includes('nativeStartYouTubePlayer('),
   'The existing native YouTube video engine remains in place.');
-console.log('YouTube default audio and assistant media routing: 13 assertions passed.');
+console.log('YouTube default audio and assistant media routing: 15 assertions passed.');
