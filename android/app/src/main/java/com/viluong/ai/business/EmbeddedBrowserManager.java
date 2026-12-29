@@ -38,6 +38,10 @@ import android.webkit.WebBackForwardList;
 import android.webkit.WebViewClient;
 import android.webkit.URLUtil;
 import android.widget.FrameLayout;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
@@ -171,6 +175,8 @@ public final class EmbeddedBrowserManager {
     private int previousStatusBarColor;
     private int previousNavigationBarColor;
     private boolean unifiedFullscreenStateSaved = false;
+    private boolean previousSystemBarsVisible = true;
+    private int previousSystemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT;
 
     private EmbeddedBrowserManager() {
     }
@@ -1521,7 +1527,18 @@ public final class EmbeddedBrowserManager {
                 previousContentBackground = root != null ? root.getBackground() : null;
                 previousStatusBarColor = window.getStatusBarColor();
                 previousNavigationBarColor = window.getNavigationBarColor();
+                WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(window, decor);
+                WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(decor);
+                previousSystemBarsVisible = rootInsets == null
+                    || rootInsets.isVisible(WindowInsetsCompat.Type.systemBars());
+                previousSystemBarsBehavior = insetsController.getSystemBarsBehavior();
                 unifiedFullscreenStateSaved = true;
+                // Match the proven SiLu Browser WebChromeClient fullscreen flow:
+                // video custom view owns the whole window and system bars are transient.
+                insetsController.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                );
+                insetsController.hide(WindowInsetsCompat.Type.systemBars());
                 decor.setBackgroundColor(Color.BLACK);
                 if (root != null) root.setBackgroundColor(Color.BLACK);
                 window.setStatusBarColor(Color.BLACK);
@@ -1535,6 +1552,10 @@ public final class EmbeddedBrowserManager {
                     window.setStatusBarColor(previousStatusBarColor);
                     window.setNavigationBarColor(previousNavigationBarColor);
                     View decor = window.getDecorView();
+                    WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(window, decor);
+                    insetsController.setSystemBarsBehavior(previousSystemBarsBehavior);
+                    if (previousSystemBarsVisible) insetsController.show(WindowInsetsCompat.Type.systemBars());
+                    else insetsController.hide(WindowInsetsCompat.Type.systemBars());
                     if (previousDecorBackground != null) decor.setBackground(previousDecorBackground);
                     else decor.setBackgroundColor(Color.TRANSPARENT);
                 }
