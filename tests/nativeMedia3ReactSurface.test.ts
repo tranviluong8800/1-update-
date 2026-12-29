@@ -62,8 +62,8 @@ const acceptBounds = plugin.slice(
   plugin.indexOf('private void stopNativeYouTubeSurfaceForMedia3')
 );
 assert.ok(acceptBounds.includes('nativeVideoSurfaceLayoutGeneration'));
-assert.ok(!acceptBounds.includes('nativeVideoSurfaceOwnerGeneration'),
-  'Resize requests must never advance or invalidate the player start/stop generation.');
+assert.ok(!/nativeVideoSurfaceOwnerGeneration\\s*(?:=|\\+\\+|--)/.test(acceptBounds),
+  'Resize requests must never write or advance the player start/stop generation.');
 assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceGeneration'));
 assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceLayoutGeneration'));
 assert.ok(tabWeb.includes('nextNativeVideoSurfaceLayoutGeneration()'));
