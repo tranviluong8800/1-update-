@@ -73,7 +73,7 @@ import kotlin.math.max
  * see the third-party notice added with this integration.
  */
 class NativeOnePlayerActivity : ComponentActivity() {
-    private var controller: MediaController? = null
+    private var controller by mutableStateOf<MediaController?>(null)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var playerView: PlayerView? = null
     private var requestedTitle: String = "Video"
