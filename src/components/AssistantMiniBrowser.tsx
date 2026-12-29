@@ -200,6 +200,7 @@ const MAX_OPEN_TABS = 6;
 const WEB_TRANSLATE_DETECT_SCRIPT = `(function(){try{var root=document.body||document.documentElement;if(!root)return false;var sample=(root.innerText||'').slice(0,1800);if(!sample.trim())return false;var lang=(document.documentElement.lang||'').toLowerCase();if(lang)return !/^vi(?:-|$)/i.test(lang);var vi=(sample.match(/[ăâđêôơưĂÂĐÊÔƠƯ]/g)||[]).length;var latin=(sample.match(/[a-z]/gi)||[]).length;return latin>35&&vi<Math.max(2,latin*0.008)}catch(e){return false}})()`;
 const WEB_READER_CONTENT_SCRIPT = `(function(){try{var m=document.querySelector('article,[role="main"],main');var t=(m&&m.innerText||document.body&&document.body.innerText||'').trim();return JSON.stringify({title:document.title||'',text:t.slice(0,50000)})}catch(e){return ''}})()`;
 const WEB_HIGHEST_RES_IMAGE_SCRIPT = `(function(){try{var a=[].slice.call(document.images||[]).filter(function(i){return i.currentSrc||i.src}).map(function(i){return {url:i.currentSrc||i.src,area:(i.naturalWidth||0)*(i.naturalHeight||0)}}).sort(function(x,y){return y.area-x.area});return a.length?a[0].url:''}catch(e){return ''}})()`;
+const WEB_DIRECT_MEDIA_OPTIONS_SCRIPT = `(function(){try{var out=[],seen={};var add=function(raw,kind,w,h,mime){if(!raw||/^blob:|^data:|^javascript:/i.test(raw))return;var u;try{u=new URL(raw,document.baseURI)}catch(e){return}if(!/^https?:$/.test(u.protocol))return;var host=(u.hostname||'').toLowerCase(),path=(u.pathname||'').toLowerCase();if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtu.be'||host.endsWith('.googlevideo.com'))return;if(/\\.(m3u8|mpd|m4s|mp4\\.m3u8|ism)$/i.test(path))return;var ext=(path.match(/\\.([a-z0-9]{2,5})$/i)||[])[1]||'';if(!/^(mp4|webm|mov|mp3|m4a|aac|wav|ogg)$/i.test(ext))return;var key=u.href;if(seen[key])return;seen[key]=1;out.push({url:key,kind:kind,width:Number(w)||0,height:Number(h)||0,mime:mime||'',fileName:(path.split('/').pop()||('media-'+(out.length+1)+'.'+ext)).slice(0,120),label:kind==='audio'?'Âm thanh':((Number(h)||Number(w)||0)>0?String(Number(h)||Number(w))+'p':'Video '+ext.toUpperCase())})};[].slice.call(document.querySelectorAll('video')).forEach(function(v){var urls=[v.currentSrc,v.src];[].slice.call(v.querySelectorAll('source')).forEach(function(x){urls.push(x.src||x.getAttribute('src'))});urls.forEach(function(u){add(u,'video',v.videoWidth,v.videoHeight,(v.querySelector('source')||{}).type||'video/*')})});[].slice.call(document.querySelectorAll('audio')).forEach(function(a){var urls=[a.currentSrc,a.src];[].slice.call(a.querySelectorAll('source')).forEach(function(x){urls.push(x.src||x.getAttribute('src'))});urls.forEach(function(u){add(u,'audio',0,0,(a.querySelector('source')||{}).type||'audio/*')})});return JSON.stringify(out.slice(0,12))}catch(e){return '[]'}})()`;
 const WEB_RESOLVE_LONG_PRESSED_IMAGE_SCRIPT = `(function(target){try{var norm=function(v){try{return new URL(v,document.baseURI).href}catch(e){return v||''}};var imgs=[].slice.call(document.images||[]);var img=imgs.find(function(i){var values=[i.currentSrc,i.src,i.getAttribute('src'),i.getAttribute('data-src'),i.getAttribute('data-original'),i.getAttribute('data-lazy-src'),i.getAttribute('data-zoom-image')];return values.some(function(v){return v&&norm(v)===norm(target)})});if(!img)return target;var c=[];var add=function(u,s){if(!u||/^data:|^blob:/i.test(u))return;var v=norm(u);if(/^https?:/i.test(v))c.push({url:v,score:Number(s)||0})};add(img.currentSrc,(img.naturalWidth||0)*(img.naturalHeight||0));add(img.src,0);['src','data-src'].forEach(function(k){add(img.getAttribute(k),0)});['data-original','data-lazy-src','data-zoom-image','data-full','data-full-src','data-large_image'].forEach(function(k){add(img.getAttribute(k),1000000000)});var sets=[img.getAttribute('srcset')||''];var p=img.closest('picture');if(p)p.querySelectorAll('source[srcset]').forEach(function(x){sets.push(x.getAttribute('srcset')||'')});sets.forEach(function(set){set.split(',').forEach(function(part){var b=part.trim().split(/\\s+/),d=b[1]||'',score=d.endsWith('w')?Math.pow(parseFloat(d),2):d.endsWith('x')?Math.pow(parseFloat(d),2)*(img.naturalWidth||1)*(img.naturalHeight||1):0;add(b[0],score)})});c.sort(function(x,y){return y.score-x.score});return c.length?c[0].url:target}catch(e){return target}})`;
 
 
@@ -324,6 +325,7 @@ export const AssistantMiniBrowser = forwardRef<
     } catch { return []; }
   });
   const [pendingDownloadUrl, setPendingDownloadUrl] = useState<string | null>(null);
+  const [detectedMediaCandidates, setDetectedMediaCandidates] = useState<Array<{ url: string; kind: 'audio' | 'video'; width: number; height: number; mime: string; fileName: string; label: string }>>([]);
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
   const [selectedWebText, setSelectedWebText] = useState<string | null>(null);
   const [history, setHistory] = useState<BrowserHistoryEntry[]>(() => loadBrowserHistory());
@@ -1690,6 +1692,47 @@ export const AssistantMiniBrowser = forwardRef<
     onStatusToast?.(result.started ? `Đã bắt đầu tải ${result.fileName || fileName}.` : (result.error || 'Nguồn này không cung cấp tệp media trực tiếp để tải.'));
   }, [pendingDownloadUrl, onStatusToast]);
 
+  const handleFindPlayableMedia = useCallback(async () => {
+    if (!useNativeWv) {
+      onStatusToast?.('Quét nguồn media cần trình duyệt Android native.');
+      return;
+    }
+    const raw = await nativeEvaluateEmbeddedBrowserJavaScript(WEB_DIRECT_MEDIA_OPTIONS_SCRIPT);
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      const options = Array.isArray(parsed) ? parsed.filter((item) =>
+        item && typeof item.url === 'string' && /^https?:\\/\\//i.test(item.url)
+        && (item.kind === 'audio' || item.kind === 'video')
+        && typeof item.fileName === 'string'
+      ).slice(0, 12) : [];
+      setDetectedMediaCandidates(options);
+      if (options.length) {
+        onStatusToast?.(`Tìm thấy ${options.length} tệp media trực tiếp có thể tải.`);
+      } else {
+        const currentUrl = activeTabRef.current?.pageUrl || '';
+        const isYouTube = /(^|\\.)youtube\\.com|youtu\\.be|googlevideo\\.com/i.test(currentUrl);
+        onStatusToast?.(isYouTube
+          ? 'YouTube không công khai URL tệp tải trực tiếp trong trang. Ứng dụng không trích xuất hoặc vượt cơ chế bảo vệ của YouTube.'
+          : 'Trang không công khai URL MP4/MP3 trực tiếp. Nguồn có thể dùng blob, HLS/DASH hoặc cơ chế bảo vệ.');
+      }
+    } catch {
+      setDetectedMediaCandidates([]);
+      onStatusToast?.('Không đọc được danh sách nguồn media của trang.');
+    }
+  }, [useNativeWv, onStatusToast]);
+
+  const handleDownloadDetectedMedia = useCallback(async (item: { url: string; kind: 'audio' | 'video'; fileName: string }) => {
+    const result = await nativeDownloadDirectMediaUrl({
+      url: item.url,
+      fileName: item.fileName,
+      mediaType: 'media',
+      referer: activeTabRef.current?.pageUrl || '',
+    });
+    onStatusToast?.(result.started
+      ? `Đã đưa ${result.fileName || item.fileName} vào hàng đợi tải xuống.`
+      : (result.error || 'Không tải được tệp media này.'));
+  }, [onStatusToast]);
+
   const handleSendToExternalDownloader = useCallback(async (mediaType: 'audio' | 'video') => {
     const url = pendingDownloadUrl || activeTabRef.current?.pageUrl || '';
     if (!url || !/^https?:\/\//i.test(url)) {
@@ -2566,7 +2609,7 @@ export const AssistantMiniBrowser = forwardRef<
             <button type="button" onClick={() => { setShowWebSettings(false); setShowHistory(true); }} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><Clock className="mr-1 inline h-3.5 w-3.5" /> Lịch sử ({history.length})</button>
             <button type="button" onClick={handleReload} className="rounded-xl bg-slate-200 dark:bg-slate-700 px-3 py-2 text-[11px] font-extrabold"><RotateCw className="mr-1 inline h-3.5 w-3.5" /> Tải lại trang</button>
             <button type="button" onClick={async () => { const result = await nativeOpenWebDownloads(); if (!result.opened) onStatusToast?.(result.error || 'Không mở được trình quản lý tải xuống.'); }} className="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quản lý tải xuống</button>
-            <button type="button" onClick={async () => { const url = await nativeGetCurrentEmbeddedVideoUrl(); if (url) setPendingDownloadUrl(url); else onStatusToast?.('Không tìm thấy URL video trực tiếp. Nguồn có thể dùng iframe, blob hoặc luồng streaming.'); }} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Tìm video đang phát</button>
+            <button type="button" onClick={() => void handleFindPlayableMedia()} className="rounded-xl bg-amber-500 px-3 py-2 text-[11px] font-extrabold text-white"><Download className="mr-1 inline h-3.5 w-3.5" /> Quét nguồn tải được</button>
             <button type="button" onClick={() => void handleSendToExternalDownloader('audio')} disabled={!activeTab.pageUrl} className="rounded-xl bg-violet-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40">Tải trang này MP3</button>
             <button type="button" onClick={() => void handleSendToExternalDownloader('video')} disabled={!activeTab.pageUrl} className="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-extrabold text-white disabled:opacity-40">Tải trang này MP4</button>
           </div>
@@ -2703,6 +2746,27 @@ export const AssistantMiniBrowser = forwardRef<
               <Sparkles className="mr-1 inline h-3.5 w-3.5" /> Gửi Trợ lý AI
             </button>
           </div>
+        </div>
+      )}
+      {detectedMediaCandidates.length > 0 && (
+        <div className="mx-2.5 my-1 rounded-2xl border border-white/65 bg-gradient-to-br from-blue-500/15 via-indigo-500/15 to-violet-500/20 p-3 shrink-0 shadow-[0_8px_24px_rgba(59,76,190,0.12)] backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="text-xs font-black">NGUỒN MEDIA CÓ THỂ TẢI</div>
+            <button type="button" onClick={() => setDetectedMediaCandidates([])} aria-label="Đóng danh sách nguồn tải" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+            {detectedMediaCandidates.map((item, index) => (
+              <div key={item.url} className="flex items-center gap-2 rounded-xl border border-white/50 bg-white/60 dark:bg-slate-900/35 px-2.5 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-extrabold">{item.label}{item.kind === 'audio' ? ' · Audio' : ''}</div>
+                  <div className="text-[10px] app-text-muted truncate">{item.fileName}</div>
+                  <div className="text-[9px] app-text-muted">{item.mime || 'Tệp media trực tiếp'} · Dung lượng do máy chủ xác định</div>
+                </div>
+                <button type="button" onClick={() => void handleDownloadDetectedMedia(item)} className="shrink-0 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 px-3 py-2 text-[10px] font-black text-white shadow-md">Tải xuống</button>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[9px] app-text-muted">Chỉ hiện các URL tệp trực tiếp mà trang công khai và cho phép tải; không trích xuất luồng YouTube/DRM.</p>
         </div>
       )}
       {pendingDownloadUrl && (
