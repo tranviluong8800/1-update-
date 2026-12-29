@@ -221,20 +221,35 @@ public class ViLuongBridgePlugin extends Plugin {
     // overlays from becoming visible together or an old layout callback
     // restoring a surface after its player has already been replaced.
     private volatile int nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+    // Bounds updates and actual player-owner changes are sequenced separately:
+    // resizing the same player must not invalidate its still-pending start call.
     private volatile long nativeVideoSurfaceGeneration = -1L;
+    private volatile long nativeVideoSurfaceOwnerGeneration = -1L;
+    private volatile double nativeYouTubeBoundsX = 0.0;
+    private volatile double nativeYouTubeBoundsY = 0.0;
+    private volatile double nativeYouTubeBoundsWidth = 0.0;
+    private volatile double nativeYouTubeBoundsHeight = 0.0;
+    private volatile boolean nativeYouTubeBoundsVisible = false;
 
-    /** Must run on the main thread. Older layout requests are ignored. */
+    /** Must run on the main thread. Geometry and owner changes have independent generations. */
     private boolean acceptNativeVideoSurfaceRequest(long generation, int requestedOwner, boolean visible) {
         if (generation >= 0L) {
             if (generation < nativeVideoSurfaceGeneration) return false;
             if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
         }
+        final boolean changesOwner = visible
+            ? nativeVideoSurfaceOwner != requestedOwner
+            : nativeVideoSurfaceOwner == requestedOwner;
+        if (changesOwner && generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
+            return false;
+        }
+        if (changesOwner && generation > nativeVideoSurfaceOwnerGeneration) {
+            nativeVideoSurfaceOwnerGeneration = generation;
+        }
         if (visible) {
             nativeVideoSurfaceOwner = requestedOwner;
             if (requestedOwner == VIDEO_SURFACE_MEDIA3) {
-                NativeYouTubePlayerManager youtube = nativeYouTubePlayerManager;
-                nativeYouTubePlayerManager = null;
-                if (youtube != null) youtube.stop();
+                stopNativeYouTubeSurfaceForMedia3();
             } else if (requestedOwner == VIDEO_SURFACE_YOUTUBE && nativeVideoSurfaceView != null) {
                 nativeVideoSurfaceView.setVisibility(View.GONE);
             }
@@ -248,6 +263,9 @@ public class ViLuongBridgePlugin extends Plugin {
         NativeYouTubePlayerManager youtube = nativeYouTubePlayerManager;
         nativeYouTubePlayerManager = null;
         if (youtube != null) youtube.stop();
+        nativeYouTubeBoundsVisible = false;
+        nativeYouTubeBoundsWidth = 0.0;
+        nativeYouTubeBoundsHeight = 0.0;
         if (nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
             nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
         }
@@ -1244,11 +1262,11 @@ public class ViLuongBridgePlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             try {
-                if (generation >= 0L && generation < nativeVideoSurfaceGeneration) {
+                if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
                     JSObject stale = new JSObject(); stale.put("ok", false); stale.put("stale", true);
                     stale.put("error", "Phiên video YouTube đã được thay thế."); call.resolve(stale); return;
                 }
-                if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
+                if (generation > nativeVideoSurfaceOwnerGeneration) nativeVideoSurfaceOwnerGeneration = generation;
                 // YouTube runs in its own WebView rather than the shared Media3
                 // ExoPlayer. Stop the old Media3 queue first so an invisible
                 // direct-video surface cannot keep audio playing underneath it.
@@ -1259,7 +1277,8 @@ public class ViLuongBridgePlugin extends Plugin {
                 nativeVideoSurfaceOwner = VIDEO_SURFACE_YOUTUBE;
                 if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
                 if (nativeYouTubePlayerManager == null) nativeYouTubePlayerManager = new NativeYouTubePlayerManager();
-                nativeYouTubePlayerManager.start(activity, videoId, autoplay, volume, muted, rate, startSeconds,
+                NativeYouTubePlayerManager activeManager = nativeYouTubePlayerManager;
+                activeManager.start(activity, videoId, autoplay, volume, muted, rate, startSeconds,
                     state -> {
                         JSObject payload = new JSObject();
                         payload.put("event", state.optString("event", ""));
@@ -1275,6 +1294,15 @@ public class ViLuongBridgePlugin extends Plugin {
                         payload.put("errorCode", state.optInt("errorCode", 0));
                         notifyListeners("nativeYouTubeState", payload);
                     });
+                // TabWeb may measure its video rectangle before this asynchronous
+                // Native WebView exists. Apply the latest pending bounds immediately
+                // after creation so the player cannot remain a hidden 1x1 WebView.
+                if (nativeYouTubeBoundsVisible
+                        && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
+                    activeManager.setBounds(activity,
+                        nativeYouTubeBoundsX, nativeYouTubeBoundsY,
+                        nativeYouTubeBoundsWidth, nativeYouTubeBoundsHeight, true);
+                }
                 JSObject result = new JSObject();
                 result.put("ok", true); result.put("player", "YouTube IFrame API"); result.put("surface", "Native Android WebView");
                 call.resolve(result);
@@ -1319,19 +1347,26 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.resolve(result);
                 return;
             }
+            final boolean show = visible && width > 0.5 && height > 0.5
+                && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE;
+            nativeYouTubeBoundsX = x;
+            nativeYouTubeBoundsY = y;
+            nativeYouTubeBoundsWidth = width;
+            nativeYouTubeBoundsHeight = height;
+            nativeYouTubeBoundsVisible = show;
             NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
             if (manager == null) {
-                result.put("ok", false);
+                // Accept and cache a valid layout request while the player WebView
+                // is still being created. startNativeYouTubePlayer applies it later.
+                result.put("ok", true);
+                result.put("pending", show);
                 result.put("visible", false);
-                result.put("error", "Phiên YouTube native đã được thay thế.");
                 call.resolve(result);
                 return;
             }
-            manager.setBounds(activity, x, y, width, height,
-                visible && width > 0.5 && height > 0.5
-                    && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE);
+            manager.setBounds(activity, x, y, width, height, show);
             result.put("ok", true);
-            result.put("visible", visible && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE);
+            result.put("visible", show);
             call.resolve(result);
         });
     }
@@ -1341,16 +1376,17 @@ public class ViLuongBridgePlugin extends Plugin {
         Activity activity = getActivity();
         final long generation = call.getData().optLong("generation", -1L);
         Runnable stop = () -> {
-            if (generation >= 0L && generation < nativeVideoSurfaceGeneration) {
+            if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
                 JSObject stale = new JSObject(); stale.put("ok", true); stale.put("stale", true); call.resolve(stale); return;
             }
-            if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
+            if (generation > nativeVideoSurfaceOwnerGeneration) nativeVideoSurfaceOwnerGeneration = generation;
             NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
             nativeYouTubePlayerManager = null;
             if (manager != null) manager.stop();
             if (nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
                 nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
             }
+            nativeYouTubeBoundsVisible = false;
             JSObject result = new JSObject();
             result.put("ok", true);
             call.resolve(result);
@@ -1380,11 +1416,11 @@ public class ViLuongBridgePlugin extends Plugin {
             }
             activity.runOnUiThread(() -> {
                 try {
-                    if (generation >= 0L && generation < nativeVideoSurfaceGeneration) {
+                    if (generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
                         JSObject stale = new JSObject(); stale.put("ok", false); stale.put("stale", true);
                         stale.put("error", "Phiên Media3 đã được thay thế."); call.resolve(stale); return;
                     }
-                    if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
+                    if (generation > nativeVideoSurfaceOwnerGeneration) nativeVideoSurfaceOwnerGeneration = generation;
                     nativeVideoSurfaceOwner = VIDEO_SURFACE_MEDIA3;
                     stopNativeYouTubeSurfaceForMedia3();
                     if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);

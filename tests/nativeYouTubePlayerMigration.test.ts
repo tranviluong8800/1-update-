@@ -23,6 +23,10 @@ assert.ok(capacitorBridge.includes('generation: nextNativeVideoSurfaceGeneration
 assert.ok(capacitorBridge.includes('generation?: number'));
 assert.ok(bridge.includes('nativeVideoSurfaceOwner'));
 assert.ok(bridge.includes('VIDEO_SURFACE_YOUTUBE'));
+assert.ok(bridge.includes('nativeYouTubeBoundsVisible'));
+assert.ok(bridge.includes('activeManager.setBounds(activity'));
+assert.ok(bridge.includes('result.put("pending", show)'));
+assert.ok(bridge.includes('nativeVideoSurfaceOwnerGeneration'));
 assert.ok(bridge.includes('stopPreviousMedia.putExtra("control", "stop")'));
 assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitVideoPipModeChanged(inPictureInPictureMode)'));
 assert.ok(tabWeb.includes('!nativeVideoActivityActive'));

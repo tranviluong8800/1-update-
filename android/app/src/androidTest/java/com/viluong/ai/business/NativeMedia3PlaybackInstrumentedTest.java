@@ -3,6 +3,9 @@ package com.viluong.ai.business;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -11,8 +14,14 @@ import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.os.SystemClock;
 import android.view.Surface;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.TextureView;
+import android.widget.FrameLayout;
 
 import androidx.media3.common.MediaItem;
+import androidx.media3.ui.PlayerView;
+import androidx.test.core.app.ActivityScenario;
 import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
@@ -42,6 +51,7 @@ import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -62,7 +72,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
     @Before
     public void setUp() throws Exception {
         context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        byte[] fixture = createMp4Fixture(context);
+        byte[] fixture = createMp4Fixture(context, 160);
         assertTrue("Generated MP4 fixture must not be empty", fixture.length > 4096);
         server = new LocalMediaServer(fixture);
         server.start();
@@ -142,6 +152,149 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             controller.getPlaybackState() == Player.STATE_READY && controller.isPlaying());
     }
 
+    @Test
+    public void media3TextureViewRendersRealFramesAfterMiniFullscreenAndRotation() throws Exception {
+        String mediaUrl = server.url();
+        Intent video = new Intent(context, NativeMusicPlaybackService.class);
+        video.setAction("vl.media.START_VIDEO");
+        video.putExtra("url", mediaUrl);
+        video.putExtra("title", "Media3 Surface Pixel Test");
+        video.putExtra("artist", "Vĩ Lương Test");
+        video.putExtra("mimeType", "video/mp4");
+        context.startForegroundService(video);
+        awaitPlaying(null, 20_000L);
+
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            AtomicReference<PlayerView> playerViewRef = new AtomicReference<>();
+            AtomicReference<TextureView> textureViewRef = new AtomicReference<>();
+            scenario.onActivity(activity -> {
+                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                FrameLayout root = activity.findViewById(android.R.id.content);
+                PlayerView playerView = (PlayerView) LayoutInflater.from(activity)
+                    .inflate(R.layout.vl_native_media3_surface, root, false);
+                playerView.setUseController(false);
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    dp(activity, 320), dp(activity, 180), Gravity.CENTER);
+                root.addView(playerView, params);
+                playerView.setPlayer(controller);
+                playerView.bringToFront();
+                View surface = playerView.getVideoSurfaceView();
+                assertTrue("Production Media3 layout must use a TextureView surface",
+                    surface instanceof TextureView);
+                playerViewRef.set(playerView);
+                textureViewRef.set((TextureView) surface);
+            });
+            awaitActivityOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 8_000L);
+            assertTextureFrameVisible(scenario, textureViewRef, "normal");
+
+            // Mini/popup size: keep the exact same Media3 output attached while the
+            // host is resized to a compact floating-player rectangle.
+            scenario.onActivity(activity -> {
+                PlayerView playerView = playerViewRef.get();
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    dp(activity, 176), dp(activity, 99),
+                    Gravity.BOTTOM | Gravity.RIGHT);
+                params.rightMargin = dp(activity, 12);
+                params.bottomMargin = dp(activity, 24);
+                playerView.setLayoutParams(params);
+            });
+            assertTextureFrameVisible(scenario, textureViewRef, "mini");
+
+            // Fullscreen landscape: use the production MainActivity window/orientation path.
+            scenario.onActivity(activity -> {
+                activity.setImmersiveVideoMode(true);
+                activity.setVideoOrientationMode("landscape");
+                playerViewRef.get().setLayoutParams(new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
+            });
+            awaitActivityOrientation(scenario, Configuration.ORIENTATION_LANDSCAPE, 8_000L);
+            assertTextureFrameVisible(scenario, textureViewRef, "landscape-fullscreen");
+
+            // Restore normal portrait viewport after leaving immersive mode.
+            scenario.onActivity(activity -> {
+                activity.setImmersiveVideoMode(false);
+                activity.setVideoOrientationMode("auto");
+                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                playerViewRef.get().setLayoutParams(new FrameLayout.LayoutParams(
+                    dp(activity, 320), dp(activity, 180), Gravity.CENTER));
+            });
+            awaitActivityOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 8_000L);
+            assertTextureFrameVisible(scenario, textureViewRef, "portrait-restored");
+
+            scenario.onActivity(activity -> {
+                PlayerView playerView = playerViewRef.get();
+                playerView.setPlayer(null);
+                ((FrameLayout) activity.findViewById(android.R.id.content)).removeView(playerView);
+            });
+        }
+    }
+
+    private static int dp(MainActivity activity, int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private static void awaitActivityOrientation(
+            ActivityScenario<MainActivity> scenario, int expected, long timeoutMs) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        AtomicReference<Integer> observed = new AtomicReference<>(-1);
+        while (SystemClock.elapsedRealtime() < deadline) {
+            scenario.onActivity(activity ->
+                observed.set(activity.getResources().getConfiguration().orientation));
+            if (observed.get() == expected) return;
+            Thread.sleep(100L);
+        }
+        throw new AssertionError("Expected orientation " + expected + " but observed " + observed.get());
+    }
+
+    private static void assertTextureFrameVisible(
+            ActivityScenario<MainActivity> scenario, AtomicReference<TextureView> textureRef,
+            String phase) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 3_500L;
+        int lastBrightPixels = 0;
+        String lastSize = "unavailable";
+        while (SystemClock.elapsedRealtime() < deadline) {
+            AtomicReference<Integer> brightPixels = new AtomicReference<>(0);
+            AtomicReference<String> size = new AtomicReference<>("unavailable");
+            scenario.onActivity(activity -> {
+                TextureView texture = textureRef.get();
+                if (texture == null || !texture.isAvailable()
+                        || texture.getWidth() < 2 || texture.getHeight() < 2) return;
+                size.set(texture.getWidth() + "x" + texture.getHeight());
+                Bitmap bitmap = null;
+                try {
+                    bitmap = texture.getBitmap();
+                    if (bitmap == null) return;
+                    int step = Math.max(1, Math.min(bitmap.getWidth(), bitmap.getHeight()) / 70);
+                    int count = 0;
+                    for (int y = 0; y < bitmap.getHeight(); y += step) {
+                        for (int x = 0; x < bitmap.getWidth(); x += step) {
+                            int pixel = bitmap.getPixel(x, y);
+                            if (android.graphics.Color.red(pixel) > 205
+                                    && android.graphics.Color.green(pixel) > 205
+                                    && android.graphics.Color.blue(pixel) > 205) {
+                                count++;
+                            }
+                        }
+                    }
+                    brightPixels.set(count);
+                } catch (Throwable ignored) {
+                } finally {
+                    if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                }
+            });
+            lastBrightPixels = brightPixels.get();
+            lastSize = size.get();
+            // The encoded test fixture contains a moving white rectangle over a dark
+            // background. Bright pixels prove that decoded video frames reached TextureView,
+            // not merely that MediaSession reports READY+PLAYING.
+            if (lastBrightPixels >= 8) return;
+            Thread.sleep(100L);
+        }
+        throw new AssertionError("No decoded video pixels reached TextureView during " + phase
+            + "; surface=" + lastSize + "; brightSamples=" + lastBrightPixels);
+    }
+
     private void awaitPlaying(String expectedMediaId, long timeoutMs) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + timeoutMs;
         String lastState = "";
@@ -171,7 +324,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
         throw new AssertionError("Media3 did not pause through the MediaSession controller.");
     }
 
-    private static byte[] createMp4Fixture(Context context) throws Exception {
+    private static byte[] createMp4Fixture(Context context, int frameCount) throws Exception {
         File output = new File(context.getCacheDir(), "media3-emulator-fixture.mp4");
         if (output.exists() && !output.delete()) {
             throw new IllegalStateException("Cannot replace stale Media3 fixture: " + output);
@@ -198,7 +351,7 @@ public final class NativeMedia3PlaybackInstrumentedTest {
             encoderStarted = true;
 
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            for (int frame = 0; frame < 40; frame++) {
+            for (int frame = 0; frame < frameCount; frame++) {
                 Canvas canvas = inputSurface.lockCanvas(null);
                 try {
                     canvas.drawColor((frame / 5) % 2 == 0 ? Color.BLACK : Color.DKGRAY);
