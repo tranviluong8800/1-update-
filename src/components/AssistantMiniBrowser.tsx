@@ -1867,6 +1867,8 @@ export const AssistantMiniBrowser = forwardRef<
   }, []);
 
   const handleToggleVoiceSearch = useCallback(async () => {
+    // Native AudioCoordinator is the single microphone arbiter on Android.
+    // This browser session explicitly hands off to it and never opens another recorder.
     let webSearchListeningStarted = false;
     const finishPendingStart = () => {
       voiceStartInFlightRef.current = false;
