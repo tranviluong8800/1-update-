@@ -1070,10 +1070,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 <p className="truncate text-[15px] font-black uppercase text-[#0f172a]">
                   {settings.businessName || 'VĨ LƯƠNG BUSINESS'}
                 </p>
-                <p className="text-[11px] text-[#475569]">
-                  {settings.ownerName || 'Trần Vĩ Lương'}
-                  {settings.ownerPhone?.trim() ? ` · ${settings.ownerPhone.trim()}` : ''}
-                </p>
               </div>
             </div>
           )}
@@ -1128,9 +1124,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     compact
                       ? 'mt-3 px-2 py-2 text-[13px]'
                       : 'mt-6 px-2.5 py-2.5 text-[clamp(11px,2.95vw,19px)]'
-                  } w-full rounded-xl border-2 border-[#dc2626] bg-[#fef2f2] text-[#dc2626] font-black uppercase text-center leading-tight tracking-tight whitespace-normal break-words flex items-center justify-center gap-1.5`}
+                  } box-border w-full max-w-full min-w-0 overflow-hidden rounded-xl border-2 border-[#dc2626] bg-[#fef2f2] text-[#dc2626] font-black uppercase text-center leading-tight tracking-tight whitespace-normal break-words flex items-center justify-center gap-1.5`}
                 >
-                  <span>LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY</span>
+                  <span className="min-w-0 flex-1 text-center">LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY</span>
                   <svg
                     width="1.05em"
                     height="1.05em"
