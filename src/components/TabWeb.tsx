@@ -1569,6 +1569,8 @@ export const TabWeb: React.FC<TabWebProps> = ({
                   pointerEvents: videoFullscreen ? 'auto' : 'none',
                 }}
                 onPointerDown={(event) => {
+                  // Touch gestures are handled by the non-passive native touch listeners
+                  // below; pointer handlers own mouse/pen only to avoid double-seeking.
                   if (event.pointerType === 'touch') return;
                   if (videoFullscreen) beginVideoControlsInteraction();
                   handleVideoGestureStart(event);
