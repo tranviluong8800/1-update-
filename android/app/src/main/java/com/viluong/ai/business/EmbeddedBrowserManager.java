@@ -1614,25 +1614,15 @@ public final class EmbeddedBrowserManager {
             return;
         }
 
-        // Save and apply the orientation requested by the page's video element. MainActivity
-        // declares orientation/screenSize configChanges, so the existing Activity and WebView
-        // session remain alive while Android lays out the fullscreen surface for the new size.
-        // YouTube's mobile HTML5 fullscreen frequently uses the two-argument callback,
-        // which carries no orientation hint. Default that path to landscape explicitly:
-        // it must work even when the phone's system auto-rotate switch is disabled.
-        int targetOrientation = requestedOrientation;
-        if (targetOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            || targetOrientation == ActivityInfo.SCREEN_ORIENTATION_BEHIND) {
-            targetOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
-        }
+        // Save orientation now, but do not rotate the Activity before Chromium's
+        // custom video surface has been attached. HONOR firmware can invalidate the
+        // SurfaceView when orientation changes during onShowCustomView().
         previousCustomViewRequestedOrientation = act.getRequestedOrientation();
         customViewRequestedOrientationSaved = true;
-        try {
-            act.setRequestedOrientation(targetOrientation);
-        } catch (Throwable orientationError) {
-            customViewRequestedOrientationSaved = false;
-            android.util.Log.w("ViLuongWebView", "Could not apply video fullscreen orientation", orientationError);
-        }
+        final int targetOrientation = requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            || requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_BEHIND
+            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            : requestedOrientation;
 
         customView = view;
         customViewCallback = callback;
@@ -1656,6 +1646,8 @@ public final class EmbeddedBrowserManager {
         container.setClickable(false);
         container.setClipChildren(false);
         container.setClipToPadding(false);
+        container.setFitsSystemWindows(false);
+        view.setFitsSystemWindows(false);
         FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
@@ -1671,12 +1663,36 @@ public final class EmbeddedBrowserManager {
         container.addOnLayoutChangeListener((changed, left, top, right, bottom,
                                              oldLeft, oldTop, oldRight, oldBottom) -> {
             if (customView != view || fullscreenContainer != container) return;
+            ViewGroup.LayoutParams current = view.getLayoutParams();
+            if (current == null
+                || current.width != ViewGroup.LayoutParams.MATCH_PARENT
+                || current.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                view.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                ));
+            }
+            view.setFitsSystemWindows(false);
             view.requestLayout();
             ViewCompat.requestApplyInsets(view);
         });
         ViewCompat.requestApplyInsets(container);
         container.requestLayout();
         view.requestLayout();
+
+        // Rotate only after the custom view is in the window and has received its
+        // first layout. This avoids rotating/detaching Chromium's SurfaceView mid-handoff.
+        mainHandler.post(() -> {
+            if (customView != view || fullscreenContainer != container
+                || act.isFinishing() || act.isDestroyed()) return;
+            try {
+                act.setRequestedOrientation(targetOrientation);
+            } catch (Throwable orientationError) {
+                android.util.Log.w("ViLuongWebView", "Could not apply video fullscreen orientation", orientationError);
+            }
+            container.requestLayout();
+            view.requestLayout();
+        });
 
         if (webView != null) webView.setVisibility(View.GONE);
         emitEvent("fullscreen_enter", currentUrl, currentTitle, 100, 0, null, null);
