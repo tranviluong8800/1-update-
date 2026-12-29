@@ -34,6 +34,11 @@ assert.ok(
   'The 7-tab bar must be removed from accessibility interaction while browser fullscreen is active.',
 );
 assert.ok(
+  browser.includes("payload.event === 'fullscreen_enter'") && browser.includes("setBrowserFullScreen(true)")
+    && browser.includes("payload.event === 'fullscreen_exit'") && browser.includes("setBrowserFullScreen(false)"),
+  'Native YouTube HTML5 fullscreen enter/exit events must drive the same app fullscreen state as the browser menu, hiding and restoring the 7-tab bar.',
+);
+assert.ok(
   browser.includes('window.visualViewport?.addEventListener(\'resize\', onViewportChange)')
     && browser.includes('window.visualViewport?.addEventListener(\'scroll\', onViewportChange)')
     && browser.includes('settledSyncTimer = window.setTimeout(() => syncRect(false), browserFullScreen ? 240 : 220)')
