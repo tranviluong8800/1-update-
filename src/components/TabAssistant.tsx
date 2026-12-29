@@ -1026,155 +1026,54 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     artist = '',
     source: 'local-intent' | 'ai-action' = 'local-intent'
   ): Promise<void> => {
-    const query = `${String(title || '').trim()}${artist.trim() ? ` ${artist.trim()}` : ''}`.trim();
+    const query = `${String(title || '').trim()}${artist.trim() ? ` ${artist.trim()}` : ''}`.trim()
+      || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
     const context = `kind=${kind}; source=${source}; query=${query}`;
-    let stage = 'prepare-player-owner';
     try {
-      console.info('[VL-MEDIA-REQUEST-START]', context);
-
-      // On Android, assistant-requested music and movies use the real YouTube
-      // website as the primary player. This delegates playback/fullscreen to
-      // Android WebView + WebChromeClient custom-view handling, rather than
-      // layering the separate in-app IFrame/Media3 surface over the 7-tab shell.
-      if (isNativeAndroid()) {
-        setLoading(true);
-        onSetAssistantMediaSafeMode(false);
-        setShowMiniBrowser(true);
-        onSetWebMediaPlayerVisible(false);
-        setActiveEmbed(null);
-        onNavigateTab('web', kind === 'movie' ? { assistantMovieSession: true } : undefined);
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
-        const youtubeUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-        const opened = miniBrowserRef.current?.dispatchAction({
-          type: 'open_url',
-          url: youtubeUrl,
-          label: `YouTube: ${query}`,
-          speechReply: '',
-          actionLabel: `Mở YouTube để phát ${kind === 'movie' ? 'phim' : 'nhạc'}: ${query}`,
-        });
-        const reply = opened?.ok
-          ? `Đã mở YouTube để tìm ${kind === 'movie' ? 'phim' : 'nhạc'}: ${query}. Anh chọn video trực tiếp trên YouTube để phát.`
-          : 'Chưa mở được trang YouTube trong trình duyệt nội bộ. Anh vào tab Web và thử lại.';
-        onAddMessage({
-          id: `msg-${Date.now()}-youtube-${kind}`,
-          role: 'assistant',
-          text: reply,
-          timestamp: new Date().toISOString(),
-          mediaOptions: [{ id: `assistant-youtube-${kind}`, label: 'YouTube', url: youtubeUrl }],
-          actionSummary: `YouTube là nguồn phát chính: ${query}`,
-        });
-        if (settings.assistantReadAloud) speakAndGlow(reply, false);
-        if (!opened?.ok) {
-          showCapsuleNotice({
-            severity: 'warning',
-            title: 'Chưa mở được YouTube',
-            message: 'Anh vào tab Web và mở lại YouTube giúp em.',
-          });
-        }
-        return;
-      }
-
-      // Keep the Native WebView owner mounted. Closing it during an Assistant
-      // request used to run AssistantMiniBrowser's unmount cleanup and race
-      // EmbeddedBrowserManager.close()/about:blank against the media handoff.
-      onSetAssistantMediaSafeMode(false);
-      setShowMiniBrowser(false);
-      onSetWebMediaPlayerVisible(kind === 'movie');
-      setActiveEmbed(null);
-
-      // A movie belongs to TabWeb's YouTube iframe engine; music belongs to the
-      // app-wide LiquidMediaPlayer. Do not create a browser session for music.
-      if (kind === 'movie') {
-        onNavigateTab('web', { assistantMovieSession: true });
-      } else {
-        // Voice-requested music opens the full-screen player immediately.
-        setMediaViewMode('full');
-      }
+      console.info('[VL-MEDIA-REQUEST-YOUTUBE]', context);
       setLoading(true);
-
-      stage = 'wait-for-browser-pause';
-      await new Promise<void>((resolve) => {
-        try {
-          window.requestAnimationFrame(() => resolve());
-        } catch {
-          resolve();
-        }
+      onSetAssistantMediaSafeMode(false);
+      setShowMiniBrowser(true);
+      onSetWebMediaPlayerVisible(false);
+      setActiveEmbed(null);
+      onNavigateTab('web');
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+      const youtubeUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+      const opened = miniBrowserRef.current?.dispatchAction({
+        type: 'open_url',
+        url: youtubeUrl,
+        label: `YouTube: ${query}`,
+        speechReply: '',
+        actionLabel: `Mở YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}`,
       });
-
-      stage = 'search-and-start-player';
-      const outcome = await playOrSearchMedia(query, kind, {
-        // Android must never auto-launch YouTube Music as a substitute for a missing
-        // full-track stream. It stays in-app and reports when no authorized source exists.
-        openSearchAutomatically: !(isNativeAndroid() && kind === 'music'),
-        searchOnlyMode: false,
-        openFull: kind === 'music' ? false : undefined,
-      });
-
-      if (kind === 'music' && outcome.status === 'playing_in_app') {
-        setMediaViewMode('full');
-      }
-
-      const mediaOptions = (outcome.searchResult?.externalOptions || [])
-        .slice(0, 5)
-        .map((option, index) => ({
-          id: `assistant-media-${kind}-${option.id}-${index}`,
-          label: option.label,
-          url: option.url,
-        }));
-      const reply = outcome.status === 'playing_in_app'
-        ? outcome.spokenReply
-        : (outcome.chatReply || outcome.spokenReply);
-      const actionSummary = outcome.track
-        ? `Đang phát ${kind === 'movie' ? 'video' : 'nhạc'}: ${outcome.track.title}`
-        : `Kết quả ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}`;
-
-      stage = 'assistant-message-callback';
+      const reply = opened?.ok
+        ? `Đã chuyển sang YouTube để tìm ${kind === 'movie' ? 'video' : 'nhạc'}: ${query}. Anh chọn nội dung trực tiếp trên YouTube để phát.`
+        : 'Chưa mở được YouTube trong tab Web. Anh mở tab Web rồi thử lại.';
       onAddMessage({
-        id: `msg-${Date.now()}-media-${kind}`,
+        id: `msg-${Date.now()}-youtube-${kind}`,
         role: 'assistant',
         text: reply,
         timestamp: new Date().toISOString(),
-        mediaOptions,
-        actionSummary,
+        mediaOptions: [{ id: `assistant-youtube-${kind}`, label: 'YouTube', url: youtubeUrl }],
+        actionSummary: `Mở YouTube: ${query}`,
       });
-
-      if (settings.assistantReadAloud && outcome.spokenReply) {
-        try {
-          speakAndGlow(outcome.spokenReply, false);
-        } catch (speechError) {
-          console.warn('[VL-MEDIA-REQUEST-TTS]', context, speechError);
-        }
-      }
-
-      console.info('[VL-MEDIA-REQUEST-RESULT]', context, {
-        status: outcome.status,
-        trackId: outcome.track?.id || null,
-        sourceId: outcome.track?.sourceId || null,
-      });
-    } catch (error) {
-      const detail = error instanceof Error
-        ? `${error.name}: ${error.message}\\n${error.stack || ''}`
-        : String(error);
-      console.error('[VL-MEDIA-REQUEST-ERROR]', `stage=${stage}`, context, detail);
-      try {
-        onAddMessage({
-          id: `msg-${Date.now()}-media-error-${kind}`,
-          role: 'assistant',
-          text: kind === 'movie'
-            ? 'Không khởi chạy được trình phát video. Anh thử lại; lỗi đã được ghi vào nhật ký để kiểm tra.'
-            : 'Không khởi chạy được trình phát nhạc. Anh thử lại; lỗi đã được ghi vào nhật ký để kiểm tra.',
-          timestamp: new Date().toISOString(),
-          actionSummary: `Lỗi yêu cầu media tại bước: ${stage}`,
+      if (settings.assistantReadAloud) speakAndGlow(reply, false);
+      if (!opened?.ok) {
+        showCapsuleNotice({
+          severity: 'warning',
+          title: 'Chưa mở được YouTube',
+          message: 'Anh vào tab Web và mở lại YouTube giúp em.',
         });
-      } catch (callbackError) {
-        console.error('[VL-MEDIA-REQUEST-ERROR-CALLBACK]', context, callbackError);
       }
+    } catch (error) {
+      console.error('[VL-MEDIA-REQUEST-YOUTUBE-FAILED]', context, error);
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không mở được YouTube',
+        message: 'Anh vào tab Web và thử mở YouTube lại giúp em.',
+      });
     } finally {
-      try {
-        setLoading(false);
-      } catch (stateError) {
-        console.error('[VL-MEDIA-REQUEST-LOADING-CLEANUP]', context, stateError);
-      }
+      setLoading(false);
     }
   };
 
