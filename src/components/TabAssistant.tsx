@@ -1030,6 +1030,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
       || (kind === 'movie' ? 'video đang thịnh hành' : 'nhạc Việt đang thịnh hành');
     const context = `kind=${kind}; source=${source}; query=${query}`;
     try {
+      // Stop any legacy in-app music session before handing the request to YouTube.
+      stopMusicCompletely();
       console.info('[VL-MEDIA-REQUEST-YOUTUBE]', context);
       setLoading(true);
       onSetAssistantMediaSafeMode(false);
