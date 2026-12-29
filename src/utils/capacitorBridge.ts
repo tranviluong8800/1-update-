@@ -2330,6 +2330,7 @@ export async function nativeOpenEmbeddedBrowser(options: {
   y: number;
   width: number;
   height: number;
+  pixelRatio?: number;
 }): Promise<boolean> {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.openEmbeddedBrowser) return false;
   try {
@@ -2346,6 +2347,7 @@ export function nativeSetEmbeddedBrowserBounds(options: {
   width: number;
   height: number;
   visible: boolean;
+  pixelRatio?: number;
 }): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.setEmbeddedBrowserBounds) return;
   void ViLuongBridge.setEmbeddedBrowserBounds(options).catch(() => {});
