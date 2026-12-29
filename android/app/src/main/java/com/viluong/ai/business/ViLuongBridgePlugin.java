@@ -6861,6 +6861,36 @@ public class ViLuongBridgePlugin extends Plugin {
         }
     }
 
+    /** NativeVideoPlayerActivity temporarily owns the shared Media3 output. */
+    public static void emitNativeVideoActivityActive(boolean active) {
+        ViLuongBridgePlugin inst = getLiveBridgeInstance();
+        if (inst == null) return;
+        Activity activity = inst.getActivity();
+        if (active && activity != null) {
+            Runnable suspend = () -> {
+                PlayerView surface = inst.nativeVideoSurfaceView;
+                if (surface == null) return;
+                try {
+                    surface.setVisibility(View.GONE);
+                    surface.setPlayer(null);
+                } catch (Throwable error) {
+                    Log.w(TAG, "Could not detach MainActivity Media3 surface for native video Activity", error);
+                }
+                if (inst.nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3) {
+                    inst.nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+                }
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) suspend.run();
+            else activity.runOnUiThread(suspend);
+        }
+        try {
+            JSObject data = new JSObject();
+            data.put("active", active);
+            inst.notifyListeners("nativeVideoActivityActive", data);
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void emitEmbeddedBrowserEvent(JSObject payload) {
         ViLuongBridgePlugin inst = getLiveBridgeInstance();
         if (inst != null && payload != null) {

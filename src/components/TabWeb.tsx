@@ -186,6 +186,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   videoControlsVisibleRef.current = videoFullscreenControlsVisible;
   const videoPipPlaceholderRef = useRef<Comment | null>(null);
   const [systemPipActive, setSystemPipActive] = useState(false);
+  const [nativeVideoActivityActive, setNativeVideoActivityActive] = useState(false);
   const [musicHideCountdownSec, setMusicHideCountdownSec] = useState<number | null>(null);
   const [videoHideCountdownSec, setVideoHideCountdownSec] = useState<number | null>(null);
 
@@ -211,6 +212,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       && !assistantMediaSafeMode
       && isTabActive
       && !systemPipActive
+      && !nativeVideoActivityActive
       && playerState.activeChannel === 'video'
       && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
     const hideSurface = () => {
@@ -299,6 +301,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState.video.currentTrack?.youtubeVideoId,
     isTabActive,
     systemPipActive,
+    nativeVideoActivityActive,
     videoFullscreen,
     videoFullscreenControlsVisible,
     assistantMediaSafeMode,
@@ -325,9 +328,17 @@ export const TabWeb: React.FC<TabWebProps> = ({
       if (cancelled) void handle.remove();
       else listener = handle;
     }).catch(() => {});
+    let nativeActivityListener: { remove: () => Promise<void> } | null = null;
+    void bridge.addListener('nativeVideoActivityActive', (data) => {
+      setNativeVideoActivityActive(Boolean(data?.active));
+    }).then((handle) => {
+      if (cancelled) void handle.remove();
+      else nativeActivityListener = handle;
+    }).catch(() => {});
     return () => {
       cancelled = true;
       if (listener) void listener.remove();
+      if (nativeActivityListener) void nativeActivityListener.remove();
     };
   }, []);
 

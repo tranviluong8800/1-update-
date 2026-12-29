@@ -719,6 +719,9 @@ public final class NativeVideoPlayerActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        // This Activity owns the shared Media3 output while visible. Detach the
+        // MainActivity TextureView before attaching this Activity's PlayerView.
+        ViLuongBridgePlugin.emitNativeVideoActivityActive(true);
         // Reattach the Activity surface when returning from background. The
         // Media3 service retains ownership of playback while the surface is absent.
         if (playerView != null && controller != null && !isInPictureInPictureMode()) {
@@ -758,6 +761,7 @@ public final class NativeVideoPlayerActivity extends Activity {
         // Notify TabWeb to restore the MainActivity Media3 TextureView after this
         // Activity relinquishes the shared MediaSession output (including PiP close).
         ViLuongBridgePlugin.emitVideoPipModeChanged(false);
+        ViLuongBridgePlugin.emitNativeVideoActivityActive(false);
         super.onDestroy();
     }
 

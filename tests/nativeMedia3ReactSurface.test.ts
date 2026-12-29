@@ -32,6 +32,11 @@ assert.ok(plugin.includes('nativeVideoSurfaceView.setPlayer(null)'));
 assert.ok(plugin.includes('nativeVideoSurfaceView.setPlayer(nativeVideoSurfaceController)'));
 assert.ok(plugin.includes('NativeVideoPlayerActivity.EXTRA_ENTER_PIP_ON_CONNECT'));
 assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitVideoPipModeChanged(false)'));
+assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitNativeVideoActivityActive(true)'));
+assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitNativeVideoActivityActive(false)'));
+assert.ok(plugin.includes('nativeVideoActivityActive'));
+assert.ok(plugin.includes('surface.setPlayer(null)'));
+assert.ok(tabWeb.includes('nativeVideoActivityActive'));
 assert.ok(surfaceMethod.includes('new MediaController.Builder'));
 assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
 
