@@ -106,4 +106,17 @@ assert.ok(embedded.includes("func:'pauseVideo'"), 'Embedded browser must pause n
 assert.ok(embedded.includes("host==='player.vimeo.com'"), 'Embedded browser must pause Vimeo iframe playback where supported.');
 assert.ok(embedded.includes('pauseDoc(document)'), 'Embedded browser must pause top-page and accessible same-origin HTML5 media.');
 
+
+const browserManager = readFileSync('android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java', 'utf8');
+const fullscreenWindowMethod = browserManager.slice(
+  browserManager.indexOf('public void setUnifiedMediaFullscreenWindowState'),
+  browserManager.indexOf('private void exitCustomViewInternal')
+);
+assert.ok(fullscreenWindowMethod.includes('insetsController.hide(WindowInsetsCompat.Type.systemBars())'),
+  'WebView fullscreen must still enter immersive mode and hide system bars.');
+assert.ok(!fullscreenWindowMethod.includes('setVideoOrientationMode('),
+  'YouTube WebView fullscreen must not force Activity orientation changes that can destroy the custom fullscreen surface.');
+assert.ok(browserManager.includes('customViewCallback.onCustomViewHidden()')
+  && browserManager.includes('emitEvent("fullscreen_exit"'),
+  'The existing WebChromeClient custom-view exit callback must remain intact.');
 console.log('Native browser phase-4 migration contract: 40+ assertions passed.');
