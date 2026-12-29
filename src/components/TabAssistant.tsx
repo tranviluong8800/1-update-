@@ -1049,7 +1049,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
         onSetAssistantMediaSafeMode(false);
         stopMusicCompletely();
         setActiveEmbed(null);
-        setShowMiniBrowser(false);
+        setShowMiniBrowser(true);
         onSetWebMediaPlayerVisible(true);
         onNavigateTab('web');
 
