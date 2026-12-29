@@ -15,6 +15,7 @@ assert.ok(invoice.includes('data-invoice-export-fragile-frame="true"') && invoic
 assert.ok(invoice.includes('await waitForInvoiceCaptureAssets()'), 'JPG/PDF capture must wait for fonts, image decoding and settled layout.');
 assert.equal((invoice.match(/onclone: prepareInvoiceExportClone/g) || []).length, 2, 'Both primary and fallback html2canvas captures must normalize the cloned export DOM.');
 assert.ok(invoice.includes("lineHeight: '1.4'") && invoice.includes("lineHeight: '1.35'"), 'Export clone must use explicit line heights for brand and fragile notice text.');
+assert.ok(invoice.includes("property.replace(/[A-Z]/g"), 'Export clone must convert camelCase style keys to valid CSS property names before applying overrides.');
 assert.ok(!app.includes("<p>${escapeHtml(settings.ownerName || 'Trần Vĩ Lương')} · ${escapeHtml(templateMeta.paperBadge)}</p>"), 'Android Print Manager header must not repeat the owner identity line.');
 assert.ok(!canvas.includes('Chủ cửa hàng:'), 'JPG invoice canvas must not print the owner identity line.');
 assert.ok(printer.includes('for (let offset = 0; offset < fragileNotice.length; offset += lineWidth)'), 'Thermal fragile notice must wrap to the selected paper character width.');
