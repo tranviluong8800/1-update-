@@ -666,11 +666,9 @@ export async function playOrSearchMedia(
         ? playVideoTrackList(result.playableItems, 0)
         : playMusicTrackList(result.playableItems, 0, {
             searchNotice: firstSourceNotice(result.playableItems[0]),
-            // YouTube's official IFrame must remain visible; open its player surface
-            // automatically on Android instead of mounting an invisible audio-only frame.
-            viewMode: options?.openFull || (isNativeAndroid() && Boolean(result.playableItems[0]?.youtubeVideoId))
-              ? 'full'
-              : 'mini',
+            // Native Android music uses Media3 only for direct authorized audio streams.
+            // YouTube IDs remain explicit external choices, never an in-app floating player.
+            viewMode: options?.openFull ? 'full' : 'mini',
           });
     if (first) {
       const isPreview = first.sourceId === 'itunes_preview';
