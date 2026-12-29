@@ -2001,7 +2001,7 @@ export const AssistantMiniBrowser = forwardRef<
       window.removeEventListener('scroll', onScrollOrResize, true);
       window.removeEventListener('resize', onScrollOrResize);
     };
-  }, [shouldDisplayNativeWebView, activeTab?.id, activeTab?.pageUrl, activeTab?.reloadNonce, compactChrome, expanded, useNativeWv]);
+  }, [shouldDisplayNativeWebView, activeTab?.id, activeTab?.pageUrl, activeTab?.reloadNonce, compactChrome, expanded, browserFullScreen, addressBarCollapsed, menuOpen, showHistory, readerMode, useNativeWv]);
 
   useEffect(() => {
     return () => {
@@ -3244,11 +3244,11 @@ export const AssistantMiniBrowser = forwardRef<
           </div>
         ) : activeTab.pageUrl ? (
           /* Embedded Webpage View (Native Android WebView slot OR Web preview iframe / honest fallback) */
-          <div className="flex flex-col h-full">
+          <div className="flex flex-col flex-1 min-h-0">
             {useNativeWv ? (
               <div
                 ref={viewportRef}
-                className="flex-1 h-full w-full bg-white flex items-center justify-center"
+                className="flex-1 min-h-0 w-full bg-white flex items-center justify-center"
               >
                 <p className="text-xs text-slate-500 font-semibold">
                   Đang tải {extractDomainFromUrl(activeTab.pageUrl)}...
