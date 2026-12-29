@@ -54,6 +54,7 @@ assert.ok(plugin.includes('VIDEO_SURFACE_YOUTUBE'));
 assert.ok(plugin.includes('acceptNativeVideoSurfaceRequest'));
 assert.ok(plugin.includes('generation < nativeVideoSurfaceGeneration'));
 assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceGeneration'));
+assert.ok(bridgeHelper.includes("'nativeVideoActivityActive'"));
 assert.ok(plugin.includes('call.getData().optLong("generation", -1L)'));
 assert.ok(tabWeb.includes('nextNativeVideoSurfaceGeneration()'));
 assert.ok(plugin.includes('youtube.stop()'));

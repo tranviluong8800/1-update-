@@ -727,6 +727,7 @@ export interface ViLuongBridgePlugin {
       | 'permissionsMayHaveChanged'
       | 'embeddedBrowserEvent'
       | 'videoPipModeChanged'
+      | 'nativeVideoActivityActive'
       | 'lockScreenWake'
       | 'deviceLockState'
       | 'ambientNoiseDb'
