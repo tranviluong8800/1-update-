@@ -38,8 +38,8 @@ assert.match(videoSurface, /nativeFullscreenOpsRef\.current = nativeFullscreenOp
 const boundsCleanup = web.match(/return \(\) => \{\s*disposed = true;([\s\S]*?)\n    \};\n  \}, \[/)?.[1] || '';
 assert.ok(boundsCleanup && !boundsCleanup.includes('hideSurface'),
   'A bounds observer refresh must not hide the native surface.');
-assert.match(web, /useEffect\(\(\) => \(\) => \{\s*void nativeSetVideoSurfaceBounds[\s\S]*?void nativeSetYouTubeSurfaceBounds/,
-  'Both native video surfaces must be hidden when TabWeb actually unmounts.');
+assert.match(web, /useEffect\(\(\) => \(\) => \{\s*const generation = nextNativeVideoSurfaceGeneration\(\);\s*const hidden = \{[\s\S]*?void nativeSetVideoSurfaceBounds\(hidden\);[\s\S]*?void nativeSetYouTubeSurfaceBounds\(hidden\);/,
+  'Both native video surfaces must be hidden with a newer generation when TabWeb actually unmounts.');
 
 // Browser WebView must be hidden and paused while Web is inactive; scrolling must resync its bounds.
 assert.match(mini, /open &&\s*isTabActive &&\s*useNativeWv/,

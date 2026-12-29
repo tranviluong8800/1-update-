@@ -5,6 +5,7 @@ import { join } from 'node:path';
 const root = process.cwd();
 const nativeManager = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java'), 'utf8');
 const bridge = readFileSync(join(root, 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'), 'utf8');
+const capacitorBridge = readFileSync(join(root, 'src/utils/capacitorBridge.ts'), 'utf8');
 const engine = readFileSync(join(root, 'src/components/useVideoPlayerEngine.ts'), 'utf8');
 const tabWeb = readFileSync(join(root, 'src/components/TabWeb.tsx'), 'utf8');
 
@@ -18,7 +19,8 @@ assert.ok(bridge.includes('startNativeYouTubePlayer'));
 assert.ok(bridge.includes('nativeYouTubeState'));
 assert.ok(bridge.includes('nextNativeVideoSurfaceGeneration'));
 assert.ok(bridge.includes('generation: nextNativeVideoSurfaceGeneration()'));
-assert.ok(bridge.includes('generation?: number'));
+assert.ok(capacitorBridge.includes('generation?: number'));
+assert.ok(capacitorBridge.includes('nextNativeVideoSurfaceGeneration'));
 assert.ok(bridge.includes('nativeVideoSurfaceOwner'));
 assert.ok(bridge.includes('VIDEO_SURFACE_YOUTUBE'));
 assert.ok(bridge.includes('nativeVideoSurfaceView.setVisibility(View.GONE)'));
