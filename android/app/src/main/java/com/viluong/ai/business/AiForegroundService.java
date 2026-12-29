@@ -2124,8 +2124,18 @@ public class AiForegroundService extends Service implements SensorEventListener 
 
             boolean hasOverlay = FloatingBubbleService.canDrawOverlaySafely(AiForegroundService.this);
             long sessionId = FloatingBubbleService.startWakeSession(AiForegroundService.this, cleanRem, locked, "wake_word");
-            if (locked || !hasOverlay) {
-                launchAssistantActivityForWake(locked, cleanRem, sessionId, hasOverlay);
+            if (locked) {
+                // A background Service cannot reliably launch an Activity over
+                // keyguard on modern Android. Hand the launch to the selected
+                // VoiceInteractionService, which uses startVoiceActivity() under
+                // Android's system-owned voice-session privileges.
+                boolean handedToSystemSession =
+                    ViLuongVoiceInteractionService.showLockScreenWakeSession(cleanRem, sessionId);
+                if (!handedToSystemSession) {
+                    launchAssistantActivityForWake(true, cleanRem, sessionId, hasOverlay);
+                }
+            } else if (!hasOverlay) {
+                launchAssistantActivityForWake(false, cleanRem, sessionId, false);
             }
         });
     }
