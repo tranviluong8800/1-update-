@@ -1867,11 +1867,15 @@ export const AssistantMiniBrowser = forwardRef<
   }, []);
 
   const handleToggleVoiceSearch = useCallback(async () => {
+    let webSearchListeningStarted = false;
     const finishPendingStart = () => {
       voiceStartInFlightRef.current = false;
       setVoiceListening(false);
-      audioTaskManager.endListening();
-      audioTaskManager.setVoiceMicStage('IDLE');
+      if (webSearchListeningStarted) {
+        webSearchListeningStarted = false;
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+      }
       audioTaskManager.releaseSpeechSession('web-search');
     };
 
@@ -2038,6 +2042,7 @@ export const AssistantMiniBrowser = forwardRef<
       // Duck existing music rather than pausing/stopping its player. Notification TTS
       // and Assistant TTS are already idle; queued notifications wait until endListening().
       audioTaskManager.beginWebSearchListening();
+      webSearchListeningStarted = true;
       audioTaskManager.setVoiceMicStage('MIC_STARTED');
       setVoiceListening(true);
       voiceStartInFlightRef.current = false;
@@ -2045,8 +2050,11 @@ export const AssistantMiniBrowser = forwardRef<
     } catch (error) {
       voiceStartInFlightRef.current = false;
       voiceRecRef.current = null;
-      audioTaskManager.endListening();
-      audioTaskManager.setVoiceMicStage('IDLE');
+      if (webSearchListeningStarted) {
+        webSearchListeningStarted = false;
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+      }
       audioTaskManager.releaseSpeechSession('web-search');
       setVoiceListening(false);
       showFloatingToast({
