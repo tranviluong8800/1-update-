@@ -119,7 +119,8 @@ public final class EmbeddedBrowserManager {
     private static final ExecutorService BROWSER_HISTORY_EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Object BROWSER_HISTORY_LOCK = new Object();
     // Keep mobile pages comfortably readable while showing slightly more content by default.
-    private static final int DEFAULT_BROWSER_INITIAL_SCALE_PERCENT = 90;
+    private static final int DEFAULT_BROWSER_INITIAL_SCALE_PERCENT = 100;
+    private static final int DEFAULT_BROWSER_TEXT_ZOOM_PERCENT = 110;
     private WeakReference<Activity> activityRef = new WeakReference<>(null);
     private WebView webView;
     private volatile NativeShellBrowserListener nativeShellBrowserListener;
@@ -575,9 +576,10 @@ public final class EmbeddedBrowserManager {
         if (view == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return;
         try {
             WebSettings settings = view.getSettings();
-            // Apply a modest 90% page zoom to the whole webpage (text, images and layout),
-            // not text-only scaling. Built-in pinch zoom remains enabled for user adjustment.
+            // Render at the device's natural width and enlarge readable text by 10%.
+            // Built-in pinch zoom remains enabled for user adjustment.
             view.setInitialScale(DEFAULT_BROWSER_INITIAL_SCALE_PERCENT);
+            settings.setTextZoom(DEFAULT_BROWSER_TEXT_ZOOM_PERCENT);
             settings.setLoadsImagesAutomatically(true);
             settings.setBlockNetworkImage(false);
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
@@ -591,8 +593,15 @@ public final class EmbeddedBrowserManager {
                 || normalizedHost.equals("google.com.vn")
                 || normalizedHost.endsWith(".google.com.vn")
                 || normalizedHost.equals("news.google.com");
-            settings.setUseWideViewPort(desktopMode || !googleMobilePage);
-            settings.setLoadWithOverviewMode(desktopMode || !googleMobilePage);
+            // Google Search/News should stay responsive on phones even when the
+            // user's global desktop-site preference is enabled for other websites.
+            if (googleMobilePage && defaultUserAgent != null && !defaultUserAgent.isEmpty()) {
+                settings.setUserAgentString(defaultUserAgent);
+            } else {
+                applyDesktopUserAgent(view);
+            }
+            settings.setUseWideViewPort(!googleMobilePage && desktopMode || !googleMobilePage);
+            settings.setLoadWithOverviewMode(!googleMobilePage && desktopMode || !googleMobilePage);
             settings.setMixedContentMode(
                 isShopeeHost(rawUrl)
                     ? WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
