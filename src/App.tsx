@@ -1145,7 +1145,6 @@ export default function App() {
     { id: 'settings', label: 'Cài đặt', icon: 'settings' },
   ];
 
-  const [tabSlideDir, setTabSlideDir] = useState<'left' | 'right' | null>(null);
   const swipeTouchRef = useRef<{
     active: boolean;
     handled: boolean;
@@ -1156,17 +1155,6 @@ export default function App() {
     target: HTMLElement | null;
   }>({ active: false, handled: false, locked: 'none', startX: 0, startY: 0, lastX: 0, target: null });
 
-  const swipeRafRef = useRef<number | null>(null);
-  const pendingSwipeDxRef = useRef(0);
-  const applySwipeTransform = (dx: number) => {
-    const currIdx = tabs.findIndex((t) => t.id === activeTabRef.current);
-    const atStartEdge = currIdx <= 0 && dx > 0;
-    const atEndEdge = currIdx >= tabs.length - 1 && dx < 0;
-    const damp = atStartEdge || atEndEdge ? 0.14 : 0.34;
-    const clamped = Math.max(-38, Math.min(38, dx * damp));
-    const main = mainScrollRef.current;
-    if (main) main.style.transform = `translate3d(${clamped}px, 0, 0)`;
-  };
 
   // Require a deliberate, clearly horizontal gesture before switching tabs.
   const TAB_SWIPE_THRESHOLD_PX = 96;
@@ -1222,22 +1210,6 @@ export default function App() {
     swipeTouchRef.current.active = false;
     swipeTouchRef.current.locked = 'none';
     swipeTouchRef.current.target = null;
-    if (swipeRafRef.current !== null) {
-      window.cancelAnimationFrame(swipeRafRef.current);
-      swipeRafRef.current = null;
-    }
-    const main = mainScrollRef.current;
-    if (main) {
-      main.style.transition = 'transform 150ms cubic-bezier(0.2, 0.75, 0.25, 1)';
-      main.style.transform = 'translate3d(0, 0, 0)';
-      window.setTimeout(() => {
-        if (!swipeTouchRef.current.active && mainScrollRef.current === main) {
-          main.style.transition = '';
-          main.style.transform = '';
-          main.style.willChange = '';
-        }
-      }, 170);
-    }
   };
 
   const handleMainTouchStart = (e: React.TouchEvent<HTMLElement>) => {
@@ -1316,11 +1288,6 @@ export default function App() {
           return;
         }
         s.locked = 'x';
-        const main = mainScrollRef.current;
-        if (main) {
-          main.style.transition = 'none';
-          main.style.willChange = 'transform';
-        }
       } else {
         s.locked = 'y';
         s.active = false;
@@ -1329,18 +1296,6 @@ export default function App() {
     }
     if (s.locked !== 'x') return;
     s.lastX = touch.clientX;
-    pendingSwipeDxRef.current = dx;
-    // Coalesce high-frequency touch events to one compositor update per display frame.
-    // This avoids redundant style writes when the panel reports more events than the
-    // display can present (especially on 120 Hz panels).
-    if (swipeRafRef.current === null) {
-      swipeRafRef.current = window.requestAnimationFrame(() => {
-        swipeRafRef.current = null;
-        if (swipeTouchRef.current.active && swipeTouchRef.current.locked === 'x') {
-          applySwipeTransform(pendingSwipeDxRef.current);
-        }
-      });
-    }
   };
 
   const handleMainTouchEnd = () => {
@@ -1352,22 +1307,6 @@ export default function App() {
     s.active = false;
     s.locked = 'none';
     s.target = null;
-    if (swipeRafRef.current !== null) {
-      window.cancelAnimationFrame(swipeRafRef.current);
-      swipeRafRef.current = null;
-    }
-    const main = mainScrollRef.current;
-    if (main) {
-      main.style.transition = 'transform 150ms cubic-bezier(0.2, 0.75, 0.25, 1)';
-      main.style.transform = 'translate3d(0, 0, 0)';
-      window.setTimeout(() => {
-        if (!swipeTouchRef.current.active && mainScrollRef.current === main) {
-          main.style.transition = '';
-          main.style.transform = '';
-          main.style.willChange = '';
-        }
-      }, 170);
-    }
 
     if (!wasActive || !wasLockedX || alreadyHandled) return;
     if (Math.abs(dx) < TAB_SWIPE_THRESHOLD_PX) return;
@@ -1376,9 +1315,7 @@ export default function App() {
     const nextIdx = dx < 0 ? Math.min(tabs.length - 1, currIdx + 1) : Math.max(0, currIdx - 1);
     if (nextIdx === currIdx) return;
     s.handled = true;
-    setTabSlideDir(nextIdx > currIdx ? 'left' : 'right');
     handleSelectTab(tabs[nextIdx].id);
-    window.setTimeout(() => setTabSlideDir(null), 240);
   };
 
   const clearBottomNavIdleTimer = () => {
@@ -6816,7 +6753,7 @@ export default function App() {
 
   return (
     <div
-      className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10 ${keyboardOffset > 100 || bottomNavAutoHidden ? 'vl-bottom-nav-reserved-hidden' : ''}`}
+      className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10` }
     >
       {/* Privacy Lock-Screen Scrim: completely shields business orders, customers, revenue & notifications while locked */}
       {isScreenLocked && (
@@ -6996,11 +6933,6 @@ export default function App() {
                 ? 'pt-2 sm:pt-3'
                 : 'pt-2.5 sm:pt-3.5'
         } ${activeTab === 'web' ? 'lg:py-0' : 'lg:py-7'} ${
-          tabSlideDir === 'left'
-            ? 'tab-slide-left'
-            : tabSlideDir === 'right'
-              ? 'tab-slide-right'
-              : ''
         } ${isScreenLocked ? 'opacity-0 pointer-events-none select-none' : ''}`}
       >
         {/* Part 2: Non-intrusive Top Customer Habit Suggestion */}
