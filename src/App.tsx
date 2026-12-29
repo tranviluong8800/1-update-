@@ -1443,9 +1443,8 @@ export default function App() {
         ? Math.min(tabs.length - 1, currentIndex + 1)
         : Math.max(0, currentIndex - 1);
       if (nextIndex === currentIndex) return;
-      setTabSlideDir(detail.direction === 'next' ? 'left' : 'right');
+      // Switch tabs without animating the entire WebView/main scroll surface.
       handleSelectTab(tabs[nextIndex].id);
-      window.setTimeout(() => setTabSlideDir(null), 240);
     };
     window.addEventListener('vl-native-web-tab-swipe', onNativeWebTabSwipe);
     return () => window.removeEventListener('vl-native-web-tab-swipe', onNativeWebTabSwipe);
