@@ -3061,6 +3061,7 @@ export async function nativeSaveBinaryFileToDevice(options: {
   fileName: string;
   base64: string;
   mimeType?: string;
+  collection?: 'downloads' | 'images';
 }) {
   if (!isNativeAndroid() || !ViLuongBridge?.saveBinaryFileToDevice) {
     return { saved: false, error: 'Chưa kết nối cầu nối lưu file Android.' };
