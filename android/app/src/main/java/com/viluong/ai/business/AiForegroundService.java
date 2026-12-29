@@ -2089,9 +2089,41 @@ public class AiForegroundService extends Service implements SensorEventListener 
         wakeListenerPaused = true;
         AudioCoordinator.getInstance(this).enqueueAssistantSpeech("Trợ lý AI Vĩ Lương Business xin nghe", true, () -> {
             if (!locked && ViLuongBridgePlugin.isAppInForeground() && ViLuongBridgePlugin.isWebViewBridgeAlive()) {
+                if (!cleanRem.isEmpty() && isEndConversationCommand(cleanRem)) {
+                    syncWakePauseFromSavedState();
+                    return;
+                }
+
+                // When the app is already open, the old fast path sent the transcript
+                // directly to React with sessionId=0. The assistant could answer, but
+                // there was no native bubble session to show LISTENING/THINKING/SPEAKING.
+                // Create the native overlay session first so the same single recognizer
+                // and command event update the visible bubble as they do on the lock screen.
+                boolean canShowBubble = FloatingBubbleService.canDrawOverlaySafely(
+                    AiForegroundService.this
+                );
+                if (canShowBubble) {
+                    long bubbleSessionId = FloatingBubbleService.startWakeSession(
+                        AiForegroundService.this,
+                        cleanRem,
+                        false,
+                        "wake_word"
+                    );
+                    Log.i(TAG, "FOREGROUND_WAKE_BUBBLE_QUEUED session=" + bubbleSessionId
+                        + " hasCommand=" + !cleanRem.isEmpty());
+                    if (cleanRem.isEmpty()) {
+                        // FloatingBubbleService owns the command microphone for this wake.
+                        // React only selects the Assistant tab; it must not start another mic.
+                        setWakeListenerPaused(true);
+                        ViLuongBridgePlugin.emitLockScreenWakeEvent(false, true, "", "wake_word");
+                    }
+                    return;
+                }
+
+                // Without overlay permission, preserve the existing in-app fallback.
+                // Do not attach a fake bubble session ID: React owns the fallback mic.
                 if (!cleanRem.isEmpty()) {
                     syncWakePauseFromSavedState();
-                    if (isEndConversationCommand(cleanRem)) return;
                     ViLuongBridgePlugin.emitNativeVoiceCommand(0L, cleanRem, false, "wake_word");
                     return;
                 }
