@@ -173,8 +173,11 @@ public final class NativeYouTubePlayerManager {
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     Math.max(1, Math.round((float) width * scale)),
                     Math.max(1, Math.round((float) height * scale)));
-                params.leftMargin = Math.round(webLocation[0] - hostLocation[0] - parent.getPaddingLeft() + (float) x * scale);
-                params.topMargin = Math.round(webLocation[1] - hostLocation[1] - parent.getPaddingTop() + (float) y * scale);
+                // WebView screen coordinates already include the parent's padding.
+                // Do not subtract it a second time or the fullscreen YouTube
+                // surface will be horizontally/vertically displaced.
+                params.leftMargin = Math.round(webLocation[0] - hostLocation[0] + (float) x * scale);
+                params.topMargin = Math.round(webLocation[1] - hostLocation[1] + (float) y * scale);
                 webView.setLayoutParams(params);
                 webView.setVisibility(View.VISIBLE);
                 webView.bringToFront();
