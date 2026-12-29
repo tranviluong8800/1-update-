@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const browser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
+const app = readFileSync('src/App.tsx', 'utf8');
 
 assert.ok(
   browser.includes('className="flex flex-col flex-1 min-h-0"'),
@@ -18,6 +19,26 @@ assert.ok(
 assert.ok(
   browser.includes('nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true })'),
   'The native WebView must continue receiving the measured content-only viewport bounds.',
+);
+
+
+assert.ok(
+  app.includes("transform: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden")
+    && app.includes("opacity: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 0 : 1")
+    && app.includes("visibility: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'hidden' : 'visible'")
+    && app.includes("pointerEvents: webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden ? 'none' : 'auto'"),
+  'All inline styles must hide the 7-tab bar and disable its hit area during browser fullscreen; CSS class alone is overridden by inline styles.',
+);
+assert.ok(
+  app.includes("aria-hidden={webBrowserFullScreen || keyboardOffset > 100 || bottomNavAutoHidden || undefined}"),
+  'The 7-tab bar must be removed from accessibility interaction while browser fullscreen is active.',
+);
+assert.ok(
+  browser.includes('window.visualViewport?.addEventListener(\'resize\', onViewportChange)')
+    && browser.includes('window.visualViewport?.addEventListener(\'scroll\', onViewportChange)')
+    && browser.includes('settledSyncTimer = window.setTimeout(() => syncRect(false), browserFullScreen ? 240 : 220)')
+    && browser.includes("document.addEventListener('transitionend', onScrollOrResize, true)"),
+  'Native WebView hit bounds must be remeasured after fullscreen/inset/viewport transitions settle.',
 );
 
 console.log('Browser fullscreen viewport/touch regression contract: all assertions passed.');
