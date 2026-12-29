@@ -3,6 +3,8 @@ package com.viluong.ai.business
 import android.content.ComponentName
 import android.content.Intent
 import android.media.AudioManager
+import android.net.Uri
+import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -80,6 +82,7 @@ class NativeOnePlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestedTitle = intent.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: "Video"
         volumeControlStream = AudioManager.STREAM_MUSIC
+        startIncomingVideoPlayback(intent)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
 
@@ -101,6 +104,80 @@ class NativeOnePlayerActivity : ComponentActivity() {
             }
         }
         connectSession()
+    }
+
+    /**
+     * Forward Gallery / Files / Share intents to the one shared Media3 service.
+     * The Activity is only a surface; it never constructs its own ExoPlayer.
+     */
+    private fun startIncomingVideoPlayback(incoming: Intent?) {
+        if (incoming == null) return
+        val action = incoming.action
+        if (action != Intent.ACTION_VIEW && action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+
+        var videoUri: Uri? = incoming.data
+        if (videoUri == null && (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE)) {
+            try {
+                videoUri = if (Build.VERSION.SDK_INT >= 33) {
+                    incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    incoming.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+                }
+            } catch (_: Throwable) { }
+        }
+        if (videoUri == null) {
+            try {
+                if (incoming.clipData != null && incoming.clipData!!.itemCount > 0) {
+                    videoUri = incoming.clipData!!.getItemAt(0).uri
+                }
+            } catch (_: Throwable) { }
+        }
+        val source = videoUri ?: run {
+            Toast.makeText(this, "Không nhận được tệp video.", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        val scheme = source.scheme?.lowercase(Locale.ROOT)
+        if (scheme !in setOf("content", "file", "http", "https")) {
+            Toast.makeText(this, "Định dạng video không được hỗ trợ.", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+
+        val grantFlags = incoming.flags and
+            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        if ((incoming.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0 &&
+            (grantFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0 && scheme == "content") {
+            try { contentResolver.takePersistableUriPermission(source, grantFlags) } catch (_: Throwable) { }
+        }
+
+        val mimeType = incoming.type?.takeIf { it.isNotBlank() } ?: try {
+            contentResolver.getType(source)
+        } catch (_: Throwable) { null }
+        requestedTitle = incoming.getStringExtra(Intent.EXTRA_TITLE)?.takeIf { it.isNotBlank() }
+            ?: source.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "Video"
+
+        try {
+            val serviceIntent = Intent(this, NativeMusicPlaybackService::class.java).apply {
+                action = "vl.media.START_VIDEO"
+                putExtra("uri", source.toString())
+                putExtra("title", requestedTitle)
+                putExtra("artist", "Vĩ Lương Business")
+                if (!mimeType.isNullOrBlank()) putExtra("mimeType", mimeType)
+                setDataAndType(source, mimeType)
+                if ((grantFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (error: Throwable) {
+            android.util.Log.e("VLOnePlayer", "Cannot start shared Media3 for incoming video", error)
+            Toast.makeText(this, "Không mở được video bằng Media3.", Toast.LENGTH_SHORT).show()
+            finish()
+        }
     }
 
     private fun hideSystemBars() {
