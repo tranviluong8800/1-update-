@@ -42,9 +42,11 @@ assert.ok(mini.includes('nativeSyncBrowserTabs(activeTabId, persistedTabs)'));
 assert.ok(mini.includes("nativeSaveBrowserState('settings'"));
 
 // Native WebView text selection must not expose Android's external selection actions.
-assert.ok(manager.includes('setCustomSelectionActionModeCallback'));
+assert.ok(manager.includes('filterExternalTextActions'));
+assert.ok(manager.includes('startActionMode(android.view.ActionMode.Callback callback)'));
+assert.ok(manager.includes('startActionMode(android.view.ActionMode.Callback callback, int type)'));
 assert.ok(manager.includes('menu.clear()'));
-assert.ok(manager.includes('default selection toolbar'));
+assert.ok(manager.includes('external Search/Share/app actions'));
 assert.ok(mini.includes("payload.event === 'text_long_press'"));
 assert.ok(mini.includes('setSelectedWebText(selected)'));
 assert.ok(mini.includes('Tìm kiếm Web'));
