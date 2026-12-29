@@ -430,7 +430,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const [voiceRuntime, setVoiceRuntime] = useState<VoiceRuntimeState>(() =>
     getVoiceRuntimeState()
   );
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatScrollContainerRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollChatRef = useRef(true);
   const inFlightSendKeyRef = useRef<string | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const wakeRecRef = useRef<BrowserSpeechRecognition | null>(null);
@@ -498,7 +499,16 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   }, []);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Keep automatic scrolling inside the chat pane. scrollIntoView() can also
+    // move Android WebView's outer tab/page viewport, which makes the whole
+    // Assistant screen appear to jump when messages or the loading row change.
+    if (!shouldAutoScrollChatRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      const pane = chatScrollContainerRef.current;
+      if (!pane) return;
+      pane.scrollTop = pane.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [messages, loading]);
 
   useEffect(() => {
@@ -4087,7 +4097,15 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
           ))}
         </div>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 pb-2">
+        <div
+          ref={chatScrollContainerRef}
+          onScroll={(event) => {
+            const pane = event.currentTarget;
+            shouldAutoScrollChatRef.current =
+              pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 72;
+          }}
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1 pb-2"
+        >
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -4703,7 +4721,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
               </div>
             </div>
           )}
-          <div ref={chatEndRef} />
+
         </div>
 
 
