@@ -4822,6 +4822,7 @@ public class ViLuongBridgePlugin extends Plugin {
         final String fileName = call.getString("fileName", "viluong_export_" + System.currentTimeMillis() + ".png");
         final String base64 = call.getString("base64", "");
         final String mimeType = call.getString("mimeType", "application/octet-stream");
+        final String collection = call.getString("collection", "downloads");
         if (base64 == null || base64.trim().isEmpty()) {
             JSObject ret = new JSObject();
             ret.put("saved", false);
@@ -4838,18 +4839,34 @@ public class ViLuongBridgePlugin extends Plugin {
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues values = new ContentValues();
-                    values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ViLuongAI");
-                    Uri uri = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    Uri collectionUri;
+                    if ("images".equalsIgnoreCase(collection)) {
+                        values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                        values.put(MediaStore.Images.Media.MIME_TYPE, mimeType);
+                        values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ViLuongBusiness");
+                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                        collectionUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                    } else {
+                        values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                        values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
+                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ViLuongAI");
+                        collectionUri = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    }
+                    Uri uri = ctx.getContentResolver().insert(collectionUri, values);
                     if (uri != null) {
                         try (OutputStream os = ctx.getContentResolver().openOutputStream(uri)) {
-                            if (os != null) {
-                                os.write(bytes);
-                                os.flush();
-                            }
+                            if (os == null) throw new IllegalStateException("Không mở được tệp đích để ghi.");
+                            os.write(bytes);
+                            os.flush();
                         }
-                        savedPath = "Download/ViLuongAI/" + fileName;
+                        if ("images".equalsIgnoreCase(collection)) {
+                            ContentValues ready = new ContentValues();
+                            ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+                            ctx.getContentResolver().update(uri, ready, null, null);
+                            savedPath = "Pictures/ViLuongBusiness/" + fileName;
+                        } else {
+                            savedPath = "Download/ViLuongAI/" + fileName;
+                        }
                     }
                 }
                 if (savedPath.isEmpty()) {
