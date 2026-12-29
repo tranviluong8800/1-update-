@@ -435,6 +435,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   const shouldAutoScrollChatRef = useRef(true);
   const inFlightSendKeyRef = useRef<string | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const stopListeningForWebSearchRef = useRef<() => void>(() => {});
   const wakeRecRef = useRef<BrowserSpeechRecognition | null>(null);
   const isAppForegroundRef = useRef<boolean>(
     typeof document !== 'undefined' ? !document.hidden : true
@@ -724,6 +725,18 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     applyAudioDucking(false);
     audioTaskManager.releaseSpeechSession('assistant');
   };
+
+
+  // Web Search can temporarily take the shared microphone. Stop the Assistant's
+  // active command session first; native AudioCoordinator serializes the hand-off.
+  stopListeningForWebSearchRef.current = () => {
+    if (isActivelyListeningRef.current || recognitionRef.current) stopListening();
+  };
+  useEffect(() => {
+    const requestWebSearchMic = () => stopListeningForWebSearchRef.current();
+    window.addEventListener('vl:request-web-search-mic', requestWebSearchMic);
+    return () => window.removeEventListener('vl:request-web-search-mic', requestWebSearchMic);
+  }, []);
 
   useEffect(() => {
     if (!isTabActive) {
