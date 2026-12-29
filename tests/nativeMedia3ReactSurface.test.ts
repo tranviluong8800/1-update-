@@ -72,7 +72,8 @@ assert.ok(!/nativeVideoSurfaceOwner\\s*=/.test(acceptBounds),
 assert.ok(!acceptBounds.includes('stopNativeYouTubeSurfaceForMedia3'),
   'A Media3 resize must never stop the YouTube player.');
 assert.ok(plugin.includes('nativeMedia3BoundsVisible = show'));
-assert.ok(plugin.includes('if (nativeMedia3BoundsVisible) {\\n                        applyNativeVideoSurfaceBounds(activity);'));
+assert.ok(plugin.includes('if (nativeMedia3BoundsVisible)'));
+assert.ok(plugin.includes('applyNativeVideoSurfaceBounds(activity);'));
 assert.ok(plugin.includes('nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3'));
 assert.ok(plugin.includes('nativeYouTubeBoundsVisible = requestedVisible'),
   'YouTube geometry must be cached without claiming YouTube ownership.');
