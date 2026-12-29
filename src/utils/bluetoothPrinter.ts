@@ -840,8 +840,11 @@ export function buildOrderLinesForEscPos(
   }
   lines.push(ownerName || 'Tran Vi Luong');
   if (fields.showFragileNotice) {
+    const fragileNotice = 'LUU Y: HANG DE VO!!! XIN NHE TAY';
     lines.push('='.repeat(lineWidth));
-    lines.push('LUU Y: HANG DE VO!!! XIN NHE TAY');
+    for (let offset = 0; offset < fragileNotice.length; offset += lineWidth) {
+      lines.push(fragileNotice.slice(offset, offset + lineWidth));
+    }
     lines.push('='.repeat(lineWidth));
   }
   lines.push('');
