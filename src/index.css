@@ -1550,8 +1550,7 @@ body.vl-video-fullscreen-active .app-canvas::before {
   stroke-width: 2.15;
   stroke-dasharray: 13 4 3 7;
   opacity: .62;
-  /* Idle logos stay visually intact without running costly SVG filters every frame. */
-  animation: none;
+  animation: vl-electric-flow 2.8s linear infinite, vl-electric-flicker 1.8s ease-in-out infinite;
 }
 .vl-electric-blue {
   stroke: #39baff;
@@ -1565,18 +1564,18 @@ body.vl-video-fullscreen-active .app-canvas::before {
   stroke-width: 1;
   stroke-dasharray: 5 8 2 10;
   opacity: .52;
-  animation: none;
+  animation: vl-electric-flow 1.5s linear infinite reverse;
 }
 .vl-electric-branch {
   stroke-width: 1.45;
   stroke-dasharray: 8 5 2 6;
   opacity: .58;
-  animation: none;
+  animation: vl-electric-flicker 1.1s steps(2, end) infinite;
 }
 .vl-electric-spark {
   opacity: .35;
   filter: drop-shadow(0 0 3px currentColor);
-  animation: none;
+  animation: vl-electric-spark 1.2s ease-in-out infinite alternate;
 }
 .vl-electric-spark.vl-electric-blue { fill: #73dcff; }
 .vl-electric-spark.vl-electric-red { fill: #ff9aa8; }
@@ -1603,9 +1602,9 @@ body.vl-video-fullscreen-active .app-canvas::before {
   transform-origin: 50% 100%;
   opacity: .78;
   box-shadow: 0 0 4px currentColor, 0 0 7px rgba(91, 112, 255, .28);
-  animation: none;
+  animation: vl-assistant-wave-pulse .68s ease-in-out infinite alternate;
 }
-/* Motion is state-driven: idle logos are static; animation runs only while the assistant is working. */
+/* Preserve the original always-alive electric Liquid Glass assistant logo, including idle navigation state. */
 .vl-assistant-logo[data-assistant-state="listening"] .vl-electric-arc,
 .vl-assistant-logo[data-assistant-state="speaking"] .vl-electric-arc,
 .vl-assistant-logo[data-assistant-state="thinking"] .vl-electric-arc {
