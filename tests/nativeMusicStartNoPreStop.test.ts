@@ -76,7 +76,7 @@ assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct vide
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
 assert.ok(musicPlayer.includes('track.youtubeVideoId && isNativeAndroid()')
-  && musicPlayer.includes('Never mount an IFrame mini-player for music on Android'),
+  && musicPlayer.includes('an authorized direct audio URL') && musicPlayer.includes('only Media3 fullTrackAudioUrl may own background audio'),
   'Android YouTube-only music must remain search/external-only rather than opening an embedded mini-player.');
 assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The existing non-Android web YouTube host remains available.');
 assert.ok(musicPlayer.includes('<div ref={ytHostRef} className="hidden"'), 'The Android layout keeps no visible YouTube IFrame surface.');
