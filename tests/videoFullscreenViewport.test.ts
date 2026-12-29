@@ -65,3 +65,11 @@ assert.ok(tabWeb.includes('gesture.duration <= 0 && videoYtPlayerRef.current && 
   'Horizontal seek must recover the live duration if the first gesture sample arrived before duration telemetry.');
 
 console.log('Video fullscreen viewport edge-sizing regression: 12 assertions passed.');
+
+
+const surfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
+assert.ok(surfaceSource.includes('isNativeAndroid()')
+  && /isNativeAndroid\(\)\s*\?\s*\{\s*left:\s*0,\s*top:\s*0,\s*right:\s*0,\s*bottom:\s*0\s*\}/.test(surfaceSource),
+  'Native Android immersive fullscreen must use the full layout viewport, not stale VisualViewport safe-area insets.');
+assert.doesNotMatch(css, /@media \(orientation: portrait\)\s*\{\s*\.vl-video-fullscreen-shell \.vl-video-fullscreen-host > iframe\s*\{/,
+  'Portrait CSS must not override the selected fullscreen aspect/display mode.');
