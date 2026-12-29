@@ -191,6 +191,13 @@ export function nextNativeVideoSurfaceGeneration(): number {
   return nativeVideoSurfaceGeneration;
 }
 
+let nativeVideoSurfaceLayoutGeneration = Date.now();
+
+export function nextNativeVideoSurfaceLayoutGeneration(): number {
+  nativeVideoSurfaceLayoutGeneration = Math.max(Date.now(), nativeVideoSurfaceLayoutGeneration + 1);
+  return nativeVideoSurfaceLayoutGeneration;
+}
+
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
@@ -2915,7 +2922,7 @@ export async function nativeControlYouTubePlayer(action: 'play' | 'pause' | 'sto
 
 export async function nativeSetYouTubeSurfaceBounds(options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number }): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.updateNativeYouTubeSurfaceBounds) return false;
-  try { return Boolean((await ViLuongBridge.updateNativeYouTubeSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceGeneration() }))?.ok); }
+  try { return Boolean((await ViLuongBridge.updateNativeYouTubeSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceLayoutGeneration() }))?.ok); }
   catch { return false; }
 }
 
@@ -2929,7 +2936,7 @@ export async function nativeSetVideoSurfaceBounds(options: {
 }): Promise<boolean> {
   if (!isNativeAndroid() || !ViLuongBridge?.updateNativeVideoSurfaceBounds) return false;
   try {
-    const result = await ViLuongBridge.updateNativeVideoSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceGeneration() });
+    const result = await ViLuongBridge.updateNativeVideoSurfaceBounds({ ...options, generation: options.generation ?? nextNativeVideoSurfaceLayoutGeneration() });
     return Boolean(result?.ok);
   } catch {
     return false;

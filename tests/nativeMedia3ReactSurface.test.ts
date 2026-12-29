@@ -57,6 +57,16 @@ assert.ok(plugin.includes('activeManager.start(activity'));
 assert.ok(plugin.includes('VIDEO_SURFACE_MEDIA3'));
 assert.ok(plugin.includes('VIDEO_SURFACE_YOUTUBE'));
 assert.ok(plugin.includes('acceptNativeVideoSurfaceRequest'));
+const acceptBounds = plugin.slice(
+  plugin.indexOf('private boolean acceptNativeVideoSurfaceRequest'),
+  plugin.indexOf('private void stopNativeYouTubeSurfaceForMedia3')
+);
+assert.ok(acceptBounds.includes('nativeVideoSurfaceLayoutGeneration'));
+assert.ok(!acceptBounds.includes('nativeVideoSurfaceOwnerGeneration'),
+  'Resize requests must never advance or invalidate the player start/stop generation.');
+assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceGeneration'));
+assert.ok(bridgeHelper.includes('nextNativeVideoSurfaceLayoutGeneration'));
+assert.ok(tabWeb.includes('nextNativeVideoSurfaceLayoutGeneration()'));
 assert.ok(plugin.includes('nativeVideoSurfaceOwnerGeneration'));
 assert.ok(plugin.includes('nativeYouTubeBoundsVisible'));
 assert.ok(plugin.includes('activeManager.setBounds(activity'));

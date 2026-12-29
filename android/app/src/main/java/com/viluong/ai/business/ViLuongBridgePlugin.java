@@ -223,7 +223,9 @@ public class ViLuongBridgePlugin extends Plugin {
     private volatile int nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
     // Bounds updates and actual player-owner changes are sequenced separately:
     // resizing the same player must not invalidate its still-pending start call.
-    private volatile long nativeVideoSurfaceGeneration = -1L;
+    // Layout requests and player ownership have separate monotonic versions.
+    // A resize must never invalidate a pending start/stop request.
+    private volatile long nativeVideoSurfaceLayoutGeneration = -1L;
     private volatile long nativeVideoSurfaceOwnerGeneration = -1L;
     private volatile double nativeYouTubeBoundsX = 0.0;
     private volatile double nativeYouTubeBoundsY = 0.0;
@@ -232,21 +234,14 @@ public class ViLuongBridgePlugin extends Plugin {
     private volatile double nativeYouTubeBoundsPixelRatio = 1.0;
     private volatile boolean nativeYouTubeBoundsVisible = false;
 
-    /** Must run on the main thread. Geometry and owner changes have independent generations. */
+    /** Must run on the main thread. This method orders layout only; it must not claim a player session. */
     private boolean acceptNativeVideoSurfaceRequest(long generation, int requestedOwner, boolean visible) {
         if (generation >= 0L) {
-            if (generation < nativeVideoSurfaceGeneration) return false;
-            if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
+            if (generation < nativeVideoSurfaceLayoutGeneration) return false;
+            if (generation > nativeVideoSurfaceLayoutGeneration) nativeVideoSurfaceLayoutGeneration = generation;
         }
-        final boolean changesOwner = visible
-            ? nativeVideoSurfaceOwner != requestedOwner
-            : nativeVideoSurfaceOwner == requestedOwner;
-        if (changesOwner && generation >= 0L && generation < nativeVideoSurfaceOwnerGeneration) {
-            return false;
-        }
-        if (changesOwner && generation > nativeVideoSurfaceOwnerGeneration) {
-            nativeVideoSurfaceOwnerGeneration = generation;
-        }
+        // Player ownership is established only by start/stop commands, whose
+        // independent generation is checked against nativeVideoSurfaceOwnerGeneration.
         if (visible) {
             nativeVideoSurfaceOwner = requestedOwner;
             if (requestedOwner == VIDEO_SURFACE_MEDIA3) {

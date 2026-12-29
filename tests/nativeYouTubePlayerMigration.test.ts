@@ -22,8 +22,13 @@ assert.ok(!nativeManager.includes('appWebView.getScale()'));
 assert.ok(tabWeb.includes('window.devicePixelRatio'));
 assert.ok(bridge.includes('startNativeYouTubePlayer'));
 assert.ok(bridge.includes('nativeYouTubeState'));
-assert.ok(capacitorBridge.includes('nextNativeVideoSurfaceGeneration'));
+assert.ok(capacitorBridge.includes('nextNativeVideoSurfaceGeneration'),
+  'Player start/stop commands must use the session generation.');
+assert.ok(capacitorBridge.includes('nextNativeVideoSurfaceLayoutGeneration'),
+  'Surface resize commands must use a separate layout generation.');
 assert.ok(capacitorBridge.includes('generation: nextNativeVideoSurfaceGeneration()'));
+assert.ok(capacitorBridge.includes('generation: options.generation ?? nextNativeVideoSurfaceLayoutGeneration()'));
+assert.ok(tabWeb.includes('nextNativeVideoSurfaceLayoutGeneration()'));
 assert.ok(capacitorBridge.includes('generation?: number'));
 assert.ok(bridge.includes('nativeVideoSurfaceOwner'));
 assert.ok(bridge.includes('VIDEO_SURFACE_YOUTUBE'));

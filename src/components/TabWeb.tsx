@@ -57,7 +57,7 @@ import {
   nativeSetVideoScreenBrightness,
   nativeSetVideoSurfaceBounds,
   nativeSetYouTubeSurfaceBounds,
-  nextNativeVideoSurfaceGeneration,
+  nextNativeVideoSurfaceLayoutGeneration,
   isNativeAndroid,
 } from '../utils/capacitorBridge';
 import {
@@ -218,7 +218,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
       && playerState.activeChannel === 'video'
       && Boolean(track?.directPlaybackUrl || track?.youtubeVideoId);
     const hideSurface = () => {
-      const generation = nextNativeVideoSurfaceGeneration();
+      const generation = nextNativeVideoSurfaceLayoutGeneration();
       const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
       void nativeSetVideoSurfaceBounds(hidden);
       void nativeSetYouTubeSurfaceBounds(hidden);
@@ -262,7 +262,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
             height -= bottomInset;
           }
         }
-        const generation = nextNativeVideoSurfaceGeneration();
+        const generation = nextNativeVideoSurfaceLayoutGeneration();
         // DOMRect coordinates are CSS pixels. Pass the browser's actual CSS-to-device
         // pixel ratio instead of multiplying Android density by deprecated WebView.getScale().
         const pixelRatio = Math.max(
@@ -319,7 +319,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
   // not hide the native surface during that handoff. Hide both native surfaces
   // only when the owning TabWeb component is actually unmounted.
   useEffect(() => () => {
-    const generation = nextNativeVideoSurfaceGeneration();
+    const generation = nextNativeVideoSurfaceLayoutGeneration();
     const hidden = { x: 0, y: 0, width: 0, height: 0, visible: false, generation };
     void nativeSetVideoSurfaceBounds(hidden);
     void nativeSetYouTubeSurfaceBounds(hidden);
