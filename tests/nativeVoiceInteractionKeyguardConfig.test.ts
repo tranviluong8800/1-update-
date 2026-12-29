@@ -59,11 +59,22 @@ const fgs = readFileSync(
   'utf8',
 );
 const queuedStart = fgs.indexOf('public static boolean startMicForegroundFromVoiceInteraction(\n        Context context, String remainder');
-const queuedBubble = fgs.indexOf('FloatingBubbleService.startWakeSession(', fgs.indexOf('public int onStartCommand'));
-const foregroundPromotion = fgs.indexOf('ensureForegroundStartedSafely(fromBoot, action)', fgs.indexOf('public int onStartCommand'));
+const onStartCommand = fgs.indexOf('public int onStartCommand');
+const foregroundPromotion = fgs.indexOf(
+  'ensureForegroundStartedSafely(fromBoot, action, systemStickyRestart);',
+  onStartCommand,
+);
+const foregroundFailureGate = fgs.indexOf('if (!foregroundStarted)', foregroundPromotion);
+const foregroundFailureReturn = fgs.indexOf('return START_NOT_STICKY;', foregroundFailureGate);
+const queuedBubble = fgs.indexOf('FloatingBubbleService.startWakeSession(', foregroundFailureReturn);
 assert.ok(queuedStart >= 0, 'VoiceInteraction must pass bubble launch data through the existing microphone FGS.');
-assert.ok(foregroundPromotion >= 0 && queuedBubble > foregroundPromotion,
-  'The bubble service must start only after AiForegroundService has been promoted to foreground.');
+assert.ok(
+  foregroundPromotion >= onStartCommand
+    && foregroundFailureGate > foregroundPromotion
+    && foregroundFailureReturn > foregroundFailureGate
+    && queuedBubble > foregroundFailureReturn,
+  'The bubble service must start only after AiForegroundService promotion succeeds and its failure path has returned.',
+);
 assert.ok(sessionShow.indexOf('AiForegroundService.startMicForegroundFromVoiceInteraction(\n            ctx, prefilledQuery') >= 0,
   'VoiceInteractionSession must queue the bubble through AiForegroundService, not start it directly.');
 assert.ok(!sessionShow.includes('FloatingBubbleService.startWakeSession('),
