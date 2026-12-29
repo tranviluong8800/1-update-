@@ -6256,7 +6256,7 @@ export default function App() {
                 ${imageTag(businessLogoSource, settings.businessName || 'Vĩ Lương', 'brand-logo')}
                 <div><h1>${escapeHtml(settings.businessName || 'VĨ LƯƠNG BUSINESS')}</h1>
                 <p>${escapeHtml(templateMeta.headingText)}</p>
-                <p>${escapeHtml(settings.ownerName || 'Trần Vĩ Lương')} · ${escapeHtml(templateMeta.paperBadge)}</p></div>
+              </div>
               </header>
               ${imageTag(productImageSource, order.productName || 'Ảnh máy', 'product-image')}
               ${bankLogoHtml ? `<div class="bank-logos">${bankLogoHtml}</div>` : ''}
