@@ -29,8 +29,10 @@ const handlerEnd = assistant.indexOf('const speakAndGlow =', handlerStart);
 const handler = assistant.slice(handlerStart, handlerEnd);
 assert.ok(handler.includes('try {') && handler.includes('} catch (error)') && handler.includes('} finally {'), 'The full media request must be guarded.');
 assert.ok(handler.includes('[VL-MEDIA-REQUEST-START]') && handler.includes('[VL-MEDIA-REQUEST-ERROR]') && handler.includes('[VL-MEDIA-REQUEST-RESULT]'), 'Media lifecycle diagnostics must record start, error and outcome.');
-assert.ok(handler.includes('https://www.youtube.com/results?search_query=') && handler.includes("type: 'open_url'"), 'Both media kinds must open YouTube search results in the embedded browser.');
-assert.ok(handler.includes('onSetWebMediaPlayerVisible(false)'), 'Assistant media requests must not show the in-app music/video player overlay.');
+assert.ok(handler.includes("playOrSearchMedia(query, 'movie'"), 'Movie requests must use the shared verified video search/playback pipeline.');
+assert.ok(handler.includes("onSetWebMediaPlayerVisible(true)"), 'Movie requests must expose the existing in-app video player surface.');
+assert.ok(!handler.includes('youtube.com/results?search_query='), 'Movie requests must not stop at a YouTube search page.');
+assert.ok(handler.includes('onSetWebMediaPlayerVisible(true)'), 'Assistant media requests must expose the existing in-app media player surface.');
 assert.ok(!handler.includes('onSetAssistantMediaSafeMode(true)'), 'The request must not tear down the player/WebView tree.');
 
 assert.ok(app.includes("visitedTabs.includes('web') && ("), 'TabWeb must remain mounted to retain Native WebView ownership.');
