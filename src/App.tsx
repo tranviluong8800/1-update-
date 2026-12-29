@@ -1283,7 +1283,7 @@ export default function App() {
     const target = e.target as HTMLElement | null;
     if (
       !target ||
-      (activeTabRef.current === 'web' && target.closest('[aria-label="Trình duyệt web và tìm kiếm đa sàn"]')) ||
+      (activeTabRef.current === 'web' && isNativeAndroid() && target.closest('[aria-label="Trình duyệt web và tìm kiếm đa sàn"]')) ||
       target.closest(
         'input, textarea, select, [type="range"], [role="slider"], [role="dialog"], canvas, iframe, video, audio, .leaflet-container, [data-no-tab-swipe="true"], [contenteditable="true"]'
       )
