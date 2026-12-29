@@ -4,6 +4,26 @@ import { readFileSync } from 'node:fs';
 const browser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
 
+const assistant = readFileSync('src/components/TabAssistant.tsx', 'utf8');
+const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
+
+assert.ok(
+  browser.includes('className="flex flex-col flex-1 min-h-0 overflow-y-auto relative bg-white/35 dark:bg-slate-950/35"'),
+  'The browser content viewport must be a flex column so the native WebView slot expands to the available page height.',
+);
+assert.ok(
+  assistant.includes("await playOrSearchMedia(query, 'music', {")
+    && assistant.includes('openSearchAutomatically: false')
+    && assistant.includes('openFull: true')
+    && assistant.includes('onSetWebMediaPlayerVisible(true)')
+    && assistant.includes('setShowMiniBrowser(false)'),
+  'Voice song requests must use the existing in-app player instead of only navigating to YouTube search results.',
+);
+assert.ok(
+  mediaPlayer.includes('autoplay: 1') && mediaPlayer.includes('e.target.playVideo()'),
+  'YouTube music tracks must use the existing visible player autoplay path.',
+);
+
 assert.ok(
   browser.includes('className="flex flex-col flex-1 min-h-0"'),
   'Fullscreen browser page host must consume only the remaining flex height after browser chrome.',
