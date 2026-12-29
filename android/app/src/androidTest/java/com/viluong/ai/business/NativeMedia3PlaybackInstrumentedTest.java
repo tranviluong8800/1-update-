@@ -14,6 +14,7 @@ import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.os.SystemClock;
 import android.view.Surface;
+import android.view.View;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.TextureView;
