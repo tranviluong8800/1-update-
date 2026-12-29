@@ -522,7 +522,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           backgroundColor: '#ffffff',
           logging: false,
           onclone: prepareInvoiceExportClone,
-          onclone: prepareInvoiceExportClone,
         });
         captureCanvasCacheRef.current = { key: cacheKey, canvas };
         return canvas;
@@ -533,6 +532,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           allowTaint: false,
           backgroundColor: '#ffffff',
           logging: false,
+          onclone: prepareInvoiceExportClone,
           ignoreElements: (node) => node.hasAttribute('data-external-logo'),
         });
         captureCanvasCacheRef.current = { key: cacheKey, canvas: fallbackCanvas };
