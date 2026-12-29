@@ -6,6 +6,7 @@ const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const videoEngine = readFileSync('src/components/useVideoPlayerEngine.ts', 'utf8');
 const mediaService = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java', 'utf8');
 const bridgeHelper = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
+const nativeActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/NativeVideoPlayerActivity.java', 'utf8');
 
 const openStart = plugin.indexOf('public void openNativeVideoPlayer(PluginCall call)');
 const boundsStart = plugin.indexOf('public void updateNativeVideoSurfaceBounds(PluginCall call)');
@@ -27,6 +28,10 @@ assert.ok(boundsMethod.includes('setLayoutParams'));
 assert.ok(surfaceMethod.includes('inflate(R.layout.vl_native_media3_surface'));
 assert.ok(surfaceMethod.includes('surface.setPlayer(controller)'));
 assert.ok(plugin.includes('surface.setPlayer(null)'));
+assert.ok(plugin.includes('nativeVideoSurfaceView.setPlayer(null)'));
+assert.ok(plugin.includes('nativeVideoSurfaceView.setPlayer(nativeVideoSurfaceController)'));
+assert.ok(plugin.includes('NativeVideoPlayerActivity.EXTRA_ENTER_PIP_ON_CONNECT'));
+assert.ok(nativeActivity.includes('ViLuongBridgePlugin.emitVideoPipModeChanged(false)'));
 assert.ok(surfaceMethod.includes('new MediaController.Builder'));
 assert.ok(surfaceMethod.includes('NativeMusicPlaybackService.class'));
 

@@ -755,6 +755,9 @@ public final class NativeVideoPlayerActivity extends Activity {
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.screenBrightness = initialScreenBrightness;
         getWindow().setAttributes(params);
+        // Notify TabWeb to restore the MainActivity Media3 TextureView after this
+        // Activity relinquishes the shared MediaSession output (including PiP close).
+        ViLuongBridgePlugin.emitVideoPipModeChanged(false);
         super.onDestroy();
     }
 

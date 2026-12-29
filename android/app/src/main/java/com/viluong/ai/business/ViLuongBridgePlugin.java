@@ -1497,7 +1497,14 @@ public class ViLuongBridgePlugin extends Plugin {
             // If the previous MediaController connection completed exceptionally
             // (or was cancelled), rebuild it instead of merely showing a PlayerView
             // that has no Player attached.
-            if (nativeVideoSurfaceController != null) return;
+            if (nativeVideoSurfaceController != null) {
+                // NativeVideoPlayerActivity temporarily owns the same MediaSession
+                // during system PiP. Reattach the MainActivity surface after PiP exits.
+                if (nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController) {
+                    nativeVideoSurfaceView.setPlayer(nativeVideoSurfaceController);
+                }
+                return;
+            }
             ListenableFuture<MediaController> pending = nativeVideoSurfaceControllerFuture;
             if (pending != null && !pending.isDone() && !pending.isCancelled()) return;
             if (pending != null && !pending.isCancelled()) {
@@ -6889,6 +6896,16 @@ public class ViLuongBridgePlugin extends Plugin {
                 playerIntent.putExtra(NativeVideoPlayerActivity.EXTRA_ENTER_PIP_ON_CONNECT, true);
                 playerIntent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
                 activity.startActivity(playerIntent);
+                // Only one PlayerView may own the shared Media3 video output.
+                // The PiP Activity attaches its own controller surface; detach the
+                // MainActivity TextureView until that Activity finishes.
+                if (nativeVideoSurfaceView != null) {
+                    nativeVideoSurfaceView.setVisibility(View.GONE);
+                    nativeVideoSurfaceView.setPlayer(null);
+                }
+                if (nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3) {
+                    nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+                }
                 entered = true; // Native Activity enters PiP after attaching to the shared Media3 session.
             } else {
                 entered = activity instanceof MainActivity
