@@ -75,10 +75,11 @@ assert.ok(activity.includes('MP4 một luồng'), 'The UI explains the single-st
 assert.ok(videoEngine.includes('track.directPlaybackUrl'), 'Verified direct video streams use Media3 PlayerView.');
 assert.ok(videoEngine.includes('loadYouTubeIframeApi()'), 'Official YouTube IFrame remains for YouTube IDs.');
 const mediaSearch = readFileSync('src/services/mediaSearchService.ts', 'utf8');
-assert.ok(musicPlayer.includes('} else if (track.youtubeVideoId) {'), 'YouTube-only music uses the official IFrame playback path on Android and Web.');
-assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'YouTube music must mount a visible iframe host so voice-started playback has a real WebView surface.');
-assert.ok(musicPlayer.includes('showVisibleYouTubePlayer'), 'The visible YouTube host must be scoped to an active playable music track.');
-assert.ok(musicPlayer.includes("aspectRatio: '16 / 9'"), 'The visible YouTube host must have a non-zero 16:9 viewport.');
+assert.ok(musicPlayer.includes('track.youtubeVideoId && isNativeAndroid()')
+  && musicPlayer.includes('Never mount an IFrame mini-player for music on Android'),
+  'Android YouTube-only music must remain search/external-only rather than opening an embedded mini-player.');
+assert.ok(musicPlayer.includes('ref={ytHostRef}'), 'The existing non-Android web YouTube host remains available.');
+assert.ok(musicPlayer.includes('<div ref={ytHostRef} className="hidden"'), 'The Android layout keeps no visible YouTube IFrame surface.');
 assert.ok(musicPlayer.includes('<audio ref={audioRef}'), 'Browser audio preview playback must retain its mounted media element.');
 assert.ok(musicPlayer.includes('Background playback remains subject to YouTube'), 'YouTube IFrame playback does not claim unrestricted background playback.');
 assert.ok(!musicPlayer.includes('-left-[9999px]') && !musicPlayer.includes('h-[2px] w-[2px]'), 'YouTube music is not hidden off-screen or reduced to an invisible 2px player.');
@@ -120,4 +121,4 @@ assert.ok(!bubbleMusicBlock.includes('launchMusicPlaybackNative'), 'Floating bub
 assert.ok(mediaSearch.includes('directPlaybackUrl?: string;'), 'Direct streams are represented in MediaTrackItem.');
 assert.ok(mediaSearch.includes('hasDirectVideo'), 'Backend direct MP4/HLS/DASH URLs are eligible for Media3.');
 assert.ok(videoEngine.includes('nativeControlMusicPlayback'), 'Native direct video participates in assistant/media-task pause and stop routing.');
-console.log('Media3 single-owner, visible official YouTube IFrame, deterministic Stop, Android direct-stream policy, direct video, gestures and fullscreen regression passed.');
+console.log('Media3 single-owner, Android direct-stream-only music, deterministic Stop, Android direct-stream policy, direct video, gestures and fullscreen regression passed.');
