@@ -80,6 +80,16 @@ class NativeOnePlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(android.app.NotificationManager::class.java)
+                ?.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        id.silu.browser.SiluApp.CH_WEB,
+                        "Website notifications",
+                        android.app.NotificationManager.IMPORTANCE_DEFAULT
+                    )
+                )
+        }
         requestedTitle = intent.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: "Video"
         volumeControlStream = AudioManager.STREAM_MUSIC
         startIncomingVideoPlayback(intent)
@@ -161,7 +171,7 @@ class NativeOnePlayerActivity : ComponentActivity() {
 
         try {
             val serviceIntent = Intent(this, NativeMusicPlaybackService::class.java).apply {
-                action = "vl.media.START_VIDEO"
+                this.action = "vl.media.START_VIDEO"
                 putExtra("uri", source.toString())
                 putExtra("title", requestedTitle)
                 putExtra("artist", "Vĩ Lương Business")
