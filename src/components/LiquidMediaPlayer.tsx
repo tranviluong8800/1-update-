@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ExternalLink,
   Film,
+  Headphones,
   Loader2,
   Music2,
   Pause,
@@ -171,6 +172,9 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   onNavigateToTab,
 }) => {
   const [playerState, setPlayerState] = useState<MediaPlayerState>(() => getMediaPlayerState());
+  const [musicOverlayPosition, setMusicOverlayPosition] = useState({ x: 18, y: 116 });
+  const musicOverlayDragRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
+
   const [savedVolume, setSavedVolume] = useState<number>(() => audioTaskManager.getSavedMediaVolume());
   const [isDucked, setIsDucked] = useState<boolean>(() => audioTaskManager.isDucked());
   const [musicQuality, setMusicQuality] = useState<MediaQualityMode>(() => loadMediaQualityPreference('music'));
@@ -777,11 +781,84 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
   const music = playerState.music;
   const video = playerState.video;
   const hasMultipleMusic = music.queue.length > 1;
+  const showMusicOverlay = Boolean(
+    playerState.activeChannel === 'music'
+      && playerState.musicViewMode === 'full'
+      && music.currentTrack
+  );
+  const handleMusicOverlayPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button')) return;
+    musicOverlayDragRef.current = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - musicOverlayPosition.x,
+      offsetY: event.clientY - musicOverlayPosition.y,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const handleMusicOverlayPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = musicOverlayDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const width = 320;
+    const height = 112;
+    setMusicOverlayPosition({
+      x: Math.max(0, Math.min(window.innerWidth - width, event.clientX - drag.offsetX)),
+      y: Math.max(24, Math.min(window.innerHeight - height, event.clientY - drag.offsetY)),
+    });
+  };
+  const handleMusicOverlayPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (musicOverlayDragRef.current?.pointerId === event.pointerId) musicOverlayDragRef.current = null;
+  };
 
   return (
     <>
       {/* Browser audio preview source must remain attached to a real media element. */}
       <audio ref={audioRef} preload="none" className="hidden" />
+
+      {/* Movable music mini-window. X stops/closes; headphones hide the window
+          while leaving the Media3/MediaSession playback running in the background. */}
+      {showMusicOverlay && music.currentTrack && (
+        <section
+          className="fixed z-[120] w-[min(320px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-white/30 bg-slate-950/95 text-white shadow-2xl backdrop-blur-xl"
+          style={{ left: musicOverlayPosition.x, top: musicOverlayPosition.y, touchAction: 'none' }}
+          aria-label="Trình phát nhạc nổi"
+        >
+          <div
+            className="flex cursor-move items-center gap-2 border-b border-white/15 px-3 py-2"
+            onPointerDown={handleMusicOverlayPointerDown}
+            onPointerMove={handleMusicOverlayPointerMove}
+            onPointerUp={handleMusicOverlayPointerUp}
+            onPointerCancel={handleMusicOverlayPointerUp}
+          >
+            <Music2 className="h-4 w-4 shrink-0 text-violet-300" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold">{music.currentTrack.title}</div>
+              <div className="truncate text-xs text-white/65">{music.currentTrack.artist || 'Vĩ Lương BUSINESS'}</div>
+            </div>
+            <button
+              type="button"
+              aria-label="Ẩn trình phát, tiếp tục phát nền"
+              title="Phát nền · Ẩn khung"
+              className="rounded-full p-2 hover:bg-white/15"
+              onClick={() => setMediaViewMode('hidden')}
+            >
+              <Headphones className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Đóng và dừng nhạc"
+              title="Đóng và dừng nhạc"
+              className="rounded-full p-2 hover:bg-red-500/30"
+              onClick={() => stopMusic(true, true)}
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between px-3 py-2 text-xs text-white/75">
+            <span>{music.isLoading ? 'Đang tải nguồn nhạc…' : music.isPlaying ? 'Đang phát' : 'Đã tạm dừng'}</span>
+            <span>{isNativeAndroid() && music.currentTrack.fullTrackAudioUrl ? 'Media3 · HONOR MediaSession' : 'Nguồn trong ứng dụng'}</span>
+          </div>
+        </section>
+      )}
 
       {/* YouTube music is not mounted as an in-app floating IFrame on Android.
           Android music must use an authorized direct stream through Media3.
