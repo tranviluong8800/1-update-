@@ -54,6 +54,14 @@ import { showCapsuleNotice } from '../services/toastBus';
 
 const ORDER_DRAFT_STORAGE_KEY = 'vl_order_draft';
 
+// Calendar date in the phone's local timezone (not UTC).
+const getPhoneLocalDateInputValue = (date = new Date()): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 interface OrderDraftState {
   editingOrderId: string | null;
   editingOrderCode: string | null;
@@ -73,6 +81,7 @@ interface OrderDraftState {
   shippingPayment?: PaymentDetail;
   remainingMethod?: RemainingMethod;
   deliveryDate: string;
+  deliveryDateManuallySet?: boolean;
   notes: string;
   selectedBankId: string;
   bankAccountNumber: string;
@@ -291,8 +300,14 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
   const [shippingStr, setShippingStr] = useState(initialDraft?.shippingStr ?? '0');
   const [shippingPaidBy, setShippingPaidBy] = useState<'customer' | 'owner'>(initialDraft?.shippingPaidBy || 'customer');
   const [remainingMethod, setRemainingMethod] = useState<RemainingMethod | undefined>(initialDraft?.paymentRemaining?.method);
-  const [deliveryDate, setDeliveryDate] = useState(
-    () => initialDraft?.deliveryDate || new Date().toISOString().slice(0, 10)
+  const [deliveryDate, setDeliveryDate] = useState(() => {
+    const today = getPhoneLocalDateInputValue();
+    return initialDraft?.deliveryDateManuallySet && initialDraft.deliveryDate
+      ? initialDraft.deliveryDate
+      : today;
+  });
+  const [deliveryDateManuallySet, setDeliveryDateManuallySet] = useState(
+    Boolean(initialDraft?.deliveryDateManuallySet || initialDraft?.editingOrderId)
   );
   const [notes, setNotes] = useState(initialDraft?.notes ?? '');
 
@@ -515,6 +530,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       shippingPayment,
       remainingMethod,
       deliveryDate,
+       deliveryDateManuallySet,
       notes,
       selectedBankId,
       bankAccountNumber,
@@ -546,6 +562,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     shippingPayment,
     remainingMethod,
     deliveryDate,
+     deliveryDateManuallySet,
     notes,
     selectedBankId,
     bankAccountNumber,
@@ -584,7 +601,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setBankAccountOwner('');
     setDepositMethod(undefined);
     setRemainingMethod(undefined);
-    setDeliveryDate(new Date().toISOString().slice(0, 10));
+    setDeliveryDate(getPhoneLocalDateInputValue());
+    setDeliveryDateManuallySet(false);
     setWarranty('');
     setNotes('');
     setAiPasteText('');
@@ -655,7 +673,10 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       }
       if (prefill.depositMethod) setDepositMethod(prefill.depositMethod);
       if (prefill.remainingMethod) setRemainingMethod(prefill.remainingMethod);
-      if (prefill.deliveryDate) setDeliveryDate(prefill.deliveryDate);
+      if (prefill.deliveryDate) {
+         setDeliveryDate(prefill.deliveryDate);
+         setDeliveryDateManuallySet(true);
+       }
       if (prefill.bankAccountNumber !== undefined) setBankAccountNumber(prefill.bankAccountNumber);
       if (prefill.bankAccountOwner !== undefined) setBankAccountOwner(prefill.bankAccountOwner);
 
@@ -696,7 +717,8 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
     setShippingStr(order.shippingFee > 0 ? formatMoneyInput(order.shippingFee) : '0');
     setDepositMethod(order.depositMethod);
     setRemainingMethod(order.remainingMethod);
-    setDeliveryDate(order.deliveryDate || new Date().toISOString().slice(0, 10));
+    setDeliveryDate(order.deliveryDate || getPhoneLocalDateInputValue());
+     setDeliveryDateManuallySet(true);
     setWarranty(order.warranty || '');
     setNotes(order.notes || '');
 
@@ -802,7 +824,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
       }
     }
 
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getPhoneLocalDateInputValue();
     if (deliveryDate && deliveryDate < todayIso && !editingOrderId) {
       issues.deliveryDate = {
         field: 'deliveryDate',
@@ -1840,7 +1862,7 @@ export const TabOrders: React.FC<TabOrdersProps> = ({
                 ref={(el) => { fieldRefs.current.deliveryDate = el; }}
                 type="date"
                 value={deliveryDate}
-                onChange={(e) => { setDeliveryDate(e.target.value); setBypassedValidation(false); }}
+                onChange={(e) => { setDeliveryDate(e.target.value); setDeliveryDateManuallySet(true); setBypassedValidation(false); }}
                 className={`w-full min-h-[44px] px-3 text-xs font-mono font-bold app-input ${fieldIssues.deliveryDate ? 'input-error-shake' : ''}`}
               />
               {renderFieldErrorBubble('deliveryDate')}
