@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path: string) => readFileSync(path, 'utf8');
+const fields = read('src/utils/bluetoothPrinter.ts');
+const invoice = read('src/components/InvoiceModal.tsx');
+const bluetooth = read('src/components/BluetoothPrintModal.tsx');
+const app = read('src/App.tsx');
+const native = read('android/app/src/main/java/com/viluong/ai/business/NativeInvoiceScreen.kt');
+
+assert.ok(fields.includes('showBusinessLogo: true'), 'Business logo must default to enabled.');
+assert.ok(fields.includes('showBusinessLogo: parsed.showBusinessLogo !== false'), 'Legacy print settings must default to showing the Business logo.');
+assert.ok(fields.includes('businessLogoUrl?: string'), 'Thermal print options must accept the saved Settings logo source.');
+assert.ok(fields.includes('businessLogoRaster'), 'ESC/POS builder must rasterize the Business logo.');
+assert.ok(fields.includes('fields.showBusinessLogo && options.businessLogoUrl'), 'ESC/POS output must obey the Logo checkbox.');
+assert.ok(invoice.includes("{ key: 'showBusinessLogo', label: 'Logo' }"), 'Preview must add Logo beside Phiếu bán hàng.');
+assert.ok(invoice.includes('activeFields.showBusinessLogo &&'), 'Preview must hide the shared logo header when unchecked.');
+assert.ok(invoice.includes('object-contain'), 'Uploaded logo must preserve its aspect ratio.');
+assert.ok(invoice.includes('businessLogoUrl={settings.businessLogoUrl ||'), 'Preview must pass saved Settings logo into the print modal.');
+assert.ok(bluetooth.includes("{ key: 'showBusinessLogo', label: 'Logo' }"), 'Printer options must offer the same Logo checkbox.');
+assert.ok(bluetooth.includes('businessLogoUrl,'), 'Bluetooth and Wi-Fi print must receive the saved logo.');
+const navStart = bluetooth.indexOf("{ n: 1 as PrintStep, label: '1. Bluetooth' }");
+const navEnd = bluetooth.indexOf("].map((item)", navStart);
+assert.ok(navStart >= 0 && navEnd > navStart, 'Bluetooth step selector must remain present.');
+const nav = bluetooth.slice(navStart, navEnd);
+assert.ok(nav.includes("'2. Máy in'") && !nav.includes('3. Mẫu & Khổ in'), 'Bluetooth step selector must only show Bluetooth and Máy in.');
+assert.equal((app.match(/showBusinessLogo: rawOptions\.fields\?\.showBusinessLogo !== false/g) || []).length, 3, 'All native print transports must preserve logo visibility.');
+assert.ok(app.includes('options.fields?.showBusinessLogo !== false'), 'Android Print Manager must gate the logo image.');
+assert.ok(app.includes('businessLogoUrl: settings.businessLogoUrl ||'), 'Native print handlers must receive the saved Settings logo.');
+assert.ok(native.includes('showBusinessLogo = saved.optBoolean("showBusinessLogo", true)'), 'Native invoice screen must restore saved logo visibility.');
+assert.ok(native.includes('.put("showBusinessLogo", showBusinessLogo)'), 'Native invoice actions must carry logo selection.');
+assert.ok(native.includes('Text("Logo Business"'), 'Native invoice screen must expose logo toggle.');
+console.log('Business logo print parity: all regression assertions passed.');

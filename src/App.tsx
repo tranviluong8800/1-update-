@@ -1417,7 +1417,7 @@ export default function App() {
 
   // Directional navigation: upward content movement hides the bar; downward
   // movement reveals it until the next upward gesture, including at scroll boundaries.
-  const handleBottomNavContentScroll = (event?: React.UIEvent<HTMLElement>) => {
+  const handleBottomNavContentScroll = (event?: Event | React.UIEvent<HTMLElement>) => {
     // Native WebView scroll notifications do not identify finger direction.
     // Directional touch gestures are forwarded separately by EmbeddedBrowserManager.
     if (!event) return;
@@ -6100,12 +6100,14 @@ export default function App() {
             includeBankLogo: Boolean(rawOptions.includeBankLogo),
             templateId: rawOptions.templateId || 'standard',
             productImageOverride: rawOptions.productImageOverride,
+            businessLogoUrl: settings.businessLogoUrl || '',
             fields: {
               showWarranty: rawOptions.fields?.showWarranty !== false,
               showMachinePrice: rawOptions.fields?.showMachinePrice !== false,
               showDeposit: rawOptions.fields?.showDeposit !== false,
               showRemaining: rawOptions.fields?.showRemaining !== false,
               showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showBusinessLogo: rawOptions.fields?.showBusinessLogo !== false,
               showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
             },
           };
@@ -6148,6 +6150,7 @@ export default function App() {
               showDeposit: rawOptions.fields?.showDeposit !== false,
               showRemaining: rawOptions.fields?.showRemaining !== false,
               showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showBusinessLogo: rawOptions.fields?.showBusinessLogo !== false,
               showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
             },
           };
@@ -6188,6 +6191,7 @@ export default function App() {
               showDeposit: rawOptions.fields?.showDeposit !== false,
               showRemaining: rawOptions.fields?.showRemaining !== false,
               showSalesHeader: rawOptions.fields?.showSalesHeader !== false,
+              showBusinessLogo: rawOptions.fields?.showBusinessLogo !== false,
               showFragileNotice: rawOptions.fields?.showFragileNotice !== false,
             },
           };
@@ -6218,7 +6222,9 @@ export default function App() {
           const productImageSource = options.includeImage
             ? safeInvoiceImageSource(options.productImageOverride || order.productImage)
             : '';
-          const businessLogoSource = safeInvoiceImageSource(settings.businessLogoUrl);
+          const businessLogoSource = options.fields?.showBusinessLogo !== false
+            ? safeInvoiceImageSource(settings.businessLogoUrl)
+            : '';
           const signatureSource = options.includeSignature
             ? safeInvoiceImageSource(settings.signatureImageUrl)
             : '';

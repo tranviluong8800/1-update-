@@ -23,6 +23,7 @@ export interface PrintFieldsSelection {
   showDeposit: boolean;
   showRemaining: boolean;
   showSalesHeader: boolean;
+  showBusinessLogo: boolean;
   showFragileNotice: boolean;
 }
 
@@ -32,6 +33,7 @@ export const DEFAULT_PRINT_FIELDS: PrintFieldsSelection = {
   showDeposit: true,
   showRemaining: true,
   showSalesHeader: true,
+  showBusinessLogo: true,
   showFragileNotice: true,
 };
 
@@ -46,6 +48,7 @@ export function getSavedPrintFields(): PrintFieldsSelection {
       showDeposit: parsed.showDeposit !== false,
       showRemaining: parsed.showRemaining !== false,
       showSalesHeader: parsed.showSalesHeader !== false,
+      showBusinessLogo: parsed.showBusinessLogo !== false,
       showFragileNotice: parsed.showFragileNotice !== false,
     };
   } catch {
@@ -374,6 +377,8 @@ export interface PrintOptionsConfig {
   fields?: PrintFieldsSelection;
   /** Per-order alternate product photo; excluded from saved layout presets. */
   productImageOverride?: string;
+  /** Current Settings logo passed transiently to Bluetooth / Wi-Fi ESC/POS output. */
+  businessLogoUrl?: string;
 }
 
 export interface SavedInvoiceLayout {
@@ -931,6 +936,10 @@ export async function buildOrderEscPosPayload(
           : options.paperSize === 'custom'
             ? Math.max(384, Math.min(832, Math.round(options.customWidthMm * 8)))
             : 576;
+  const fields: PrintFieldsSelection = { ...DEFAULT_PRINT_FIELDS, ...(options.fields || {}) };
+  const businessLogoRaster = fields.showBusinessLogo && options.businessLogoUrl
+    ? await buildEscPosRasterImage(options.businessLogoUrl, Math.min(240, maxWidthDots))
+    : null;
   const raster = imageEnabled ? await buildEscPosRasterImage(source, maxWidthDots) : null;
   const isK58 = options.paperSize === '58mm' || options.templateId === 'thermal_k58' ||
     options.templateId === 'thermal_k58_bold' || options.templateId === 'thermal_k58_photo';
@@ -951,6 +960,7 @@ export async function buildOrderEscPosPayload(
   const leftAlign = new Uint8Array([0x1b, 0x61, 0x00]);
   const pieces = [
     init,
+    ...(businessLogoRaster ? [centerImage, businessLogoRaster, leftAlign] : []),
     ...(raster
       ? [beforeImage, centerImage, raster, leftAlign, ...(isK58 ? [k58EmphasisOn] : []), afterImage]
       : [...(isK58 ? [k58EmphasisOn] : []), beforeImage]),

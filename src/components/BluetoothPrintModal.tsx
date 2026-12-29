@@ -39,6 +39,7 @@ interface BluetoothPrintModalProps {
   order: Order;
   ownerName: string;
   printOptions: PrintOptionsConfig;
+  businessLogoUrl?: string;
   defaultWifiPrinter?: SavedWifiPrinter | null;
   speakPrompts?: boolean;
   onChangePrintOptions: (next: PrintOptionsConfig) => void;
@@ -118,6 +119,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
   order,
   ownerName,
   printOptions,
+  businessLogoUrl = '',
   defaultWifiPrinter,
   speakPrompts = true,
   onChangePrintOptions,
@@ -269,7 +271,10 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
     }
     setPrinting(true);
     setErrorMsg('');
-    const payload = await buildOrderEscPosPayload(order, ownerName, printOptions);
+    const payload = await buildOrderEscPosPayload(order, ownerName, {
+      ...printOptions,
+      businessLogoUrl,
+    });
     const res = await nativePrintOverWifi({
       ip: cleanIp,
       port: wifiPort || 9100,
@@ -472,7 +477,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
       printer: connectedPrinter,
       order,
       ownerName,
-      options: printOptions,
+      options: { ...printOptions, businessLogoUrl },
     });
     setPrinting(false);
 
@@ -541,7 +546,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                       ? 'Bước IN 1 — Bật Bluetooth'
                       : step === 2
                         ? 'Bước IN 2 — Quét tìm máy in'
-                        : 'Bước IN 3 — Chọn mẫu, khổ in & Tùy chọn'}
+                        : 'Đã kết nối — sẵn sàng in'}
                 </p>
               </div>
             </div>
@@ -594,11 +599,10 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
           </div>
 
           {transportTab === 'bluetooth' && (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {[
                 { n: 1 as PrintStep, label: '1. Bluetooth' },
                 { n: 2 as PrintStep, label: '2. Máy in' },
-                { n: 3 as PrintStep, label: '3. Mẫu & Khổ in' },
               ].map((item) => (
                 <button
                   key={item.n}
@@ -981,6 +985,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                   { key: 'showDeposit', label: 'Tiền cọc' },
                   { key: 'showRemaining', label: 'Thanh toán' },
                   { key: 'showSalesHeader', label: 'Phiếu bán hàng' },
+                  { key: 'showBusinessLogo', label: 'Logo' },
                   { key: 'showFragileNotice', label: 'LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY' },
                 ];
                 return (
@@ -997,6 +1002,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                               showDeposit: true,
                               showRemaining: true,
                               showSalesHeader: true,
+                              showBusinessLogo: true,
                               showFragileNotice: true,
                             })
                           }
@@ -1013,6 +1019,7 @@ export const BluetoothPrintModal: React.FC<BluetoothPrintModalProps> = ({
                               showDeposit: false,
                               showRemaining: false,
                               showSalesHeader: false,
+                              showBusinessLogo: false,
                               showFragileNotice: false,
                             })
                           }

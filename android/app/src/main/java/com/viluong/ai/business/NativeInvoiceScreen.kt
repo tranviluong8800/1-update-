@@ -74,6 +74,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
     var showDeposit by remember { mutableStateOf(true) }
     var showRemaining by remember { mutableStateOf(true) }
     var showSalesHeader by remember { mutableStateOf(true) }
+    var showBusinessLogo by remember { mutableStateOf(true) }
     var showFragileNotice by remember { mutableStateOf(true) }
     var includeSignature by remember { mutableStateOf(true) }
     var includeImage by remember { mutableStateOf(true) }
@@ -160,6 +161,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             showDeposit = saved.optBoolean("showDeposit", true)
             showRemaining = saved.optBoolean("showRemaining", true)
             showSalesHeader = saved.optBoolean("showSalesHeader", true)
+            showBusinessLogo = saved.optBoolean("showBusinessLogo", true)
             showFragileNotice = saved.optBoolean("showFragileNotice", true)
         }
         readNativeWebStorage(activity, "vl_invoice_media_options_v1") { raw ->
@@ -235,6 +237,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             .put("showDeposit", showDeposit)
             .put("showRemaining", showRemaining)
             .put("showSalesHeader", showSalesHeader)
+            .put("showBusinessLogo", showBusinessLogo)
             .put("showFragileNotice", showFragileNotice)
         val options = JSONObject()
             .put("templateId", templateId)
@@ -267,6 +270,7 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
             .put("showDeposit", showDeposit)
             .put("showRemaining", showRemaining)
             .put("showSalesHeader", showSalesHeader)
+            .put("showBusinessLogo", showBusinessLogo)
             .put("showFragileNotice", showFragileNotice)
         sendInvoiceAction("invoice:savePrintFields", fields)
     }
@@ -392,6 +396,10 @@ internal fun NativeInvoiceScreen(uid: String, initialOrderId: String = "") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Đầu phiếu Vĩ Lương", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
                                 Switch(showSalesHeader, onCheckedChange = { showSalesHeader = it; saveFields() })
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Logo Business", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)
+                                Switch(showBusinessLogo, onCheckedChange = { showBusinessLogo = it; saveFields() })
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Cảnh báo hàng dễ vỡ", modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 11.sp)

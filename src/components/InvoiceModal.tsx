@@ -761,6 +761,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       showDeposit: true,
                       showRemaining: true,
                       showSalesHeader: true,
+                      showBusinessLogo: true,
                       showFragileNotice: true,
                     })
                   }
@@ -777,6 +778,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       showDeposit: false,
                       showRemaining: false,
                       showSalesHeader: false,
+                      showBusinessLogo: false,
                       showFragileNotice: false,
                     })
                   }
@@ -795,6 +797,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   { key: 'showDeposit', label: 'Tiền cọc' },
                   { key: 'showRemaining', label: 'Thanh toán' },
                   { key: 'showSalesHeader', label: 'Phiếu bán hàng' },
+                  { key: 'showBusinessLogo', label: 'Logo' },
                   { key: 'showFragileNotice', label: 'LƯU Ý: HÀNG DỄ VỠ!!! XIN NHẸ TAY' },
                 ] as Array<{ key: keyof PrintFieldsSelection; label: string }>
               ).map((item) => (
@@ -1037,45 +1040,34 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             color: '#000000',
           }}
         >
-          {(() => {
-            const renderShopLogo = (sizeClass = 'w-16 h-16') =>
-              isCustomUploadedLogo ? (
+          {activeFields.showBusinessLogo && (
+            <div className="mb-3 flex min-w-0 items-center gap-3 border-b border-[#cbd5e1] pb-3">
+              {isCustomUploadedLogo ? (
                 <img
                   src={shopLogoSrc}
                   alt="Logo VĨ LƯƠNG BUSINESS"
-                  className={`${sizeClass} rounded-2xl object-cover shrink-0`}
+                  className="h-14 w-14 shrink-0 rounded-xl border border-[#e2e8f0] bg-white p-1 object-contain"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div
-                  className={`${sizeClass} rounded-2xl shrink-0 flex flex-col items-center justify-center shadow-md`}
-                  style={{
-                    background:
-                      'linear-gradient(135deg, #4f46e5 0%, #9333ea 52%, #ec4899 100%)',
-                  }}
-                >
-                  <svg
-                    width="32"
-                    height="32"
-                    viewBox="0 0 36 36"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <circle
-                      cx="18"
-                      cy="18"
-                      r="12.5"
-                      stroke="white"
-                      strokeWidth="2.6"
-                      strokeDasharray="3.2 2.8"
-                    />
-                    <circle cx="18" cy="18" r="6" fill="white" />
-                  </svg>
-                  <span className="text-[10px] font-bold text-[#ffffff] leading-none -mt-0.5 tracking-wider">
-                    VL
-                  </span>
+                <div className="h-14 w-14 shrink-0 rounded-xl flex items-center justify-center bg-gradient-to-br from-indigo-600 via-violet-600 to-pink-500 text-white text-lg font-black shadow-sm">
+                  VL
                 </div>
-              );
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-black uppercase text-[#0f172a]">
+                  {settings.businessName || 'VĨ LƯƠNG BUSINESS'}
+                </p>
+                <p className="text-[11px] text-[#475569]">
+                  {settings.ownerName || 'Trần Vĩ Lương'}
+                  {settings.ownerPhone?.trim() ? ` · ${settings.ownerPhone.trim()}` : ''}
+                </p>
+              </div>
+            </div>
+          )}
+          {(() => {
+            // Business logo is rendered once in the shared invoice header above.
+            const renderShopLogo = (_sizeClass = 'w-16 h-16') => null;
 
             const renderSignatureGraphic = () => {
               if (!printOptions.includeSignature) return null;
@@ -2337,6 +2329,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         }}
         onClose={() => setPrintModalOpen(false)}
         onSpeakAction={onSpeakUrgent || onSpeakAction}
+        businessLogoUrl={settings.businessLogoUrl || ''}
       />
 
       {/* File Print Modal (.pdf, .jpg, .png, .txt) */}
