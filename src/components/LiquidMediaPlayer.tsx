@@ -382,7 +382,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
     // YouTube iframe tracks remain on the existing embedded path (subject to YouTube background policy).
     if (isNativeAndroid() && track.fullTrackAudioUrl) {
       const nativeQueue = playerState.music.queue
-        .filter((item) => Boolean(item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl) && Number(item.durationSec) >= 60))
+        .filter((item) => Boolean(item.fullTrackAudioUrl && /^https?:\/\//i.test(item.fullTrackAudioUrl)))
         .map((item) => ({
           id: item.id,
           title: item.title,
