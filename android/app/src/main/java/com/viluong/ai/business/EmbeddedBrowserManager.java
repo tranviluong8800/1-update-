@@ -1565,7 +1565,18 @@ public final class EmbeddedBrowserManager {
         if (webView == null) return;
         try {
             webView.evaluateJavascript(
-                "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});}catch(e){}})();",
+                "(function(){try{" +
+                    "function pauseDoc(doc){if(!doc)return;" +
+                    "try{doc.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}});}catch(e){}" +
+                    "try{doc.querySelectorAll('iframe').forEach(function(frame){try{" +
+                    "var src=frame.src||'';var parsed=new URL(src,doc.location.href);var host=parsed.hostname.toLowerCase();var origin=parsed.origin;" +
+                    "if(host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtube-nocookie.com'||host.endsWith('.youtube-nocookie.com')){" +
+                    "frame.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}),origin);" +
+                    "}else if(host==='player.vimeo.com'){" +
+                    "frame.contentWindow.postMessage({method:'pause'},origin);" +
+                    "}else{try{if(frame.contentDocument)pauseDoc(frame.contentDocument);}catch(crossOrigin){}}" +
+                    "}catch(frameError){}});}catch(e){}}pauseDoc(document);" +
+                    "}catch(e){}})();",
                 null
             );
         } catch (Throwable ignored) {

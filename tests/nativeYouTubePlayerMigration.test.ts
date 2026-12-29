@@ -16,6 +16,10 @@ assert.ok(nativeManager.includes('setMediaPlaybackRequiresUserGesture(false)'));
 assert.ok(nativeManager.includes('setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW)'));
 assert.ok(bridge.includes('startNativeYouTubePlayer'));
 assert.ok(bridge.includes('nativeYouTubeState'));
+assert.ok(bridge.includes('generation?: number'));
+assert.ok(bridge.includes('nativeVideoSurfaceOwner'));
+assert.ok(bridge.includes('VIDEO_SURFACE_YOUTUBE'));
+assert.ok(bridge.includes('nativeVideoSurfaceView.setVisibility(View.GONE)'));
 
 // The Android React hook must route YouTube IDs to the native host, not load the JS API in React.
 assert.ok(engine.includes('isNativeAndroid() && track.youtubeVideoId'));

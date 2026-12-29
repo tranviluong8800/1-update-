@@ -210,10 +210,48 @@ public class ViLuongBridgePlugin extends Plugin {
 
     // Media3 playback stays in the one NativeMusicPlaybackService ExoPlayer.
     // The XML-configured PlayerView draws the Media3 video inside the existing React player.
+    private static final int VIDEO_SURFACE_NONE = 0;
+    private static final int VIDEO_SURFACE_MEDIA3 = 1;
+    private static final int VIDEO_SURFACE_YOUTUBE = 2;
     private FrameLayout nativeVideoSurfaceHost;
     private PlayerView nativeVideoSurfaceView;
     private MediaController nativeVideoSurfaceController;
     private ListenableFuture<MediaController> nativeVideoSurfaceControllerFuture;
+    // A single owner and monotonic request generation prevent two native video
+    // overlays from becoming visible together or an old layout callback
+    // restoring a surface after its player has already been replaced.
+    private volatile int nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+    private volatile long nativeVideoSurfaceGeneration = -1L;
+
+    /** Must run on the main thread. Older layout requests are ignored. */
+    private boolean acceptNativeVideoSurfaceRequest(long generation, int requestedOwner, boolean visible) {
+        if (generation >= 0L) {
+            if (generation < nativeVideoSurfaceGeneration) return false;
+            if (generation > nativeVideoSurfaceGeneration) nativeVideoSurfaceGeneration = generation;
+        }
+        if (visible) {
+            nativeVideoSurfaceOwner = requestedOwner;
+            if (requestedOwner == VIDEO_SURFACE_MEDIA3) {
+                NativeYouTubePlayerManager youtube = nativeYouTubePlayerManager;
+                nativeYouTubePlayerManager = null;
+                if (youtube != null) youtube.stop();
+            } else if (requestedOwner == VIDEO_SURFACE_YOUTUBE && nativeVideoSurfaceView != null) {
+                nativeVideoSurfaceView.setVisibility(View.GONE);
+            }
+        } else if (nativeVideoSurfaceOwner == requestedOwner) {
+            nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+        }
+        return true;
+    }
+
+    private void stopNativeYouTubeSurfaceForMedia3() {
+        NativeYouTubePlayerManager youtube = nativeYouTubePlayerManager;
+        nativeYouTubePlayerManager = null;
+        if (youtube != null) youtube.stop();
+        if (nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
+            nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+        }
+    }
 
     public static void setAppInForeground(boolean foreground) {
         appInForeground = foreground;
@@ -1205,6 +1243,8 @@ public class ViLuongBridgePlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             try {
+                nativeVideoSurfaceOwner = VIDEO_SURFACE_YOUTUBE;
+                if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
                 if (nativeYouTubePlayerManager == null) nativeYouTubePlayerManager = new NativeYouTubePlayerManager();
                 nativeYouTubePlayerManager.start(activity, videoId, autoplay, volume, muted, rate, startSeconds,
                     state -> {
@@ -1250,19 +1290,55 @@ public class ViLuongBridgePlugin extends Plugin {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             JSObject result = new JSObject(); result.put("ok", false); result.put("error", "Activity Android không còn hoạt động."); call.resolve(result); return;
         }
-        NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
-        if (manager == null) { JSObject result = new JSObject(); result.put("ok", false); call.resolve(result); return; }
-        manager.setBounds(activity, call.getDouble("x", 0.0), call.getDouble("y", 0.0),
-            call.getDouble("width", 0.0), call.getDouble("height", 0.0), call.getBoolean("visible", false));
-        JSObject result = new JSObject(); result.put("ok", true); result.put("visible", call.getBoolean("visible", false)); call.resolve(result);
+        final long generation = call.getData().optLong("generation", -1L);
+        final double x = call.getDouble("x", 0.0);
+        final double y = call.getDouble("y", 0.0);
+        final double width = call.getDouble("width", 0.0);
+        final double height = call.getDouble("height", 0.0);
+        final boolean visible = call.getBoolean("visible", false);
+        activity.runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            if (!acceptNativeVideoSurfaceRequest(generation, VIDEO_SURFACE_YOUTUBE,
+                visible && width > 0.5 && height > 0.5)) {
+                result.put("ok", true);
+                result.put("stale", true);
+                result.put("visible", false);
+                call.resolve(result);
+                return;
+            }
+            NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+            if (manager == null) {
+                result.put("ok", false);
+                result.put("visible", false);
+                result.put("error", "Phiên YouTube native đã được thay thế.");
+                call.resolve(result);
+                return;
+            }
+            manager.setBounds(activity, x, y, width, height,
+                visible && width > 0.5 && height > 0.5
+                    && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE);
+            result.put("ok", true);
+            result.put("visible", visible && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE);
+            call.resolve(result);
+        });
     }
 
     @PluginMethod
     public void stopNativeYouTubePlayer(PluginCall call) {
-        NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
-        nativeYouTubePlayerManager = null;
-        if (manager != null) manager.stop();
-        JSObject result = new JSObject(); result.put("ok", true); call.resolve(result);
+        Activity activity = getActivity();
+        Runnable stop = () -> {
+            NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
+            nativeYouTubePlayerManager = null;
+            if (manager != null) manager.stop();
+            if (nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE) {
+                nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
+            }
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            call.resolve(result);
+        };
+        if (activity != null) activity.runOnUiThread(stop);
+        else stop.run();
     }
 
     @PluginMethod
@@ -1271,6 +1347,7 @@ public class ViLuongBridgePlugin extends Plugin {
         String title = call.getString("title", "Video");
         String artist = call.getString("artist", "Vĩ Lương Business");
         String mimeType = call.getString("mimeType", "");
+        Activity activity = getActivity();
         try {
             Uri uri = Uri.parse(url);
             String scheme = uri.getScheme();
@@ -1278,23 +1355,39 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.reject("Video phải có URL HTTP/HTTPS trực tiếp (MP4, HLS hoặc DASH).");
                 return;
             }
-            Context context = getContext();
-            Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
-            serviceIntent.setAction("vl.media.START_VIDEO");
-            serviceIntent.putExtra("url", url);
-            serviceIntent.putExtra("title", title);
-            serviceIntent.putExtra("artist", artist);
-            serviceIntent.putExtra("mimeType", mimeType);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
-            else context.startService(serviceIntent);
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                call.reject("Màn hình ứng dụng không còn hoạt động.");
+                return;
+            }
+            activity.runOnUiThread(() -> {
+                try {
+                    nativeVideoSurfaceOwner = VIDEO_SURFACE_MEDIA3;
+                    stopNativeYouTubeSurfaceForMedia3();
+                    if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
+                    Context context = getContext();
+                    Intent serviceIntent = new Intent(context, NativeMusicPlaybackService.class);
+                    serviceIntent.setAction("vl.media.START_VIDEO");
+                    serviceIntent.putExtra("url", url);
+                    serviceIntent.putExtra("title", title);
+                    serviceIntent.putExtra("artist", artist);
+                    serviceIntent.putExtra("mimeType", mimeType);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
+                    else context.startService(serviceIntent);
 
-            // Keep the existing React/Liquid Glass screen visible.
-            // TabWeb places the Media3 surface in its current video rectangle.
-            JSObject result = new JSObject();
-            result.put("ok", true);
-            result.put("player", "Media3");
-            result.put("surface", "React");
-            call.resolve(result);
+                    // Keep the existing React/Liquid Glass screen visible. The native
+                    // owner is now Media3; YouTube's separate WebView is stopped/removed.
+                    JSObject result = new JSObject();
+                    result.put("ok", true);
+                    result.put("player", "Media3");
+                    result.put("surface", "React");
+                    call.resolve(result);
+                } catch (Throwable error) {
+                    JSObject result = new JSObject();
+                    result.put("ok", false);
+                    result.put("error", error.getMessage() == null ? "Không mở được trình phát video native." : error.getMessage());
+                    call.resolve(result);
+                }
+            });
         } catch (Throwable error) {
             JSObject result = new JSObject();
             result.put("ok", false);
@@ -1310,6 +1403,7 @@ public class ViLuongBridgePlugin extends Plugin {
         final double width = call.getDouble("width", 0.0);
         final double height = call.getDouble("height", 0.0);
         final boolean visible = call.getBoolean("visible", false);
+        final long generation = call.getData().optLong("generation", -1L);
         Activity activity = getActivity();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             JSObject result = new JSObject();
@@ -1320,8 +1414,16 @@ public class ViLuongBridgePlugin extends Plugin {
         }
         activity.runOnUiThread(() -> {
             JSObject result = new JSObject();
+            final boolean show = visible && width > 0.5 && height > 0.5;
             try {
-                if (!visible || width <= 0.5 || height <= 0.5) {
+                if (!acceptNativeVideoSurfaceRequest(generation, VIDEO_SURFACE_MEDIA3, show)) {
+                    result.put("ok", true);
+                    result.put("stale", true);
+                    result.put("visible", false);
+                    call.resolve(result);
+                    return;
+                }
+                if (!show) {
                     if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
                     result.put("ok", true);
                     result.put("visible", false);
@@ -1339,8 +1441,6 @@ public class ViLuongBridgePlugin extends Plugin {
                 int[] hostLocation = new int[2];
                 webView.getLocationOnScreen(webLocation);
                 host.getLocationOnScreen(hostLocation);
-                // DOM geometry is in CSS pixels; Android view geometry is in
-                // physical pixels. Apply display density as well as WebView zoom.
                 float scale = activity.getResources().getDisplayMetrics().density * webView.getScale();
                 if (!Float.isFinite(scale) || scale <= 0f) {
                     scale = activity.getResources().getDisplayMetrics().density;
@@ -1429,6 +1529,7 @@ public class ViLuongBridgePlugin extends Plugin {
     private void releaseNativeVideoSurface() {
         PlayerView surface = nativeVideoSurfaceView;
         nativeVideoSurfaceView = null;
+        if (nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3) nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
         nativeVideoSurfaceHost = null;
         MediaController controller = nativeVideoSurfaceController;
         nativeVideoSurfaceController = null;
