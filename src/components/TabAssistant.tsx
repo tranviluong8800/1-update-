@@ -698,8 +698,8 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     setActiveEmbed(null);
   };
 
-  const stopListening = (opts?: { manual?: boolean }) => {
-    void nativeStopAssistantSpeechOnly();
+  const stopListening = (opts?: { manual?: boolean; preserveSpeechOutput?: boolean }) => {
+    if (!opts?.preserveSpeechOutput) void nativeStopAssistantSpeechOnly();
     clearFollowUpTimer();
     if (opts?.manual) {
       userManuallyStoppedMicRef.current = true;
@@ -730,7 +730,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
   // Web Search can temporarily take the shared microphone. Stop the Assistant's
   // active command session first; native AudioCoordinator serializes the hand-off.
   stopListeningForWebSearchRef.current = () => {
-    if (isActivelyListeningRef.current || recognitionRef.current) stopListening();
+    if (isActivelyListeningRef.current || recognitionRef.current) stopListening({ preserveSpeechOutput: true });
   };
   useEffect(() => {
     const requestWebSearchMic = () => stopListeningForWebSearchRef.current();
