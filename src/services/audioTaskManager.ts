@@ -908,6 +908,17 @@ class AudioTaskManager {
     this.emit();
   }
 
+  /**
+   * Web voice search shares the one microphone but must not interrupt current
+   * Notification TTS. The caller waits for active speech to finish, then ducks
+   * media and blocks queued notification speech until the search session ends.
+   */
+  beginWebSearchListening(): void {
+    this.isListening = true;
+    this.applyInterruptToMedia('duck');
+    this.emit();
+  }
+
   endListening(): void {
     if (!this.isListening) return;
     this.isListening = false;
