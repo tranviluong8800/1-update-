@@ -1484,6 +1484,20 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private synchronized void ensureForegroundStartedSafely(boolean fromBoot, String action) {
+        ensureForegroundStartedSafely(fromBoot, action, false);
+    }
+
+    /**
+     * Android may recreate a START_STICKY foreground service with a null Intent.
+     * That is a system-initiated restart, which is a permitted microphone-FGS
+     * start path. Treating it like an ordinary app background start silently
+     * downgraded the service to mediaPlayback and left wake-word capture stopped.
+     */
+    private synchronized void ensureForegroundStartedSafely(
+        boolean fromBoot,
+        String action,
+        boolean systemStickyRestart
+    ) {
         boolean hasMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         boolean inForeground = ViLuongBridgePlugin.isAppInForeground();
         long nowMs = System.currentTimeMillis();
@@ -1502,6 +1516,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
         boolean wantMicFgs = wakeEligible && !inMicCooldown && (
             micFgsActive
                 || startedByVoiceInteraction
+                || systemStickyRestart
                 || (!fromBoot
                     && (inForeground
                         || (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -1561,7 +1576,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
             boolean fromBoot = intent != null && intent.getBooleanExtra(EXTRA_FROM_BOOT, false);
             String action = intent != null ? intent.getAction() : null;
 
-            ensureForegroundStartedSafely(fromBoot, action);
+            boolean systemStickyRestart = intent == null;
+            if (systemStickyRestart) {
+                Log.i(TAG, "SYSTEM_STICKY_RESTART: restoring the previously enabled microphone foreground-service type.");
+            }
+            ensureForegroundStartedSafely(fromBoot, action, systemStickyRestart);
             if (!foregroundStarted) {
                 Log.e(TAG, "Foreground promotion failed; stopping this startId to prevent Android's foreground-service timeout crash.");
                 try { stopForeground(true); } catch (Throwable ignored) { }
