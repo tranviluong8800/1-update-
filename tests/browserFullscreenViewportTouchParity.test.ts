@@ -16,7 +16,7 @@ assert.ok(
     && assistant.includes('openSearchAutomatically: false')
     && assistant.includes('openFull: true')
     && assistant.includes('onSetWebMediaPlayerVisible(true)')
-    && assistant.includes('setShowMiniBrowser(false)'),
+    && assistant.includes('setShowMiniBrowser(true)'),
   'Voice song requests must use the existing in-app player instead of only navigating to YouTube search results.',
 );
 assert.ok(
