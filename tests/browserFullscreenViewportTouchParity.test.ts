@@ -120,7 +120,7 @@ assert.ok(
 assert.ok(
   browserBridge.includes('startNativeSpeechRecognition')
     && nativeAudioCoordinator.includes('systemRecognitionBridgePendingOrActive')
-    && nativeAudioCoordinator.includes('commandMicBusy || micMode === MicMode.COMMAND_LISTENING'),
+    && nativeAudioCoordinator.includes('commandMicBusy || micMode == MicMode.COMMAND_LISTENING'),
   'All speech recognition must continue using the single native AudioCoordinator rather than opening a parallel recorder.',
 );
 assert.ok(
