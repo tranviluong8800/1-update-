@@ -185,6 +185,15 @@ public class FloatingBubbleService extends Service {
                 if (service.rootLayout != null) {
                     service.rootLayout.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
                 }
+                // A hidden translucent overlay must not keep invalidating its custom
+                // Canvas while video fullscreen is rendering underneath it.
+                if (service.orbView != null) {
+                    if (hidden) service.orbView.stopAnimationLoop();
+                    else if (service.rootLayout != null
+                        && service.rootLayout.getVisibility() == View.VISIBLE) {
+                        service.orbView.startAnimationLoop();
+                    }
+                }
                 if (service.trashDropTarget != null) {
                     service.trashDropTarget.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
                 }
@@ -1971,7 +1980,8 @@ public class FloatingBubbleService extends Service {
             rootLayout.setScaleY(1f);
 
             if (orbView != null) {
-                orbView.startAnimationLoop();
+                if (hiddenForMediaFullscreen) orbView.stopAnimationLoop();
+                else orbView.startAnimationLoop();
             }
 
             return;
@@ -2311,7 +2321,9 @@ public class FloatingBubbleService extends Service {
             layoutParams = params;
             overlayAttached = true;
 
-            orb.startAnimationLoop();
+            if (!hiddenForMediaFullscreen) {
+                orb.startAnimationLoop();
+            }
 
             root.animate()
                 .alpha(1f)
@@ -2625,6 +2637,8 @@ public class FloatingBubbleService extends Service {
 
         private ValueAnimator loopAnimator;
         private float phase = 0f;
+        private long lastFrameInvalidateUptimeMs = 0L;
+        private static final long MIN_ANIMATION_INVALIDATE_INTERVAL_MS = 33L;
         private float targetLevel = 0f;
         private float smoothLevel = 0f;
         private BubbleState state = BubbleState.IDLE;
@@ -2815,7 +2829,16 @@ public class FloatingBubbleService extends Service {
                 smoothLevel +=
                     (targetLevel - smoothLevel) * 0.28f;
 
-                invalidate();
+                // Keep the Liquid Glass motion fluid while avoiding a full custom
+                // gradient/shadow redraw on every 60/120 Hz display tick. The native
+                // assistant orb is decorative; 30 fps is sufficient and leaves more
+                // GPU time for WebView/Media3 video composition.
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - lastFrameInvalidateUptimeMs
+                    >= MIN_ANIMATION_INVALIDATE_INTERVAL_MS) {
+                    lastFrameInvalidateUptimeMs = now;
+                    postInvalidateOnAnimation();
+                }
             });
 
             loopAnimator.start();
