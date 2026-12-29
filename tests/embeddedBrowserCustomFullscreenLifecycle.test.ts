@@ -23,6 +23,16 @@ assert.match(nativeBrowser,
   /FrameLayout\.LayoutParams surfaceParams = new FrameLayout\.LayoutParams\([\s\S]*?ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?ViewGroup\.LayoutParams\.MATCH_PARENT[\s\S]*?container\.addView\(view, surfaceParams\)/,
   'The custom video surface must receive full-window layout dimensions.');
 assert.match(nativeBrowser,
+  /previousFullscreenContentPaddingLeft = root\.getPaddingLeft\(\)[\s\S]*?root\.setPadding\(0, 0, 0, 0\)/,
+  'Fullscreen must clear stale portrait content padding after rotation.');
+assert.match(nativeBrowser,
+  /LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS[\s\S]*?window\.setAttributes\(params\)/,
+  'Fullscreen must extend into the display cutout area.');
+assert.match(nativeBrowser,
+  /previousContentRoot\.setPadding\([\s\S]*?previousFullscreenContentPaddingBottom/,
+  'The original content padding must be restored after fullscreen exit.');
+
+assert.match(nativeBrowser,
   /container\.addOnLayoutChangeListener\([\s\S]*?view\.requestLayout\(\)[\s\S]*?ViewCompat\.requestApplyInsets\(view\)/,
   'The custom video surface must be remeasured and receive fresh insets after orientation/viewport changes.');
 assert.match(nativeBrowser,
