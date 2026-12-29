@@ -27,5 +27,5 @@ assert.ok(store.includes('export async function playOrSearchMedia('), 'The share
 assert.ok(app.includes('visitedTabs.includes(\'web\') && ('), 'Web tab must remain mounted after assistant navigation.');
 assert.ok(web.includes('VideoPlayerSurface'), 'The existing video surface must remain available.');
 assert.ok(engine.includes('nativeOpenVideoPlayer'), 'Native video playback from local files must remain available.');
-assert.ok(player.includes('false && musicTrack && playerState.musicViewMode === \'full\''), 'The in-app full-screen music player UI must not render.');
+assert.ok(player.includes('musicTrack && false && playerState.musicViewMode === \'full\''), 'The in-app full-screen music player UI must not render.');
 console.log('Assistant media YouTube handoff regression: all assertions passed.');
