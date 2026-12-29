@@ -374,6 +374,10 @@ export const AssistantMiniBrowser = forwardRef<
     onContentSwipeRef.current = onContentSwipe;
   }, [onContentSwipe]);
   const voiceRecRef = useRef<BrowserSpeechRecLike | null>(null);
+  const voiceStartInFlightRef = useRef(false);
+  const voiceStartTokenRef = useRef(0);
+  const voiceSuppressResultRef = useRef(false);
+  const voiceStopFallbackTimerRef = useRef<number | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const lastOpenedUrlKeyRef = useRef<string>('');
   const lastSyncedBoundsRef = useRef<string>('');
@@ -1862,37 +1866,40 @@ export const AssistantMiniBrowser = forwardRef<
     setNativeAlert(null);
   }, []);
 
-  const handleToggleVoiceSearch = useCallback(() => {
-    if (voiceListening) {
-      try {
-        voiceRecRef.current?.stop();
-      } catch {
-        // Ignore stop errors; the native coordinator still owns final cleanup.
-      }
-      voiceRecRef.current = null;
+  const handleToggleVoiceSearch = useCallback(async () => {
+    const finishPendingStart = () => {
+      voiceStartInFlightRef.current = false;
       setVoiceListening(false);
       audioTaskManager.endListening();
       audioTaskManager.setVoiceMicStage('IDLE');
       audioTaskManager.releaseSpeechSession('web-search');
-      return;
-    }
+    };
 
-    // Native AudioCoordinator is the single microphone arbiter on Android.
-    // Do not reject merely because the background wake recorder or a TTS channel
-    // is active: native recognition safely pauses/releases wake capture, stops
-    // assistant TTS, and waits for notification TTS + its echo tail before start.
-    if (!audioTaskManager.tryAcquireSpeechSession('web-search')) {
-      showFloatingToast({
-        severity: 'warning',
-        title: 'Micro đang được sử dụng',
-        message: 'Trợ lý đang có phiên nghe lệnh. Hãy kết thúc phiên đó rồi thử lại.',
-      });
+    if (voiceRecRef.current || voiceStartInFlightRef.current || voiceListening) {
+      voiceSuppressResultRef.current = true;
+      const current = voiceRecRef.current;
+      if (current) {
+        // Do not release the microphone lease until Android confirms stop/end.
+        try { current.stop(); } catch { /* Native coordinator still owns cleanup. */ }
+        if (voiceStopFallbackTimerRef.current !== null) {
+          window.clearTimeout(voiceStopFallbackTimerRef.current);
+        }
+        voiceStopFallbackTimerRef.current = window.setTimeout(() => {
+          if (voiceRecRef.current !== current) return;
+          voiceRecRef.current = null;
+          voiceStopFallbackTimerRef.current = null;
+          finishPendingStart();
+        }, 1200);
+      } else {
+        // The request is still waiting for the assistant/TTS hand-off; invalidate it.
+        voiceStartTokenRef.current += 1;
+        finishPendingStart();
+      }
       return;
     }
 
     const Ctor = createUnifiedSpeechRecCtor();
     if (!Ctor) {
-      audioTaskManager.releaseSpeechSession('web-search');
       showFloatingToast({
         severity: 'warning',
         title: 'Không khởi tạo được micro',
@@ -1901,18 +1908,94 @@ export const AssistantMiniBrowser = forwardRef<
       return;
     }
 
+    const startToken = ++voiceStartTokenRef.current;
+    voiceStartInFlightRef.current = true;
+    voiceSuppressResultRef.current = false;
+
+    // Ask the Assistant to finish its active recognition session before Web search
+    // takes the one shared Android SpeechRecognizer.
+    window.dispatchEvent(new Event('vl:request-web-search-mic'));
+
+    let acquired = false;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (voiceStartTokenRef.current !== startToken) return;
+      if (audioTaskManager.tryAcquireSpeechSession('web-search')) {
+        acquired = true;
+        break;
+      }
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 50));
+    }
+    if (voiceStartTokenRef.current !== startToken) return;
+    if (!acquired) {
+      finishPendingStart();
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Micro đang được sử dụng',
+        message: 'Trợ lý chưa bàn giao xong micro. Dừng phiên nghe hiện tại rồi thử lại.',
+      });
+      return;
+    }
+
+    // Never capture the Assistant or Notification Reader speaking. Let the current
+    // utterance finish; queued notifications remain queued while Web search listens.
+    let outputIdle = false;
+    for (let attempt = 0; attempt < 70; attempt += 1) {
+      if (voiceStartTokenRef.current !== startToken) {
+        audioTaskManager.releaseSpeechSession('web-search');
+        return;
+      }
+      const snapshot = audioTaskManager.getSnapshot();
+      if (!snapshot.isAssistantSpeaking && !snapshot.isNotificationSpeaking && !snapshot.isAlertTtsSpeaking) {
+        outputIdle = true;
+        break;
+      }
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+    }
+    if (voiceStartTokenRef.current !== startToken) {
+      audioTaskManager.releaseSpeechSession('web-search');
+      return;
+    }
+    if (!outputIdle) {
+      finishPendingStart();
+      showFloatingToast({
+        severity: 'warning',
+        title: 'Đang chờ âm thanh kết thúc',
+        message: 'Trợ lý hoặc Đọc thông báo vẫn đang phát tiếng. Micro chưa được mở để tránh tự nghe lại giọng đọc.',
+      });
+      return;
+    }
+
+    let latest = '';
+    let finalTranscript = '';
+    let finishedWithError = false;
+    let finalized = false;
+    let rec: BrowserSpeechRecLike;
+
+    const finalize = () => {
+      if (finalized) return;
+      finalized = true;
+      if (voiceStopFallbackTimerRef.current !== null) {
+        window.clearTimeout(voiceStopFallbackTimerRef.current);
+        voiceStopFallbackTimerRef.current = null;
+      }
+      if (voiceRecRef.current === rec) voiceRecRef.current = null;
+      voiceStartInFlightRef.current = false;
+      setVoiceListening(false);
+      audioTaskManager.endListening();
+      audioTaskManager.setVoiceMicStage('IDLE');
+      audioTaskManager.releaseSpeechSession('web-search');
+    };
+
     try {
       addressInputRef.current?.blur();
       setKeyboardInputFocused(false);
-      const rec = new Ctor();
+      rec = new Ctor();
       rec.lang = 'vi-VN';
       rec.continuous = false;
       rec.interimResults = true;
-      let latest = '';
-      let finalTranscript = '';
-      let finishedWithError = false;
 
       rec.onresult = (ev) => {
+        if (voiceRecRef.current !== rec || finalized) return;
         let transcript = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const item = ev.results[i];
@@ -1926,12 +2009,8 @@ export const AssistantMiniBrowser = forwardRef<
         }
       };
       rec.onerror = (event) => {
+        if (voiceRecRef.current !== rec || finalized) return;
         finishedWithError = true;
-        setVoiceListening(false);
-        voiceRecRef.current = null;
-        audioTaskManager.endListening();
-        audioTaskManager.setVoiceMicStage('IDLE');
-        audioTaskManager.releaseSpeechSession('web-search');
         const code = String(event?.error || 'unknown');
         const message =
           code === 'not-allowed'
@@ -1943,29 +2022,33 @@ export const AssistantMiniBrowser = forwardRef<
                 : code === 'aborted'
                   ? 'Phiên nghe bị dừng do xung đột micro. Hãy thử lại.'
                   : (event?.message || 'Không thể nhận dạng giọng nói. Kiểm tra dịch vụ Speech Recognition.');
+        finalize();
         showFloatingToast({ severity: 'warning', title: 'Tìm kiếm bằng giọng nói', message });
       };
       rec.onend = () => {
-        setVoiceListening(false);
-        if (voiceRecRef.current === rec) voiceRecRef.current = null;
-        audioTaskManager.endListening();
-        audioTaskManager.setVoiceMicStage('IDLE');
-        audioTaskManager.releaseSpeechSession('web-search');
+        if (voiceRecRef.current !== rec || finalized) return;
         const query = finalTranscript || (!finishedWithError ? latest : '');
-        if (query.trim()) runSearch(query.trim());
+        const shouldSearch = !voiceSuppressResultRef.current && !finishedWithError && Boolean(query.trim());
+        finalize();
+        voiceSuppressResultRef.current = false;
+        if (shouldSearch) runSearch(query.trim());
       };
 
       voiceRecRef.current = rec;
-      setVoiceListening(true);
-      audioTaskManager.beginListening(true);
+      // Duck existing music rather than pausing/stopping its player. Notification TTS
+      // and Assistant TTS are already idle; queued notifications wait until endListening().
+      audioTaskManager.beginWebSearchListening();
       audioTaskManager.setVoiceMicStage('MIC_STARTED');
+      setVoiceListening(true);
+      voiceStartInFlightRef.current = false;
       rec.start();
     } catch (error) {
-      setVoiceListening(false);
+      voiceStartInFlightRef.current = false;
       voiceRecRef.current = null;
       audioTaskManager.endListening();
       audioTaskManager.setVoiceMicStage('IDLE');
       audioTaskManager.releaseSpeechSession('web-search');
+      setVoiceListening(false);
       showFloatingToast({
         severity: 'warning',
         title: 'Không mở được micro',
@@ -1974,21 +2057,33 @@ export const AssistantMiniBrowser = forwardRef<
     }
   }, [runSearch, updateTab, voiceListening]);
 
-  // Stop voice mic when closed or unmounted
+  // Stop search capture on close; keep the speech lease until native stop is delivered.
   useEffect(() => {
-    if (!open && voiceRecRef.current) {
-      try {
-        voiceRecRef.current.stop();
-      } catch {
-        // Ignore
-      }
-      voiceRecRef.current = null;
+    if (open || (!voiceRecRef.current && !voiceStartInFlightRef.current)) return;
+    voiceSuppressResultRef.current = true;
+    const current = voiceRecRef.current;
+    if (current) {
+      try { current.stop(); } catch { /* Native coordinator still owns cleanup. */ }
+      if (voiceStopFallbackTimerRef.current !== null) window.clearTimeout(voiceStopFallbackTimerRef.current);
+      voiceStopFallbackTimerRef.current = window.setTimeout(() => {
+        if (voiceRecRef.current !== current) return;
+        voiceRecRef.current = null;
+        voiceStopFallbackTimerRef.current = null;
+        voiceStartInFlightRef.current = false;
+        setVoiceListening(false);
+        audioTaskManager.endListening();
+        audioTaskManager.setVoiceMicStage('IDLE');
+        audioTaskManager.releaseSpeechSession('web-search');
+      }, 1200);
+    } else {
+      voiceStartTokenRef.current += 1;
+      voiceStartInFlightRef.current = false;
       setVoiceListening(false);
       audioTaskManager.endListening();
       audioTaskManager.setVoiceMicStage('IDLE');
       audioTaskManager.releaseSpeechSession('web-search');
     }
-  }, [open]);
+  }, [open]); 
 
   // Determine whether the native Android docked WebView should currently show
   const shouldDisplayNativeWebView =
@@ -2018,27 +2113,30 @@ export const AssistantMiniBrowser = forwardRef<
       const el = viewportRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const dpr = Math.max(1, window.devicePixelRatio || 1);
-      // Native WebView is a sibling of the Capacitor WebView inside android.R.id.content.
-      // Keep its hit-test rectangle exactly on the page viewport, never over browser chrome.
-      const x = Math.round(rect.left * dpr);
-      const y = Math.round(rect.top * dpr);
-      const width = Math.round(rect.width * dpr);
-      const height = Math.round(rect.height * dpr);
+      const pixelRatio = Math.max(
+        0.5,
+        Math.min(10, (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1)),
+      );
+      // Coordinates are DOMRect CSS pixels. Android also offsets by the real
+      // Capacitor WebView/root screen positions before laying out the sibling.
+      const x = rect.left;
+      const y = rect.top;
+      const width = rect.width;
+      const height = rect.height;
       if (width < 40 || height < 40) {
         lastSyncedBoundsRef.current = '';
         nativeSetEmbeddedBrowserBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
         return;
       }
       const needOpen = forceOpen || lastOpenedUrlKeyRef.current !== reloadKey;
-      const boundsKey = `${x},${y},${width},${height},1`;
+      const boundsKey = `${x},${y},${width},${height},${pixelRatio}`;
       if (needOpen) {
         lastOpenedUrlKeyRef.current = reloadKey;
         lastSyncedBoundsRef.current = boundsKey;
-        void nativeOpenEmbeddedBrowser({ url: pageUrl, x, y, width, height });
+        void nativeOpenEmbeddedBrowser({ url: pageUrl, x, y, width, height, pixelRatio });
       } else if (lastSyncedBoundsRef.current !== boundsKey) {
         lastSyncedBoundsRef.current = boundsKey;
-        nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true });
+        nativeSetEmbeddedBrowserBounds({ x, y, width, height, visible: true, pixelRatio });
       }
     };
 
