@@ -233,24 +233,18 @@ public class ViLuongBridgePlugin extends Plugin {
     private volatile double nativeYouTubeBoundsHeight = 0.0;
     private volatile double nativeYouTubeBoundsPixelRatio = 1.0;
     private volatile boolean nativeYouTubeBoundsVisible = false;
+    private volatile double nativeMedia3BoundsX = 0.0;
+    private volatile double nativeMedia3BoundsY = 0.0;
+    private volatile double nativeMedia3BoundsWidth = 0.0;
+    private volatile double nativeMedia3BoundsHeight = 0.0;
+    private volatile double nativeMedia3BoundsPixelRatio = 1.0;
+    private volatile boolean nativeMedia3BoundsVisible = false;
 
-    /** Must run on the main thread. This method orders layout only; it must not claim a player session. */
+    /** Layout updates are never allowed to claim, release, or stop a player owner. */
     private boolean acceptNativeVideoSurfaceRequest(long generation, int requestedOwner, boolean visible) {
         if (generation >= 0L) {
             if (generation < nativeVideoSurfaceLayoutGeneration) return false;
             if (generation > nativeVideoSurfaceLayoutGeneration) nativeVideoSurfaceLayoutGeneration = generation;
-        }
-        // Player ownership is established only by start/stop commands, whose
-        // independent generation is checked against nativeVideoSurfaceOwnerGeneration.
-        if (visible) {
-            nativeVideoSurfaceOwner = requestedOwner;
-            if (requestedOwner == VIDEO_SURFACE_MEDIA3) {
-                stopNativeYouTubeSurfaceForMedia3();
-            } else if (requestedOwner == VIDEO_SURFACE_YOUTUBE && nativeVideoSurfaceView != null) {
-                nativeVideoSurfaceView.setVisibility(View.GONE);
-            }
-        } else if (nativeVideoSurfaceOwner == requestedOwner) {
-            nativeVideoSurfaceOwner = VIDEO_SURFACE_NONE;
         }
         return true;
     }
@@ -1346,20 +1340,21 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.resolve(result);
                 return;
             }
-            final boolean show = visible && width > 0.5 && height > 0.5
+            final boolean requestedVisible = visible && width > 0.5 && height > 0.5;
+            final boolean show = requestedVisible
                 && nativeVideoSurfaceOwner == VIDEO_SURFACE_YOUTUBE;
             nativeYouTubeBoundsX = x;
             nativeYouTubeBoundsY = y;
             nativeYouTubeBoundsWidth = width;
             nativeYouTubeBoundsHeight = height;
             nativeYouTubeBoundsPixelRatio = pixelRatio;
-            nativeYouTubeBoundsVisible = show;
+            nativeYouTubeBoundsVisible = requestedVisible;
             NativeYouTubePlayerManager manager = nativeYouTubePlayerManager;
             if (manager == null) {
                 // Accept and cache a valid layout request while the player WebView
                 // is still being created. startNativeYouTubePlayer applies it later.
                 result.put("ok", true);
-                result.put("pending", show);
+                result.put("pending", requestedVisible);
                 result.put("visible", false);
                 call.resolve(result);
                 return;
@@ -1433,6 +1428,9 @@ public class ViLuongBridgePlugin extends Plugin {
                     serviceIntent.putExtra("mimeType", mimeType);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent);
                     else context.startService(serviceIntent);
+                    if (nativeMedia3BoundsVisible) {
+                        applyNativeVideoSurfaceBounds(activity);
+                    }
 
                     // Keep the existing React/Liquid Glass screen visible. The native
                     // owner is now Media3; YouTube's separate WebView is stopped/removed.
@@ -1485,42 +1483,21 @@ public class ViLuongBridgePlugin extends Plugin {
                     call.resolve(result);
                     return;
                 }
-                if (!show) {
+                nativeMedia3BoundsX = x;
+                nativeMedia3BoundsY = y;
+                nativeMedia3BoundsWidth = width;
+                nativeMedia3BoundsHeight = height;
+                nativeMedia3BoundsPixelRatio = pixelRatio;
+                nativeMedia3BoundsVisible = show;
+                if (!show || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3) {
                     if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
                     result.put("ok", true);
+                    result.put("pending", show);
                     result.put("visible", false);
                     call.resolve(result);
                     return;
                 }
-                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                View content = activity.findViewById(android.R.id.content);
-                if (webView == null || !(content instanceof FrameLayout)) {
-                    throw new IllegalStateException("Không tìm thấy vùng hiển thị WebView để gắn Media3.");
-                }
-                FrameLayout host = (FrameLayout) content;
-                ensureNativeVideoSurface(activity, host);
-                int[] webLocation = new int[2];
-                int[] hostLocation = new int[2];
-                webView.getLocationOnScreen(webLocation);
-                host.getLocationOnScreen(hostLocation);
-                // DOMRect values are CSS pixels. Convert using the actual ratio
-                // reported by the same WebView runtime, not WebView.getScale():
-                // that API is deprecated and can race renderer/UI scale updates.
-                float scale = (float) pixelRatio;
-                if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
-                    scale = activity.getResources().getDisplayMetrics().density;
-                }
-                int left = Math.round(webLocation[0] - hostLocation[0] - host.getPaddingLeft() + (float) x * scale);
-                int top = Math.round(webLocation[1] - hostLocation[1] - host.getPaddingTop() + (float) y * scale);
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    Math.max(1, Math.round((float) width * scale)),
-                    Math.max(1, Math.round((float) height * scale))
-                );
-                params.leftMargin = left;
-                params.topMargin = top;
-                nativeVideoSurfaceView.setLayoutParams(params);
-                nativeVideoSurfaceView.setVisibility(View.VISIBLE);
-                nativeVideoSurfaceView.bringToFront();
+                applyNativeVideoSurfaceBounds(activity);
                 result.put("ok", true);
                 result.put("visible", true);
                 call.resolve(result);
@@ -1530,6 +1507,41 @@ public class ViLuongBridgePlugin extends Plugin {
                 call.resolve(result);
             }
         });
+    }
+
+    private void applyNativeVideoSurfaceBounds(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || nativeVideoSurfaceOwner != VIDEO_SURFACE_MEDIA3 || !nativeMedia3BoundsVisible) {
+            return;
+        }
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        View content = activity.findViewById(android.R.id.content);
+        if (webView == null || !(content instanceof FrameLayout)) {
+            throw new IllegalStateException("Không tìm thấy vùng hiển thị WebView để gắn Media3.");
+        }
+        FrameLayout host = (FrameLayout) content;
+        ensureNativeVideoSurface(activity, host);
+        int[] webLocation = new int[2];
+        int[] hostLocation = new int[2];
+        webView.getLocationOnScreen(webLocation);
+        host.getLocationOnScreen(hostLocation);
+        float scale = (float) nativeMedia3BoundsPixelRatio;
+        if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
+            scale = activity.getResources().getDisplayMetrics().density;
+        }
+        int left = Math.round(webLocation[0] - hostLocation[0] - host.getPaddingLeft()
+            + (float) nativeMedia3BoundsX * scale);
+        int top = Math.round(webLocation[1] - hostLocation[1] - host.getPaddingTop()
+            + (float) nativeMedia3BoundsY * scale);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+            Math.max(1, Math.round((float) nativeMedia3BoundsWidth * scale)),
+            Math.max(1, Math.round((float) nativeMedia3BoundsHeight * scale))
+        );
+        params.leftMargin = left;
+        params.topMargin = top;
+        nativeVideoSurfaceView.setLayoutParams(params);
+        nativeVideoSurfaceView.setVisibility(View.VISIBLE);
+        nativeVideoSurfaceView.bringToFront();
     }
 
     private void ensureNativeVideoSurface(Activity activity, FrameLayout host) {
