@@ -1152,7 +1152,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
             const shopNameDisplay = settings.businessName || 'VĨ LƯƠNG BUSINESS';
             const ownerNameDisplay = settings.ownerName || 'Trần Vĩ Lương';
-            const shopPhoneDisplay = settings.ownerPhone?.trim();
             const shopAddressDisplay = settings.shopAddress?.trim();
             const hasCustomerInfoGrid =
               hasCustomerName || hasPhone || hasAddress || hasProductName || showWarrantyLine;
@@ -1172,9 +1171,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           <h1 className="text-[20px] sm:text-[23px] font-extrabold uppercase tracking-tight text-[#0f172a]">
                             HÓA ĐƠN BÁN HÀNG
                           </h1>
-                          {(shopPhoneDisplay || shopAddressDisplay) && (
+                          {shopAddressDisplay && (
                             <p className="text-[11px] text-[#475569]">
-                              {[shopPhoneDisplay ? `ĐT: ${shopPhoneDisplay}` : '', shopAddressDisplay]
+                              {[shopAddressDisplay]
                                 .filter(Boolean)
                                 .join(' • ')}
                             </p>
@@ -1330,9 +1329,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         {shopNameDisplay}
                       </p>
                       <p className="text-[13px] font-bold uppercase">BIÊN NHẬN BÁN HÀNG</p>
-                      {shopPhoneDisplay && (
-                        <p className="text-[11px] text-[#334155]">Hotline: {shopPhoneDisplay}</p>
-                      )}
                       {shopAddressDisplay && (
                         <p className="text-[11px] text-[#334155]">{shopAddressDisplay}</p>
                       )}
@@ -1692,7 +1688,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div className="text-center pb-2 border-b border-dashed border-[#0f172a]">
                       <p className="font-black text-[13px] uppercase">{shopNameDisplay}</p>
                       <p className="font-bold text-[11px] uppercase">BIÊN NHẬN K58</p>
-                      {shopPhoneDisplay && <p className="text-[10.5px]">ĐT: {shopPhoneDisplay}</p>}
                     </div>
                   )}
                   <div className="space-y-0.5 pb-2 border-b border-dashed border-[#64748b]">
@@ -1730,7 +1725,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div className="text-center pb-3 border-b-2 border-dashed border-[#0f172a]">
                       <p className="text-[22px] font-black uppercase">{shopNameDisplay}</p>
                       <p className="text-[16px] font-extrabold uppercase">PHIẾU BÀN GIAO MÁY</p>
-                      {shopPhoneDisplay && <p className="font-bold">ĐT: {shopPhoneDisplay}</p>}
                     </div>
                   )}
                   <div className="grid grid-cols-[1fr_auto] gap-2 border-b border-dashed border-[#64748b] pb-2">
@@ -1769,7 +1763,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#111827]">
                     <div>
                       <p className="text-[11px] font-black uppercase tracking-wider text-[#b45309]">
-                        {shopNameDisplay} {shopPhoneDisplay ? `· ${shopPhoneDisplay}` : ''}
+                        {shopNameDisplay}
                       </p>
                       <h1 className="text-[18px] font-black uppercase">TEM GIAO HÀNG / THU HỘ</h1>
                     </div>
@@ -2017,7 +2011,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     >
                       <div className="min-w-0">
                         <p className="text-[11px] font-extrabold uppercase tracking-wider opacity-90">
-                          {shopNameDisplay} {shopPhoneDisplay ? `· ĐT ${shopPhoneDisplay}` : ''}
+                          {shopNameDisplay}
                         </p>
                         <h1 className="text-[18px] sm:text-[21px] font-black uppercase leading-tight">
                           {tplMeta.headingText}
