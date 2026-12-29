@@ -61,9 +61,14 @@ assert.ok(mini.includes('productControlsIntent.query === activeTab.query'));
 assert.ok(mini.includes('setProductControlsIntent(null)'));
 assert.ok(mini.includes('dismissedProductControlsQuery !== activeTab.query'));
 
-// Web tab should open with a modest whole-page zoom-out, without shrinking the app chrome.
-assert.ok(manager.includes('DEFAULT_BROWSER_INITIAL_SCALE_PERCENT = 90'));
+// Web tab should use the full device viewport and enlarge page text by 10% without scaling app chrome.
+assert.ok(manager.includes('DEFAULT_BROWSER_INITIAL_SCALE_PERCENT = 100'));
+assert.ok(manager.includes('DEFAULT_BROWSER_TEXT_ZOOM_PERCENT = 110'));
 assert.ok(manager.includes('view.setInitialScale(DEFAULT_BROWSER_INITIAL_SCALE_PERCENT)'));
+assert.ok(manager.includes('settings.setTextZoom(DEFAULT_BROWSER_TEXT_ZOOM_PERCENT)'));
+assert.ok(manager.includes('settings.setUserAgentString(defaultUserAgent)'));
+assert.ok(manager.includes('settings.setUseWideViewPort(!googleMobilePage)'));
+assert.ok(manager.includes('settings.setLoadWithOverviewMode(!googleMobilePage)'));
 assert.ok(manager.includes('persistBrowserVisit(activityRef.get(), url, currentTitle)'));
 assert.ok(manager.includes('row.stateKey = "visits"'));
 assert.ok(manager.includes('NativePayloadCipher.encryptForStore'));
