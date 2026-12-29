@@ -24,6 +24,10 @@ const service = readFileSync(
   'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java',
   'utf8',
 );
+const bridge = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java',
+  'utf8',
+);
 assert.ok(service.includes('extends MediaSessionService'),
   'The Native Media3 playback owner must remain a MediaSessionService.');
 assert.ok(service.includes('new ExoPlayer.Builder(this)'),
