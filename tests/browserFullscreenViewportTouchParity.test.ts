@@ -118,7 +118,7 @@ assert.ok(
   'Queued notification speech must remain queued during search capture and resume after the mic is released.',
 );
 assert.ok(
-  bridge.includes('startNativeSpeechRecognition')
+  browserBridge.includes('startNativeSpeechRecognition')
     && nativeAudioCoordinator.includes('systemRecognitionBridgePendingOrActive')
     && nativeAudioCoordinator.includes('commandMicBusy || micMode === MicMode.COMMAND_LISTENING'),
   'All speech recognition must continue using the single native AudioCoordinator rather than opening a parallel recorder.',
