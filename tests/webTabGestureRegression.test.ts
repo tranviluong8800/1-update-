@@ -11,18 +11,33 @@ const audioManager = readFileSync('src/services/audioTaskManager.ts', 'utf8');
 const audioCoordinator = readFileSync('android/app/src/main/java/com/viluong/ai/business/AudioCoordinator.java', 'utf8');
 const bridgePlugin = readFileSync('android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java', 'utf8');
 const capacitorBridge = readFileSync('src/utils/capacitorBridge.ts', 'utf8');
-assert.match(app, /if \(activeTabRef\.current === 'web'\) \{[\s\S]*?setBottomNavAutoHidden\(false\);[\s\S]*?return;/, 'Web tab must bypass bottom-navigation auto-hide.');
-assert.match(app, /if \(activeTabRef\.current === 'web'\) return;/, 'Web tab must not schedule a timer that hides the seven-tab bar.');
+assert.match(app, /const hideBottomNav = \(\) => \{\s*clearBottomNavIdleTimer\(\);\s*setBottomNavAutoHidden\(true\);\s*\}/,
+  'An upward gesture must be able to hide the seven-tab bar on every tab, including Web.');
+assert.match(app, /const showBottomNav = \(\) => \{\s*clearBottomNavIdleTimer\(\);\s*setBottomNavAutoHidden\(false\);\s*\}/,
+  'A downward gesture must reveal the seven-tab bar and keep it visible until the next upward gesture.');
+assert.match(app, /if \(activeTabRef\.current === 'web'\) return;/,
+  'The timed reveal used on other tabs must not auto-hide the bar while browsing Web.');
 assert.match(app, /vl-native-web-tab-swipe/, 'React must receive native WebView horizontal swipe events.');
 assert.match(app, /handleSelectTab\(tabs\[nextIndex\]\.id\)/, 'Native swipes must use the existing seven-tab router.');
 assert.match(browser, /Math\.abs\(dx\) >= 96f \* density\s*&& Math\.abs\(dx\) > Math\.abs\(dy\) \* 1\.6f/, 'Native browser tab swipes must require a deliberate 96dp horizontal gesture.');
-assert.match(browser, /final float edgeZone = 76f \* density/, 'Native browser tab swipes must start only in narrow safe edge rails.');
-assert.match(browser, /if \(leftSafeRail && dx > 0f\)/, 'A left-edge rightward swipe must be routed to browser Back.');
-assert.match(browser, /else if \(!browserFullscreenMode\)/, 'Native WebView must never dispatch app tab swipes while browser fullscreen is active.');
+assert.match(browser, /final float edgeZone = 76f \* density/, 'The left safe rail remains reserved for browser Back.');
+assert.match(browser, /final boolean withinSafeGestureArea = tabSwipeStartX >= edgeGuard\s*&& tabSwipeStartX <= width - edgeGuard/,
+  'Native WebView tab swipes must work across the content width outside Android system edges.');
+assert.match(browser, /if \(leftSafeRail && dx > 0f\)/, 'A left-edge rightward swipe must remain browser Back.');
+assert.match(browser, /else if \(!browserFullscreenMode\)/, 'Native WebView must not switch app tabs while browser fullscreen is active.');
 assert.match(browser, /dispatchBrowserEdgeBack\(\)/, 'Native browser must send safe-edge Back gestures to React.');
+assert.match(browser, /dispatchAppTabSwipe\(dx\)/, 'Native WebView must forward horizontal swipes to the existing app-tab router.');
+assert.match(browser, /dispatchBrowserVerticalSwipe\(dy < 0f \? "up" : "down"\)/,
+  'Native WebView must forward upward and downward touch gestures to control the seven-tab bar.');
+assert.match(miniBrowser, /payload\.event === 'browser_vertical_swipe'[\s\S]*?onContentSwipeRef\.current\?\.\(payload\.direction\)/,
+  'The native WebView vertical direction must be delivered to the app navigation controller.');
+assert.match(miniBrowser, /payload\.event === 'tab_swipe'[\s\S]*?vl-native-web-tab-swipe/,
+  'The native WebView horizontal direction must continue to reach the app-tab router.');
 assert.match(app, /TAB_SWIPE_THRESHOLD_PX = 96/, 'React tab paging must require a 96px swipe.');
-assert.match(app, /TAB_SWIPE_EDGE_ZONE_PX = 104/, 'React tab paging must be restricted to safe edge rails.');
-assert.match(app, /!inLeftSafeRail && !inRightSafeRail/, 'React must ignore horizontal gestures that start in the page center.');
+assert.match(app, /const inSafeGestureArea = touch\.clientX >= SYSTEM_EDGE_GUARD_PX\s*&& touch\.clientX <= viewportWidth - SYSTEM_EDGE_GUARD_PX/,
+  'React tab paging must work across the content area while preserving Android outer system gesture edges.');
+assert.doesNotMatch(app, /TAB_SWIPE_EDGE_ZONE_PX|!inLeftSafeRail && !inRightSafeRail/,
+  'App tab paging must not be restricted to two narrow edge rails.');
 assert.match(app, /activeTabRef\.current === 'web' && webBrowserFullScreen/, 'The app-level pager must be disabled in Web fullscreen.');
 assert.match(bridgePlugin, /setEmbeddedBrowserFullscreen/, 'Native bridge must accept Web fullscreen gesture ownership.');
 assert.match(capacitorBridge, /nativeSetEmbeddedBrowserFullscreen/, 'React must synchronize Web fullscreen state to native.');
