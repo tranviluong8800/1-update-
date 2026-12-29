@@ -506,6 +506,7 @@ export interface ViLuongBridgePlugin {
     fileName: string;
     base64: string;
     mimeType?: string;
+    collection?: 'downloads' | 'images';
   }) => Promise<{ saved: boolean; path?: string; error?: string }>;
   downloadDirectMediaUrl: (options: { url: string; fileName: string; mediaType?: 'image' | 'media'; referer?: string }) => Promise<{ started: boolean; downloadId?: number; fileName?: string; error?: string }>;
   sendMediaUrlToExternalDownloader?: (options: { url: string; mediaType: 'audio' | 'video' }) => Promise<{ opened: boolean; target?: string; error?: string }>; 
