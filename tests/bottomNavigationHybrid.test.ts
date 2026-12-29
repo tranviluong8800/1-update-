@@ -39,3 +39,15 @@ assert.doesNotMatch(app, /vl-bottom-nav-reserved-hidden/,
   'Hiding the dock must not resize the shared content viewport and trigger layout reflow.');
 
 console.log('Directional 7-tab navigation behavior: upward hides, downward reveals persistently, native WebView gestures wired.');
+
+
+const videoCss = readFileSync('src/index.css', 'utf8');
+const webTab = readFileSync('src/components/TabWeb.tsx', 'utf8');
+assert.doesNotMatch(videoCss, /@media \(orientation: portrait\)\s*\{\s*\.vl-video-fullscreen-shell \.vl-video-fullscreen-host > iframe\s*\{\s*width: 100% !important;\s*height: 100% !important;/,
+  'Portrait orientation must not override the selected fullscreen fit/fill/original video aspect mode.');
+assert.match(videoCss, /\.vl-video-fullscreen-stage\[data-video-display="fit"\]/,
+  'Fullscreen fit mode must keep its own aspect-ratio sizing rules after orientation changes.');
+assert.match(webTab, /layer\.addEventListener\('touchstart', onStart, \{ passive: false \}\)/,
+  'Fullscreen touch gestures must be handled by the non-passive touch listener on the gesture layer.');
+assert.match(webTab, /if \(!videoFullscreenRef\.current \|\| event\.changedTouches\.length !== 1\) return;/,
+  'Touch seeking must only capture a single-finger gesture while fullscreen is active.');
