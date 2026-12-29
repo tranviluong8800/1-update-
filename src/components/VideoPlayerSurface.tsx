@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { computeVideoViewportInsets } from '../utils/videoFullscreenViewport';
 import {
+  isNativeAndroid,
   nativeSetImmersiveVideoMode,
   nativeSetVideoOrientation,
   nativeSetVideoScreenBrightness,
@@ -135,13 +136,21 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         const root = document.documentElement;
         const layoutWidth = window.innerWidth || root.clientWidth;
         const layoutHeight = window.innerHeight || root.clientHeight;
-        const insets = computeVideoViewportInsets(
-          layoutWidth,
-          layoutHeight,
-          visualViewport
-            ? { width: visualViewport.width, height: visualViewport.height, offsetLeft: visualViewport.offsetLeft, offsetTop: visualViewport.offsetTop }
-            : null,
-        );
+        // Android fullscreen is already made immersive by the native window.
+        // WebView's VisualViewport can continue reporting the pre-immersive
+        // safe rectangle (or stale offsets) after rotation; applying those
+        // insets here shrinks the portal and the separately-positioned native
+        // YouTube WebView, producing a large black band. Use the full layout
+        // viewport on Android and retain VisualViewport handling in browsers.
+        const insets = isNativeAndroid()
+          ? { left: 0, top: 0, right: 0, bottom: 0 }
+          : computeVideoViewportInsets(
+              layoutWidth,
+              layoutHeight,
+              visualViewport
+                ? { width: visualViewport.width, height: visualViewport.height, offsetLeft: visualViewport.offsetLeft, offsetTop: visualViewport.offsetTop }
+                : null,
+            );
         portalHost.style.left = `${insets.left}px`;
         portalHost.style.top = `${insets.top}px`;
         portalHost.style.right = `${insets.right}px`;
