@@ -21,6 +21,7 @@ import { getGoogleAccessToken, saveGoogleAccessToken } from './googleAuth';
 import { isNativeAndroid, nativeGoogleDriveRequest } from '../utils/capacitorBridge';
 import { assertNativeBusinessRecordArrays } from '../utils/businessDataValidation';
 import { ClassificationConfig } from './classificationStore';
+import { CustomerInquiryRecord, loadCustomerInquiries, saveCustomerInquiries } from '../utils/customerInquiryStore';
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -42,6 +43,7 @@ export interface LocalDatabaseSnapshot {
   notifications?: NotificationItem[];
   notificationLogs?: NotificationLogEntry[];
   proactiveSuggestions?: ProactiveNotifSuggestion[];
+  customerInquiries?: CustomerInquiryRecord[];
   chatMessages?: ChatMessage[];
   learnedHabits?: LearnedHabits | null;
   clearedHabitKeys?: string[];
@@ -202,6 +204,7 @@ export function collectLocalDatabase(): LocalDatabaseSnapshot {
     notifications: safeJsonParse<NotificationItem[] | undefined>(localStorage.getItem('vl_notifications'), undefined),
     notificationLogs: safeJsonParse<NotificationLogEntry[]>(localStorage.getItem('vl_notification_logs'), []),
     proactiveSuggestions: loadProactiveSuggestions(),
+    customerInquiries: loadCustomerInquiries(),
     chatMessages: safeJsonParse<ChatMessage[] | undefined>(localStorage.getItem('vl_chat_messages'), undefined),
     learnedHabits: safeJsonParse<LearnedHabits | null | undefined>(localStorage.getItem('vl_learned_habits'), null),
     clearedHabitKeys: safeJsonParse<string[] | undefined>(localStorage.getItem('vl_cleared_habit_keys'), []),
@@ -935,6 +938,9 @@ export function overwriteLocalDatabase(snapshot: LocalDatabaseSnapshot): LocalDa
   }
   if (snapshot.proactiveSuggestions !== undefined) {
     saveProactiveSuggestions(snapshot.proactiveSuggestions);
+  }
+  if (snapshot.customerInquiries !== undefined) {
+    saveCustomerInquiries(snapshot.customerInquiries);
   }
   if (snapshot.chatMessages) {
     localStorage.setItem('vl_chat_messages', JSON.stringify(snapshot.chatMessages));
