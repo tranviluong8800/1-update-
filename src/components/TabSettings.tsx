@@ -151,6 +151,7 @@ import { FilePrintModal } from './FilePrintModal';
 import { GoogleDriveSyncPanel } from './GoogleDriveSyncPanel';
 import { Icon3D } from './Icon3D';
 import { LiquidToggle } from './LiquidControls';
+import { downloadOfflineKnowledgePack, getInstalledKnowledgePacks, OFFLINE_KNOWLEDGE_PACKS } from '../services/offlineKnowledgeEngine';
 
 interface AiProviderStatusItem {
   id: string;
@@ -227,6 +228,50 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
   onRefreshAdaptiveVoiceDiagnostics,
 }) => {
   const [aiHealth, setAiHealth] = useState<LiveAiStatusSnapshot>(() => getLastLiveAiStatus());
+  const [knowledgeLibraryOpen, setKnowledgeLibraryOpen] = useState(false);
+  const [knowledgeInstalled, setKnowledgeInstalled] = useState<Record<string, number>>({});
+  const [knowledgeBusy, setKnowledgeBusy] = useState<string | null>(null);
+  const [knowledgeMessage, setKnowledgeMessage] = useState('');
+  const refreshKnowledgeLibrary = useCallback(async () => {
+    const installed = await getInstalledKnowledgePacks();
+    setKnowledgeInstalled(Object.fromEntries(Object.entries(installed).map(([id, pack]) => [id, pack.version])));
+  }, []);
+  useEffect(() => {
+    if (knowledgeLibraryOpen) void refreshKnowledgeLibrary();
+  }, [knowledgeLibraryOpen, refreshKnowledgeLibrary]);
+  const handleDownloadKnowledgePack = async (packId: string) => {
+    const pack = OFFLINE_KNOWLEDGE_PACKS.find((item) => item.id === packId);
+    if (!pack || knowledgeBusy) return;
+    setKnowledgeBusy(packId);
+    setKnowledgeMessage(`Đang tải ${pack.title}...`);
+    try {
+      const downloaded = await downloadOfflineKnowledgePack(pack);
+      await refreshKnowledgeLibrary();
+      setKnowledgeMessage(`Đã tải ${downloaded.title}: ${downloaded.entries.length} mục kiến thức. Có thể tra cứu offline.`);
+    } catch (error) {
+      setKnowledgeMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setKnowledgeBusy(null);
+    }
+  };
+  const handleDownloadAllKnowledge = async () => {
+    if (knowledgeBusy) return;
+    setKnowledgeBusy('all');
+    let completed = 0;
+    let failed = 0;
+    for (const pack of OFFLINE_KNOWLEDGE_PACKS) {
+      try {
+        await downloadOfflineKnowledgePack(pack);
+        completed += 1;
+        setKnowledgeMessage(`Đã tải ${completed}/${OFFLINE_KNOWLEDGE_PACKS.length} gói: ${pack.title}`);
+      } catch {
+        failed += 1;
+      }
+    }
+    await refreshKnowledgeLibrary();
+    setKnowledgeMessage(`Hoàn tất: tải được ${completed} gói, lỗi ${failed} gói. Dữ liệu cũ của các gói lỗi vẫn được giữ.`);
+    setKnowledgeBusy(null);
+  };
   const [nativeMigrationStatus, setNativeMigrationStatus] = useState<NativeSnapshotResult | null>(null);
   const [nativeMigrationLoading, setNativeMigrationLoading] = useState(false);
   const [nativeMigrationError, setNativeMigrationError] = useState('');
@@ -2432,6 +2477,66 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Offline knowledge library, kept separate from the business Room database */}
+      <div id="settings-offline-knowledge" className="app-card p-4 space-y-3 settings-glass-card border border-sky-300/40">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Icon3D name="assistant" size={42} />
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold">Thư viện kiến thức AI offline</h2>
+              <p className="text-xs app-text-muted">Tải thêm kiến thức cho Trợ lý giọng nói / văn bản. Dữ liệu lưu riêng trên máy, không đụng dữ liệu đơn hàng.</p>
+            </div>
+          </div>
+          <button type="button" onClick={() => setKnowledgeLibraryOpen((open) => !open)} className="btn-glass-3d min-h-[38px] px-3.5 text-xs font-extrabold cursor-pointer">
+            {knowledgeLibraryOpen ? 'Đóng thư viện' : 'Mở thư viện / Cập nhật'}
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="rounded-lg px-2.5 py-1 bg-sky-500/10 border border-sky-400/40 font-bold">20 nhóm kiến thức</span>
+          <span className="rounded-lg px-2.5 py-1 bg-violet-500/10 border border-violet-400/40 font-bold">Chuyên sâu giày da · ba lô · túi xách</span>
+          <span className="rounded-lg px-2.5 py-1 bg-emerald-500/10 border border-emerald-400/40 font-bold">{Object.keys(knowledgeInstalled).length}/{OFFLINE_KNOWLEDGE_PACKS.length} gói đã tải</span>
+        </div>
+        {knowledgeLibraryOpen && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={knowledgeBusy !== null} onClick={() => void handleDownloadAllKnowledge()} className="btn-glass-3d min-h-[38px] px-3.5 text-xs font-extrabold cursor-pointer disabled:opacity-50">
+                <Download className="w-3.5 h-3.5 inline mr-1" />{knowledgeBusy === 'all' ? 'Đang tải toàn bộ...' : 'Tải toàn bộ kiến thức'}
+              </button>
+              <button type="button" disabled={knowledgeBusy !== null} onClick={() => void refreshKnowledgeLibrary()} className="btn-glass-secondary min-h-[38px] px-3 text-xs font-bold cursor-pointer disabled:opacity-50">
+                <RefreshCw className="w-3.5 h-3.5 inline mr-1" />Kiểm tra trạng thái
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {OFFLINE_KNOWLEDGE_PACKS.map((pack) => {
+                const installedVersion = knowledgeInstalled[pack.id];
+                const isBusy = knowledgeBusy === pack.id || knowledgeBusy === 'all';
+                return (
+                  <div key={pack.id} className="rounded-xl border border-white/60 dark:border-white/10 bg-white/55 dark:bg-slate-900/35 p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold">{pack.title}</p>
+                        <p className="text-[10px] app-text-muted">{pack.description}</p>
+                      </div>
+                      <span className={installedVersion ? 'text-[10px] font-bold text-emerald-700 dark:text-emerald-300' : 'text-[10px] font-bold app-text-muted'}>
+                        {installedVersion ? `Đã tải v${installedVersion}` : 'Chưa tải'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] app-text-muted">{pack.entryCount} mục · {pack.domain}</span>
+                      <button type="button" disabled={knowledgeBusy !== null} onClick={() => void handleDownloadKnowledgePack(pack.id)} className="btn-glass-secondary min-h-[30px] px-2.5 text-[10px] font-extrabold cursor-pointer disabled:opacity-50">
+                        {isBusy ? 'Đang tải...' : installedVersion ? 'Cập nhật' : 'Tải về'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {knowledgeMessage && <p className="text-[11px] font-bold app-text-muted rounded-xl bg-white/50 dark:bg-white/5 p-3">{knowledgeMessage}</p>}
+            <p className="text-[10px] app-text-muted">Chỉ gói tải thành công mới được thay thế bản cũ. Khi mất mạng, trợ lý tìm trong các gói đã tải; dữ liệu thời gian thực vẫn cần Internet.</p>
+          </div>
+        )}
       </div>
 
       {/* Row 2: Audio Volume Sliders + TTS Voice Personas */}
