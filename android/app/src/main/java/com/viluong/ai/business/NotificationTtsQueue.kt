@@ -143,6 +143,12 @@ object NotificationTtsQueue {
     @JvmStatic
     fun isSpeaking(): Boolean = speaking
 
+    @JvmStatic
+    fun isInitialized(): Boolean = initialized
+
+    @JvmStatic
+    fun isInitializing(): Boolean = initializing
+
     /** True while notification TTS is audible or its final audio tail may still reach the mic. */
     @JvmStatic
     fun isSpeakingOrEchoCooldown(): Boolean =
