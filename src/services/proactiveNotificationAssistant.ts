@@ -216,24 +216,24 @@ function detectBankLabel(appName: string, packageName: string, normAll: string):
 }
 
 function extractBankPayerName(rawMessage: string): string | undefined {
-  const text = String(rawMessage || '').replace(/\\s+/g, ' ').trim();
-  const match = text.match(/(?:nguoi chuyen|ten nguoi chuyen|khach hang|chu tai khoan chuyen|from|sender)\\s*[:：-]\\s*([A-ZÀ-ỸĐ][A-ZÀ-ỸĐa-zà-ỹđ .'-]{2,48})/i);
+  const text = String(rawMessage || '').replace(/\s+/g, ' ').trim();
+  const match = text.match(/(?:nguoi chuyen|ten nguoi chuyen|khach hang|chu tai khoan chuyen|from|sender)\s*[:：-]\\s*([A-ZÀ-ỸĐ][A-ZÀ-ỸĐa-zà-ỹđ .'-]{2,48})/i);
   if (!match?.[1]) return undefined;
-  const name = match[1].split(/\\b(?:ND|noi dung|stk|tai khoan|so tien|so du|chuyen khoan|ghi co)\\b/i)[0].trim().replace(/[.,;:-]+$/, '');
+  const name = match[1].split(/\b(?:ND|noi dung|stk|tai khoan|so tien|so du|chuyen khoan|ghi co)\\b/i)[0].trim().replace(/[.,;:-]+$/, '');
   return name.length >= 3 ? name : undefined;
 }
 
 function normalizeIdentityPhone(value: string | undefined): string {
-  const digits = String(value || '').replace(/\\D/g, '');
+  const digits = String(value || '').replace(/\D/g, '');
   if (digits.startsWith('84') && digits.length >= 10) return `0${digits.slice(2)}`;
   return digits;
 }
 
 function normalizeIdentityName(value: string | undefined): string {
   return normalizeAsciiLower(String(value || ''))
-    .replace(/^(anh|chi|co|chu|bac|em)\\s+/, '')
+    .replace(/^(anh|chi|co|chu|bac|em)\s+/, '')
     .replace(/[^a-z0-9 ]/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -330,7 +330,7 @@ export function mergeProactiveSuggestion(
     amount: candidate.extracted.amount,
     fingerprint: candidate.fingerprint,
     kind: candidate.group,
-  }];
+  }]).slice(-40);
   const isPayment = candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt' ||
     previous.group === 'bank_transfer' || previous.group === 'deposit_debt';
   const paymentEvents = nextEvidence.filter((entry) => entry.kind === 'bank_transfer' && typeof entry.amount === 'number');
