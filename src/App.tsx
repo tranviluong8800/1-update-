@@ -2916,29 +2916,26 @@ export default function App() {
             return;
           }
 
-          if (!isSensitiveBusinessQuery(cmd)) {
-            const safeReply = getSafeLockScreenAnswer(cmd);
-            if (safeReply) {
-              speakVietnamese(safeReply, {
+          if (isSensitiveBusinessQuery(cmd)) {
+            speakVietnamese(
+              'Để xem hoặc thay đổi đơn hàng, khách hàng, tin nhắn hay tiền bạc, anh mở khóa màn hình trước giúp em nhé.',
+              {
                 volume: settings.assistantVolume,
                 persona: settings.voicePersona,
                 enabled: settings.assistantEnabled,
                 interrupt: true,
                 channel: 'assistant',
-              });
-              return;
-            }
+              },
+            );
+            return;
           }
-          const warn = isSensitiveBusinessQuery(cmd)
-            ? 'Để xem đơn hàng, tin nhắn hoặc tiền bạc, anh mở khóa màn hình trước giúp em nhé.'
-            : 'Để thực hiện thao tác này, anh mở khóa màn hình trước giúp em nhé.';
-          speakVietnamese(warn, {
-            volume: settings.assistantVolume,
-            persona: settings.voicePersona,
-            enabled: settings.assistantEnabled,
-            interrupt: true,
-            channel: 'assistant',
-          });
+
+          // Keep the business-data shield in place, but do not turn it into a
+          // blanket command blocker. Safe requests (web search, media, weather,
+          // general questions and other assistant tasks) must reach the existing
+          // TabAssistant engine while keyguard remains active.
+          setPendingAssistantCommand(cmd);
+          setActiveTab('assistant');
           return;
         }
 
