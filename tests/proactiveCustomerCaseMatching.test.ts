@@ -48,6 +48,17 @@ const chat = analyzeNotificationForProactivePrompt({
 assert.ok(chat, 'A machine inquiry from Zalo must produce a customer case.');
 assert.equal(chat.group, 'customer_inquiry', 'An inquiry to buy a machine must not be mistaken for a received deposit.');
 assert.equal(chat.extracted.phone, '0912345678', 'A phone number in a chat notification must be extracted.');
+const shortInquiry = analyzeNotificationForProactivePrompt({
+  id: 'zalo-short-inquiry',
+  packageName: 'com.zing.zalo',
+  appName: 'Zalo',
+  sender: 'Tran Van B',
+  message: 'Mua may may 1 kim.',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], settings);
+assert.equal(shortInquiry?.group, 'customer_inquiry', 'A short notification saying "mua may" must be classified as a machine inquiry, not a generic unread message.');
+
 
 const bank = analyzeNotificationForProactivePrompt(bankNotification('coc may', 'bank-2'), [], settings);
 assert.ok(bank, 'A bank payment suggestion must be created.');
