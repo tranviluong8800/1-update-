@@ -162,6 +162,17 @@ assert.ok(repeatWorker.includes('PeriodicWorkRequest.Builder')
   && repeatWorker.includes('KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED')
   && repeatWorker.includes('enqueueAssistantSpeech'),
   'Native WorkManager must repeat notification and shared-coordinator voice reminders every 15 minutes only while opted in.');
+assert.ok(historyUi.includes('respectDeviceDoNotDisturb')
+  && historyUi.includes('Tôn trọng giờ Không làm phiền')
+  && app.includes('entry.dndSuppressedAtArrival')
+  && listenerNative.includes('dndSuppressedAtArrival')
+  && listenerNative.includes('KEY_RESPECT_DEVICE_DND')
+  && repeatWorker.includes('isDeviceInDoNotDisturb'),
+  'DND-respect must suppress reminders for events arriving during quiet mode without replaying them later.');
+assert.ok(proactiveAssistant.includes('Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn')
+  && proactiveAssistant.includes('Trợ lý AI Vĩ Lương Business phát hiện anh có cuộc gọi nhỡ')
+  && listenerNative.includes('resolvePhoneContactName'),
+  'Reminder speech must identify the app/sender and resolve phone contacts when permission is available.');
 assert.ok(historyUi.includes("onClick={() => void handleScanReminderApps()}")
   && historyUi.includes("src={app.iconBase64}")
   && historyUi.includes("profileLabel")
