@@ -6425,11 +6425,19 @@ export default function App() {
                   primary: true,
                   onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
                 }]
-              : []),
-            {
-              label: 'Lưu khách & Nhắc',
-              onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
-            },
+              : savedSuggestion.group === 'unanswered_message'
+                ? [{
+                    label: 'Đã trả lời',
+                    primary: true,
+                    onClick: () => handleMarkProactiveMessageReplied(savedSuggestion.id),
+                  }, {
+                    label: 'Nhắc lại sau',
+                    onClick: () => handleDeferProactiveSuggestion(savedSuggestion.id),
+                  }]
+                : [{
+                    label: 'Lưu khách & Nhắc',
+                    onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
+                  }]),
             {
               label: 'Xem gốc',
               onClick: () => setViewingProactiveOriginal(savedSuggestion),
@@ -6677,11 +6685,20 @@ export default function App() {
                   primary: true,
                   onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
                 }]
-              : [{
-                  label: 'Lưu khách & Nhắc',
-                  primary: true,
-                  onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
-                }]),
+              : savedSuggestion.group === 'unanswered_message'
+                ? [{
+                    label: 'Đã trả lời',
+                    primary: true,
+                    onClick: () => handleMarkProactiveMessageReplied(savedSuggestion.id),
+                  }, {
+                    label: 'Nhắc lại sau',
+                    onClick: () => handleDeferProactiveSuggestion(savedSuggestion.id),
+                  }]
+                : [{
+                    label: 'Lưu khách & Nhắc',
+                    primary: true,
+                    onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
+                  }]),
             {
               label: 'Không',
               onClick: () => handleDismissProactiveSuggestion(savedSuggestion.id),
