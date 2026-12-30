@@ -603,15 +603,26 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                         {sug.extracted.phone && (
                           <span className="font-mono">{sug.extracted.phone}</span>
                         )}
-                        {typeof sug.extracted.amount === 'number' &&
-                          sug.extracted.amount > 0 && (
+                        {typeof (sug.extracted.totalReceivedAmount || sug.extracted.amount) === 'number' &&
+                          (sug.extracted.totalReceivedAmount || sug.extracted.amount || 0) > 0 && (
                             <span>
-                              Số tiền:{' '}
+                              {sug.group === 'bank_transfer' ? 'Ngân hàng báo Có:' : 'Số tiền được nhắc:'}{' '}
                               <strong className="font-mono text-emerald-700 dark:text-emerald-300">
-                                {formatVND(sug.extracted.amount)}
+                                {formatVND(sug.extracted.totalReceivedAmount || sug.extracted.amount || 0)}
                               </strong>
                             </span>
                           )}
+                        {(sug.relatedEvidence?.length || 0) > 1 && (
+                          <span className="text-indigo-600 dark:text-indigo-300">
+                            Đã gom {sug.relatedEvidence?.length} thông báo
+                            {sug.matchedBy ? ` · khớp theo ${sug.matchedBy === 'phone' ? 'số điện thoại' : sug.matchedBy === 'customer_name' ? 'tên khách' : 'tài khoản chat'}` : ''}
+                          </span>
+                        )}
+                        {sug.possibleDuplicate && (
+                          <span className="text-amber-600 dark:text-amber-300">
+                            Có thể trùng giao dịch · cần kiểm tra
+                          </span>
+                        )}
                         {sug.extracted.productName && (
                           <span>
                             Sản phẩm:{' '}
