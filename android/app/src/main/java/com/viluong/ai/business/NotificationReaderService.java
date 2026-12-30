@@ -1983,6 +1983,11 @@ public class NotificationReaderService extends NotificationListenerService {
                 )
 
                 .apply();
+        if (!enabled) {
+            WorkManager.getInstance(context).cancelAllWorkByTag(
+                    UnansweredMessageReminderWorker.WORK_TAG
+            );
+        }
     }
 
     public static void setProactiveAssistantGroupsEnabled(
