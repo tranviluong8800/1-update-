@@ -3734,9 +3734,12 @@ public class ViLuongBridgePlugin extends Plugin {
         int quietEnd = call.getInt("quietEndHour", 7);
         boolean bankTransferEnabled = call.getBoolean("bankTransferEnabled", true);
         boolean depositDebtEnabled = call.getBoolean("depositDebtEnabled", true);
+        boolean missedCallEnabled = call.getBoolean("missedCallEnabled", true);
+        boolean unansweredMessageEnabled = call.getBoolean("unansweredMessageEnabled", true);
+        String messagePackagesCsv = call.getString("messagePackagesCsv", "com.zing.zalo,com.facebook.orca,com.facebook.mlite,com.google.android.apps.messaging");
         NotificationReaderService.setProactiveAssistantEnabled(getContext(), enabled, voiceEnabled, quietEnabled, quietStart, quietEnd);
-        NotificationReaderService.setProactiveAssistantGroupsEnabled(getContext(), bankTransferEnabled, depositDebtEnabled);
-        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); call.resolve(result);
+        NotificationReaderService.setProactiveAssistantGroupsEnabled(getContext(), bankTransferEnabled, depositDebtEnabled, missedCallEnabled, unansweredMessageEnabled, messagePackagesCsv);
+        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); result.put("missedCallEnabled", missedCallEnabled); result.put("unansweredMessageEnabled", unansweredMessageEnabled); call.resolve(result);
     }
 
     @PluginMethod
