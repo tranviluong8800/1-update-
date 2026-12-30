@@ -83,6 +83,12 @@ public class MainActivity extends BridgeActivity {
     public boolean isVideoFullscreenWindowActive() {
         return videoFullscreenWindowActive;
     }
+
+    /** Includes Chromium WebView custom-view fullscreen, not only the native Media3 player. */
+    private boolean isAnyVideoFullscreenActive() {
+        return videoFullscreenWindowActive
+            || EmbeddedBrowserManager.getInstance().isCustomViewFullscreenActive();
+    }
     // Restore the device's previous cutout policy after video fullscreen exits.
     // -1 means this Activity has not acquired the fullscreen cutout override.
     private int savedVideoCutoutMode = -1;
@@ -232,7 +238,7 @@ public class MainActivity extends BridgeActivity {
                     final View restoreDecor = decor;
                     final View restoreContent = content;
                     Runnable restoreInsets = () -> {
-                        if (videoFullscreenWindowActive || isFinishing() || isDestroyed()) return;
+                        if (isAnyVideoFullscreenActive() || isFinishing() || isDestroyed()) return;
                         if (restoreDecor != null) ViewCompat.requestApplyInsets(restoreDecor);
                         if (restoreContent != null) ViewCompat.requestApplyInsets(restoreContent);
                     };
@@ -433,7 +439,7 @@ public class MainActivity extends BridgeActivity {
             String statusHex = prefs.getString(KEY_STATUS_BAR_COLOR, DEFAULT_STATUS_BAR_HEX);
             String navHex = prefs.getString(KEY_NAV_BAR_COLOR, DEFAULT_NAV_BAR_HEX);
             boolean darkIcons = prefs.getBoolean(KEY_DARK_ICONS, true);
-            if (videoFullscreenWindowActive) {
+            if (isAnyVideoFullscreenActive()) {
                 Window window = getWindow();
                 if (window != null) window.getDecorView().setBackgroundColor(Color.BLACK);
                 View content = findViewById(android.R.id.content);
@@ -458,7 +464,7 @@ public class MainActivity extends BridgeActivity {
      * to translate them into the WebView's own viewport coordinate space.
      */
     private void publishMagicCutoutMetrics(WindowInsetsCompat insets) {
-        if (insets == null || videoFullscreenWindowActive) return;
+        if (insets == null || isAnyVideoFullscreenActive()) return;
         try {
             android.webkit.WebView webView =
                 getBridge() != null ? getBridge().getWebView() : null;
@@ -597,7 +603,7 @@ public class MainActivity extends BridgeActivity {
                 ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, windowInsets) -> {
                     lastWindowInsets = windowInsets;
                     publishMagicCutoutMetrics(windowInsets);
-                    if (videoFullscreenWindowActive) {
+                    if (isAnyVideoFullscreenActive()) {
                         Insets cutoutInsets = windowInsets.getInsets(
                             WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                         );
@@ -1151,7 +1157,7 @@ public class MainActivity extends BridgeActivity {
         // Re-dispatch insets after Android has resized the decor/WebView so CSS
         // receives the new top/side cutout geometry instead of stale portrait data.
         Runnable refreshViewportInsets = () -> {
-            if (isFinishing() || isDestroyed() || videoFullscreenWindowActive) return;
+            if (isFinishing() || isDestroyed() || isAnyVideoFullscreenActive()) return;
             View content = findViewById(android.R.id.content);
             if (content != null) ViewCompat.requestApplyInsets(content);
             WindowInsetsCompat latest = content != null
