@@ -247,6 +247,11 @@ public final class OfflineKwsEngine {
         addGrammarPhraseVariants(phrases, "okay trợ lý");
         addGrammarPhraseVariants(phrases, "okie trợ lý");
         addGrammarPhraseVariants(phrases, "o ky trợ lý");
+        // The small Vietnamese model can decode the borrowed "OK" as "kê"
+        // and occasionally omit the final "lý". Keep these explicit variants
+        // in the grammar; matching remains start-of-transcript and final-only.
+        addGrammarPhraseVariants(phrases, "kê trợ lý");
+        addGrammarPhraseVariants(phrases, "kê trợ");
         addGrammarPhraseVariants(phrases, "hey vĩ lương");
         addGrammarPhraseVariants(phrases, "hây vĩ lương");
         if (customWakeKey != null && customWakeKey.length() >= 2) {
