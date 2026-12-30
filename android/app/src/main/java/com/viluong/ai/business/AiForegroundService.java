@@ -34,6 +34,7 @@ import org.json.JSONObject;
 
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -129,6 +130,8 @@ public class AiForegroundService extends Service implements SensorEventListener 
     private volatile boolean wakeCheckInProgress = false;
     private Thread audioMonitorThread;
     private final AtomicReference<AudioRecord> activeWakeRecorder = new AtomicReference<>();
+    private static final AtomicLong captureSessionSequence = new AtomicLong(0L);
+    private volatile String lastCaptureStopReason = "Chưa có phiên thu âm";
 
     private SensorManager sensorManager;
     private Sensor proximitySensor;
@@ -580,6 +583,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private void markAudioEngineActiveForCrashGuard() {
+        Log.i(TAG, "AUDIO_CRASH_GUARD_MARK active=true wallTimeMs=" + System.currentTimeMillis()
+            + " uptimeMs=" + android.os.SystemClock.elapsedRealtime()
+            + " monitoring=" + monitoringAudio + " micFgs=" + micFgsActive
+            + " appForeground=" + ViLuongBridgePlugin.isAppInForeground());
         try {
             getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                 .putBoolean(KEY_AUDIO_ENGINE_ACTIVE, true)
@@ -592,6 +599,9 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private void clearAudioEngineActiveCrashGuard() {
+        Log.i(TAG, "AUDIO_CRASH_GUARD_MARK active=false wallTimeMs=" + System.currentTimeMillis()
+            + " uptimeMs=" + android.os.SystemClock.elapsedRealtime()
+            + " stopReason=" + lastCaptureStopReason);
         try {
             getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                 .remove(KEY_AUDIO_ENGINE_ACTIVE)
@@ -602,6 +612,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private void disableAudioRecordEngine(String reason) {
+        lastCaptureStopReason = "hardware_or_runtime_failure: " + (reason != null ? reason : "unknown");
+        Log.e(TAG, "AUDIO_CAPTURE_FAILURE reason=" + lastCaptureStopReason
+            + " wallTimeMs=" + System.currentTimeMillis() + " micFgs=" + micFgsActive
+            + " appForeground=" + ViLuongBridgePlugin.isAppInForeground());
         audioRecordHealthy = false;
         audioRecordDisabled = true;
         monitoringAudio = false;
@@ -656,6 +670,15 @@ public class AiForegroundService extends Service implements SensorEventListener 
     }
 
     private void stopWakeAudioLoopAndReleaseMic() {
+        stopWakeAudioLoopAndReleaseMic("caller_unspecified");
+    }
+
+    private void stopWakeAudioLoopAndReleaseMic(String reason) {
+        lastCaptureStopReason = reason != null ? reason : "caller_unspecified";
+        Log.i(TAG, "AUDIO_CAPTURE_STOP_REQUEST reason=" + lastCaptureStopReason
+            + " monitoring=" + monitoringAudio + " workerAlive=" + (audioMonitorThread != null && audioMonitorThread.isAlive())
+            + " recorderActive=" + (activeWakeRecorder.get() != null)
+            + " micFgs=" + micFgsActive + " appForeground=" + ViLuongBridgePlugin.isAppInForeground());
         monitoringAudio = false;
         audioRecordHealthy = false;
         Thread t = audioMonitorThread;
@@ -1815,6 +1838,16 @@ public class AiForegroundService extends Service implements SensorEventListener 
         throw new IllegalStateException("Không khởi tạo được AudioRecord với VOICE_RECOGNITION/MIC/UNPROCESSED. " + failures);
     }
 
+
+    private String describeWakeCaptureStopReason(boolean locked, AudioCoordinator coordinator) {
+        if (!isWakeWordListeningActive()) return "assistant_disabled_or_mic_paused";
+        if (locked && !lockScreenAssistantEnabled) return "lock_screen_assistant_disabled";
+        if (wakeCheckInProgress) return "speech_recognition_window_requested";
+        if (FloatingBubbleService.isSessionActive()) return "floating_bubble_session_active";
+        if (coordinator != null && coordinator.shouldSuppressWakeAudio()) return "audio_coordinator_suppression_or_tts";
+        return "capture_yield_requested";
+    }
+
     private synchronized void startLowPowerNoiseGateLoop() {
         // Atomic check+claim prevents concurrent config, resume and tile callbacks
         // from opening more than one AudioRecord capture worker.
@@ -1841,6 +1874,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
             return;
         }
         monitoringAudio = true;
+        lastCaptureStopReason = "capture_worker_started";
+        Log.i(TAG, "AUDIO_CAPTURE_WORKER_START micFgs=" + micFgsActive
+            + " appForeground=" + ViLuongBridgePlugin.isAppInForeground()
+            + " locked=" + isDeviceLocked() + " sdk=" + Build.VERSION.SDK_INT);
         audioMonitorThread = new Thread(() -> {
             try {
             // Persist before calling AudioRecord/JNI. If a vendor driver or Vosk
@@ -1875,6 +1912,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     || coordinator.shouldSuppressWakeAudio();
 
                 if (shouldYieldMic) {
+                    captureStopReason = describeWakeCaptureStopReason(locked, coordinator);
                     if (!isWakeWordListeningActive()) {
                         break;
                     }
@@ -1887,12 +1925,18 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 }
 
                 AudioRecord recorder = null;
+                long captureSessionId = captureSessionSequence.incrementAndGet();
+                String captureStopReason = "capture_cycle_finished";
                 boolean triggeredVoiceGate = false;
                 String kwsMatchedTranscript = "";
                 String kwsMatchedRemainder = "";
                 try {
                     recorder = createStartedWakeRecorder(sampleRate, minBuf);
                     activeWakeRecorder.set(recorder);
+                    Log.i(TAG, "AUDIO_CAPTURE_SESSION_OPEN id=" + captureSessionId
+                        + " source=" + audioRecordActiveSource + " micFgs=" + micFgsActive
+                        + " appForeground=" + ViLuongBridgePlugin.isAppInForeground()
+                        + " locked=" + isDeviceLocked() + " thread=" + Thread.currentThread().getName());
 
                     audioRecordHealthy = true;
                     lastAudioRecordError = "";
@@ -1945,6 +1989,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                             || wakeCheckInProgress
                             || FloatingBubbleService.isSessionActive()
                             || coordinator.shouldSuppressWakeAudio()) {
+                            captureStopReason = describeWakeCaptureStopReason(currentLocked, coordinator);
                             break;
                         }
                         int read = recorder.read(buf, 0, buf.length);
@@ -2027,6 +2072,10 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     }
                 } finally {
                     if (recorder != null && activeWakeRecorder.compareAndSet(recorder, null)) {
+                        Log.i(TAG, "AUDIO_CAPTURE_SESSION_CLOSE id=" + captureSessionId
+                            + " reason=" + captureStopReason + " recordingState=" + recorder.getRecordingState()
+                            + " monitoring=" + monitoringAudio + " interrupted=" + Thread.currentThread().isInterrupted()
+                            + " micFgs=" + micFgsActive + " appForeground=" + ViLuongBridgePlugin.isAppInForeground());
                         releaseAudioRecordSafely(recorder);
                     }
                     coordinator.setWakeAudioRecordActive(false);
