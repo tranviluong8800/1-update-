@@ -155,8 +155,8 @@ assert.ok(appTypes.includes('unansweredMessageReminderEnabled?: boolean')
   && bridge.includes('repeatUnansweredMessageReminderEnabled?: boolean')
   && plugin.includes('repeatUnansweredMessageReminderEnabled'),
   'Both reminder controls must persist through settings and the native bridge.');
-assert.ok(repeatWorker.includes('PeriodicWorkRequest.Builder')
-  && repeatWorker.includes('15L, TimeUnit.MINUTES')
+assert.ok(listenerNative.includes('PeriodicWorkRequest.Builder')
+  && listenerNative.includes('15L, TimeUnit.MINUTES')
   && listenerNative.includes('cancelUnansweredMessageReminder')
   && repeatWorker.includes('KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED')
   && repeatWorker.includes('enqueueAssistantSpeech'),
