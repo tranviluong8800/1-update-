@@ -3162,14 +3162,26 @@ export async function nativeSetVideoScreenBrightness(value: number): Promise<voi
   try { await ViLuongBridge.setVideoScreenBrightness({ value: Math.round(value) }); } catch { /* CSS brightness remains as a web fallback */ }
 }
 
-export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<void> {
-  if (!isNativeAndroid() || !ViLuongBridge?.setImmersiveVideoMode) return;
-  try { await ViLuongBridge.setImmersiveVideoMode({ enabled }); } catch { /* browser fullscreen still works */ }
+export async function nativeSetImmersiveVideoMode(enabled: boolean): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  if (!ViLuongBridge?.setImmersiveVideoMode) return false;
+  try {
+    const result = await ViLuongBridge.setImmersiveVideoMode({ enabled });
+    return result?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
-export async function nativeSetVideoOrientation(mode: 'landscape' | 'auto'): Promise<void> {
-  if (!isNativeAndroid() || !ViLuongBridge?.setVideoOrientation) return;
-  try { await ViLuongBridge.setVideoOrientation({ mode }); } catch { /* screen.orientation remains the web fallback */ }
+export async function nativeSetVideoOrientation(mode: 'landscape' | 'auto'): Promise<boolean> {
+  if (!isNativeAndroid()) return true;
+  if (!ViLuongBridge?.setVideoOrientation) return false;
+  try {
+    const result = await ViLuongBridge.setVideoOrientation({ mode });
+    return result?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 export async function nativeOpenWebDownloads(): Promise<{ opened: boolean; error?: string }> {
