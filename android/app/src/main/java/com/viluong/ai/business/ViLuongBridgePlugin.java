@@ -3922,6 +3922,13 @@ public class ViLuongBridgePlugin extends Plugin {
                 AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
                 result.put("audioCoordinatorCreated", coordinator != null);
                 result.put("assistantMicMode", coordinator != null ? coordinator.getMicMode().name() : "NOT_INITIALIZED");
+                JSArray recentMicEvents = new JSArray();
+                if (coordinator != null) {
+                    for (String event : coordinator.getRecentMicDiagnostics()) {
+                        recentMicEvents.put(event);
+                    }
+                }
+                result.put("recentMicEvents", recentMicEvents);
                 result.put("assistantCommandMicBusy", coordinator != null && coordinator.isCommandMicBusy());
                 result.put("assistantSpeechActive", coordinator != null && coordinator.isAssistantSpeechActive());
                 result.put("assistantNativeTtsReady", coordinator != null && coordinator.isTtsReady());
