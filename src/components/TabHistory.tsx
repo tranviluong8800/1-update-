@@ -235,6 +235,13 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                 label={app.label}
               />
             ))}
+            <LiquidCheckbox
+              checked={groupToggles.missed_call !== false}
+              onChange={() => onUpdateSettings({
+                proactiveNotifGroups: { ...groupToggles, missed_call: groupToggles.missed_call === false },
+              })}
+              label="Cuộc gọi nhỡ"
+            />
           </div>
         </div>
 
@@ -245,13 +252,6 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               Nhóm thông báo công việc cần chủ động hỏi:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <LiquidCheckbox
-                checked={groupToggles.missed_call !== false}
-                onChange={() => onUpdateSettings({
-                  proactiveNotifGroups: { ...groupToggles, missed_call: groupToggles.missed_call === false },
-                })}
-                label="Cuộc gọi nhỡ"
-              />
               <LiquidCheckbox
                 checked={groupToggles.unanswered_message !== false}
                 onChange={() => onUpdateSettings({
