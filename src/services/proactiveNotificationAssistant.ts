@@ -373,9 +373,12 @@ export function mergeProactiveSuggestion(
       ? `${customerName || 'Khách hàng'} · ${productName || 'Thanh toán máy'} · ${paymentLabel || (amount ? amount.toLocaleString('vi-VN') + 'đ' : 'Có giao dịch')}`
       : `${customerName || candidate.sender} · ${productName || 'Nội dung trao đổi'} · ${nextEvidence.length} thông báo đã gom`,
     speechPrompt: isPayment
-      ? `Anh Lương ơi, em đã gom thông tin của ${customerName || 'khách hàng'} từ hội thoại và thông báo thanh toán. ${paymentLabel ? `Tổng tiền vào đã đối chiếu: ${paymentLabel}.` : ''} Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
+      ? hasBankEvidence
+        ? `Anh Lương ơi, em đã gom thông tin của ${customerName || 'khách hàng'} từ hội thoại và thông báo ngân hàng. ${paymentLabel ? `Tổng tiền vào đã đối chiếu: ${paymentLabel}.` : ''} Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
+        : `Anh Lương ơi, em đã gom các tin nhắn liên quan đặt cọc hoặc mua máy của ${customerName || 'khách hàng'}. Đây chưa phải xác nhận tiền đã vào ngân hàng. Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
       : candidate.speechPrompt,
     status: previous.status === 'ordered' ? 'ordered' : candidate.status,
+    possibleDuplicate: candidate.possibleDuplicate || previous.possibleDuplicate,
     matchedBy: best.matchedBy,
     relatedEvidence: nextEvidence,
     extracted: {
