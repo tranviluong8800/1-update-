@@ -3831,9 +3831,13 @@ export default function App() {
       const now = new Date();
       const targetHour = settings.autoBackupHour ?? 23;
       const parts = formatBackupDateParts(now);
+      const dailyBackupDue = settings.autoBackupEnabled !== false
+        && settings.lastAutoBackupDate !== parts.dateKey;
+      const historySyncDue = settings.autoSyncNotificationHistory === true
+        && (!settings.lastSyncedAt || formatBackupDateParts(new Date(settings.lastSyncedAt)).dateKey !== parts.dateKey);
       if (
         now.getHours() >= targetHour &&
-        settings.lastAutoBackupDate !== parts.dateKey &&
+        (dailyBackupDue || historySyncDue) &&
         !autoBackupRunningRef.current
       ) {
         handleRunSmartBackup(false, false);
