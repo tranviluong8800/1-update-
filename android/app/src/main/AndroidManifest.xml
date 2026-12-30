@@ -272,6 +272,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Keeps the main Capacitor WebView alive only during an active YouTube iframe session. -->
+        <service
+            android:name=".WebViewMediaKeepAliveService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Dedicated Liquid Glass 3D Floating Assistant Overlay Service -->
         <service
             android:name=".FloatingBubbleService"
