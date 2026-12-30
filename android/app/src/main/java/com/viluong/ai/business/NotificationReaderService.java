@@ -1189,6 +1189,100 @@ public class NotificationReaderService extends NotificationListenerService {
                 || combined.contains("incallui");
     }
 
+    private void postBackgroundProactiveReminder(
+            String packageName,
+            String appName,
+            String sender,
+            String message,
+            boolean missedCall,
+            boolean notificationReaderWillSpeak
+    ) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return;
+        boolean voiceEnabled = prefs.getBoolean(KEY_PROACTIVE_VOICE_ENABLED, true)
+                && !isInProactiveQuietHours(prefs);
+        AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+        boolean appForeground = coordinator != null && coordinator.isAppInForeground();
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        boolean locked = keyguard != null && keyguard.isKeyguardLocked();
+        if (appForeground && !locked) return;
+
+        String cleanSender = sender == null ? "" : sender.trim();
+        String cleanApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
+        String eventType = missedCall ? "missed_call" : "unanswered_message";
+        String dedupeSource = packageName + "|" + eventType + "|" + cleanSender + "|" + (message == null ? "" : message);
+        String dedupeKey = "proactive_bg_" + sha256NotificationContent("", dedupeSource);
+        long now = System.currentTimeMillis();
+        long lastShown = prefs.getLong(dedupeKey, 0L);
+        if (lastShown > 0L && now - lastShown < 10L * 60L * 1000L) return;
+        prefs.edit().putLong(dedupeKey, now).apply();
+
+        String title;
+        String body;
+        String speech;
+        if (missedCall) {
+            title = "Cuộc gọi nhỡ";
+            body = cleanSender.isEmpty() ? cleanApp : cleanSender + " · " + cleanApp;
+            speech = "Anh Lương ơi, anh có cuộc gọi nhỡ"
+                    + (cleanSender.isEmpty() ? "" : " từ " + cleanSender)
+                    + " trên " + cleanApp + ". Anh kiểm tra và gọi lại khi tiện nhé.";
+        } else {
+            title = "Tin nhắn mới · chưa xác nhận đã trả lời";
+            body = (cleanSender.isEmpty() ? cleanApp : cleanSender) + " · " + cleanApp
+                    + ". Mở ứng dụng để kiểm tra.";
+            speech = "Anh Lương ơi, có tin nhắn mới"
+                    + (cleanSender.isEmpty() ? "" : " từ " + cleanSender)
+                    + " trên " + cleanApp
+                    + ". Em chưa thể xác nhận anh đã trả lời hay chưa. Anh kiểm tra giúp em nhé.";
+        }
+
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        PROACTIVE_CHANNEL_ID,
+                        "Nhắc việc chủ động",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                );
+                channel.setDescription("Nhắc tin nhắn cần kiểm tra và cuộc gọi nhỡ");
+                manager.createNotificationChannel(channel);
+            }
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                    this,
+                    Math.abs(dedupeKey.hashCode()),
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
+            );
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, PROACTIVE_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(new Notification.BigTextStyle().bigText(body))
+                    .setContentIntent(pendingIntent)
+                    .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_MESSAGE)
+                    .setOnlyAlertOnce(true);
+            manager.notify(Math.abs(dedupeKey.hashCode()), builder.build());
+        } catch (Throwable error) {
+            Log.w(TAG, "PROACTIVE_BACKGROUND_NOTIFICATION_FAILED", error);
+        }
+
+        // Reuse the existing shared AudioCoordinator/TTS. Never create another
+        // TTS engine, take the microphone, or interrupt Media3. If Notification
+        // Reader already owns this event, it remains the only speech source.
+        if (voiceEnabled && !notificationReaderWillSpeak) {
+            AudioCoordinator audio = coordinator != null
+                    ? coordinator
+                    : AudioCoordinator.getInstance(getApplicationContext());
+            audio.enqueueAssistantSpeech(speech, false, "proactive-bg-" + Math.abs(dedupeKey.hashCode()), null);
+        }
+    }
+
     private boolean isMissedCallNotification(
             String pkg, String appName, String sender, String message
     ) {
@@ -2259,6 +2353,13 @@ public class NotificationReaderService extends NotificationListenerService {
                 logLine,
                 spoken
         );
+
+        if (missedCallNotification || proactiveMessageNotification) {
+            postBackgroundProactiveReminder(
+                    pkg, cleanApp, cleanSender, cleanMsg,
+                    missedCallNotification, willSpeakNative
+            );
+        }
 
         // Notification Reader only speaks the selected notification text.
         // It does not ask to create orders or launch the Assistant Work bubble.
