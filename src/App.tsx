@@ -6734,7 +6734,7 @@ export default function App() {
 
       const isMachinePayment =
         finalSuggestion.group === 'bank_transfer' || finalSuggestion.group === 'deposit_debt';
-      if (!quiet && !nativeUnansweredMessage) {
+      if (!quiet && (!nativeUnansweredMessage || isMachinePayment)) {
         setActiveProactiveBanner(finalSuggestion);
         showCapsuleNotice({
           severity: 'info',
