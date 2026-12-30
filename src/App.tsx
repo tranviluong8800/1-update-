@@ -4234,6 +4234,8 @@ export default function App() {
           depositDebtEnabled: settings.proactiveNotifGroups?.deposit_debt !== false,
           missedCallEnabled: settings.proactiveNotifGroups?.missed_call !== false,
           unansweredMessageEnabled: settings.proactiveNotifGroups?.unanswered_message !== false,
+          unansweredMessageReminderEnabled: settings.unansweredMessageReminderEnabled !== false,
+          repeatUnansweredMessageReminderEnabled: settings.repeatUnansweredMessageReminderEnabled === true,
           messagePackagesCsv: (settings.unansweredReplyReminderPackages ?? [
             'com.zing.zalo', 'com.facebook.orca', 'com.facebook.mlite', 'com.google.android.apps.messaging',
           ]).join(','),
@@ -4255,6 +4257,8 @@ export default function App() {
     settings.proactiveNotifGroups?.deposit_debt,
     settings.proactiveNotifGroups?.missed_call,
     settings.proactiveNotifGroups?.unanswered_message,
+    settings.unansweredMessageReminderEnabled,
+    settings.repeatUnansweredMessageReminderEnabled,
     settings.unansweredReplyReminderPackages,
   ]);
 
