@@ -2041,10 +2041,13 @@ public class NotificationReaderService extends NotificationListenerService {
                 .putBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, enabled)
                 .putBoolean(KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, repeatEnabled)
                 .apply();
-        if (!enabled || !repeatEnabled) {
-            WorkManager.getInstance(context).cancelAllWorkByTag(
-                    UnansweredMessageReminderWorker.WORK_TAG
-            );
+        WorkManager manager = WorkManager.getInstance(context);
+        if (!enabled) {
+            manager.cancelAllWorkByTag(UnansweredMessageReminderWorker.WORK_TAG);
+            manager.cancelAllWorkByTag(UnansweredMessageReminderWorker.PERIODIC_WORK_TAG);
+        } else if (!repeatEnabled) {
+            // Keep each pending 10-minute first reminder; cancel only recurring jobs.
+            manager.cancelAllWorkByTag(UnansweredMessageReminderWorker.PERIODIC_WORK_TAG);
         }
     }
 
