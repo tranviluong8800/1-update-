@@ -93,7 +93,7 @@ function normalizeHistoryText(value: string): string {
 }
 
 function classifyHistorySource(entry: NotificationLogEntry): Exclude<HistorySourceFilter, 'all'> {
-  const source = `${entry.packageName || ''} ${entry.appName || ''}`.toLowerCase();
+  const source = \`\${entry.packageName || ''} \${entry.appName || ''}\`.toLowerCase();
   if (/zalo|com\.zing\.zalo/.test(source)) return 'zalo';
   if (/messenger|facebook\.orca|facebook\.mlite/.test(source)) return 'messenger';
   if (/bank|vietcombank|vcb|mbbank|mb bank|techcombank|bidv|acb|sacombank|vpbank|tpbank|agribank|vib|shb|hdbank|momo|zalopay|viettelpay/.test(source)) return 'bank';
@@ -105,30 +105,28 @@ function extractHistoryAmount(raw: string): number | null {
   const text = normalizeHistoryText(raw).replace(/,/g, '.');
   const unitMatch = text.match(/(?:\+\s*)?(\d[\d.]*\d|\d+)\s*(trieu|tr|cu|nghin|ngan|k|vnd|dong|d)\b/i);
   if (unitMatch) {
-    const number = Number(unitMatch[1].replace(/\./g, ''));
+    const numeric = unitMatch[1];
+    const number = /\.\d{1,2}$/.test(numeric) ? Number.parseFloat(numeric) : Number(numeric.replace(/\./g, ''));
     if (!Number.isFinite(number) || number <= 0) return null;
     const unit = unitMatch[2].toLowerCase();
     if (unit === 'trieu' || unit === 'tr' || unit === 'cu') return Math.round(number * 1000000);
     if (unit === 'nghin' || unit === 'ngan' || unit === 'k') return Math.round(number * 1000);
     return Math.round(number);
   }
-  const labelled = text.match(/(?:\\+\\s*|(?:so tien|amount|ghi co|bao co)\\s*[:=]?\\s*)(\\d{1,3}(?:\\.\\d{3})+)/i);
-  if (labelled) {
-    const amount = Number(labelled[1].replace(/\./g, ''));
-    return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null;
-  }
+
+  const plusAmount = text.match(/\+\s*(\d{1,3}(?:\.\d{3})+|\d{5,})/);
+  const labelled = text.match(/(?:so tien|amount|ghi co|bao co)\s*[:=]?\s*(\d{1,3}(?:\.\d{3})+|\d{5,})/i);
   const groupedCurrency = text.match(/(\d{1,3}(?:\.\d{3})+)\s*(?:vnd|dong|d)\b/i);
-  if (groupedCurrency) {
-    const amount = Number(groupedCurrency[1].replace(/\./g, ''));
-    return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null;
-  }
-  return null;
+  const token = plusAmount?.[1] || labelled?.[1] || groupedCurrency?.[1];
+  if (!token) return null;
+  const amount = Number(token.replace(/\./g, ''));
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null;
 }
 
 /** A chat message is never bank proof. Only a positive incoming bank alert with an amount counts as a receipt. */
 function isVerifiedBankReceipt(entry: NotificationLogEntry): boolean {
   if (classifyHistorySource(entry) !== 'bank') return false;
-  const text = normalizeHistoryText(`${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`);
+  const text = normalizeHistoryText(\`\${entry.content || ''} \${entry.message || ''} \${entry.logLine || ''}\`);
   const incoming = /bao co|ghi co|tien vao|nhan duoc|nhan tien|chuyen den|incoming|credit/.test(text)
     || /\+\s*\d/.test(text);
   const outgoing = /bao no|ghi no|chuyen di|rut tien|thanh toan|outgoing|debit/.test(text);
@@ -141,13 +139,13 @@ function extractHistoryBankAccount(raw: string): string {
 }
 
 function extractHistoryTransactionCode(raw: string): string {
-  const match = normalizeHistoryText(String(raw || '')).match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
+  const match = normalizeHistoryText(String(raw || '')).match(/(?:ma giao dich|ma gd|transaction(?:\s*id)?|reference|ref|trace|ft)\s*[:#-]?\s*([a-z0-9-]{5,})/i);
   return match?.[1] || '';
 }
 
 function extractHistoryPayer(entry: NotificationLogEntry): string {
-  const raw = `${entry.content || ''} ${entry.message || ''}`;
-  const labelled = raw.match(/(?:người chuyển|nguoi chuyen|tên người chuyển|ten nguoi chuyen|chủ tài khoản chuyển|chu tai khoan chuyen|sender|from)\\s*[:：-]\\s*([^,.;\\n]{3,60})/i);\n]{3,60})/i);
+  const raw = \`\${entry.content || ''} \${entry.message || ''}\`;
+  const labelled = raw.match(/(?:người chuyển|nguoi chuyen|tên người chuyển|ten nguoi chuyen|chủ tài khoản chuyển|chu tai khoan chuyen|sender|from)\s*[:：-]\s*([^,.;\n]{3,60})/i);
   if (labelled?.[1]) return labelled[1].trim();
   const sender = String(entry.sender || '').trim();
   if (sender && !/^(acb|mb bank|mbbank|vietcombank|vcb|techcombank|bidv|ngan hang|bank)$/i.test(sender)) return sender;
