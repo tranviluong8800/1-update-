@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BellRing,
   CalendarPlus,
+  CheckCircle2,
   Clock,
   Eye,
   Moon,
@@ -48,6 +49,7 @@ interface TabHistoryProps {
   onSaveReminderFromSuggestion: (suggestion: ProactiveNotifSuggestion) => void;
   onDeferSuggestion: (suggestionId: string) => void;
   onDismissSuggestion: (suggestionId: string) => void;
+  onMarkSuggestionReplied: (suggestionId: string) => void;
   onReplaySuggestionPrompt: (suggestion: ProactiveNotifSuggestion) => void;
   onClearProactiveSuggestions: () => void;
 }
@@ -57,6 +59,8 @@ const PROACTIVE_GROUP_ORDER: ProactiveNotifGroup[] = [
   'deposit_debt',
   'customer_inquiry',
   'delivery_warranty',
+  'missed_call',
+  'unanswered_message',
 ];
 
 const STATUS_LABELS: Record<ProactiveNotifStatus, string> = {
@@ -65,6 +69,7 @@ const STATUS_LABELS: Record<ProactiveNotifStatus, string> = {
   ordered: 'Đã mở tạo đơn',
   reminded: 'Đã lưu khách & nhắc lịch',
   dismissed: 'Đã bỏ qua',
+  replied: 'Đã xác nhận trả lời',
 };
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => h);
@@ -83,6 +88,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   onSaveReminderFromSuggestion,
   onDeferSuggestion,
   onDismissSuggestion,
+  onMarkSuggestionReplied,
   onReplaySuggestionPrompt,
   onClearProactiveSuggestions,
 }) => {
@@ -512,7 +518,18 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                         <span>Xem thông báo gốc</span>
                       </button>
 
-                      {sug.status !== 'deferred' && (
+                      {sug.group === 'unanswered_message' && sug.status !== 'replied' && (
+                        <button
+                          type="button"
+                          onClick={() => onMarkSuggestionReplied(sug.id)}
+                          className="btn-glass-secondary min-h-[42px] px-3 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
+                          Đã trả lời
+                        </button>
+                      )}
+
+                      {sug.status !== 'deferred' && sug.status !== 'replied' && (
                         <button
                           type="button"
                           onClick={() => onDeferSuggestion(sug.id)}
@@ -522,7 +539,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                         </button>
                       )}
 
-                      {sug.status !== 'dismissed' && (
+                      {sug.status !== 'dismissed' && sug.status !== 'replied' && (
                         <button
                           type="button"
                           onClick={() => onDismissSuggestion(sug.id)}
