@@ -5,6 +5,10 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  FileDown,
+  Landmark,
+  MessageCircle,
+  Printer,
   Moon,
   Search,
   ShoppingBag,
@@ -96,6 +100,8 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   onClearProactiveSuggestions,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [historySourceFilter, setHistorySourceFilter] = useState<'all' | 'bank' | 'social' | 'other'>('all');
+  const [reportPeriod, setReportPeriod] = useState<'all' | '1m' | '3m' | '6m' | '1y'>('1y');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [viewingSuggestion, setViewingSuggestion] =
     useState<ProactiveNotifSuggestion | null>(null);
@@ -224,18 +230,51 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     [proactiveSuggestions]
   );
 
+  const classifyHistorySource = (entry: NotificationLogEntry): 'bank' | 'social' | 'other' => {
+    const value = `${entry.packageName || ''} ${entry.appName || ''}`.toLowerCase();
+    if (/bank|vietcombank|vcb|mbbank|mb bank|techcombank|bidv|acb|sacombank|vpbank|tpbank|agribank|vib|shb|hdbank|momo|zalopay|viettelpay/.test(value)) return 'bank';
+    if (/zalo|messenger|facebook|telegram|whatsapp|viber|wechat|instagram/.test(value)) return 'social';
+    return 'other';
+  };
   const filteredLogs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return logs;
-    return logs.filter(
-      (entry) =>
-        entry.appName.toLowerCase().includes(q) ||
-        entry.content.toLowerCase().includes(q) ||
-        entry.logLine.toLowerCase().includes(q) ||
-        (entry.sender && entry.sender.toLowerCase().includes(q)) ||
-        (entry.message && entry.message.toLowerCase().includes(q))
-    );
-  }, [logs, searchQuery]);
+    const q = searchQuery.trim().toLocaleLowerCase('vi');
+    const now = Date.now();
+    const periodMs = reportPeriod === '1m' ? 30 * 86400000 : reportPeriod === '3m' ? 90 * 86400000 : reportPeriod === '6m' ? 180 * 86400000 : reportPeriod === '1y' ? 365 * 86400000 : Infinity;
+    return logs.filter((entry) => {
+      const searchable = [entry.appName, entry.content, entry.logLine, entry.sender || '', entry.message || '', entry.packageName || ''].join(' ').toLocaleLowerCase('vi');
+      const matchesQuery = !q || searchable.includes(q);
+      const matchesSource = historySourceFilter === 'all' || classifyHistorySource(entry) === historySourceFilter;
+      const matchesPeriod = !Number.isFinite(periodMs) || !entry.timestampMs || now - entry.timestampMs <= periodMs;
+      return matchesQuery && matchesSource && matchesPeriod;
+    }).sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
+  }, [logs, searchQuery, historySourceFilter, reportPeriod]);
+
+  const formatHistoryDateTime = (entry: NotificationLogEntry) => entry.timestampMs
+    ? new Date(entry.timestampMs).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+    : entry.time || 'Không rõ thời gian';
+
+  const exportHistoryCsv = () => {
+    const rows = [
+      ['Thoi gian giao dich/nhan thong bao', 'Nguon ung dung', 'Nguoi gui', 'Noi dung', 'Ma goi'],
+      ...filteredLogs.map((entry) => [formatHistoryDateTime(entry), entry.appName, entry.sender || '', entry.content, entry.packageName || '']),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `vi-luong-lich-su-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const printHistoryA4 = () => {
+    const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
+    const rows = filteredLogs.map((entry) => `<tr><td>${escapeHtml(formatHistoryDateTime(entry))}</td><td>${escapeHtml(entry.appName)}</td><td>${escapeHtml(entry.sender || '')}</td><td>${escapeHtml(entry.content)}</td></tr>`).join('');
+    const win = window.open('', '_blank', 'noopener,noreferrer');
+    if (!win) return;
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo lịch sử Vĩ Lương</title><style>@page{size:A4 portrait;margin:12mm}body{font:11px Arial,sans-serif;color:#172033}h1{font-size:18px;margin:0 0 6px}.meta{margin-bottom:12px;color:#475569}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f8}th:first-child{width:22%}th:nth-child(2){width:16%}th:nth-child(3){width:16%}@media print{tr{break-inside:avoid}}</style></head><body><h1>VĨ LƯƠNG BUSINESS – BÁO CÁO LỊCH SỬ</h1><div class="meta">Thời điểm lập: ${escapeHtml(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }))} · Số bản ghi: ${filteredLogs.length} · Múi giờ: Việt Nam (UTC+7)</div><table><thead><tr><th>Ngày giờ (dd/mm/yyyy hh:mm:ss)</th><th>Nguồn</th><th>Người gửi</th><th>Nội dung</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
+    win.document.close();
+  };
 
   const retentionOptions: Array<1 | 2 | 3 | 6 | 12> = [1, 2, 3, 6, 12];
 
@@ -777,10 +816,32 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm tên ứng dụng, người gửi hoặc nội dung..."
+              placeholder="Tìm tên khách, ngân hàng, số tài khoản, số tiền, mã giao dịch, nội dung..."
               className="app-input w-full min-h-[44px] pl-10 pr-3 text-xs sm:text-sm"
             />
           </div>
+        </div>
+
+        <div className="app-card-muted p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-extrabold">Lọc nguồn &amp; thời gian báo cáo</p>
+            <span className="text-[11px] app-text-muted">{filteredLogs.length} bản ghi phù hợp</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {([{id:'all',label:'Tất cả',icon:BellRing},{id:'bank',label:'Ngân hàng',icon:Landmark},{id:'social',label:'Zalo / Messenger',icon:MessageCircle},{id:'other',label:'Khác',icon:Eye}] as const).map((item) => {
+              const SourceIcon = item.icon;
+              return <button key={item.id} type="button" onClick={() => setHistorySourceFilter(item.id)} className={`min-h-[36px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 ${historySourceFilter === item.id ? 'btn-glass-3d' : 'btn-glass-secondary'}`}><SourceIcon className="w-3.5 h-3.5" />{item.label}</button>;
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold app-text-muted">Khoảng in:</span>
+            {([{id:'1m',label:'1 tháng'},{id:'3m',label:'3 tháng'},{id:'6m',label:'6 tháng'},{id:'1y',label:'1 năm'},{id:'all',label:'Tất cả'}] as const).map((item) => <button key={item.id} type="button" onClick={() => setReportPeriod(item.id)} className={`min-h-[34px] px-3 rounded-xl text-xs font-extrabold ${reportPeriod === item.id ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>{item.label}</button>)}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={!filteredLogs.length} onClick={printHistoryA4} className="btn-glass-3d min-h-[40px] px-3.5 text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"><Printer className="w-4 h-4" />In trực tiếp / Lưu PDF A4</button>
+            <button type="button" disabled={!filteredLogs.length} onClick={exportHistoryCsv} className="btn-glass-secondary min-h-[40px] px-3.5 text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"><FileDown className="w-4 h-4" />Xuất Excel (CSV)</button>
+          </div>
+          <p className="text-[10px] app-text-muted">Bản in ghi đầy đủ ngày/tháng/năm và giờ:phút:giây theo múi giờ Việt Nam. Dữ liệu hiện lấy từ nhật ký thông báo đã lưu; thông tin ngân hàng hoặc số tài khoản chỉ xuất hiện nếu có trong nội dung gốc.</p>
         </div>
       </div>
 
@@ -801,14 +862,8 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
         ) : (
           <div className="space-y-2.5">
             {filteredLogs.map((entry, idx) => {
-              const dateLabel = entry.timestampMs
-                ? new Date(entry.timestampMs).toLocaleString('vi-VN', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
-                : entry.time;
+              const dateLabel = formatHistoryDateTime(entry);
+              const sourceType = classifyHistorySource(entry);
               return (
                 <div
                   key={`${entry.id}-${idx}`}
@@ -816,7 +871,8 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                 >
                   <div className="min-w-0 space-y-1 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs app-text-muted">
-                      <span className="font-extrabold text-sky-700 dark:text-sky-300">
+                      <span className="inline-flex items-center gap-1.5 font-extrabold text-sky-700 dark:text-sky-300">
+                        {sourceType === 'bank' ? <Landmark className="w-3.5 h-3.5" /> : sourceType === 'social' ? <MessageCircle className="w-3.5 h-3.5" /> : <BellRing className="w-3.5 h-3.5" />}
                         {entry.appName}
                       </span>
                       <span aria-hidden="true">·</span>
