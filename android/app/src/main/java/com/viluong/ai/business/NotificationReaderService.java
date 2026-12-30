@@ -96,6 +96,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
     public static final String KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED =
             "unanswered_message_reminder_enabled";
+    public static final String KEY_RESPECT_DEVICE_DND = "respect_device_dnd";
     public static final String KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED =
             "repeat_unanswered_message_reminder_enabled";
 
@@ -1210,6 +1211,7 @@ public class NotificationReaderService extends NotificationListenerService {
     ) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return false;
+        if (prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false) && isDeviceInDoNotDisturb(this)) return false;
         boolean voiceEnabled = prefs.getBoolean(KEY_PROACTIVE_VOICE_ENABLED, true)
                 && !isInProactiveQuietHours(prefs);
         AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
@@ -1235,17 +1237,18 @@ public class NotificationReaderService extends NotificationListenerService {
         if (missedCall) {
             title = "Cuộc gọi nhỡ";
             body = cleanSender.isEmpty() ? cleanApp : cleanSender + " · " + cleanApp;
-            speech = "Anh Lương ơi, anh có cuộc gọi nhỡ"
-                    + (cleanSender.isEmpty() ? "" : " từ " + cleanSender)
-                    + " trên " + cleanApp + ". Anh kiểm tra và gọi lại khi tiện nhé.";
+            speech = "Trợ lý AI Vĩ Lương Business phát hiện anh có cuộc gọi nhỡ "
+                    + (cleanApp.toLowerCase(Locale.ROOT).contains("phone") || cleanApp.toLowerCase(Locale.ROOT).contains("điện thoại") ? "" : cleanApp + " ")
+                    + (cleanSender.isEmpty() ? "nhưng chưa lấy được tên hoặc số người gọi" : "từ " + cleanSender)
+                    + ". Anh kiểm tra lại giúp em nhé.";
         } else {
             title = "Tin nhắn mới · chưa xác nhận đã trả lời";
             body = (cleanSender.isEmpty() ? cleanApp : cleanSender) + " · " + cleanApp
                     + ". Mở ứng dụng để kiểm tra.";
-            speech = "Anh Lương ơi, có tin nhắn mới"
+            speech = "Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn "
+                    + cleanApp
                     + (cleanSender.isEmpty() ? "" : " từ " + cleanSender)
-                    + " trên " + cleanApp
-                    + ". Em chưa thể xác nhận anh đã trả lời hay chưa. Anh kiểm tra giúp em nhé.";
+                    + " chưa đọc. Anh kiểm tra giúp em nhé.";
         }
 
         try {
@@ -1746,7 +1749,8 @@ public class NotificationReaderService extends NotificationListenerService {
             String sender,
             String message,
             String logLine,
-            String spokenText
+            String spokenText,
+            boolean dndSuppressedAtArrival
     ) {
 
         try {
@@ -1777,6 +1781,7 @@ public class NotificationReaderService extends NotificationListenerService {
             item.put("appName", appName);
             item.put("sender", sender);
             item.put("message", message);
+            item.put("dndSuppressedAtArrival", dndSuppressedAtArrival);
             item.put("logLine", logLine);
 
             item.put(
@@ -2721,6 +2726,7 @@ public class NotificationReaderService extends NotificationListenerService {
     ) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
+                || (prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false) && isDeviceInDoNotDisturb(this))
                 || !prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
             return;
