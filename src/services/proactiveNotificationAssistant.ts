@@ -316,7 +316,7 @@ export function analyzeNotificationForProactivePrompt(
   ).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}] ${item.message}`.trim();
 
   const isMissedCall =
-    /(cuoc goi nho|cuoc goi bi nho|missed call|missed video call|missed voice call|cuoc goi nhỡ)/.test(normAll) &&
+    /(cuoc goi nho|cuoc goi bi nho|bo lo (?:mot )?cuoc goi|ban da bo lo cuoc goi|missed call|missed audio call|missed video call|missed voice call)/.test(normAll) &&
     /(zalo|messenger|facebook\\.orca|com\\.zing\\.zalo|dialer|incallui|phone|dien thoai)/.test(normAll);
   if (isMissedCall) {
     const group: ProactiveNotifGroup = 'missed_call';
