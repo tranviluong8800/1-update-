@@ -31,13 +31,17 @@ assert.ok(start >= 0 && startEnd > start, 'Native bubble session start section m
 const session = bubble.slice(start, startEnd);
 const startupTimerAt = session.indexOf('armMicStartupTimeoutOnMain(sessionId)');
 const micCallAt = session.indexOf('.startBackgroundCommandRecognition(');
-const prematureSilenceTimerAt = session.indexOf('armSilenceTimeoutOnMain(sessionId, silenceTimeoutMs)');
 assert.ok(startupTimerAt >= 0 && startupTimerAt < micCallAt,
   'The startup watchdog must run while the mic is being acquired.');
-assert.ok(prematureSilenceTimerAt < 0,
-  'The configured user silence timeout must not start before SpeechRecognizer reports ready.');
-assert.match(session, /public void onReady\(\)[\s\S]*?commandRecognitionReadyForSession = true;[\s\S]*?armSilenceTimeoutOnMain\(sessionId, silenceTimeoutMs\)/,
-  'The user silence timeout must begin only after the recognizer is actually ready.');
+assert.ok(!session.slice(0, micCallAt).includes('armSilenceTimeoutOnMain(sessionId, silenceTimeoutMs)'),
+  'The configured user silence timeout must not start before the recognizer request.');
+const onReadyAt = session.indexOf('public void onReady()');
+const onBeginningAt = session.indexOf('public void onBeginningOfSpeech()', onReadyAt);
+assert.ok(onReadyAt >= micCallAt && onBeginningAt > onReadyAt,
+  'The native ready callback must be wired after the recognizer start request.');
+const readyCallback = session.slice(onReadyAt, onBeginningAt);
+assert.match(readyCallback, /commandRecognitionReadyForSession = true;[\s\S]*?armSilenceTimeoutOnMain\(sessionId, silenceTimeoutMs\)/,
+  'The user silence timeout must begin only inside the recognizer ready callback.');
 assert.match(bubble, /MIC_ACQUIRE_TIMEOUT_MS = 40000L/);
 assert.match(bubble, /private void armMicStartupTimeoutOnMain\(long sessionId\)/);
 assert.match(bubble, /Micro chưa sẵn sàng\. Kiểm tra dịch vụ nhận giọng nói\./);
