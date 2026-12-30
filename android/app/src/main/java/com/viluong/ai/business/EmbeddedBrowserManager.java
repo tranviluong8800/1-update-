@@ -1270,9 +1270,9 @@ public final class EmbeddedBrowserManager {
             }
 
             /**
-             * Chromium supplies the orientation requested by the HTML5 video element through
-             * this overload. Respect it so portrait-start playback can enter the actual
-             * landscape video surface instead of showing an empty portrait custom view.
+             * Chromium may supply an orientation hint through this overload, but the app's
+             * fullscreen contract is always landscape. Both overloads share the same
+             * lifecycle so the no-hint YouTube path cannot remain in portrait.
              */
             @Override
             public void onShowCustomView(View view, int requestedOrientation, CustomViewCallback callback) {
