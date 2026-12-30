@@ -37,7 +37,7 @@ on:
 
 concurrency:
   group: media3-emulator-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
