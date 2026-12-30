@@ -179,6 +179,7 @@ import {
 } from './services/shopLocationService';
 import {
   analyzeNotificationForProactivePrompt,
+  mergeProactiveSuggestion,
   isWithinProactiveQuietHours,
   loadProactiveSuggestions,
   PROACTIVE_GROUP_LABELS,
@@ -5275,7 +5276,9 @@ export default function App() {
       phone: sug.extracted.phone || '',
       productName: sug.extracted.productName || '',
       depositAmount:
-        sug.group === 'bank_transfer' && sug.extracted.amount ? sug.extracted.amount : undefined,
+        sug.group === 'bank_transfer'
+          ? (sug.extracted.totalReceivedAmount || sug.extracted.amount || undefined)
+          : undefined,
       depositMethod: sug.group === 'bank_transfer' ? 'transfer' : undefined,
       bankName: sug.extracted.bankName,
       deliveryDate: sug.extracted.deliveryDate,
@@ -6621,6 +6624,7 @@ export default function App() {
     for (const entry of pendingHistory) {
       const historyItem: NotificationItem = {
         id: entry.id,
+        profileId: entry.profileId,
         packageName: String(entry.packageName || ''),
         appName: String(entry.appName || 'Thông báo'),
         sender: String(entry.sender || ''),
@@ -6695,6 +6699,7 @@ export default function App() {
         !voicePromptQueued;
       const savedSuggestion: ProactiveNotifSuggestion = {
         ...candidate,
+        profileId: entry.profileId,
         status: canVoiceNow ? 'pending' : 'deferred',
         deferReason: !canVoiceNow
           ? nativeUnansweredMessage
@@ -6718,51 +6723,53 @@ export default function App() {
                       : 'Ứng dụng đang ở nền — đã lưu gợi ý chờ.'
           : undefined,
       };
-      const nextSuggestions = [
-        savedSuggestion,
-        ...safeArray<ProactiveNotifSuggestion>(proactiveSuggestionsRef.current),
-      ].slice(0, 120);
+      const aggregation = mergeProactiveSuggestion(
+        finalSuggestion,
+        safeArray<ProactiveNotifSuggestion>(proactiveSuggestionsRef.current)
+      );
+      const finalSuggestion = aggregation.suggestion;
+      const nextSuggestions = aggregation.items;
       proactiveSuggestionsRef.current = nextSuggestions;
       setProactiveSuggestions(nextSuggestions);
 
       const isMachinePayment =
-        candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt';
+        finalSuggestion.group === 'bank_transfer' || finalSuggestion.group === 'deposit_debt';
       if (!quiet && !nativeUnansweredMessage) {
-        setActiveProactiveBanner(savedSuggestion);
+        setActiveProactiveBanner(finalSuggestion);
         showCapsuleNotice({
           severity: 'info',
-          title: `${savedSuggestion.appName} · ${PROACTIVE_GROUP_LABELS[savedSuggestion.group]}`,
-          message: savedSuggestion.shortSummary,
-          details: savedSuggestion.speechPrompt,
+          title: `${finalSuggestion.appName} · ${PROACTIVE_GROUP_LABELS[finalSuggestion.group]}`,
+          message: finalSuggestion.shortSummary,
+          details: finalSuggestion.speechPrompt,
           durationMs: 10000,
           actions: [
             ...(isMachinePayment
               ? [{
                   label: 'Tạo đơn máy',
                   primary: true,
-                  onClick: () => handleCreateOrderFromProactiveSuggestion(savedSuggestion),
+                  onClick: () => handleCreateOrderFromProactiveSuggestion(finalSuggestion),
                 }]
-              : savedSuggestion.group === 'unanswered_message'
+              : finalSuggestion.group === 'unanswered_message'
                 ? [{
                     label: 'Đã trả lời',
                     primary: true,
-                    onClick: () => handleMarkProactiveMessageReplied(savedSuggestion.id),
+                    onClick: () => handleMarkProactiveMessageReplied(finalSuggestion.id),
                   }, {
                     label: 'Nhắc lại sau',
-                    onClick: () => handleDeferProactiveSuggestion(savedSuggestion.id),
+                    onClick: () => handleDeferProactiveSuggestion(finalSuggestion.id),
                   }]
                 : [{
                     label: 'Lưu khách & Nhắc',
                     primary: true,
-                    onClick: () => handleSaveCustomerReminderFromSuggestion(savedSuggestion),
+                    onClick: () => handleSaveCustomerReminderFromSuggestion(finalSuggestion),
                   }]),
             {
               label: 'Không',
-              onClick: () => handleDismissProactiveSuggestion(savedSuggestion.id),
+              onClick: () => handleDismissProactiveSuggestion(finalSuggestion.id),
             },
             {
               label: 'Xem gốc',
-              onClick: () => setViewingProactiveOriginal(savedSuggestion),
+              onClick: () => setViewingProactiveOriginal(finalSuggestion),
             },
           ],
         });
@@ -6770,35 +6777,35 @@ export default function App() {
 
       if (canVoiceNow) {
         voicePromptQueued = true;
-        setActiveProactiveVoiceSuggestion(savedSuggestion);
+        setActiveProactiveVoiceSuggestion(finalSuggestion);
         const dispatchStatus = audioTaskManager.enqueueOrSpeakNotification({
           id: `${entry.id}-assistant-work`,
-          signature: `assistant-work:${String(candidate.fingerprint || '')}`.slice(0, 140),
-          text: candidate.speechPrompt,
+          signature: `assistant-work:${String(finalSuggestion.fingerprint || '')}`.slice(0, 140),
+          text: finalSuggestion.speechPrompt,
           speakFn: () => {
-            const current = proactiveSuggestionsRef.current.find((item) => item.id === savedSuggestion.id);
+            const current = proactiveSuggestionsRef.current.find((item) => item.id === finalSuggestion.id);
             if (current?.status !== 'pending') return;
-            speakVietnamese(candidate.speechPrompt, {
+            speakVietnamese(finalSuggestion.speechPrompt, {
               volume: settingsRef.current.assistantVolume,
               persona: settingsRef.current.voicePersona,
               enabled: settingsRef.current.assistantEnabled,
               interrupt: false,
               channel: 'notification',
               onEnd: () => {
-                const current = proactiveSuggestionsRef.current.find((item) => item.id === savedSuggestion.id);
-                if (current?.status === 'pending') beginProactiveVoiceReply(savedSuggestion);
+                const current = proactiveSuggestionsRef.current.find((item) => item.id === finalSuggestion.id);
+                if (current?.status === 'pending') beginProactiveVoiceReply(finalSuggestion);
               },
             });
           },
         });
         if (dispatchStatus !== 'spoken' && dispatchStatus !== 'queued') {
           const deferred = {
-            ...savedSuggestion,
+            ...finalSuggestion,
             status: 'deferred' as const,
             deferReason: 'Tạm hoãn Assistant Work do trùng hoặc bận — đã lưu gợi ý chờ.',
           };
           const updated = proactiveSuggestionsRef.current.map((item) =>
-            item.id === savedSuggestion.id ? deferred : item
+            item.id === finalSuggestion.id ? deferred : item
           );
           proactiveSuggestionsRef.current = updated;
           setProactiveSuggestions(updated);
