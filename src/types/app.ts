@@ -505,6 +505,10 @@ export interface AppSettings {
   autoOrderFromBankEnabled?: boolean;
   proactiveNotifAssistantEnabled?: boolean;
   proactiveNotifVoiceEnabled?: boolean;
+  /** Master switch for unanswered-message reminders, separate from missed calls and general notification reading. */
+  unansweredMessageReminderEnabled?: boolean;
+  /** Repeat message reminders every 15 minutes until the user opens the notification or confirms it handled. */
+  repeatUnansweredMessageReminderEnabled?: boolean;
   /** Package allowlist for unanswered-message reminders; independent from the general notification reader. */
   unansweredReplyReminderPackages?: string[];
   proactiveNotifGroups?: {
