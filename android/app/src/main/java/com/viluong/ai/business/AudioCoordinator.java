@@ -1486,6 +1486,20 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         }
     }
 
+    /** Expand Vietnamese city abbreviations at the final native-TTS boundary.
+     * This covers assistant and notification speech chunks regardless of which
+     * feature produced the text, without changing the text stored or displayed.
+     */
+    private String normalizeVietnameseTtsText(String value) {
+        if (value == null || value.isEmpty()) return value;
+        return value
+            .replaceAll("(?iu)\\\\bT\\\\.?\\\\s*P\\\\.?\\\\s*\\\\.?\\\\s*(?=Hồ\\\\s+Chí\\\\s+Minh\\\\b)", "Thành phố ")
+            .replaceAll("(?iu)\\\\bT\\\\.?\\\\s*P\\\\.?\\\\s*HCM\\\\b", "Thành phố Hồ Chí Minh")
+            .replaceAll("(?iu)\\\\bTPHCM\\\\b", "Thành phố Hồ Chí Minh")
+            .replaceAll("\\\\s{2,}", " ")
+            .trim();
+    }
+
     private void speakItemOnMain(SpeechItem item) {
         if (item.channel == TtsChannel.NOTIFICATION
                 && item.notificationGeneration != notificationSpeechGeneration.get()) {
@@ -1550,9 +1564,10 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
         params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, uttId);
 
+        String speechText = normalizeVietnameseTtsText(item.text);
         int result = TextToSpeech.ERROR;
         try {
-            result = sharedTts.speak(item.text, TextToSpeech.QUEUE_ADD, params, uttId);
+            result = sharedTts.speak(speechText, TextToSpeech.QUEUE_ADD, params, uttId);
         } catch (Exception e) {
             Log.e(TAG, "sharedTts.speak exception", e);
         }
