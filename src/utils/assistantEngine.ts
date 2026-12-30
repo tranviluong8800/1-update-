@@ -881,6 +881,19 @@ export function buildShoppingItemsForProduct(_productQuery: string): AssistantSh
   return [];
 }
 
+/**
+ * Expand Vietnamese administrative abbreviations before weather text is displayed
+ * or spoken. TTS engines often read "TP." letter-by-letter ("tê pê").
+ */
+export function expandVietnameseWeatherCityName(value: string): string {
+  return String(value || '')
+    .replace(/\\bT\\.?\\s*P\\.?\\s*\\.?\\s*(?=Hồ\\s+Chí\\s+Minh\\b)/giu, 'Thành phố ')
+    .replace(/\\bT\\.?\\s*P\\.?\\s*HCM\\b/giu, 'Thành phố Hồ Chí Minh')
+    .replace(/\\bTPHCM\\b/giu, 'Thành phố Hồ Chí Minh')
+    .replace(/\\s{2,}/g, ' ')
+    .trim();
+}
+
 function extractCityFromWeatherQuery(text: string): string {
   const norm = stripAccentsLower(text);
   const cities: Array<[string, string]> = [
@@ -897,10 +910,10 @@ function extractCityFromWeatherQuery(text: string): string {
     ['dong nai', 'Đồng Nai'],
     ['bien hoa', 'Biên Hòa'],
     ['long an', 'Long An'],
-    ['binh tri dong', 'Bình Trị Đông, TP. Hồ Chí Minh'],
-    ['ho chi minh', 'TP. Hồ Chí Minh'],
-    ['sai gon', 'TP. Hồ Chí Minh'],
-    ['hcm', 'TP. Hồ Chí Minh'],
+    ['binh tri dong', 'Bình Trị Đông, Thành phố Hồ Chí Minh'],
+    ['ho chi minh', 'Thành phố Hồ Chí Minh'],
+    ['sai gon', 'Thành phố Hồ Chí Minh'],
+    ['hcm', 'Thành phố Hồ Chí Minh'],
   ];
   for (const [key, label] of cities) {
     if (norm.includes(key)) return label;
@@ -1972,10 +1985,10 @@ function compactWeatherLocation(address: string): string {
   // When GPS reverse-geocodes the current Bình Trị Đông area, prefer the ward
   // and city instead of the old broad district label "Quận Bình Tân".
   if (normalizedParts.some((part) => stripAccentsLower(part).includes('binh tri dong'))) {
-    return 'Bình Trị Đông, TP. Hồ Chí Minh';
+    return 'Bình Trị Đông, Thành phố Hồ Chí Minh';
   }
   const withoutObsoleteDistrict = normalizedParts.filter((part) => !stripAccentsLower(part).includes('binh tan'));
-  return withoutObsoleteDistrict.slice(-3).join(', ') || address.trim();
+  return expandVietnameseWeatherCityName(withoutObsoleteDistrict.slice(-3).join(', ') || address.trim());
 }
 
 async function resolveStormLocationCoords(
@@ -1983,7 +1996,7 @@ async function resolveStormLocationCoords(
   coords?: { lat: number; lon: number }
 ): Promise<{ lat: number; lon: number; resolvedLocation: string } | null> {
   if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon)) {
-    let resolvedLocation = (locationLabel || '').trim() || 'Vị trí GPS';
+    let resolvedLocation = expandVietnameseWeatherCityName((locationLabel || '').trim() || 'Vị trí GPS');
     try {
       const reverseAddress = await Promise.race([
         osmReverseGeocode(coords.lat, coords.lon),
@@ -2009,7 +2022,7 @@ async function resolveStormLocationCoords(
       return {
         lat: geocoded.lat,
         lon: geocoded.lon,
-        resolvedLocation: compactWeatherLocation(geocoded.label || cleaned),
+        resolvedLocation: expandVietnameseWeatherCityName(compactWeatherLocation(geocoded.label || cleaned)),
       };
     }
   } catch {
@@ -2372,7 +2385,7 @@ export function buildPlaceCardsFromQuery(
       rating: (4.6 - idx * 0.1).toFixed(1),
       reviews: `${180 + idx * 75} đánh giá`,
       status: 'Đang mở cửa · Đóng cửa lúc 23:30',
-      address: 'TP. Hồ Chí Minh',
+      address: 'Thành phố Hồ Chí Minh',
       image: getPlaceCategoryImage(p.title, query, idx),
       phone: '0909123456',
       website: p.uri,
