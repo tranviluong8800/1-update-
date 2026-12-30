@@ -42,6 +42,7 @@ assert.ok(scanner.includes('assistantWorkEligible: false, assistantWorkScanned: 
 assert.ok(scanner.includes("label: 'Tạo đơn máy'"), 'Machine-payment History must offer an explicit create-order action.');
 assert.ok(scanner.includes("label: 'Không'"), 'Assistant Work must offer an explicit No/dismiss action.');
 assert.ok(scanner.includes('handleCreateOrderFromProactiveSuggestion(finalSuggestion)'), 'Create-order confirmation must use the existing order prefill path.');
+assert.ok(scanner.includes('(!nativeUnansweredMessage || isMachinePayment)'), 'A chat alert merged into a bank-payment case must still surface the payment prompt instead of being hidden by the generic message delay.');
 assert.ok(scanner.includes('handleDismissProactiveSuggestion(finalSuggestion.id)'), 'No must dismiss the pending Assistant Work suggestion.');
 const clearStart = app.indexOf('const clearProactiveVoiceSession = (suggestionId: string)');
 const clearEnd = app.indexOf('const handleCreateOrderFromProactiveSuggestion', clearStart);
