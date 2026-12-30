@@ -514,7 +514,7 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
         <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-300/40 bg-sky-500/5 p-3">
           <div className="min-w-0 space-y-1">
             <p className="text-xs font-extrabold">Tự động đồng bộ cụm Lịch sử lên Google Drive</p>
-            <p className="text-[11px] app-text-muted">Đồng bộ nhật ký thông báo, tin Zalo/Messenger, thông báo giao dịch ngân hàng, hồ sơ đối chiếu và thiết lập thời hạn lưu vào bản sao lưu JSON chung lúc {String(settings?.autoBackupHour ?? 23).padStart(2, '0')}:00 mỗi ngày. Không tạo kho dữ liệu trùng, không xóa lịch sử trên điện thoại.</p>
+            <p className="text-[11px] app-text-muted">Đồng bộ nhật ký thông báo, tin Zalo/Messenger, hồ sơ khách hỏi mua, thông báo giao dịch ngân hàng, hồ sơ đối chiếu và thiết lập thời hạn lưu vào bản sao lưu JSON chung lúc {String(settings?.autoBackupHour ?? 23).padStart(2, '0')}:00 mỗi ngày. Không tạo kho dữ liệu trùng, không xóa lịch sử trên điện thoại.</p>
           </div>
           {onUpdateSettings && (
             <LiquidToggle
