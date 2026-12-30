@@ -68,7 +68,7 @@ assert.ok(videoSurfaceSource.includes('nativeYouTubeFullscreen')
 assert.ok(tabWeb.includes('nativeYouTubeFullscreen={isNativeAndroid() && Boolean(videoTrack.youtubeVideoId) && !videoTrack.directPlaybackUrl}'),
   'Only Android YouTube tracks, not direct Media3 videos, may use the native underlay compositor.');
 assert.ok(css.includes('html.vl-native-youtube-underlay-active')
-  && css.includes('body.vl-native-youtube-underlay-active .vl-video-fullscreen-shell > .vl-video-fullscreen-stage')
+  && css.includes('html.vl-native-youtube-underlay-active .vl-video-fullscreen-shell > .vl-video-fullscreen-stage')
   && css.includes('background-color: transparent !important;'),
   'Native YouTube underlay transparency must be scoped to the dedicated fullscreen class.');
 
