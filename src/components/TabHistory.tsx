@@ -304,6 +304,14 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             label="Cho phép nhắc lại mỗi 15 phút"
           />
           <p className="text-[11px] app-text-muted">Bật ô này để lặp lại thông báo và lời nhắc bằng giọng nói sau mỗi 15 phút. Tắt ô này chỉ nhắc một lần, không lặp.</p>
+          <LiquidCheckbox
+            checked={settings.respectDeviceDoNotDisturb === true}
+            onChange={() => onUpdateSettings({
+              respectDeviceDoNotDisturb: settings.respectDeviceDoNotDisturb !== true,
+            })}
+            label="Tôn trọng giờ Không làm phiền của điện thoại"
+          />
+          <p className="text-[11px] app-text-muted">Khi điện thoại bật Không làm phiền, trợ lý tạm dừng nhắc. Tin/cuộc gọi phát sinh trong thời gian này vẫn lưu ở Lịch sử nhưng sẽ không được nhắc bù khi hết giờ yên lặng.</p>
           <div className="border-t border-white/10 pt-3 space-y-2.5">
           <div>
             <p className="text-xs font-extrabold">Ứng dụng được phép theo dõi tin nhắn chưa trả lời</p>
