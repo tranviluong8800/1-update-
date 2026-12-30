@@ -1912,7 +1912,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
                     || coordinator.shouldSuppressWakeAudio();
 
                 if (shouldYieldMic) {
-                    captureStopReason = describeWakeCaptureStopReason(locked, coordinator);
+                    lastCaptureStopReason = describeWakeCaptureStopReason(locked, coordinator);
                     if (!isWakeWordListeningActive()) {
                         break;
                     }
