@@ -2050,9 +2050,9 @@ public class NotificationReaderService extends NotificationListenerService {
 
     public static void cancelUnansweredMessageReminder(Context context, String notificationKey) {
         if (context == null || notificationKey == null || notificationKey.trim().isEmpty()) return;
-        WorkManager.getInstance(context).cancelUniqueWork(
-                UnansweredMessageReminderWorker.uniqueWorkName(notificationKey)
-        );
+        WorkManager manager = WorkManager.getInstance(context);
+        manager.cancelUniqueWork(UnansweredMessageReminderWorker.uniqueWorkName(notificationKey));
+        manager.cancelUniqueWork(UnansweredMessageReminderWorker.uniquePeriodicWorkName(notificationKey));
     }
 
     private boolean isProactiveMessagePackage(String packageName, int profileId, SharedPreferences prefs) {
@@ -2069,8 +2069,9 @@ public class NotificationReaderService extends NotificationListenerService {
         } else {
             configured = prefs.getStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, new HashSet<>());
         }
+        int currentProfileId = Math.max(0, android.os.Process.myUid() / 100000);
         return configured != null && (configured.contains(monitoredAppKey(profileId, packageName))
-                || configured.contains(packageName));
+                || (profileId == currentProfileId && configured.contains(packageName)));
     }
 
     private boolean isInProactiveQuietHours(
@@ -2542,7 +2543,6 @@ public class NotificationReaderService extends NotificationListenerService {
     ) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
-                || !prefs.getBoolean(KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false)
                 || !prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
             return;
@@ -2555,6 +2555,7 @@ public class NotificationReaderService extends NotificationListenerService {
         Data input = new Data.Builder()
                 .putString(UnansweredMessageReminderWorker.KEY_NOTIFICATION_KEY, safeKey)
                 .putString(UnansweredMessageReminderWorker.KEY_PACKAGE_NAME, packageName)
+                .putString(UnansweredMessageReminderWorker.KEY_PROFILE_ID, String.valueOf(profileId))
                 .putString(UnansweredMessageReminderWorker.KEY_APP_NAME, appName)
                 .putString(UnansweredMessageReminderWorker.KEY_SENDER, sender)
                 .putString(UnansweredMessageReminderWorker.KEY_MESSAGE, message)
