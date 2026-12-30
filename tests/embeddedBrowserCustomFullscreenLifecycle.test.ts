@@ -14,8 +14,14 @@ assert.match(nativeBrowser,
   /showCustomViewInternal\(view, requestedOrientation, callback\)/,
   'Both WebChromeClient fullscreen overloads must use the same custom-view lifecycle.');
 assert.match(nativeBrowser,
-  /previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\)[\s\S]*?targetOrientation = requestedOrientation[\s\S]*?SCREEN_ORIENTATION_SENSOR_LANDSCAPE[\s\S]*?mainHandler\.post\(\(\) -> \{[\s\S]*?act\.setRequestedOrientation\(targetOrientation\)/,
-  'Fullscreen must save orientation, select sensor landscape when no hint exists, and rotate only after the custom surface is attached.');
+  /hasExplicitOrientation = requestedOrientation != ActivityInfo\.SCREEN_ORIENTATION_UNSPECIFIED[\s\S]*?requestedOrientation != ActivityInfo\.SCREEN_ORIENTATION_BEHIND[\s\S]*?if \(hasExplicitOrientation\)[\s\S]*?previousCustomViewRequestedOrientation = act\.getRequestedOrientation\(\)/,
+  'The browser must save orientation only when Chromium supplies an explicit page orientation hint.');
+assert.match(nativeBrowser,
+  /if \(hasExplicitOrientation\)[\s\S]*?act\.setRequestedOrientation\(targetOrientation\)/,
+  'The browser must apply only an explicit orientation hint after the custom surface is attached.');
+assert.doesNotMatch(nativeBrowser,
+  /targetOrientation = requestedOrientation[\s\S]{0,180}SCREEN_ORIENTATION_SENSOR_LANDSCAPE/,
+  'The common two-argument callback must not synthesize a forced landscape orientation.');
 assert.match(nativeBrowser,
   /if \(customViewRequestedOrientationSaved\)[\s\S]*?act\.setRequestedOrientation\(restoreOrientation\)/,
   'The Activity orientation must be restored when the custom video surface exits.');
