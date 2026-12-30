@@ -17,6 +17,7 @@ import androidx.work.WorkerParameters;
 public final class UnansweredMessageReminderWorker extends Worker {
     public static final String KEY_NOTIFICATION_KEY = "notification_key";
     public static final String KEY_PACKAGE_NAME = "package_name";
+    public static final String KEY_PROFILE_ID = "profile_id";
     public static final String KEY_APP_NAME = "app_name";
     public static final String KEY_SENDER = "sender";
     public static final String KEY_MESSAGE = "message";
@@ -44,7 +45,6 @@ public final class UnansweredMessageReminderWorker extends Worker {
         Context context = getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(NotificationReaderService.KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
-                || !prefs.getBoolean(NotificationReaderService.KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false)
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
             return Result.success();
@@ -52,11 +52,18 @@ public final class UnansweredMessageReminderWorker extends Worker {
 
         String packageName = getInputData().getString(KEY_PACKAGE_NAME);
         if (packageName == null || packageName.trim().isEmpty()) return Result.success();
+        String profileId = getInputData().getString(KEY_PROFILE_ID);
+        if (profileId == null || profileId.trim().isEmpty()) profileId = "0";
         java.util.Set<String> allowedPackages = prefs.getStringSet(
                 NotificationReaderService.KEY_PROACTIVE_MESSAGE_PACKAGES,
                 new java.util.HashSet<>()
         );
-        if (allowedPackages == null || !allowedPackages.contains(packageName)) return Result.success();
+        int currentProfileId = Math.max(0, android.os.Process.myUid() / 100000);
+        boolean selectedProfile = allowedPackages != null
+                && (allowedPackages.contains(profileId + ":" + packageName)
+                    || (String.valueOf(currentProfileId).equals(profileId)
+                        && allowedPackages.contains(packageName)));
+        if (!selectedProfile) return Result.success();
 
         String appName = getInputData().getString(KEY_APP_NAME);
         String sender = getInputData().getString(KEY_SENDER);
@@ -128,6 +135,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
             androidx.work.Data repeatInput = new androidx.work.Data.Builder()
                     .putString(KEY_NOTIFICATION_KEY, getInputData().getString(KEY_NOTIFICATION_KEY))
                     .putString(KEY_PACKAGE_NAME, getInputData().getString(KEY_PACKAGE_NAME))
+                    .putString(KEY_PROFILE_ID, getInputData().getString(KEY_PROFILE_ID))
                     .putString(KEY_APP_NAME, getInputData().getString(KEY_APP_NAME))
                     .putString(KEY_SENDER, getInputData().getString(KEY_SENDER))
                     .putString(KEY_MESSAGE, getInputData().getString(KEY_MESSAGE))
