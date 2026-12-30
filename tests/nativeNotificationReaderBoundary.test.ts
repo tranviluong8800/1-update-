@@ -186,7 +186,8 @@ assert.ok(repeatWorker.includes('PERIODIC_WORK_TAG')
   'Disabling repeats must cancel periodic work without cancelling the pending 10-minute first reminder.');
 assert.ok(repeatWorker.includes('manager.notify(notificationKey, notificationId')
   && listenerNative.includes('reason == REASON_CLICK')
-  && app.includes('cancelUnansweredMessageReminder?.({ notificationKey: current.notificationId })'),
+  && app.includes('cancelUnansweredMessageReminder?.({ notificationKey: conversationKey })')
+  && app.includes('const conversationKey = senderKey'),
   'Opening a reminder or explicitly confirming the reply must stop that message repeat cycle.');
 assert.ok(historyUi.includes('installedApps')
   && historyUi.includes('profileLabel')
