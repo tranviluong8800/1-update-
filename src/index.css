@@ -486,7 +486,7 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   transform: none !important;
   border: 0 !important;
   border-radius: 0 !important;
-  background: #000 !important;
+  background: transparent !important;
   box-shadow: none !important;
   box-sizing: border-box !important;
 }
@@ -621,10 +621,13 @@ html.vl-video-fullscreen-active .app-canvas,
 body.vl-video-fullscreen-active,
 body.vl-video-fullscreen-active #root,
 body.vl-video-fullscreen-active .app-canvas,
+.vl-video-fullscreen-shell,
 .vl-video-fullscreen-stage,
 .vl-video-fullscreen-host {
-  background: #000000 !important;
-  background-color: #000000 !important;
+  /* The native YouTube WebView is the full-screen background. Keep the app
+     WebView transparent so React's existing controls can composite above it. */
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 

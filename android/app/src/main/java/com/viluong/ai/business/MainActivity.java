@@ -78,6 +78,11 @@ public class MainActivity extends BridgeActivity {
     private Float originalVideoWindowBrightness = null;
     private boolean videoPictureInPictureRequested = false;
     private boolean videoFullscreenWindowActive = false;
+
+    /** Read on the UI thread by the native YouTube surface layout owner. */
+    public boolean isVideoFullscreenWindowActive() {
+        return videoFullscreenWindowActive;
+    }
     // Restore the device's previous cutout policy after video fullscreen exits.
     // -1 means this Activity has not acquired the fullscreen cutout override.
     private int savedVideoCutoutMode = -1;

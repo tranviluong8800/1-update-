@@ -46,16 +46,23 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
   'The floating popup must remain draggable while preserving its centered anchor.');
 
 
-assert.ok(tabWeb.includes('if (videoFullscreen && videoFullscreenControlsVisible)'),
-  'Native fullscreen video bounds must account for visible React controls.');
-assert.ok(tabWeb.includes("data-vl-video-controls-top") && tabWeb.includes("querySelector<HTMLElement>"),
-  'Native video bounds must read the top controls row from the live fullscreen layout.');
-assert.ok(tabWeb.includes("data-vl-video-controls-bottom") && tabWeb.includes("querySelector<HTMLElement>"),
-  'Native video bounds must read the bottom seek/control row from the live fullscreen layout.');
-assert.ok(tabWeb.includes('y = videoTop;') && tabWeb.includes('height = Math.max(1, videoBottom - videoTop);'),
-  'Native video surface must stop before the visible controls so React controls are not covered.');
-assert.ok(tabWeb.includes('When controls auto-hide, restore the') && tabWeb.includes('full host bounds'),
-  'Native video surface must return to full size after controls auto-hide to avoid a permanent blank band.');
+assert.doesNotMatch(tabWeb, /if\\s*\\(videoFullscreen\\s*&&\\s*videoFullscreenControlsVisible\\)/,
+  'Native fullscreen video geometry must never shrink when React controls appear or disappear.');
+assert.doesNotMatch(tabWeb, /y = videoTop|videoBottom - videoTop/,
+  'Fullscreen controls must not crop the native video surface.');
+const nativeYouTubeManager = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java'), 'utf8');
+const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
+assert.ok(nativeYouTubeManager.includes('isVideoFullscreenWindowActive()')
+  && nativeYouTubeManager.includes('ViewGroup.LayoutParams.MATCH_PARENT'),
+  'Native YouTube fullscreen must fill the Android content viewport rather than reuse stale CSS bounds.');
+assert.ok(nativeYouTubeManager.includes('appWebView.setBackgroundColor(Color.TRANSPARENT)')
+  && nativeYouTubeManager.includes('appWebView.bringToFront()'),
+  'The app WebView must be transparent and layered above the full-size native video so existing React controls remain usable.');
+assert.ok(mainActivity.includes('public boolean isVideoFullscreenWindowActive()'),
+  'MainActivity must expose the current immersive video-window state to the native surface owner.');
+assert.ok(css.includes('.vl-video-fullscreen-stage,\\n.vl-video-fullscreen-host')
+  && css.includes('background-color: transparent !important;'),
+  'The fullscreen React video viewport must be transparent over the native YouTube surface.');
 
 assert.ok(tabWeb.includes('data-video-display={videoDisplayMode}'),
   'Fullscreen video stage must expose the selected display mode to its real rendering surface.');

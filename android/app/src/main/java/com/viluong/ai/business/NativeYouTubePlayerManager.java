@@ -170,17 +170,37 @@ public final class NativeYouTubePlayerManager {
                 if (!Float.isFinite(scale) || scale < 0.5f || scale > 10f) {
                     scale = activity.getResources().getDisplayMetrics().density;
                 }
-                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                    Math.max(1, Math.round((float) width * scale)),
-                    Math.max(1, Math.round((float) height * scale)));
-                // WebView screen coordinates already include the parent's padding.
-                // Do not subtract it a second time or the fullscreen YouTube
-                // surface will be horizontally/vertically displaced.
-                params.leftMargin = Math.round(webLocation[0] - hostLocation[0] + (float) x * scale);
-                params.topMargin = Math.round(webLocation[1] - hostLocation[1] + (float) y * scale);
+                boolean fullscreen = activity instanceof MainActivity
+                    && ((MainActivity) activity).isVideoFullscreenWindowActive();
+                FrameLayout.LayoutParams params;
+                if (fullscreen) {
+                    // In fullscreen, use the Activity's real content viewport as the
+                    // single geometry source. Do not derive native surface dimensions
+                    // from DOMRect/VisualViewport; those can be stale during rotation.
+                    params = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT);
+                } else {
+                    params = new FrameLayout.LayoutParams(
+                        Math.max(1, Math.round((float) width * scale)),
+                        Math.max(1, Math.round((float) height * scale)));
+                    // Popup mode still follows the measured React video rectangle.
+                    params.leftMargin = Math.round(webLocation[0] - hostLocation[0]
+                        + (float) x * scale);
+                    params.topMargin = Math.round(webLocation[1] - hostLocation[1]
+                        + (float) y * scale);
+                }
                 webView.setLayoutParams(params);
                 webView.setVisibility(View.VISIBLE);
-                webView.bringToFront();
+                if (fullscreen) {
+                    // The YouTube WebView stays full-size behind the app WebView.
+                    // A transparent React surface lets the video show through while
+                    // keeping the existing React controls above it.
+                    appWebView.setBackgroundColor(Color.TRANSPARENT);
+                    if (appWebView.getParent() == parent) appWebView.bringToFront();
+                } else {
+                    webView.bringToFront();
+                }
             } catch (Throwable ignored) {}
         });
     }
