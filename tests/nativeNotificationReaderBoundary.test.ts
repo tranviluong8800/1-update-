@@ -142,6 +142,9 @@ assert.ok(plugin.includes('assistantWorkBackgroundHandled')
   'The bridge and History scanner must preserve the native handled marker and show the item without speaking it again.');
 assert.ok(appTypes.includes('assistantWorkBackgroundHandled?: boolean'),
   'Native background handling state must be represented in the History model.');
+assert.ok(app.includes('!audioSnap.mediaPlaying')
+  && app.includes('!audioSnapshot.mediaPlaying'),
+  'Foreground Assistant Work must defer its voice prompt while an app music or video session is active.');
 
 console.log('Proactive reminder lifecycle and audio coordination: 14 assertions passed.');
 
