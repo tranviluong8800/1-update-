@@ -884,6 +884,29 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                 {viewingSuggestion.rawMessage}
               </p>
             </div>
+            {(viewingSuggestion.relatedEvidence?.length || 0) > 1 && (
+              <div className="app-card-muted p-3.5 space-y-2 max-h-64 overflow-y-auto">
+                <p className="text-xs font-extrabold app-text-muted">
+                  Các thông báo đã gom ({viewingSuggestion.relatedEvidence?.length})
+                </p>
+                {viewingSuggestion.relatedEvidence?.map((evidence) => (
+                  <div key={evidence.fingerprint} className="border-t border-white/35 dark:border-white/10 pt-2 first:border-0 first:pt-0">
+                    <p className="text-[11px] font-bold">
+                      {evidence.appName}{evidence.sender ? ` · ${evidence.sender}` : ''}
+                    </p>
+                    <p className="text-[10px] app-text-muted">
+                      {new Date(evidence.timestamp).toLocaleString('vi-VN')}
+                    </p>
+                    <p className="text-xs whitespace-pre-wrap break-words mt-1">{evidence.message}</p>
+                    {typeof evidence.amount === 'number' && evidence.amount > 0 && (
+                      <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-1">
+                        {formatVND(evidence.amount)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="flex flex-wrap justify-end gap-2">
               <button
