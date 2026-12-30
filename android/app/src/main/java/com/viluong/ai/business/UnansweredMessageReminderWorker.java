@@ -48,11 +48,19 @@ public final class UnansweredMessageReminderWorker extends Worker {
         if (!prefs.getBoolean(NotificationReaderService.KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
                 || (!getInputData().getBoolean(KEY_START_REPEAT, false)
                     && !prefs.getBoolean(NotificationReaderService.KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false))
-                || (prefs.getBoolean(NotificationReaderService.KEY_RESPECT_DEVICE_DND, false)
-                    && NotificationReaderService.isDeviceInDoNotDisturb(context))
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
             return Result.success();
+        }
+
+        // If this reminder was scheduled before device DND became active, keep it
+        // pending and retry after DND instead of completing and losing its only run.
+        // Notifications that arrive while DND is already active are still not
+        // scheduled by NotificationReaderService, preserving the no-backlog rule.
+        if (prefs.getBoolean(NotificationReaderService.KEY_RESPECT_DEVICE_DND, false)
+                && NotificationReaderService.isDeviceInDoNotDisturb(context)) {
+            android.util.Log.i("UnansweredMessageRepeat", "Reminder deferred while device DND is active");
+            return Result.retry();
         }
 
         String packageName = getInputData().getString(KEY_PACKAGE_NAME);
