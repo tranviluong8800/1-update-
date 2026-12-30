@@ -307,13 +307,17 @@ export function analyzeNotificationForProactivePrompt(
   const normApp = normalizeAsciiLower(item.appName || '');
   const normPkg = normalizeAsciiLower(item.packageName || '');
   const normAll = `${normApp} ${normPkg} ${normSender} ${normMsg}`;
+  const appDisplay = (item.appName || '').trim() || detectBankLabel(item.appName, item.packageName, normAll) || 'ứng dụng';
+  const cleanNotes = `[${appDisplay}${item.sender ? ` - ${item.sender}` : ''} lúc ${new Date(
+    item.timestamp || Date.now()
+  ).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}] ${item.message}`.trim();
 
   const isMissedCall =
     /(cuoc goi nho|cuoc goi bi nho|missed call|missed video call|missed voice call|cuoc goi nhỡ)/.test(normAll) &&
     /(zalo|messenger|facebook\\.orca|com\\.zing\\.zalo|dialer|incallui|phone|dien thoai)/.test(normAll);
   if (isMissedCall) {
     const group: ProactiveNotifGroup = 'missed_call';
-    if (settings.proactiveNotifGroups && settings.proactiveNotifGroups[group] === false) return null;
+    if (settings.proactiveNotifGroups && settings.proactiveNotifGroups.missed_call === false) return null;
     const caller = (item.sender || '').trim();
     const callerText = caller && normalizeAsciiLower(caller) !== 'thong bao' ? ` từ ${caller}` : '';
     return {
@@ -355,11 +359,6 @@ export function analyzeNotificationForProactivePrompt(
         return sameAmount && (sameCustomer || sameSender || sameBankAndNearTime);
       })
     : undefined;
-  const appDisplay = (item.appName || '').trim() || bankLabel || 'ứng dụng';
-  const cleanNotes = `[${appDisplay}${item.sender ? ` - ${item.sender}` : ''} lúc ${new Date(
-    item.timestamp || Date.now()
-  ).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}] ${item.message}`.trim();
-
   // 1. Strict incoming bank transfer for an explicitly identified machine payment.
   const hasMachineContext =
     /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normMsg) ||
