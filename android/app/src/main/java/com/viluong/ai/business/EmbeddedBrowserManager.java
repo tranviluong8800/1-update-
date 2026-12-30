@@ -628,6 +628,36 @@ public final class EmbeddedBrowserManager {
         }
     }
 
+    /**
+     * Add compact in-page YouTube language controls without replacing the
+     * platform player or its own settings. The audio button is exposed only
+     * when the active YouTube player reports selectable audio tracks.
+     */
+    private void installYouTubeLanguageControls(WebView view) {
+        if (view == null) return;
+        final String script =
+            "(function(){try{"
+            + "if(window.__vlYtLanguageControlsInstalled)return;window.__vlYtLanguageControlsInstalled=true;"
+            + "var root=null,captionTracks=[],audioTracks=[];"
+            + "function player(){return document.getElementById('movie_player');}"
+            + "function tracks(kind){try{var p=player();var v=p&&p.getOption&&p.getOption(kind,'tracklist');return Array.isArray(v)?v:[];}catch(e){return [];}}"
+            + "function viTrack(list){return list.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});}"
+            + "function button(label,fn){var b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='border:1px solid rgba(255,255,255,.28);border-radius:18px;background:rgba(12,20,40,.88);color:#fff;padding:8px 11px;font:600 12px sans-serif;box-shadow:0 3px 14px #0008;';b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();fn();});return b;}"
+            + "function ensure(){if(!document.body)return;if(root&&root.isConnected)return;root=document.createElement('div');root.id='vl-yt-language-controls';root.style.cssText='position:fixed;z-index:2147483646;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;gap:7px;pointer-events:auto;';"
+            + "var cc=button('Phụ đề VI',function(){var p=player();if(!p||!p.setOption)return;captionTracks=tracks('captions');var vi=viTrack(captionTracks);if(!vi){status.textContent='Video chưa có phụ đề tiếng Việt';return;}try{var current=p.getOption('captions','track');var active=current&&String(current.languageCode||current.vssId||'');if(active){p.setOption('captions','track',{});status.textContent='Đã tắt phụ đề';}else{p.setOption('captions','track',vi);status.textContent='Đã bật phụ đề tiếng Việt';}}catch(e){status.textContent='YouTube không cho đổi phụ đề';}});"
+            + "var au=button('Âm thanh VI',function(){var p=player();audioTracks=tracks('audio');var vi=viTrack(audioTracks);if(!p||!vi||!p.setOption){status.textContent='Video không cung cấp âm thanh tiếng Việt để chọn';return;}try{p.setOption('audio','track',vi);status.textContent='Đã yêu cầu âm thanh tiếng Việt';}catch(e){status.textContent='YouTube không hỗ trợ đổi bản âm thanh';}});"
+            + "var status=document.createElement('span');status.style.cssText='align-self:center;color:white;background:#101827dd;border-radius:12px;padding:5px 8px;font:11px sans-serif;max-width:190px;';status.textContent='';root.appendChild(cc);root.appendChild(au);root.appendChild(status);document.body.appendChild(root);refresh();}"
+            + "function refresh(){captionTracks=tracks('captions');audioTracks=tracks('audio');if(root){var bs=root.querySelectorAll('button');if(bs[0])bs[0].disabled=!viTrack(captionTracks);if(bs[1]){bs[1].style.display=viTrack(audioTracks)?'inline-block':'none';}}}"
+            + "var attempts=0;var timer=setInterval(function(){ensure();refresh();attempts++;if(attempts>40)clearInterval(timer);},750);"
+            + "var mo=new MutationObserver(function(){if(!root||!root.isConnected)ensure();});if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true});"
+            + "}catch(e){}})();";
+        try {
+            view.evaluateJavascript(script, null);
+        } catch (Throwable error) {
+            android.util.Log.w("ViLuongWebView", "Could not install YouTube language controls", error);
+        }
+    }
+
     private static boolean isYouTubeWatchPageUrl(String rawUrl) {
         try {
             Uri parsed = Uri.parse(rawUrl == null ? "" : rawUrl);
@@ -1467,6 +1497,7 @@ public final class EmbeddedBrowserManager {
                 view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx,x,y){var n=window.__vlTabSwipeTarget;try{if(Number.isFinite(x)&&Number.isFinite(y)){var hit=document.elementFromPoint(x,y+window.scrollY);if(hit)n=hit;}}catch(e){}if(!n)return false;if(n.closest&&n.closest('input,textarea,select,canvas,iframe,svg,[draggable=true],[type=range],[role=slider],[role=application],[contenteditable=true],video,audio,[class*=captcha i],[id*=captcha i],[data-testid*=captcha i]'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
                 if (isYouTubeMediaUrl(url)) {
                     applyYouTubeDefaultAudio(view);
+                    if (isYouTubeWatchPageUrl(url)) installYouTubeLanguageControls(view);
                 }
                 // Refresh the in-memory tab snapshot after each completed navigation;
                 // Activity.onSaveInstanceState later hands it to Android's state manager.
