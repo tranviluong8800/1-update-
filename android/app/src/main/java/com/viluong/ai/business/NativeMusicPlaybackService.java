@@ -113,6 +113,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         trackSelector = new DefaultTrackSelector(this);
         player = new ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
+            // Keep the CPU awake while Media3 is actively rendering audio.
+            // The mediaPlayback foreground service protects process priority;
+            // this wake mode prevents deep sleep from suspending audio output
+            // after the screen turns off on aggressive OEM ROMs (including HONOR).
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             .build();
 
         // ExoPlayer owns Android Audio Focus. Pause/Stop clears playWhenReady,
