@@ -7551,15 +7551,6 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void exitEmbeddedBrowserFullscreen(PluginCall call) {
-        boolean exited = EmbeddedBrowserManager.getInstance().exitFullscreenIfActive();
-        JSObject ret = new JSObject();
-        ret.put("ok", true);
-        ret.put("exited", exited);
-        call.resolve(ret);
-    }
-
-    @PluginMethod
     public void goBackEmbeddedBrowser(PluginCall call) {
         boolean navigated = EmbeddedBrowserManager.getInstance().goBackSyncState();
         JSObject ret = new JSObject();
