@@ -74,21 +74,37 @@ export async function searchInternetArchiveMedia(
   const query = String(rawQuery || '').trim().replace(/\s+/g, ' ').slice(0, 160);
   if (!query) return [];
   const safeTitle = query.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  const params = new URLSearchParams();
-  params.set('q', 'mediatype:' + (kind === 'music' ? 'audio' : 'movies') + ' AND title:"' + safeTitle + '"');
-  ['identifier', 'title', 'creator', 'licenseurl'].forEach((field) => params.append('fl[]', field));
-  params.set('rows', String(Math.max(8, Math.min(30, limit * 4))));
-  params.set('page', '1');
-  params.set('output', 'json');
-  params.append('sort[]', 'downloads desc');
+  const terms = query.split(/\\s+/).filter((term) => term.length >= 2);
+  const queries = [
+    'mediatype:' + (kind === 'music' ? 'audio' : 'movies') + ' AND title:"' + safeTitle + '"',
+    ...(terms.length > 1
+      ? ['mediatype:' + (kind === 'music' ? 'audio' : 'movies') + ' AND title:(' + terms.map((term) => '"' + term.replace(/"/g, '') + '"').join(' AND ') + ')']
+      : []),
+  ];
   try {
-    const response = await fetcher('https://archive.org/advancedsearch.php?' + params.toString(), {
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!response.ok) return [];
-    const data = await response.json() as {
-      response?: { docs?: Array<{ identifier?: string; title?: string; creator?: string | string[]; licenseurl?: string }> };
-    };
+    const found = new Map<string, { identifier?: string; title?: string; creator?: string | string[]; licenseurl?: string }>();
+    for (const archiveQuery of queries) {
+      const params = new URLSearchParams();
+      params.set('q', archiveQuery);
+      ['identifier', 'title', 'creator', 'licenseurl'].forEach((field) => params.append('fl[]', field));
+      params.set('rows', String(Math.max(8, Math.min(30, limit * 4))));
+      params.set('page', '1');
+      params.set('output', 'json');
+      params.append('sort[]', 'downloads desc');
+      const response = await fetcher('https://archive.org/advancedsearch.php?' + params.toString(), {
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) continue;
+      const data = await response.json() as {
+        response?: { docs?: Array<{ identifier?: string; title?: string; creator?: string | string[]; licenseurl?: string }> };
+      };
+      for (const doc of data.response?.docs || []) {
+        if (doc.identifier) found.set(String(doc.identifier), doc);
+      }
+      if (found.size >= Math.max(1, limit * 2)) break;
+    }
+    const docs = Array.from(found.values())
+      .slice(0, Math.min(12, Math.max(1, limit * 2)));
     const docs = (data.response?.docs || []).filter((doc) => Boolean(doc.identifier))
       .slice(0, Math.min(12, Math.max(1, limit * 2)));
     const results = await Promise.all(docs.map(async (doc): Promise<ArchiveMediaTrack | null> => {
