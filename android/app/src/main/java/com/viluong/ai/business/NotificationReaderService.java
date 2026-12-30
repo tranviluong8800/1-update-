@@ -2578,7 +2578,10 @@ public class NotificationReaderService extends NotificationListenerService {
                 || reason == REASON_APP_CANCEL_ALL) {
             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String mapKey = "unanswered_repeat_map_" + sbn.getKey();
-            String reminderKey = prefs.getString(mapKey, sbn.getKey());
+            String reminderKey = sbn.getTag();
+            if (reminderKey == null || reminderKey.trim().isEmpty()) {
+                reminderKey = prefs.getString(mapKey, sbn.getKey());
+            }
             cancelUnansweredMessageReminder(getApplicationContext(), reminderKey);
             prefs.edit().remove(mapKey).apply();
         }
