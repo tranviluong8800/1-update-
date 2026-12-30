@@ -2634,9 +2634,12 @@ public class FloatingBubbleService extends Service {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         layoutParams.width = WindowManager.LayoutParams.MATCH_PARENT;
         layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        layoutParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        // Center the payment/order confirmation card vertically on screen.
+        // TOP + 24dp pinned it under the status bar and made the panel appear
+        // excessively high on tall devices.
+        layoutParams.gravity = Gravity.CENTER;
         layoutParams.x = 0;
-        layoutParams.y = dp(24);
+        layoutParams.y = 0;
         rootLayout.setVisibility(View.VISIBLE);
         rootLayout.setAlpha(1f);
         rootLayout.setScaleX(1f);
