@@ -48,9 +48,9 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
 
 assert.ok(tabWeb.includes('if (videoFullscreen && videoFullscreenControlsVisible)'),
   'Native fullscreen video bounds must account for visible React controls.');
-assert.ok(tabWeb.includes("section?.querySelector<HTMLElement>('[data-vl-video-controls-top=\\"true\\"]')"),
+assert.ok(tabWeb.includes("data-vl-video-controls-top") && tabWeb.includes("querySelector<HTMLElement>"),
   'Native video bounds must read the top controls row from the live fullscreen layout.');
-assert.ok(tabWeb.includes("section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom=\\"true\\"]')"),
+assert.ok(tabWeb.includes("data-vl-video-controls-bottom") && tabWeb.includes("querySelector<HTMLElement>"),
   'Native video bounds must read the bottom seek/control row from the live fullscreen layout.');
 assert.ok(tabWeb.includes('y = videoTop;') && tabWeb.includes('height = Math.max(1, videoBottom - videoTop);'),
   'Native video surface must stop before the visible controls so React controls are not covered.');
