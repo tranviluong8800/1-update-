@@ -335,6 +335,9 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     const customToMs = customTo ? new Date(`${customTo}T23:59:59.999+07:00`).getTime() : null;
 
     return logs.filter((entry) => {
+      const timestampMs = typeof entry.timestampMs === 'number' && Number.isFinite(entry.timestampMs)
+        ? entry.timestampMs
+        : null;
       const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
       const searchable = normalizeHistoryText([
         entry.appName, entry.content, entry.logLine, entry.sender || '', entry.message || '',
@@ -348,13 +351,13 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
       const matchesSource = historySourceFilter === 'all' || source === historySourceFilter;
       let matchesPeriod = true;
       if (reportPeriod === 'today') {
-        matchesPeriod = Boolean(entry.timestampMs && getHistoryDateKey(entry.timestampMs) === todayKey);
+        matchesPeriod = timestampMs !== null && getHistoryDateKey(timestampMs) === todayKey;
       } else if (reportPeriod === 'custom') {
-        matchesPeriod = Boolean(entry.timestampMs)
-          && (customFromMs === null || entry.timestampMs >= customFromMs)
-          && (customToMs === null || entry.timestampMs <= customToMs);
+        matchesPeriod = timestampMs !== null
+          && (customFromMs === null || timestampMs >= customFromMs)
+          && (customToMs === null || timestampMs <= customToMs);
       } else if (Number.isFinite(periodMs)) {
-        matchesPeriod = Boolean(entry.timestampMs) && nowMs - entry.timestampMs <= periodMs;
+        matchesPeriod = timestampMs !== null && nowMs - timestampMs <= periodMs;
       }
       return matchesQuery && matchesSource && matchesPeriod;
     }).sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
