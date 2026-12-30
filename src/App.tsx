@@ -4242,7 +4242,20 @@ export default function App() {
     syncNativeProactiveConfig();
     const interval = window.setInterval(syncNativeProactiveConfig, 60_000);
     return () => window.clearInterval(interval);
-  }, [appReady, settings.proactiveNotifAssistantEnabled, settings.proactiveNotifVoiceEnabled, settings.assistantEnabled, settings.proactiveQuietHoursEnabled, settings.proactiveQuietStartHour, settings.proactiveQuietEndHour]);
+  }, [
+    appReady,
+    settings.proactiveNotifAssistantEnabled,
+    settings.proactiveNotifVoiceEnabled,
+    settings.assistantEnabled,
+    settings.proactiveQuietHoursEnabled,
+    settings.proactiveQuietStartHour,
+    settings.proactiveQuietEndHour,
+    settings.proactiveNotifGroups?.bank_transfer,
+    settings.proactiveNotifGroups?.deposit_debt,
+    settings.proactiveNotifGroups?.missed_call,
+    settings.proactiveNotifGroups?.unanswered_message,
+    settings.unansweredReplyReminderPackages,
+  ]);
 
   useEffect(() => {
     if (!appReady || !isNativeAndroid()) return;
