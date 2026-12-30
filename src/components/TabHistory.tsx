@@ -309,7 +309,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             onChange={() => onUpdateSettings({
               respectDeviceDoNotDisturb: settings.respectDeviceDoNotDisturb !== true,
             })}
-            label="Tôn trọng giờ Không làm phiền của điện thoại"
+            label="Tôn trọng giờ không làm phiền"
           />
           <p className="text-[11px] app-text-muted">Khi điện thoại bật Không làm phiền, trợ lý tạm dừng nhắc. Tin/cuộc gọi phát sinh trong thời gian này vẫn lưu ở Lịch sử nhưng sẽ không được nhắc bù khi hết giờ yên lặng.</p>
           <div className="border-t border-white/10 pt-3 space-y-2.5">
