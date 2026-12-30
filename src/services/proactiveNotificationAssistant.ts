@@ -195,7 +195,7 @@ function extractMoneyAmount(rawMessage: string): number | undefined {
 
 function isSmsNotificationSource(appName: string, packageName: string): boolean {
   const source = normalizeAsciiLower(`${appName} ${packageName}`);
-  return /(com\\.google\\.android\\.apps\\.messaging|com\\.android\\.messaging|com\\.samsung\\.android\\.messaging|com\\.miui\\.sms|com\\.coloros\\.sms|com\\.oppo\\.messaging|com\\.oneplus\\.messaging|sms|tin nhan|messages)/.test(source);
+  return /(com\.google\.android\.apps\.messaging|com\.android\.messaging|com\.samsung\.android\.messaging|com\.miui\.sms|com\.coloros\.sms|com\.oppo\.messaging|com\.oneplus\.messaging|sms|tin nhan|messages)/.test(source);
 }
 
 function detectBankLabel(appName: string, packageName: string, normAll: string): string | undefined {
@@ -217,9 +217,9 @@ function detectBankLabel(appName: string, packageName: string, normAll: string):
 
 function extractBankPayerName(rawMessage: string): string | undefined {
   const text = String(rawMessage || '').replace(/\s+/g, ' ').trim();
-  const match = text.match(/(?:nguoi chuyen|ten nguoi chuyen|khach hang|chu tai khoan chuyen|from|sender)\s*[:：-]\\s*([A-ZÀ-ỸĐ][A-ZÀ-ỸĐa-zà-ỹđ .'-]{2,48})/i);
+  const match = text.match(/(?:nguoi chuyen|ten nguoi chuyen|khach hang|chu tai khoan chuyen|from|sender)\s*[:：-]\s*([A-ZÀ-ỸĐ][A-ZÀ-ỸĐa-zà-ỹđ .'-]{2,48})/i);
   if (!match?.[1]) return undefined;
-  const name = match[1].split(/\b(?:ND|noi dung|stk|tai khoan|so tien|so du|chuyen khoan|ghi co)\\b/i)[0].trim().replace(/[.,;:-]+$/, '');
+  const name = match[1].split(/\b(?:ND|noi dung|stk|tai khoan|so tien|so du|chuyen khoan|ghi co)\b/i)[0].trim().replace(/[.,;:-]+$/, '');
   return name.length >= 3 ? name : undefined;
 }
 
@@ -579,7 +579,7 @@ export function analyzeNotificationForProactivePrompt(
     Boolean(productHint);
   // Vietnamese bank memos are commonly unaccented and abbreviated. A credit
   // containing "coc", "mua" or "tien may" is a strong machine-payment signal.
-  const hasStrongPaymentMemo = /\\bcoc\\b|\\bmua\\b|tien may/.test(normMsg);
+  const hasStrongPaymentMemo = /\bcoc\b|\bmua\b|tien may/.test(normMsg);
   const hasIncomingMoneySignal =
     /\+\s*\d/.test(item.message || '') ||
     /(ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)/.test(normMsg);
@@ -613,7 +613,7 @@ export function analyzeNotificationForProactivePrompt(
     const bankDisplay = bankLabel || appDisplay;
     const amountSpeech = formatProactiveMoneySpeech(amount);
     const hasDepositKeyword = /(dat coc|tien coc|\bcoc\b)/.test(normMsg);
-    const hasPaymentKeyword = /(thanh toan|tra not|tra no|chuyen tien mua)/.test(normMsg);
+    const hasPaymentKeyword = /(thanh toan|tra not|tra no|chuyen tien mua|\bmua\b|tien may)/.test(normMsg);
 
     const whoPart = customerMatch.name
       ? `${customerMatch.name} vừa chuyển`
