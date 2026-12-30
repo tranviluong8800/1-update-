@@ -172,6 +172,8 @@ export interface NotificationLogEntry {
   assistantWorkScanned?: boolean;
   /** Native background/lock-screen Assistant Work already issued its prompt for this event. */
   assistantWorkBackgroundHandled?: boolean;
+  /** Event arrived while Android Do Not Disturb was active and must not be replayed later. */
+  dndSuppressedAtArrival?: boolean;
 }
 
 export interface AssistantPlaceCard {
@@ -510,6 +512,8 @@ export interface AppSettings {
   unansweredMessageReminderEnabled?: boolean;
   /** Repeat message reminders every 15 minutes until the user opens the notification or confirms it handled. */
   repeatUnansweredMessageReminderEnabled?: boolean;
+  /** Suppress proactive reminders for events arriving while Android Do Not Disturb is active. */
+  respectDeviceDoNotDisturb?: boolean;
   /** Package allowlist for unanswered-message reminders; independent from the general notification reader. */
   unansweredReplyReminderPackages?: string[];
   proactiveNotifGroups?: {
