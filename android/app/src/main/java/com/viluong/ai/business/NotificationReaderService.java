@@ -2800,6 +2800,7 @@ public class NotificationReaderService extends NotificationListenerService {
                     .setAutoCancel(true)
                     .setCategory(Notification.CATEGORY_REMINDER)
                     .setPriority(Notification.PRIORITY_HIGH)
+                    .setDefaults(Notification.DEFAULT_ALL)
                     .build();
             manager.notify(0x564c0000 | (String.valueOf(notificationId).hashCode() & 0x0000ffff), notification);
         } catch (Throwable error) {
