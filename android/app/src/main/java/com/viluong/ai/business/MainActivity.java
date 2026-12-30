@@ -613,9 +613,18 @@ public class MainActivity extends BridgeActivity {
                     );
                     Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
                     int bottom = Math.max(sysInsets.bottom, imeInsets.bottom);
-                    // Keep WebView origin at the physical screen top so the camera capsule can align with DisplayCutout.
-                    // App content receives the safe top through --safe-top in CSS instead of native child padding.
-                    view.setPadding(sysInsets.left, 0, sysInsets.right, bottom);
+                    // In landscape, Android may report the camera/display-cutout safe area
+                    // as a large left or right inset. Applying it as root padding creates a
+                    // permanent blank vertical gutter across every app tab and the WebView.
+                    // The exact cutout geometry is already published to the web layer above,
+                    // so keep the native app viewport edge-to-edge horizontally in landscape.
+                    boolean landscape = getResources().getConfiguration().orientation
+                        == Configuration.ORIENTATION_LANDSCAPE;
+                    int horizontalLeft = landscape ? 0 : sysInsets.left;
+                    int horizontalRight = landscape ? 0 : sysInsets.right;
+                    // App content receives safe-area metrics through CSS rather than native
+                    // horizontal padding, preventing the entire app from shrinking in landscape.
+                    view.setPadding(horizontalLeft, 0, horizontalRight, bottom);
                     return WindowInsetsCompat.CONSUMED;
                 });
                 ViewCompat.requestApplyInsets(contentView);
