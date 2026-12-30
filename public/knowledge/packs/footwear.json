@@ -1,0 +1,113 @@
+{
+  "id": "footwear",
+  "title": "Chuyên ngành giày da – máy móc",
+  "description": "Máy may, chặt, lạng, gò, mài, dán keo và xử lý lỗi máy.",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; cần đối chiếu manual nhà sản xuất và quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "footwear-1",
+      "question": "Máy chặt thủy lực",
+      "answer": "Trước khi vận hành kiểm tra rò dầu, áp suất theo tài liệu máy, bàn chặt, khuôn/rập và cơ cấu bảo vệ. Không đưa tay vào vùng ép; bảo dưỡng theo lịch nhà sản xuất.",
+      "keywords": [
+        "máy chặt",
+        "chặt da",
+        "thủy lực"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-2",
+      "question": "Máy lạng da",
+      "answer": "Độ lạng phụ thuộc độ dày vật liệu, góc dao, khe dao, tốc độ cấp liệu và độ sắc. Chạy thử trên mẫu cùng vật liệu trước khi sản xuất.",
+      "keywords": [
+        "máy lạng",
+        "lạng mép",
+        "bào da"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-3",
+      "question": "Máy may trụ",
+      "answer": "Máy may trụ hỗ trợ may chi tiết dạng ống, góc cong hoặc khu vực khó tiếp cận. Chọn kim, chỉ, chân vịt và bước mũi theo vật liệu.",
+      "keywords": [
+        "máy may trụ",
+        "cào bơi"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-4",
+      "question": "Máy gò mũi/gót",
+      "answer": "Kết quả gò phụ thuộc phom, điều hòa vật liệu, nhiệt độ và lực ép. Thiết lập theo loại da, keo và hướng dẫn máy; thử mẫu để tránh nhăn/cháy.",
+      "keywords": [
+        "máy gò",
+        "gò mũi",
+        "gò gót"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-5",
+      "question": "Máy mài đế",
+      "answer": "Mài tạo nhám bề mặt tiếp xúc trước khi dán. Kiểm soát lượng mài, bụi, độ phẳng và tránh làm mỏng quá mức; dùng hút bụi và bảo hộ mắt.",
+      "keywords": [
+        "máy mài đế",
+        "mài giày"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-6",
+      "question": "Keo dán giày",
+      "answer": "Chọn keo theo cặp vật liệu, xử lý bề mặt, thời gian mở, nhiệt độ hoạt hóa và điều kiện sử dụng. Tuân thủ SDS và hướng dẫn nhà cung cấp.",
+      "keywords": [
+        "keo giày",
+        "keo dán"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-7",
+      "question": "Quy trình giày",
+      "answer": "Quy trình tổng quát có thể gồm thiết kế/rập, chuẩn bị vật liệu, cắt, lạng, may mũ giày, gò, dán đế, hoàn thiện và kiểm tra; thứ tự tùy dòng sản phẩm.",
+      "keywords": [
+        "quy trình giày",
+        "sản xuất giày"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-8",
+      "question": "Máy may bỏ mũi",
+      "answer": "Kiểm tra kim cong/sai cỡ/lắp sai, quan hệ kim–móc, độ căng chỉ và vật liệu. Ngắt nguồn trước khi can thiệp; chỉnh theo manual đúng model.",
+      "keywords": [
+        "bỏ mũi",
+        "máy may lỗi"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-9",
+      "question": "Máy thủy lực yếu lực",
+      "answer": "Không tự ý tăng van áp. Kiểm tra mức dầu, rò rỉ, lọc, bơm, van và đồng hồ theo tài liệu; người có chuyên môn xử lý hệ thống áp lực.",
+      "keywords": [
+        "máy thủy lực yếu",
+        "áp suất"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "footwear-10",
+      "question": "Bảo trì máy",
+      "answer": "Lập lịch vệ sinh, bôi trơn, kiểm tra dây đai, ốc, dao, lọc, dầu và cơ cấu an toàn. Ghi giờ chạy, lỗi và phụ tùng thay.",
+      "keywords": [
+        "bảo trì",
+        "bảo dưỡng"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
