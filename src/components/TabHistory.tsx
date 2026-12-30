@@ -57,7 +57,6 @@ const PROACTIVE_GROUP_ORDER: ProactiveNotifGroup[] = [
   'deposit_debt',
   'customer_inquiry',
   'delivery_warranty',
-  'missed_call',
 ];
 
 const STATUS_LABELS: Record<ProactiveNotifStatus, string> = {
@@ -115,6 +114,8 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     deposit_debt: true,
     customer_inquiry: true,
     delivery_warranty: true,
+    missed_call: true,
+    unanswered_message: true,
   };
   const quietEnabled = Boolean(settings.proactiveQuietHoursEnabled);
   const replyReminderPackages = settings.unansweredReplyReminderPackages ?? DEFAULT_REPLY_REMINDER_PACKAGES;
@@ -244,6 +245,20 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               Nhóm thông báo công việc cần chủ động hỏi:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <LiquidCheckbox
+                checked={groupToggles.missed_call !== false}
+                onChange={() => onUpdateSettings({
+                  proactiveNotifGroups: { ...groupToggles, missed_call: groupToggles.missed_call === false },
+                })}
+                label="Cuộc gọi nhỡ"
+              />
+              <LiquidCheckbox
+                checked={groupToggles.unanswered_message !== false}
+                onChange={() => onUpdateSettings({
+                  proactiveNotifGroups: { ...groupToggles, unanswered_message: groupToggles.unanswered_message === false },
+                })}
+                label="Tin nhắn mới"
+              />
               {PROACTIVE_GROUP_ORDER.map((group) => (
                 <LiquidCheckbox
                   key={group}
