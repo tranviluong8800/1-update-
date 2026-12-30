@@ -76,30 +76,37 @@ export async function downloadOfflineKnowledgePack(meta: KnowledgePackMeta): Pro
   if (pack.entries.some(entry => !entry.id || !entry.question || !entry.answer || !Array.isArray(entry.keywords))) {
     throw new Error('Gói có mục kiến thức thiếu trường bắt buộc; bản đang cài được giữ nguyên.');
   }
-  await Preferences.set({ key:STORAGE_PREFIX + meta.id, value:JSON.stringify(pack) });
+  const serialized = JSON.stringify(pack);
+  await Preferences.set({ key:STORAGE_PREFIX + meta.id, value:serialized });
+  try { localStorage.setItem(STORAGE_PREFIX + meta.id, serialized); } catch { /* Preferences remains the durable copy. */ }
   return pack;
 }
-export async function searchOfflineKnowledge(query: string): Promise<{ answer:string; title:string; score:number } | null> {
+export function searchOfflineKnowledge(query: string): { answer:string; title:string; score:number } | null {
   const normalized = normalize(query);
   const tokens = normalized.split(' ').filter(token => token.length >= 2);
-  if (!tokens.length) return null;
-  const installed = await getInstalledKnowledgePacks();
+  if (!tokens.length || typeof localStorage === 'undefined') return null;
   const matches: Array<{ answer:string; title:string; score:number }> = [];
-  for (const pack of Object.values(installed)) {
-    for (const entry of pack.entries) {
-      const question = normalize(entry.question);
-      const keywords = entry.keywords.map(normalize);
-      const answer = normalize(entry.answer);
-      let score = 0;
-      if (question.includes(normalized) || normalized.includes(question)) score += 8;
-      for (const keyword of keywords) if (normalized.includes(keyword) || keyword.includes(normalized)) score += 5;
-      for (const token of tokens) {
-        if (question.includes(token)) score += 3;
-        if (keywords.some(keyword => keyword.includes(token))) score += 2;
-        if (answer.includes(token)) score += 0.5;
+  for (const meta of OFFLINE_KNOWLEDGE_PACKS) {
+    const raw = localStorage.getItem(STORAGE_PREFIX + meta.id);
+    if (!raw) continue;
+    try {
+      const pack = JSON.parse(raw) as OfflineKnowledgePack;
+      if (pack.id !== meta.id || !Array.isArray(pack.entries)) continue;
+      for (const entry of pack.entries) {
+        const question = normalize(entry.question);
+        const keywords = entry.keywords.map(normalize);
+        const answer = normalize(entry.answer);
+        let score = 0;
+        if (question.includes(normalized) || normalized.includes(question)) score += 8;
+        for (const keyword of keywords) if (normalized.includes(keyword) || keyword.includes(normalized)) score += 5;
+        for (const token of tokens) {
+          if (question.includes(token)) score += 3;
+          if (keywords.some(keyword => keyword.includes(token))) score += 2;
+          if (answer.includes(token)) score += 0.5;
+        }
+        if (score >= 4) matches.push({ answer:entry.answer, title:entry.question, score });
       }
-      if (score >= 4) matches.push({ answer:entry.answer, title:entry.question, score });
-    }
+    } catch { /* Skip only the damaged pack. */ }
   }
   matches.sort((a,b)=>b.score-a.score);
   const best = matches[0];
