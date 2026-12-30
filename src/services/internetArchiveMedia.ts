@@ -74,7 +74,7 @@ export async function searchInternetArchiveMedia(
   const query = String(rawQuery || '').trim().replace(/\s+/g, ' ').slice(0, 160);
   if (!query) return [];
   const safeTitle = query.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  const terms = query.split(/\\s+/).filter((term) => term.length >= 2);
+  const terms = query.split(/\s+/).filter((term) => term.length >= 2);
   const queries = [
     'mediatype:' + (kind === 'music' ? 'audio' : 'movies') + ' AND title:"' + safeTitle + '"',
     ...(terms.length > 1
@@ -104,8 +104,6 @@ export async function searchInternetArchiveMedia(
       if (found.size >= Math.max(1, limit * 2)) break;
     }
     const docs = Array.from(found.values())
-      .slice(0, Math.min(12, Math.max(1, limit * 2)));
-    const docs = (data.response?.docs || []).filter((doc) => Boolean(doc.identifier))
       .slice(0, Math.min(12, Math.max(1, limit * 2)));
     const results = await Promise.all(docs.map(async (doc): Promise<ArchiveMediaTrack | null> => {
       try {
