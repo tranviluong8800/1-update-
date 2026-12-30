@@ -707,6 +707,7 @@ export interface ViLuongBridgePlugin {
     visible: boolean;
   }) => Promise<{ ok: boolean }>;
   setEmbeddedBrowserFullscreen?: (options: { enabled: boolean }) => Promise<{ ok: boolean }>;
+  exitEmbeddedBrowserFullscreen?: () => Promise<{ ok: boolean; exited?: boolean }>;
   goBackEmbeddedBrowser?: () => Promise<{ navigated: boolean }>;
   goForwardEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
   reloadEmbeddedBrowser?: () => Promise<{ ok: boolean }>;
@@ -2365,6 +2366,16 @@ export function nativeSetEmbeddedBrowserBounds(options: {
 export function nativeSetEmbeddedBrowserFullscreen(enabled: boolean): void {
   if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.setEmbeddedBrowserFullscreen) return;
   void ViLuongBridge.setEmbeddedBrowserFullscreen({ enabled }).catch(() => {});
+}
+
+export async function nativeExitEmbeddedBrowserFullscreen(): Promise<boolean> {
+  if (!supportsNativeEmbeddedBrowser() || !ViLuongBridge?.exitEmbeddedBrowserFullscreen) return false;
+  try {
+    const result = await ViLuongBridge.exitEmbeddedBrowserFullscreen();
+    return Boolean(result?.ok && result?.exited);
+  } catch {
+    return false;
+  }
 }
 
 export async function nativeGoBackEmbeddedBrowser(): Promise<boolean> {
