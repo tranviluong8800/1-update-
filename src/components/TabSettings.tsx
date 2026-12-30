@@ -3093,7 +3093,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
                   onClick={() =>
                     onUpdateSettings({
                       micSensitivityBoostPercent: Math.min(
-                        60,
+                        100,
                         (settings.micSensitivityBoostPercent ?? 0) + 20
                       ),
                     })
