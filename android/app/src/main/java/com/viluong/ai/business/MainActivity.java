@@ -537,11 +537,18 @@ public class MainActivity extends BridgeActivity {
                 pillTop = Math.max(minPillTop, Math.min(maxPillTop, pillTop));
             }
 
-            // Preserve the existing content-safe band and its 6px breathing gap.
-            float contentSafeTop = Math.max(
-                safeTop,
-                pillTop + pillHeight + 6f
-            );
+            // Only a cutout intersecting the physical TOP edge may reserve vertical
+            // content space. In landscape, a punch-hole/camera cutout moves to a
+            // SIDE edge; its Y coordinate is not a safe-top inset. Using its
+            // vertical center here creates the large blank band seen across every tab.
+            boolean cutoutTouchesTopEdge = union != null
+                && cutoutTop <= safeTop + 24f
+                && cutoutBottom > safeTop
+                && cutoutLeft < viewportWidth
+                && cutoutRight > 0f;
+            float contentSafeTop = cutoutTouchesTopEdge
+                ? Math.max(safeTop, pillTop + pillHeight + 6f)
+                : safeTop;
 
             String script = String.format(Locale.US,
                 "(function(){var v={left:%.2f,top:%.2f,right:%.2f,bottom:%.2f,"
@@ -1126,6 +1133,26 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable error) {
             android.util.Log.w("ViLuongMainActivity", "Could not save Native Shell tab state", error);
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // MainActivity handles orientation changes itself (Manifest configChanges).
+        // Re-dispatch insets after Android has resized the decor/WebView so CSS
+        // receives the new top/side cutout geometry instead of stale portrait data.
+        Runnable refreshViewportInsets = () -> {
+            if (isFinishing() || isDestroyed() || videoFullscreenWindowActive) return;
+            View content = findViewById(android.R.id.content);
+            if (content != null) ViewCompat.requestApplyInsets(content);
+            WindowInsetsCompat latest = content != null
+                ? ViewCompat.getRootWindowInsets(content)
+                : null;
+            if (latest != null) publishMagicCutoutMetrics(latest);
+        };
+        uiHandler.post(refreshViewportInsets);
+        uiHandler.postDelayed(refreshViewportInsets, 180L);
+        uiHandler.postDelayed(refreshViewportInsets, 420L);
     }
 
     @Override

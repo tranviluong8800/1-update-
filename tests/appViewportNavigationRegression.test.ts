@@ -13,6 +13,7 @@ const paymentSheet = readFileSync('src/components/PaymentMethodBottomSheet.tsx',
 const tabWeb = readFileSync('src/components/TabWeb.tsx', 'utf8');
 const miniBrowser = readFileSync('src/components/AssistantMiniBrowser.tsx', 'utf8');
 const mediaPlayer = readFileSync('src/components/LiquidMediaPlayer.tsx', 'utf8');
+const mainActivity = readFileSync('android/app/src/main/java/com/viluong/ai/business/MainActivity.java', 'utf8');
 
 assert.ok(app.includes('app-main-scroll-region flex-1 min-h-0'),
   'Every tab must render inside the shared constrained app viewport.');
@@ -22,6 +23,14 @@ assert.ok(
   app.includes("position: 'fixed'") && app.includes('left: 0') && app.includes('right: 0') && app.includes('bottom: 0'),
   'The mobile bottom bar must be anchored to the viewport bottom.');
 
+assert.ok(mainActivity.includes('cutoutTouchesTopEdge'),
+  'A landscape side cutout must never be treated as a vertical safe-top reservation for the whole app.');
+assert.ok(mainActivity.includes('float contentSafeTop = cutoutTouchesTopEdge'),
+  'Only a cutout intersecting the physical top edge may push the shared app viewport down.');
+assert.ok(mainActivity.includes('public void onConfigurationChanged(Configuration newConfig)'),
+  'Android orientation changes must explicitly refresh native WindowInsets after the WebView resizes.');
+assert.ok(mainActivity.includes('uiHandler.postDelayed(refreshViewportInsets, 420L)'),
+  'The shared viewport must remeasure after the landscape/portrait layout settles.');
 assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset-bottom, 0px))'),
   'The mobile navigation height must include the Android safe-area inset.');
 assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height))'),
