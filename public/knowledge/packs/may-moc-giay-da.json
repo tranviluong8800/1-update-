@@ -1,0 +1,63 @@
+{
+  "id": "may-moc-giay-da",
+  "title": "Máy móc ngành giày da",
+  "description": "Máy may, chặt, lạng, gò, mài và ép",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "may-moc-giay-da-1",
+      "question": "máy chặt thủy lực",
+      "answer": "Trước khi vận hành kiểm tra rò dầu, áp suất theo tài liệu máy, bàn chặt, khuôn/rập và cơ cấu bảo vệ. Không đưa tay vào vùng ép; bảo dưỡng theo lịch của nhà sản xuất.",
+      "keywords": [
+        "máy chặt",
+        "chặt da",
+        "thủy lực"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "may-moc-giay-da-2",
+      "question": "máy lạng da",
+      "answer": "Độ lạng phụ thuộc độ dày vật liệu, góc dao, khe dao, tốc độ cấp liệu và độ sắc. Chạy thử trên mẫu cùng vật liệu trước khi sản xuất hàng loạt.",
+      "keywords": [
+        "máy lạng",
+        "lạng mép",
+        "bào da"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "may-moc-giay-da-3",
+      "question": "máy may trụ",
+      "answer": "Máy may trụ hỗ trợ may chi tiết dạng ống, góc cong hoặc khu vực khó tiếp cận. Chọn kim, chỉ, chân vịt và bước mũi theo vật liệu và cấu trúc đường may.",
+      "keywords": [
+        "máy may trụ",
+        "cào bơi"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "may-moc-giay-da-4",
+      "question": "máy gò mũi và gò gót",
+      "answer": "Kết quả gò phụ thuộc phom, độ ẩm/điều hòa vật liệu, nhiệt độ và lực ép. Thiết lập theo loại da, keo và hướng dẫn máy; thử mẫu để tránh nhăn hoặc cháy vật liệu.",
+      "keywords": [
+        "máy gò",
+        "gò mũi",
+        "gò gót"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "may-moc-giay-da-5",
+      "question": "máy mài đế",
+      "answer": "Mài tạo nhám bề mặt tiếp xúc trước khi dán. Cần kiểm soát lượng mài, bụi, độ phẳng và tránh làm mỏng quá mức; dùng hút bụi và bảo hộ mắt.",
+      "keywords": [
+        "máy mài đế",
+        "mài giày"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
