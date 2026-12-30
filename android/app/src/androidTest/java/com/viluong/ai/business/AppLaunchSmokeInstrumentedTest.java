@@ -51,11 +51,11 @@ public final class AppLaunchSmokeInstrumentedTest {
             assertNotNull("MainActivity must attach and display the production Capacitor WebView", webView);
 
             String readyState = awaitJavascriptValue(webView, "document.readyState", 20_000L);
-            assertEquals("Capacitor page must finish loading", "\\"complete\\"", readyState);
+            assertEquals("Capacitor page must finish loading", "\"complete\"", readyState);
 
             String childCount = awaitJavascriptValue(
                 webView, "String(document.body ? document.body.children.length : 0)", 5_000L);
-            int bodyChildren = Integer.parseInt(childCount.replace("\\"", ""));
+            int bodyChildren = Integer.parseInt(childCount.replace("\"", ""));
             assertTrue("Production app page must render visible body content", bodyChildren > 0);
 
             String title = awaitJavascriptValue(webView, "document.title || ''", 5_000L);
