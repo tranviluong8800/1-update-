@@ -392,6 +392,7 @@ export const LiquidMediaPlayer: React.FC<LiquidMediaPlayerProps> = ({
           title: item.title,
           artist: item.artist,
           fullTrackAudioUrl: item.fullTrackAudioUrl as string,
+          mediaMimeType: item.mediaMimeType,
           durationSec: Number(item.durationSec),
         }));
       const nativeIndex = Math.max(0, nativeQueue.findIndex((item) => item.id === track.id));
