@@ -6724,7 +6724,7 @@ export default function App() {
           : undefined,
       };
       const aggregation = mergeProactiveSuggestion(
-        finalSuggestion,
+        savedSuggestion,
         safeArray<ProactiveNotifSuggestion>(proactiveSuggestionsRef.current)
       );
       const finalSuggestion = aggregation.suggestion;
