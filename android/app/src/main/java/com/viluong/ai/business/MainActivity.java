@@ -102,8 +102,40 @@ public class MainActivity extends BridgeActivity {
     private volatile WindowInsetsCompat lastWindowInsets = null;
 
 
+    /** Wait for two stable native decor frames after Android changes the video window. */
+    private void runAfterVideoWindowLayoutSettles(boolean requireLandscape, Runnable callback) {
+        if (callback == null) return;
+        runOnUiThread(() -> {
+            final View decor = getWindow() != null ? getWindow().getDecorView() : null;
+            if (decor == null || isFinishing() || isDestroyed()) { callback.run(); return; }
+            final int[] previous = { -1, -1 };
+            final int[] stableFrames = { 0 };
+            final long startedAt = android.os.SystemClock.uptimeMillis();
+            final Runnable[] check = new Runnable[1];
+            check[0] = () -> {
+                if (isFinishing() || isDestroyed()) { callback.run(); return; }
+                int width = decor.getWidth();
+                int height = decor.getHeight();
+                boolean orientationReady = !requireLandscape
+                    || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+                if (width > 0 && height > 0 && orientationReady
+                    && width == previous[0] && height == previous[1]) stableFrames[0]++;
+                else stableFrames[0] = 0;
+                previous[0] = width;
+                previous[1] = height;
+                if (stableFrames[0] >= 2
+                    || android.os.SystemClock.uptimeMillis() - startedAt >= 2200L) {
+                    callback.run();
+                } else {
+                    decor.postOnAnimation(check[0]);
+                }
+            };
+            decor.postOnAnimation(check[0]);
+        });
+    }
+
     /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
-    public void setImmersiveVideoMode(boolean enabled) {
+    public void setImmersiveVideoMode(boolean enabled, Runnable onSettled) {
         runOnUiThread(() -> {
             try {
                 videoFullscreenWindowActive = enabled;
@@ -205,11 +237,12 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Throwable ignored) {
             }
+            runAfterVideoWindowLayoutSettles(false, onSettled);
         });
     }
 
     /** Lock landscape for fullscreen video controls, or restore sensor orientation. */
-    public void setVideoOrientationMode(String mode) {
+    public void setVideoOrientationMode(String mode, Runnable onSettled) {
         runOnUiThread(() -> {
             try {
                 setRequestedOrientation("landscape".equalsIgnoreCase(mode)
@@ -217,6 +250,7 @@ public class MainActivity extends BridgeActivity {
                     : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             } catch (Throwable ignored) {
             }
+            runAfterVideoWindowLayoutSettles("landscape".equalsIgnoreCase(mode), onSettled);
         });
     }
 
