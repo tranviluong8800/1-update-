@@ -41,7 +41,7 @@ assert.ok(scanner.includes('analyzeNotificationForProactivePrompt(\n        hist
 assert.ok(scanner.includes('assistantWorkEligible: false, assistantWorkScanned: true'), 'History entries must be marked scanned before prompts are emitted.');
 assert.ok(scanner.includes("label: 'Tạo đơn máy'"), 'Machine-payment History must offer an explicit create-order action.');
 assert.ok(scanner.includes("label: 'Không'"), 'Assistant Work must offer an explicit No/dismiss action.');
-assert.ok(scanner.includes('handleCreateOrderFromProactiveSuggestion(savedSuggestion)'), 'Create-order confirmation must use the existing order prefill path.');
+assert.ok(scanner.includes('handleCreateOrderFromProactiveSuggestion(finalSuggestion)'), 'Create-order confirmation must use the existing order prefill path.');
 assert.ok(scanner.includes('handleDismissProactiveSuggestion(savedSuggestion.id)'), 'No must dismiss the pending Assistant Work suggestion.');
 const clearStart = app.indexOf('const clearProactiveVoiceSession = (suggestionId: string)');
 const clearEnd = app.indexOf('const handleCreateOrderFromProactiveSuggestion', clearStart);
