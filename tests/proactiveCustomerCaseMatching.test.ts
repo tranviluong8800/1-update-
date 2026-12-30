@@ -88,7 +88,7 @@ const claimOnly = analyzeNotificationForProactivePrompt({
   packageName: 'com.zing.zalo',
   appName: 'Zalo',
   sender: 'Nguyen Van A',
-  message: 'Toi da chuyen coc 5 trieu mua may may.',
+  message: 'Toi da dat coc mua may may 5 trieu.',
   timestamp: new Date().toISOString(),
   readAloud: false,
 }, [], settings);
