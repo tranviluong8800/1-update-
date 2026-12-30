@@ -2270,20 +2270,6 @@ public class NotificationReaderService extends NotificationListenerService {
                 Context.MODE_PRIVATE
         );
 
-        // Assistant Work has its own allowlist and category switches. Turning
-        // an app OFF in Notification Reader must not silently turn off a
-        // separately enabled message/call reminder for the same package.
-        boolean proactiveMessageAllowed = isProactiveMessagePackage(pkg, profileId, prefs);
-        boolean proactiveMissedCallAllowed =
-                isMissedCallNotification(pkg, pkg, sender, message)
-                && prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
-                && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
-        if ((disabled.contains(profilePackageKey) || disabled.contains(pkg))
-                && !proactiveMessageAllowed
-                && !proactiveMissedCallAllowed) {
-            return;
-        }
-
         String readMode = prefs.getString(
                 KEY_READ_MODE,
                 "selected"
@@ -2292,14 +2278,40 @@ public class NotificationReaderService extends NotificationListenerService {
         String appName = pkg;
 
         try {
-
             PackageManager pm = getPackageManager();
-
             appName = pm.getApplicationLabel(
                     pm.getApplicationInfo(pkg, 0)
             ).toString();
-
         } catch (Exception ignored) {
+        }
+
+        // Assistant Work payment classification is independent from Notification
+        // Reader's app allowlist. A bank/Zalo source can be disabled for ordinary
+        // read-aloud and still be checked for an explicitly identified machine
+        // payment when its corresponding proactive category is enabled.
+        boolean proactiveAssistantEnabled =
+                prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true);
+        boolean bankSourceNotification = isBankSourceNotification(appName, sender);
+        boolean strictMachinePayment = proactiveAssistantEnabled
+                && isStrictMachinePaymentNotification(appName, sender, message);
+        boolean proactiveMachinePaymentNotification = strictMachinePayment
+                && (bankSourceNotification
+                    ? prefs.getBoolean(KEY_PROACTIVE_BANK_TRANSFER_ENABLED, true)
+                    : prefs.getBoolean(KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED, true));
+
+        // Assistant Work has its own allowlist and category switches. Turning
+        // an app OFF in Notification Reader must not silently turn off a
+        // separately enabled message/call/payment reminder for that package.
+        boolean proactiveMessageAllowed = isProactiveMessagePackage(pkg, profileId, prefs);
+        boolean proactiveMissedCallAllowed =
+                isMissedCallNotification(pkg, appName, sender, message)
+                && proactiveAssistantEnabled
+                && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
+        if ((disabled.contains(profilePackageKey) || disabled.contains(pkg))
+                && !proactiveMessageAllowed
+                && !proactiveMissedCallAllowed
+                && !proactiveMachinePaymentNotification) {
+            return;
         }
 
         boolean matchesMode;
@@ -2350,7 +2362,9 @@ public class NotificationReaderService extends NotificationListenerService {
                 && prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
         boolean proactiveMessageNotification = isProactiveMessagePackage(pkg, profileId, prefs);
-        if (!matchesMode && !missedCallNotification && !proactiveMessageNotification) {
+        if (!matchesMode && !missedCallNotification
+                && !proactiveMessageNotification
+                && !proactiveMachinePaymentNotification) {
             return;
         }
 
@@ -2528,11 +2542,130 @@ public class NotificationReaderService extends NotificationListenerService {
                 markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
             }
         }
+        if (proactiveMachinePaymentNotification) {
+            boolean handledInBackground = postBackgroundMachinePaymentReminder(
+                    pkg, cleanApp, cleanSender, cleanMsg, bankSourceNotification
+            );
+            if (handledInBackground) {
+                markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
+            }
+        }
         if (proactiveMessageNotification) {
             scheduleUnansweredMessageRepeat(
                     sbn.getKey(), uniqueKey, pkg, profileId, cleanApp, cleanSender, cleanMsg
             );
         }
+    }
+
+    /**
+     * Background/lock-screen payment prompts belong to Assistant Work, not
+     * Notification Reader. Reuse the existing AudioCoordinator and its shared
+     * TTS queues; this method never creates a second TTS engine or microphone.
+     */
+    private boolean postBackgroundMachinePaymentReminder(
+            String packageName,
+            String appName,
+            String sender,
+            String message,
+            boolean bankSource
+    ) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return false;
+
+        boolean voiceEnabled = prefs.getBoolean(KEY_PROACTIVE_VOICE_ENABLED, true)
+                && !isInProactiveQuietHours(prefs);
+        AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+        boolean appForeground = coordinator != null && coordinator.isAppInForeground();
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        boolean locked = keyguard != null && keyguard.isKeyguardLocked();
+        // Foreground UI handles its own Assistant Work prompt from History.
+        if (appForeground && !locked) return false;
+
+        String cleanSender = sender == null ? "" : sender.trim();
+        String cleanApp = appName == null || appName.trim().isEmpty()
+                ? (packageName == null ? "ứng dụng" : packageName)
+                : appName.trim();
+        String eventType = bankSource ? "bank_transfer_machine" : "deposit_debt_machine";
+        String dedupeSource = String.valueOf(packageName) + "|" + eventType + "|"
+                + cleanSender + "|" + (message == null ? "" : message);
+        String dedupeKey = "proactive_bg_" + sha256NotificationContent("", dedupeSource);
+        long now = System.currentTimeMillis();
+        long lastHandled = prefs.getLong(dedupeKey, 0L);
+        if (lastHandled > 0L && now - lastHandled < 10L * 60L * 1000L) return true;
+
+        String title = bankSource ? "Có chuyển khoản liên quan tiền máy" : "Khách báo cọc/thanh toán tiền máy";
+        String who = cleanSender.isEmpty() ? "khách hàng" : cleanSender;
+        String body = who + " · " + cleanApp + " · " + message;
+        String speech = bankSource
+                ? "Anh Lương ơi, có thông báo ngân hàng liên quan đến thanh toán máy từ "
+                    + who + ". Nội dung: " + message
+                    + ". Anh kiểm tra giao dịch và xác nhận giúp em nhé."
+                : "Anh Lương ơi, khách " + who
+                    + " vừa nhắn nội dung liên quan đến đặt cọc hoặc thanh toán tiền máy. Nội dung: "
+                    + message + ". Anh có muốn mở trợ lý để xử lý đơn hàng không ạ?";
+
+        boolean notificationPosted = false;
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        PROACTIVE_CHANNEL_ID,
+                        "Nhắc việc chủ động",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                );
+                channel.setDescription("Nhắc giao dịch chuyển khoản, đặt cọc và thanh toán tiền máy");
+                manager.createNotificationChannel(channel);
+            }
+            Intent openIntent = new Intent(this, MainActivity.class);
+            openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int notificationId = dedupeKey.hashCode() & 0x7fffffff;
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                    this,
+                    notificationId,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                            | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
+            );
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, PROACTIVE_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(new Notification.BigTextStyle().bigText(body))
+                    .setContentIntent(pendingIntent)
+                    .setAutoCancel(true)
+                    .setCategory(Notification.CATEGORY_EVENT)
+                    .setOnlyAlertOnce(true);
+            manager.notify(notificationId, builder.build());
+            notificationPosted = true;
+        } catch (Throwable error) {
+            Log.w(TAG, "PROACTIVE_MACHINE_PAYMENT_NOTIFICATION_FAILED", error);
+        }
+
+        boolean voiceQueued = false;
+        if (voiceEnabled) {
+            AudioCoordinator audio = coordinator != null
+                    ? coordinator
+                    : AudioCoordinator.getInstance(getApplicationContext());
+            audio.enqueueAssistantSpeech(
+                    speech,
+                    false,
+                    "proactive-machine-payment-" + (dedupeKey.hashCode() & 0x7fffffff),
+                    null
+            );
+            voiceQueued = true;
+        }
+        boolean handled = notificationPosted || voiceQueued;
+        if (handled) {
+            prefs.edit().putLong(dedupeKey, now).apply();
+            Log.i(TAG, "PROACTIVE_MACHINE_PAYMENT_HANDLED: source="
+                    + (bankSource ? "bank" : "customer_message")
+                    + ", voiceQueued=" + voiceQueued
+                    + ", appForeground=" + appForeground
+                    + ", locked=" + locked);
+        }
+        return handled;
     }
 
     private void scheduleUnansweredMessageRepeat(
