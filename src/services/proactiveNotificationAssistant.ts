@@ -406,8 +406,13 @@ function extractCustomerNameCandidate(
   customers: Customer[],
   normAll: string
 ): { name?: string; phone?: string } {
-  // 1. Match saved shop customers first
-  const phoneMatch = item.message.match(/(?:\+?84|0)(?:3|5|7|8|9)\d{8}\b/);
+  // Bank account numbers can resemble mobile numbers. Only extract a phone
+  // from bank alerts when the notification explicitly labels it as a phone.
+  const likelyBankSource = Boolean(detectBankLabel(item.appName, item.packageName, normAll)) ||
+    /(ngan hang|bien dong so du|bao co|ghi co)/.test(normAll);
+  const hasPhoneLabel = /(sdt|so dien thoai|dien thoai|phone|tel|lien he)/.test(normAll);
+  const rawPhoneMatch = `${item.sender || ''} ${item.message || ''}`.match(/(?:\+?84|0)(?:3|5|7|8|9)\d{8}\b/);
+  const phoneMatch = rawPhoneMatch && (!likelyBankSource || hasPhoneLabel) ? rawPhoneMatch : null;
   const matchedCustomer = customers.find((c) => {
     const cNorm = normalizeAsciiLower(c.name);
     if (cNorm.length >= 3 && normAll.includes(cNorm)) return true;
