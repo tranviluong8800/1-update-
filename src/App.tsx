@@ -5342,7 +5342,7 @@ export default function App() {
 
     const normalizeReference = (value: string) => value.replace(/[^a-z0-9]/gi, '').toLowerCase();
     const transactionCodes = Array.from(new Set(uniqueEvidence.map((entry) => {
-      const match = String(entry.message || '').match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
+      const match = String(entry.message || '').match(/(?:ma giao dich|ma gd|transaction(?:\s*id)?|reference|ref|trace|ft)\s*[:#-]?\s*([a-z0-9-]{5,})/i);
       return match?.[1] || '';
     }).filter(Boolean)));
     const bankKey = normalizeReference(sug.extracted.bankName || uniqueEvidence[0]?.appName || 'bank');
