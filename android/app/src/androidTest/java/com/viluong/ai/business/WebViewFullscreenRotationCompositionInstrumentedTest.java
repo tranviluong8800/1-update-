@@ -60,6 +60,8 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
         AtomicInteger createdCount = new AtomicInteger();
         AtomicInteger changedCount = new AtomicInteger();
         AtomicInteger destroyedCount = new AtomicInteger();
+        AtomicInteger lastChangedWidth = new AtomicInteger();
+        AtomicInteger lastChangedHeight = new AtomicInteger();
         AtomicInteger callbackCount = new AtomicInteger();
         AtomicReference<String> geometry = new AtomicReference<>("not measured");
 
@@ -82,6 +84,8 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
                     }
                     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
                         changedCount.incrementAndGet();
+                        lastChangedWidth.set(width);
+                        lastChangedHeight.set(height);
                         drawDiagnosticFrame(holder);
                     }
                     @Override public void surfaceDestroyed(SurfaceHolder holder) {
@@ -101,7 +105,9 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
                 SurfaceView surface = surfaceRef.get();
                 return surface != null && surface.isAttachedToWindow()
                     && surface.getWidth() > 300 && surface.getHeight() > 150
-                    && createdCount.get() > 0 && changedCount.get() > 0;
+                    && surface.getWidth() > surface.getHeight()
+                    && createdCount.get() > 0 && changedCount.get() > 0
+                    && lastChangedWidth.get() > lastChangedHeight.get();
             }, 10_000L, "SurfaceView did not recreate and receive landscape bounds after rotation");
 
             Thread.sleep(350L);
@@ -118,6 +124,7 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
                             : surface.getWidth() + "x" + surface.getHeight())
                         + ", created=" + createdCount.get()
                         + ", changed=" + changedCount.get()
+                        + ", lastChanged=" + lastChangedWidth.get() + "x" + lastChangedHeight.get()
                         + ", destroyed=" + destroyedCount.get()
                         + ", greenPermille=" + greenRatioPermille
                         + ", mediaOverlay=" + mediaOverlay);
