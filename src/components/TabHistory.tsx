@@ -80,6 +80,84 @@ const STATUS_LABELS: Record<ProactiveNotifStatus, string> = {
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => h);
 
+type HistorySourceFilter = 'all' | 'zalo' | 'messenger' | 'bank' | 'other';
+type ReportPeriod = 'today' | '7d' | '1m' | '3m' | '6m' | '1y' | 'all' | 'custom';
+
+function normalizeHistoryText(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase();
+}
+
+function classifyHistorySource(entry: NotificationLogEntry): Exclude<HistorySourceFilter, 'all'> {
+  const source = `${entry.packageName || ''} ${entry.appName || ''}`.toLowerCase();
+  if (/zalo|com\\.zing\\.zalo/.test(source)) return 'zalo';
+  if (/messenger|facebook\\.orca|facebook\\.mlite/.test(source)) return 'messenger';
+  if (/bank|vietcombank|vcb|mbbank|mb bank|techcombank|bidv|acb|sacombank|vpbank|tpbank|agribank|vib|shb|hdbank|momo|zalopay|viettelpay/.test(source)) return 'bank';
+  return 'other';
+}
+
+/** Extract only explicitly currency-labelled or grouped VND amounts; never treat an account/phone number as money. */
+function extractHistoryAmount(raw: string): number | null {
+  const text = normalizeHistoryText(raw).replace(/,/g, '.');
+  const unitMatch = text.match(/(?:\\+\\s*)?(\\d[\\d.]*\\d|\\d+)\\s*(trieu|tr|cu|nghin|ngan|k|vnd|dong|d)\\b/i);
+  if (unitMatch) {
+    const number = Number(unitMatch[1].replace(/\\./g, ''));
+    if (!Number.isFinite(number) || number <= 0) return null;
+    const unit = unitMatch[2].toLowerCase();
+    if (unit === 'trieu' || unit === 'tr' || unit === 'cu') return Math.round(number * 1000000);
+    if (unit === 'nghin' || unit === 'ngan' || unit === 'k') return Math.round(number * 1000);
+    return Math.round(number);
+  }
+  const labelled = text.match(/(?:\\+\\s*|(?:so tien|amount|ghi co|bao co)\\s*[:=]?\\s*)(\\d{1,3}(?:\\.\\d{3})+)/i);
+  if (labelled) {
+    const amount = Number(labelled[1].replace(/\\./g, ''));
+    return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null;
+  }
+  const groupedCurrency = text.match(/(\\d{1,3}(?:\\.\\d{3})+)\\s*(?:vnd|dong|d)\\b/i);
+  if (groupedCurrency) {
+    const amount = Number(groupedCurrency[1].replace(/\\./g, ''));
+    return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null;
+  }
+  return null;
+}
+
+/** A chat message is never bank proof. Only a positive incoming bank alert with an amount counts as a receipt. */
+function isVerifiedBankReceipt(entry: NotificationLogEntry): boolean {
+  if (classifyHistorySource(entry) !== 'bank') return false;
+  const text = normalizeHistoryText(`${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`);
+  const incoming = /bao co|ghi co|tien vao|nhan duoc|nhan tien|chuyen den|incoming|credit/.test(text)
+    || /\\+\\s*\\d/.test(text);
+  const outgoing = /bao no|ghi no|chuyen di|rut tien|thanh toan|outgoing|debit/.test(text);
+  return incoming && !outgoing && extractHistoryAmount(text) !== null;
+}
+
+function extractHistoryBankAccount(raw: string): string {
+  const match = normalizeHistoryText(raw).match(/(?:stk|so tai khoan|tai khoan|account|tk)\\D{0,12}([0-9*x ]{6,22})/i);
+  return match?.[1]?.trim() || '';
+}
+
+function extractHistoryTransactionCode(raw: string): string {
+  const match = String(raw || '').match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
+  return match?.[1] || '';
+}
+
+function extractHistoryPayer(entry: NotificationLogEntry): string {
+  const raw = `${entry.content || ''} ${entry.message || ''}`;
+  const labelled = raw.match(/(?:nguoi chuyen|ten nguoi chuyen|chu tai khoan chuyen|sender|from)\\s*[:：-]\\s*([^,.;\\n]{3,60})/i);
+  if (labelled?.[1]) return labelled[1].trim();
+  const sender = String(entry.sender || '').trim();
+  if (sender && !/^(acb|mb bank|mbbank|vietcombank|vcb|techcombank|bidv|ngan hang|bank)$/i.test(sender)) return sender;
+  return 'Chưa xác định';
+}
+
+function getHistoryDateKey(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+}
+
 export const TabHistory: React.FC<TabHistoryProps> = ({
   logs,
   retentionMonths,
@@ -100,8 +178,18 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   onClearProactiveSuggestions,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [historySourceFilter, setHistorySourceFilter] = useState<'all' | 'bank' | 'social' | 'other'>('all');
-  const [reportPeriod, setReportPeriod] = useState<'all' | '1m' | '3m' | '6m' | '1y'>('1y');
+  const [historySourceFilter, setHistorySourceFilter] = useState<HistorySourceFilter>('all');
+  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('1y');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [reportOrientation, setReportOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  const [reportSections, setReportSections] = useState({
+    allNotifications: true,
+    bankTransactions: true,
+    socialMessages: true,
+    customerTotals: true,
+    transactionDetails: true,
+  });
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [viewingSuggestion, setViewingSuggestion] =
     useState<ProactiveNotifSuggestion | null>(null);
@@ -230,49 +318,159 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     [proactiveSuggestions]
   );
 
-  const classifyHistorySource = (entry: NotificationLogEntry): 'bank' | 'social' | 'other' => {
-    const value = `${entry.packageName || ''} ${entry.appName || ''}`.toLowerCase();
-    if (/bank|vietcombank|vcb|mbbank|mb bank|techcombank|bidv|acb|sacombank|vpbank|tpbank|agribank|vib|shb|hdbank|momo|zalopay|viettelpay/.test(value)) return 'bank';
-    if (/zalo|messenger|facebook|telegram|whatsapp|viber|wechat|instagram/.test(value)) return 'social';
-    return 'other';
-  };
   const filteredLogs = useMemo(() => {
-    const q = searchQuery.trim().toLocaleLowerCase('vi');
-    const now = Date.now();
-    const periodMs = reportPeriod === '1m' ? 30 * 86400000 : reportPeriod === '3m' ? 90 * 86400000 : reportPeriod === '6m' ? 180 * 86400000 : reportPeriod === '1y' ? 365 * 86400000 : Infinity;
+    const q = normalizeHistoryText(searchQuery.trim());
+    const nowMs = Date.now();
+    const todayKey = getHistoryDateKey(nowMs);
+    const periodMs = reportPeriod === '7d' ? 7 * 86400000
+      : reportPeriod === '1m' ? 30 * 86400000
+        : reportPeriod === '3m' ? 90 * 86400000
+          : reportPeriod === '6m' ? 180 * 86400000
+            : reportPeriod === '1y' ? 365 * 86400000 : Infinity;
+    const customFromMs = customFrom ? new Date(`${customFrom}T00:00:00+07:00`).getTime() : null;
+    const customToMs = customTo ? new Date(`${customTo}T23:59:59.999+07:00`).getTime() : null;
+
     return logs.filter((entry) => {
-      const searchable = [entry.appName, entry.content, entry.logLine, entry.sender || '', entry.message || '', entry.packageName || ''].join(' ').toLocaleLowerCase('vi');
+      const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
+      const searchable = normalizeHistoryText([
+        entry.appName, entry.content, entry.logLine, entry.sender || '', entry.message || '',
+        entry.packageName || '', entry.profileId || '',
+        extractHistoryAmount(raw)?.toString() || '',
+        extractHistoryBankAccount(raw),
+        extractHistoryTransactionCode(raw),
+      ].join(' '));
       const matchesQuery = !q || searchable.includes(q);
-      const matchesSource = historySourceFilter === 'all' || classifyHistorySource(entry) === historySourceFilter;
-      const matchesPeriod = !Number.isFinite(periodMs) || !entry.timestampMs || now - entry.timestampMs <= periodMs;
+      const source = classifyHistorySource(entry);
+      const matchesSource = historySourceFilter === 'all' || source === historySourceFilter;
+      let matchesPeriod = true;
+      if (reportPeriod === 'today') {
+        matchesPeriod = Boolean(entry.timestampMs && getHistoryDateKey(entry.timestampMs) === todayKey);
+      } else if (reportPeriod === 'custom') {
+        matchesPeriod = Boolean(entry.timestampMs)
+          && (customFromMs === null || entry.timestampMs >= customFromMs)
+          && (customToMs === null || entry.timestampMs <= customToMs);
+      } else if (Number.isFinite(periodMs)) {
+        matchesPeriod = Boolean(entry.timestampMs) && nowMs - entry.timestampMs <= periodMs;
+      }
       return matchesQuery && matchesSource && matchesPeriod;
     }).sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
-  }, [logs, searchQuery, historySourceFilter, reportPeriod]);
+  }, [logs, searchQuery, historySourceFilter, reportPeriod, customFrom, customTo]);
+
+  const bankReceiptLogs = useMemo(() => filteredLogs.filter(isVerifiedBankReceipt), [filteredLogs]);
+  const messageLogs = useMemo(
+    () => filteredLogs.filter((entry) => {
+      const source = classifyHistorySource(entry);
+      return source === 'zalo' || source === 'messenger';
+    }),
+    [filteredLogs]
+  );
+  const verifiedReceivedTotal = bankReceiptLogs.reduce((sum, entry) => {
+    const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
+    return sum + (extractHistoryAmount(raw) || 0);
+  }, 0);
+  const paymentEvidenceSuggestions = useMemo(
+    () => [...proactiveSuggestions]
+      .filter((item) => item.group === 'bank_transfer' || item.group === 'deposit_debt')
+      .sort((a, b) => b.timestampMs - a.timestampMs),
+    [proactiveSuggestions]
+  );
+  const reportLogs = useMemo(() => filteredLogs.filter((entry) => {
+    if (reportSections.allNotifications) return true;
+    const source = classifyHistorySource(entry);
+    if (source === 'bank') return reportSections.bankTransactions && isVerifiedBankReceipt(entry);
+    if (source === 'zalo' || source === 'messenger') return reportSections.socialMessages;
+    return false;
+  }), [filteredLogs, reportSections]);
+  const groupedReceiptsByBank = useMemo(() => {
+    const groups = new Map<string, { count: number; amount: number }>();
+    bankReceiptLogs.forEach((entry) => {
+      const key = entry.appName || 'Ngân hàng khác';
+      const current = groups.get(key) || { count: 0, amount: 0 };
+      const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
+      current.count += 1;
+      current.amount += extractHistoryAmount(raw) || 0;
+      groups.set(key, current);
+    });
+    return Array.from(groups.entries()).map(([name, value]) => ({ name, ...value }));
+  }, [bankReceiptLogs]);
+  const groupedReceiptsByCustomer = useMemo(() => {
+    const groups = new Map<string, { count: number; amount: number }>();
+    bankReceiptLogs.forEach((entry) => {
+      const key = extractHistoryPayer(entry);
+      const current = groups.get(key) || { count: 0, amount: 0 };
+      const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
+      current.count += 1;
+      current.amount += extractHistoryAmount(raw) || 0;
+      groups.set(key, current);
+    });
+    return Array.from(groups.entries()).map(([name, value]) => ({ name, ...value }));
+  }, [bankReceiptLogs]);
 
   const formatHistoryDateTime = (entry: NotificationLogEntry) => entry.timestampMs
     ? new Date(entry.timestampMs).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     : entry.time || 'Không rõ thời gian';
 
   const exportHistoryCsv = () => {
-    const rows = [
-      ['Thoi gian giao dich/nhan thong bao', 'Nguon ung dung', 'Nguoi gui', 'Noi dung', 'Ma goi'],
-      ...filteredLogs.map((entry) => [formatHistoryDateTime(entry), entry.appName, entry.sender || '', entry.content, entry.packageName || '']),
+    const rows: string[][] = [
+      ['Loai du lieu', 'Thoi gian', 'Nguon', 'Khach hang / nguoi gui', 'Ngan hang', 'So tai khoan', 'So tien VND', 'Ma giao dich', 'Noi dung'],
     ];
+    reportLogs.forEach((entry) => {
+      const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
+      rows.push([
+        isVerifiedBankReceipt(entry) ? 'GIAO_DICH_NGAN_HANG_DA_XAC_NHAN' : 'THONG_BAO',
+        formatHistoryDateTime(entry),
+        entry.appName || '',
+        entry.sender || '',
+        classifyHistorySource(entry) === 'bank' ? entry.appName || '' : '',
+        extractHistoryBankAccount(raw),
+        isVerifiedBankReceipt(entry) ? String(extractHistoryAmount(raw) || '') : '',
+        extractHistoryTransactionCode(raw),
+        entry.content || entry.message || entry.logLine || '',
+      ]);
+    });
+    if (reportSections.customerTotals) {
+      rows.push([]);
+      rows.push(['TONG_TIEN_NHAN_THEO_KHACH_HANG', '', '', 'Khach hang', '', '', 'So tien VND', '', 'So giao dich']);
+      groupedReceiptsByCustomer.forEach((item) => {
+        rows.push(['TONG_KHACH_HANG', '', '', item.name, '', '', String(item.amount), '', String(item.count)]);
+      });
+    }
     const csv = '\uFEFF' + rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `vi-luong-lich-su-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.download = `vi-luong-bao-cao-lich-su-${getHistoryDateKey(Date.now())}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
 
   const printHistoryA4 = () => {
     const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
-    const rows = filteredLogs.map((entry) => `<tr><td>${escapeHtml(formatHistoryDateTime(entry))}</td><td>${escapeHtml(entry.appName)}</td><td>${escapeHtml(entry.sender || '')}</td><td>${escapeHtml(entry.content)}</td></tr>`).join('');
+    const reportRangeLabel = reportPeriod === 'today' ? 'Hôm nay'
+      : reportPeriod === '7d' ? '7 ngày gần nhất'
+        : reportPeriod === '1m' ? '1 tháng' : reportPeriod === '3m' ? '3 tháng'
+          : reportPeriod === '6m' ? '6 tháng' : reportPeriod === '1y' ? '1 năm'
+            : reportPeriod === 'custom' ? `Từ ${customFrom || 'đầu kỳ'} đến ${customTo || 'hiện tại'}`
+              : 'Tất cả thời gian';
+    const detailRows = bankReceiptLogs.map((entry) => {
+      const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
+      return `<tr><td>${escapeHtml(formatHistoryDateTime(entry))}</td><td>${escapeHtml(entry.appName)}</td><td>${escapeHtml(extractHistoryPayer(entry))}</td><td>${escapeHtml(extractHistoryBankAccount(raw))}</td><td>${escapeHtml(formatVND(extractHistoryAmount(raw) || 0))}</td><td>${escapeHtml(extractHistoryTransactionCode(raw))}</td><td>${escapeHtml(entry.content || entry.message || entry.logLine || '')}</td></tr>`;
+    }).join('');
+    const notificationRows = reportLogs.map((entry) => `<tr><td>${escapeHtml(formatHistoryDateTime(entry))}</td><td>${escapeHtml(entry.appName)}</td><td>${escapeHtml(entry.sender || '')}</td><td>${escapeHtml(entry.content || entry.message || entry.logLine || '')}</td></tr>`).join('');
+    const bankSummaryRows = groupedReceiptsByBank.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${item.count}</td><td>${escapeHtml(formatVND(item.amount))}</td></tr>`).join('');
+    const customerSummaryRows = groupedReceiptsByCustomer.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${item.count}</td><td>${escapeHtml(formatVND(item.amount))}</td></tr>`).join('');
+    const paper = reportOrientation === 'landscape' ? 'landscape' : 'portrait';
+    const summary = `<section class="summary"><div><b>${filteredLogs.length}</b><span>Thông báo</span></div><div><b>${bankReceiptLogs.length}</b><span>Giao dịch ngân hàng xác nhận</span></div><div><b>${messageLogs.length}</b><span>Tin nhắn Zalo / Messenger</span></div><div><b>${escapeHtml(formatVND(verifiedReceivedTotal))}</b><span>Tổng tiền vào đã xác nhận</span></div></section>`;
+    const bankSummary = reportSections.customerTotals
+      ? `<h2>Tổng tiền nhận theo ngân hàng</h2><table><thead><tr><th>Ngân hàng</th><th>Số giao dịch</th><th>Tổng tiền nhận</th></tr></thead><tbody>${bankSummaryRows || '<tr><td colspan="3">Không có giao dịch ngân hàng đã xác nhận.</td></tr>'}</tbody></table><h2>Tổng tiền nhận theo khách hàng</h2><table><thead><tr><th>Khách hàng</th><th>Số giao dịch</th><th>Tổng tiền nhận</th></tr></thead><tbody>${customerSummaryRows || '<tr><td colspan="3">Chưa trích xuất được khách hàng từ giao dịch ngân hàng.</td></tr>'}</tbody></table>`
+      : '';
+    const details = reportSections.transactionDetails
+      ? `<h2>Chi tiết giao dịch ngân hàng đã xác nhận</h2><table><thead><tr><th>Ngày giờ</th><th>Ngân hàng</th><th>Người chuyển</th><th>Số tài khoản</th><th>Số tiền</th><th>Mã giao dịch</th><th>Nội dung gốc</th></tr></thead><tbody>${detailRows || '<tr><td colspan="7">Không có giao dịch ngân hàng đã xác nhận.</td></tr>'}</tbody></table>`
+      : '';
+    const allRows = `<h2>Nhật ký thông báo theo bộ lọc</h2><table><thead><tr><th>Ngày giờ (dd/mm/yyyy hh:mm:ss)</th><th>Nguồn</th><th>Người gửi</th><th>Nội dung gốc</th></tr></thead><tbody>${notificationRows || '<tr><td colspan="4">Không có bản ghi phù hợp.</td></tr>'}</tbody></table>`;
     const win = window.open('', '_blank');
     if (!win) return;
-    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo lịch sử Vĩ Lương</title><style>@page{size:A4 portrait;margin:12mm}body{font:11px Arial,sans-serif;color:#172033}h1{font-size:18px;margin:0 0 6px}.meta{margin-bottom:12px;color:#475569}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f8}th:first-child{width:22%}th:nth-child(2){width:16%}th:nth-child(3){width:16%}@media print{tr{break-inside:avoid}}</style></head><body><h1>VĨ LƯƠNG BUSINESS – BÁO CÁO LỊCH SỬ</h1><div class="meta">Thời điểm lập: ${escapeHtml(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }))} · Số bản ghi: ${filteredLogs.length} · Múi giờ: Việt Nam (UTC+7)</div><table><thead><tr><th>Ngày giờ (dd/mm/yyyy hh:mm:ss)</th><th>Nguồn</th><th>Người gửi</th><th>Nội dung</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo lịch sử Vĩ Lương</title><style>@page{size:A4 ${paper};margin:10mm}body{font:10px Arial,sans-serif;color:#172033}h1{font-size:18px;margin:0 0 5px}h2{font-size:13px;margin:16px 0 7px}.meta{margin-bottom:10px;color:#475569}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 14px}.summary div{border:1px solid #cbd5e1;padding:8px}.summary b,.summary span{display:block}.summary b{font-size:12px}.summary span{font-size:9px;margin-top:3px}table{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:8px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f8}tr{break-inside:avoid}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><h1>TRẦN VĨ LƯƠNG – BÁO CÁO LỊCH SỬ THÔNG BÁO & GIAO DỊCH</h1><div class="meta">Khoảng thời gian: ${escapeHtml(reportRangeLabel)} · Lập lúc: ${escapeHtml(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }))} · Múi giờ: Việt Nam (UTC+7)</div>${summary}${bankSummary}${details}${allRows}<p class="meta">Nguyên tắc xác nhận: tin nhắn khách báo đã chuyển tiền chỉ là thông tin trao đổi; chỉ thông báo giao dịch ngân hàng báo tiền vào mới được tính vào tổng tiền nhận.</p><script>window.onload=()=>window.print()<\\/script></body></html>`);
     win.document.close();
   };
 
@@ -752,10 +950,10 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             <Icon3D name="history" size={48} className="w-11 h-11 shrink-0" />
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-extrabold truncate">
-                Lịch sử Đọc Thông Báo ({logs.length})
+                Lịch sử thông báo &amp; giao dịch ({logs.length})
               </h2>
               <p className="text-xs app-text-muted">
-                Lưu toàn bộ nhật ký thông báo đã nhận &amp; đã đọc theo thời hạn tự dọn.
+                Gom thông báo Zalo, Messenger, ngân hàng và đối chiếu tiền vào theo chứng cứ ngân hàng.
               </p>
             </div>
           </div>
@@ -779,6 +977,21 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               <Trash2 className="w-4 h-4" />
               <span>Xóa tất cả lịch sử</span>
             </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <div className="app-card-muted p-3 text-center">
+            <p className="text-xl font-black tabular-nums">{filteredLogs.length}</p>
+            <p className="text-[11px] app-text-muted font-bold">Thông báo</p>
+          </div>
+          <div className="app-card-muted p-3 text-center">
+            <p className="text-xl font-black tabular-nums">{bankReceiptLogs.length}</p>
+            <p className="text-[11px] app-text-muted font-bold">Giao dịch ngân hàng</p>
+          </div>
+          <div className="app-card-muted p-3 text-center">
+            <p className="text-xl font-black tabular-nums">{messageLogs.length}</p>
+            <p className="text-[11px] app-text-muted font-bold">Tin nhắn</p>
           </div>
         </div>
 
@@ -828,22 +1041,128 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             <span className="text-[11px] app-text-muted">{filteredLogs.length} bản ghi phù hợp</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {([{id:'all',label:'Tất cả',icon:BellRing},{id:'bank',label:'Ngân hàng',icon:Landmark},{id:'social',label:'Zalo / Messenger',icon:MessageCircle},{id:'other',label:'Khác',icon:Eye}] as const).map((item) => {
+            {([
+              { id: 'all', label: 'Tất cả', icon: BellRing },
+              { id: 'zalo', label: 'Zalo', icon: MessageCircle },
+              { id: 'messenger', label: 'Messenger', icon: MessageCircle },
+              { id: 'bank', label: 'Ngân hàng', icon: Landmark },
+              { id: 'other', label: 'Khác', icon: Eye },
+            ] as const).map((item) => {
               const SourceIcon = item.icon;
               return <button key={item.id} type="button" onClick={() => setHistorySourceFilter(item.id)} className={`min-h-[36px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 ${historySourceFilter === item.id ? 'btn-glass-3d' : 'btn-glass-secondary'}`}><SourceIcon className="w-3.5 h-3.5" />{item.label}</button>;
             })}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold app-text-muted">Khoảng in:</span>
-            {([{id:'1m',label:'1 tháng'},{id:'3m',label:'3 tháng'},{id:'6m',label:'6 tháng'},{id:'1y',label:'1 năm'},{id:'all',label:'Tất cả'}] as const).map((item) => <button key={item.id} type="button" onClick={() => setReportPeriod(item.id)} className={`min-h-[34px] px-3 rounded-xl text-xs font-extrabold ${reportPeriod === item.id ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>{item.label}</button>)}
+            <span className="text-xs font-bold app-text-muted">Khoảng thời gian:</span>
+            {([
+              { id: 'today', label: 'Hôm nay' },
+              { id: '7d', label: '7 ngày' },
+              { id: '1m', label: '1 tháng' },
+              { id: '3m', label: '3 tháng' },
+              { id: '6m', label: '6 tháng' },
+              { id: '1y', label: '1 năm' },
+              { id: 'all', label: 'Tất cả' },
+              { id: 'custom', label: 'Tùy chọn' },
+            ] as const).map((item) => <button key={item.id} type="button" onClick={() => setReportPeriod(item.id)} className={`min-h-[34px] px-3 rounded-xl text-xs font-extrabold ${reportPeriod === item.id ? 'btn-glass-3d' : 'btn-glass-secondary'}`}>{item.label}</button>)}
+          </div>
+          {reportPeriod === 'custom' && (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-[11px] font-bold app-text-muted space-y-1">Từ ngày
+                <input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} className="app-input w-full min-h-[38px] px-2.5 text-xs" />
+              </label>
+              <label className="text-[11px] font-bold app-text-muted space-y-1">Đến ngày
+                <input type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} min={customFrom || undefined} className="app-input w-full min-h-[38px] px-2.5 text-xs" />
+              </label>
+            </div>
+          )}
+          <div className="space-y-2">
+            <p className="text-xs font-extrabold">Chọn nội dung báo cáo</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <LiquidCheckbox checked={reportSections.allNotifications} onChange={() => setReportSections((value) => ({ ...value, allNotifications: !value.allNotifications }))} label="Tất cả thông báo" />
+              <LiquidCheckbox checked={reportSections.bankTransactions} onChange={() => setReportSections((value) => ({ ...value, bankTransactions: !value.bankTransactions }))} label="Giao dịch ngân hàng đã xác nhận" />
+              <LiquidCheckbox checked={reportSections.socialMessages} onChange={() => setReportSections((value) => ({ ...value, socialMessages: !value.socialMessages }))} label="Tin nhắn Zalo, Messenger" />
+              <LiquidCheckbox checked={reportSections.customerTotals} onChange={() => setReportSections((value) => ({ ...value, customerTotals: !value.customerTotals }))} label="Tổng tiền nhận theo khách" />
+              <LiquidCheckbox checked={reportSections.transactionDetails} onChange={() => setReportSections((value) => ({ ...value, transactionDetails: !value.transactionDetails }))} label="Chi tiết từng giao dịch" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-extrabold">Khổ giấy</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setReportOrientation('portrait')} className={`btn-glass-secondary min-h-[38px] px-4 text-xs font-bold ${reportOrientation === 'portrait' ? 'ring-2 ring-sky-400' : ''}`}>A4 · Dọc</button>
+              <button type="button" onClick={() => setReportOrientation('landscape')} className={`btn-glass-secondary min-h-[38px] px-4 text-xs font-bold ${reportOrientation === 'landscape' ? 'ring-2 ring-sky-400' : ''}`}>A4 · Ngang</button>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!filteredLogs.length} onClick={printHistoryA4} className="btn-glass-3d min-h-[40px] px-3.5 text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"><Printer className="w-4 h-4" />In trực tiếp / Lưu PDF A4</button>
-            <button type="button" disabled={!filteredLogs.length} onClick={exportHistoryCsv} className="btn-glass-secondary min-h-[40px] px-3.5 text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"><FileDown className="w-4 h-4" />Xuất Excel (CSV)</button>
+            <button type="button" disabled={!reportLogs.length} onClick={printHistoryA4} className="btn-glass-3d min-h-[40px] px-3.5 text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"><Printer className="w-4 h-4" />In trực tiếp / Lưu PDF A4</button>
+            <button type="button" disabled={!reportLogs.length} onClick={exportHistoryCsv} className="btn-glass-secondary min-h-[40px] px-3.5 text-xs font-extrabold flex items-center gap-2 disabled:opacity-50"><FileDown className="w-4 h-4" />Xuất Excel (CSV)</button>
           </div>
-          <p className="text-[10px] app-text-muted">Bản in ghi đầy đủ ngày/tháng/năm và giờ:phút:giây theo múi giờ Việt Nam. Dữ liệu hiện lấy từ nhật ký thông báo đã lưu; thông tin ngân hàng hoặc số tài khoản chỉ xuất hiện nếu có trong nội dung gốc.</p>
+          <p className="text-[10px] app-text-muted">Báo cáo chỉ cộng tiền từ thông báo ngân hàng có dấu hiệu tiền vào và số tiền trích xuất được. Tin nhắn Zalo/Messenger chỉ là thông tin trao đổi, không được tính là tiền đã nhận. Bản in A4 dọc/ngang dùng giờ Việt Nam (UTC+7).</p>
         </div>
       </div>
+
+      {/* Linked customer messages and verified bank evidence */ }
+      {paymentEvidenceSuggestions.length > 0 && (
+        <div className="app-card p-4 sm:p-5 space-y-3">
+          <div>
+            <h3 className="text-sm sm:text-base font-extrabold">Đối chiếu tin nhắn khách với giao dịch ngân hàng</h3>
+            <p className="text-[11px] app-text-muted mt-1">Tin nhắn khách báo đã chuyển chỉ là thông tin. Chỉ nguồn ngân hàng báo tiền vào mới xác nhận khoản nhận.</p>
+          </div>
+          <div className="space-y-3">
+            {paymentEvidenceSuggestions.slice(0, 30).map((item) => {
+              const evidence = item.relatedEvidence?.length ? item.relatedEvidence : [{
+                notificationId: item.notificationId,
+                appName: item.appName,
+                packageName: item.packageName,
+                profileId: item.profileId,
+                sender: item.sender,
+                message: item.rawMessage,
+                timestamp: item.receivedAt,
+                amount: item.extracted.amount,
+                fingerprint: item.fingerprint,
+                kind: item.group,
+              }];
+              const bankEvidence = evidence.filter((entry) => entry.kind === 'bank_transfer');
+              const chatEvidence = evidence.filter((entry) => entry.kind !== 'bank_transfer');
+              const bankConfirmed = bankEvidence.length > 0;
+              const confirmedAmount = bankConfirmed
+                ? (item.extracted.totalReceivedAmount || bankEvidence.reduce((sum, entry) => sum + (entry.amount || 0), 0))
+                : 0;
+              return (
+                <div key={item.id} className="app-card-muted p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-extrabold">{item.extracted.customerName || item.sender || 'Khách chưa xác định'}</p>
+                    <span className={`text-[10px] font-extrabold rounded-full px-2.5 py-1 ${bankConfirmed ? 'text-emerald-700 bg-emerald-500/10' : 'text-amber-700 bg-amber-500/10'}`}>
+                      {bankConfirmed ? 'Có chứng cứ ngân hàng' : 'Chưa xác nhận tiền vào'}
+                    </span>
+                  </div>
+                  {item.matchedBy && <p className="text-[10px] app-text-muted">Đối chiếu theo {item.matchedBy === 'phone' ? 'số điện thoại' : item.matchedBy === 'customer_name' ? 'tên khách' : 'người gửi trong ứng dụng chat'}.</p>}
+                  {chatEvidence.map((entry, index) => (
+                    <div key={`chat-${entry.fingerprint}-${index}`} className="rounded-xl border border-sky-300/30 bg-sky-500/5 p-2.5">
+                      <p className="text-[10px] font-extrabold text-sky-700 dark:text-sky-300">{entry.appName} · Tin khách / tin nhắn</p>
+                      <p className="text-xs break-words mt-1">{entry.message}</p>
+                      <p className="text-[10px] app-text-muted mt-1">{new Date(entry.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>
+                    </div>
+                  ))}
+                  {bankEvidence.map((entry, index) => (
+                    <div key={`bank-${entry.fingerprint}-${index}`} className="rounded-xl border border-emerald-300/40 bg-emerald-500/5 p-2.5">
+                      <p className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">{entry.appName} · Thông báo ngân hàng</p>
+                      <p className="text-xs break-words mt-1">{entry.message}</p>
+                      {typeof entry.amount === 'number' && entry.amount > 0 && <p className="text-xs font-extrabold mt-1">Tiền vào theo thông báo: {formatVND(entry.amount)}</p>}
+                      <p className="text-[10px] app-text-muted mt-1">{new Date(entry.timestamp).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>
+                    </div>
+                  ))}
+                  {bankConfirmed ? (
+                    <p className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">Tổng tiền vào từ chứng cứ ngân hàng: {formatVND(confirmedAmount)}</p>
+                  ) : (
+                    <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Chưa có thông báo ngân hàng phù hợp. Không cộng khoản này vào tiền đã nhận và không tự xác nhận đơn.</p>
+                  )}
+                  {item.possibleDuplicate && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Có dấu hiệu thông báo trùng; cần đối chiếu mã giao dịch trước khi cộng tiền.</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* History List */}
       <div className="app-card p-4 sm:p-5 space-y-3">
