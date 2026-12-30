@@ -51,7 +51,6 @@ assert.doesNotMatch(tabWeb, /if\s*\(videoFullscreen\s*&&\s*videoFullscreenContro
 assert.doesNotMatch(tabWeb, /y = videoTop|videoBottom - videoTop/,
   'Fullscreen controls must not crop the native video surface.');
 const nativeYouTubeManager = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeYouTubePlayerManager.java'), 'utf8');
-const mainActivity = readFileSync(resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'), 'utf8');
 assert.ok(nativeYouTubeManager.includes('isVideoFullscreenWindowActive()')
   && nativeYouTubeManager.includes('ViewGroup.LayoutParams.MATCH_PARENT'),
   'Native YouTube fullscreen must fill the Android content viewport rather than reuse stale CSS bounds.');
