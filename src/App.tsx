@@ -7387,6 +7387,9 @@ export default function App() {
               assistantMediaSafeMode={assistantMediaSafeMode}
               showMiniBrowser={showMiniBrowser}
               onOpenMiniBrowser={(q) => {
+                // A normal Web-tab browser session must show the website itself,
+                // not retain the separate One Play surface from an earlier request.
+                setShowWebMediaPlayer(false);
                 setShowMiniBrowser(true);
                 if (q) {
                   miniBrowserRef.current?.dispatchAction({
