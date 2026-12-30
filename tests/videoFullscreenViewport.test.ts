@@ -104,10 +104,20 @@ assert.doesNotMatch(css, /@media \(orientation: portrait\)\s*\{\s*\.vl-video-ful
   'Portrait CSS must not override the selected fullscreen aspect/display mode.');
 
 assert.ok(mainActivity.includes('runAfterVideoWindowLayoutSettles')
-  && mainActivity.includes('stableFrames[0] >= 2'),
+  && mainActivity.includes('stableFrames[0] >= 3')
+  && mainActivity.includes('uptimeMillis() - startedAt >= 8000L')
+  && mainActivity.includes('callback.accept(false)'),
   'Android fullscreen transition must wait for stable native decor layout.');
 assert.ok(nativeBridge.includes('setImmersiveVideoMode(enabled, () ->')
   && nativeBridge.includes('setVideoOrientationMode(mode, () ->'),
   'Capacitor fullscreen calls must resolve after native layout settles.');
 assert.ok(surfaceSource.includes('vl-native-video-window-settled'),
   'Native fullscreen completion must trigger a fresh viewport measurement.');
+assert.ok(surfaceSource.indexOf("nativeSetVideoOrientation('landscape')") < surfaceSource.indexOf('nativeSetImmersiveVideoMode(true)'),
+  'Android must confirm landscape before enabling immersive fullscreen.');
+assert.ok(surfaceSource.includes('vl-native-video-fullscreen-failed')
+  && tabWeb.includes('vl-native-video-fullscreen-failed'),
+  'A failed native landscape transition must cancel fullscreen instead of leaving a black portrait screen.');
+assert.ok(nativeBridge.includes('success -> {')
+  && nativeBridge.includes('ret.put("ok", success)'),
+  'The native bridge must report the actual orientation/fullscreen result.');
