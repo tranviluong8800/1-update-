@@ -1308,6 +1308,30 @@ public class ViLuongBridgePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void setWebViewMediaPlaybackActive(PluginCall call) {
+        boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        try {
+            if (playing) {
+                android.content.Context context = getContext().getApplicationContext();
+                androidx.core.content.ContextCompat.startForegroundService(
+                    context, WebViewMediaKeepAliveService.startIntent(context));
+                Log.i("VLWebViewMedia", "bridge requested foreground keep-alive");
+            } else {
+                // Keep the service alive briefly: WebView.onPause() can emit a
+                // transient YouTube PAUSED event while Android backgrounds the Activity.
+                WebViewMediaKeepAliveService.requestStopAfterGrace();
+            }
+            JSObject result = new JSObject();
+            result.put("ok", true);
+            result.put("active", playing);
+            call.resolve(result);
+        } catch (Throwable error) {
+            Log.e("VLWebViewMedia", "Could not update WebView media keep-alive", error);
+            call.reject("Không thể duy trì phát media nền: " + String.valueOf(error.getMessage()));
+        }
+    }
+
     private NativeYouTubePlayerManager nativeYouTubePlayerManager;
 
     @PluginMethod
