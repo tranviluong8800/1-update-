@@ -122,12 +122,11 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
     }
     if (resumeSnapshotRef.current?.trackId !== track.id) resumeSnapshotRef.current = null;
     const resumeSnapshot = resumeSnapshotRef.current;
-    if (isNativeAndroid() && track.youtubeVideoId && singleWebViewYouTube) {
-      // Older app sessions may still leave the secondary native YouTube WebView
-      // attached. Release it before mounting the same-origin IFrame in the app
-      // WebView so fullscreen has exactly one video compositor.
-      void nativeStopYouTubePlayer();
-    }
+    const releaseLegacyNativeYouTube = isNativeAndroid()
+      && singleWebViewYouTube
+      && Boolean(track.youtubeVideoId)
+      ? nativeStopYouTubePlayer()
+      : Promise.resolve();
     if (isNativeAndroid() && track.youtubeVideoId && !singleWebViewYouTube) {
       let cancelled = false;
       let listener: { remove: () => Promise<void> } | null = null;
@@ -295,6 +294,10 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       const host = hostRef.current;
       if (!host) return;
       try {
+      // Await removal of the legacy native YouTube WebView before creating the
+      // IFrame inside the app WebView; never let both video surfaces overlap.
+      await releaseLegacyNativeYouTube;
+      if (cancelled || hostRef.current !== host) return;
       const YT = await loadYouTubeIframeApi();
       if (cancelled || hostRef.current !== host) return;
       if (!YT?.Player) {
@@ -436,7 +439,7 @@ export function useVideoPlayerEngine({ playerState, savedVolume, videoMuted, vid
       audioTaskManager.unregisterMediaController(controller);
       stopEngine();
     };
-  }, [enabled, playerState.video.currentTrack?.id, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
+  }, [enabled, singleWebViewYouTube, playerState.video.currentTrack?.id, playerState.video.engineGeneration, playerState.activeChannel, retryVersion]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
