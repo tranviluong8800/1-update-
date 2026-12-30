@@ -211,7 +211,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
   useEffect(() => {
     const track = playerState.video.currentTrack;
     const shouldShowNativeSurface = isNativeAndroid()
-      && showMediaPlayer
       && !assistantMediaSafeMode
       && isTabActive
       // MainActivity-owned PiP still needs the active surface (notably the
@@ -298,7 +297,6 @@ export const TabWeb: React.FC<TabWebProps> = ({
     playerState.video.currentTrack?.directPlaybackUrl,
     playerState.video.currentTrack?.youtubeVideoId,
     isTabActive,
-    showMediaPlayer,
     systemPipActive,
     nativeVideoActivityActive,
     videoFullscreen,
