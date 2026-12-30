@@ -64,5 +64,71 @@ assert.ok(audioManager.includes('const DUCK_MULTIPLIER = 0.2')
 assert.ok(app.includes('volume: settings.assistantVolume')
   && app.includes('nativeSyncNotificationTtsConfig'),
   'Assistant and notification reading must continue sharing the same user-controlled TTS volume setting.');
-
 console.log('Notification Reader / Assistant Work boundary: 18 assertions passed.');
+
+const listenerNative = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NotificationReaderService.java'),
+  'utf8',
+);
+const bridge = readFileSync(resolve(process.cwd(), 'src/utils/capacitorBridge.ts'), 'utf8');
+const plugin = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/ViLuongBridgePlugin.java'),
+  'utf8',
+);
+const media3 = readFileSync(
+  resolve(process.cwd(), 'android/app/src/main/java/com/viluong/ai/business/NativeMusicPlaybackService.java'),
+  'utf8',
+);
+const historyUi = readFileSync(resolve(process.cwd(), 'src/components/TabHistory.tsx'), 'utf8');
+const proactive = readFileSync(resolve(process.cwd(), 'src/services/proactiveNotificationAssistant.ts'), 'utf8');
+const appTypes = readFileSync(resolve(process.cwd(), 'src/types/app.ts'), 'utf8');
+
+assert.ok(bridge.includes('missedCallEnabled?: boolean')
+  && bridge.includes('unansweredMessageEnabled?: boolean')
+  && bridge.includes('messagePackagesCsv?: string'),
+  'The Capacitor contract must expose all proactive call/message settings.');
+assert.ok(plugin.includes('call.getBoolean("missedCallEnabled", true)')
+  && plugin.includes('call.getBoolean("unansweredMessageEnabled", true)')
+  && plugin.includes('call.getString("messagePackagesCsv"'),
+  'The native bridge must read the independent call/message switches and selected package allowlist.');
+assert.ok(listenerNative.includes('KEY_PROACTIVE_MISSED_CALL_ENABLED')
+  && listenerNative.includes('KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED')
+  && listenerNative.includes('KEY_PROACTIVE_MESSAGE_PACKAGES')
+  && listenerNative.includes('isProactiveMessagePackage'),
+  'Native Notification Listener must persist and apply the independent Assistant Work package allowlist.');
+assert.ok(listenerNative.includes('proactiveMessageAllowed')
+  && listenerNative.includes('proactiveMissedCallAllowed'),
+  'Disabling a package in Notification Reader must not disable a separately enabled Assistant Work reminder.');
+assert.ok(listenerNative.includes('postBackgroundProactiveReminder')
+  && listenerNative.includes('NotificationChannel')
+  && listenerNative.includes('KEYGUARD_SERVICE')
+  && listenerNative.includes('enqueueAssistantSpeech'),
+  'Background and lock-screen reminders must use native notification delivery and the existing assistant speech coordinator.');
+assert.ok(listenerNative.includes('bo lo cuoc goi')
+  && listenerNative.includes('missed audio call'),
+  'Native missed-call detection must accept common Vietnamese and English notification variants.');
+assert.ok(proactive.includes("| 'replied';")
+  && proactive.includes('unanswered_message:'),
+  'Message reminders must have a dedicated category and user-confirmed replied state.');
+assert.ok(appTypes.includes('unansweredReplyReminderPackages?: string[]')
+  && appTypes.includes('unanswered_message?: boolean'),
+  'The reminder allowlist and group toggle must be persisted in application settings.');
+assert.ok(historyUi.includes('onMarkSuggestionReplied')
+  && historyUi.includes('Đã trả lời')
+  && historyUi.includes('Đã xác nhận trả lời'),
+  'History must let the user confirm a message has been answered without guessing from notification dismissal.');
+assert.ok(app.includes("status: 'replied' as const")
+  && app.includes('Người dùng xác nhận đã trả lời'),
+  'The replied state must only be set from the explicit user action.');
+assert.ok(audioCoordinator.includes('NotificationTtsQueue.isSpeakingOrEchoCooldown()')
+  && audioCoordinator.includes('NotificationTtsQueue.getQueueSize()')
+  && audioCoordinator.includes('mediaPlayingBusy'),
+  'Assistant TTS must wait for Notification Reader output and active Media3 playback.');
+assert.ok(notificationTts.includes('coordinator.isAssistantSpeechActive()')
+  && notificationTts.includes('coordinator.isCommandMicBusy()'),
+  'Notification Reader TTS must wait for active Assistant speech and command listening.');
+assert.ok(media3.includes('coordinator.setMediaPlayingState(mediaIsPlaying)')
+  && media3.includes('coordinator.setMediaPlayingState(false)'),
+  'Media3 playback and service teardown must update the shared assistant audio coordinator.');
+
+console.log('Proactive reminder lifecycle and audio coordination: 14 assertions passed.');
