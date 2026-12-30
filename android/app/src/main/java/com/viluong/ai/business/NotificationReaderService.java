@@ -1275,7 +1275,7 @@ public class NotificationReaderService extends NotificationListenerService {
         // Reuse the existing shared AudioCoordinator/TTS. Never create another
         // TTS engine, take the microphone, or interrupt Media3. If Notification
         // Reader already owns this event, it remains the only speech source.
-        if (voiceEnabled && !notificationReaderWillSpeak) {
+        if (voiceEnabled) {
             AudioCoordinator audio = coordinator != null
                     ? coordinator
                     : AudioCoordinator.getInstance(getApplicationContext());
@@ -2364,13 +2364,6 @@ public class NotificationReaderService extends NotificationListenerService {
                 spoken
         );
 
-        if (missedCallNotification || proactiveMessageNotification) {
-            postBackgroundProactiveReminder(
-                    pkg, cleanApp, cleanSender, cleanMsg,
-                    missedCallNotification, willSpeakNative
-            );
-        }
-
         // Notification Reader only speaks the selected notification text.
         // It does not ask to create orders or launch the Assistant Work bubble.
 
@@ -2416,6 +2409,16 @@ public class NotificationReaderService extends NotificationListenerService {
             Log.i(
                     TAG,
                     "Skipped normal notification TTS because Quick Settings reader Tile is OFF."
+            );
+        }
+
+        // Queue the proactive voice after the reader's own utterance has entered
+        // its queue. AudioCoordinator and NotificationTtsQueue share a speech
+        // turn gate, so the prompt follows the read-out rather than talking over it.
+        if (missedCallNotification || proactiveMessageNotification) {
+            postBackgroundProactiveReminder(
+                    pkg, cleanApp, cleanSender, cleanMsg,
+                    missedCallNotification, willSpeakNative
             );
         }
     }
