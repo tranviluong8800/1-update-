@@ -2564,8 +2564,8 @@ public class NotificationReaderService extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         super.onNotificationRemoved(sbn);
-        // The legacy callback has no removal reason. Keep the ledger entry so
-        // an app refresh/repost cannot replay a message as a new notification.
+        // The legacy callback has no removal reason. Never clear the read-once ledger
+        // on dismissal, click, timeout or repost; an app refresh must not replay it.
     }
 
     @Override
