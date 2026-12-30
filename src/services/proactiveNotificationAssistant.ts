@@ -269,8 +269,13 @@ export function mergeProactiveSuggestion(
       score = 100;
       matchedBy = 'phone';
     } else if (candidateName && previousName && candidateName === previousName) {
-      score = 90;
-      matchedBy = 'customer_name';
+      const samePackageDifferentClone = candidate.packageName === previous.packageName &&
+        String(candidate.profileId || '0') !== String(previous.profileId || '0') &&
+        candidate.group !== 'bank_transfer' && previous.group !== 'bank_transfer';
+      if (!samePackageDifferentClone) {
+        score = 90;
+        matchedBy = 'customer_name';
+      }
     } else {
       const candidateChat = candidate.group !== 'bank_transfer' && candidate.group !== 'deposit_debt';
       const previousChat = previous.group !== 'bank_transfer' && previous.group !== 'deposit_debt';
