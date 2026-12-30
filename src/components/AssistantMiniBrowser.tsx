@@ -109,6 +109,9 @@ import {
   nativeSetEmbeddedBrowserBounds,
   nativeSetEmbeddedBrowserFullscreen,
   nativeEvaluateEmbeddedBrowserJavaScript,
+  nativeGetCurrentEmbeddedVideoUrl,
+  nativeOpenVideoPlayer,
+  nativeExitEmbeddedBrowserFullscreen,
   nativeTranslateEmbeddedBrowserPage,
   nativeRestoreEmbeddedBrowserTranslation,
   nativeCancelEmbeddedBrowserTranslation,
@@ -747,6 +750,33 @@ export const AssistantMiniBrowser = forwardRef<
         // bar and app-level swipe gestures cannot overlap the video surface.
         if (payload.event === 'fullscreen_enter') {
           setBrowserFullScreen(true);
+          // Only hand off an actual direct HTML5 video URL. YouTube iframe,
+          // blob:, DRM and other protected sources stay in the website player.
+          const directVideoUrl = await nativeGetCurrentEmbeddedVideoUrl();
+          if (!directVideoUrl) return;
+          const started = await nativeOpenVideoPlayer({
+            url: directVideoUrl,
+            title: payload.title || 'Video từ trình duyệt',
+            artist: 'Vĩ Lương Business',
+            mimeType: 'video/*',
+          });
+          if (!started.ok) {
+            showFloatingToast({
+              severity: 'warning',
+              title: 'Giữ trình phát website',
+              message: started.error || 'Nguồn video không chuyển được sang Media3.',
+            });
+            return;
+          }
+          // Media3 is ready before Chromium's custom fullscreen surface is removed.
+          const exited = await nativeExitEmbeddedBrowserFullscreen();
+          if (!exited) {
+            showFloatingToast({
+              severity: 'warning',
+              title: 'Chưa chuyển được màn hình',
+              message: 'Media3 đã nhận video nhưng trình duyệt chưa thoát được fullscreen.',
+            });
+          }
           return;
         }
         if (payload.event === 'fullscreen_exit') {
