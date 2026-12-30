@@ -16,7 +16,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { AppSettings, MonitoredApp, NotificationLogEntry, Order } from '../types/app';
+import { AppSettings, MonitoredApp, NotificationLogEntry, Order, WeatherState } from '../types/app';
 import { matchOpenOrdersForTransfer } from '../services/paymentOrderReconciliation';
 import {
   PROACTIVE_GROUP_LABELS,
@@ -44,6 +44,7 @@ const isReminderCandidate = (app: MonitoredApp) =>
 interface TabHistoryProps {
   logs: NotificationLogEntry[];
   orders: Order[];
+  weather: WeatherState | null;
   onConfirmBankPaymentFromSuggestion: (suggestion: ProactiveNotifSuggestion, orderId: string) => void;
   retentionMonths: 1 | 2 | 3 | 6 | 12;
   onChangeRetentionMonths: (months: 1 | 2 | 3 | 6 | 12) => void;
@@ -162,6 +163,7 @@ function getHistoryDateKey(timestampMs: number): string {
 export const TabHistory: React.FC<TabHistoryProps> = ({
   logs,
   orders,
+  weather,
   onConfirmBankPaymentFromSuggestion,
   retentionMonths,
   onChangeRetentionMonths,
@@ -489,9 +491,13 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
       ? `<h2>Chi tiết giao dịch ngân hàng đã xác nhận</h2><table><thead><tr><th>Ngày giờ</th><th>Ngân hàng</th><th>Người chuyển</th><th>Số tài khoản</th><th>Số tiền</th><th>Mã giao dịch</th><th>Nội dung gốc</th></tr></thead><tbody>${detailRows || '<tr><td colspan="7">Không có giao dịch ngân hàng đã xác nhận.</td></tr>'}</tbody></table>`
       : '';
     const allRows = `<h2>Nhật ký thông báo theo bộ lọc</h2><table><thead><tr><th>Ngày giờ (dd/mm/yyyy hh:mm:ss)</th><th>Nguồn</th><th>Người gửi</th><th>Nội dung gốc</th></tr></thead><tbody>${notificationRows || '<tr><td colspan="4">Không có bản ghi phù hợp.</td></tr>'}</tbody></table>`;
+    const weatherRows = weather ? `<tr><td>${escapeHtml(weather.city)}</td><td>${escapeHtml(weather.tempC)} °C</td><td>${escapeHtml(weather.condition)}</td><td>${escapeHtml(weather.humidity)}%</td><td>${escapeHtml(weather.windKmh)} km/h</td><td>${weather.willRainSoon ? 'Có khả năng mưa sớm' : 'Chưa có cảnh báo mưa sớm'}</td><td>${escapeHtml(weather.summary)}</td><td>${escapeHtml(new Date(weather.checkedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }))}${weather.fromCache ? ' (dữ liệu lưu)' : ''}</td></tr>` : '';
+    const weatherSection = reportSections.allNotifications
+      ? `<h2>Dữ liệu thời tiết</h2><table><thead><tr><th>Khu vực</th><th>Nhiệt độ</th><th>Điều kiện</th><th>Độ ẩm</th><th>Gió</th><th>Mưa</th><th>Tóm tắt</th><th>Cập nhật lúc</th></tr></thead><tbody>${weatherRows || '<tr><td colspan="8">Chưa có dữ liệu thời tiết được lưu.</td></tr>'}</tbody></table>`
+      : '';
     const win = window.open('', '_blank');
     if (!win) return;
-    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo lịch sử Vĩ Lương</title><style>@page{size:A4 ${paper};margin:10mm}body{font:10px Arial,sans-serif;color:#172033}h1{font-size:18px;margin:0 0 5px}h2{font-size:13px;margin:16px 0 7px}.meta{margin-bottom:10px;color:#475569}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 14px}.summary div{border:1px solid #cbd5e1;padding:8px}.summary b,.summary span{display:block}.summary b{font-size:12px}.summary span{font-size:9px;margin-top:3px}table{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:8px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f8}tr{break-inside:avoid}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body><h1>TRẦN VĨ LƯƠNG – BÁO CÁO LỊCH SỬ THÔNG BÁO & GIAO DỊCH</h1><div class="meta">Khoảng thời gian: ${escapeHtml(reportRangeLabel)} · Lập lúc: ${escapeHtml(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }))} · Múi giờ: Việt Nam (UTC+7)</div>${summary}${bankSummary}${details}${allRows}<p class="meta">Nguyên tắc xác nhận: tin nhắn khách báo đã chuyển tiền chỉ là thông tin trao đổi; chỉ thông báo giao dịch ngân hàng báo tiền vào mới được tính vào tổng tiền nhận.</p><script>window.onload=()=>window.print()<\\/script></body></html>`);
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo lịch sử Vĩ Lương</title><style>@page{size:A4 ${paper};margin:10mm}body{font:10px Arial,sans-serif;color:#172033}.report-toolbar{position:sticky;top:0;z-index:10;display:flex;justify-content:flex-end;gap:8px;padding:10px;margin:-10px -10px 12px;background:#eaf0f8;border-bottom:1px solid #cbd5e1}.report-toolbar button{min-height:42px;padding:8px 18px;border:1px solid #94a3b8;border-radius:10px;background:#1e40af;color:#fff;font-weight:700;font-size:14px}.report-toolbar button.close{background:#334155}@media print{.report-toolbar{display:none}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}h1{font-size:18px;margin:0 0 5px}h2{font-size:13px;margin:16px 0 7px}.meta{margin-bottom:10px;color:#475569}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 14px}.summary div{border:1px solid #cbd5e1;padding:8px}.summary b,.summary span{display:block}.summary b{font-size:12px}.summary span{font-size:9px;margin-top:3px}table{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:8px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f8}tr{break-inside:avoid}</style></head><body><nav class="report-toolbar"><button onclick="window.print()">In / Lưu PDF</button><button class="close" onclick="window.close();setTimeout(()=>{if(!window.closed)history.back()},150)">Thoát báo cáo</button></nav><h1>TRẦN VĨ LƯƠNG – BÁO CÁO LỊCH SỬ THÔNG BÁO & GIAO DỊCH</h1><div class="meta">Khoảng thời gian: ${escapeHtml(reportRangeLabel)} · Lập lúc: ${escapeHtml(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }))} · Múi giờ: Việt Nam (UTC+7)</div>${summary}${bankSummary}${details}${weatherSection}${allRows}<p class="meta">Nguyên tắc xác nhận: tin nhắn khách báo đã chuyển tiền chỉ là thông tin trao đổi; chỉ thông báo giao dịch ngân hàng báo tiền vào mới được tính vào tổng tiền nhận.</p></body></html>`);
     win.document.close();
   };
 
