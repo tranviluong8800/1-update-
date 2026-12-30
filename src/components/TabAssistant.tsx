@@ -4839,7 +4839,7 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
             e.preventDefault();
             void handleSend(undefined, { source: 'text' });
           }}
-          className="sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-t border-white/40 bg-white/70 pt-2 pb-[max(4px,env(safe-area-inset-bottom))] backdrop-blur-xl"
+          className="sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-0 bg-transparent pt-2 pb-[max(4px,env(safe-area-inset-bottom))]"
         >
           <input
             type="text"
