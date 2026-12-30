@@ -1189,7 +1189,7 @@ public class NotificationReaderService extends NotificationListenerService {
                 || combined.contains("incallui");
     }
 
-    private void postBackgroundProactiveReminder(
+    private boolean postBackgroundProactiveReminder(
             String packageName,
             String appName,
             String sender,
@@ -1197,14 +1197,14 @@ public class NotificationReaderService extends NotificationListenerService {
             boolean missedCall
     ) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return;
+        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return false;
         boolean voiceEnabled = prefs.getBoolean(KEY_PROACTIVE_VOICE_ENABLED, true)
                 && !isInProactiveQuietHours(prefs);
         AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
         boolean appForeground = coordinator != null && coordinator.isAppInForeground();
         KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         boolean locked = keyguard != null && keyguard.isKeyguardLocked();
-        if (appForeground && !locked) return;
+        if (appForeground && !locked) return false;
 
         String cleanSender = sender == null ? "" : sender.trim();
         String cleanApp = appName == null || appName.trim().isEmpty() ? packageName : appName.trim();
@@ -1213,7 +1213,7 @@ public class NotificationReaderService extends NotificationListenerService {
         String dedupeKey = "proactive_bg_" + sha256NotificationContent("", dedupeSource);
         long now = System.currentTimeMillis();
         long lastShown = prefs.getLong(dedupeKey, 0L);
-        if (lastShown > 0L && now - lastShown < 10L * 60L * 1000L) return;
+        if (lastShown > 0L && now - lastShown < 10L * 60L * 1000L) return true;
         prefs.edit().putLong(dedupeKey, now).apply();
 
         String title;
@@ -1237,8 +1237,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
         try {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager == null) return;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel channel = new NotificationChannel(
                         PROACTIVE_CHANNEL_ID,
                         "Nhắc việc chủ động",
@@ -1249,24 +1248,26 @@ public class NotificationReaderService extends NotificationListenerService {
             }
             Intent openIntent = new Intent(this, MainActivity.class);
             openIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent pendingIntent = PendingIntent.getActivity(
-                    this,
-                    Math.abs(dedupeKey.hashCode()),
-                    openIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
-            );
-            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? new Notification.Builder(this, PROACTIVE_CHANNEL_ID)
-                    : new Notification.Builder(this);
-            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(new Notification.BigTextStyle().bigText(body))
-                    .setContentIntent(pendingIntent)
-                    .setAutoCancel(true)
-                    .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setOnlyAlertOnce(true);
-            manager.notify(Math.abs(dedupeKey.hashCode()), builder.build());
+            if (manager != null) {
+                PendingIntent pendingIntent = PendingIntent.getActivity(
+                        this,
+                        Math.abs(dedupeKey.hashCode()),
+                        openIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
+                );
+                Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? new Notification.Builder(this, PROACTIVE_CHANNEL_ID)
+                        : new Notification.Builder(this);
+                builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(new Notification.BigTextStyle().bigText(body))
+                        .setContentIntent(pendingIntent)
+                        .setAutoCancel(true)
+                        .setCategory(Notification.CATEGORY_MESSAGE)
+                        .setOnlyAlertOnce(true);
+                manager.notify(Math.abs(dedupeKey.hashCode()), builder.build());
+            }
         } catch (Throwable error) {
             Log.w(TAG, "PROACTIVE_BACKGROUND_NOTIFICATION_FAILED", error);
         }
@@ -1280,6 +1281,7 @@ public class NotificationReaderService extends NotificationListenerService {
                     : AudioCoordinator.getInstance(getApplicationContext());
             audio.enqueueAssistantSpeech(speech, false, "proactive-bg-" + Math.abs(dedupeKey.hashCode()), null);
         }
+        return true;
     }
 
     private boolean isMissedCallNotification(
@@ -1845,6 +1847,33 @@ public class NotificationReaderService extends NotificationListenerService {
                 Log.w(TAG, "Unable to persist encrypted notification snapshot to Room", error);
             }
         });
+    }
+
+    private void markRecentNotificationAssistantWorkBackgroundHandled(String uniqueKey) {
+        if (uniqueKey == null || uniqueKey.trim().isEmpty()) return;
+        try {
+            boolean usePrivateRecentPrefs = migrateLegacyRecentNotificationPrefs(this);
+            SharedPreferences prefs = getSharedPreferences(
+                    usePrivateRecentPrefs ? RECENT_PREFS_NAME : PREFS_NAME,
+                    Context.MODE_PRIVATE
+            );
+            JSONArray recent = new JSONArray(prefs.getString(KEY_RECENT_NOTIF_JSON, "[]"));
+            boolean changed = false;
+            for (int i = 0; i < recent.length(); i++) {
+                JSONObject item = recent.optJSONObject(i);
+                if (item != null && uniqueKey.equals(item.optString("uniqueKey", ""))) {
+                    item.put("assistantWorkBackgroundHandled", true);
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) {
+                prefs.edit().putString(KEY_RECENT_NOTIF_JSON, recent.toString()).apply();
+                persistRecentNotificationsToRoom(recent);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not persist background Assistant Work completion marker", error);
+        }
     }
 
     public static List<JSONObject> getStoredRecentNotifications(
@@ -2432,10 +2461,13 @@ public class NotificationReaderService extends NotificationListenerService {
         // its queue. AudioCoordinator and NotificationTtsQueue share a speech
         // turn gate, so the prompt follows the read-out rather than talking over it.
         if (missedCallNotification || proactiveMessageNotification) {
-            postBackgroundProactiveReminder(
+            boolean handledInBackground = postBackgroundProactiveReminder(
                     pkg, cleanApp, cleanSender, cleanMsg,
                     missedCallNotification
             );
+            if (handledInBackground) {
+                markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
+            }
         }
     }
 
