@@ -46,7 +46,7 @@ assert.ok(tabWeb.includes('translate(calc(-50% + ${d.x}px), calc(-50% + ${d.y}px
   'The floating popup must remain draggable while preserving its centered anchor.');
 
 
-assert.doesNotMatch(tabWeb, /if\\s*\\(videoFullscreen\\s*&&\\s*videoFullscreenControlsVisible\\)/,
+assert.doesNotMatch(tabWeb, /if\s*\(videoFullscreen\s*&&\s*videoFullscreenControlsVisible\)/,
   'Native fullscreen video geometry must never shrink when React controls appear or disappear.');
 assert.doesNotMatch(tabWeb, /y = videoTop|videoBottom - videoTop/,
   'Fullscreen controls must not crop the native video surface.');
@@ -60,7 +60,7 @@ assert.ok(nativeYouTubeManager.includes('appWebView.setBackgroundColor(Color.TRA
   'The app WebView must be transparent and layered above the full-size native video so existing React controls remain usable.');
 assert.ok(mainActivity.includes('public boolean isVideoFullscreenWindowActive()'),
   'MainActivity must expose the current immersive video-window state to the native surface owner.');
-assert.ok(css.includes('.vl-video-fullscreen-stage,\\n.vl-video-fullscreen-host')
+assert.ok(css.includes('.vl-video-fullscreen-stage,\n.vl-video-fullscreen-host')
   && css.includes('background-color: transparent !important;'),
   'The fullscreen React video viewport must be transparent over the native YouTube surface.');
 
