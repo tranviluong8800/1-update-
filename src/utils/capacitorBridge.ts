@@ -223,6 +223,7 @@ export interface CommunicationFeatureDiagnosticsSnapshot {
   assistantSpeechActive?: boolean;
   assistantNativeTtsReady?: boolean;
   assistantTtsError?: string;
+  recentMicEvents?: string[];
   unansweredReminderWork?: Array<{ id: string; state: string; attempt: number }>;
   workManagerQueryError?: string;
   voiceDiagnostics?: Record<string, unknown>;
