@@ -97,6 +97,8 @@ public class FloatingBubbleService extends Service {
     private static final long PROCESSING_WATCHDOG_MS = 22000L;
     private static final long SPEAKING_WATCHDOG_MS = 32000L;
     private static final long ERROR_DISPLAY_MS = 2500L;
+    // 6s wake-recorder hand-off + 30s notification-TTS gate + scheduling margin.
+    private static final long MIC_ACQUIRE_TIMEOUT_MS = 40000L;
     private static final long POST_SPEECH_LINGER_MS = 1400L;
     private static final long WAKE_RESUME_COOLDOWN_MS = 450L;
 
@@ -188,6 +190,7 @@ public class FloatingBubbleService extends Service {
     private Runnable resumeWakeRunnable;
 
     private volatile boolean speechDetectedInSession = false;
+    private volatile boolean commandRecognitionReadyForSession = false;
     private volatile boolean currentSessionLocked = false;
     private volatile String currentTriggerSource = "wake_word";
 
@@ -792,6 +795,7 @@ public class FloatingBubbleService extends Service {
         currentSessionLocked = isLocked;
         currentTriggerSource = triggerSource;
         speechDetectedInSession = false;
+        commandRecognitionReadyForSession = false;
         sessionAcknowledgedByJs = false;
         nativeOwnedSpeechForSession = false;
 
@@ -902,15 +906,15 @@ public class FloatingBubbleService extends Service {
         }
 
         applyVisualStateOnMain(
-            BubbleState.LISTENING,
-            "Đang nghe anh nói..."
+            BubbleState.THINKING,
+            "Đang kết nối micro..."
         );
 
         long silenceTimeoutMs = clampSilenceTimeout(
             AiForegroundService.bubbleSilenceTimeoutMs
         );
 
-        armSilenceTimeoutOnMain(sessionId, silenceTimeoutMs);
+        armMicStartupTimeoutOnMain(sessionId);
 
         AudioCoordinator.getInstance(this)
             .startBackgroundCommandRecognition(
@@ -922,6 +926,9 @@ public class FloatingBubbleService extends Service {
                             return;
                         }
 
+                        commandRecognitionReadyForSession = true;
+                        cancelSilenceTimeoutOnMain();
+                        armSilenceTimeoutOnMain(sessionId, silenceTimeoutMs);
                         applyVisualStateOnMain(
                             BubbleState.LISTENING,
                             "Đang nghe lệnh..."
@@ -934,6 +941,7 @@ public class FloatingBubbleService extends Service {
                             return;
                         }
 
+                        commandRecognitionReadyForSession = true;
                         speechDetectedInSession = true;
 
                         armSilenceTimeoutOnMain(
@@ -968,6 +976,7 @@ public class FloatingBubbleService extends Service {
                         String clean = text != null ? text.trim() : "";
 
                         if (!clean.isEmpty()) {
+                            commandRecognitionReadyForSession = true;
                             speechDetectedInSession = true;
 
                             armSilenceTimeoutOnMain(
@@ -1063,7 +1072,8 @@ public class FloatingBubbleService extends Service {
                     public void onEnded() {
                         // Result/error already transitioned state.
                     }
-                }
+                },
+                sessionId
             );
     }
 
@@ -1676,6 +1686,25 @@ public class FloatingBubbleService extends Service {
     // Per-Session Timers & Safe Dismissal (Zero Stale Callback Leaks)
     // -------------------------------------------------------------------------
 
+    private void armMicStartupTimeoutOnMain(long sessionId) {
+        cancelSilenceTimeoutOnMain();
+        silenceTimeoutRunnable = () -> {
+            if (currentSessionId != sessionId || commandRecognitionReadyForSession) {
+                return;
+            }
+            silenceTimeoutRunnable = null;
+            Log.w(TAG, "Microphone acquisition timed out before SpeechRecognizer onReady; session=" + sessionId);
+            AudioCoordinator.getInstance(FloatingBubbleService.this)
+                .stopBackgroundCommandRecognition();
+            applyVisualStateOnMain(
+                BubbleState.ERROR,
+                "Micro chưa sẵn sàng. Kiểm tra dịch vụ nhận giọng nói."
+            );
+            scheduleAutoDismissOnMain(sessionId, ERROR_DISPLAY_MS);
+        };
+        mainHandler.postDelayed(silenceTimeoutRunnable, MIC_ACQUIRE_TIMEOUT_MS);
+    }
+
     private void armSilenceTimeoutOnMain(
         long sessionId,
         long delayMs
@@ -1836,6 +1865,7 @@ public class FloatingBubbleService extends Service {
         currentState = BubbleState.IDLE;
         currentCaption = "";
         speechDetectedInSession = false;
+        commandRecognitionReadyForSession = false;
         sessionAcknowledgedByJs = false;
         nativeOwnedSpeechForSession = false;
 

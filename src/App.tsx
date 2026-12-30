@@ -490,6 +490,7 @@ export default function App() {
         trigger: 'nav_hold',
         remainder: '',
       }).then((result) => {
+        if (result?.sessionId) setActiveNativeBubbleSession(result.sessionId);
         if (!result?.shown) assistantNavHoldTriggeredRef.current = false;
       }).catch(() => {
         assistantNavHoldTriggeredRef.current = false;

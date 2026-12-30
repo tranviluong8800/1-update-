@@ -236,8 +236,8 @@ jobs:
       - name: Test browser viewport, song autoplay and voice-search mic hand-off
         run: bun test tests/browserFullscreenViewportTouchParity.test.ts
 
-      - name: Test assistant tab press-and-hold mic activation
-        run: bun test tests/assistantHeaderLongPress.test.ts
+      - name: Test assistant press-and-hold mic activation
+        run: bun test tests/assistantHeaderLongPress.test.ts tests/assistantNavHoldBubble.test.ts tests/assistantNavHoldMicStartup.test.ts
 
       - name: Type-check & build web bundle
         env:

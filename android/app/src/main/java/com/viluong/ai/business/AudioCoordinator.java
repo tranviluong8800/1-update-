@@ -134,6 +134,8 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private volatile String activeNotificationUtteranceId = null;
     private volatile long activeNotificationUtteranceGeneration = -1L;
     private final AtomicLong commandSessionCounter = new AtomicLong(0L);
+    // Invalidates a bubble mic-start request even before it acquires SpeechRecognizer.
+    private final AtomicLong backgroundCommandRequestCounter = new AtomicLong(0L);
     private final AtomicLong wakeSessionCounter = new AtomicLong(0L);
     // Serializes Android VoiceInteraction recognition against the software wake-word mic.
     // The request lifecycle is main-thread owned; the worker thread only reads the volatile gate.
@@ -1726,7 +1728,12 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     public void startBackgroundCommandRecognition(CommandSpeechCallback callback) {
-        startCommandRecognitionInternal(callback, true, 0, 0L);
+        startBackgroundCommandRecognition(callback, 0L);
+    }
+
+    public void startBackgroundCommandRecognition(CommandSpeechCallback callback, long diagnosticSessionId) {
+        final long requestId = backgroundCommandRequestCounter.incrementAndGet();
+        startCommandRecognitionInternal(callback, true, 0, diagnosticSessionId, 0, requestId);
     }
 
     private void logMicStep(long sessionId, int step, String stage, String detail) {
@@ -1777,7 +1784,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     private void startCommandRecognitionInternal(CommandSpeechCallback callback, boolean ownedByBackgroundBubble) {
-        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, 0, 0L);
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, 0, 0L, 0, 0L);
     }
 
     private void startCommandRecognitionInternal(
@@ -1785,7 +1792,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         boolean ownedByBackgroundBubble,
         int waitRetries
     ) {
-        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, 0L);
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, 0L, 0, 0L);
     }
 
     private void startCommandRecognitionInternal(
@@ -1794,7 +1801,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         int waitRetries,
         long diagnosticSessionId
     ) {
-        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, diagnosticSessionId, 0);
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries, diagnosticSessionId, 0, 0L);
     }
 
     private void startCommandRecognitionInternal(
@@ -1804,10 +1811,29 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
         long diagnosticSessionId,
         int notificationTtsWaitRetries
     ) {
+        startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries,
+            diagnosticSessionId, notificationTtsWaitRetries, 0L);
+    }
+
+    private void startCommandRecognitionInternal(
+        CommandSpeechCallback callback,
+        boolean ownedByBackgroundBubble,
+        int waitRetries,
+        long diagnosticSessionId,
+        int notificationTtsWaitRetries,
+        long backgroundRequestId
+    ) {
         mainHandler.post(() -> {
             final long requestedLogSessionId = diagnosticSessionId > 0L
                 ? diagnosticSessionId
                 : Math.max(1L, commandSessionCounter.get() + 1L);
+            if (ownedByBackgroundBubble && backgroundRequestId > 0L
+                && backgroundRequestId != backgroundCommandRequestCounter.get()) {
+                logMicStep(requestedLogSessionId, 12, "background_request_cancelled",
+                    "requestId=" + backgroundRequestId);
+                if (callback != null) callback.onError(SpeechRecognizer.ERROR_RECOGNIZER_BUSY);
+                return;
+            }
             logMicStep(requestedLogSessionId, 1, "start_requested", "ownedByBgBubble=" + ownedByBackgroundBubble + " wakeActive=" + wakeAudioRecordActive);
 
             boolean hasPerm = appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
@@ -1833,7 +1859,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
                 }
                 mainHandler.postDelayed(
                     () -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble,
-                        waitRetries, diagnosticSessionId, notificationTtsWaitRetries + 1),
+                        waitRetries, diagnosticSessionId, notificationTtsWaitRetries + 1, backgroundRequestId),
                     NOTIFICATION_TTS_MIC_RETRY_MS
                 );
                 return;
@@ -1865,7 +1891,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
             if (wakeCaptureStillActive && waitRetries < MAX_WAKE_MIC_RELEASE_RETRIES) {
                 wakeReleasePendingForSpeech = true;
                 AiForegroundService.setWakeListenerPaused(true);
-                mainHandler.postDelayed(() -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble, waitRetries + 1, diagnosticSessionId), WAKE_MIC_RELEASE_RETRY_MS);
+                mainHandler.postDelayed(() -> startCommandRecognitionInternal(callback, ownedByBackgroundBubble,
+                    waitRetries + 1, diagnosticSessionId, notificationTtsWaitRetries, backgroundRequestId),
+                    WAKE_MIC_RELEASE_RETRY_MS);
                 return;
             }
             if (wakeCaptureStillActive) {
@@ -2128,7 +2156,11 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
 
     private void stopCommandRecognitionInternal(boolean onlyIfBackgroundBubble) {
         mainHandler.post(() -> {
+            // Cancel delayed bubble startup retries even before the request owns the mic.
+            long cancelledRequestId = backgroundCommandRequestCounter.incrementAndGet();
             if (onlyIfBackgroundBubble && !commandOwnedByBackgroundBubble) {
+                logMicStep(Math.max(1L, commandSessionCounter.get() + 1L), 12,
+                    "background_request_cancelled_before_mic_owner", "requestId=" + cancelledRequestId);
                 return;
             }
             cancelPendingSystemRecognitionBridgeOnMain();
