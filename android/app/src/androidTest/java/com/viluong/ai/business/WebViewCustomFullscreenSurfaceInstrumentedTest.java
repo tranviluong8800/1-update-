@@ -57,7 +57,6 @@ public final class WebViewCustomFullscreenSurfaceInstrumentedTest {
                 FrameLayout customView = new FrameLayout(activity);
                 customView.setBackgroundColor(Color.BLACK);
                 SurfaceView surface = new SurfaceView(activity);
-                surface.setZOrderMediaOverlay(true);
                 surface.getHolder().addCallback(new SurfaceHolder.Callback() {
                     @Override public void surfaceCreated(SurfaceHolder holder) {
                         drawDiagnosticFrame(holder);
@@ -105,6 +104,7 @@ public final class WebViewCustomFullscreenSurfaceInstrumentedTest {
                 int greenPixels = countGreenPixels(screenshot);
                 assertTrue("SurfaceView frame must be visible in the composed Activity window; "
                     + geometry.get() + ", greenPixels=" + greenPixels, greenPixels > 500);
+                assertGreenCoverageAcrossViewport(screenshot, geometry.get());
             } finally {
                 screenshot.recycle();
             }
@@ -167,6 +167,29 @@ public final class WebViewCustomFullscreenSurfaceInstrumentedTest {
             }
         }
         return count;
+    }
+
+    /**
+     * Sample four points near each corner, outside the diagnostic white center marker.
+     * A large black compositor band across the fullscreen video must fail this check,
+     * even when a small surviving strip still makes the aggregate green-pixel count pass.
+     */
+    private static void assertGreenCoverageAcrossViewport(Bitmap bitmap, String geometry) {
+        float[] fractions = new float[] { 0.08f, 0.18f, 0.82f, 0.92f };
+        for (float yFraction : fractions) {
+            for (float xFraction : fractions) {
+                int x = Math.min(bitmap.getWidth() - 1, Math.max(0,
+                    Math.round(bitmap.getWidth() * xFraction)));
+                int y = Math.min(bitmap.getHeight() - 1, Math.max(0,
+                    Math.round(bitmap.getHeight() * yFraction)));
+                int pixel = bitmap.getPixel(x, y);
+                boolean green = Color.green(pixel) > 170
+                    && Color.red(pixel) < 90 && Color.blue(pixel) < 140;
+                assertTrue("Fullscreen SurfaceView is obscured at sample "
+                    + xFraction + "," + yFraction + " (pixel=0x"
+                    + Integer.toHexString(pixel) + "); " + geometry, green);
+            }
+        }
     }
 
     private static String location(View view) {
