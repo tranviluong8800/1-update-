@@ -219,7 +219,7 @@ function extractBankPayerName(rawMessage: string): string | undefined {
   const text = String(rawMessage || '').replace(/\s+/g, ' ').trim();
   const match = text.match(/(?:nguoi chuyen|ten nguoi chuyen|khach hang|chu tai khoan chuyen|from|sender)\s*[:：-]\s*([A-ZÀ-ỸĐ][A-ZÀ-ỸĐa-zà-ỹđ .'-]{2,48})/i);
   if (!match?.[1]) return undefined;
-  const name = match[1].split(/\b(?:ND|noi dung|stk|tai khoan|so tien|so du|chuyen khoan|ghi co)\b/i)[0].trim().replace(/[.,;:-]+$/, '');
+  const name = match[1].split(/[.,;]|\b(?:ND|noi dung|stk|tai khoan|so tien|so du|chuyen khoan|ghi co)\b/i)[0].trim().replace(/[.,;:-]+$/, '');
   return name.length >= 3 ? name : undefined;
 }
 
