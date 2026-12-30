@@ -338,12 +338,15 @@ export function mergeProactiveSuggestion(
   }]).slice(-40);
   const isPayment = candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt' ||
     previous.group === 'bank_transfer' || previous.group === 'deposit_debt';
-  const paymentEvents = nextEvidence.filter((entry) => entry.kind === 'bank_transfer' && typeof entry.amount === 'number');
-  const distinctPaymentTotal = paymentEvents.reduce((sum, entry) => sum + (entry.amount || 0), 0);
   const samePaymentMayBeDuplicate = Boolean(candidate.possibleDuplicate);
+  const previousVerifiedTotal = previous.extracted.totalReceivedAmount ||
+    (previous.group === 'bank_transfer' ? previous.extracted.amount || 0 : 0);
+  const candidateVerifiedAmount = candidate.group === 'bank_transfer' && !alreadyIncluded
+    ? candidate.extracted.amount || 0
+    : 0;
   const totalReceivedAmount = samePaymentMayBeDuplicate
-    ? Math.max(previous.extracted.totalReceivedAmount || previous.extracted.amount || 0, candidate.extracted.amount || 0)
-    : distinctPaymentTotal || previous.extracted.totalReceivedAmount || candidate.extracted.totalReceivedAmount;
+    ? Math.max(previousVerifiedTotal, candidate.extracted.amount || 0)
+    : (previousVerifiedTotal + candidateVerifiedAmount) || previous.extracted.totalReceivedAmount || candidate.extracted.totalReceivedAmount;
   const customerName = candidate.extracted.customerName || previous.extracted.customerName ||
     (candidate.group === 'bank_transfer' ? previous.sender : candidate.sender);
   const phone = candidate.extracted.phone || previous.extracted.phone;
