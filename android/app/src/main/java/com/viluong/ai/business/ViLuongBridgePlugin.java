@@ -1747,6 +1747,9 @@ public class ViLuongBridgePlugin extends Plugin {
     @PluginMethod
     public void controlNativeMusicPlayback(PluginCall call) {
         String action = call.getString("action", "pause");
+        Log.w("VLMedia3Bridge", "MEDIA3_DIAG bridge_control action=" + action
+            + " byUser=" + Boolean.TRUE.equals(call.getBoolean("byUser", false))
+            + " positionMs=" + call.getLong("positionMs", 0L));
         Intent intent = new Intent(getContext(), NativeMusicPlaybackService.class);
         intent.putExtra("control", action);
         intent.putExtra("positionMs", call.getLong("positionMs", 0L));
