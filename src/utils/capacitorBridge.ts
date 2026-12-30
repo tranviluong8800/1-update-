@@ -1062,11 +1062,16 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
       private stopped = false;
       private startInFlight = false;
       private activeSessionId: number | null = null;
+      // Android has already released the recognizer when it emits a final result.
+      // TabAssistant calls stop() synchronously from onresult; do not send a second
+      // native stop that can race the next follow-up recognition session.
+      private finalResultReceived = false;
 
       async start() {
         this.stopped = false;
         this.startInFlight = true;
         this.activeSessionId = null;
+        this.finalResultReceived = false;
         this.cleanupHandles();
         audioTaskManager.setVoiceMicStage('MIC_STARTED');
         if (!ViLuongBridge) {
@@ -1091,6 +1096,7 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
               }
               const transcript = data?.text || '';
               if (!transcript) return;
+              if (data?.isFinal) this.finalResultReceived = true;
               audioTaskManager.setVoiceMicStage('SPEECH_RECOGNIZED');
               this.onresult({
                 resultIndex: 0,
@@ -1258,7 +1264,7 @@ export function createUnifiedSpeechRecCtor(): SpeechRecConstructor | null {
 
       stop() {
         const sessionId = this.activeSessionId;
-        const shouldStopNative = this.startInFlight || sessionId !== null;
+        const shouldStopNative = !this.finalResultReceived && (this.startInFlight || sessionId !== null);
         this.stopped = true;
         this.activeSessionId = null;
         this.cleanupHandles();
