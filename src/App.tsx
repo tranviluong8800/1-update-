@@ -4231,6 +4231,11 @@ export default function App() {
           quietEndHour: Number(settings.proactiveQuietEndHour ?? 7),
           bankTransferEnabled: settings.proactiveNotifGroups?.bank_transfer !== false,
           depositDebtEnabled: settings.proactiveNotifGroups?.deposit_debt !== false,
+          missedCallEnabled: settings.proactiveNotifGroups?.missed_call !== false,
+          unansweredMessageEnabled: settings.proactiveNotifGroups?.unanswered_message !== false,
+          messagePackagesCsv: (settings.unansweredReplyReminderPackages ?? [
+            'com.zing.zalo', 'com.facebook.orca', 'com.facebook.mlite', 'com.google.android.apps.messaging',
+          ]).join(','),
         }).catch(() => {});
       }
     };
