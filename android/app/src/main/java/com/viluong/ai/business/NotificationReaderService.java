@@ -2019,6 +2019,11 @@ public class NotificationReaderService extends NotificationListenerService {
                 .putBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, unansweredMessageEnabled)
                 .putStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, packages)
                 .apply();
+        if (!unansweredMessageEnabled || packages.isEmpty()) {
+            WorkManager.getInstance(context).cancelAllWorkByTag(
+                    UnansweredMessageReminderWorker.WORK_TAG
+            );
+        }
     }
 
     public static void setUnansweredMessageReminderConfig(
@@ -2031,6 +2036,18 @@ public class NotificationReaderService extends NotificationListenerService {
                 .putBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, enabled)
                 .putBoolean(KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, repeatEnabled)
                 .apply();
+        if (!enabled || !repeatEnabled) {
+            WorkManager.getInstance(context).cancelAllWorkByTag(
+                    UnansweredMessageReminderWorker.WORK_TAG
+            );
+        }
+    }
+
+    public static void cancelUnansweredMessageReminder(Context context, String notificationKey) {
+        if (context == null || notificationKey == null || notificationKey.trim().isEmpty()) return;
+        WorkManager.getInstance(context).cancelUniqueWork(
+                UnansweredMessageReminderWorker.uniqueWorkName(notificationKey)
+        );
     }
 
     private boolean isProactiveMessagePackage(String packageName, SharedPreferences prefs) {
@@ -2533,6 +2550,7 @@ public class NotificationReaderService extends NotificationListenerService {
                 UnansweredMessageReminderWorker.class, 15L, TimeUnit.MINUTES
         ).setInitialDelay(15L, TimeUnit.MINUTES)
                 .setInputData(input)
+                .addTag(UnansweredMessageReminderWorker.WORK_TAG)
                 .build();
         WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
                 workName, ExistingPeriodicWorkPolicy.KEEP, request
