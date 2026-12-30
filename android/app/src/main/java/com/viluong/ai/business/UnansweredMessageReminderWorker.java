@@ -48,6 +48,8 @@ public final class UnansweredMessageReminderWorker extends Worker {
         if (!prefs.getBoolean(NotificationReaderService.KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
                 || (!getInputData().getBoolean(KEY_START_REPEAT, false)
                     && !prefs.getBoolean(NotificationReaderService.KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false))
+                || (prefs.getBoolean(NotificationReaderService.KEY_RESPECT_DEVICE_DND, false)
+                    && NotificationReaderService.isDeviceInDoNotDisturb(context))
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
             return Result.success();
@@ -76,8 +78,8 @@ public final class UnansweredMessageReminderWorker extends Worker {
 
         String title = "Nhắc lại tin nhắn chưa đọc";
         String body = displaySender + " · " + cleanApp + ". Anh mở ứng dụng để kiểm tra tin nhắn.";
-        String speech = "Anh Lương ơi, tin nhắn từ " + displaySender + " trên " + cleanApp
-                + " có thể vẫn chưa được mở. Anh kiểm tra giúp em nhé.";
+        String speech = "Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn "
+                + cleanApp + " từ " + displaySender + " chưa đọc. Anh kiểm tra giúp em nhé.";
 
         try {
             NotificationManager manager =
