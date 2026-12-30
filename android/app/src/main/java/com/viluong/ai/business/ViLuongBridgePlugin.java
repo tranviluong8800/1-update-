@@ -1720,8 +1720,11 @@ public class ViLuongBridgePlugin extends Plugin {
             ret.put("index", index);
             ret.put("queueJson", queueJson);
             ret.put("volume", prefs.getFloat("volume", 1f));
-            ret.put("playbackState", prefs.getInt("playback_state", 0));
+            int playbackState = prefs.getInt("playback_state", 0);
+            ret.put("playbackState", playbackState);
             ret.put("playbackStateName", prefs.getString("playback_state_name", "IDLE"));
+            ret.put("loading", active && playbackState == 2);
+            ret.put("durationMs", Math.max(0L, prefs.getLong("duration_ms", 0L)));
             ret.put("error", prefs.getString("last_error", ""));
         } catch (Throwable error) {
             ret.put("active", false);
