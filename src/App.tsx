@@ -5322,22 +5322,30 @@ export default function App() {
 
     const normalizeReference = (value: string) => value.replace(/[^a-z0-9]/gi, '').toLowerCase();
     const bankKey = normalizeReference(sug.extracted.bankName || uniqueEvidence[0]?.appName || 'bank');
-    const receiptCandidates = Array.from(new Map(uniqueEvidence.map((entry) => {
+    const receiptById = new Map<string, {
+      id: string;
+      method: 'transfer';
+      amount: number;
+      bankName: string;
+      paidAt: string;
+    }>();
+    uniqueEvidence.forEach((entry) => {
       const message = stripAccentsLower(String(entry.message || ''));
-      const codeMatch = message.match(/(?:ma giao dich|ma gd|transaction(?:\s*id)?|reference|ref|trace|ft)\s*[:#-]?\s*([a-z0-9-]{5,})/i);
+      const codeMatch = message.match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
       const notificationKey = String(entry.fingerprint || entry.notificationId);
       const receiptId = codeMatch?.[1]
         ? `banktx:${bankKey}:${normalizeReference(codeMatch[1])}`
         : `banknotice:${notificationKey}`;
       const timestamp = Date.parse(entry.timestamp || '');
-      return [receiptId, {
+      receiptById.set(receiptId, {
         id: receiptId,
-        method: 'transfer' as const,
+        method: 'transfer',
         amount: Math.max(0, Number(entry.amount) || 0),
         bankName: sug.extracted.bankName || entry.appName || 'Ngân hàng',
         paidAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : new Date().toISOString(),
-      }];
-    })).values()).filter((receipt) => receipt.amount > 0);
+      });
+    });
+    const receiptCandidates = Array.from(receiptById.values()).filter((receipt) => receipt.amount > 0);
 
     if (receiptCandidates.length === 0) {
       showCapsuleNotice({
