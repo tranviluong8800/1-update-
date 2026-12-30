@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { analyzeNotificationForProactivePrompt } from '../src/services/proactiveNotificationAssistant';
 
 const app = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
 const start = app.indexOf('const handleIncomingNotification = (');
@@ -99,6 +100,8 @@ assert.ok(listenerNative.includes('KEY_PROACTIVE_MISSED_CALL_ENABLED')
 assert.ok(listenerNative.includes('proactiveMessageAllowed')
   && listenerNative.includes('proactiveMissedCallAllowed'),
   'Disabling a package in Notification Reader must not disable a separately enabled Assistant Work reminder.');
+assert.ok(listenerNative.includes('boolean willSpeakNative = matchesMode && globalTtsEnabled'),
+  'An app enabled only for Assistant Work must not be silently read aloud by Notification Reader.');
 assert.ok(listenerNative.includes('postBackgroundProactiveReminder')
   && listenerNative.includes('NotificationChannel')
   && listenerNative.includes('KEYGUARD_SERVICE')
@@ -132,3 +135,52 @@ assert.ok(media3.includes('coordinator.setMediaPlayingState(mediaIsPlaying)')
   'Media3 playback and service teardown must update the shared assistant audio coordinator.');
 
 console.log('Proactive reminder lifecycle and audio coordination: 14 assertions passed.');
+
+
+const proactiveTestSettings = {
+  proactiveNotifAssistantEnabled: true,
+  proactiveNotifGroups: {
+    bank_transfer: true,
+    deposit_debt: true,
+    customer_inquiry: true,
+    delivery_warranty: true,
+    missed_call: true,
+    unanswered_message: true,
+  },
+};
+const zaloMessage = analyzeNotificationForProactivePrompt({
+  id: 'zalo-msg-1',
+  packageName: 'com.zing.zalo',
+  appName: 'Zalo',
+  sender: 'Khách A',
+  message: 'Anh có máy may 1 kim không?',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], proactiveTestSettings);
+assert.equal(zaloMessage?.group, 'unanswered_message',
+  'Zalo incoming messages must produce an independent unanswered-message candidate.');
+const missedZaloCall = analyzeNotificationForProactivePrompt({
+  id: 'zalo-call-1',
+  packageName: 'com.zing.zalo',
+  appName: 'Zalo',
+  sender: 'Khách B',
+  message: 'Bạn đã bỏ lỡ một cuộc gọi thoại',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], proactiveTestSettings);
+assert.equal(missedZaloCall?.group, 'missed_call',
+  'Vietnamese Zalo missed-call messages must be separated from normal message reminders.');
+const suppressedMessage = analyzeNotificationForProactivePrompt({
+  id: 'zalo-msg-2',
+  packageName: 'com.zing.zalo',
+  appName: 'Zalo',
+  sender: 'Khách A',
+  message: 'Có tin nhắn cần xem',
+  timestamp: new Date().toISOString(),
+  readAloud: false,
+}, [], {
+  ...proactiveTestSettings,
+  proactiveNotifGroups: { ...proactiveTestSettings.proactiveNotifGroups, unanswered_message: false },
+});
+assert.equal(suppressedMessage, null,
+  'Disabling the unanswered-message group must suppress its Assistant Work candidate.');
