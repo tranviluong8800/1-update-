@@ -341,44 +341,6 @@ export function analyzeNotificationForProactivePrompt(
     };
   }
 
-  // Unanswered-message reminder is a separate Assistant Work category.
-  // It only classifies incoming message notifications from supported chat apps;
-  // it does not invoke Notification Reader, native TTS, media playback or mic APIs.
-  const messageAppPackages = new Set([
-    'com.zing.zalo',
-    'com.facebook.orca',
-    'com.facebook.mlite',
-    'com.google.android.apps.messaging',
-    'org.telegram.messenger',
-    'com.whatsapp',
-    'com.viber.voip',
-  ]);
-  const isMessageApp = messageAppPackages.has(item.packageName || '');
-  const isCallEvent = /(cuoc goi|missed call|incoming call|cuoc goi den)/.test(normAll);
-  if (isMessageApp && !isCallEvent && !isIgnoredNonBusinessNotification(item, normAll, normMsg)) {
-    const senderName = (item.sender || '').trim();
-    const senderText = senderName && normalizeAsciiLower(senderName) !== 'thong bao'
-      ? ` từ ${senderName}`
-      : '';
-    const group: ProactiveNotifGroup = 'unanswered_message';
-    if (settings.proactiveNotifGroups && settings.proactiveNotifGroups.unanswered_message === false) return null;
-    return {
-      id: `pro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      notificationId: item.id,
-      fingerprint,
-      group,
-      appName: appDisplay,
-      packageName: item.packageName || '',
-      sender: senderName || appDisplay,
-      rawMessage: item.message,
-      receivedAt: item.timestamp || new Date().toISOString(),
-      timestampMs: Date.now(),
-      speechPrompt: `Anh Lương ơi, có tin nhắn mới${senderText} trên ${appDisplay}. Anh kiểm tra và trả lời chưa ạ?`,
-      shortSummary: `Tin nhắn mới${senderText} · ${appDisplay}`,
-      status: 'pending',
-      extracted: { customerName: senderName || undefined, notes: cleanNotes },
-    };
-  }
 
   if (isIgnoredNonBusinessNotification(item, normAll, normMsg)) {
     return null;
@@ -516,6 +478,48 @@ export function analyzeNotificationForProactivePrompt(
         productName: productHint ? productHint.charAt(0).toUpperCase() + productHint.slice(1) : undefined,
         notes: cleanNotes,
       },
+    };
+  }
+
+  // Payment/deposit classification above must run before generic chat handling.
+  // Otherwise Zalo/Messenger payment messages are consumed by the unanswered
+  // message branch and never reach the payment prompt.
+  // Unanswered-message reminder is a separate Assistant Work category.
+  // It only classifies incoming message notifications from supported chat apps;
+  // it does not invoke Notification Reader, native TTS, media playback or mic APIs.
+  const messageAppPackages = new Set([
+    'com.zing.zalo',
+    'com.facebook.orca',
+    'com.facebook.mlite',
+    'com.google.android.apps.messaging',
+    'org.telegram.messenger',
+    'com.whatsapp',
+    'com.viber.voip',
+  ]);
+  const isMessageApp = messageAppPackages.has(item.packageName || '');
+  const isCallEvent = /(cuoc goi|missed call|incoming call|cuoc goi den)/.test(normAll);
+  if (isMessageApp && !isCallEvent && !isIgnoredNonBusinessNotification(item, normAll, normMsg)) {
+    const senderName = (item.sender || '').trim();
+    const senderText = senderName && normalizeAsciiLower(senderName) !== 'thong bao'
+      ? ` từ ${senderName}`
+      : '';
+    const group: ProactiveNotifGroup = 'unanswered_message';
+    if (settings.proactiveNotifGroups && settings.proactiveNotifGroups.unanswered_message === false) return null;
+    return {
+      id: `pro-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      notificationId: item.id,
+      fingerprint,
+      group,
+      appName: appDisplay,
+      packageName: item.packageName || '',
+      sender: senderName || appDisplay,
+      rawMessage: item.message,
+      receivedAt: item.timestamp || new Date().toISOString(),
+      timestampMs: Date.now(),
+      speechPrompt: `Anh Lương ơi, có tin nhắn mới${senderText} trên ${appDisplay}. Anh kiểm tra và trả lời chưa ạ?`,
+      shortSummary: `Tin nhắn mới${senderText} · ${appDisplay}`,
+      status: 'pending',
+      extracted: { customerName: senderName || undefined, notes: cleanNotes },
     };
   }
 
