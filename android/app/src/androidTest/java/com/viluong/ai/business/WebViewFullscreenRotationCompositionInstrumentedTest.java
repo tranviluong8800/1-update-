@@ -35,12 +35,11 @@ import static org.junit.Assert.assertTrue;
 /**
  * A/B diagnostic for the production WebChromeClient custom-view handoff.
  *
- * Starts in portrait, attaches a nested SurfaceView, lets EmbeddedBrowserManager
- * rotate the Activity to landscape, waits for surface callbacks after rotation,
- * and checks the composed Activity window for a full-width green frame.
- *
- * The two tests differ only in SurfaceView media-overlay Z ordering. Production
- * playback code is not modified by this diagnostic.
+ * A/B diagnostic for Chromium's synthetic SurfaceView composition. The
+ * landscape cases explicitly provide an orientation hint; the separate
+ * unspecified-callback case verifies that no unrequested Activity rotation
+ * is introduced. The two landscape tests differ only in SurfaceView media-overlay
+ * Z ordering. Production playback code is not modified by this diagnostic.
  */
 @RunWith(AndroidJUnit4.class)
 public final class WebViewFullscreenRotationCompositionInstrumentedTest {
@@ -50,8 +49,73 @@ public final class WebViewFullscreenRotationCompositionInstrumentedTest {
     }
 
     @Test
-    public void portraitToLandscapeFullscreenMediaOverlaySurfaceZOrder() throws Exception {
-        runRotationCompositionTrial(true);
+    public void unspecifiedFullscreenDoesNotForceAnOrientationChange() throws Exception {
+        EmbeddedBrowserManager manager = EmbeddedBrowserManager.getInstance();
+        AtomicReference<SurfaceView> surfaceRef = new AtomicReference<>();
+        AtomicInteger createdCount = new AtomicInteger();
+        AtomicInteger changedCount = new AtomicInteger();
+        AtomicInteger callbackCount = new AtomicInteger();
+
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                setField(manager, "activityRef", new WeakReference<Activity>(activity));
+            });
+            awaitOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 8_000L);
+
+            scenario.onActivity(activity -> {
+                FrameLayout customView = new FrameLayout(activity);
+                customView.setBackgroundColor(Color.BLACK);
+                SurfaceView surface = new SurfaceView(activity);
+                surface.getHolder().addCallback(new SurfaceHolder.Callback() {
+                    @Override public void surfaceCreated(SurfaceHolder holder) {
+                        createdCount.incrementAndGet();
+                        drawDiagnosticFrame(holder);
+                    }
+                    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                        changedCount.incrementAndGet();
+                        drawDiagnosticFrame(holder);
+                    }
+                    @Override public void surfaceDestroyed(SurfaceHolder holder) { }
+                });
+                customView.addView(surface, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+                surfaceRef.set(surface);
+                invokeShowCustomView(manager, customView,
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, callbackCount);
+            });
+
+            // The production two-argument WebChromeClient callback has no orientation
+            // hint. A fullscreen handoff must not synthesize SENSOR_LANDSCAPE and rotate
+            // the Activity underneath Chromium's video SurfaceView.
+            awaitOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 5_000L);
+            await(() -> {
+                SurfaceView surface = surfaceRef.get();
+                return surface != null && surface.isAttachedToWindow()
+                    && surface.getWidth() > 150 && surface.getHeight() > 250
+                    && createdCount.get() > 0 && changedCount.get() > 0;
+            }, 8_000L, "Portrait fullscreen SurfaceView did not receive valid bounds");
+
+            Thread.sleep(250L);
+            Bitmap screenshot = captureWindow(scenario);
+            try {
+                int greenRatioPermille = greenCoveragePermille(screenshot);
+                assertTrue("Unspecified fullscreen must keep the portrait SurfaceView visible; "
+                    + "surface=" + surfaceRef.get().getWidth() + "x" + surfaceRef.get().getHeight()
+                    + ", created=" + createdCount.get() + ", changed=" + changedCount.get()
+                    + ", greenPermille=" + greenRatioPermille, greenRatioPermille >= 850);
+            } finally {
+                screenshot.recycle();
+            }
+
+            scenario.onActivity(activity -> invokeExitCustomView(manager));
+            await(() -> callbackCount.get() == 1, 4_000L,
+                "Fullscreen exit must notify Chromium's CustomViewCallback exactly once");
+            awaitOrientation(scenario, Configuration.ORIENTATION_PORTRAIT, 5_000L);
+        } finally {
+            try { scenarioCleanup(manager); } catch (Throwable ignored) { }
+        }
     }
 
     private static void runRotationCompositionTrial(boolean mediaOverlay) throws Exception {
