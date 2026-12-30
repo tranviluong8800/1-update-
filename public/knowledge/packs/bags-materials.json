@@ -1,0 +1,113 @@
+{
+  "id": "bags-materials",
+  "title": "Ba lô – túi xách – vật liệu – quy trình",
+  "description": "Kết cấu sản phẩm, vật liệu da/vải, đường may, phụ kiện, kiểm tra chất lượng và sửa lỗi.",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; cần đối chiếu manual nhà sản xuất và quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "bags-materials-1",
+      "question": "Cấu trúc ba lô",
+      "answer": "Một ba lô thường gồm thân trước/sau, hông, đáy, quai đeo, đệm lưng, dây đai, khóa kéo và lớp lót. Rập cần tính đường may, độ dày và dung sai.",
+      "keywords": [
+        "ba lô",
+        "balo",
+        "cấu trúc"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-2",
+      "question": "Máy may trụ cho túi",
+      "answer": "Máy trụ hữu ích ở góc cong, miệng túi, quai và chi tiết dạng ống; thử độ kéo vải, độ trượt lớp và chiều dài mũi trước khi chạy lô.",
+      "keywords": [
+        "túi xách",
+        "máy may trụ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-3",
+      "question": "Gia cố điểm chịu lực",
+      "answer": "Điểm gắn quai, móc và dây đeo thường cần đường may gia cố hoặc miếng lót phù hợp; thiết kế dựa trên tải sử dụng và thử nghiệm thực tế.",
+      "keywords": [
+        "gia cố quai",
+        "chịu lực"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-4",
+      "question": "Kiểm tra khóa kéo",
+      "answer": "Kiểm tra độ trượt, độ ăn khớp răng, đầu khóa, chặn đầu và đường may băng khóa; thử đóng mở lặp lại trên sản phẩm hoàn thiện.",
+      "keywords": [
+        "khóa kéo",
+        "zipper"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-5",
+      "question": "Da và vật liệu phủ",
+      "answer": "Xác định cấu trúc mặt, lớp nền, lớp phủ và thông tin nhà cung cấp; không thể kết luận da thật chỉ từ cảm giác hoặc hình ảnh bề mặt.",
+      "keywords": [
+        "da thật",
+        "giả da",
+        "pu",
+        "pvc"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-6",
+      "question": "Độ ẩm vật liệu",
+      "answer": "Độ ẩm ảnh hưởng độ mềm, kích thước và khả năng gia công của một số vật liệu. Điều hòa vật liệu trong môi trường ổn định và kiểm tra mẫu.",
+      "keywords": [
+        "độ ẩm",
+        "vật liệu"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-7",
+      "question": "Chuẩn bị bề mặt dán",
+      "answer": "Bề mặt cần sạch, khô, phù hợp độ nhám và không nhiễm dầu/bụi. Quy trình xử lý phải tương thích với vật liệu và hệ keo.",
+      "keywords": [
+        "dán đế",
+        "xử lý bề mặt"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-8",
+      "question": "Quy trình túi xách",
+      "answer": "Thông thường gồm thiết kế, làm rập, cắt, in/dập, lạng/gấp mép, may cụm, lắp phụ kiện, hoàn thiện và kiểm tra; lập sơ đồ theo mẫu thực tế.",
+      "keywords": [
+        "quy trình túi",
+        "sản xuất túi"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-9",
+      "question": "Kiểm tra chất lượng",
+      "answer": "Xác định tiêu chí đo được: kích thước, ngoại quan, độ bền đường may, chức năng khóa, độ bám dính và sai lệch cho phép; lưu kết quả theo lô.",
+      "keywords": [
+        "qc",
+        "kiểm tra chất lượng"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "bags-materials-10",
+      "question": "Dập logo nhiệt",
+      "answer": "Chất lượng dập phụ thuộc nhiệt độ, thời gian, áp lực, khuôn, lớp nhũ và nền vật liệu. Xác lập thông số bằng mẫu thử, không dùng một bộ thông số cho mọi loại da.",
+      "keywords": [
+        "dập logo",
+        "ép nhiệt"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
