@@ -1194,8 +1194,7 @@ public class NotificationReaderService extends NotificationListenerService {
             String appName,
             String sender,
             String message,
-            boolean missedCall,
-            boolean notificationReaderWillSpeak
+            boolean missedCall
     ) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return;
@@ -1273,8 +1272,8 @@ public class NotificationReaderService extends NotificationListenerService {
         }
 
         // Reuse the existing shared AudioCoordinator/TTS. Never create another
-        // TTS engine, take the microphone, or interrupt Media3. If Notification
-        // Reader already owns this event, it remains the only speech source.
+        // TTS engine or take the microphone. AudioCoordinator serializes this
+        // prompt behind Notification Reader speech and pauses while Media3 plays.
         if (voiceEnabled) {
             AudioCoordinator audio = coordinator != null
                     ? coordinator
@@ -2418,7 +2417,7 @@ public class NotificationReaderService extends NotificationListenerService {
         if (missedCallNotification || proactiveMessageNotification) {
             postBackgroundProactiveReminder(
                     pkg, cleanApp, cleanSender, cleanMsg,
-                    missedCallNotification, willSpeakNative
+                    missedCallNotification
             );
         }
     }
