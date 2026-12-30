@@ -1,0 +1,40 @@
+{
+  "id": "thien-van",
+  "title": "Thiên văn",
+  "description": "Kiến thức thiên văn cơ bản",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; nội dung cần đối chiếu hướng dẫn nhà sản xuất/quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "thien-van-1",
+      "question": "hệ Mặt Trời",
+      "answer": "Hệ Mặt Trời gồm Mặt Trời, tám hành tinh được công nhận, vệ tinh tự nhiên, hành tinh lùn, tiểu hành tinh, sao chổi và bụi liên hành tinh.",
+      "keywords": [
+        "hệ mặt trời",
+        "hành tinh"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "thien-van-2",
+      "question": "mùa trên Trái Đất",
+      "answer": "Mùa chủ yếu do trục quay Trái Đất nghiêng so với mặt phẳng quỹ đạo, làm thay đổi góc chiếu và thời gian chiếu sáng trong năm.",
+      "keywords": [
+        "mùa",
+        "trục trái đất"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "thien-van-3",
+      "question": "pha Mặt Trăng",
+      "answer": "Pha Mặt Trăng là phần nửa cầu được chiếu sáng mà người quan sát từ Trái Đất nhìn thấy; chu kỳ pha trung bình khoảng 29,5 ngày.",
+      "keywords": [
+        "mặt trăng",
+        "tuần trăng"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
