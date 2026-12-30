@@ -53,11 +53,11 @@ export const OFFLINE_KNOWLEDGE_PACKS: KnowledgePackMeta[] = [
 function normalize(value: string): string {
   return value
     .normalize('NFD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .toLowerCase()
-    .replace(/[^a-z0-9\\s]/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 export async function getInstalledKnowledgePacks(): Promise<Record<string, OfflineKnowledgePack>> {
