@@ -43,7 +43,8 @@ export type Icon3DName =
   | 'sparkle'
   | 'signature'
   | 'smartphone'
-  | 'edit';
+  | 'edit'
+  | 'home';
 
 interface Icon3DProps {
   name: Icon3DName;
@@ -96,10 +97,19 @@ const PALETTE: Record<Icon3DName, { from: string; to: string; glow: string }> = 
   signature: { from: '#60a5fa', to: '#4f46e5', glow: 'rgba(79, 70, 229, 0.4)' },
   smartphone: { from: '#a855f7', to: '#2563eb', glow: 'rgba(37, 99, 235, 0.42)' },
   edit: { from: '#818cf8', to: '#7c3aed', glow: 'rgba(124, 58, 237, 0.45)' },
+  home: { from: '#38bdf8', to: '#4f46e5', glow: 'rgba(79, 70, 229, 0.48)' },
 };
 
 function renderGlyph(name: Icon3DName) {
   switch (name) {
+    case 'home':
+      return (
+        <>
+          <path d="M7.5 21.5 24 8l16.5 13.5v17a2.5 2.5 0 0 1-2.5 2.5H10a2.5 2.5 0 0 1-2.5-2.5v-17Z" fill="white" fillOpacity="0.94" stroke="#dbeafe" strokeWidth="1.2" />
+          <path d="M18 41V27h12v14" fill="#2563eb" stroke="#dbeafe" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M4.5 23 24 7l19.5 16" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      );
     case 'overview':
       return (
         <>
