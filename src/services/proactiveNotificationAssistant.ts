@@ -24,6 +24,21 @@ export interface ProactiveNotifExtracted {
   productName?: string;
   deliveryDate?: string;
   notes: string;
+  /** Sum of distinct incoming payments linked to this customer case. */
+  totalReceivedAmount?: number;
+}
+
+export interface ProactiveEvidence {
+  notificationId: string;
+  appName: string;
+  packageName: string;
+  profileId?: string;
+  sender: string;
+  message: string;
+  timestamp: string;
+  amount?: number;
+  fingerprint: string;
+  kind: ProactiveNotifGroup;
 }
 
 export interface ProactiveNotifSuggestion {
@@ -33,6 +48,7 @@ export interface ProactiveNotifSuggestion {
   group: ProactiveNotifGroup;
   appName: string;
   packageName: string;
+  profileId?: string;
   sender: string;
   rawMessage: string;
   receivedAt: string;
@@ -43,6 +59,8 @@ export interface ProactiveNotifSuggestion {
   deferReason?: string;
   spokenAt?: string;
   extracted: ProactiveNotifExtracted;
+  relatedEvidence?: ProactiveEvidence[];
+  matchedBy?: 'phone' | 'customer_name' | 'chat_sender';
   possibleDuplicate?: { previousSuggestionId: string; previousSummary: string; previousTimestampMs: number };
 }
 
@@ -197,6 +215,174 @@ function detectBankLabel(appName: string, packageName: string, normAll: string):
   return undefined;
 }
 
+function extractBankPayerName(rawMessage: string): string | undefined {
+  const text = String(rawMessage || '').replace(/\\s+/g, ' ').trim();
+  const match = text.match(/(?:nguoi chuyen|ten nguoi chuyen|khach hang|chu tai khoan chuyen|from|sender)\\s*[:：-]\\s*([A-ZÀ-ỸĐ][A-ZÀ-ỸĐa-zà-ỹđ .'-]{2,48})/i);
+  if (!match?.[1]) return undefined;
+  const name = match[1].split(/\\b(?:ND|noi dung|stk|tai khoan|so tien|so du|chuyen khoan|ghi co)\\b/i)[0].trim().replace(/[.,;:-]+$/, '');
+  return name.length >= 3 ? name : undefined;
+}
+
+function normalizeIdentityPhone(value: string | undefined): string {
+  const digits = String(value || '').replace(/\\D/g, '');
+  if (digits.startsWith('84') && digits.length >= 10) return `0${digits.slice(2)}`;
+  return digits;
+}
+
+function normalizeIdentityName(value: string | undefined): string {
+  return normalizeAsciiLower(String(value || ''))
+    .replace(/^(anh|chi|co|chu|bac|em)\\s+/, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim();
+}
+
+function getSuggestionIdentityName(suggestion: ProactiveNotifSuggestion): string {
+  const extracted = normalizeIdentityName(suggestion.extracted.customerName);
+  if (extracted.length >= 3) return extracted;
+  if (suggestion.group !== 'bank_transfer') {
+    const sender = normalizeIdentityName(suggestion.sender);
+    if (sender.length >= 3 && !isGenericSystemSender(sender)) return sender;
+  }
+  return '';
+}
+
+export function mergeProactiveSuggestion(
+  candidate: ProactiveNotifSuggestion,
+  existingSuggestions: ProactiveNotifSuggestion[],
+  nowMs: number = Date.now()
+): { items: ProactiveNotifSuggestion[]; suggestion: ProactiveNotifSuggestion; merged: boolean } {
+  const activeStatuses: ProactiveNotifStatus[] = ['pending', 'deferred', 'ordered', 'reminded'];
+  const candidatePhone = normalizeIdentityPhone(candidate.extracted.phone);
+  const candidateName = getSuggestionIdentityName(candidate);
+  let best: { item: ProactiveNotifSuggestion; score: number; matchedBy: 'phone' | 'customer_name' | 'chat_sender' } | null = null;
+
+  for (const previous of existingSuggestions) {
+    if (!activeStatuses.includes(previous.status)) continue;
+    if (nowMs - previous.timestampMs > 7 * 24 * 60 * 60 * 1000) continue;
+    const previousPhone = normalizeIdentityPhone(previous.extracted.phone);
+    const previousName = getSuggestionIdentityName(previous);
+    let score = 0;
+    let matchedBy: 'phone' | 'customer_name' | 'chat_sender' = 'customer_name';
+
+    if (candidatePhone && previousPhone && candidatePhone === previousPhone) {
+      score = 100;
+      matchedBy = 'phone';
+    } else if (candidateName && previousName && candidateName === previousName) {
+      score = 90;
+      matchedBy = 'customer_name';
+    } else {
+      const candidateChat = candidate.group !== 'bank_transfer' && candidate.group !== 'deposit_debt';
+      const previousChat = previous.group !== 'bank_transfer' && previous.group !== 'deposit_debt';
+      const sameChatSource = candidateChat && previousChat &&
+        candidate.packageName === previous.packageName &&
+        String(candidate.profileId || '0') === String(previous.profileId || '0') &&
+        normalizeIdentityName(candidate.sender) === normalizeIdentityName(previous.sender) &&
+        normalizeIdentityName(candidate.sender).length >= 3;
+      if (sameChatSource) {
+        score = 75;
+        matchedBy = 'chat_sender';
+      }
+    }
+
+    if (score >= 75 && (!best || score > best.score)) best = { item: previous, score, matchedBy };
+  }
+
+  if (!best) {
+    const evidence: ProactiveEvidence = {
+      notificationId: candidate.notificationId,
+      appName: candidate.appName,
+      packageName: candidate.packageName,
+      profileId: candidate.profileId,
+      sender: candidate.sender,
+      message: candidate.rawMessage,
+      timestamp: candidate.receivedAt,
+      amount: candidate.extracted.amount,
+      fingerprint: candidate.fingerprint,
+      kind: candidate.group,
+    };
+    const fresh = { ...candidate, relatedEvidence: candidate.relatedEvidence || [evidence] };
+    return { items: [fresh, ...existingSuggestions].slice(0, MAX_PROACTIVE_ITEMS), suggestion: fresh, merged: false };
+  }
+
+  const previous = best.item;
+  const evidence = previous.relatedEvidence || [{
+    notificationId: previous.notificationId,
+    appName: previous.appName,
+    packageName: previous.packageName,
+    profileId: previous.profileId,
+    sender: previous.sender,
+    message: previous.rawMessage,
+    timestamp: previous.receivedAt,
+    amount: previous.extracted.amount,
+    fingerprint: previous.fingerprint,
+    kind: previous.group,
+  }];
+  const alreadyIncluded = evidence.some((entry) => entry.fingerprint === candidate.fingerprint);
+  const nextEvidence = alreadyIncluded ? evidence : [...evidence, {
+    notificationId: candidate.notificationId,
+    appName: candidate.appName,
+    packageName: candidate.packageName,
+    profileId: candidate.profileId,
+    sender: candidate.sender,
+    message: candidate.rawMessage,
+    timestamp: candidate.receivedAt,
+    amount: candidate.extracted.amount,
+    fingerprint: candidate.fingerprint,
+    kind: candidate.group,
+  }];
+  const isPayment = candidate.group === 'bank_transfer' || candidate.group === 'deposit_debt' ||
+    previous.group === 'bank_transfer' || previous.group === 'deposit_debt';
+  const paymentEvents = nextEvidence.filter((entry) => entry.kind === 'bank_transfer' && typeof entry.amount === 'number');
+  const distinctPaymentTotal = paymentEvents.reduce((sum, entry) => sum + (entry.amount || 0), 0);
+  const samePaymentMayBeDuplicate = Boolean(candidate.possibleDuplicate);
+  const totalReceivedAmount = samePaymentMayBeDuplicate
+    ? Math.max(previous.extracted.totalReceivedAmount || previous.extracted.amount || 0, candidate.extracted.amount || 0)
+    : distinctPaymentTotal || previous.extracted.totalReceivedAmount || candidate.extracted.totalReceivedAmount;
+  const customerName = candidate.extracted.customerName || previous.extracted.customerName ||
+    (candidate.group === 'bank_transfer' ? previous.sender : candidate.sender);
+  const phone = candidate.extracted.phone || previous.extracted.phone;
+  const productName = candidate.extracted.productName || previous.extracted.productName;
+  const notes = [...new Set([previous.extracted.notes, candidate.extracted.notes].filter(Boolean))].join('\\n');
+  const group: ProactiveNotifGroup = isPayment ? 'bank_transfer' :
+    (candidate.group === 'customer_inquiry' || previous.group === 'customer_inquiry' ? 'customer_inquiry' : candidate.group);
+  const amount = candidate.extracted.amount || previous.extracted.amount;
+  const paymentLabel = totalReceivedAmount > 0 ? `${totalReceivedAmount.toLocaleString('vi-VN')}đ đã nhận` : '';
+  const merged: ProactiveNotifSuggestion = {
+    ...previous,
+    group,
+    appName: candidate.group === 'bank_transfer' ? candidate.appName : previous.appName,
+    packageName: candidate.group === 'bank_transfer' ? candidate.packageName : previous.packageName,
+    profileId: candidate.profileId || previous.profileId,
+    sender: customerName || previous.sender || candidate.sender,
+    rawMessage: [...new Set([previous.rawMessage, candidate.rawMessage].filter(Boolean))].join('\\n---\\n'),
+    receivedAt: candidate.receivedAt,
+    timestampMs: Math.max(previous.timestampMs, candidate.timestampMs),
+    shortSummary: isPayment
+      ? `${customerName || 'Khách hàng'} · ${productName || 'Thanh toán máy'} · ${paymentLabel || (amount ? amount.toLocaleString('vi-VN') + 'đ' : 'Có giao dịch')}`
+      : `${customerName || candidate.sender} · ${productName || 'Nội dung trao đổi'} · ${nextEvidence.length} thông báo đã gom`,
+    speechPrompt: isPayment
+      ? `Anh Lương ơi, em đã gom thông tin của ${customerName || 'khách hàng'} từ hội thoại và thông báo thanh toán. ${paymentLabel ? `Tổng tiền vào đã đối chiếu: ${paymentLabel}.` : ''} Anh kiểm tra hồ sơ trước khi tạo đơn nhé.`
+      : candidate.speechPrompt,
+    status: previous.status === 'ordered' ? 'ordered' : candidate.status,
+    matchedBy: best.matchedBy,
+    relatedEvidence: nextEvidence,
+    extracted: {
+      ...previous.extracted,
+      ...candidate.extracted,
+      customerName,
+      phone,
+      productName,
+      amount,
+      totalReceivedAmount,
+      bankName: candidate.extracted.bankName || previous.extracted.bankName,
+      notes,
+    },
+  };
+  const items = existingSuggestions.map((item) => item.id === previous.id ? merged : item);
+  return { items, suggestion: merged, merged: true };
+}
+
 function isGenericSystemSender(sender: string): boolean {
   const s = normalizeAsciiLower(sender);
   if (!s) return true;
@@ -230,6 +416,9 @@ function extractCustomerNameCandidate(
   }
 
   // 2. Parse honorific pattern inside message (e.g. "Anh A chuyển khoản", "Chị Lan hẹn...")
+  const bankPayerName = extractBankPayerName(item.message);
+  if (bankPayerName) return { name: bankPayerName, phone: phoneMatch?.[0] };
+
   const inlineHonorific = item.message.match(
     /\b((?:Anh|Chị|Chi|Cô|Co|Chú|Chu|Bác|Bac|Em)\s+[A-ZÀ-ỸĐ][a-zà-ỹđA-ZÀ-ỸĐ]{0,18}(?:\s+[A-ZÀ-ỸĐ][a-zà-ỹđ]{0,18})?)\b/
   );
@@ -385,11 +574,15 @@ export function analyzeNotificationForProactivePrompt(
   const hasMachineContext =
     /(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may)/.test(normMsg) ||
     Boolean(productHint);
+  // Vietnamese bank memos are commonly unaccented and abbreviated. A credit
+  // containing "coc", "mua" or "tien may" is a strong machine-payment signal.
+  const hasStrongPaymentMemo = /\\bcoc\\b|\\bmua\\b|tien may/.test(normMsg);
   const hasIncomingMoneySignal =
     /\+\s*\d/.test(item.message || '') ||
     /(ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)/.test(normMsg);
   const hasExplicitMachinePayment =
     hasMachinePaymentIntent(normMsg) ||
+    hasStrongPaymentMemo ||
     (hasMachineContext && hasIncomingMoneySignal);
   // Bank apps and bank-origin SMS are the primary payment evidence. For SMS,
   // accept an incoming credit with a real amount and a bank/payment marker even
