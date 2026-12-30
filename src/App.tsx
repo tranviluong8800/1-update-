@@ -6352,7 +6352,8 @@ export default function App() {
         settingsRef.current.proactiveNotifVoiceEnabled !== false &&
         settingsRef.current.assistantEnabled &&
         !inQuiet &&
-        !audioSnap.notificationPaused;
+        !audioSnap.notificationPaused &&
+        !audioSnap.mediaPlaying;
 
       let initialStatus: ProactiveNotifSuggestion['status'] = canVoiceNow
         ? 'pending'
@@ -6366,7 +6367,9 @@ export default function App() {
               ? 'Giọng nói trợ lý đang tắt — đã lưu gợi ý chờ.'
               : audioSnap.notificationPaused
               ? 'Đọc thông báo đang tạm dừng — đã lưu gợi ý chờ.'
-              : 'Ứng dụng khác đang dùng âm thanh — đã lưu gợi ý chờ.'
+              : audioSnap.mediaPlaying
+                ? 'Đang phát nhạc/video — em sẽ nhắc sau khi phát xong.'
+                : 'Ứng dụng khác đang dùng âm thanh — đã lưu gợi ý chờ.'
         : undefined;
       let spokenAt: string | undefined;
 
@@ -6643,6 +6646,7 @@ export default function App() {
         settingsRef.current.assistantEnabled &&
         !quiet &&
         !audioSnapshot.notificationPaused &&
+        !audioSnapshot.mediaPlaying &&
         !audioSnapshot.isListening &&
         !voicePromptQueued;
       const savedSuggestion: ProactiveNotifSuggestion = {
@@ -6663,7 +6667,9 @@ export default function App() {
                   ? 'Trợ lý đang nghe lệnh khác — đã lưu gợi ý chờ.'
                   : audioSnapshot.notificationPaused
                     ? 'Đọc thông báo đang tạm dừng — đã lưu gợi ý chờ.'
-                    : 'Ứng dụng đang ở nền — đã lưu gợi ý chờ.'
+                    : audioSnapshot.mediaPlaying
+                      ? 'Đang phát nhạc/video — em sẽ nhắc sau khi phát xong.'
+                      : 'Ứng dụng đang ở nền — đã lưu gợi ý chờ.'
           : undefined,
       };
       const nextSuggestions = [
