@@ -51,7 +51,14 @@ export const OFFLINE_KNOWLEDGE_PACKS: KnowledgePackMeta[] = [
   { id:'may-dap-in-logo', title:'Máy dập – in logo', description:'Ép nhiệt, dập nổi, dập chìm và in nhũ', version:1, entryCount:3, file:'may-dap-in-logo.json', domain:'Chuyên ngành' },
 ];
 function normalize(value: string): string {
-  return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/đ/g,'d').toLowerCase().replace(/[^a-z0-9\\s]/g,' ').replace(/\\s+/g,' ').trim();
+  return value
+    .normalize('NFD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9\\s]/g, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim();
 }
 export async function getInstalledKnowledgePacks(): Promise<Record<string, OfflineKnowledgePack>> {
   const installed: Record<string, OfflineKnowledgePack> = {};
@@ -83,8 +90,9 @@ export async function downloadOfflineKnowledgePack(meta: KnowledgePackMeta): Pro
 }
 export function searchOfflineKnowledge(query: string): { answer:string; title:string; score:number } | null {
   const normalized = normalize(query);
-  const tokens = normalized.split(' ').filter(token => token.length >= 2);
-  if (!tokens.length || typeof localStorage === 'undefined') return null;
+  const queryTokens = [...new Set(normalized.split(' ').filter(token => token.length >= 2))];
+  if (queryTokens.length < 2 || typeof localStorage === 'undefined') return null;
+
   const matches: Array<{ answer:string; title:string; score:number }> = [];
   for (const meta of OFFLINE_KNOWLEDGE_PACKS) {
     const raw = localStorage.getItem(STORAGE_PREFIX + meta.id);
@@ -94,23 +102,26 @@ export function searchOfflineKnowledge(query: string): { answer:string; title:st
       if (pack.id !== meta.id || !Array.isArray(pack.entries)) continue;
       for (const entry of pack.entries) {
         const question = normalize(entry.question);
-        const keywords = entry.keywords.map(normalize);
-        const answer = normalize(entry.answer);
-        let score = 0;
-        if (question.includes(normalized) || normalized.includes(question)) score += 8;
-        for (const keyword of keywords) if (normalized.includes(keyword) || keyword.includes(normalized)) score += 5;
-        for (const token of tokens) {
-          if (question.includes(token)) score += 3;
-          if (keywords.some(keyword => keyword.includes(token))) score += 2;
-          if (answer.includes(token)) score += 0.5;
-        }
-        if (score >= 4) matches.push({ answer:entry.answer, title:entry.question, score });
+        const questionTokens = [...new Set(question.split(' ').filter(token => token.length >= 2))];
+        const keywords = entry.keywords.map(normalize).filter(Boolean);
+        const exactQuestionMatch = normalized === question || normalized.includes(question);
+        const matchedQuestionTokens = questionTokens.filter(token => queryTokens.includes(token)).length;
+        const matchedKeywordPhrases = keywords.filter(keyword =>
+          keyword.length >= 4 && (normalized.includes(keyword) || keyword.includes(normalized))
+        );
+        // A generic single word such as "keo" must never select a complete canned answer.
+        if (!exactQuestionMatch && matchedQuestionTokens < 2 && matchedKeywordPhrases.length === 0) continue;
+        let score = exactQuestionMatch ? 20 : matchedQuestionTokens * 4;
+        score += matchedKeywordPhrases.length * 3;
+        if (questionTokens.length > 0) score += matchedQuestionTokens / questionTokens.length;
+        if (score >= 9) matches.push({ answer:entry.answer, title:entry.question, score });
       }
     } catch { /* Skip only the damaged pack. */ }
   }
   matches.sort((a,b)=>b.score-a.score);
   const best = matches[0];
   if (!best) return null;
-  if (matches[1] && matches[1].score >= best.score * 0.92 && matches[1].title !== best.title) return null;
+  // Refuse ambiguous matches rather than returning an unrelated canned answer.
+  if (matches[1] && matches[1].title !== best.title && matches[1].score >= best.score * 0.85) return null;
   return best;
 }
