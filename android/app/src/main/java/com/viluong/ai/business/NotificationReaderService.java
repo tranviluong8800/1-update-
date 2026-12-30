@@ -2512,10 +2512,12 @@ public class NotificationReaderService extends NotificationListenerService {
         // Queue the proactive voice after the reader's own utterance has entered
         // its queue. AudioCoordinator and NotificationTtsQueue share a speech
         // turn gate, so the prompt follows the read-out rather than talking over it.
-        if (missedCallNotification || proactiveMessageNotification) {
+        // Assistant Work message reminders are history-driven and delayed.
+        // Never speak/post a second message alert from the notification callback:
+        // Notification Reader alone owns the immediate original-message TTS.
+        if (missedCallNotification) {
             boolean handledInBackground = postBackgroundProactiveReminder(
-                    pkg, cleanApp, cleanSender, cleanMsg,
-                    missedCallNotification
+                    pkg, cleanApp, cleanSender, cleanMsg, true
             );
             if (handledInBackground) {
                 markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
@@ -2555,14 +2557,14 @@ public class NotificationReaderService extends NotificationListenerService {
                 .putString(UnansweredMessageReminderWorker.KEY_SENDER, sender)
                 .putString(UnansweredMessageReminderWorker.KEY_MESSAGE, message)
                 .build();
-        PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
-                UnansweredMessageReminderWorker.class, 15L, TimeUnit.MINUTES
-        ).setInitialDelay(15L, TimeUnit.MINUTES)
-                .setInputData(input)
-                .addTag(UnansweredMessageReminderWorker.WORK_TAG)
-                .build();
-        WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
-                workName, ExistingPeriodicWorkPolicy.KEEP, request
+        androidx.work.OneTimeWorkRequest firstReminder =
+                new androidx.work.OneTimeWorkRequest.Builder(UnansweredMessageReminderWorker.class)
+                        .setInitialDelay(10L, TimeUnit.MINUTES)
+                        .setInputData(input)
+                        .addTag(UnansweredMessageReminderWorker.WORK_TAG)
+                        .build();
+        WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
+                workName, androidx.work.ExistingWorkPolicy.REPLACE, firstReminder
         );
     }
 
