@@ -1388,6 +1388,7 @@ export const TabWeb: React.FC<TabWebProps> = ({
           <VideoPlayerSurface
             ref={videoPopupRef}
             fullscreen={videoFullscreen}
+            nativeYouTubeFullscreen={isNativeAndroid() && Boolean(videoTrack.youtubeVideoId) && !videoTrack.directPlaybackUrl}
             data-no-tab-swipe="true"
             aria-label={videoPopupOpen ? "Popup One Play" : "Trình phát One Play trong tab Web"}
             data-vl-video-player="true"

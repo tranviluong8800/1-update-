@@ -30,8 +30,8 @@ const stageMatch = css.match(/\.vl-video-fullscreen-shell\s*>\s*\.vl-video-fulls
 assert.ok(stageMatch, 'Fullscreen stage CSS must exist');
 assert.ok(stageMatch[1].includes('position: absolute !important;')
   && stageMatch[1].includes('inset: 0 !important;')
-  && stageMatch[1].includes('background: transparent !important;'),
-  'Video stage must fill the shell and stay transparent over the native YouTube surface');
+  && stageMatch[1].includes('background: #000 !important;'),
+  'Generic fullscreen stage must retain its original black backing.');
 assert.ok(tabWeb.includes('vl-video-fullscreen-shell'),
   'TabWeb must continue to apply the fullscreen shell to the active player');
 const popupClass = tabWeb.match(/: videoPopupOpen\s*\?\s*'([^']+)'/);
@@ -61,6 +61,17 @@ assert.ok(nativeYouTubeManager.includes('appWebView.setBackgroundColor(Color.TRA
   'The app WebView must be transparent and layered above the full-size native video so existing React controls remain usable.');
 assert.ok(mainActivity.includes('public boolean isVideoFullscreenWindowActive()'),
   'MainActivity must expose the current immersive video-window state to the native surface owner.');
+const videoSurfaceSource = readFileSync(resolve(process.cwd(), 'src/components/VideoPlayerSurface.tsx'), 'utf8');
+assert.ok(videoSurfaceSource.includes('nativeYouTubeFullscreen')
+  && videoSurfaceSource.includes('vl-native-youtube-underlay-active'),
+  'Transparent compositing must be enabled only through the dedicated native YouTube fullscreen prop.');
+assert.ok(tabWeb.includes('nativeYouTubeFullscreen={isNativeAndroid() && Boolean(videoTrack.youtubeVideoId) && !videoTrack.directPlaybackUrl}'),
+  'Only Android YouTube tracks, not direct Media3 videos, may use the native underlay compositor.');
+assert.ok(css.includes('html.vl-native-youtube-underlay-active')
+  && css.includes('body.vl-native-youtube-underlay-active .vl-video-fullscreen-shell > .vl-video-fullscreen-stage')
+  && css.includes('background-color: transparent !important;'),
+  'Native YouTube underlay transparency must be scoped to the dedicated fullscreen class.');
+
 assert.ok(css.includes('.vl-video-fullscreen-stage,\n.vl-video-fullscreen-host')
   && css.includes('background-color: transparent !important;'),
   'The fullscreen React video viewport must be transparent over the native YouTube surface.');

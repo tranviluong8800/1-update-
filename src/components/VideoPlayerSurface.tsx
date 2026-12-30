@@ -11,6 +11,7 @@ import {
 
 type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
   fullscreen: boolean;
+  nativeYouTubeFullscreen?: boolean;
   children: ReactNode;
 };
 
@@ -24,7 +25,7 @@ type VideoPlayerSurfaceProps = HTMLAttributes<HTMLElement> & {
  * transitions.
  */
 export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProps>(
-  ({ fullscreen, children, style, ...sectionProps }, forwardedRef) => {
+  ({ fullscreen, nativeYouTubeFullscreen = false, children, style, ...sectionProps }, forwardedRef) => {
     const [portalHost] = useState<HTMLDivElement | null>(() =>
       typeof document !== 'undefined' ? document.createElement('div') : null,
     );
@@ -195,8 +196,13 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         node.style.removeProperty('--vl-video-viewport-bottom');
       };
 
+      const nativeYouTubeUnderlayActive = fullscreen
+        && nativeYouTubeFullscreen
+        && isNativeAndroid();
       document.documentElement.classList.toggle('vl-video-fullscreen-active', fullscreen);
       document.body.classList.toggle('vl-video-fullscreen-active', fullscreen);
+      document.documentElement.classList.toggle('vl-native-youtube-underlay-active', nativeYouTubeUnderlayActive);
+      document.body.classList.toggle('vl-native-youtube-underlay-active', nativeYouTubeUnderlayActive);
       portalHost.style.zIndex = fullscreen ? '2147483000' : '1';
       portalHost.style.visibility = 'visible';
 
@@ -226,8 +232,10 @@ export const VideoPlayerSurface = forwardRef<HTMLElement, VideoPlayerSurfaceProp
         removeViewportSync();
         document.documentElement.classList.remove('vl-video-fullscreen-active');
         document.body.classList.remove('vl-video-fullscreen-active');
+        document.documentElement.classList.remove('vl-native-youtube-underlay-active');
+        document.body.classList.remove('vl-native-youtube-underlay-active');
       };
-    }, [fullscreen, portalHost]);
+    }, [fullscreen, nativeYouTubeFullscreen, portalHost]);
 
     // If the player is removed while fullscreen, restore native window state.
     // This is separate from the dependency cleanup above, which also runs on
