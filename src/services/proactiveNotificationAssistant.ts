@@ -175,6 +175,11 @@ function extractMoneyAmount(rawMessage: string): number | undefined {
   return undefined;
 }
 
+function isSmsNotificationSource(appName: string, packageName: string): boolean {
+  const source = normalizeAsciiLower(`${appName} ${packageName}`);
+  return /(com\\.google\\.android\\.apps\\.messaging|com\\.android\\.messaging|com\\.samsung\\.android\\.messaging|com\\.miui\\.sms|com\\.coloros\\.sms|com\\.oppo\\.messaging|com\\.oneplus\\.messaging|sms|tin nhan|messages)/.test(source);
+}
+
 function detectBankLabel(appName: string, packageName: string, normAll: string): string | undefined {
   const combined = `${normalizeAsciiLower(appName)} ${normalizeAsciiLower(packageName)} ${normAll}`;
   if (/\bacb\b|mobile\.acb/.test(combined)) return 'ACB';
@@ -346,7 +351,8 @@ export function analyzeNotificationForProactivePrompt(
     return null;
   }
 
-  const bankLabel = detectBankLabel(item.appName, item.packageName, `${normApp} ${normPkg} ${normSender}`);
+  const smsSource = isSmsNotificationSource(item.appName || '', item.packageName || '');
+  const bankLabel = detectBankLabel(item.appName, item.packageName, `${normApp} ${normPkg} ${normSender} ${normMsg}`);
   const amount = extractMoneyAmount(item.message);
   const productHint = extractProductHint(normAll);
   const customerMatch = extractCustomerNameCandidate(item, customers, normAll);
@@ -373,14 +379,22 @@ export function analyzeNotificationForProactivePrompt(
   const hasExplicitMachinePayment =
     hasMachinePaymentIntent(normMsg) ||
     (hasMachineContext && hasIncomingMoneySignal);
-  const looksLikeBankTransfer =
-    Boolean(bankLabel) &&
-    hasMachineContext &&
+  // Bank apps and bank-origin SMS are the primary payment evidence. For SMS,
+  // accept an incoming credit with a real amount and a bank/payment marker even
+  // when the transfer memo does not mention the machine model.
+  const smsBankTransaction =
+    smsSource &&
     hasIncomingMoneySignal &&
-    hasExplicitMachinePayment &&
+    (Boolean(bankLabel) || /(ngan hang|bien dong so du|bao co|ghi co|so du|vcb|vietcombank|mbbank|techcombank|bidv|vietinbank|tpbank|vpbank|acb)/.test(normMsg)) &&
+    typeof amount === 'number' &&
+    amount >= 50_000;
+  const looksLikeBankTransfer =
+    (Boolean(bankLabel) || smsBankTransaction) &&
+    hasIncomingMoneySignal &&
+    (hasMachineContext || hasExplicitMachinePayment || smsBankTransaction) &&
     typeof amount === 'number' &&
     amount >= 50_000 &&
-    !/(-\s*\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
+    !/(-\\s*\\d|tru tien|rut tien atm|phi thuong nien|phi dich vu)/.test(normMsg);
 
   if (looksLikeBankTransfer) {
     const group: ProactiveNotifGroup = 'bank_transfer';
