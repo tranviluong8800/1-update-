@@ -3826,7 +3826,7 @@ export default function App() {
 
   // Part 4: Daily 23:00 Automatic Backup Scheduler (zero trash files)
   useEffect(() => {
-    if (settings.autoBackupEnabled === false) return;
+    if (settings.autoBackupEnabled === false && settings.autoSyncNotificationHistory !== true) return;
     const checkSchedule = () => {
       const now = new Date();
       const targetHour = settings.autoBackupHour ?? 23;
@@ -3845,7 +3845,7 @@ export default function App() {
       window.clearTimeout(initCheck);
       window.clearInterval(interval);
     };
-  }, [settings.autoBackupEnabled, settings.autoBackupHour, settings.lastAutoBackupDate]);
+  }, [settings.autoBackupEnabled, settings.autoSyncNotificationHistory, settings.autoBackupHour, settings.lastAutoBackupDate]);
 
   const bgAssistantActive = Boolean(
     settings.backgroundAssistantEverywhere ?? settings.wakeWordEnabled
