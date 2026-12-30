@@ -348,7 +348,7 @@ export function mergeProactiveSuggestion(
     (candidate.group === 'bank_transfer' ? previous.sender : candidate.sender);
   const phone = candidate.extracted.phone || previous.extracted.phone;
   const productName = candidate.extracted.productName || previous.extracted.productName;
-  const notes = [...new Set([previous.extracted.notes, candidate.extracted.notes].filter(Boolean))].join('\\n');
+  const notes = [...new Set([previous.extracted.notes, candidate.extracted.notes].filter(Boolean))].join('\n');
   const hasBankEvidence = candidate.group === 'bank_transfer' || previous.group === 'bank_transfer';
   const group: ProactiveNotifGroup = hasBankEvidence ? 'bank_transfer' :
     (candidate.group === 'deposit_debt' || previous.group === 'deposit_debt'
@@ -363,7 +363,7 @@ export function mergeProactiveSuggestion(
     packageName: candidate.group === 'bank_transfer' ? candidate.packageName : previous.packageName,
     profileId: candidate.profileId || previous.profileId,
     sender: customerName || previous.sender || candidate.sender,
-    rawMessage: [...new Set([previous.rawMessage, candidate.rawMessage].filter(Boolean))].join('\\n---\\n'),
+    rawMessage: [...new Set([previous.rawMessage, candidate.rawMessage].filter(Boolean))].join('\n---\n'),
     receivedAt: candidate.receivedAt,
     timestampMs: Math.max(previous.timestampMs, candidate.timestampMs),
     shortSummary: isPayment
