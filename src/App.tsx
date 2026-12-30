@@ -5448,6 +5448,11 @@ export default function App() {
   };
 
   const handleCreateOrderFromProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
+    // Close the native overlay only when the payment/deposit alert's create action is tapped.
+    // This leaves all normal assistant wake/listening entry points untouched.
+    nativeDismissFloatingBubble();
+    setActiveNativeBubbleSession(null);
+
     if (sug.group === 'bank_transfer') {
       const match = matchOpenOrdersForTransfer(ordersRef.current, {
         customerName: sug.extracted.customerName || sug.sender,
@@ -5483,12 +5488,6 @@ export default function App() {
     setProactiveSuggestions(nextList);
     setActiveProactiveBanner((cur) => (cur?.id === sug.id ? null : cur));
     setViewingProactiveOriginal((cur) => (cur?.id === sug.id ? null : cur));
-
-    // This action belongs to the payment/deposit suggestion flow only.
-    // Close its native overlay before opening the order form; do not alter
-    // the normal assistant bubble wake/listening entry points.
-    nativeDismissFloatingBubble();
-    setActiveNativeBubbleSession(null);
 
     setOrderPrefill({
       customerName: sug.extracted.customerName || '',
