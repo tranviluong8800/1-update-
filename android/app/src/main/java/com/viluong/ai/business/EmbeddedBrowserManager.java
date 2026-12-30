@@ -22,6 +22,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.view.MotionEvent;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
@@ -628,36 +633,125 @@ public final class EmbeddedBrowserManager {
         }
     }
 
-    /**
-     * Add compact in-page YouTube language controls without replacing the
-     * platform player or its own settings. The audio button is exposed only
-     * when the active YouTube player reports selectable audio tracks.
-     */
-    private void installYouTubeLanguageControls(WebView view) {
-        if (view == null) return;
-        final String script =
-            "(function(){try{"
-            + "if(window.__vlYtLanguageControlsInstalled)return;window.__vlYtLanguageControlsInstalled=true;"
-            + "var root=null,captionTracks=[],audioTracks=[];"
-            + "function player(){return document.getElementById('movie_player');}"
-            + "function tracks(kind){try{var p=player();var v=p&&p.getOption&&p.getOption(kind,'tracklist');return Array.isArray(v)?v:[];}catch(e){return [];}}"
-            + "function viTrack(list){return list.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});}"
-            + "function button(label,fn){var b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='border:1px solid rgba(255,255,255,.28);border-radius:18px;background:rgba(12,20,40,.88);color:#fff;padding:8px 11px;font:600 12px sans-serif;box-shadow:0 3px 14px #0008;';b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();fn();});return b;}"
-            + "function ensure(){if(!document.body)return;if(root&&root.isConnected)return;root=document.createElement('div');root.id='vl-yt-language-controls';root.style.cssText='position:fixed;z-index:2147483646;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;gap:7px;pointer-events:auto;';"
-            + "var cc=button('Phụ đề VI',function(){var p=player();if(!p||!p.setOption)return;captionTracks=tracks('captions');var vi=viTrack(captionTracks);if(!vi){status.textContent='Video chưa có phụ đề tiếng Việt';return;}try{var current=p.getOption('captions','track');var active=current&&String(current.languageCode||current.vssId||'');if(active){p.setOption('captions','track',{});status.textContent='Đã tắt phụ đề';}else{p.setOption('captions','track',vi);status.textContent='Đã bật phụ đề tiếng Việt';}}catch(e){status.textContent='YouTube không cho đổi phụ đề';}});"
-            + "var au=button('Âm thanh VI',function(){var p=player();audioTracks=tracks('audio');var vi=viTrack(audioTracks);if(!p||!vi||!p.setOption){status.textContent='Video không cung cấp âm thanh tiếng Việt để chọn';return;}try{p.setOption('audio','track',vi);status.textContent='Đã yêu cầu âm thanh tiếng Việt';}catch(e){status.textContent='YouTube không hỗ trợ đổi bản âm thanh';}});"
-            + "var status=document.createElement('span');status.style.cssText='align-self:center;color:white;background:#101827dd;border-radius:12px;padding:5px 8px;font:11px sans-serif;max-width:190px;';status.textContent='';root.appendChild(cc);root.appendChild(au);root.appendChild(status);document.body.appendChild(root);refresh();}"
-            + "function refresh(){captionTracks=tracks('captions');audioTracks=tracks('audio');if(root){var bs=root.querySelectorAll('button');if(bs[0])bs[0].disabled=!viTrack(captionTracks);if(bs[1]){bs[1].style.display=viTrack(audioTracks)?'inline-block':'none';}}}"
-            + "var attempts=0;var timer=setInterval(function(){ensure();refresh();attempts++;if(attempts>40)clearInterval(timer);},750);"
-            + "var mo=new MutationObserver(function(){if(!root||!root.isConnected)ensure();});if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true});"
-            + "}catch(e){}})();";
-        try {
-            view.evaluateJavascript(script, null);
-        } catch (Throwable error) {
-            android.util.Log.w("ViLuongWebView", "Could not install YouTube language controls", error);
-        }
+    private int fullscreenDp(Activity activity, float value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
+    private TextView createFullscreenLanguageButton(Activity activity, String label) {
+        TextView button = new TextView(activity);
+        button.setText(label);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        button.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(fullscreenDp(activity, 12), fullscreenDp(activity, 8), fullscreenDp(activity, 12), fullscreenDp(activity, 8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(225, 12, 20, 40));
+        bg.setCornerRadius(fullscreenDp(activity, 18));
+        bg.setStroke(fullscreenDp(activity, 1), Color.argb(190, 255, 255, 255));
+        button.setBackground(bg);
+        button.setClickable(true);
+        button.setFocusable(true);
+        return button;
+    }
+
+    private void refreshFullscreenVietnameseTrackButtons(WebView source, TextView captions, TextView audio, int attempt) {
+        if (source == null || fullscreenContainer == null || customView == null) return;
+        String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption)return 'false,false';"
+            + "function has(k){var a=p.getOption(k,'tracklist')||[];return !!a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});}"
+            + "return (has('captions')?'true':'false')+','+(has('audio')?'true':'false');}catch(e){return 'false,false';}})()";
+        source.evaluateJavascript(js, value -> mainHandler.post(() -> {
+            if (fullscreenContainer == null || customView == null) return;
+            String result = value == null ? "" : value.replace("\\\"", "").trim();
+            String[] flags = result.split(",");
+            boolean hasCaptions = flags.length > 0 && "true".equalsIgnoreCase(flags[0]);
+            boolean hasAudio = flags.length > 1 && "true".equalsIgnoreCase(flags[1]);
+            captions.setEnabled(hasCaptions);
+            captions.setAlpha(hasCaptions ? 1f : 0.45f);
+            audio.setVisibility(hasAudio ? View.VISIBLE : View.GONE);
+            if (attempt < 10 && (!hasCaptions || !hasAudio)) {
+                mainHandler.postDelayed(() -> refreshFullscreenVietnameseTrackButtons(source, captions, audio, attempt + 1), 650L);
+            }
+        }));
+    }
+
+    private void installYouTubeFullscreenLanguageControls(Activity activity, FrameLayout container) {
+        if (activity == null || container == null || webView == null || !isYouTubeWatchPageUrl(currentUrl)) return;
+        LinearLayout toolbar = new LinearLayout(activity);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView captions = createFullscreenLanguageButton(activity, "Phụ đề VI");
+        TextView audio = createFullscreenLanguageButton(activity, "Âm thanh VI");
+        TextView status = new TextView(activity);
+        status.setTextColor(Color.WHITE);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        status.setMaxLines(1);
+        status.setPadding(fullscreenDp(activity, 6), 0, fullscreenDp(activity, 6), 0);
+        status.setBackgroundColor(Color.argb(150, 12, 20, 40));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, fullscreenDp(activity, 6), 0);
+        toolbar.addView(captions, lp);
+        toolbar.addView(audio, lp);
+        toolbar.addView(status, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        captions.setOnClickListener(v -> {
+            WebView source = webView;
+            if (source == null) return;
+            String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption||!p.setOption)return 'Không đổi được phụ đề';var a=p.getOption('captions','tracklist')||[];var vi=a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});if(!vi)return 'Video không có phụ đề VI';var cur=p.getOption('captions','track')||{};var active=!!String(cur.languageCode||cur.vssId||'');if(active){p.setOption('captions','track',{});return 'Đã tắt phụ đề';}p.setOption('captions','track',vi);return 'Đã bật phụ đề VI';}catch(e){return 'YouTube không cho đổi phụ đề';}})()";
+            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace("\\\"", ""))));
+        });
+        audio.setOnClickListener(v -> {
+            WebView source = webView;
+            if (source == null) return;
+            String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption||!p.setOption)return 'Không đổi được âm thanh';var a=p.getOption('audio','tracklist')||[];var vi=a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});if(!vi)return 'Video không có âm thanh VI';p.setOption('audio','track',vi);return 'Đã chọn âm thanh VI';}catch(e){return 'YouTube không hỗ trợ đổi âm thanh';}})()";
+            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace("\\\"", ""))));
+        });
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        int margin = fullscreenDp(activity, 12);
+        params.setMargins(margin, margin, margin, 0);
+        container.addView(toolbar, params);
+        toolbar.bringToFront();
+        refreshFullscreenVietnameseTrackButtons(webView, captions, audio, 0);
+    }
+
+    private final class YouTubeFullscreenFrameLayout extends FrameLayout {
+        private final boolean youtubeWatchPage;
+        private final WebView ownerWebView;
+        private float startX;
+        private float startY;
+        private boolean tracking;
+        private boolean interceptedSeek;
+        YouTubeFullscreenFrameLayout(Activity context, boolean youtube, WebView owner) {
+            super(context);
+            youtubeWatchPage = youtube;
+            ownerWebView = owner;
+            setBackgroundColor(Color.BLACK);
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+        @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (!youtubeWatchPage) return super.onInterceptTouchEvent(event);
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                startX = event.getX(); startY = event.getY(); tracking = true; interceptedSeek = false; return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE && tracking && !interceptedSeek) {
+                float dx = event.getX() - startX; float dy = event.getY() - startY;
+                float threshold = 44f * getResources().getDisplayMetrics().density;
+                if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.35f) { interceptedSeek = true; return true; }
+            }
+            if ((action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP) && !interceptedSeek) tracking = false;
+            return interceptedSeek;
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!youtubeWatchPage || !interceptedSeek) return super.onTouchEvent(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                float dx = event.getX() - startX; float density = getResources().getDisplayMetrics().density;
+                seekYouTubeBySwipe(ownerWebView, dx, density); tracking = false; interceptedSeek = false; return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) { tracking = false; interceptedSeek = false; }
+            return true;
+        }
+    }
     private static boolean isYouTubeWatchPageUrl(String rawUrl) {
         try {
             Uri parsed = Uri.parse(rawUrl == null ? "" : rawUrl);
@@ -1043,9 +1137,8 @@ public final class EmbeddedBrowserManager {
                     if (deliberateVerticalSwipe && !browserFullscreenMode) {
                         tabSwipeDispatched = true;
                         dispatchBrowserVerticalSwipe(dy < 0f ? "up" : "down");
-                    } else if (deliberateHorizontalSwipe && isYouTubeWatchPageUrl(currentUrl)) {
-                        // On YouTube playback pages, horizontal swipes seek instead of
-                        // switching app tabs. The page still receives the original touch stream.
+                    } else if (deliberateHorizontalSwipe && browserFullscreenMode && isYouTubeWatchPageUrl(currentUrl)) {
+                        // Only the explicitly fullscreen-owned browser may consume YouTube swipes.
                         seekYouTubeBySwipe(this, dx, density);
                     } else if (deliberateHorizontalSwipe && withinSafeGestureArea) {
                         // Preserve browser Back only for a rightward gesture beginning
@@ -1497,7 +1590,6 @@ public final class EmbeddedBrowserManager {
                 view.evaluateJavascript("(function(){if(window.__vlTabSwipeHooked)return;window.__vlTabSwipeHooked=true;window.__vlTabSwipeTarget=null;window.__vlCanSwitchTab=function(dx,x,y){var n=window.__vlTabSwipeTarget;try{if(Number.isFinite(x)&&Number.isFinite(y)){var hit=document.elementFromPoint(x,y+window.scrollY);if(hit)n=hit;}}catch(e){}if(!n)return false;if(n.closest&&n.closest('input,textarea,select,canvas,iframe,svg,[draggable=true],[type=range],[role=slider],[role=application],[contenteditable=true],video,audio,[class*=captcha i],[id*=captcha i],[data-testid*=captcha i]'))return false;while(n&&n!==document.documentElement){var st=window.getComputedStyle(n);var sx=(st.overflowX==='auto'||st.overflowX==='scroll')&&n.scrollWidth>n.clientWidth+4;if(sx){var max=n.scrollWidth-n.clientWidth;if(dx<0&&n.scrollLeft<max-3)return false;if(dx>0&&n.scrollLeft>3)return false;}n=n.parentElement;}return true;};document.addEventListener('touchstart',function(e){window.__vlTabSwipeTarget=e.target&&e.target.nodeType===1?e.target:null;},true);document.addEventListener('touchend',function(){setTimeout(function(){window.__vlTabSwipeTarget=null;},350);},true);document.addEventListener('touchcancel',function(){window.__vlTabSwipeTarget=null;},true);})();", null);
                 if (isYouTubeMediaUrl(url)) {
                     applyYouTubeDefaultAudio(view);
-                    if (isYouTubeWatchPageUrl(url)) installYouTubeLanguageControls(view);
                 }
                 // Refresh the in-memory tab snapshot after each completed navigation;
                 // Activity.onSaveInstanceState later hands it to Android's state manager.
@@ -1724,12 +1816,9 @@ public final class EmbeddedBrowserManager {
         view.setTranslationX(0f);
         view.setTranslationY(0f);
 
-        FrameLayout container = new FrameLayout(act);
-        container.setBackgroundColor(Color.BLACK);
+        FrameLayout container = new YouTubeFullscreenFrameLayout(act, isYouTubeWatchPageUrl(currentUrl), webView);
         container.setFocusable(false);
         container.setClickable(false);
-        container.setClipChildren(false);
-        container.setClipToPadding(false);
         container.setFitsSystemWindows(false);
         view.setFitsSystemWindows(false);
         FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
@@ -1738,6 +1827,7 @@ public final class EmbeddedBrowserManager {
         );
         container.addView(view, surfaceParams);
         fullscreenContainer = container;
+        installYouTubeFullscreenLanguageControls(act, container);
         // Stay above the docked browser (elevation 12) and any other sibling.
         container.setElevation(100f);
 
