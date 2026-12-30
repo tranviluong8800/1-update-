@@ -325,10 +325,16 @@ export interface ViLuongBridgePlugin {
     artist?: string;
     audioPreviewUrl?: string;
     playing?: boolean;
+    wantsPlay?: boolean;
+    loading?: boolean;
     positionMs?: number;
+    durationMs?: number;
     index?: number;
     queueJson?: string;
     error?: string;
+    channel?: 'music' | 'video';
+    playbackState?: number;
+    playbackStateName?: string;
   }>;
   updateMediaSession: (options: {
     title: string;
@@ -2843,6 +2849,8 @@ export interface NativeMusicPlaybackSnapshot {
   stoppedTrackId?: string;
   error?: string;
   channel?: 'music' | 'video';
+  playbackState?: number;
+  playbackStateName?: string;
 }
 
 // Serialize Native Music start/stop/transport commands. A delayed previous
@@ -2855,7 +2863,7 @@ function runNativeMusicOperation<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 export async function nativeStartMusicPlayback(options: {
-  tracks: Array<{ id: string; title: string; artist: string; fullTrackAudioUrl: string; durationSec: number }>;
+  tracks: Array<{ id: string; title: string; artist: string; fullTrackAudioUrl: string; mediaMimeType?: string; durationSec: number }>;
   startIndex: number;
   volume: number;
 }): Promise<{ ok: boolean; error?: string }> {
@@ -2873,7 +2881,9 @@ export async function nativeStartMusicPlayback(options: {
         startIndex: options.startIndex,
         volume: options.volume,
       });
-      return { ok: Boolean(res?.ok), error: res?.error };
+      if (!res?.ok) return { ok: false, error: res?.error || 'Android không nhận lệnh phát nhạc.' };
+      const started = await waitForNativeMediaReady('music', options.tracks[options.startIndex]?.id);
+      return started.ok ? { ok: true } : { ok: false, error: started.error };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Không khởi chạy được Native Music Player.' };
     }
@@ -2903,7 +2913,9 @@ export async function nativeOpenVideoPlayer(options: {
   }
   try {
     const result = await ViLuongBridge.openNativeVideoPlayer({ ...options, generation: nextNativeVideoSurfaceGeneration() });
-    return { ok: Boolean(result?.ok), error: result?.error };
+    if (!result?.ok) return { ok: false, error: result?.error || 'Android không nhận lệnh mở video.' };
+    const started = await waitForNativeMediaReady('video');
+    return started.ok ? { ok: true } : { ok: false, error: started.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
   }
@@ -2955,6 +2967,34 @@ export async function nativeGetMusicPlaybackState(): Promise<NativeMusicPlayback
   } catch {
     return null;
   }
+}
+
+async function waitForNativeMediaReady(
+  channel: 'music' | 'video',
+  expectedTrackId?: string,
+  timeoutMs = 12000,
+): Promise<{ ok: boolean; error?: string }> {
+  const startedAt = Date.now();
+  let latest: NativeMusicPlaybackSnapshot | null = null;
+  while (Date.now() - startedAt < timeoutMs) {
+    latest = await nativeGetMusicPlaybackState();
+    if (latest?.error) return { ok: false, error: latest.error };
+    const matching = Boolean(latest?.active && latest.channel === channel
+      && (!expectedTrackId || latest.trackId === expectedTrackId));
+    if (matching && latest?.playbackStateName === 'READY' && latest.wantsPlay) {
+      return { ok: true };
+    }
+    if (matching && latest?.playbackStateName === 'ENDED') {
+      return { ok: false, error: 'Media3 đã kết thúc nguồn trước khi xác nhận phát.' };
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+  }
+  const state = latest?.playbackStateName || 'không xác định';
+  const details = latest?.error ? ' · ' + latest.error : '';
+  return {
+    ok: false,
+    error: 'Media3 chưa xác nhận phát ' + channel + ' sau 12 giây (trạng thái ' + state + '). Kiểm tra URL, MIME, mạng hoặc bộ giải mã.' + details,
+  };
 }
 
 export function nativeUpdateMediaSession(options: {
