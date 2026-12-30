@@ -48,7 +48,7 @@ assert.match(browser, /window\.__vlCanSwitchTab=function\(dx,x,y\)[\s\S]*?docume
   'Native swipe routing must hit-test the original WebView coordinates so cross-origin CAPTCHA iframes are protected.');
 assert.match(browser, /canvas,iframe,svg,\[draggable=true\].*?\[class\*=captcha i\]/,
   'Canvas, iframe, draggable and CAPTCHA surfaces must retain their full pointer/touch gesture without triggering app navigation.');
-assert.match(browser, /window\.__vlCanSwitchTab\(" \+ dx \+ "," \+ tabSwipeStartX \+ "," \+ tabSwipeStartY \+ "\) : false/,
+assert.match(browser, /window\.__vlCanSwitchTab\(" \+ dx \+ "," \+ \(tabSwipeStartX \/ density\) \+ "," \+ \(tabSwipeStartY \/ density\) \+ "\) : false/,
   'If the page-side gesture ownership check is unavailable, native fallback must fail closed instead of hijacking a page drag.');
 
 assert.match(browser, /st\.overflowX==='auto'\|\|st\.overflowX==='scroll'/, 'Horizontal scroll containers must retain available swipes.');
