@@ -6576,11 +6576,14 @@ export default function App() {
           'com.google.android.apps.messaging',
         ]
       );
+      if (candidate.group === 'missed_call' &&
+          settingsRef.current.proactiveNotifGroups?.missed_call === false) continue;
       if (
         candidate.group !== 'bank_transfer' &&
         candidate.group !== 'deposit_debt' &&
         candidate.group !== 'missed_call' &&
-        !selectedMessagePackages.has(historyItem.packageName)
+        (!selectedMessagePackages.has(historyItem.packageName) ||
+          settingsRef.current.proactiveNotifGroups?.unanswered_message === false)
       ) continue;
 
       const quiet = isWithinProactiveQuietHours(settingsRef.current);
