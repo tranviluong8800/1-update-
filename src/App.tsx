@@ -5595,7 +5595,7 @@ export default function App() {
     setViewingProactiveOriginal((cur) => (cur?.id === suggestionId ? null : cur));
     if (isNativeAndroid()) {
       const bridge = getBridge();
-      const senderKey = String(current.sender || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+      const senderKey = String(current.sender || '').trim().toLowerCase().replace(/\s+/g, ' ');
       const conversationKey = senderKey
         ? `unanswered|${String(current.profileId || '0')}|${current.packageName}|${senderKey}`
         : current.notificationId;
