@@ -6923,7 +6923,7 @@ export default function App() {
         onTouchMove={handleMainTouchMove}
         onTouchEnd={handleMainTouchEnd}
         onTouchCancel={resetSwipeGesture}
-        className={`app-main-scroll-region flex-1 min-h-0 ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
+        className={`app-main-scroll-region flex-1 min-h-0 ${activeTab === 'web' && bottomNavAutoHidden ? 'vl-bottom-nav-reclaimed' : ''} ${activeTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain touch-pan-y'} lg:overflow-visible w-full mx-auto ${activeTab === 'web' ? 'max-w-none px-0 pt-0' : 'max-w-7xl px-3 md:px-6'} ${
           activeTab === 'web'
             ? 'pt-0'
             : settings.weatherAlertEnabled
