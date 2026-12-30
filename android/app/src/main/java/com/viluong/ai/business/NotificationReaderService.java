@@ -2233,20 +2233,24 @@ public class NotificationReaderService extends NotificationListenerService {
                         + (sender == null ? "" : sender)
         );
 
-        // Match concrete machine/product phrases. A sender merely named "May"
-        // or a generic notification containing the word "máy" is not enough.
+        boolean bankSource = Pattern.compile(
+                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|\\bmb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
+        ).matcher(normalizedSource).matches();
+        // Vietnamese bank transfer memos are often short and unaccented.
+        // Treat "coc", "mua" and "tien may" as strong payment context only
+        // when the notification is from a bank source.
+        boolean hasStrongPaymentMemo = Pattern.compile(
+                "(?s).*(\\bcoc\\b|\\bmua\\b|tien may).*"
+        ).matcher(normalizedMessage).matches();
+
         boolean hasMachineContext = Pattern.compile(
                 "(?s).*(may may|may 1 kim|may 2 kim|may tru|may lang|may chat|may vat so|may ep|may go|may cat|may moc|may ba lo|mua may|tien may|coc may).*"
-        ).matcher(normalizedMessage).matches();
+        ).matcher(normalizedMessage).matches() || (bankSource && hasStrongPaymentMemo);
         if (!hasMachineContext) return false;
 
         boolean hasExplicitPaymentAction = Pattern.compile(
                 "(?s).*(chuyen khoan|chuyen tien|\\bck\\b|gui tien|gui coc|nhan tien|tien coc|dat coc|coc may|thanh toan|tra no|tra not|cong no).*"
         ).matcher(normalizedMessage).matches();
-
-        boolean bankSource = Pattern.compile(
-                "(?s).*(\\bacb\\b|vietcombank|\\bvcb\\b|\\bmb\\b|mb bank|mbbank|mbmobile|techcombank|\\bbidv\\b|vietinbank|tpbank|vpbank|sacombank|agribank|momo|zalopay|viettel money|ngan hang|bien dong so du).*"
-        ).matcher(normalizedSource).matches();
 
         if (!bankSource) {
             // Chat/SMS: only an explicit transfer/deposit/payment phrase qualifies.
@@ -2271,8 +2275,8 @@ public class NotificationReaderService extends NotificationListenerService {
                 "(\\+\\s*\\d|ghi co|bao co|nhan duoc|nhan tien|tien vao|tien den|chuyen den|cong tien|credit)"
         ).matcher(normalizedMessage).find();
 
-        // An incoming bank credit plus a machine-specific memo is sufficient,
-        // even if the short memo does not repeat "chuyển khoản/đặt cọc".
+        // An incoming bank credit plus a strong short memo is sufficient,
+        // even if the memo does not repeat "chuyển khoản/đặt cọc".
         return hasMinimumAmount && hasIncomingMoneySignal;
     }
 
