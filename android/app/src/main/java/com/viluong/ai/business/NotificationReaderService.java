@@ -2656,6 +2656,13 @@ public class NotificationReaderService extends NotificationListenerService {
     ) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)) return false;
+        // Respect the user's device-DND preference for payment prompts as well
+        // as speech. The notification remains captured in History by the caller.
+        if (prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false)
+                && isDeviceInDoNotDisturb(this)) {
+            Log.i(TAG, "PROACTIVE_MACHINE_PAYMENT_SUPPRESSED_BY_DND");
+            return false;
+        }
 
         boolean voiceEnabled = prefs.getBoolean(KEY_PROACTIVE_VOICE_ENABLED, true)
                 && !isInProactiveQuietHours(prefs);
