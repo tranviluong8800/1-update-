@@ -19,6 +19,8 @@ for (const phrase of [
   'okay trợ lý',
   'okie trợ lý',
   'o ky trợ lý',
+  'kê trợ lý',
+  'kê trợ',
   'hey vĩ lương',
   'hây vĩ lương',
 ]) {
@@ -32,5 +34,15 @@ assert.ok(grammar.includes('phrases.add(withoutAccents)'),
   'Accentless variants must be added to the constrained Vosk grammar.');
 assert.ok(grammar.includes('phrases.add("[unk]")'),
   'The grammar must retain its unknown-word fallback token.');
+
+
+const assistant = readFileSync(
+  'android/app/src/main/java/com/viluong/ai/business/AiForegroundService.java',
+  'utf8',
+);
+assert.ok(assistant.includes('noAccent.equals("ke tro")'),
+  'The final Vosk transcript variant "kê trợ" must be accepted as a wake phrase.');
+assert.ok(assistant.includes('kê\\\\s+trợ(?:\\\\s+lý)?'),
+  'Wake-word extraction must strip the short Vosk alias before forwarding the command.');
 
 console.log('Vietnamese offline KWS grammar: all assertions passed.');
