@@ -1521,6 +1521,14 @@ public class ViLuongBridgePlugin extends Plugin {
         }
         FrameLayout host = (FrameLayout) content;
         ensureNativeVideoSurface(activity, host);
+        // Never expose the native PlayerView's black shutter while its MediaController
+        // connection is still pending. The connection listener reapplies the latest
+        // accepted bounds as soon as the controller is attached.
+        if (nativeVideoSurfaceView == null || nativeVideoSurfaceController == null
+                || nativeVideoSurfaceView.getPlayer() != nativeVideoSurfaceController) {
+            if (nativeVideoSurfaceView != null) nativeVideoSurfaceView.setVisibility(View.GONE);
+            return;
+        }
         int[] webLocation = new int[2];
         int[] hostLocation = new int[2];
         webView.getLocationOnScreen(webLocation);
@@ -1604,6 +1612,13 @@ public class ViLuongBridgePlugin extends Plugin {
                 if (nativeVideoSurfaceView == surface) {
                     nativeVideoSurfaceController = controller;
                     surface.setPlayer(controller);
+                    Activity currentActivity = getActivity();
+                    if (currentActivity != null && !currentActivity.isFinishing()
+                            && !currentActivity.isDestroyed()
+                            && nativeVideoSurfaceOwner == VIDEO_SURFACE_MEDIA3
+                            && nativeMedia3BoundsVisible) {
+                        applyNativeVideoSurfaceBounds(currentActivity);
+                    }
                 } else {
                     MediaController.releaseFuture(future);
                 }
