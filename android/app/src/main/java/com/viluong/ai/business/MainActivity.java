@@ -113,30 +113,46 @@ public class MainActivity extends BridgeActivity {
     private volatile WindowInsetsCompat lastWindowInsets = null;
 
 
-    /** Wait for two stable native decor frames after Android changes the video window. */
-    private void runAfterVideoWindowLayoutSettles(boolean requireLandscape, Runnable callback) {
+    /** Wait for a stable native decor layout and verify landscape before fullscreen proceeds. */
+    private void runAfterVideoWindowLayoutSettles(boolean requireLandscape, Consumer<Boolean> callback) {
         if (callback == null) return;
         runOnUiThread(() -> {
-            final View decor = getWindow() != null ? getWindow().getDecorView() : null;
-            if (decor == null || isFinishing() || isDestroyed()) { callback.run(); return; }
+            final Window window = getWindow();
+            final View decor = window != null ? window.getDecorView() : null;
+            if (decor == null || isFinishing() || isDestroyed()) {
+                callback.accept(false);
+                return;
+            }
             final int[] previous = { -1, -1 };
             final int[] stableFrames = { 0 };
             final long startedAt = android.os.SystemClock.uptimeMillis();
             final Runnable[] check = new Runnable[1];
             check[0] = () -> {
-                if (isFinishing() || isDestroyed()) { callback.run(); return; }
-                int width = decor.getWidth();
-                int height = decor.getHeight();
-                boolean orientationReady = !requireLandscape
-                    || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+                if (isFinishing() || isDestroyed()) {
+                    callback.accept(false);
+                    return;
+                }
+                final int width = decor.getWidth();
+                final int height = decor.getHeight();
+                final boolean landscape = getResources().getConfiguration().orientation
+                    == Configuration.ORIENTATION_LANDSCAPE && width > height;
+                final boolean orientationReady = !requireLandscape || landscape;
                 if (width > 0 && height > 0 && orientationReady
-                    && width == previous[0] && height == previous[1]) stableFrames[0]++;
-                else stableFrames[0] = 0;
+                    && width == previous[0] && height == previous[1]) {
+                    stableFrames[0]++;
+                } else {
+                    stableFrames[0] = 0;
+                }
                 previous[0] = width;
                 previous[1] = height;
-                if (stableFrames[0] >= 2
-                    || android.os.SystemClock.uptimeMillis() - startedAt >= 2200L) {
-                    callback.run();
+
+                if (stableFrames[0] >= 3) {
+                    callback.accept(true);
+                } else if (android.os.SystemClock.uptimeMillis() - startedAt >= 8000L) {
+                    android.util.Log.e("ViLuongMainActivity",
+                        "Video window layout did not settle; landscape=" + landscape
+                            + ", decor=" + width + "x" + height);
+                    callback.accept(false);
                 } else {
                     decor.postOnAnimation(check[0]);
                 }
@@ -146,7 +162,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     /** Hide system bars and suppress light/cutout gutters while video is fullscreen. */
-    public void setImmersiveVideoMode(boolean enabled, Runnable onSettled) {
+    public void setImmersiveVideoMode(boolean enabled, Consumer<Boolean> onSettled) {
         runOnUiThread(() -> {
             try {
                 videoFullscreenWindowActive = enabled;
@@ -169,7 +185,7 @@ public class MainActivity extends BridgeActivity {
                             + findViewById(android.R.id.content).getPaddingBottom()
                         : "none"));
                 Window window = getWindow();
-                if (window == null) return;
+                if (window == null) { if (onSettled != null) onSettled.accept(false); return; }
                 View decor = window.getDecorView();
                 View content = findViewById(android.R.id.content);
                 if (enabled) {
@@ -246,20 +262,26 @@ public class MainActivity extends BridgeActivity {
                     uiHandler.postDelayed(restoreInsets, 180L);
                     uiHandler.postDelayed(restoreInsets, 420L);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongMainActivity", "Could not apply immersive video mode", error);
+                if (onSettled != null) onSettled.accept(false);
+                return;
             }
             runAfterVideoWindowLayoutSettles(false, onSettled);
         });
     }
 
     /** Lock landscape for fullscreen video controls, or restore sensor orientation. */
-    public void setVideoOrientationMode(String mode, Runnable onSettled) {
+    public void setVideoOrientationMode(String mode, Consumer<Boolean> onSettled) {
         runOnUiThread(() -> {
             try {
                 setRequestedOrientation("landscape".equalsIgnoreCase(mode)
                     ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                     : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-            } catch (Throwable ignored) {
+            } catch (Throwable error) {
+                android.util.Log.e("ViLuongMainActivity", "Could not request video orientation " + mode, error);
+                if (onSettled != null) onSettled.accept(false);
+                return;
             }
             runAfterVideoWindowLayoutSettles("landscape".equalsIgnoreCase(mode), onSettled);
         });
