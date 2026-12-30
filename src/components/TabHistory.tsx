@@ -23,6 +23,7 @@ import { registerBackModalHandler } from '../utils/backNavigation';
 import { formatVND } from '../utils/format';
 import { Icon3D } from './Icon3D';
 import { LiquidCheckbox, LiquidToggle } from './LiquidControls';
+import { getBridge, isNativeAndroid } from '../utils/capacitorBridge';
 
 const DEFAULT_REPLY_REMINDER_PACKAGES = ['com.zing.zalo', 'com.facebook.orca', 'com.facebook.mlite', 'com.google.android.apps.messaging'];
 const reminderAppKey = (app: Pick<MonitoredApp, 'profileId' | 'packageName'>) =>
@@ -127,13 +128,63 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   };
   const quietEnabled = Boolean(settings.proactiveQuietHoursEnabled);
   const replyReminderPackages = settings.unansweredReplyReminderPackages ?? DEFAULT_REPLY_REMINDER_PACKAGES;
-  const reminderApps = installedApps.filter(isReminderCandidate).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const [reminderApps, setReminderApps] = useState<MonitoredApp[]>(
+    () => installedApps.filter(isReminderCandidate)
+  );
+  const [scanningReminderApps, setScanningReminderApps] = useState(false);
+  const [reminderScanNote, setReminderScanNote] = useState('');
   const selectedReminderKeys = new Set(replyReminderPackages);
-  const toggleReplyReminderPackage = (packageName: string) => {
-    const current = new Set(replyReminderPackages);
-    if (current.has(packageName)) current.delete(packageName);
-    else current.add(packageName);
+  const isReminderAppSelected = (app: MonitoredApp) => {
+    const key = reminderAppKey(app);
+    const mainProfile = String(app.profileId || '0') === '0';
+    return selectedReminderKeys.has(key)
+      || (mainProfile && selectedReminderKeys.has(app.packageName));
+  };
+  const toggleReminderApp = (app: MonitoredApp) => {
+    // Migrate legacy package-only choices to the primary Android profile.
+    const current = new Set(replyReminderPackages.map((value) =>
+      value.includes(':') ? value : `0:${value}`
+    ));
+    const key = reminderAppKey(app);
+    if (isReminderAppSelected(app)) current.delete(key);
+    else current.add(key);
     onUpdateSettings({ unansweredReplyReminderPackages: Array.from(current) });
+  };
+  useEffect(() => {
+    setReminderApps(installedApps.filter(isReminderCandidate));
+  }, [installedApps]);
+  const handleScanReminderApps = async () => {
+    setScanningReminderApps(true);
+    setReminderScanNote('Đang quét ứng dụng đã cài đặt và các hồ sơ Android được phép truy cập...');
+    try {
+      const bridge = getBridge();
+      if (!isNativeAndroid() || !bridge?.getInstalledApps) {
+        setReminderApps(installedApps.filter(isReminderCandidate));
+        setReminderScanNote('Không có quyền quét ứng dụng Android ở môi trường hiện tại. Danh sách đã quét trước đó được giữ nguyên.');
+        return;
+      }
+      const result = await bridge.getInstalledApps();
+      const scanned = (Array.isArray(result?.apps) ? result.apps : [])
+        .filter((app) => app && app.installed !== false && isReminderCandidate(app as MonitoredApp))
+        .map((app) => ({
+          ...app,
+          profileId: String(app.profileId || result.currentProfileId || '0'),
+          profileLabel: app.profileLabel || (String(app.profileId || result.currentProfileId || '0') === '0'
+            ? 'Bản gốc • Hồ sơ chính'
+            : `Bản kép • Hồ sơ ${String(app.profileId || result.currentProfileId)}`),
+          installed: true,
+        }))
+        .sort((a, b) => String(a.name || a.packageName).localeCompare(String(b.name || b.packageName), 'vi'));
+      setReminderApps(scanned);
+      setReminderScanNote(result?.profileScanNote
+        || `Đã quét ${scanned.length} ứng dụng nhắn tin/mạng xã hội. Ứng dụng mới mặc định chưa được tích chọn.`);
+    } catch (error) {
+      setReminderScanNote(error instanceof Error
+        ? `Không quét được ứng dụng: ${error.message}`
+        : 'Không quét được ứng dụng trên thiết bị.');
+    } finally {
+      setScanningReminderApps(false);
+    }
   };
   const quietStart =
     typeof settings.proactiveQuietStartHour === 'number'
@@ -258,38 +309,66 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             <p className="text-xs font-extrabold">Ứng dụng được phép theo dõi tin nhắn chưa trả lời</p>
             <p className="text-[11px] app-text-muted">Chỉ những ứng dụng được chọn mới được đưa vào danh sách nhắc trả lời. Thông báo ngân hàng, mua sắm và giao hàng không thuộc chức năng này.</p>
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] app-text-muted">Danh sách lấy từ bộ quét ứng dụng của tab Đọc tin, gồm cả hồ sơ ứng dụng kép mà Android cho phép truy cập.</p>
-            <span className="text-[10px] font-bold app-text-muted shrink-0">{reminderApps.length} ứng dụng</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] app-text-muted">Quét ứng dụng thật trên máy như tab Đọc tin. Có icon, package và hồ sơ riêng cho từng bản chính/bản kép.</p>
+              <span className="text-[10px] font-bold app-text-muted">{reminderApps.length} ứng dụng nhắn tin được phát hiện</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleScanReminderApps()}
+              disabled={scanningReminderApps}
+              className="btn-glass-3d min-h-[38px] px-3.5 text-xs font-extrabold flex items-center gap-2 shrink-0 disabled:opacity-60"
+            >
+              <Search className={`w-4 h-4 ${scanningReminderApps ? 'animate-pulse' : ''}`} />
+              {scanningReminderApps ? 'Đang quét...' : 'Quét app'}
+            </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {reminderScanNote && (
+            <p role="status" className="rounded-xl border border-sky-300/40 bg-sky-500/5 px-3 py-2 text-[11px] app-text-muted">
+              {reminderScanNote}
+            </p>
+          )}
+          {scanningReminderApps ? (
+            <p className="py-6 text-center text-xs app-text-muted">Đang quét ứng dụng và icon trên thiết bị...</p>
+          ) : (
+          <div className="space-y-2.5">
             {reminderApps.map((app) => {
               const key = reminderAppKey(app);
-              const legacySelected = selectedReminderKeys.has(app.packageName);
-              const isMainProfile = String(app.profileId || '0') === '0';
-              const checked = selectedReminderKeys.has(key) || (isMainProfile && legacySelected);
+              const checked = isReminderAppSelected(app);
               const label = app.isClone || String(app.profileId || '0') !== '0'
                 ? `${app.name} · ${app.profileLabel || 'Ứng dụng kép'}`
                 : app.name;
               return (
-                <LiquidCheckbox
-                  key={key}
-                  checked={checked}
-                  onChange={() => {
-                    const next = new Set(replyReminderPackages);
-                    if (checked) {
-                      next.delete(key);
-                      if (legacySelected) {
-                        next.delete(app.packageName);
-                        if (!isMainProfile) next.add(`0:${app.packageName}`);
-                      }
-                    } else next.add(key);
-                    onUpdateSettings({ unansweredReplyReminderPackages: Array.from(next) });
-                  }}
-                  label={label}
-                />
+                <div key={key} className="app-card-muted p-3 flex items-center gap-3">
+                  {app.iconBase64 ? (
+                    <img
+                      src={app.iconBase64}
+                      alt=""
+                      loading="lazy"
+                      className="w-9 h-9 rounded-xl object-cover shrink-0 border border-white/70 bg-white/80"
+                    />
+                  ) : (
+                    <Icon3D name="notifications" size={34} className="shrink-0" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold leading-tight truncate">{label}</p>
+                    <p className="text-[10px] app-text-muted font-mono truncate">{app.packageName}</p>
+                    {app.profileLabel && (
+                      <p className="text-[10px] font-bold text-violet-600 dark:text-violet-300 truncate">{app.profileLabel}</p>
+                    )}
+                  </div>
+                  <LiquidCheckbox
+                    checked={checked}
+                    onChange={() => toggleReminderApp(app)}
+                    label=""
+                  />
+                </div>
               );
             })}
+            {reminderApps.length === 0 && (
+              <p className="py-5 text-center text-xs app-text-muted">Chưa tìm thấy ứng dụng nhắn tin. Bấm Quét app để quét lại.</p>
+            )}
             <LiquidCheckbox
               checked={groupToggles.missed_call !== false}
               onChange={() => onUpdateSettings({
@@ -299,6 +378,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             />
           </div>
           </div>
+          )}
         </div>
 
         {/* 4 Group Toggles + Quiet Hours */}
