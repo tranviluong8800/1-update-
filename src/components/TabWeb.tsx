@@ -248,9 +248,29 @@ export const TabWeb: React.FC<TabWebProps> = ({
         let y = rect.top;
         let width = rect.width;
         let height = rect.height;
-        // Keep the native video surface covering the complete measured player host.
-        // React controls are transparent overlays above this surface; shrinking the
-        // native WebView around them leaves a permanent black band after auto-hide.
+
+        // The Android YouTube WebView / Media3 view is a separate native child
+        // brought to the front of the app WebView. CSS z-index cannot place the
+        // React controls above that native child. While fullscreen controls are
+        // visible, bound the native video to the actual video viewport between
+        // the top and bottom control rows. When controls auto-hide, restore the
+        // full host bounds so no empty black strip remains.
+        if (videoFullscreen && videoFullscreenControlsVisible) {
+          const section = videoPopupRef.current;
+          const topControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
+          const bottomControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
+          const topRect = topControls?.getBoundingClientRect();
+          const bottomRect = bottomControls?.getBoundingClientRect();
+          const videoTop = topRect && topRect.height > 0
+            ? Math.max(rect.top, Math.min(rect.bottom, topRect.bottom))
+            : rect.top;
+          const videoBottom = bottomRect && bottomRect.height > 0
+            ? Math.min(rect.bottom, Math.max(videoTop, bottomRect.top))
+            : rect.bottom;
+          y = videoTop;
+          height = Math.max(1, videoBottom - videoTop);
+        }
+
         const generation = nextNativeVideoSurfaceLayoutGeneration();
         // DOMRect coordinates are CSS pixels. Pass the browser's actual CSS-to-device
         // pixel ratio instead of multiplying Android density by deprecated WebView.getScale().
@@ -280,6 +300,11 @@ export const TabWeb: React.FC<TabWebProps> = ({
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(syncBounds);
       observer.observe(host);
+      const section = videoPopupRef.current;
+      const topControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-top="true"]');
+      const bottomControls = section?.querySelector<HTMLElement>('[data-vl-video-controls-bottom="true"]');
+      if (topControls) observer.observe(topControls);
+      if (bottomControls) observer.observe(bottomControls);
     }
     return () => {
       disposed = true;
