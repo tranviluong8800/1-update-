@@ -338,6 +338,7 @@ export interface ViLuongBridgePlugin {
   openNativeVideoPlayer?: (options: {
     url: string; title: string; artist?: string; mimeType?: string; generation?: number;
   }) => Promise<{ ok: boolean; player?: string; error?: string }>;
+  setWebViewMediaPlaybackActive?: (options: { playing: boolean }) => Promise<{ ok: boolean; active?: boolean }>;
   startNativeYouTubePlayer?: (options: { videoId: string; autoplay?: boolean; volume?: number; muted?: boolean; playbackRate?: number; startSeconds?: number; generation?: number }) => Promise<{ ok: boolean; player?: string; surface?: string; error?: string }>;
   controlNativeYouTubePlayer?: (options: { action: 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'mute' | 'unmute' | 'rate' | 'quality'; value?: number; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
   updateNativeYouTubeSurfaceBounds?: (options: { x: number; y: number; width: number; height: number; visible: boolean; generation?: number; pixelRatio?: number }) => Promise<{ ok: boolean; visible?: boolean; stale?: boolean; error?: string }>;
@@ -2962,6 +2963,15 @@ export async function nativeOpenVideoPlayer(options: {
     return started.ok ? { ok: true } : { ok: false, error: started.error };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Không mở được video bằng Media3.' };
+  }
+}
+
+export async function nativeSetWebViewMediaPlaybackActive(playing: boolean): Promise<void> {
+  if (!isNativeAndroid() || !ViLuongBridge?.setWebViewMediaPlaybackActive) return;
+  try {
+    await ViLuongBridge.setWebViewMediaPlaybackActive({ playing });
+  } catch (error) {
+    console.warn('[VLWebViewMedia] Could not update background playback state:', error);
   }
 }
 
