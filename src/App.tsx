@@ -6637,6 +6637,7 @@ export default function App() {
         candidate.group !== 'deposit_debt' &&
         candidate.group !== 'missed_call' &&
         (!selectedMessagePackages.has(historyItem.packageName) ||
+          settingsRef.current.unansweredMessageReminderEnabled === false ||
           settingsRef.current.proactiveNotifGroups?.unanswered_message === false)
       ) continue;
 
