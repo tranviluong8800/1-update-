@@ -510,6 +510,9 @@ export interface AppSettings {
     deposit_debt: boolean;
     customer_inquiry: boolean;
     delivery_warranty: boolean;
+    /** Independent Assistant Work switches for call and message notifications. */
+    missed_call?: boolean;
+    unanswered_message?: boolean;
   };
   proactiveQuietHoursEnabled?: boolean;
   proactiveQuietStartHour?: number;
