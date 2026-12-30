@@ -63,7 +63,7 @@ assert.ok(app.slice(dismissStart, dismissEnd).includes('clearProactiveVoiceSessi
 const replayStart = app.indexOf('const handleReplayProactiveSuggestion');
 const replayEnd = app.indexOf('const handleProactiveVoiceReply', replayStart);
 assert.ok(app.slice(replayStart, replayEnd).includes("status: 'pending' as const"), 'Replaying a deferred suggestion must re-arm its voice confirmation state.');
-assert.ok(scanner.includes("if (current?.status === 'pending') beginProactiveVoiceReply(savedSuggestion);"), 'A user action during prompt playback must prevent a stale onEnd callback from reopening the microphone.');
+assert.ok(scanner.includes("if (current?.status === 'pending') beginProactiveVoiceReply(finalSuggestion);"), 'A user action during prompt playback must prevent a stale onEnd callback from reopening the microphone.');
 assert.ok(scanner.includes("if (current?.status !== 'pending') return;"), 'Queued Assistant Work TTS must be skipped after the user dismisses or resolves the suggestion.');
 
 const voiceStart = app.indexOf('const beginProactiveVoiceReply = (sug: ProactiveNotifSuggestion)');
