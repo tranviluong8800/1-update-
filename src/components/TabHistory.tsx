@@ -12,7 +12,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { AppSettings, NotificationLogEntry } from '../types/app';
+import { AppSettings, MonitoredApp, NotificationLogEntry } from '../types/app';
 import {
   PROACTIVE_GROUP_LABELS,
   ProactiveNotifGroup,
@@ -24,16 +24,16 @@ import { formatVND } from '../utils/format';
 import { Icon3D } from './Icon3D';
 import { LiquidCheckbox, LiquidToggle } from './LiquidControls';
 
-const REPLY_REMINDER_APP_OPTIONS = [
-  { packageName: 'com.zing.zalo', label: 'Zalo' },
-  { packageName: 'com.facebook.orca', label: 'Messenger' },
-  { packageName: 'com.facebook.mlite', label: 'Messenger Lite' },
-  { packageName: 'com.google.android.apps.messaging', label: 'Tin nhắn SMS' },
-  { packageName: 'org.telegram.messenger', label: 'Telegram' },
-  { packageName: 'com.whatsapp', label: 'WhatsApp' },
-  { packageName: 'com.viber.voip', label: 'Viber' },
-] as const;
 const DEFAULT_REPLY_REMINDER_PACKAGES = ['com.zing.zalo', 'com.facebook.orca', 'com.facebook.mlite', 'com.google.android.apps.messaging'];
+const reminderAppKey = (app: Pick<MonitoredApp, 'profileId' | 'packageName'>) =>
+  `${String(app.profileId || '0')}:${String(app.packageName || '').trim()}`;
+const isReminderCandidate = (app: MonitoredApp) =>
+  app.installed !== false && (
+    app.category === 'social' ||
+    /messag|sms|telegram|whatsapp|viber|zalo|wechat|line|signal|discord/i.test(
+      `${app.packageName} ${app.name}`
+    )
+  );
 
 interface TabHistoryProps {
   logs: NotificationLogEntry[];
@@ -43,6 +43,7 @@ interface TabHistoryProps {
   onReplayLog: (entry: NotificationLogEntry) => void;
   onOpenNotificationsTab?: () => void;
   settings: AppSettings;
+  installedApps: MonitoredApp[];
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   proactiveSuggestions: ProactiveNotifSuggestion[];
   onCreateOrderFromSuggestion: (suggestion: ProactiveNotifSuggestion) => void;
@@ -82,6 +83,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   onReplayLog,
   onOpenNotificationsTab,
   settings,
+  installedApps,
   onUpdateSettings,
   proactiveSuggestions,
   onCreateOrderFromSuggestion,
@@ -125,6 +127,8 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   };
   const quietEnabled = Boolean(settings.proactiveQuietHoursEnabled);
   const replyReminderPackages = settings.unansweredReplyReminderPackages ?? DEFAULT_REPLY_REMINDER_PACKAGES;
+  const reminderApps = installedApps.filter(isReminderCandidate).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const selectedReminderKeys = new Set(replyReminderPackages);
   const toggleReplyReminderPackage = (packageName: string) => {
     const current = new Set(replyReminderPackages);
     if (current.has(packageName)) current.delete(packageName);
@@ -254,15 +258,34 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             <p className="text-xs font-extrabold">Ứng dụng được phép theo dõi tin nhắn chưa trả lời</p>
             <p className="text-[11px] app-text-muted">Chỉ những ứng dụng được chọn mới được đưa vào danh sách nhắc trả lời. Thông báo ngân hàng, mua sắm và giao hàng không thuộc chức năng này.</p>
           </div>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] app-text-muted">Danh sách lấy từ bộ quét ứng dụng của tab Đọc tin, gồm cả hồ sơ ứng dụng kép mà Android cho phép truy cập.</p>
+            <span className="text-[10px] font-bold app-text-muted shrink-0">{reminderApps.length} ứng dụng</span>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {REPLY_REMINDER_APP_OPTIONS.map((app) => (
-              <LiquidCheckbox
-                key={app.packageName}
-                checked={replyReminderPackages.includes(app.packageName)}
-                onChange={() => toggleReplyReminderPackage(app.packageName)}
-                label={app.label}
-              />
-            ))}
+            {reminderApps.map((app) => {
+              const key = reminderAppKey(app);
+              const legacySelected = selectedReminderKeys.has(app.packageName);
+              const checked = selectedReminderKeys.has(key) || legacySelected;
+              const label = app.isClone || String(app.profileId || '0') !== '0'
+                ? `${app.name} · ${app.profileLabel || 'Ứng dụng kép'}`
+                : app.name;
+              return (
+                <LiquidCheckbox
+                  key={key}
+                  checked={checked}
+                  onChange={() => {
+                    const next = new Set(replyReminderPackages);
+                    if (checked) {
+                      next.delete(key);
+                      if (legacySelected) next.delete(app.packageName);
+                    } else next.add(key);
+                    onUpdateSettings({ unansweredReplyReminderPackages: Array.from(next) });
+                  }}
+                  label={label}
+                />
+              );
+            })}
             <LiquidCheckbox
               checked={groupToggles.missed_call !== false}
               onChange={() => onUpdateSettings({
