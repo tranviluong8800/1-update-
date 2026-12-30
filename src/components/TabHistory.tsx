@@ -270,7 +270,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   const printHistoryA4 = () => {
     const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char));
     const rows = filteredLogs.map((entry) => `<tr><td>${escapeHtml(formatHistoryDateTime(entry))}</td><td>${escapeHtml(entry.appName)}</td><td>${escapeHtml(entry.sender || '')}</td><td>${escapeHtml(entry.content)}</td></tr>`).join('');
-    const win = window.open('', '_blank', 'noopener,noreferrer');
+    const win = window.open('', '_blank');
     if (!win) return;
     win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Báo cáo lịch sử Vĩ Lương</title><style>@page{size:A4 portrait;margin:12mm}body{font:11px Arial,sans-serif;color:#172033}h1{font-size:18px;margin:0 0 6px}.meta{margin-bottom:12px;color:#475569}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eaf0f8}th:first-child{width:22%}th:nth-child(2){width:16%}th:nth-child(3){width:16%}@media print{tr{break-inside:avoid}}</style></head><body><h1>VĨ LƯƠNG BUSINESS – BÁO CÁO LỊCH SỬ</h1><div class="meta">Thời điểm lập: ${escapeHtml(new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false }))} · Số bản ghi: ${filteredLogs.length} · Múi giờ: Việt Nam (UTC+7)</div><table><thead><tr><th>Ngày giờ (dd/mm/yyyy hh:mm:ss)</th><th>Nguồn</th><th>Người gửi</th><th>Nội dung</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`);
     win.document.close();
