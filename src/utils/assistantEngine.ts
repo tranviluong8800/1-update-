@@ -333,7 +333,7 @@ export function getTimeDateTetAnswer(rawText: string, now: Date = new Date()): s
     const monthChi = ['','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi','Tý','Sửu'];
     const yearCan = ['Giáp','Ất','Bính','Đinh','Mậu','Kỷ','Canh','Tân','Nhâm','Quý'];
     const yearChi = ['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'];
-    const dayIndex = lunarJulianDay(now.getDate(), now.getMonth() + 1, now.getFullYear()) + 1;
+    const dayIndex = lunarJulianDay(now.getDate(), now.getMonth() + 1, now.getFullYear());
     const dayName = dayCan[(dayIndex + 9) % 10] + ' ' + dayChi[(dayIndex + 1) % 12];
     const yearName = yearCan[(lunar.year + 6) % 10] + ' ' + yearChi[(lunar.year + 8) % 12];
     return `Hôm nay là ngày ${lunar.day} tháng ${lunar.month}${lunar.leap ? ' nhuận' : ''} năm ${yearName} âm lịch (ngày ${dayName}), anh Lương nhé.`;
