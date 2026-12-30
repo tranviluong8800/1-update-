@@ -3473,6 +3473,10 @@ export const TabAssistant: React.FC<TabAssistantProps> = ({
     fromWakeWord?: boolean;
     continuousFollowUp?: boolean;
   }) => {
+    // A long-press, wake-word callback, and follow-up timer can arrive close
+    // together. Never create a second native SpeechRecognizer session while
+    // this tab already owns an active command-recognition session.
+    if (isActivelyListeningRef.current || recognitionRef.current) return;
     clearFollowUpTimer();
     if (!opts?.continuousFollowUp) {
       userManuallyStoppedMicRef.current = false;
