@@ -1703,13 +1703,14 @@ public class ViLuongBridgePlugin extends Plugin {
             int index = Math.max(0, Math.min(Math.max(0, queue.length() - 1), prefs.getInt("track_index", 0)));
             JSONObject track = queue.optJSONObject(index);
             String channel = prefs.getString("channel", "music");
-            boolean active = track != null && "music".equalsIgnoreCase(channel);
+            boolean active = track != null;
             ret.put("channel", channel);
             ret.put("active", active);
             ret.put("trackId", active ? track.optString("id", "") : "");
             ret.put("title", active ? track.optString("title", "") : "");
             ret.put("artist", active ? track.optString("artist", "") : "");
-            ret.put("audioPreviewUrl", active ? track.optString("audioPreviewUrl", "") : "");
+            ret.put("audioPreviewUrl", active
+                ? track.optString("fullTrackAudioUrl", track.optString("audioPreviewUrl", "")) : "");
             ret.put("playing", active && prefs.getBoolean("is_playing", false));
             ret.put("wantsPlay", active && prefs.getBoolean("wants_play", false));
             ret.put("userPaused", prefs.getBoolean("user_paused", false));
@@ -1719,6 +1720,9 @@ public class ViLuongBridgePlugin extends Plugin {
             ret.put("index", index);
             ret.put("queueJson", queueJson);
             ret.put("volume", prefs.getFloat("volume", 1f));
+            ret.put("playbackState", prefs.getInt("playback_state", 0));
+            ret.put("playbackStateName", prefs.getString("playback_state_name", "IDLE"));
+            ret.put("error", prefs.getString("last_error", ""));
         } catch (Throwable error) {
             ret.put("active", false);
             ret.put("error", "Không đọc được trạng thái nhạc nền: " + error.getMessage());
