@@ -502,7 +502,7 @@ body.vl-video-pip-mode .vl-video-pip-player > div:nth-child(2) {
   margin: 0 !important;
   padding: 0 !important;
   overflow: hidden !important;
-  background: #000 !important;
+  background: transparent !important;
 }
 
 .vl-video-fullscreen-host,

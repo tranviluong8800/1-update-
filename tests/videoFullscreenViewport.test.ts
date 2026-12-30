@@ -29,8 +29,9 @@ assert.doesNotMatch(shell, /\b(?:min-)?height:\s*100(?:svh|dvh|vh)\b/,
 const stageMatch = css.match(/\.vl-video-fullscreen-shell\s*>\s*\.vl-video-fullscreen-stage\s*\{([\s\S]*?)\n\}/);
 assert.ok(stageMatch, 'Fullscreen stage CSS must exist');
 assert.ok(stageMatch[1].includes('position: absolute !important;')
-  && stageMatch[1].includes('inset: 0 !important;'),
-  'Video stage must fill the shell from all four edges');
+  && stageMatch[1].includes('inset: 0 !important;')
+  && stageMatch[1].includes('background: transparent !important;'),
+  'Video stage must fill the shell and stay transparent over the native YouTube surface');
 assert.ok(tabWeb.includes('vl-video-fullscreen-shell'),
   'TabWeb must continue to apply the fullscreen shell to the active player');
 const popupClass = tabWeb.match(/: videoPopupOpen\s*\?\s*'([^']+)'/);
