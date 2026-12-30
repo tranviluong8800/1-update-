@@ -20,7 +20,6 @@ import android.os.Environment;
 import android.os.Parcel;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.SurfaceView;
 import android.view.Window;
 import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
@@ -1596,27 +1595,6 @@ public final class EmbeddedBrowserManager {
         }
     }
 
-    /**
-     * Chromium may provide a SurfaceView-backed HTML5 video custom view. Keep that
-     * surface in the media-overlay plane so the Activity/WebView window cannot
-     * paint an opaque strip over the middle of the video during fullscreen
-     * composition (a failure seen across unrelated video websites).
-     * Must run before the custom view is attached to the Activity window.
-     */
-    private void prepareFullscreenSurfaceComposition(View view) {
-        if (view instanceof SurfaceView) {
-            ((SurfaceView) view).setZOrderMediaOverlay(true);
-            view.setVisibility(View.VISIBLE);
-            return;
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                prepareFullscreenSurfaceComposition(group.getChildAt(i));
-            }
-        }
-    }
-
     private void showCustomViewInternal(View view, int requestedOrientation,
                                         WebChromeClient.CustomViewCallback callback) {
         if (view == null) {
@@ -1661,8 +1639,6 @@ public final class EmbeddedBrowserManager {
         view.setAlpha(1f);
         view.setTranslationX(0f);
         view.setTranslationY(0f);
-        // Ensure nested Chromium SurfaceViews composite above the Activity content.
-        prepareFullscreenSurfaceComposition(view);
 
         FrameLayout container = new FrameLayout(act);
         container.setBackgroundColor(Color.BLACK);
