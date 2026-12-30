@@ -295,8 +295,8 @@ const ordinarySms = analyzeNotificationForProactivePrompt({
   timestamp: new Date().toISOString(),
   readAloud: false,
 }, [], proactiveTestSettings);
-assert.equal(ordinarySms, null,
-  'Ordinary SMS must not be mistaken for a bank transaction.');
+assert.equal(ordinarySms?.group, 'unanswered_message',
+  'Ordinary SMS may be tracked as an unread message when SMS is selected, but must never be classified as a bank transaction.');
 
 assert.ok(listenerNative.includes('isSmsBankTransactionNotification')
   && listenerNative.includes('smsBankTransaction'),
