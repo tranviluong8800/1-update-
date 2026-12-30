@@ -108,8 +108,8 @@ assert.ok(mainActivity.includes('runAfterVideoWindowLayoutSettles')
   && mainActivity.includes('uptimeMillis() - startedAt >= 8000L')
   && mainActivity.includes('callback.accept(false)'),
   'Android fullscreen transition must wait for stable native decor layout.');
-assert.ok(nativeBridge.includes('setImmersiveVideoMode(enabled, () ->')
-  && nativeBridge.includes('setVideoOrientationMode(mode, () ->'),
+assert.ok(nativeBridge.includes('setImmersiveVideoMode(enabled, success ->')
+  && nativeBridge.includes('setVideoOrientationMode(mode, success ->'),
   'Capacitor fullscreen calls must resolve after native layout settles.');
 assert.ok(surfaceSource.includes('vl-native-video-window-settled'),
   'Native fullscreen completion must trigger a fresh viewport measurement.');
