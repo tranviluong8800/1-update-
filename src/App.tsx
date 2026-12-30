@@ -5361,6 +5361,26 @@ export default function App() {
     setActiveProactiveBanner((cur) => (cur?.id === suggestionId ? null : cur));
   };
 
+  const handleMarkProactiveMessageReplied = (suggestionId: string) => {
+    const current = proactiveSuggestionsRef.current.find((s) => s.id === suggestionId);
+    if (!current || current.group !== 'unanswered_message') return;
+    clearProactiveVoiceSession(suggestionId);
+    const nextList = proactiveSuggestionsRef.current.map((s) =>
+      s.id === suggestionId
+        ? { ...s, status: 'replied' as const, deferReason: 'Người dùng xác nhận đã trả lời' }
+        : s
+    );
+    proactiveSuggestionsRef.current = nextList;
+    setProactiveSuggestions(nextList);
+    setActiveProactiveBanner((cur) => (cur?.id === suggestionId ? null : cur));
+    setViewingProactiveOriginal((cur) => (cur?.id === suggestionId ? null : cur));
+    showCapsuleNotice({
+      severity: 'success',
+      title: 'Đã cập nhật trạng thái',
+      message: 'Đã ghi nhận anh xác nhận đã trả lời tin nhắn.',
+    });
+  };
+
   const handleDismissProactiveSuggestion = (suggestionId: string) => {
     clearProactiveVoiceSession(suggestionId);
     const nextList = proactiveSuggestionsRef.current.map((s) =>
@@ -7505,6 +7525,7 @@ export default function App() {
               onSaveReminderFromSuggestion={handleSaveCustomerReminderFromSuggestion}
               onDeferSuggestion={handleDeferProactiveSuggestion}
               onDismissSuggestion={handleDismissProactiveSuggestion}
+              onMarkSuggestionReplied={handleMarkProactiveMessageReplied}
               onReplaySuggestionPrompt={handleReplayProactiveSuggestion}
               onClearProactiveSuggestions={handleClearProactiveSuggestions}
             />
