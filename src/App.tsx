@@ -6566,6 +6566,21 @@ export default function App() {
         proactiveSuggestionsRef.current
       );
       if (!candidate) continue;
+      // App allowlist applies to message-style Assistant Work only.
+      // Existing bank/deposit workflows remain independent and unchanged.
+      const selectedMessagePackages = new Set(
+        settingsRef.current.unansweredReplyReminderPackages ?? [
+          'com.zing.zalo',
+          'com.facebook.orca',
+          'com.facebook.mlite',
+          'com.google.android.apps.messaging',
+        ]
+      );
+      if (
+        candidate.group !== 'bank_transfer' &&
+        candidate.group !== 'deposit_debt' &&
+        !selectedMessagePackages.has(historyItem.packageName)
+      ) continue;
 
       const quiet = isWithinProactiveQuietHours(settingsRef.current);
       const audioSnapshot = audioTaskManager.getSnapshot();
@@ -6680,6 +6695,7 @@ export default function App() {
     notificationLogs,
     customers,
     settings.proactiveNotifAssistantEnabled,
+    settings.unansweredReplyReminderPackages,
     settings.proactiveNotifVoiceEnabled,
     settings.assistantEnabled,
     settings.proactiveQuietHoursEnabled,
