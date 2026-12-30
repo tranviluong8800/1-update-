@@ -5331,7 +5331,7 @@ export default function App() {
     }>();
     uniqueEvidence.forEach((entry) => {
       const message = stripAccentsLower(String(entry.message || ''));
-      const codeMatch = message.match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
+      const codeMatch = message.match(/(?:ma giao dich|ma gd|transaction(?:\s*id)?|reference|ref|trace|ft)\s*[:#-]?\s*([a-z0-9-]{5,})/i);
       const notificationKey = String(entry.fingerprint || entry.notificationId);
       const receiptId = codeMatch?.[1]
         ? `banktx:${bankKey}:${normalizeReference(codeMatch[1])}`
