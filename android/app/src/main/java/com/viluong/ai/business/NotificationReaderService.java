@@ -121,7 +121,7 @@ public class NotificationReaderService extends NotificationListenerService {
 
     private static final String PROACTIVE_CHANNEL_ID =
             "vl_proactive_work";
-    private static final String MACHINE_PAYMENT_ALERT_CHANNEL_ID = "vl_machine_payment_alerts";
+    private static final String MACHINE_PAYMENT_CHANNEL_ID = "vl_machine_payment_alerts";
     // A new channel ID is intentional: Android does not allow the app to raise
     // the importance of an already-created user channel programmatically.
 
@@ -2771,7 +2771,7 @@ public class NotificationReaderService extends NotificationListenerService {
             if (manager == null) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel channel = new NotificationChannel(
-                        MACHINE_PAYMENT_ALERT_CHANNEL_ID,
+                        MACHINE_PAYMENT_CHANNEL_ID,
                         "Cảnh báo thanh toán tiền máy",
                         NotificationManager.IMPORTANCE_HIGH
                 );
@@ -2789,7 +2789,7 @@ public class NotificationReaderService extends NotificationListenerService {
                             | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
             );
             Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? new Notification.Builder(this, MACHINE_PAYMENT_ALERT_CHANNEL_ID)
+                    ? new Notification.Builder(this, MACHINE_PAYMENT_CHANNEL_ID)
                     : new Notification.Builder(this);
             Notification notification = builder
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
