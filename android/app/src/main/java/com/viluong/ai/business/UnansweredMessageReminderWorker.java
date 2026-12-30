@@ -20,6 +20,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
     public static final String KEY_APP_NAME = "app_name";
     public static final String KEY_SENDER = "sender";
     public static final String KEY_MESSAGE = "message";
+    public static final String KEY_START_REPEAT = "start_repeat";
 
     private static final String CHANNEL_ID = "vl_proactive_work";
     public static final String WORK_TAG = "vl_unanswered_message_repeat";
@@ -121,9 +122,17 @@ public final class UnansweredMessageReminderWorker extends Worker {
         } catch (Throwable error) {
             android.util.Log.w("UnansweredMessageRepeat", "Could not issue 15-minute reminder", error);
         }
-        if (prefs.getBoolean(
+        if (getInputData().getBoolean(KEY_START_REPEAT, false)
+                && prefs.getBoolean(
                 NotificationReaderService.KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false)) {
-            androidx.work.Data repeatInput = getInputData();
+            androidx.work.Data repeatInput = new androidx.work.Data.Builder()
+                    .putString(KEY_NOTIFICATION_KEY, getInputData().getString(KEY_NOTIFICATION_KEY))
+                    .putString(KEY_PACKAGE_NAME, getInputData().getString(KEY_PACKAGE_NAME))
+                    .putString(KEY_APP_NAME, getInputData().getString(KEY_APP_NAME))
+                    .putString(KEY_SENDER, getInputData().getString(KEY_SENDER))
+                    .putString(KEY_MESSAGE, getInputData().getString(KEY_MESSAGE))
+                    .putBoolean(KEY_START_REPEAT, false)
+                    .build();
             androidx.work.PeriodicWorkRequest repeatRequest =
                     new androidx.work.PeriodicWorkRequest.Builder(
                             UnansweredMessageReminderWorker.class, 15L,
