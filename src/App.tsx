@@ -83,6 +83,7 @@ import {
   nativeSyncNotificationTtsConfig,
   nativeSyncSystemBarTheme,
   nativeUpdateFloatingBubbleState,
+  nativeDismissFloatingBubble,
   nativeStopAssistantSpeechOnly,
   nativeScanWifiPrinters,
   nativeGetFirebaseAuthDiagnostics,
@@ -5482,6 +5483,12 @@ export default function App() {
     setProactiveSuggestions(nextList);
     setActiveProactiveBanner((cur) => (cur?.id === sug.id ? null : cur));
     setViewingProactiveOriginal((cur) => (cur?.id === sug.id ? null : cur));
+
+    // This action belongs to the payment/deposit suggestion flow only.
+    // Close its native overlay before opening the order form; do not alter
+    // the normal assistant bubble wake/listening entry points.
+    nativeDismissFloatingBubble();
+    setActiveNativeBubbleSession(null);
 
     setOrderPrefill({
       customerName: sug.extracted.customerName || '',
