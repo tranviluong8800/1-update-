@@ -5275,8 +5275,20 @@ export default function App() {
     sug: ProactiveNotifSuggestion,
     orderId: string
   ) => {
+    const sourceEvidence = sug.relatedEvidence?.length ? sug.relatedEvidence : [{
+      notificationId: sug.notificationId,
+      appName: sug.appName,
+      packageName: sug.packageName,
+      profileId: sug.profileId,
+      sender: sug.sender,
+      message: sug.rawMessage,
+      timestamp: sug.receivedAt,
+      amount: sug.extracted.amount,
+      fingerprint: sug.fingerprint,
+      kind: sug.group,
+    }];
     const uniqueEvidence = Array.from(new Map(
-      (sug.relatedEvidence || [])
+      sourceEvidence
         .filter((entry) => entry.kind === 'bank_transfer' && (entry.notificationId || entry.fingerprint))
         .map((entry) => [entry.fingerprint || entry.notificationId, entry])
     ).values());
