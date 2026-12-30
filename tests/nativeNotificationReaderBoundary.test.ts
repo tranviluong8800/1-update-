@@ -169,7 +169,7 @@ assert.ok(historyUi.includes('respectDeviceDoNotDisturb')
   && listenerNative.includes('KEY_RESPECT_DEVICE_DND')
   && repeatWorker.includes('isDeviceInDoNotDisturb'),
   'DND-respect must suppress reminders for events arriving during quiet mode without replaying them later.');
-assert.ok(proactiveAssistant.includes('Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn')
+assert.ok(proactive.includes('Trợ lý AI Vĩ Lương Business phát hiện anh có tin nhắn')
   && proactiveAssistant.includes('Trợ lý AI Vĩ Lương Business phát hiện anh có cuộc gọi nhỡ')
   && listenerNative.includes('resolvePhoneContactName'),
   'Reminder speech must identify the app/sender and resolve phone contacts when permission is available.');
