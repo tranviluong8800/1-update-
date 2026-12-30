@@ -511,6 +511,20 @@ export const GoogleDriveSyncPanel: React.FC<GoogleDriveSyncPanelProps> = ({
           )}
         </div>
 
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-300/40 bg-sky-500/5 p-3">
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-extrabold">Tự động đồng bộ Lịch sử Đọc Thông Báo lên Google Drive</p>
+            <p className="text-[11px] app-text-muted">Lịch sử ngân hàng, Zalo, Messenger và các ứng dụng khác được đưa vào file sao lưu JSON chung, đồng bộ lúc {String(settings?.autoBackupHour ?? 23).padStart(2, '0')}:00 mỗi ngày. Không tạo file riêng và không xóa lịch sử trên điện thoại.</p>
+          </div>
+          {onUpdateSettings && (
+            <LiquidToggle
+              checked={settings?.autoSyncNotificationHistory === true}
+              onChange={() => onUpdateSettings({ autoSyncNotificationHistory: settings?.autoSyncNotificationHistory !== true })}
+              ariaLabel="Tự động đồng bộ lịch sử thông báo lên Google Drive"
+            />
+          )}
+        </div>
+
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
