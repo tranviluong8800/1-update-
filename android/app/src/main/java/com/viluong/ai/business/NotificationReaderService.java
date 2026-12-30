@@ -2596,14 +2596,15 @@ public class NotificationReaderService extends NotificationListenerService {
 
         String title = bankSource ? "Có chuyển khoản liên quan tiền máy" : "Khách báo cọc/thanh toán tiền máy";
         String who = cleanSender.isEmpty() ? "khách hàng" : cleanSender;
-        String body = who + " · " + cleanApp + " · " + message;
+        // Do not expose account numbers, balances or full private message text
+        // on the lock screen or through spoken reminders.
+        String body = who + " · " + cleanApp + " · Có nội dung liên quan thanh toán máy.";
         String speech = bankSource
-                ? "Anh Lương ơi, có thông báo ngân hàng liên quan đến thanh toán máy từ "
-                    + who + ". Nội dung: " + message
-                    + ". Anh kiểm tra giao dịch và xác nhận giúp em nhé."
+                ? "Anh Lương ơi, có thông báo ngân hàng liên quan đến thanh toán máy. "
+                    + "Anh mở lịch sử thông báo để kiểm tra giao dịch và xác nhận giúp em nhé."
                 : "Anh Lương ơi, khách " + who
-                    + " vừa nhắn nội dung liên quan đến đặt cọc hoặc thanh toán tiền máy. Nội dung: "
-                    + message + ". Anh có muốn mở trợ lý để xử lý đơn hàng không ạ?";
+                    + " vừa nhắn xác nhận nội dung liên quan đến đặt cọc hoặc thanh toán tiền máy. "
+                    + "Anh có muốn mở trợ lý để xử lý đơn hàng không ạ?";
 
         boolean notificationPosted = false;
         try {
