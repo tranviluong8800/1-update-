@@ -3736,10 +3736,13 @@ public class ViLuongBridgePlugin extends Plugin {
         boolean depositDebtEnabled = call.getBoolean("depositDebtEnabled", true);
         boolean missedCallEnabled = call.getBoolean("missedCallEnabled", true);
         boolean unansweredMessageEnabled = call.getBoolean("unansweredMessageEnabled", true);
+        boolean unansweredMessageReminderEnabled = call.getBoolean("unansweredMessageReminderEnabled", true);
+        boolean repeatUnansweredMessageReminderEnabled = call.getBoolean("repeatUnansweredMessageReminderEnabled", false);
         String messagePackagesCsv = call.getString("messagePackagesCsv", "com.zing.zalo,com.facebook.orca,com.facebook.mlite,com.google.android.apps.messaging");
         NotificationReaderService.setProactiveAssistantEnabled(getContext(), enabled, voiceEnabled, quietEnabled, quietStart, quietEnd);
         NotificationReaderService.setProactiveAssistantGroupsEnabled(getContext(), bankTransferEnabled, depositDebtEnabled, missedCallEnabled, unansweredMessageEnabled, messagePackagesCsv);
-        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); result.put("missedCallEnabled", missedCallEnabled); result.put("unansweredMessageEnabled", unansweredMessageEnabled); call.resolve(result);
+        NotificationReaderService.setUnansweredMessageReminderConfig(getContext(), unansweredMessageReminderEnabled, repeatUnansweredMessageReminderEnabled);
+        JSObject result = new JSObject(); result.put("ok", true); result.put("enabled", enabled); result.put("voiceEnabled", voiceEnabled); result.put("quietHoursEnabled", quietEnabled); result.put("bankTransferEnabled", bankTransferEnabled); result.put("depositDebtEnabled", depositDebtEnabled); result.put("missedCallEnabled", missedCallEnabled); result.put("unansweredMessageEnabled", unansweredMessageEnabled); result.put("unansweredMessageReminderEnabled", unansweredMessageReminderEnabled); result.put("repeatUnansweredMessageReminderEnabled", repeatUnansweredMessageReminderEnabled); call.resolve(result);
     }
 
     @PluginMethod
