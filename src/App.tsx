@@ -8241,7 +8241,7 @@ export default function App() {
           >
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-violet-600 text-white flex items-center justify-center shadow-lg">
-                <Sparkles className="w-5 h-5" />
+                <BellRing className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-extrabold">Trợ lý Vĩ Lương · Phát hiện thanh toán máy</p>
