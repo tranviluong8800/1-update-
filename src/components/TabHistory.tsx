@@ -377,8 +377,8 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
               label="Cuộc gọi nhỡ"
             />
           </div>
-          </div>
           )}
+          </div>
         </div>
 
         {/* 4 Group Toggles + Quiet Hours */}
