@@ -1212,6 +1212,11 @@ public class AiForegroundService extends Service implements SensorEventListener 
             || noAccent.startsWith("okay tro ly ")
             || noAccent.equals("okie tro ly")
             || noAccent.startsWith("okie tro ly ")
+            // Vosk's Vietnamese small model sometimes decodes the spoken "OK"
+            // as "kê" and drops the final "lý". Accept this short, uncommon
+            // two-token wake alias only at the beginning of a final transcript.
+            || noAccent.equals("ke tro")
+            || noAccent.startsWith("ke tro ")
             || norm.equals("hey vĩ lương")
             || norm.startsWith("hey vĩ lương ")
             || norm.equals("hây vĩ lương")
@@ -1256,7 +1261,7 @@ public class AiForegroundService extends Service implements SensorEventListener 
             }
         }
         return trimmed
-            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong))(?:[,\\.\\s!?;:]+|$)", "")
+            .replaceFirst("(?i)^\\s*(?:(?:ok|okay|okie|oke|o\\s*kê|ô\\s*kê|o\\s*ky)\\s+(?:trợ\\s+lý|tro\\s+ly)|(?:kê\\s+trợ(?:\\s+lý)?|ke\\s+tro(?:\\s+ly)?)|(?:hey|hây|hay|ây)\\s+(?:vĩ\\s+lương|vi\\s+luong))(?:[,\\.\\s!?;:]+|$)", "")
             .trim();
     }
 
@@ -1533,6 +1538,21 @@ public class AiForegroundService extends Service implements SensorEventListener 
         }
     }
 
+    /**
+     * Clear only stale "waiting for microphone FGS" diagnostics after Android has
+     * actually promoted this service with the microphone type. Do not clear recorder
+     * or Vosk failures; those have their own explicit recovery path.
+     */
+    private void clearMicFgsWaitingErrorAfterPromotion() {
+        lastMicFgsFailureAtMs = 0L;
+        String error = lastAudioRecordError == null ? "" : lastAudioRecordError;
+        if (error.contains("foregroundServiceType microphone")
+                || error.contains("chờ quyền microphone FGS")
+                || error.contains("cấp microphone FGS")) {
+            lastAudioRecordError = "";
+        }
+    }
+
     private synchronized void ensureForegroundStartedSafely(boolean fromBoot, String action) {
         ensureForegroundStartedSafely(fromBoot, action, false);
     }
@@ -1587,10 +1607,12 @@ public class AiForegroundService extends Service implements SensorEventListener 
                 startForeground(1001, notification, fgsType);
                 foregroundStarted = true;
                 micFgsActive = wantMicFgs;
+                if (wantMicFgs) clearMicFgsWaitingErrorAfterPromotion();
             } else {
                 startForeground(1001, notification);
                 foregroundStarted = true;
                 micFgsActive = wantMicFgs;
+                if (wantMicFgs) clearMicFgsWaitingErrorAfterPromotion();
             }
         } catch (Exception e) {
             Log.w(TAG, "Primary startForeground failed (" + e.getMessage() + "), retrying mediaPlayback type");
