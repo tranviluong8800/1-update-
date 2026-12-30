@@ -1593,6 +1593,10 @@ public final class EmbeddedBrowserManager {
         }
         if (mediaFullscreenSuppressed || (nativeShellOverlaySuppressed && !nativeShellBrowserActive)) {
             webView.setVisibility(View.GONE);
+        } else if (customView != null) {
+            // HTML5 fullscreen owns the window. A late bounds sync from React must not
+            // re-show the docked WebView (elevation 12) on top of the video.
+            webView.setVisibility(View.GONE);
         } else if (boundWidth < 40 || boundHeight < 40) {
             webView.setVisibility(View.GONE);
         } else if (isVisible) {
@@ -1658,6 +1662,8 @@ public final class EmbeddedBrowserManager {
         );
         container.addView(view, surfaceParams);
         fullscreenContainer = container;
+        // Stay above the docked browser (elevation 12) and any other sibling.
+        container.setElevation(100f);
 
         FrameLayout.LayoutParams fullscreenParams = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
