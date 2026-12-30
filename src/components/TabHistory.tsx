@@ -181,6 +181,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
   onClearProactiveSuggestions,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [historySourceFilter, setHistorySourceFilter] = useState<HistorySourceFilter>('all');
   const [reportPeriod, setReportPeriod] = useState<ReportPeriod>('1y');
   const [customFrom, setCustomFrom] = useState('');
@@ -1246,6 +1247,11 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
       )}
 
       {/* History List */}
+      {(() => {
+        const visibleHistoryLogs = searchQuery.trim() || showAllHistory
+          ? filteredLogs
+          : filteredLogs.slice(0, 10);
+        return (
       <div className="app-card p-4 sm:p-5 space-y-3">
         {filteredLogs.length === 0 ? (
           <div className="py-12 text-center space-y-2">
@@ -1261,7 +1267,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {filteredLogs.map((entry, idx) => {
+            {visibleHistoryLogs.map((entry, idx) => {
               const dateLabel = formatHistoryDateTime(entry);
               const sourceType = classifyHistorySource(entry);
               return (
@@ -1306,7 +1312,21 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             })}
           </div>
         )}
+        {!searchQuery.trim() && filteredLogs.length > 10 && (
+          <div className="flex justify-center border-t border-white/20 pt-3">
+            <button
+              type="button"
+              onClick={() => setShowAllHistory((current) => !current)}
+              aria-expanded={showAllHistory}
+              className="btn-glass-secondary min-h-[38px] px-4 text-xs font-extrabold"
+            >
+              {showAllHistory ? 'Thu gọn lịch sử' : `Xem tất cả ${filteredLogs.length} thông báo`}
+            </button>
+          </div>
+        )}
       </div>
+        );
+      })()}
 
       {/* Original Notification Content Modal */}
       {viewingSuggestion && (
