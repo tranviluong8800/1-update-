@@ -5,7 +5,8 @@ export type ProactiveNotifGroup =
   | 'deposit_debt'
   | 'customer_inquiry'
   | 'delivery_warranty'
-  | 'missed_call';
+  | 'missed_call'
+  | 'unanswered_message';
 
 export type ProactiveNotifStatus =
   | 'pending'
@@ -53,6 +54,7 @@ export const PROACTIVE_GROUP_LABELS: Record<ProactiveNotifGroup, string> = {
   customer_inquiry: 'Khách hỏi mua & Báo giá',
   delivery_warranty: 'Giao máy & Sửa chữa / Bảo hành',
   missed_call: 'Cuộc gọi nhỡ',
+  unanswered_message: 'Tin nhắn cần phản hồi',
 };
 
 function normalizeAsciiLower(raw: string): string {
