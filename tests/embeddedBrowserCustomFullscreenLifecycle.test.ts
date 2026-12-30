@@ -40,6 +40,13 @@ assert.match(nativeBrowser,
   'The custom surface must be restored to MATCH_PARENT on every fullscreen layout change.');
 
 assert.match(nativeBrowser,
+  /private void prepareFullscreenSurfaceComposition\(View view\)[\s\S]*?instanceof SurfaceView[\s\S]*?setZOrderMediaOverlay\(true\)/,
+  'Nested Chromium SurfaceViews must use the media-overlay plane to avoid opaque Activity content covering fullscreen video.');
+assert.match(nativeBrowser,
+  /prepareFullscreenSurfaceComposition\(view\)[\s\S]*?container\.addView\(view, surfaceParams\)/,
+  'Surface composition must be prepared before the HTML5 fullscreen custom view is attached.');
+
+assert.match(nativeBrowser,
   /container\.addOnLayoutChangeListener\([\s\S]*?view\.requestLayout\(\)[\s\S]*?ViewCompat\.requestApplyInsets\(view\)/,
   'The custom video surface must be remeasured and receive fresh insets after orientation/viewport changes.');
 assert.match(nativeBrowser,
