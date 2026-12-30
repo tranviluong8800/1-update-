@@ -3746,6 +3746,15 @@ public class ViLuongBridgePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void cancelUnansweredMessageReminder(PluginCall call) {
+        String notificationKey = call.getString("notificationKey", "");
+        NotificationReaderService.cancelUnansweredMessageReminder(getContext(), notificationKey);
+        JSObject result = new JSObject();
+        result.put("ok", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void stopOfflineKwsTest(PluginCall call) {
         offlineKwsTestStopRequested.set(true);
         JSObject result = new JSObject(); result.put("ok", true); result.put("stopping", true); call.resolve(result);
