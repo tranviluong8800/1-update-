@@ -31,6 +31,10 @@ assert.ok(mainActivity.includes('public void onConfigurationChanged(Configuratio
   'Android orientation changes must explicitly refresh native WindowInsets after the WebView resizes.');
 assert.ok(mainActivity.includes('uiHandler.postDelayed(refreshViewportInsets, 420L)'),
   'The shared viewport must remeasure after the landscape/portrait layout settles.');
+assert.match(mainActivity,
+  /boolean landscape = getResources\(\)\.getConfiguration\(\)\.orientation[\s\S]*?int horizontalLeft = landscape \? 0 : sysInsets\.left;[\s\S]*?int horizontalRight = landscape \? 0 : sysInsets\.right;[\s\S]*?view\.setPadding\(horizontalLeft, 0, horizontalRight, bottom\);/,
+  'Landscape display-cutout insets must not become native root padding that leaves a blank gutter across the whole app; CSS still receives exact cutout metrics.');
+
 assert.ok(css.includes('--vl-bottom-nav-height: calc(110px + env(safe-area-inset-bottom, 0px))'),
   'The mobile navigation height must include the Android safe-area inset.');
 assert.ok(css.includes('max-height: calc(100dvh - var(--content-safe-top, 44px) - var(--vl-bottom-nav-height))'),
