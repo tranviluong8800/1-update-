@@ -93,7 +93,7 @@ function normalizeHistoryText(value: string): string {
 }
 
 function classifyHistorySource(entry: NotificationLogEntry): Exclude<HistorySourceFilter, 'all'> {
-  const source = \`\${entry.packageName || ''} \${entry.appName || ''}\`.toLowerCase();
+  const source = \`${entry.packageName || ''} ${entry.appName || ''}\`.toLowerCase();
   if (/zalo|com\.zing\.zalo/.test(source)) return 'zalo';
   if (/messenger|facebook\.orca|facebook\.mlite/.test(source)) return 'messenger';
   if (/bank|vietcombank|vcb|mbbank|mb bank|techcombank|bidv|acb|sacombank|vpbank|tpbank|agribank|vib|shb|hdbank|momo|zalopay|viettelpay/.test(source)) return 'bank';
@@ -126,7 +126,7 @@ function extractHistoryAmount(raw: string): number | null {
 /** A chat message is never bank proof. Only a positive incoming bank alert with an amount counts as a receipt. */
 function isVerifiedBankReceipt(entry: NotificationLogEntry): boolean {
   if (classifyHistorySource(entry) !== 'bank') return false;
-  const text = normalizeHistoryText(\`\${entry.content || ''} \${entry.message || ''} \${entry.logLine || ''}\`);
+  const text = normalizeHistoryText(\`${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}\`);
   const incoming = /bao co|ghi co|tien vao|nhan duoc|nhan tien|chuyen den|incoming|credit/.test(text)
     || /\+\s*\d/.test(text);
   const outgoing = /bao no|ghi no|chuyen di|rut tien|thanh toan|outgoing|debit/.test(text);
@@ -144,7 +144,7 @@ function extractHistoryTransactionCode(raw: string): string {
 }
 
 function extractHistoryPayer(entry: NotificationLogEntry): string {
-  const raw = \`\${entry.content || ''} \${entry.message || ''}\`;
+  const raw = \`${entry.content || ''} ${entry.message || ''}\`;
   const labelled = raw.match(/(?:người chuyển|nguoi chuyen|tên người chuyển|ten nguoi chuyen|chủ tài khoản chuyển|chu tai khoan chuyen|sender|from)\s*[:：-]\s*([^,.;\n]{3,60})/i);
   if (labelled?.[1]) return labelled[1].trim();
   const sender = String(entry.sender || '').trim();
@@ -415,13 +415,13 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     reportLogs.forEach((entry) => {
       const raw = `${entry.content || ''} ${entry.message || ''} ${entry.logLine || ''}`;
       rows.push([
-        isVerifiedBankReceipt(entry) ? 'GIAO_DICH_NGAN_HANG_DA_XAC_NHAN' : 'THONG_BAO',
+        reportSections.bankTransactions && isVerifiedBankReceipt(entry) ? 'GIAO_DICH_NGAN_HANG_DA_XAC_NHAN' : 'THONG_BAO',
         formatHistoryDateTime(entry),
         entry.appName || '',
         entry.sender || '',
         classifyHistorySource(entry) === 'bank' ? entry.appName || '' : '',
         extractHistoryBankAccount(raw),
-        isVerifiedBankReceipt(entry) ? String(extractHistoryAmount(raw) || '') : '',
+        reportSections.bankTransactions && isVerifiedBankReceipt(entry) ? String(extractHistoryAmount(raw) || '') : '',
         extractHistoryTransactionCode(raw),
         entry.content || entry.message || entry.logLine || '',
       ]);
@@ -458,7 +458,10 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
     const bankSummaryRows = groupedReceiptsByBank.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${item.count}</td><td>${escapeHtml(formatVND(item.amount))}</td></tr>`).join('');
     const customerSummaryRows = groupedReceiptsByCustomer.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${item.count}</td><td>${escapeHtml(formatVND(item.amount))}</td></tr>`).join('');
     const paper = reportOrientation === 'landscape' ? 'landscape' : 'portrait';
-    const summary = `<section class="summary"><div><b>${filteredLogs.length}</b><span>Thông báo</span></div><div><b>${bankReceiptLogs.length}</b><span>Giao dịch ngân hàng xác nhận</span></div><div><b>${messageLogs.length}</b><span>Tin nhắn Zalo / Messenger</span></div><div><b>${escapeHtml(formatVND(verifiedReceivedTotal))}</b><span>Tổng tiền vào đã xác nhận</span></div></section>`;
+    const reportBankCount = reportSections.bankTransactions ? bankReceiptLogs.length : 0;
+    const reportMessageCount = reportSections.allNotifications || reportSections.socialMessages ? messageLogs.length : 0;
+    const reportReceivedAmount = reportSections.bankTransactions ? verifiedReceivedTotal : 0;
+    const summary = `<section class="summary"><div><b>${reportLogs.length}</b><span>Thông báo</span></div><div><b>${reportBankCount}</b><span>Giao dịch ngân hàng xác nhận</span></div><div><b>${reportMessageCount}</b><span>Tin nhắn Zalo / Messenger</span></div><div><b>${escapeHtml(formatVND(reportReceivedAmount))}</b><span>Tổng tiền vào đã xác nhận</span></div></section>`;
     const bankSummary = reportSections.customerTotals && reportSections.bankTransactions
       ? `<h2>Tổng tiền nhận theo ngân hàng</h2><table><thead><tr><th>Ngân hàng</th><th>Số giao dịch</th><th>Tổng tiền nhận</th></tr></thead><tbody>${bankSummaryRows || '<tr><td colspan="3">Không có giao dịch ngân hàng đã xác nhận.</td></tr>'}</tbody></table><h2>Tổng tiền nhận theo khách hàng</h2><table><thead><tr><th>Khách hàng</th><th>Số giao dịch</th><th>Tổng tiền nhận</th></tr></thead><tbody>${customerSummaryRows || '<tr><td colspan="3">Chưa trích xuất được khách hàng từ giao dịch ngân hàng.</td></tr>'}</tbody></table>`
       : '';
@@ -1189,7 +1192,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                   <div className="min-w-0 space-y-1 flex-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs app-text-muted">
                       <span className="inline-flex items-center gap-1.5 font-extrabold text-sky-700 dark:text-sky-300">
-                        {sourceType === 'bank' ? <Landmark className="w-3.5 h-3.5" /> : sourceType === 'social' ? <MessageCircle className="w-3.5 h-3.5" /> : <BellRing className="w-3.5 h-3.5" />}
+                        {sourceType === 'bank' ? <Landmark className="w-3.5 h-3.5" /> : (sourceType === 'zalo' || sourceType === 'messenger') ? <MessageCircle className="w-3.5 h-3.5" /> : <BellRing className="w-3.5 h-3.5" />}
                         {entry.appName}
                       </span>
                       <span aria-hidden="true">·</span>
