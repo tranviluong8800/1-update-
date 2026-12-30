@@ -23,6 +23,13 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 
+import androidx.work.Data;
+import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkManager;
+
+import java.util.concurrent.TimeUnit;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -86,6 +93,11 @@ public class NotificationReaderService extends NotificationListenerService {
 
     public static final String KEY_PROACTIVE_MESSAGE_PACKAGES =
             "proactive_notif_message_packages";
+
+    public static final String KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED =
+            "unanswered_message_reminder_enabled";
+    public static final String KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED =
+            "repeat_unanswered_message_reminder_enabled";
 
     public static final String KEY_PROACTIVE_QUIET_ENABLED =
             "proactive_notif_quiet_enabled";
@@ -2009,9 +2021,22 @@ public class NotificationReaderService extends NotificationListenerService {
                 .apply();
     }
 
+    public static void setUnansweredMessageReminderConfig(
+            Context context,
+            boolean enabled,
+            boolean repeatEnabled
+    ) {
+        if (context == null) return;
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, enabled)
+                .putBoolean(KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, repeatEnabled)
+                .apply();
+    }
+
     private boolean isProactiveMessagePackage(String packageName, SharedPreferences prefs) {
         if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
                 || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)
+                || !prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
                 || packageName == null) return false;
         Set<String> configured;
         if (!prefs.contains(KEY_PROACTIVE_MESSAGE_PACKAGES)) {
@@ -2474,6 +2499,44 @@ public class NotificationReaderService extends NotificationListenerService {
                 markRecentNotificationAssistantWorkBackgroundHandled(uniqueKey);
             }
         }
+        if (proactiveMessageNotification) {
+            scheduleUnansweredMessageRepeat(
+                    uniqueKey, pkg, cleanApp, cleanSender, cleanMsg
+            );
+        }
+    }
+
+    private void scheduleUnansweredMessageRepeat(
+            String notificationKey,
+            String packageName,
+            String appName,
+            String sender,
+            String message
+    ) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean(KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true)
+                || !prefs.getBoolean(KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false)
+                || !prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
+                || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
+            return;
+        }
+        String safeKey = notificationKey == null ? packageName + "|" + sender + "|" + message : notificationKey;
+        String workName = UnansweredMessageReminderWorker.uniqueWorkName(safeKey);
+        Data input = new Data.Builder()
+                .putString(UnansweredMessageReminderWorker.KEY_NOTIFICATION_KEY, safeKey)
+                .putString(UnansweredMessageReminderWorker.KEY_PACKAGE_NAME, packageName)
+                .putString(UnansweredMessageReminderWorker.KEY_APP_NAME, appName)
+                .putString(UnansweredMessageReminderWorker.KEY_SENDER, sender)
+                .putString(UnansweredMessageReminderWorker.KEY_MESSAGE, message)
+                .build();
+        PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
+                UnansweredMessageReminderWorker.class, 15L, TimeUnit.MINUTES
+        ).setInitialDelay(15L, TimeUnit.MINUTES)
+                .setInputData(input)
+                .build();
+        WorkManager.getInstance(getApplicationContext()).enqueueUniquePeriodicWork(
+                workName, ExistingPeriodicWorkPolicy.KEEP, request
+        );
     }
 
     @Override
@@ -2486,8 +2549,15 @@ public class NotificationReaderService extends NotificationListenerService {
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn, RankingMap rankingMap, int reason) {
         super.onNotificationRemoved(sbn, rankingMap, reason);
-        // Never clear the read-once ledger on dismissal, click, timeout or repost.
-        // A notification identity remains spoken-once for its full 24-hour TTL.
+        if (sbn == null) return;
+        // A tap opens the source conversation; app-side cancellation commonly
+        // follows a read. A swipe/dismissal alone does not stop the repeat cycle.
+        if (reason == REASON_CLICK || reason == REASON_APP_CANCEL
+                || reason == REASON_APP_CANCEL_ALL) {
+            WorkManager.getInstance(getApplicationContext()).cancelUniqueWork(
+                    UnansweredMessageReminderWorker.uniqueWorkName(sbn.getKey())
+            );
+        }
     }
 
     // ---------------------------------------------------------------------
