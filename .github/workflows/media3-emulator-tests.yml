@@ -11,6 +11,7 @@ on:
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WindowInsetsFullscreenInstrumentedTest.java'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WebTabGestureInstrumentedTest.java'
       - 'android/app/src/androidTest/java/com/viluong/ai/business/WebViewCustomFullscreenSurfaceInstrumentedTest.java'
+      - 'android/app/src/androidTest/java/com/viluong/ai/business/GeckoViewEngineTrialInstrumentedTest.java'
       - 'tests/webTabGestureRegression.test.ts'
       - 'android/app/src/main/java/com/viluong/ai/business/MainActivity.java'
       - 'android/app/src/main/java/com/viluong/ai/business/EmbeddedBrowserManager.java'
