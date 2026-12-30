@@ -420,7 +420,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
                           <span aria-hidden="true">·</span>
                           <span
                             className={`font-extrabold ${
-                              sug.status === 'ordered' || sug.status === 'reminded'
+                              sug.status === 'ordered' || sug.status === 'reminded' || sug.status === 'replied'
                                 ? 'text-emerald-700 dark:text-emerald-300'
                                 : sug.status === 'dismissed'
                                   ? 'text-slate-500'
