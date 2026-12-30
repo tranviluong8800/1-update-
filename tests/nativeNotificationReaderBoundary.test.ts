@@ -133,6 +133,15 @@ assert.ok(notificationTts.includes('coordinator.isAssistantSpeechActive()')
 assert.ok(media3.includes('coordinator.setMediaPlayingState(mediaIsPlaying)')
   && media3.includes('coordinator.setMediaPlayingState(false)'),
   'Media3 playback and service teardown must update the shared assistant audio coordinator.');
+assert.ok(listenerNative.includes('markRecentNotificationAssistantWorkBackgroundHandled')
+  && listenerNative.includes('"assistantWorkBackgroundHandled"'),
+  'Native background reminder handling must be persisted with each recent notification to prevent a second voice prompt after restart.');
+assert.ok(plugin.includes('assistantWorkBackgroundHandled')
+  && app.includes('alreadyRemindedInBackground')
+  && app.includes('r.assistantWorkBackgroundHandled'),
+  'The bridge and History scanner must preserve the native handled marker and show the item without speaking it again.');
+assert.ok(appTypes.includes('assistantWorkBackgroundHandled?: boolean'),
+  'Native background handling state must be represented in the History model.');
 
 console.log('Proactive reminder lifecycle and audio coordination: 14 assertions passed.');
 
