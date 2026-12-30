@@ -6624,6 +6624,18 @@ export default function App() {
         proactiveSuggestionsRef.current
       );
       if (!candidate) continue;
+      // Message reminders must wait 10 minutes from the History timestamp.
+      // Re-trigger this history scan when the delay expires; never speak on arrival.
+      if (candidate.group === 'unanswered_message') {
+        const ageMs = Date.now() - Number(entry.timestampMs || Date.now());
+        const remainingMs = 10 * 60 * 1000 - ageMs;
+        if (remainingMs > 0) {
+          window.setTimeout(() => {
+            setNotificationLogs((previous) => [...previous]);
+          }, remainingMs);
+          continue;
+        }
+      }
       // App allowlist applies to message-style Assistant Work only.
       // Existing bank/deposit workflows remain independent and unchanged.
       const selectedMessagePackages = new Set(
