@@ -35,6 +35,7 @@ export interface NativeNotificationEvent {
   message: string;
   logLine?: string;
   spokenByNative?: boolean;
+  assistantWorkOverlayShown?: boolean;
 }
 
 export interface PermissionStatusesResult {
@@ -739,6 +740,7 @@ export interface ViLuongBridgePlugin {
   addListener: (
     eventName:
       | 'nativeNotification'
+      | 'machinePaymentAlertAction'
       | 'nativeVoiceCommand'
       | 'floatingBubbleState'
       | 'nativeTtsState'

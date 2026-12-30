@@ -2085,7 +2085,7 @@ export default function App() {
 
   const replayTimersRef = useRef<number[]>([]);
   const handleIncomingNotificationRef = useRef<
-    (item: NotificationItem, opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string }) => void
+    (item: NotificationItem, opts?: { source?: 'native' | 'internal'; skipJsTts?: boolean; logLine?: string; assistantWorkEligible?: boolean }) => void
   >(() => {});
 
   // Wait until React mounts first frame & appStateChange listener is attached before hiding SplashScreen
