@@ -77,6 +77,8 @@ import androidx.core.content.ContextCompat;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
 import androidx.media3.ui.PlayerView;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
 
 import com.google.common.util.concurrent.ListenableFuture;
 
@@ -124,6 +126,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -3872,6 +3875,89 @@ public class ViLuongBridgePlugin extends Plugin {
                 + (error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName()));
         }
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getCommunicationFeatureDiagnostics(PluginCall call) {
+        // Read-only snapshot: this method must not initialize TTS, start a worker,
+        // open AudioRecord, or acquire the microphone.
+        BG_IO_EXECUTOR.execute(() -> {
+            JSObject result = new JSObject();
+            Context context = getContext().getApplicationContext();
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(
+                    NotificationReaderService.PREFS_NAME, Context.MODE_PRIVATE
+                );
+                result.put("timestampMs", System.currentTimeMillis());
+                result.put("notificationAccessGranted",
+                    NotificationReaderService.isNotificationAccessGranted(context));
+                result.put("notificationListenerConnected",
+                    NotificationReaderService.isListenerConnected());
+                result.put("notificationReaderEnabled",
+                    NotificationReaderService.isReaderEnabled(context));
+                result.put("notificationTtsEnabled",
+                    prefs.getBoolean(NotificationReaderService.KEY_TTS_ENABLED, true));
+                result.put("notificationReadMode",
+                    prefs.getString(NotificationReaderService.KEY_READ_MODE, "selected"));
+                result.put("notificationTtsInitialized", NotificationTtsQueue.isInitialized());
+                result.put("notificationTtsInitializing", NotificationTtsQueue.isInitializing());
+                result.put("notificationTtsSpeaking", NotificationTtsQueue.isSpeaking());
+                result.put("notificationTtsQueueSize", NotificationTtsQueue.getQueueSize());
+                result.put("unansweredReminderEnabled",
+                    prefs.getBoolean(NotificationReaderService.KEY_UNANSWERED_MESSAGE_REMINDER_ENABLED, true));
+                result.put("proactiveAssistantEnabled",
+                    prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_ASSISTANT_ENABLED, true));
+                result.put("unansweredMessageEnabled",
+                    prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true));
+                result.put("repeatReminderEnabled",
+                    prefs.getBoolean(NotificationReaderService.KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false));
+                result.put("respectDeviceDnd",
+                    prefs.getBoolean(NotificationReaderService.KEY_RESPECT_DEVICE_DND, false));
+                result.put("microphonePermissionGranted",
+                    context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+
+                AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+                result.put("audioCoordinatorCreated", coordinator != null);
+                result.put("assistantMicMode", coordinator != null ? coordinator.getMicMode().name() : "NOT_INITIALIZED");
+                result.put("assistantCommandMicBusy", coordinator != null && coordinator.isCommandMicBusy());
+                result.put("assistantSpeechActive", coordinator != null && coordinator.isAssistantSpeechActive());
+                result.put("assistantNativeTtsReady", coordinator != null && coordinator.isTtsReady());
+                result.put("assistantTtsError", coordinator != null ? coordinator.getLastTtsError() : "");
+
+                JSONArray workStates = new JSONArray();
+                try {
+                    List<WorkInfo> infos = WorkManager.getInstance(context)
+                        .getWorkInfosByTag(UnansweredMessageReminderWorker.WORK_TAG)
+                        .get(3, TimeUnit.SECONDS);
+                    for (WorkInfo info : infos) {
+                        JSONObject item = new JSONObject();
+                        item.put("id", info.getId().toString());
+                        item.put("state", info.getState().name());
+                        item.put("attempt", info.getRunAttemptCount());
+                        workStates.put(item);
+                    }
+                } catch (Throwable workError) {
+                    result.put("workManagerQueryError",
+                        workError.getMessage() != null ? workError.getMessage() : workError.getClass().getSimpleName());
+                }
+                result.put("unansweredReminderWork", workStates);
+
+                try {
+                    JSONObject voice = AdaptiveVoiceDiagnosticProbe.collectSnapshotJson(context);
+                    result.put("voiceDiagnostics", JSObject.fromJSONObject(voice));
+                } catch (Throwable voiceError) {
+                    result.put("voiceDiagnosticsError",
+                        voiceError.getMessage() != null ? voiceError.getMessage() : voiceError.getClass().getSimpleName());
+                }
+                result.put("ok", true);
+            } catch (Throwable error) {
+                try {
+                    result.put("ok", false);
+                    result.put("error", error.getMessage() != null ? error.getMessage() : error.getClass().getSimpleName());
+                } catch (Throwable ignored) {}
+            }
+            call.resolve(result);
+        });
     }
 
     @PluginMethod
