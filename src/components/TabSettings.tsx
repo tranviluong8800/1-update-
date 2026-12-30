@@ -2483,7 +2483,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
       <div id="settings-offline-knowledge" className="app-card p-4 space-y-3 settings-glass-card border border-sky-300/40">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <Icon3D name="assistant" size={42} />
+            <Icon3D name="assistant" size={48} />
             <div className="min-w-0">
               <h2 className="text-sm font-extrabold">Thư viện kiến thức AI offline</h2>
               <p className="text-xs app-text-muted">Tải thêm kiến thức cho Trợ lý giọng nói / văn bản. Dữ liệu lưu riêng trên máy, không đụng dữ liệu đơn hàng.</p>
