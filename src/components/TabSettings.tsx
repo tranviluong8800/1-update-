@@ -2490,7 +2490,7 @@ export const TabSettings: React.FC<TabSettingsProps> = ({
             </div>
           </div>
           <button type="button" onClick={() => setKnowledgeLibraryOpen((open) => !open)} className="btn-glass-3d min-h-[38px] px-3.5 text-xs font-extrabold cursor-pointer">
-            {knowledgeLibraryOpen ? 'Đóng thư viện' : 'Mở thư viện / Cập nhật'}
+            {knowledgeLibraryOpen ? 'Đóng thư viện' : 'Tải kiến thức về'}
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
