@@ -490,6 +490,8 @@ export interface AppSettings {
   firebaseSyncEnabled: boolean;
   driveBackupEnabled: boolean;
   autoBackupEnabled?: boolean;
+  /** Include notification history in scheduled Google Drive backups. */
+  autoSyncNotificationHistory?: boolean;
   autoSyncCustomersToContacts?: boolean;
   autoBackupHour?: number;
   lastBackupFileName?: string;
