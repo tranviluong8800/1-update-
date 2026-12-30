@@ -623,6 +623,7 @@ export interface ViLuongBridgePlugin {
       logLine: string;
       timestamp: number;
       assistantWorkBackgroundHandled?: boolean;
+      dndSuppressedAtArrival?: boolean;
     }>;
   }>;
   speakNotificationTts?: (options: { text: string; interruptReplayBatch?: boolean }) => Promise<{ queued: boolean; reason?: string }>;
