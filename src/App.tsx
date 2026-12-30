@@ -4702,7 +4702,7 @@ export default function App() {
       status:
         payload.remainingAmount === 0
           ? 'paid'
-          : payload.depositAmount > 0
+          : payload.depositAmount > 0 || (payload.paymentTransactions || []).some((transaction) => Number(transaction.amount) > 0)
             ? 'partial'
             : 'pending',
     };
@@ -5269,6 +5269,151 @@ export default function App() {
     }
     setActiveProactiveVoiceSuggestion(null);
     void nativeStopAssistantSpeechOnly();
+  };
+
+  const handleConfirmBankPaymentFromSuggestion = (
+    sug: ProactiveNotifSuggestion,
+    orderId: string
+  ) => {
+    const uniqueEvidence = Array.from(new Map(
+      (sug.relatedEvidence || [])
+        .filter((entry) => entry.kind === 'bank_transfer' && (entry.notificationId || entry.fingerprint))
+        .map((entry) => [entry.notificationId || entry.fingerprint, entry])
+    ).values());
+    if (sug.possibleDuplicate || uniqueEvidence.length === 0) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Chưa thể ghi nhận tiền',
+        message: 'Thiếu chứng cứ ngân hàng rõ ràng hoặc có dấu hiệu trùng giao dịch. Hãy kiểm tra thủ công trước.',
+      });
+      return;
+    }
+
+    const amount = Number(sug.extracted.totalReceivedAmount || uniqueEvidence.reduce(
+      (sum, entry) => sum + Math.max(0, Number(entry.amount) || 0), 0
+    ));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Không đọc được số tiền',
+        message: 'Thông báo ngân hàng chưa có số tiền hợp lệ để ghi nhận.',
+      });
+      return;
+    }
+
+    const identity = {
+      customerName: sug.extracted.customerName || sug.sender,
+      phone: sug.extracted.phone,
+      productName: sug.extracted.productName,
+    };
+    const currentOrders = safeArray<Order>(ordersRef.current);
+    const currentMatch = matchOpenOrdersForTransfer(currentOrders, identity);
+    const eligibleOrderIds = currentMatch.status === 'matched'
+      ? [currentMatch.order.id]
+      : currentMatch.status === 'ambiguous'
+        ? currentMatch.candidates.map((order) => order.id)
+        : [];
+    if (!eligibleOrderIds.includes(orderId)) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Đơn hàng không còn khớp',
+        message: 'Danh sách công nợ vừa thay đổi. Hãy tải lại Lịch sử và chọn lại đơn chính xác.',
+      });
+      return;
+    }
+
+    const targetOrder = currentOrders.find((order) => order.id === orderId);
+    if (!targetOrder || targetOrder.remainingAmount <= 0.0001) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Đơn không còn công nợ',
+        message: 'Đơn hàng này đã được thanh toán đủ hoặc không còn tồn tại.',
+      });
+      return;
+    }
+    if (amount > targetOrder.remainingAmount + 0.0001) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Số tiền lớn hơn dư nợ',
+        message: `Thông báo ngân hàng ${formatVND(amount)} lớn hơn số còn nợ ${formatVND(targetOrder.remainingAmount)}. Không ghi nhận tự động.`,
+      });
+      return;
+    }
+
+    const normalizeReference = (value: string) => value.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const transactionCodes = Array.from(new Set(uniqueEvidence.map((entry) => {
+      const match = String(entry.message || '').match(/(?:ma giao dich|ma gd|transaction(?:\\s*id)?|reference|ref|trace|ft)\\s*[:#-]?\\s*([a-z0-9-]{5,})/i);
+      return match?.[1] || '';
+    }).filter(Boolean)));
+    const bankKey = normalizeReference(sug.extracted.bankName || uniqueEvidence[0]?.appName || 'bank');
+    const evidenceKey = uniqueEvidence
+      .map((entry) => String(entry.notificationId || entry.fingerprint))
+      .sort()
+      .join('|');
+    const transactionId = transactionCodes.length
+      ? `banktx:${bankKey}:${transactionCodes.map(normalizeReference).sort().join('+')}`
+      : `banknotice:${evidenceKey}`;
+
+    const currentTransactions = Array.isArray(targetOrder.paymentTransactions)
+      ? targetOrder.paymentTransactions
+      : [];
+    const alreadyRecorded = currentTransactions.some((transaction) =>
+      transaction.id === transactionId
+      || (transactionCodes.length > 0 && transactionCodes.some((code) =>
+        normalizeReference(transaction.id).includes(normalizeReference(code))
+      ))
+    );
+    if (alreadyRecorded) {
+      showCapsuleNotice({
+        severity: 'warning',
+        title: 'Giao dịch đã được ghi nhận',
+        message: 'Mã giao dịch hoặc thông báo ngân hàng này đã có trong lịch sử thu của đơn. Không cộng tiền lần nữa.',
+      });
+      return;
+    }
+
+    const evidenceTimes = uniqueEvidence
+      .map((entry) => Date.parse(entry.timestamp || ''))
+      .filter((value) => Number.isFinite(value));
+    const paidAt = evidenceTimes.length
+      ? new Date(Math.max(...evidenceTimes)).toISOString()
+      : new Date().toISOString();
+    const transaction = {
+      id: transactionId,
+      method: 'transfer' as const,
+      amount,
+      bankName: sug.extracted.bankName || uniqueEvidence[0]?.appName || 'Ngân hàng',
+      paidAt,
+    };
+
+    try {
+      const updated = handleUpdateOrder(
+        targetOrder.id,
+        {
+          ...targetOrder,
+          remainingAmount: Math.max(0, Number(targetOrder.remainingAmount) - amount),
+          paymentTransactions: [...currentTransactions, transaction],
+        },
+        { skipActionTts: true }
+      );
+      if (!updated) throw new Error('Không cập nhật được đơn hàng.');
+      showCapsuleNotice({
+        severity: 'success',
+        title: 'Đã ghi nhận tiền vào đơn',
+        message: `Đã ghi ${formatVND(amount)} vào đơn #${updated.orderCode} của ${updated.customerName}. Còn nợ ${formatVND(updated.remainingAmount)}.`,
+      });
+      dispatchActionTtsEvent('update', {
+        entity: 'thanh toán đơn hàng',
+        label: updated.orderCode,
+        message: `Đã xác nhận ${formatVND(amount)} từ ngân hàng cho đơn ${updated.orderCode}`,
+      });
+    } catch (error) {
+      showCapsuleNotice({
+        severity: 'error',
+        title: 'Không ghi nhận được khoản tiền',
+        message: error instanceof Error ? error.message : 'Không cập nhật được lịch sử thu của đơn.',
+      });
+    }
   };
 
   const handleCreateOrderFromProactiveSuggestion = (sug: ProactiveNotifSuggestion) => {
@@ -7629,6 +7774,8 @@ export default function App() {
           <div className={activeTab === 'history' ? 'block' : 'hidden'} aria-hidden={activeTab !== 'history'}>
             <TabHistory
               logs={notificationLogs}
+              orders={orders}
+              onConfirmBankPaymentFromSuggestion={handleConfirmBankPaymentFromSuggestion}
               retentionMonths={settings.historyRetentionMonths ?? 3}
               onChangeRetentionMonths={(months) =>
                 setSettings((prev) => ({ ...prev, historyRetentionMonths: months }))
