@@ -163,6 +163,7 @@ export interface NotificationLogEntry {
   logLine: string;
   timestampMs?: number;
   packageName?: string;
+  profileId?: string;
   sender?: string;
   message?: string;
   readAt?: string;
