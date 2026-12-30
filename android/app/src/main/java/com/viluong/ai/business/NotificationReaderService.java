@@ -2800,7 +2800,15 @@ public class NotificationReaderService extends NotificationListenerService {
                 || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)) {
             return;
         }
-        String safeKey = notificationKey == null ? packageName + "|" + sender + "|" + message : notificationKey;
+        // One delayed reminder per conversation, not one per notification.
+        // A new message from the same sender replaces the pending timer and updates
+        // the batch payload while preserving app/profile separation.
+        String normalizedSender = sender == null ? "" : sender.trim().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("\\s+", " ");
+        String safeKey = "unanswered|" + profileId + "|" + packageName + "|" + normalizedSender;
+        if (normalizedSender.isEmpty()) {
+            safeKey = notificationKey == null ? safeKey + "|" + message : notificationKey;
+        }
         if (systemNotificationKey != null && !systemNotificationKey.trim().isEmpty()) {
             prefs.edit().putString("unanswered_repeat_map_" + systemNotificationKey, safeKey).apply();
         }
