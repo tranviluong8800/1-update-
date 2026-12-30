@@ -246,7 +246,7 @@ export const TabHistory: React.FC<TabHistoryProps> = ({
             onChange={() => onUpdateSettings({
               repeatUnansweredMessageReminderEnabled: settings.repeatUnansweredMessageReminderEnabled !== true,
             })}
-            label="Cho phép nhắc lại mỗi 15 phút nếu tin nhắn chưa được mở"
+            label="Cho phép nhắc lại mỗi 15 phút"
           />
           <p className="text-[11px] app-text-muted">Bật ô này để lặp lại thông báo và lời nhắc bằng giọng nói sau mỗi 15 phút. Tắt ô này chỉ nhắc một lần, không lặp.</p>
           <div className="border-t border-white/10 pt-3 space-y-2.5">
