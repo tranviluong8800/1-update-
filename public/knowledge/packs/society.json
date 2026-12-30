@@ -1,0 +1,111 @@
+{
+  "id": "society",
+  "title": "Lịch – ngôn ngữ – đời sống – sức khỏe",
+  "description": "Văn hóa Việt, lịch âm, ngôn ngữ, đời sống, sức khỏe phổ thông và pháp luật – tài chính khái quát.",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; cần đối chiếu manual nhà sản xuất và quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "society-1",
+      "question": "Lịch âm Việt Nam",
+      "answer": "Âm lịch Việt Nam là âm dương lịch; tháng bắt đầu theo sóc và có tháng nhuận để điều chỉnh với năm Mặt Trời. Kết quả phụ thuộc múi giờ và quy tắc thiên văn.",
+      "keywords": [
+        "âm lịch",
+        "lịch âm",
+        "tháng nhuận"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-2",
+      "question": "Tiết khí",
+      "answer": "Hai mươi bốn tiết khí chia đường đi biểu kiến của Mặt Trời thành các khoảng 15 độ kinh độ hoàng đạo.",
+      "keywords": [
+        "tiết khí",
+        "lập xuân"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-3",
+      "question": "Ngôn ngữ",
+      "answer": "Từ đồng nghĩa có nghĩa gần nhau nhưng sắc thái và ngữ cảnh có thể khác; nên chọn từ theo câu cụ thể.",
+      "keywords": [
+        "đồng nghĩa",
+        "từ vựng"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-4",
+      "question": "Dịch thuật kỹ thuật",
+      "answer": "Giữ nhất quán một thuật ngữ cho cùng bộ phận; lần đầu có thể ghi tiếng Việt kèm thuật ngữ gốc trong ngoặc.",
+      "keywords": [
+        "dịch thuật",
+        "thuật ngữ"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-5",
+      "question": "Kỹ năng 5S",
+      "answer": "5S gồm sàng lọc, sắp xếp, sạch sẽ, chuẩn hóa và duy trì kỷ luật; mục tiêu là giảm lãng phí và dễ kiểm soát nơi làm việc.",
+      "keywords": [
+        "5s",
+        "nhà xưởng"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-6",
+      "question": "Sơ cứu bỏng",
+      "answer": "Làm mát vùng bỏng bằng nước sạch mát đang chảy khoảng 20 phút nếu có thể; không chườm đá hoặc bôi kem đánh răng. Bỏng sâu/rộng cần trợ giúp y tế.",
+      "keywords": [
+        "bỏng",
+        "sơ cứu"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-7",
+      "question": "Thông tin sức khỏe",
+      "answer": "Kho chỉ cung cấp thông tin phổ thông, không chẩn đoán hoặc kê đơn. Triệu chứng nặng hay cấp cứu cần liên hệ cơ sở y tế.",
+      "keywords": [
+        "sức khỏe",
+        "y tế"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-8",
+      "question": "Hợp đồng mua bán",
+      "answer": "Hợp đồng nên nêu chủ thể, hàng hóa, số lượng, chất lượng, giá, thanh toán, giao nhận, bảo hành và cách giải quyết tranh chấp.",
+      "keywords": [
+        "hợp đồng",
+        "mua bán"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-9",
+      "question": "Lãi suất đơn giản",
+      "answer": "Tiền lãi đơn giản = vốn gốc × lãi suất mỗi kỳ × số kỳ, khi đơn vị kỳ tính thống nhất; cần kiểm tra phí và điều khoản thực tế.",
+      "keywords": [
+        "lãi suất",
+        "tài chính"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "society-10",
+      "question": "Quản lý tồn kho",
+      "answer": "Theo dõi mã hàng, đơn vị tính, nhập, xuất, tồn, vị trí và thời điểm cập nhật; kiểm kê định kỳ giúp phát hiện chênh lệch.",
+      "keywords": [
+        "tồn kho",
+        "kiểm kê"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
