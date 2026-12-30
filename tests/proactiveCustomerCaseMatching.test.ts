@@ -22,7 +22,7 @@ const bankNotification = (memo: string, id = 'bank-1') => ({
   packageName: 'com.vcb',
   appName: 'VCB Digibank',
   sender: 'VCB',
-  message: `Giao dich bao co +5,000,000 VND. Nguoi chuyen: NGUYEN VAN A. ND: ${memo}`,
+  message: `Giao dich bao co +5,000,000 VND. TK 0987654321. Nguoi chuyen: NGUYEN VAN A. ND: ${memo}`,
   timestamp: new Date().toISOString(),
   readAloud: false,
 });
@@ -32,6 +32,7 @@ for (const memo of ['coc', 'mua', 'tien may', 'coc may', 'ck coc', 'ck tien mua 
   assert.equal(suggestion?.group, 'bank_transfer', `Incoming VCB memo "${memo}" must be recognized as a machine-related bank payment.`);
   assert.equal(suggestion?.extracted.amount, 5_000_000, 'The incoming bank amount must be extracted accurately.');
   assert.equal(suggestion?.extracted.customerName, 'NGUYEN VAN A', 'The bank payer name must be extracted from the transfer alert.');
+  assert.equal(suggestion?.extracted.phone, undefined, 'A bank account number must not be mistaken for the payer phone number.');
 }
 
 const chat = analyzeNotificationForProactivePrompt({
