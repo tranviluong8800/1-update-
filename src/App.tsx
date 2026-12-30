@@ -6630,6 +6630,12 @@ export default function App() {
         const ageMs = Date.now() - Number(entry.timestampMs || Date.now());
         const remainingMs = 10 * 60 * 1000 - ageMs;
         if (remainingMs > 0) {
+          assistantWorkScannedHistoryIdsRef.current.delete(entry.id);
+          setNotificationLogs((previous) => previous.map((item) =>
+            item.id === entry.id
+              ? { ...item, assistantWorkEligible: true, assistantWorkScanned: false }
+              : item
+          ));
           window.setTimeout(() => {
             setNotificationLogs((previous) => [...previous]);
           }, remainingMs);
