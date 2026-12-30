@@ -176,6 +176,7 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private volatile boolean activeUtteranceIsGroupEnd = true;
     private volatile Runnable activeUtteranceOnFinished = null;
     private final AtomicBoolean activeUtteranceFinished = new AtomicBoolean(false);
+    private final Deque<String> recentMicDiagnostics = new ArrayDeque<>();
     private volatile String lastEnqueuedAssistantText = "";
     private volatile long lastEnqueuedAssistantAtMs = 0L;
     private volatile boolean isReplayBatchActive = false;
@@ -1712,14 +1713,25 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     }
 
     private void logMicStep(long sessionId, int step, String stage, String detail) {
-        Log.i(
-            DIAG_TAG,
-            "[VL_MIC_DIAG] ts=" + System.currentTimeMillis()
-                + " sid=" + sessionId
-                + " step=" + step + "/12"
-                + " stage=" + stage
-                + (detail != null && !detail.isEmpty() ? " " + detail : "")
-        );
+        String event = "ts=" + System.currentTimeMillis()
+            + " sid=" + sessionId
+            + " step=" + step + "/12"
+            + " stage=" + stage
+            + (detail != null && !detail.isEmpty() ? " " + detail : "");
+        synchronized (recentMicDiagnostics) {
+            recentMicDiagnostics.addLast(event);
+            while (recentMicDiagnostics.size() > 24) {
+                recentMicDiagnostics.removeFirst();
+            }
+        }
+        Log.i(DIAG_TAG, "[VL_MIC_DIAG] " + event);
+    }
+
+    /** Returns only recent mic lifecycle events; does not touch microphone hardware. */
+    public List<String> getRecentMicDiagnostics() {
+        synchronized (recentMicDiagnostics) {
+            return new ArrayList<>(recentMicDiagnostics);
+        }
     }
 
     public void onMainActivityDestroy() {
