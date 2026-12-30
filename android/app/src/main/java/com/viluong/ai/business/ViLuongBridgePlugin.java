@@ -5961,6 +5961,7 @@ public class ViLuongBridgePlugin extends Plugin {
                 jsItem.put("message", item.optString("message", ""));
                 jsItem.put("logLine", item.optString("logLine", ""));
                 jsItem.put("timestamp", item.optLong("timestamp", 0L));
+                jsItem.put("assistantWorkBackgroundHandled", item.optBoolean("assistantWorkBackgroundHandled", false));
                 arr.put(jsItem);
             } catch (Exception ignored) {
             }
