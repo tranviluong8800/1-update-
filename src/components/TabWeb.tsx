@@ -508,6 +508,14 @@ export const TabWeb: React.FC<TabWebProps> = ({
     });
   }, [videoFullscreen, isTabActive]);
 
+  // If Android cannot confirm landscape, cancel CSS fullscreen instead of
+  // leaving the user on a black portrait screen.
+  useEffect(() => {
+    const handleNativeFullscreenFailure = () => setUnifiedVideoFullscreen(false);
+    window.addEventListener('vl-native-video-fullscreen-failed', handleNativeFullscreenFailure);
+    return () => window.removeEventListener('vl-native-video-fullscreen-failed', handleNativeFullscreenFailure);
+  }, []);
+
   // Reset fullscreen safely when leaving Web tab or when video stops
   useEffect(() => {
     setVideoPopupOpen(false);
