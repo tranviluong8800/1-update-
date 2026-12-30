@@ -525,6 +525,12 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             long duration = active ? player.getDuration() : 0L;
             if (duration == C.TIME_UNSET || duration < 0L) duration = 0L;
 
+            boolean mediaIsPlaying = active && player.isPlaying();
+            AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+            if (coordinator != null) {
+                coordinator.setMediaPlayingState(mediaIsPlaying);
+            }
+
             payload.put("active", active);
             payload.put("channel", channel);
             payload.put("trackId", active ? item.optString("id", "") : "");
@@ -610,6 +616,8 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
             + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
             + " isPlaying=" + (player != null && player.isPlaying()));
         mainHandler.removeCallbacks(progressTicker);
+        AudioCoordinator coordinator = AudioCoordinator.getExistingInstance();
+        if (coordinator != null) coordinator.setMediaPlayingState(false);
         ExoPlayer oldPlayer = player;
         player = null;
         if (oldPlayer != null) {
