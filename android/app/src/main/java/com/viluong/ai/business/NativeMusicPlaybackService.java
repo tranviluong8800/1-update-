@@ -597,11 +597,11 @@ public final class NativeMusicPlaybackService extends MediaSessionService {
         Log.w(TAG, "MEDIA3_LIFECYCLE onTaskRemoved channel=" + channel
             + " state=" + (player == null ? "null" : playbackStateName(player.getPlaybackState()))
             + " isPlaying=" + (player != null && player.isPlaying()));
-        // Audio music may continue under MediaSessionService. A video Activity
-        // dismissed from Recents must not leave its soundtrack running.
-        if ("video".equals(channel) && player != null) {
-            stopAndClear(false);
-        }
+        // Keep the single Media3 session alive when the app task is dismissed.
+        // This is required for direct-video audio to continue in the background
+        // and for Android's lock-screen media controls to remain attached to the
+        // active session. Explicit Stop/Back still clears playback through the
+        // normal transport-control path; process-death policy remains non-sticky.
         super.onTaskRemoved(rootIntent);
     }
 
