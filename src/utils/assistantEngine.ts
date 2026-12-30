@@ -2350,12 +2350,12 @@ export function generateOfflineAssistantReply(
   }
   const catHits = searchMachineCatalog(rawText);
   if (catHits.length > 0) {
-    return ensureFollowUpQuestion(catHits.map((m) => `• ${m.name}: ${formatVND(m.price)}`).join('\\n'));
+    return ensureFollowUpQuestion(catHits.map((m) => `• ${m.name}: ${formatVND(m.price)}`).join('\n'));
   }
   // Only search packs that the user has downloaded to this device.
   const knowledge = searchOfflineKnowledge(rawText);
   if (knowledge) {
-    return ensureFollowUpQuestion(`Theo thư viện kiến thức offline — ${knowledge.title}:\\n${knowledge.answer}\\n\\n(Lưu ý: kiến thức tham khảo; đối chiếu tài liệu nhà sản xuất hoặc quy định hiện hành khi áp dụng.)`);
+    return ensureFollowUpQuestion(`Theo thư viện kiến thức offline — ${knowledge.title}:\n${knowledge.answer}\n\n(Lưu ý: kiến thức tham khảo; đối chiếu tài liệu nhà sản xuất hoặc quy định hiện hành khi áp dụng.)`);
   }
   return ensureFollowUpQuestion(
     'Em chưa tìm thấy nội dung phù hợp trong các gói kiến thức đã tải. Anh có thể vào Cài đặt → Thư viện kiến thức AI để tải thêm hoặc cập nhật.'
