@@ -662,7 +662,7 @@ public final class EmbeddedBrowserManager {
             + "return (has('captions')?'true':'false')+','+(has('audio')?'true':'false');}catch(e){return 'false,false';}})()";
         source.evaluateJavascript(js, value -> mainHandler.post(() -> {
             if (fullscreenContainer == null || customView == null) return;
-            String result = value == null ? "" : value.replace("\\\"", "").trim();
+            String result = value == null ? "" : value.replace(String.valueOf((char) 34), "").trim();
             String[] flags = result.split(",");
             boolean hasCaptions = flags.length > 0 && "true".equalsIgnoreCase(flags[0]);
             boolean hasAudio = flags.length > 1 && "true".equalsIgnoreCase(flags[1]);
@@ -697,13 +697,13 @@ public final class EmbeddedBrowserManager {
             WebView source = webView;
             if (source == null) return;
             String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption||!p.setOption)return 'Không đổi được phụ đề';var a=p.getOption('captions','tracklist')||[];var vi=a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});if(!vi)return 'Video không có phụ đề VI';var cur=p.getOption('captions','track')||{};var active=!!String(cur.languageCode||cur.vssId||'');if(active){p.setOption('captions','track',{});return 'Đã tắt phụ đề';}p.setOption('captions','track',vi);return 'Đã bật phụ đề VI';}catch(e){return 'YouTube không cho đổi phụ đề';}})()";
-            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace("\\\"", ""))));
+            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace(String.valueOf((char) 34), ""))));
         });
         audio.setOnClickListener(v -> {
             WebView source = webView;
             if (source == null) return;
             String js = "(function(){try{var p=document.getElementById('movie_player');if(!p||!p.getOption||!p.setOption)return 'Không đổi được âm thanh';var a=p.getOption('audio','tracklist')||[];var vi=a.find(function(t){var c=String(t.languageCode||t.language_code||t.id||'').toLowerCase();var n=String(t.displayName&&t.displayName.simpleText||t.name||'').toLowerCase();return c==='vi'||c.indexOf('vi-')===0||n.indexOf('tiếng việt')>=0||n.indexOf('vietnamese')>=0;});if(!vi)return 'Video không có âm thanh VI';p.setOption('audio','track',vi);return 'Đã chọn âm thanh VI';}catch(e){return 'YouTube không hỗ trợ đổi âm thanh';}})()";
-            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace("\\\"", ""))));
+            source.evaluateJavascript(js, value -> mainHandler.post(() -> status.setText(value == null ? "" : value.replace(String.valueOf((char) 34), ""))));
         });
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         int margin = fullscreenDp(activity, 12);
