@@ -78,6 +78,15 @@ public class NotificationReaderService extends NotificationListenerService {
     public static final String KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED =
             "proactive_notif_deposit_debt_enabled";
 
+    public static final String KEY_PROACTIVE_MISSED_CALL_ENABLED =
+            "proactive_notif_missed_call_enabled";
+
+    public static final String KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED =
+            "proactive_notif_unanswered_message_enabled";
+
+    public static final String KEY_PROACTIVE_MESSAGE_PACKAGES =
+            "proactive_notif_message_packages";
+
     public static final String KEY_PROACTIVE_QUIET_ENABLED =
             "proactive_notif_quiet_enabled";
 
@@ -1830,11 +1839,49 @@ public class NotificationReaderService extends NotificationListenerService {
             boolean bankTransferEnabled,
             boolean depositDebtEnabled
     ) {
+        setProactiveAssistantGroupsEnabled(
+                context, bankTransferEnabled, depositDebtEnabled, true, true,
+                "com.zing.zalo,com.facebook.orca,com.facebook.mlite,com.google.android.apps.messaging"
+        );
+    }
+
+    public static void setProactiveAssistantGroupsEnabled(
+            Context context,
+            boolean bankTransferEnabled,
+            boolean depositDebtEnabled,
+            boolean missedCallEnabled,
+            boolean unansweredMessageEnabled,
+            String messagePackagesCsv
+    ) {
         if (context == null) return;
+        Set<String> packages = new HashSet<>();
+        if (messagePackagesCsv != null) {
+            for (String raw : messagePackagesCsv.split(",")) {
+                String value = raw == null ? "" : raw.trim();
+                if (!value.isEmpty() && value.length() <= 180) packages.add(value);
+            }
+        }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_PROACTIVE_BANK_TRANSFER_ENABLED, bankTransferEnabled)
                 .putBoolean(KEY_PROACTIVE_DEPOSIT_DEBT_ENABLED, depositDebtEnabled)
+                .putBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, missedCallEnabled)
+                .putBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, unansweredMessageEnabled)
+                .putStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, packages)
                 .apply();
+    }
+
+    private boolean isProactiveMessagePackage(String packageName, SharedPreferences prefs) {
+        if (!prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
+                || !prefs.getBoolean(KEY_PROACTIVE_UNANSWERED_MESSAGE_ENABLED, true)
+                || packageName == null) return false;
+        Set<String> configured = prefs.getStringSet(KEY_PROACTIVE_MESSAGE_PACKAGES, null);
+        if (configured == null || configured.isEmpty()) {
+            configured = new HashSet<>(Arrays.asList(
+                    "com.zing.zalo", "com.facebook.orca", "com.facebook.mlite",
+                    "com.google.android.apps.messaging"
+            ));
+        }
+        return configured.contains(packageName);
     }
 
     private boolean isInProactiveQuietHours(
@@ -2096,8 +2143,11 @@ public class NotificationReaderService extends NotificationListenerService {
         // Notification Reader is deliberately limited to reading notifications
         // from the user's selected sources. Assistant Work has a separate History
         // workflow and must never create an order prompt from this listener.
-        boolean missedCallNotification = isMissedCallNotification(pkg, appName, sender, message);
-        if (!matchesMode && !missedCallNotification) {
+        boolean missedCallNotification = isMissedCallNotification(pkg, appName, sender, message)
+                && prefs.getBoolean(KEY_PROACTIVE_ASSISTANT_ENABLED, true)
+                && prefs.getBoolean(KEY_PROACTIVE_MISSED_CALL_ENABLED, true);
+        boolean proactiveMessageNotification = isProactiveMessagePackage(pkg, prefs);
+        if (!matchesMode && !missedCallNotification && !proactiveMessageNotification) {
             return;
         }
 
