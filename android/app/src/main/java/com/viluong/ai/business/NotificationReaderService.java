@@ -1299,7 +1299,11 @@ public class NotificationReaderService extends NotificationListenerService {
                 || combined.contains("incallui")
                 || combined.contains("dialer");
         boolean missed = combined.contains("cuoc goi nho")
+                || combined.contains("cuoc goi bi nho")
+                || combined.contains("bo lo cuoc goi")
+                || combined.contains("ban da bo lo cuoc goi")
                 || combined.contains("missed call")
+                || combined.contains("missed audio call")
                 || combined.contains("missed voice call")
                 || combined.contains("missed video call");
         return callApp && missed;
