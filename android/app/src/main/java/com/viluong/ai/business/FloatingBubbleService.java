@@ -2659,6 +2659,13 @@ public class FloatingBubbleService extends Service {
                 activePaymentPackage, activePaymentApp, activePaymentSender,
                 activePaymentMessage, activePaymentIsBank);
         dismissMachinePaymentAlertOnMain();
+
+        // Creating an order opens the app's order workflow. Do not restore the
+        // floating assistant orb underneath/over the order screen; close this
+        // overlay session and let the wake listener resume independently.
+        if ("create".equals(action)) {
+            finishAndHideSessionOnMain(0L, true);
+        }
     }
 
     private void dismissMachinePaymentAlertOnMain() {
