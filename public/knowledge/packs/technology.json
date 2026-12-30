@@ -1,0 +1,60 @@
+{
+  "id": "technology",
+  "title": "Công nghệ – điện tử – vận hành",
+  "description": "Thiết bị điện, điện tử, bảo mật số, đo lường và quản lý công việc.",
+  "version": 1,
+  "updatedAt": "2026-12-30",
+  "source": "Biên soạn kiến thức nền tảng; cần đối chiếu manual nhà sản xuất và quy định hiện hành khi áp dụng thực tế.",
+  "entries": [
+    {
+      "id": "technology-1",
+      "question": "Nguồn điện DC",
+      "answer": "Nguồn DC có cực tính dương và âm. Trước khi cấp nguồn cần kiểm tra điện áp, dòng tối đa, cực tính và yêu cầu cách ly của thiết bị.",
+      "keywords": [
+        "nguồn dc",
+        "điện áp"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "technology-2",
+      "question": "Động cơ điện",
+      "answer": "Chọn động cơ theo mô-men, tốc độ, chế độ tải, nguồn cấp, môi trường và phương pháp điều khiển.",
+      "keywords": [
+        "động cơ",
+        "motor"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "technology-3",
+      "question": "Bảo mật tài khoản",
+      "answer": "Dùng mật khẩu riêng, trình quản lý mật khẩu và xác thực đa yếu tố; không gửi mã OTP hoặc khóa bí mật cho người khác.",
+      "keywords": [
+        "bảo mật",
+        "otp"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "technology-4",
+      "question": "Đo lường",
+      "answer": "Một phép đo nên ghi giá trị, đơn vị, dụng cụ và điều kiện đo. Độ phân giải của dụng cụ không đồng nghĩa với độ chính xác.",
+      "keywords": [
+        "đo lường",
+        "sai số"
+      ],
+      "confidence": "reference"
+    },
+    {
+      "id": "technology-5",
+      "question": "Quản lý công việc",
+      "answer": "Mỗi việc nên có người phụ trách, kết quả cần đạt, hạn hoàn thành và trạng thái; ưu tiên việc có ảnh hưởng lớn hoặc rủi ro cao.",
+      "keywords": [
+        "quản lý",
+        "công việc"
+      ],
+      "confidence": "reference"
+    }
+  ]
+}
