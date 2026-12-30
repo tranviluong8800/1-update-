@@ -47,7 +47,9 @@ public final class AudioCoordinator implements TextToSpeech.OnInitListener {
     private static final long COMMAND_WATCHDOG_MS = 18000L;
     // AudioRecord may need several read/stop cycles to release the hardware input.
     // Never start SpeechRecognizer while the wake recorder still owns the microphone.
-    private static final int MAX_WAKE_MIC_RELEASE_RETRIES = 30;
+    // HONOR vendor AudioRecord drivers can take several seconds to finish a blocking read
+    // after stop(). Allow a longer bounded handoff, but never overlap the two mic engines.
+    private static final int MAX_WAKE_MIC_RELEASE_RETRIES = 100;
     private static final long WAKE_MIC_RELEASE_RETRY_MS = 60L;
     // Never open SpeechRecognizer while notification audio or its acoustic tail can reach the mic.
     private static final int MAX_NOTIFICATION_TTS_WAIT_RETRIES = 300;
