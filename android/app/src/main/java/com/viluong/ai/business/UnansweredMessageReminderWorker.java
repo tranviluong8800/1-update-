@@ -121,7 +121,28 @@ public final class UnansweredMessageReminderWorker extends Worker {
         } catch (Throwable error) {
             android.util.Log.w("UnansweredMessageRepeat", "Could not issue 15-minute reminder", error);
         }
+        if (prefs.getBoolean(
+                NotificationReaderService.KEY_REPEAT_UNANSWERED_MESSAGE_REMINDER_ENABLED, false)) {
+            androidx.work.Data repeatInput = getInputData();
+            androidx.work.PeriodicWorkRequest repeatRequest =
+                    new androidx.work.PeriodicWorkRequest.Builder(
+                            UnansweredMessageReminderWorker.class, 15L,
+                            java.util.concurrent.TimeUnit.MINUTES)
+                            .setInitialDelay(15L, java.util.concurrent.TimeUnit.MINUTES)
+                            .setInputData(repeatInput)
+                            .addTag(WORK_TAG)
+                            .build();
+            androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    uniquePeriodicWorkName(repeatInput.getString(KEY_NOTIFICATION_KEY)),
+                    androidx.work.ExistingPeriodicWorkPolicy.REPLACE,
+                    repeatRequest
+            );
+        }
         return Result.success();
+    }
+
+    public static String uniquePeriodicWorkName(String notificationKey) {
+        return uniqueWorkName(notificationKey) + "_periodic";
     }
 
     private boolean isQuietHours(SharedPreferences prefs) {
