@@ -57,6 +57,7 @@ const PROACTIVE_GROUP_ORDER: ProactiveNotifGroup[] = [
   'deposit_debt',
   'customer_inquiry',
   'delivery_warranty',
+  'missed_call',
 ];
 
 const STATUS_LABELS: Record<ProactiveNotifStatus, string> = {
