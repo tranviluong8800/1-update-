@@ -55,7 +55,7 @@ assert.equal(merged.merged, true, 'The bank transfer must join the matching Zalo
 assert.equal(merged.suggestion.group, 'bank_transfer', 'A case becomes a bank-payment case only when bank evidence exists.');
 assert.equal(merged.suggestion.extracted.customerName, 'NGUYEN VAN A', 'The merged case must retain the customer name.');
 assert.equal(merged.suggestion.extracted.phone, '0912345678', 'The merged case must retain the phone from chat.');
-assert.equal(merged.suggestion.extracted.productName, 'máy may', 'The merged case must retain the machine product from chat.');
+assert.equal(merged.suggestion.extracted.productName, 'Máy may', 'The merged case must retain the machine product from chat.');
 assert.equal(merged.suggestion.extracted.totalReceivedAmount, 5_000_000, 'The merged case must total the verified bank credit.');
 assert.equal(merged.suggestion.relatedEvidence?.length, 2, 'Both chat and bank evidence must be retained.');
 
