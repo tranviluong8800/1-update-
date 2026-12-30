@@ -7097,46 +7097,13 @@ export default function App() {
     <div
       className={`app-canvas theme-${settings.theme} h-[100dvh] lg:h-auto lg:min-h-[100dvh] flex flex-col overflow-hidden lg:overflow-visible lg:pb-10` }
     >
-      {/* Privacy Lock-Screen Scrim: completely shields business orders, customers, revenue & notifications while locked */}
+      {/* Lock-screen privacy shield: keep business data hidden while allowing the native
+          FloatingBubbleService (a separate Android overlay window) to remain visible and usable. */}
       {isScreenLocked && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/95 backdrop-blur-2xl flex flex-col items-center justify-center p-6 text-center text-white"
-          aria-hidden="false"
-        >
-          <div className="app-card max-w-sm w-full p-6 bg-white/10 border border-white/30 space-y-4 shadow-2xl">
-            <div className="flex justify-center">
-              <Icon3D name="shield" size={48} />
-            </div>
-            <p className="text-base font-extrabold">Trợ lý Vĩ Lương · Chế độ Màn hình khóa</p>
-            <p className="text-xs text-white/80 leading-relaxed">
-              Dữ liệu đơn hàng, khách hàng và doanh thu đang được bảo vệ hoàn toàn cho tới khi anh mở khóa thiết bị.
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-
-                  triggerAssistantWakeSession('', 'manual_trigger');
-                }}
-                className="btn-glass-3d flex-1 min-h-[42px] px-3 text-xs font-extrabold cursor-pointer"
-              >
-                Gọi Trợ lý nhanh
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const unlocked = await requestUnlockFromLockScreen();
-                  if (!unlocked && isNativeAndroid()) {
-                    getBridge()?.showLockScreenOverlay?.({ visible: false }).catch(() => {});
-                  }
-                }}
-                className="btn-glass-secondary flex-1 min-h-[42px] px-3 text-xs font-bold text-white border-white/45 cursor-pointer"
-              >
-                Mở khóa máy
-              </button>
-            </div>
-          </div>
-        </div>
+          className="fixed inset-0 z-[60] bg-slate-950/95 backdrop-blur-2xl"
+          aria-hidden="true"
+        />
       )}
 
       {/* Top-Center Dynamic Island Weather Pill (never pushes layout down or covers controls) */}
