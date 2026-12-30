@@ -51,6 +51,11 @@ public final class UnansweredMessageReminderWorker extends Worker {
 
         String packageName = getInputData().getString(KEY_PACKAGE_NAME);
         if (packageName == null || packageName.trim().isEmpty()) return Result.success();
+        java.util.Set<String> allowedPackages = prefs.getStringSet(
+                NotificationReaderService.KEY_PROACTIVE_MESSAGE_PACKAGES,
+                new java.util.HashSet<>()
+        );
+        if (allowedPackages == null || !allowedPackages.contains(packageName)) return Result.success();
 
         String appName = getInputData().getString(KEY_APP_NAME);
         String sender = getInputData().getString(KEY_SENDER);
@@ -100,7 +105,7 @@ public final class UnansweredMessageReminderWorker extends Worker {
                         .setCategory(Notification.CATEGORY_MESSAGE)
                         .setOnlyAlertOnce(false);
                 int notificationId = 150000 + (requestCode % 100000000);
-                manager.notify(notificationId, builder.build());
+                manager.notify(notificationKey, notificationId, builder.build());
             }
 
             boolean voiceEnabled = prefs.getBoolean(NotificationReaderService.KEY_PROACTIVE_VOICE_ENABLED, true)
