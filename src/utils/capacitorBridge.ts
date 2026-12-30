@@ -199,6 +199,37 @@ export function nextNativeVideoSurfaceLayoutGeneration(): number {
   return nativeVideoSurfaceLayoutGeneration;
 }
 
+export interface CommunicationFeatureDiagnosticsSnapshot {
+  ok: boolean;
+  timestampMs?: number;
+  notificationAccessGranted?: boolean;
+  notificationListenerConnected?: boolean;
+  notificationReaderEnabled?: boolean;
+  notificationTtsEnabled?: boolean;
+  notificationReadMode?: string;
+  notificationTtsInitialized?: boolean;
+  notificationTtsInitializing?: boolean;
+  notificationTtsSpeaking?: boolean;
+  notificationTtsQueueSize?: number;
+  unansweredReminderEnabled?: boolean;
+  proactiveAssistantEnabled?: boolean;
+  unansweredMessageEnabled?: boolean;
+  repeatReminderEnabled?: boolean;
+  respectDeviceDnd?: boolean;
+  microphonePermissionGranted?: boolean;
+  audioCoordinatorCreated?: boolean;
+  assistantMicMode?: string;
+  assistantCommandMicBusy?: boolean;
+  assistantSpeechActive?: boolean;
+  assistantNativeTtsReady?: boolean;
+  assistantTtsError?: string;
+  unansweredReminderWork?: Array<{ id: string; state: string; attempt: number }>;
+  workManagerQueryError?: string;
+  voiceDiagnostics?: Record<string, unknown>;
+  voiceDiagnosticsError?: string;
+  error?: string;
+}
+
 export interface ViLuongBridgePlugin {
   notifyWebUiReady: () => Promise<{ ready: boolean }>;
   showAppLiveUpdateNotice?: (options: { title?: string; message: string; severity?: string; durationMs?: number }) => Promise<{ posted: boolean; supported?: boolean }>;
@@ -442,36 +473,7 @@ export interface ViLuongBridgePlugin {
   }) => Promise<BackgroundAssistantStatusSnapshot>;
   setNotificationReaderEnabled?: (options: { enabled: boolean }) => Promise<{ ok: boolean; enabled: boolean; assistantEnabled?: boolean }>;
   getQuickSettingsFeatureStates?: () => Promise<{ assistantEnabled: boolean; notificationReaderEnabled: boolean; notificationAccessGranted: boolean }>;
-  getCommunicationFeatureDiagnostics?: () => Promise<{
-    ok: boolean;
-    timestampMs?: number;
-    notificationAccessGranted?: boolean;
-    notificationListenerConnected?: boolean;
-    notificationReaderEnabled?: boolean;
-    notificationTtsEnabled?: boolean;
-    notificationReadMode?: string;
-    notificationTtsInitialized?: boolean;
-    notificationTtsInitializing?: boolean;
-    notificationTtsSpeaking?: boolean;
-    notificationTtsQueueSize?: number;
-    unansweredReminderEnabled?: boolean;
-    proactiveAssistantEnabled?: boolean;
-    unansweredMessageEnabled?: boolean;
-    repeatReminderEnabled?: boolean;
-    respectDeviceDnd?: boolean;
-    microphonePermissionGranted?: boolean;
-    audioCoordinatorCreated?: boolean;
-    assistantMicMode?: string;
-    assistantCommandMicBusy?: boolean;
-    assistantSpeechActive?: boolean;
-    assistantNativeTtsReady?: boolean;
-    assistantTtsError?: string;
-    unansweredReminderWork?: Array<{ id: string; state: string; attempt: number }>;
-    workManagerQueryError?: string;
-    voiceDiagnostics?: Record<string, unknown>;
-    voiceDiagnosticsError?: string;
-    error?: string;
-  }>;
+  getCommunicationFeatureDiagnostics?: () => Promise<CommunicationFeatureDiagnosticsSnapshot>;
   getAdaptiveVoiceDiagnostics: () => Promise<AdaptiveVoiceDiagnosticsSnapshot>;
   testOfflineKws: () => Promise<OfflineKwsTestResult>;
   stopOfflineKwsTest: () => Promise<{ ok: boolean; stopping: boolean }>;
@@ -3265,6 +3267,18 @@ export async function nativeSetBackgroundAssistantEnabled(
     return await ViLuongBridge.setBackgroundAssistantEnabled({ enabled, reason });
   } catch {
     return null;
+  }
+}
+
+export async function nativeGetCommunicationFeatureDiagnostics(): Promise<CommunicationFeatureDiagnosticsSnapshot | null> {
+  if (!isNativeAndroid() || !ViLuongBridge?.getCommunicationFeatureDiagnostics) return null;
+  try {
+    return await ViLuongBridge.getCommunicationFeatureDiagnostics();
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Không đọc được chẩn đoán ba phân hệ.',
+    };
   }
 }
 
