@@ -739,7 +739,7 @@ export function analyzeNotificationForProactivePrompt(
   const isMessageApp = messageAppPackages.has(item.packageName || '');
   const isCallEvent = /(cuoc goi|missed call|incoming call|cuoc goi den)/.test(normAll);
   const isCustomerInquiryMessage =
-    /(gia bao nhieu|bao nhieu tien|bao gia|hoi gia|hoi mua|muon mua|tu van|con hang|co ban|loai nao|ban may|may bao nhieu)/.test(normMsg) &&
+    /(gia bao nhieu|bao nhieu tien|bao gia|hoi gia|hoi mua|muon mua|mua may|can mua|dat mua|tu van|con hang|co ban|loai nao|ban may|may bao nhieu)/.test(normMsg) &&
     (Boolean(productHint) || /(may|hang|san pham|gia|mua|ban)/.test(normMsg));
   if (isMessageApp && !isCallEvent && !isCustomerInquiryMessage && !isIgnoredNonBusinessNotification(item, normAll, normMsg)) {
     const senderName = (item.sender || '').trim();
@@ -813,7 +813,7 @@ export function analyzeNotificationForProactivePrompt(
 
   // 4. Customer product / price inquiry
   const isInquiry =
-    /(gia bao nhieu|bao nhieu tien|bao gia|hoi gia|hoi mua|muon mua|tu van|con hang|co ban|loai nao|ban may|may bao nhieu)/.test(
+    /(gia bao nhieu|bao nhieu tien|bao gia|hoi gia|hoi mua|muon mua|mua may|can mua|dat mua|tu van|con hang|co ban|loai nao|ban may|may bao nhieu)/.test(
       normMsg
     ) && (Boolean(productHint) || /(may|hang|san pham|gia|mua|ban)/.test(normMsg));
 
