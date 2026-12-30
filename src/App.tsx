@@ -1091,6 +1091,7 @@ export default function App() {
   const warrantyCheckedTodayRef = useRef(false);
   const habitDeliveryCheckedRef = useRef(false);
   const autoBackupRunningRef = useRef(false);
+  const autoBackupAttemptedDateRef = useRef('');
   const prevNetworkRef = useRef<'online' | 'offline'>('online');
   const pendingSyncRef = useRef<string[]>(pendingSyncOrders);
   const calendarRemindersRef = useRef<CalendarReminderRecord[]>(calendarReminders);
@@ -3838,9 +3839,13 @@ export default function App() {
       if (
         now.getHours() >= targetHour &&
         (dailyBackupDue || historySyncDue) &&
-        !autoBackupRunningRef.current
+        !autoBackupRunningRef.current &&
+        autoBackupAttemptedDateRef.current !== parts.dateKey
       ) {
-        handleRunSmartBackup(false, false);
+        // Avoid retrying a failed Drive upload every 30 seconds. A new day or
+        // a new app session can retry; the user can still run a manual backup.
+        autoBackupAttemptedDateRef.current = parts.dateKey;
+        void handleRunSmartBackup(false, false);
       }
     };
     const initCheck = window.setTimeout(checkSchedule, 3500);
@@ -3849,7 +3854,7 @@ export default function App() {
       window.clearTimeout(initCheck);
       window.clearInterval(interval);
     };
-  }, [settings.autoBackupEnabled, settings.autoSyncNotificationHistory, settings.autoBackupHour, settings.lastAutoBackupDate]);
+  }, [settings.autoBackupEnabled, settings.autoSyncNotificationHistory, settings.autoBackupHour, settings.lastAutoBackupDate, settings.lastSyncedAt]);
 
   const bgAssistantActive = Boolean(
     settings.backgroundAssistantEverywhere ?? settings.wakeWordEnabled
