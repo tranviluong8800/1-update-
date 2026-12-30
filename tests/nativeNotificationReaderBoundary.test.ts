@@ -315,3 +315,5 @@ assert.ok(listenerNative.includes('AudioCoordinator.getInstance(getApplicationCo
 assert.ok(listenerNative.includes('MACHINE_PAYMENT_CHANNEL_ID') && listenerNative.includes('NotificationManager.IMPORTANCE_HIGH'), 'Background machine-payment alerts must use a dedicated high-importance channel for heads-up display.');
 assert.ok(listenerNative.includes('Notification.PRIORITY_HIGH') && listenerNative.includes('Notification.DEFAULT_ALL'), 'Pre-O and heads-up notification presentation must request high priority and normal alert feedback.');
 assert.ok(listenerNative.includes("PROACTIVE_MACHINE_PAYMENT_SUPPRESSED_BY_DND") && listenerNative.includes("prefs.getBoolean(KEY_RESPECT_DEVICE_DND, false)"), 'Machine-payment reminders must respect the device DND preference while keeping the original notification in History.');
+assert.ok(listenerNative.includes('hasStrongPaymentMemo') && listenerNative.includes('bankSource && hasStrongPaymentMemo'), 'Native background payment detection must recognize short unaccented bank memos containing coc, mua or tien may without treating chat purchase inquiries as confirmed payments.');
+
